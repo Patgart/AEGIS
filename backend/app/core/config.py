@@ -97,10 +97,17 @@ class Settings(BaseSettings):
     dns_verify_per_domain_per_minute: int = Field(default=10, ge=1, le=1000)
     dns_verify_per_tenant_per_minute: int = Field(default=60, ge=1, le=10_000)
     # "none": every verification answers dns_unavailable (no resolver configured).
+    # "servers": TXT queries go only to AEGIS_DNS_RESOLVER_ADDRESSES (comma-separated
+    # IP addresses of operator-approved recursive resolvers) on AEGIS_DNS_RESOLVER_PORT.
     # "fake": TXT answers come from AEGIS_DNS_FAKE_RECORDS_FILE (tests, local demos);
-    # refused in production. A real resolver adapter is pending a dependency decision.
-    dns_resolver: Literal["none", "fake"] = "none"
+    # refused in production.
+    dns_resolver: Literal["none", "servers", "fake"] = "none"
+    dns_resolver_addresses: str = ""
+    dns_resolver_port: int = Field(default=53, ge=1, le=65_535)
     dns_fake_records_file: Path | None = None
+
+    def dns_resolver_ips(self) -> list[str]:
+        return [a.strip() for a in self.dns_resolver_addresses.split(",") if a.strip()]
 
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.
@@ -139,6 +146,19 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"AEGIS_DB_PASSWORD_FILE does not point to a file: {self.db_password_file}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _dns_servers_are_ip_addresses(self) -> Settings:
+        import ipaddress
+
+        for address in self.dns_resolver_ips():
+            try:
+                ipaddress.ip_address(address)
+            except ValueError:
+                raise ValueError("AEGIS_DNS_RESOLVER_ADDRESSES must list IP addresses") from None
+        if self.dns_resolver == "servers" and not self.dns_resolver_ips():
+            raise ValueError("AEGIS_DNS_RESOLVER=servers needs AEGIS_DNS_RESOLVER_ADDRESSES")
         return self
 
     @model_validator(mode="after")
