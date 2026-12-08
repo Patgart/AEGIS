@@ -1,6 +1,6 @@
 # Identity and tenant isolation design (ADR-0002 proposal)
 
-Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003**; PO re-review findings (PO-003) addressed by migration `0003_active_admin_invariant`. [ADR-0002](../decisions/ADR-0002.md) records the approval. Section 13 is a new proposal that still needs a decision.
+Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003**; PO re-review findings (PO-003) addressed by migration `0003_active_admin_invariant`. [ADR-0002](../decisions/ADR-0002.md) records the approval. Section 13 records the member-assignment decision of the same day.
 
 The body below describes the implemented design. It differs from the original proposal in four places:
 
@@ -96,7 +96,7 @@ Background jobs (Phase 2) use the same pattern: the job carries `tenant_id`, the
 
 ## 7. Bootstrap and operator provisioning
 
-Phase 1 provisioning is an operator CLI in the backend image, run with `docker compose run --rm api python -m app.cli …` using the runtime role and the SECURITY DEFINER functions listed in section 4. Commands: `bootstrap`, `create-account`, `create-tenant`, `set-password`, `disable-account`, `enable-account`; every command except `bootstrap` authenticates an instance administrator with `--as <login>` and a password on stdin. See [RUNTIME.md](../operations/RUNTIME.md).
+Phase 1 provisioning is an operator CLI in the backend image, run with `docker compose run --rm api python -m app.cli …` using the runtime role and the SECURITY DEFINER functions listed in section 4. Commands: `bootstrap`, `create-account`, `create-tenant`, `add-member`, `set-password`, `disable-account`, `enable-account`; every command except `bootstrap` authenticates an instance administrator with `--as <login>` and a password on stdin. See [RUNTIME.md](../operations/RUNTIME.md).
 
 - `bootstrap --login <l>` reads the password from stdin, never from arguments. In one transaction: `INSERT INTO instance_state (id, bootstrapped_at) VALUES (1, now()) ON CONFLICT DO NOTHING`; if no row was inserted, exit code 3 "already bootstrapped" and nothing else happens. Otherwise create the account with `is_instance_admin = true`. Two concurrent runs: the primary key makes exactly one succeed.
 - Recovery when the only instance admin is lost: a `recover-admin` command run with the **migrator** credentials (operator has host access), audited, documented in the WP-006 runbook.
@@ -151,17 +151,14 @@ Real PostgreSQL in CI, runtime role, two tenants A and B, one account member of 
 | D5 | Login identifier: free-form normalized login (not required to be an email) | Approve; SSO later maps external subjects to accounts |
 | D6 | Accept the stated limit that RLS does not protect against a compromised API process | Approve as documented residual risk under R-01 |
 
-## 13. Proposal: member assignment without account enumeration (needs decision)
+## 13. Member assignment without account enumeration (decided)
 
-**Problem.** `POST /api/v1/tenants/{t}/memberships` answers 404 `account_not_found` when no active account has the login, and 201 or 409 otherwise. Any tenant admin can therefore probe which logins exist on the instance (and whether an account is disabled), across tenant boundaries. In a single-organisation Phase 1 this is low impact, but it conflicts with the tenant-isolation goal once tenants are separate customers.
+**Decision (human project owner, 2026-12-08): option B for Phase 1.** Only an instance administrator adds accounts to tenants, with `python -m app.cli add-member --as <admin> --tenant <id> --login <l> --role <role>`. The API no longer has `POST /api/v1/tenants/{t}/memberships`; tenant admins list members, change roles and remove members. Invitations (option C) are to be planned as a work package before the first multi-customer pilot.
 
-**Options.**
+**Problem it solves.** The former `POST` endpoint answered 404 `account_not_found` when no active account had the login, and 201 or 409 otherwise, so any tenant admin could probe which logins exist on the instance (and whether an account is disabled), across tenant boundaries.
 
 | Option | How it works | Cost |
 | --- | --- | --- |
-| A. Accept for Phase 1 | Keep current behaviour, record as residual risk under R-01, revisit before multi-customer use | None now |
-| B. Instance admin assigns, tenant admin manages | Only the operator CLI (instance admin) creates memberships; tenant admins change roles and remove existing members only. The API endpoint for adding members is removed | Small; tenant admins depend on the operator for onboarding |
-| C. Invitations with uniform responses | Tenant admin creates an invitation for a login; the API always answers 202 with a pending invitation, whether or not the account exists. The invited account sees the invitation after sign-in and accepts it; only then is the membership created. Pending invitations expire (for example 7 days) and are audited | Medium: new table, two endpoints, one UI flow (Developer 2) |
-
-**Recommendation.** B for Phase 1 (removes the probe at almost no cost and matches operator-provisioned accounts), and C as a planned work package before the first multi-customer pilot. Until a decision, the current endpoint stays as is and the finding is tracked in the acceptance register.
-
+| A. Accept for Phase 1 | Keep the endpoint, record as residual risk under R-01 | None now |
+| **B. Instance admin assigns, tenant admin manages (chosen)** | Only the operator CLI creates memberships; tenant admins change roles and remove existing members | Small; tenant admins depend on the operator for onboarding |
+| C. Invitations with uniform responses | Tenant admin creates an invitation for a login; the API always answers 202. The invited account accepts after sign-in; only then is the membership created. Invitations expire and are audited | Medium: new table, two endpoints, one UI flow (Developer 2) |

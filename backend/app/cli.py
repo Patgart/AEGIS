@@ -26,6 +26,7 @@ from app.core.config import Settings
 from app.core.database import create_db_engine
 from app.core.logging import configure_logging
 from app.identity import service
+from app.identity.capabilities import TenantRole
 from app.identity.credentials import CredentialPolicyError, normalize_login, password_service
 
 EXIT_OK, EXIT_ERROR, EXIT_ALREADY, EXIT_AUTH = 0, 1, 3, 4
@@ -141,6 +142,26 @@ def cmd_create_tenant(conn: Connection, settings: Settings, args: argparse.Names
     return EXIT_OK
 
 
+def cmd_add_member(conn: Connection, settings: Settings, args: argparse.Namespace) -> int:
+    actor = _authenticate_operator(conn, settings, args.as_login)
+    if actor is None:
+        return EXIT_AUTH
+    service.set_tenant_context(conn, args.tenant)
+    if (
+        conn.execute(text("SELECT 1 FROM tenants WHERE id = :t"), {"t": args.tenant}).first()
+        is None
+    ):
+        print(f"error: no tenant {args.tenant}", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        row = service.add_member(conn, args.tenant, actor, args.login, TenantRole(args.role))
+    except service.IdentityError as exc:
+        print(f"error: {exc.message}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"added {row.login} to tenant {args.tenant} as {row.role}")
+    return EXIT_OK
+
+
 def _account_change(
     action: str, fn: str, extra: Callable[[argparse.Namespace], object]
 ) -> Callable[[Connection, Settings, argparse.Namespace], int]:
@@ -180,6 +201,7 @@ COMMANDS: dict[str, Callable[[Connection, Settings, argparse.Namespace], int]] =
     "bootstrap": cmd_bootstrap,
     "create-account": cmd_create_account,
     "create-tenant": cmd_create_tenant,
+    "add-member": cmd_add_member,
     "set-password": _account_change("account.password_changed", "account_set_password", _new_hash),
     "disable-account": _account_change("account.disabled", "account_set_disabled", lambda _: True),
     "enable-account": _account_change("account.enabled", "account_set_disabled", lambda _: False),
@@ -199,6 +221,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--as", dest="as_login", required=True)
     p.add_argument("--name", required=True)
     p.add_argument("--admin", required=True, help="login of the first tenant admin")
+    p = sub.add_parser("add-member", help="add an account to a tenant with a role")
+    p.add_argument("--as", dest="as_login", required=True)
+    p.add_argument("--tenant", required=True, type=uuid.UUID, help="tenant id")
+    p.add_argument("--login", required=True)
+    p.add_argument("--role", required=True, choices=[r.value for r in TenantRole])
     for name in ("set-password", "disable-account", "enable-account"):
         p = sub.add_parser(name)
         p.add_argument("--as", dest="as_login", required=True)

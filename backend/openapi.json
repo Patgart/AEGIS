@@ -96,25 +96,6 @@
         "title": "HealthStatus",
         "type": "object"
       },
-      "MemberCreate": {
-        "properties": {
-          "login": {
-            "maxLength": 254,
-            "minLength": 1,
-            "title": "Login",
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/TenantRole"
-          }
-        },
-        "required": [
-          "login",
-          "role"
-        ],
-        "title": "MemberCreate",
-        "type": "object"
-      },
       "MemberOut": {
         "properties": {
           "account_id": {
@@ -457,63 +438,6 @@
           }
         },
         "summary": "List Memberships",
-        "tags": [
-          "memberships"
-        ]
-      },
-      "post": {
-        "operationId": "create_membership_api_v1_tenants__tenant_id__memberships_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "tenant_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Tenant Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MemberCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "404": {
-            "description": "Not Found"
-          },
-          "409": {
-            "description": "membership_exists"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Error envelope"
-          }
-        },
-        "summary": "Create Membership",
         "tags": [
           "memberships"
         ]

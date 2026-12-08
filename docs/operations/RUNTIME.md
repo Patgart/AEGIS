@@ -101,11 +101,12 @@ Design: [identity and tenancy](../architecture/IDENTITY_AND_TENANCY.md). Provisi
 docker compose run --rm api python -m app.cli bootstrap --login admin              # once; exit 3 if already done
 docker compose run --rm api python -m app.cli create-account --as admin --login alice
 docker compose run --rm api python -m app.cli create-tenant --as admin --name "Example" --admin alice
+docker compose run --rm api python -m app.cli add-member --as admin --tenant <tenant-id> --login bob --role viewer
 docker compose run --rm api python -m app.cli set-password    --as admin --login alice   # revokes alice's sessions
 docker compose run --rm api python -m app.cli disable-account --as admin --login alice   # revokes alice's sessions
 ```
 
-An instance administrator has no access to tenant data unless they also hold a membership. Tenant admins manage memberships through `/api/v1/tenants/{tenant_id}/memberships`. Every tenant keeps at least one active tenant admin and the instance at least one active instance administrator: the last active tenant admin cannot be removed or demoted (409 `last_admin`), and `disable-account` refuses (exit code 1) to disable the last active admin of a tenant or of the instance. Disabled admins do not count.
+An instance administrator has no access to tenant data unless they also hold a membership. Only instance administrators add accounts to tenants (`add-member`), so the API never reveals whether a login exists. Tenant admins list members, change roles and remove members through `/api/v1/tenants/{tenant_id}/memberships`. Every tenant keeps at least one active tenant admin and the instance at least one active instance administrator: the last active tenant admin cannot be removed or demoted (409 `last_admin`), and `disable-account` refuses (exit code 1) to disable the last active admin of a tenant or of the instance. Disabled admins do not count.
 
 Browser clients: `POST /api/v1/session` with the `Origin` header, then send `X-CSRF-Token` (from the session response) and `Origin` on every POST/PATCH/DELETE.
 

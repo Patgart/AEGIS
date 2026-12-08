@@ -264,6 +264,7 @@ def _is_last_active_admin(conn: Connection, tenant_id: uuid.UUID, account_id: uu
 def add_member(
     conn: Connection, tenant_id: uuid.UUID, actor: uuid.UUID, raw_login: str, role: TenantRole
 ) -> MemberRow:
+    """Operator CLI only (instance administrator); tenant context must be set."""
     login = normalize_login(raw_login)
     lock_tenant_memberships(conn, tenant_id)
     account = conn.execute(
@@ -282,7 +283,7 @@ def add_member(
         conn,
         action="membership.created",
         outcome="success",
-        actor_type="account",
+        actor_type="operator_cli",
         actor_id=actor,
         tenant_id=tenant_id,
         resource_type="account",

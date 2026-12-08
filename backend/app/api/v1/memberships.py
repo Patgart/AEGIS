@@ -1,4 +1,9 @@
-"""Tenant membership administration (/api/v1/tenants/{tenant_id}/memberships)."""
+"""Tenant membership administration (/api/v1/tenants/{tenant_id}/memberships).
+
+Tenant admins list members, change roles and remove members. Adding a member is an
+operator action (``python -m app.cli add-member``), decided 2026-12-08: an API that
+looks up logins would let any tenant admin probe which accounts exist on the instance.
+"""
 
 from __future__ import annotations
 
@@ -27,11 +32,6 @@ class MemberPage(BaseModel):
     next_cursor: str | None = Field(description="Pass as ?cursor= for the next page")
 
 
-class MemberCreate(BaseModel):
-    login: str = Field(min_length=1, max_length=254)
-    role: TenantRole
-
-
 class MemberUpdate(BaseModel):
     role: TenantRole
 
@@ -54,24 +54,6 @@ def list_memberships(
     except service.IdentityError as exc:
         return error_response(exc.status, exc.code, exc.message)
     return MemberPage(items=[_out(r) for r in items], next_cursor=next_cursor)
-
-
-@router.post(
-    "",
-    response_model=MemberOut,
-    status_code=201,
-    responses={404: {}, 409: {"description": "membership_exists"}},
-)
-def create_membership(
-    body: MemberCreate, access: TenantDep, conn: ConnDep, request: Request
-) -> MemberOut:
-    require_capability(access, Capability.MEMBERSHIPS_MANAGE, request, "membership.created")
-    try:
-        return _out(
-            service.add_member(conn, access.tenant_id, access.account_id, body.login, body.role)
-        )
-    except (service.IdentityError, ValueError) as exc:
-        raise _http(exc) from None
 
 
 @router.patch(
