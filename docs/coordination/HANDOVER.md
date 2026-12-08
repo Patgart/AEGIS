@@ -7,3 +7,7 @@
 | Product Owner | [Dependencies](DEPENDENCIES.md), [decisions](DECISION_REQUESTS.md) and [acceptance register](../quality/ACCEPTANCE_REGISTER.md) | Review exact evidence, settle contract handoff and move dependent packages through gates. |
 
 Keep synthetic validation local and CI fixtures reproducible. Record package revision, changes to shared contracts, evidence, remaining risks and next owner at each handover. The WP-002 implementation revision is 25d702a67f0a. Developer 1 should review the [frontend commands and artifact path](../../frontend/README.md), integrate them into the shared Linux workflow and confirm same-origin static serving. The frontend package adds a local read-only transport and leaves OpenAPI unchanged. For the Phase 1 handoff, Developer 2 requests domain list/create and proof examples alongside session and membership fixtures, and asks Developer 1 to reconcile the CSRF storage descriptions recorded in the [initialization report](../../frontend/INITIALIZATION_REPORT.md).
+
+## WP-005 fixture handoff
+
+The corrected Phase 1 fixtures at d118377 are approved for WP-005 development. The frontend consumes the shared OpenAPI conventions and test fixtures. It uses the same-origin API at runtime with no frontend fallback. Developer 1 should review the CSRF, capability and tenant cancellation behavior and provide the live WP-004 domain routes for integrated AC-05. [Administration guide](../operations/ADMINISTRATION.md) · [Verification](../quality/ACCEPTANCE_REGISTER.md)

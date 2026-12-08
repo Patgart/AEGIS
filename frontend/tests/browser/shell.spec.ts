@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/v1/session", (route) => route.fulfill({ status: 401 }));
+});
+
 test("keyboard reaches visibly focused skip link, theme and main landmark", async ({ page }) => {
   await page.goto("/");
   const skipLink = page.getByRole("link", { name: "Skip to main content" });
@@ -44,7 +48,7 @@ for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Security workspace" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Application status" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

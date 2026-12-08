@@ -1,11 +1,13 @@
 # Acceptance register
 
-The WP-002 entry records submission evidence. Peer review and the Product Owner decision are pending.
+The register includes Phase 1 contract review and fixture implementation evidence. Product Owner acceptance decisions remain pending.
 
 | Review | Package and revision | Evidence | Findings | Decision and date |
 | --- | --- | --- | --- | --- |
-| WP-002 submission | WP-002 at 25d702a67f0a | [Initialization report](../../frontend/INITIALIZATION_REPORT.md). Windows lockfile install, lint, type check, six transport tests, production build and four Chromium tests passed. AEGIS-TEST-001 and AEGIS-DOC-001 evidence submitted. | Developer 1 shared Linux CI and static-serving review pending. | Pending |
-| Pending | WP-001 and WP-003–WP-007 | Awaiting separate review records | None recorded here | Pending |
+| WP-002 submission | WP-002 at 25d702a67f0a | [Initialization report](../../frontend/INITIALIZATION_REPORT.md). Windows lockfile install, lint, type check, six transport tests, production build and four Chromium tests passed. AEGIS-TEST-001 and AEGIS-DOC-001 evidence submitted. | Developer 1 integrated static serving and CI. The frontend and Compose smoke passed at edf5fb7 in [CI run 15](https://github.com/Patgart/AEGIS/actions/runs/48048197233). | Pending |
+| D2-WP004-CONTRACT-01 | WP-004 freeze d118377, Developer 2 | [Re-review on PR #11](https://github.com/Patgart/AEGIS/pull/11#issuecomment-7517623937). Independently checked 45 scenarios and confirmed the tenant admin actor and distinct target, CSRF and Retry-After declarations, and live API parity. | The fixture and header findings at 1ba690b were resolved. | Fixture use approved by Developer 2, 2026-12-08. |
+| WP-005 fixture submission | WP-005 against d118377 | Windows clean install, lint, type check, build, 9 transport tests and 11 Chromium tests passed. Fixture AC-05 covered keyboard sign-in and TXT verification, stale responses, permissions, theme contrast, and narrow and wide layouts. | Integrated AC-05, Developer 1 review and Product Owner decision pending. | Pending |
+| Pending | WP-001, WP-003, WP-006 and WP-007 | Awaiting separate review records | None recorded here | Pending |
 
 ## Formal review template
 

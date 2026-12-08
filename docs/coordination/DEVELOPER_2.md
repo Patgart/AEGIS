@@ -48,7 +48,7 @@
 
 **Required Approvals** ADR-0001 scope. PO reviews significant framework additions. D1 validates workflow integration.
 
-**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 review of Linux checks and static serving is pending. Product Owner acceptance is pending.
+**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 integrated Linux checks and static serving in PR #7. The frontend and Compose smoke passed at edf5fb7 in [CI run 15](https://github.com/Patgart/AEGIS/actions/runs/48048197233). Product Owner acceptance is pending.
 
 ## WP-005 Administration interface
 
@@ -60,7 +60,7 @@
 
 **Assigned Developer** Developer 2
 
-**Status** Blocked
+**Status** In Progress
 
 **Objective** Make session, account membership and verified domains usable from the browser.
 
@@ -97,6 +97,10 @@
 **Open Questions** Review terminology and UI treatment of pending DNS proofs with fixture users.
 
 **Required Approvals** D1 reviews API assumptions and PO accepts UX evidence.
+
+**Implementation evidence (2026-12-08)** Developer 2 signed off on the corrected Phase 1 fixture revision d118377 after checking 45 scenarios, fixture actor and target, CSRF, Retry-After, and implemented OpenAPI parity. The WP-005 frontend implements session, tenant selection, permitted membership actions, and domain TXT proof. Windows verification passed all 9 transport and 11 Chromium tests, lint, type checking and production build. [Operator instructions](../operations/ADMINISTRATION.md)
+
+**Remaining evidence** Developer 1 should review the UI against the contract. Integrated AC-05 still requires live WP-004 domain operations. Product Owner acceptance follows integrated evidence.
 
 ## WP-007 Core integration and operator handoff
 

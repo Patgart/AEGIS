@@ -1,6 +1,6 @@
 # AEGIS frontend
 
-WP-002 provides the local application shell and frontend checks for AEGIS-TEST-001 and AEGIS-DOC-001 under ADR-0001. The workspace uses React, TypeScript, Vite, and native HTML/CSS controls. The shell serves a static preview with a skip link, semantic landmarks, and a persisted System, Light or Dark preference.
+WP-002 provides the local application shell and frontend checks for AEGIS-TEST-001 and AEGIS-DOC-001 under ADR-0001. The workspace uses React, TypeScript, Vite, and native HTML/CSS controls. The shell provides a skip link, semantic landmarks, and a persisted System, Light or Dark preference. WP-005 adds the tenant administration screens.
 
 ## Run and verify
 
@@ -19,6 +19,6 @@ npm run test:browser
 
 Developer 1 can call the commands above from `frontend/` in the shared CI workflow. Serve the contents of `frontend/dist/` at the origin root, with the backend handling `/api/v1/` separately. Preserve the fingerprinted files in `dist/assets/`. The frontend runtime contains compiled static files and needs no Node process. For an inventory, use `npm ls --all` and `npm sbom --sbom-format cyclonedx`. Capture the SBOM and applicable notices with the image review before redistribution.
 
-The read-only transport uses versioned, same-origin paths, same-origin cookies, and redirects disabled. Screens can pass an `AbortSignal` and must validate the response with an endpoint decoder. HTTP failures return a status without backend diagnostics. The synthetic examples in `tests/fixtures/` exercise the transport and do not define a server endpoint or enter the static build. Only the theme preference is persisted by the shell.
+The transport uses versioned, same-origin paths, same-origin cookies, and rejects redirects. Authenticated mutations send the in-memory session CSRF token. Screens can pass an `AbortSignal` and must validate the response with an endpoint decoder. HTTP failures return a status and a structured error code when available. Rate limits can include a retry delay. The synthetic examples in `tests/fixtures/` exercise the transport and do not define a server endpoint or enter the static build. Only the theme preference is persisted by the shell.
 
-WP-005 needs Developer 1’s reviewed OpenAPI definitions and synthetic responses for session, membership and domain workflows. When those arrive, review capability and denial cases, confirm the mutation/CSRF contract, and validate cancellation and state clearing on tenant changes and logout. The shell makes no live API requests.
+WP-005 needs Developer 1’s reviewed OpenAPI definitions and synthetic responses for session, membership and domain workflows. When those arrive, review capability and denial cases, confirm the mutation/CSRF contract, and validate cancellation and state clearing on tenant changes and logout. The administration screens use session, membership and domain operations on the same origin. The browser test suite uses the shared synthetic fixtures. Live domain verification requires the WP-004 domain operations. [Operator instructions](../docs/operations/ADMINISTRATION.md)
