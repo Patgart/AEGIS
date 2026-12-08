@@ -19,7 +19,16 @@ ActorType = Literal["account", "system", "operator_cli", "anonymous"]
 Outcome = Literal["success", "denied", "failed"]
 
 ALLOWED_DETAIL_KEYS = frozenset(
-    {"role", "previous_role", "reason", "capability", "login", "name", "instance_admin"}
+    {
+        "role",
+        "previous_role",
+        "reason",
+        "capability",
+        "login",
+        "name",
+        "instance_admin",
+        "outcome",
+    }
 )
 
 

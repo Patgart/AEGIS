@@ -10,7 +10,9 @@
 #   6. after PostgreSQL restarts, readiness recovers without restarting the API
 #   7. operator bootstrap runs once, sign-in issues a session, mutations need CSRF
 #      (WP-003, AC-03 subset)
-#   8. the built UI is served at the API origin root with fingerprinted, immutable
+#   8. a tenant admin creates a domain and a challenge; with no resolver configured,
+#      verification answers 503 dns_unavailable (WP-004)
+#   9. the built UI is served at the API origin root with fingerprinted, immutable
 #      assets, and unknown API paths still return the JSON error envelope
 # Tears the stack and its volume down afterwards unless KEEP_STACK=1.
 set -euo pipefail
@@ -133,6 +135,25 @@ after="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$API/api/v1/session")
 [[ "$after" == "401" ]] && pass "revoked session 401" || fail "revoked session returned $after"
 rm -f "$jar" /tmp/aegis-smoke-login.json
 if "${COMPOSE[@]}" logs --no-color api | grep -qF "$admin_pw"; then fail "password found in API logs"; else pass "password absent from API logs"; fi
+
+log "domains (WP-004)"
+tenant_out="$(printf '%s\n' "$admin_pw" | "${COMPOSE[@]}" run --rm -T --no-deps api python -m app.cli create-tenant --as smoke-admin --name Smoke --admin smoke-admin)"
+tenant_id="$(grep -oE '[0-9a-f-]{36}' <<<"$tenant_out" | head -n 1)"
+[[ -n "$tenant_id" ]] && pass "tenant created" || fail "tenant creation: $tenant_out"
+jar="$(mktemp)"
+curl -s -o /tmp/aegis-smoke-login.json -c "$jar" -H "Origin: $API" -H 'Content-Type: application/json' \
+  --data "{\"login\":\"smoke-admin\",\"password\":\"$admin_pw\"}" "$API/api/v1/session" >/dev/null
+csrf="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["csrf_token"])' /tmp/aegis-smoke-login.json)"
+dom="$(curl -s -b "$jar" -H "Origin: $API" -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' \
+  --data '{"name":"Smoke.Example."}' "$API/api/v1/tenants/$tenant_id/domains")"
+domain_id="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(d["id"] if d.get("name")=="smoke.example" else "")' "$dom" 2>/dev/null || true)"
+[[ -n "$domain_id" ]] && pass "domain created and normalized" || fail "domain create: ${dom:0:120}"
+ch_code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -X POST -H "Origin: $API" -H "X-CSRF-Token: $csrf" "$API/api/v1/tenants/$tenant_id/domains/$domain_id/challenge")"
+[[ "$ch_code" == "201" ]] && pass "challenge issued" || fail "challenge returned $ch_code"
+verify="$(curl -s -w ' %{http_code}' -b "$jar" -X POST -H "Origin: $API" -H "X-CSRF-Token: $csrf" "$API/api/v1/tenants/$tenant_id/domains/$domain_id/verify")"
+grep -q '"code":"dns_unavailable"' <<<"$verify" && [[ "$verify" == *" 503" ]] \
+  && pass "no resolver configured: verify answers 503 dns_unavailable" || fail "verify: ${verify:0:120}"
+rm -f "$jar" /tmp/aegis-smoke-login.json
 
 log "user interface (WP-002 integration)"
 ui_headers="$(mktemp)"
