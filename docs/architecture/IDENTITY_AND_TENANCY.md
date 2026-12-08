@@ -29,7 +29,7 @@ Two scopes. Instance roles are a property of the account; tenant roles are a pro
 | Add / change role / remove membership | via membership | yes | – |
 | Read domains (WP-004) | via membership | yes | yes |
 | Create domain, issue challenge, verify (WP-004) | via membership | yes | – |
-| Read tenant audit events (WP-006) | via membership | yes | – |
+| Read tenant audit events (`audit:read` reserved; no endpoint until Phase 5, operator procedure in [BACKUP_RESTORE.md](../operations/BACKUP_RESTORE.md#reading-the-audit-trail)) | via membership | yes | – |
 
 Permissions are evaluated as named capabilities (`memberships:read`, `memberships:manage`, `domains:read`, `domains:manage`, `audit:read`, `instance:manage`) mapped from roles in one table in code, so finer roles later do not change endpoint code. `GET /api/v1/session` returns the capability list per membership for the UI (UI visibility only; the server re-checks every call).
 

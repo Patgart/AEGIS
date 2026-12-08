@@ -3,15 +3,18 @@
 #
 #   scripts/restore-rehearsal.sh
 #
-# 1. Starts a source stack (project aegis-rehearsal-src, API on 127.0.0.1:8010) and
-#    loads synthetic data through the operator CLI and the API: an instance admin, two
-#    tenants with admins and a viewer, and a denied (audited) action.
+# 1. Starts a source stack (project aegis-rh-<run>-src, API on 127.0.0.1:8010) with a
+#    controlled DNS responder, and loads synthetic data through the operator CLI and the
+#    API: an instance admin, two tenants with admins and a viewer, a denied (audited)
+#    action, and a domain verified through the real "servers" resolver adapter.
 # 2. Takes an encrypted backup with scripts/backup.sh and a throwaway key, then destroys
 #    the source stack and its volume (total loss of the core data).
-# 3. Restores into a separate project (aegis-rehearsal-restore, API on :8011) with
+# 3. Restores into a separate project (aegis-rh-<run>-restore, API on :8011) with
 #    scripts/restore.sh and verifies: schema revision, row counts against the manifest,
-#    readiness, application role attributes, sign-in with restored credentials, tenant
-#    separation, revoked restored sessions and the audit trail.
+#    readiness, application role attributes, forced RLS, sign-in with restored
+#    credentials, tenant separation for memberships and domains, the restored domain
+#    verification, revoked restored sessions, the audit trail, and that no password or
+#    challenge value appears in logs, audit details or the restored database.
 # 4. Writes timed evidence (Markdown) to $AEGIS_EVIDENCE_DIR (default ./backups/evidence).
 #
 # Set AEGIS_BUILD_CA_FILE when building behind a TLS-intercepting proxy, AEGIS_SKIP_BUILD=1
@@ -19,11 +22,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-SRC=aegis-rehearsal-src
-DST=aegis-rehearsal-restore
+# Unique project names per run: cleanup only ever removes what this run created.
+run_id="$(date -u +%Y%m%d%H%M%S)-$RANDOM"
+SRC="aegis-rh-$run_id-src"
+DST="aegis-rh-$run_id-restore"
+# The source stack adds a controlled DNS responder (scripts/rehearsal/compose.dns.yaml).
+SRC_COMPOSE=(docker compose -p "$SRC" -f compose.yaml -f scripts/rehearsal/compose.dns.yaml)
 SRC_PORT=8010
 DST_PORT=8011
 work="$(mktemp -d)"
+export AEGIS_REHEARSAL_DNS_DIR="$work/dns"
 evidence_dir="${AEGIS_EVIDENCE_DIR:-backups/evidence}"
 failures=0
 log()  { printf '\n== %s\n' "$*"; }
@@ -32,7 +40,7 @@ fail() { printf 'FAIL  %s\n' "$*"; results+=("FAIL $*"); failures=$((failures + 
 results=()
 
 cleanup() {
-  docker compose -p "$SRC" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  "${SRC_COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   if [[ "${KEEP_STACK:-0}" != "1" ]]; then
     docker compose -p "$DST" down --volumes --remove-orphans >/dev/null 2>&1 || true
   fi
@@ -43,7 +51,9 @@ trap cleanup EXIT
 rand() { head -c 18 /dev/urandom | base64 | tr -d '/+='; }
 cli() { # project port stdin args...
   local project="$1" port="$2" input="$3"; shift 3
-  printf '%s' "$input" | AEGIS_API_PORT="$port" docker compose -p "$project" \
+  local compose=(docker compose -p "$project")
+  [[ "$project" == "$SRC" ]] && compose=("${SRC_COMPOSE[@]}")
+  printf '%s' "$input" | AEGIS_API_PORT="$port" "${compose[@]}" \
     run --rm -T --no-deps api python -m app.cli "$@"
 }
 sign_in() { # port login password jar -> prints csrf token, returns non-zero on failure
@@ -59,21 +69,26 @@ env_line="$(uname -srm); $(docker version --format 'Docker Engine {{.Server.Vers
 echo "$env_line"
 
 log "build"
+echo "projects: $SRC, $DST"
 scripts/generate-dev-secrets.sh
-docker compose -p "$SRC" down --volumes --remove-orphans >/dev/null 2>&1 || true
-docker compose -p "$DST" down --volumes --remove-orphans >/dev/null 2>&1 || true
 if [[ "${AEGIS_SKIP_BUILD:-0}" != "1" ]]; then
   if [[ -n "${AEGIS_BUILD_CA_FILE:-}" ]]; then
     docker build --secret "id=build_ca,src=$AEGIS_BUILD_CA_FILE" \
       --build-context frontend=frontend -t aegis-backend:local backend
   else
-    docker compose -p "$SRC" build
+    docker compose -p "$SRC" -f compose.yaml build
   fi
 fi
 
 log "source stack with synthetic data"
 export AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$SRC_PORT"
-AEGIS_API_PORT=$SRC_PORT docker compose -p "$SRC" up -d --wait --wait-timeout 180 postgres api
+mkdir -p "$AEGIS_REHEARSAL_DNS_DIR" && chmod 755 "$AEGIS_REHEARSAL_DNS_DIR"
+AEGIS_API_PORT=$SRC_PORT "${SRC_COMPOSE[@]}" up -d --wait --wait-timeout 180 postgres
+AEGIS_API_PORT=$SRC_PORT "${SRC_COMPOSE[@]}" up -d dns
+AEGIS_REHEARSAL_DNS_IP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${SRC_COMPOSE[@]}" ps -q dns)")"
+export AEGIS_REHEARSAL_DNS_IP
+echo "controlled DNS responder at $AEGIS_REHEARSAL_DNS_IP:5353"
+AEGIS_API_PORT=$SRC_PORT "${SRC_COMPOSE[@]}" up -d --wait --wait-timeout 180 api
 declare -A pw=([root]="$(rand)" [alice]="$(rand)" [bob]="$(rand)" [carol]="$(rand)")
 cli "$SRC" $SRC_PORT "${pw[root]}"$'\n' bootstrap --login root
 for name in alice bob carol; do
@@ -81,7 +96,7 @@ for name in alice bob carol; do
 done
 cli "$SRC" $SRC_PORT "${pw[root]}"$'\n' create-tenant --as root --name "Synthetic A" --admin alice
 cli "$SRC" $SRC_PORT "${pw[root]}"$'\n' create-tenant --as root --name "Synthetic B" --admin bob
-psql_src() { docker compose -p "$SRC" exec -T -u postgres postgres psql -X -U postgres -d aegis -tAc "$1"; }
+psql_src() { "${SRC_COMPOSE[@]}" exec -T -u postgres postgres psql -X -U postgres -d aegis -tAc "$1"; }
 tenant_a="$(psql_src "SELECT id FROM aegis.tenants WHERE name = 'Synthetic A'")"
 tenant_b="$(psql_src "SELECT id FROM aegis.tenants WHERE name = 'Synthetic B'")"
 cli "$SRC" $SRC_PORT "${pw[root]}"$'\n' add-member --as root --tenant "$tenant_a" --login carol --role viewer
@@ -91,18 +106,26 @@ denied="$(status -b "$work/carol-src.jar" -X PATCH -H "Origin: $AEGIS_PUBLIC_ORI
   -H 'Content-Type: application/json' --data '{"role":"viewer"}' \
   "http://127.0.0.1:$SRC_PORT/api/v1/tenants/$tenant_a/memberships/$alice_id")"
 [[ "$denied" == "403" ]] && pass "source: viewer change denied (audited)" || fail "source: viewer change returned $denied"
-# Domain inventory (WP-004): claim, challenge and a verification attempt. No resolver is
-# configured in the rehearsal, so the attempt ends in 503 dns_unavailable (audited).
+# Domain inventory (WP-004): claim a domain, issue a challenge, publish the TXT value on
+# the controlled DNS responder and verify through the real "servers" resolver adapter.
 csrf_alice="$(sign_in $SRC_PORT alice "${pw[alice]}" "$work/alice-src.jar")"
 domains="http://127.0.0.1:$SRC_PORT/api/v1/tenants/$tenant_a/domains"
 post() { curl -s -b "$work/alice-src.jar" -X POST -H "Origin: $AEGIS_PUBLIC_ORIGIN" \
   -H "X-CSRF-Token: $csrf_alice" -H 'Content-Type: application/json' "$@"; }
 domain_id="$(post --data '{"name":"rehearsal.example"}' "$domains" | jq -r .id)"
 [[ "$domain_id" =~ ^[0-9a-f-]{36}$ ]] && pass "source: domain claimed" || fail "source: domain claim failed"
-challenge="$(post -o /dev/null -w '%{http_code}' "$domains/$domain_id/challenge")"
-[[ "$challenge" == "201" ]] && pass "source: challenge issued" || fail "source: challenge returned $challenge"
-verify="$(post -o /dev/null -w '%{http_code}' "$domains/$domain_id/verify")"
-[[ "$verify" == "503" ]] && pass "source: verification without resolver 503 (audited)" || fail "source: verify returned $verify"
+challenge="$(post "$domains/$domain_id/challenge")"
+challenge_value="$(jq -r .record_value <<<"$challenge")"
+[[ -n "$challenge_value" && "$challenge_value" != null ]] && pass "source: challenge issued" || fail "source: challenge failed"
+early="$(post "$domains/$domain_id/verify" | jq -r .outcome)"
+[[ "$early" == "pending" ]] && pass "source: verification before publishing is pending" || fail "source: early verify outcome $early"
+jq -n --arg n "$(jq -r .record_name <<<"$challenge")" --arg v "$challenge_value" '{($n): [$v]}' \
+  > "$AEGIS_REHEARSAL_DNS_DIR/records.json"
+chmod 644 "$AEGIS_REHEARSAL_DNS_DIR/records.json"
+verified="$(post "$domains/$domain_id/verify" | jq -r .outcome)"
+[[ "$verified" == "verified" ]] && pass "source: domain verified through the controlled resolver" || fail "source: verify outcome $verified"
+# Keep the source logs: the challenge value must not appear in them.
+"${SRC_COMPOSE[@]}" logs --no-color api dns > "$work/source.log" 2>&1
 
 log "backup"
 key="$work/backup.key"
@@ -116,7 +139,7 @@ if head -c 5 "$dump" | grep -q PGDMP; then fail "backup is not encrypted"; else 
 if strings "$dump" | grep -qE 'Synthetic A|argon2'; then fail "plaintext found in backup"; else pass "no plaintext in backup"; fi
 
 log "simulated loss of the source"
-docker compose -p "$SRC" down --volumes --remove-orphans
+"${SRC_COMPOSE[@]}" down --volumes --remove-orphans
 pass "source stack and volume destroyed"
 
 log "restore into isolated project"
@@ -155,8 +178,21 @@ active="$(psql_dst 'SELECT count(*) FROM aegis.sessions WHERE revoked_at IS NULL
 if csrf_a="$(sign_in $DST_PORT alice "${pw[alice]}" "$work/alice.jar")"; then pass "alice signs in with restored credentials"; else fail "alice cannot sign in"; fi
 [[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_a/memberships")" == "200" ]] && pass "alice reads own tenant" || fail "alice cannot read own tenant"
 [[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_b/memberships")" == "404" ]] && pass "alice gets 404 for the other tenant" || fail "tenant separation broken"
-[[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_a/domains")" == "200" ]] && pass "alice reads own domains" || fail "alice cannot read own domains"
+restored_domain="$(curl -s -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_a/domains/$domain_id")"
+[[ "$(jq -r .status <<<"$restored_domain")" == "verified" && "$(jq -r .verified_at <<<"$restored_domain")" != null ]] \
+  && pass "restored domain is still verified" || fail "restored domain: ${restored_domain:0:120}"
 [[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_b/domains")" == "404" ]] && pass "alice gets 404 for the other tenant's domains" || fail "domain tenant separation broken"
+if sign_in $DST_PORT bob "${pw[bob]}" "$work/bob.jar" >/dev/null; then
+  [[ "$(status -b "$work/bob.jar" "$API/api/v1/tenants/$tenant_a/domains/$domain_id")" == "404" ]] \
+    && pass "other tenant's admin gets 404 for the restored domain" || fail "bob can see tenant A's domain"
+  [[ "$(curl -s -b "$work/bob.jar" "$API/api/v1/tenants/$tenant_b/domains" | jq '.items | length')" == "0" ]] \
+    && pass "other tenant's domain list is empty" || fail "tenant B lists foreign domains"
+else
+  fail "bob cannot sign in"
+fi
+domain_rls="$(psql_dst "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'aegis' AND c.relname LIKE 'domain%' AND c.relkind = 'r' AND c.relforcerowsecurity")"
+[[ "$domain_rls" == "domain_challenges,domain_verification_attempts,domains" ]] \
+  && pass "forced RLS on all three domain tables" || fail "domain tables with forced RLS: $domain_rls"
 if sign_in $DST_PORT carol "${pw[carol]}" "$work/carol.jar" >/dev/null; then
   names="$(curl -s -b "$work/carol.jar" "$API/api/v1/session" | jq -r '[.memberships[].tenant_name] | join(",")')"
   [[ "$names" == "Synthetic A" ]] && pass "carol keeps exactly her membership" || fail "carol memberships: $names"
@@ -169,7 +205,7 @@ trail="$(psql_dst "SELECT string_agg(DISTINCT action || ':' || outcome, ' ' ORDE
 echo "audit: $trail"
 for want in instance.bootstrapped:success tenant.created:success membership.created:success \
             membership.role_changed:denied domain.created:success domain.challenge_issued:success \
-            domain.verification:failed instance.restored:success; do
+            domain.verification:failed domain.verification:success instance.restored:success; do
   [[ " $trail " == *" $want "* ]] && pass "audit has $want" || fail "audit lacks $want"
 done
 leak=0
@@ -178,6 +214,14 @@ for secret in "${pw[@]}"; do
   psql_dst "SELECT details::text FROM aegis.audit_events" | grep -qF "$secret" && leak=1
 done
 [[ "$leak" == "0" ]] && pass "no password in audit details or API logs" || fail "password leaked"
+verification="$(psql_dst "SELECT details->>'outcome' FROM aegis.audit_events WHERE action = 'domain.verification' AND outcome = 'success'")"
+[[ "$verification" == "verified" ]] && pass "restored audit keeps the verification result" || fail "verification audit: $verification"
+challenge_leak=0
+grep -qF "$challenge_value" "$work/source.log" && challenge_leak=1
+docker compose -p "$DST" logs --no-color > "$work/restore.log" 2>&1
+grep -qF "$challenge_value" "$work/restore.log" && challenge_leak=1
+docker compose -p "$DST" exec -T -u postgres postgres pg_dump -U postgres -d aegis | grep -qF "$challenge_value" && challenge_leak=1
+[[ "$challenge_leak" == "0" ]] && pass "challenge value absent from logs, audit and the restored database" || fail "challenge value leaked"
 
 log "evidence"
 mkdir -p "$evidence_dir"

@@ -24,6 +24,8 @@ backup="${1:-}"
 [[ -n "$backup" && -s "$backup" ]] || die "usage: scripts/restore.sh <backup.dump.gpg>"
 key="${AEGIS_BACKUP_KEY_FILE:-}"
 [[ -n "$key" && -s "$key" ]] || die "set AEGIS_BACKUP_KEY_FILE to the passphrase file"
+(( (8#$(stat -c '%a' "$key") & 8#077) == 0 )) || die "key file $key must be owner-only; chmod 600 it"
+[[ "$(stat -c '%u' "$key")" == "$(id -u)" ]] || die "key file $key must be owned by the user running the restore"
 project="${AEGIS_COMPOSE_PROJECT:-aegis-restore}"
 export AEGIS_API_PORT="${AEGIS_API_PORT:-8001}"
 export AEGIS_PUBLIC_ORIGIN="${AEGIS_PUBLIC_ORIGIN:-http://127.0.0.1:$AEGIS_API_PORT}"
@@ -55,11 +57,16 @@ GNUPGHOME="$gnupg_home" gpg --batch --quiet --pinentry-mode loopback \
 restored="$(date +%s.%N)"
 
 # Sessions in the backup are revoked: everyone signs in again on the restored instance.
-psql_tA "BEGIN;
-  UPDATE aegis.sessions SET revoked_at = now() WHERE revoked_at IS NULL;
-  INSERT INTO aegis.audit_events (scope, actor_type, action, resource_type, resource_id, outcome, details)
-    VALUES ('instance', 'system', 'instance.restored', 'backup', '$(basename "$backup")', 'success', '{}');
-  COMMIT;" >/dev/null
+# The file name is passed as a psql variable and quoted by psql (:'backup_name'), never
+# interpolated into the SQL text.
+"${COMPOSE[@]}" exec -T -u postgres postgres psql -X -U postgres -d aegis -v ON_ERROR_STOP=1 \
+    -v backup_name="$(basename "$backup")" >/dev/null <<'SQL'
+BEGIN;
+UPDATE aegis.sessions SET revoked_at = now() WHERE revoked_at IS NULL;
+INSERT INTO aegis.audit_events (scope, actor_type, action, resource_type, resource_id, outcome, details)
+  VALUES ('instance', 'system', 'instance.restored', 'backup', :'backup_name', 'success', '{}');
+COMMIT;
+SQL
 
 "${COMPOSE[@]}" run --rm migrate
 "${COMPOSE[@]}" up -d --wait --wait-timeout 120 api

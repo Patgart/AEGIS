@@ -25,9 +25,9 @@ COMPOSE=(docker compose -p "$project")
 die() { echo "backup: $*" >&2; exit 1; }
 [[ -n "$key" ]] || die "set AEGIS_BACKUP_KEY_FILE to the passphrase file"
 [[ -s "$key" ]] || die "key file $key is missing or empty"
-if [[ "$(stat -c '%a' "$key")" =~ [1-7]$ ]]; then
-  die "key file $key is readable by other users; chmod 600 it"
-fi
+# Owner-only: no group or other permission bits at all (600 or 400).
+(( (8#$(stat -c '%a' "$key") & 8#077) == 0 )) || die "key file $key must be owner-only; chmod 600 it"
+[[ "$(stat -c '%u' "$key")" == "$(id -u)" ]] || die "key file $key must be owned by the user running the backup"
 command -v gpg >/dev/null || die "gpg is required"
 
 umask 077

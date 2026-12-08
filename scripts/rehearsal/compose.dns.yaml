@@ -1,0 +1,24 @@
+# Overlay for scripts/restore-rehearsal.sh (source stack only): a controlled DNS
+# responder on the internal data network, and the API's "servers" resolver pointed at
+# it. AEGIS_REHEARSAL_DNS_DIR holds records.json; AEGIS_REHEARSAL_DNS_IP is the
+# responder's container address, read after it starts.
+services:
+  dns:
+    image: aegis-backend:local
+    command: ["python", "/srv/rehearsal/dns_responder.py", "/records/records.json"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      disable: true
+    volumes:
+      - ./scripts/rehearsal:/srv/rehearsal:ro
+      - ${AEGIS_REHEARSAL_DNS_DIR:?set AEGIS_REHEARSAL_DNS_DIR}:/records:ro
+    networks: [data]
+    restart: "no"
+
+  api:
+    environment:
+      AEGIS_DNS_RESOLVER: servers
+      AEGIS_DNS_RESOLVER_ADDRESSES: ${AEGIS_REHEARSAL_DNS_IP:-}
+      AEGIS_DNS_RESOLVER_PORT: "5353"

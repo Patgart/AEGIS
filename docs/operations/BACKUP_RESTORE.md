@@ -25,7 +25,7 @@ The row counts are read right after the dump. On a quiet instance they match the
 
 | Secret | Where it lives | Needed for |
 | --- | --- | --- |
-| Backup key (passphrase file, `AEGIS_BACKUP_KEY_FILE`) | Off the backup host, for example in a password manager or secrets store, with an offline copy. Use mode `600`; the script refuses group- or world-readable files. | Taking and restoring backups |
+| Backup key (passphrase file, `AEGIS_BACKUP_KEY_FILE`) | Off the backup host, for example in a password manager or secrets store, with an offline copy. Use mode `600` or `400`, owned by the user who runs the scripts. Both `backup.sh` and `restore.sh` refuse a key file with any group or other permission bit, or one owned by another user. | Taking and restoring backups |
 | `secrets/aegis_db_*_password` | Each environment's own `./secrets` (`scripts/generate-dev-secrets.sh`) | Starting PostgreSQL, migrations and the API |
 
 To create a key, run: `umask 077; head -c 32 /dev/urandom | base64 > /secure/aegis-backup.key`.
@@ -75,8 +75,8 @@ To make the restored instance the live one, stop the old project. Then either po
 
 `scripts/restore-rehearsal.sh` runs in CI as the `restore-rehearsal` job, which writes its evidence to the job summary. It runs these steps:
 
-1. Builds the image.
-2. Loads synthetic data into a source stack: two tenants, admins, a viewer, a denied action, and a claimed domain with a challenge and a verification attempt.
+1. Builds the image. Each run uses unique Compose project names (`aegis-rh-<run>-src` and `aegis-rh-<run>-restore`), and cleanup removes only the containers and volumes of that run.
+2. Loads synthetic data into a source stack: two tenants, admins, a viewer and a denied action. It also claims a domain, issues a challenge, and publishes the TXT value on a controlled DNS responder (`scripts/rehearsal/compose.dns.yaml`, source stack only). It then verifies the domain through the real `servers` resolver adapter, first `pending` and then `verified`.
 3. Backs the source up with a throwaway key.
 4. **Destroys the source stack and its volume.**
 5. Restores into an isolated project on port 8011.
@@ -87,22 +87,37 @@ To make the restored instance the live one, stop the old project. Then either po
    - Every table is owned by the migrator, and RLS is forced on `tenants` and on every table with a `tenant_id` column.
    - Restored sessions are revoked.
    - Users can sign in with their restored passwords.
-   - Tenant separation holds: the other tenant's memberships and domains return 404, and memberships are kept exactly.
+   - Tenant separation holds: the other tenant's memberships and domains return 404, the other tenant's admin cannot see the restored domain, and memberships are kept exactly.
+   - The restored domain is still `verified`, and the audit trail keeps the verification result.
+   - All three domain tables keep forced RLS.
    - CSRF still protects mutations.
-   - The audit trail is complete, and no password appears in audit details or logs.
+   - The audit trail is complete. No password appears in audit details or logs, and the challenge value appears nowhere in the source and restored logs, the audit trail or the restored database.
 7. Writes Markdown evidence to `$AEGIS_EVIDENCE_DIR` (default `backups/evidence`).
 
-Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, PostgreSQL 18.7, schema revision 0005, 2026-12-08):
+Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, PostgreSQL 18.7, schema revision 0005 with a verified domain, 2026-12-08):
 
 | Measure | Value |
 | --- | --- |
-| Encrypted backup size | 11.7 kB |
-| pg_dump + gpg | 0.24 s |
-| Decrypt + pg_restore (single transaction) | 0.23 s |
-| Restore start to readiness 200 | 9.60 s |
-| Checks | 41 / 41 passed |
+| Encrypted backup size | 11.8 kB |
+| pg_dump + gpg | 0.23 s |
+| Decrypt + pg_restore (single transaction) | 0.19 s |
+| Restore start to readiness 200 | 9.13 s |
+| Checks | 48 / 48 passed |
 
-These numbers come from synthetic data. Establish RPO and RTO with a rehearsal on representative volumes before production.
+CI's first green rehearsal measured 8.99 s from restore start to readiness on the pre-domain schema. The Product Owner uses the CI result as the baseline. These numbers come from synthetic data.
+
+## Recovery targets (candidates, DR-001 and DR-002 open)
+
+The Product Owner proposes these pilot candidates. The human project owner approves them after a representative rehearsal on the target host:
+
+| Target | Candidate |
+| --- | --- |
+| RPO | ≤ 24 hours |
+| RTO | ≤ 4 hours |
+| Schedule | Encrypted backup every 12 hours |
+| Monitoring | Alert on a failed or stale backup |
+
+Measure RTO from the declaration of the incident until the application checks pass. That span covers retrieving the key and the backup, the restore, reapplying retention, and the checks. Agree backup retention, key custody and backup storage before any real data is admitted (DR-002).
 
 ## Lost administrator: `recover-admin`
 
@@ -139,7 +154,7 @@ The password briefly appears in the `psql` process arguments inside the containe
 
 Audit events are append-only. The runtime role has `INSERT, SELECT` only, and RLS is forced. A runtime connection sees only the tenant set in its request context. Instance-scope events are visible to the database superuser only.
 
-Until an audit API exists, an operator with host access reads the trail like this:
+For the synthetic preview, reading the audit trail is an authorized host-operator procedure. An operator with host access reads it like this:
 
 ```bash
 docker compose exec -T -u postgres postgres psql -X -U postgres -d aegis -c \
@@ -172,4 +187,4 @@ docker compose exec -T -u postgres postgres psql -X -U postgres -d aegis -c \
 - These are logical backups only. There is no point-in-time recovery (WAL archiving), and the recovery point is the last backup.
 - Scheduling, retention and offsite copies are left to the operator. A real-data backup policy is out of scope for WP-006.
 - Restore works forward only. A backup from a newer schema than the image is not supported.
-- A tenant-facing audit read API (`audit:read`) is not in the frozen Phase 1 contract. Adding one is an open question for the Product Owner.
+- The `audit:read` capability is reserved and exposes no endpoint. The PO deferred a read-only, paginated tenant audit endpoint to Phase 5 (Security Operations), with capability enforcement, tenant isolation and redaction tests. Instance-wide audit stays operator-only.
