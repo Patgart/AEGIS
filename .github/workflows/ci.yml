@@ -1,6 +1,5 @@
 # Shared CI entry point (owned by Developer 1, WP-001).
-# Frontend checks are added here by Developer 1 once Developer 2 hands over the
-# WP-002 commands (docs/operations/RUNTIME.md, "CI").
+# Frontend commands are Developer 2's WP-002 handoff (frontend/README.md).
 name: ci
 
 on:
@@ -52,6 +51,28 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy
       - run: uv run pytest -v
+
+  frontend:
+    name: frontend (lint, transport tests, types, build, browser)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # engine-strict (frontend/.npmrc) fails the install on any other Node/npm version.
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm exec -- playwright install --with-deps --only-shell chromium
+      - run: npm run test:browser
 
   compose-smoke:
     name: compose smoke (AC-01 foundation subset)

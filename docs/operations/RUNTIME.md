@@ -127,15 +127,26 @@ One JSON object per line on stdout: `timestamp` (UTC), `level`, `component`, `ev
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), read-only token, actions pinned by commit SHA, no secrets:
 
 - `backend`: `uv sync --locked`, ruff lint and format check, mypy (strict), pytest including real-PostgreSQL tests against `postgres:18` (`AEGIS_TEST_REQUIRE_PG=1` turns a missing database into a failure instead of a skip).
-- `compose-smoke`: `scripts/compose-smoke.sh` on a clean runner.
+- `frontend`: Node from `frontend/.node-version` (npm pinned by `engines`, enforced by `engine-strict`), `npm ci --ignore-scripts`, `npm run check` (lint, transport tests, type check, production build), then Playwright browser tests against the built preview. Commands from Developer 2's WP-002 handoff ([frontend/README.md](../../frontend/README.md)).
+- `compose-smoke`: `scripts/compose-smoke.sh` on a clean runner, including the UI served from the image.
 
-Frontend handoff (WP-002): Developer 2 supplies the install/build/check commands and artifact path; Developer 1 adds them as a job here.
+## User interface
+
+The API image carries the built UI: a `node:24.23.0` build stage (pinned by digest) runs `npm ci --ignore-scripts` and `npm run build` on the named build context `frontend` (`additional_contexts` in `compose.yaml`; `--build-context frontend=frontend` for plain `docker build`). The runtime image holds only the static files in `/opt/aegis/frontend`; there is no Node process. With `AEGIS_FRONTEND_DIST_DIR` set (the image does), the API serves them at the origin root:
+
+- `/api/…` and `/health/…` always win; unknown paths there keep the JSON 404 envelope.
+- `/assets/*` (fingerprinted by Vite) is sent with `Cache-Control: public, max-age=31536000, immutable`; `index.html` and other files with `no-cache`.
+- Paths without a file extension return `index.html` (client-side routes); missing files return 404.
+- UI responses carry a strict same-origin `Content-Security-Policy` (`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`.
+
+Unset `AEGIS_FRONTEND_DIST_DIR` to run the API without the UI (for example in backend tests).
 
 ## Pinned inventory (2026-12-08)
 
 | Component | Version | License |
 | --- | --- | --- |
 | Base image | `python:3.13-slim-trixie@sha256:168d3a5d…e82a7` (Debian 13) | PSF / Debian packages |
+| UI build image | `node:24.23.0-trixie-slim@sha256:83079001…92143` (build stage only, not in the runtime image) | MIT / Debian packages |
 | PostgreSQL | `postgres:18-trixie@sha256:64c8b0d3…a9328` (18.7) | PostgreSQL |
 | uv (build only) | 0.11.32 | MIT / Apache-2.0 |
 | fastapi 0.165.2, starlette 1.10.0, pydantic 2.14.4, pydantic-settings 2.16.4, sqlalchemy 2.1.10, alembic 1.20.1, uvicorn 0.56.0 | locked in `backend/uv.lock` | MIT / BSD-3-Clause |

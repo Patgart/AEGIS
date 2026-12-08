@@ -65,7 +65,11 @@ services:
         limits: {cpus: "2.0", memory: 1g}
 
   migrate:
-    build: {context: ./backend}
+    build:
+      context: ./backend
+      # The image also carries the built UI (frontend/dist), served at the API origin.
+      additional_contexts:
+        frontend: ./frontend
     image: aegis-backend:local
     command: ["alembic", "upgrade", "head"]
     <<: *hardening
