@@ -1,0 +1,680 @@
+{
+  "synthetic": true,
+  "operations": [
+    {
+      "operation": "listDomains",
+      "method": "GET",
+      "path": "/api/v1/tenants/{tenant_id}/domains",
+      "scenarios": [
+        {
+          "name": "first_page",
+          "description": "Stable order by normalized name; bounded page size (1-200, default 50).",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "query": {
+              "limit": 2
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "items": [
+                {
+                  "id": "7d1f0000-0000-4000-8000-0000000d0001",
+                  "name": "example.com",
+                  "display_name": "example.com",
+                  "status": "verified",
+                  "created_at": "2026-01-15T09:00:00Z",
+                  "verified_at": "2026-01-15T09:20:00Z",
+                  "challenge_expires_at": null
+                },
+                {
+                  "id": "7d1f0000-0000-4000-8000-0000000d0003",
+                  "name": "mail.example.net",
+                  "display_name": "mail.example.net",
+                  "status": "pending",
+                  "created_at": "2026-01-15T09:10:00Z",
+                  "verified_at": null,
+                  "challenge_expires_at": null
+                }
+              ],
+              "next_cursor": "bWFpbC5leGFtcGxlLm5ldA"
+            }
+          }
+        },
+        {
+          "name": "last_page",
+          "description": "",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "query": {
+              "limit": 2,
+              "cursor": "bWFpbC5leGFtcGxlLm5ldA"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "items": [
+                {
+                  "id": "7d1f0000-0000-4000-8000-0000000d0002",
+                  "name": "xn--bcher-kva.example",
+                  "display_name": "bücher.example",
+                  "status": "pending",
+                  "created_at": "2026-01-15T09:05:00Z",
+                  "verified_at": null,
+                  "challenge_expires_at": "2026-01-16T09:05:00Z"
+                }
+              ],
+              "next_cursor": null
+            }
+          }
+        },
+        {
+          "name": "empty",
+          "description": "Tenant has no domains yet.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "items": [],
+              "next_cursor": null
+            }
+          }
+        },
+        {
+          "name": "non_member_tenant",
+          "description": "Same response as an unknown tenant.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000ffff"
+            }
+          },
+          "response": {
+            "status": 404,
+            "body": {
+              "error": {
+                "code": "not_found",
+                "message": "Not Found",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "expired",
+          "description": "Session expired.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            }
+          },
+          "response": {
+            "status": 401,
+            "body": {
+              "error": {
+                "code": "unauthenticated",
+                "message": "Unauthorized",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "createDomain",
+      "method": "POST",
+      "path": "/api/v1/tenants/{tenant_id}/domains",
+      "scenarios": [
+        {
+          "name": "success_unicode",
+          "description": "Input is normalized: trimmed, trailing dot removed, IDNA A-label, lower case.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "body": {
+              "name": " Bücher.Example. "
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "id": "7d1f0000-0000-4000-8000-0000000d0002",
+              "name": "xn--bcher-kva.example",
+              "display_name": "bücher.example",
+              "status": "pending",
+              "created_at": "2026-01-15T09:05:00Z",
+              "verified_at": null,
+              "challenge_expires_at": null
+            }
+          }
+        },
+        {
+          "name": "domain_exists",
+          "description": "Same normalized name already in this tenant (another tenant may claim it independently).",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "body": {
+              "name": "EXAMPLE.com."
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 409,
+            "body": {
+              "error": {
+                "code": "domain_exists",
+                "message": "Domain already exists in this tenant",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "invalid_domain_name",
+          "description": "Not a valid DNS name after normalization (single label, IP literal, wildcard, label too long, ...).",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "body": {
+              "name": "localhost"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 422,
+            "body": {
+              "error": {
+                "code": "invalid_domain_name",
+                "message": "Enter a fully qualified domain name such as example.com",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "forbidden",
+          "description": "Viewer lacks domains:manage.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+            },
+            "body": {
+              "name": "example.org"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "forbidden",
+                "message": "Forbidden",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "csrf_failed",
+          "description": "Missing or wrong X-CSRF-Token.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "body": {
+              "name": "example.org"
+            },
+            "headers": {
+              "Origin": "https://aegis.example"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "csrf_failed",
+                "message": "Cross-site request rejected",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "getDomain",
+      "method": "GET",
+      "path": "/api/v1/tenants/{tenant_id}/domains/{domain_id}",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "id": "7d1f0000-0000-4000-8000-0000000d0002",
+              "name": "xn--bcher-kva.example",
+              "display_name": "bücher.example",
+              "status": "pending",
+              "created_at": "2026-01-15T09:05:00Z",
+              "verified_at": null,
+              "challenge_expires_at": "2026-01-16T09:05:00Z"
+            }
+          }
+        },
+        {
+          "name": "foreign_domain",
+          "description": "Domain id of another tenant: same as unknown.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            }
+          },
+          "response": {
+            "status": 404,
+            "body": {
+              "error": {
+                "code": "not_found",
+                "message": "Not Found",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "issueDomainChallenge",
+      "method": "POST",
+      "path": "/api/v1/tenants/{tenant_id}/domains/{domain_id}/challenge",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "Create this TXT record, then verify. The value is shown only once; issuing again replaces it and the old value stops working.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 201,
+            "body": {
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002",
+              "record_name": "_aegis-challenge.xn--bcher-kva.example",
+              "record_type": "TXT",
+              "record_value": "aegis-domain-verification=U3ludGhldGljQ2hhbGxlbmdlVG9rZW4wMDAwMDAwMDA",
+              "expires_at": "2026-01-16T09:05:00Z"
+            }
+          }
+        },
+        {
+          "name": "already_verified",
+          "description": "Verified domains need no challenge.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0001"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 409,
+            "body": {
+              "error": {
+                "code": "already_verified",
+                "message": "Domain is already verified",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "forbidden",
+          "description": "Viewer lacks domains:manage.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "forbidden",
+                "message": "Forbidden",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "verifyDomain",
+      "method": "POST",
+      "path": "/api/v1/tenants/{tenant_id}/domains/{domain_id}/verify",
+      "scenarios": [
+        {
+          "name": "verified",
+          "description": "Exact current value found: pending -> verified, challenge consumed.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "outcome": "verified",
+              "domain": {
+                "id": "7d1f0000-0000-4000-8000-0000000d0002",
+                "name": "xn--bcher-kva.example",
+                "display_name": "bücher.example",
+                "status": "verified",
+                "created_at": "2026-01-15T09:05:00Z",
+                "verified_at": "2026-01-15T10:00:00Z",
+                "challenge_expires_at": null
+              },
+              "checked_at": "2026-01-15T10:00:00Z"
+            }
+          }
+        },
+        {
+          "name": "already_verified",
+          "description": "Replay or concurrent success: no change.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0001"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "outcome": "already_verified",
+              "domain": {
+                "id": "7d1f0000-0000-4000-8000-0000000d0001",
+                "name": "example.com",
+                "display_name": "example.com",
+                "status": "verified",
+                "created_at": "2026-01-15T09:00:00Z",
+                "verified_at": "2026-01-15T09:20:00Z",
+                "challenge_expires_at": null
+              },
+              "checked_at": "2026-01-15T10:01:00Z"
+            }
+          }
+        },
+        {
+          "name": "pending",
+          "description": "No TXT record at the record name yet (DNS may be propagating). State unchanged.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "outcome": "pending",
+              "domain": {
+                "id": "7d1f0000-0000-4000-8000-0000000d0002",
+                "name": "xn--bcher-kva.example",
+                "display_name": "bücher.example",
+                "status": "pending",
+                "created_at": "2026-01-15T09:05:00Z",
+                "verified_at": null,
+                "challenge_expires_at": "2026-01-16T09:05:00Z"
+              },
+              "checked_at": "2026-01-15T09:30:00Z"
+            }
+          }
+        },
+        {
+          "name": "mismatch",
+          "description": "TXT records exist but none equals the current value (for example an old, replaced value). State unchanged.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "outcome": "mismatch",
+              "domain": {
+                "id": "7d1f0000-0000-4000-8000-0000000d0002",
+                "name": "xn--bcher-kva.example",
+                "display_name": "bücher.example",
+                "status": "pending",
+                "created_at": "2026-01-15T09:05:00Z",
+                "verified_at": null,
+                "challenge_expires_at": "2026-01-16T09:05:00Z"
+              },
+              "checked_at": "2026-01-15T09:40:00Z"
+            }
+          }
+        },
+        {
+          "name": "expired",
+          "description": "Challenge expired; issue a new one. State unchanged.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "outcome": "expired",
+              "domain": {
+                "id": "7d1f0000-0000-4000-8000-0000000d0002",
+                "name": "xn--bcher-kva.example",
+                "display_name": "bücher.example",
+                "status": "pending",
+                "created_at": "2026-01-15T09:05:00Z",
+                "verified_at": null,
+                "challenge_expires_at": "2026-01-16T09:05:00Z"
+              },
+              "checked_at": "2026-01-16T09:06:00Z"
+            }
+          }
+        },
+        {
+          "name": "no_active_challenge",
+          "description": "Pending domain without a challenge.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0003"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 409,
+            "body": {
+              "error": {
+                "code": "no_active_challenge",
+                "message": "Issue a challenge first",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "dns_unavailable",
+          "description": "Resolver failed or timed out within the deadline. Retry later; state unchanged.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 503,
+            "body": {
+              "error": {
+                "code": "dns_unavailable",
+                "message": "DNS lookup failed; try again later",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "rate_limited",
+          "description": "Too many verification attempts for this domain.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 429,
+            "body": {
+              "error": {
+                "code": "rate_limited",
+                "message": "Too many attempts; try again later",
+                "request_id": "synthetic-request-0001"
+              }
+            },
+            "headers": {
+              "Retry-After": "30"
+            }
+          }
+        },
+        {
+          "name": "forbidden",
+          "description": "Viewer lacks domains:manage.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0002"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "forbidden",
+                "message": "Forbidden",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "foreign_domain",
+          "description": "Domain id of another tenant.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "domain_id": "7d1f0000-0000-4000-8000-0000000d0001"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 404,
+            "body": {
+              "error": {
+                "code": "not_found",
+                "message": "Not Found",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from app.api.deps import ConnDep, TenantDep, require_capability
-from app.api.errors import ApiError, error_response
+from app.api.errors import ApiError, ErrorResponse, error_response
 from app.identity import service
 from app.identity.capabilities import Capability, TenantRole
 
@@ -40,7 +40,16 @@ def _out(row: service.MemberRow) -> MemberOut:
     return MemberOut(account_id=row.account_id, login=row.login, role=TenantRole(row.role))
 
 
-@router.get("", response_model=MemberPage)
+_E401 = {"model": ErrorResponse, "description": "unauthenticated"}
+_E403 = {"model": ErrorResponse, "description": "forbidden (capability) or csrf_failed"}
+_E404 = {"model": ErrorResponse, "description": "not_found: unknown or non-member tenant"}
+_E409 = {"model": ErrorResponse, "description": "last_admin"}
+_E422 = {"model": ErrorResponse, "description": "invalid_input"}
+
+
+@router.get(
+    "", response_model=MemberPage, responses={401: _E401, 403: _E403, 404: _E404, 422: _E422}
+)
 def list_memberships(
     access: TenantDep,
     conn: ConnDep,
@@ -59,7 +68,7 @@ def list_memberships(
 @router.patch(
     "/{account_id}",
     response_model=MemberOut,
-    responses={404: {}, 409: {"description": "last_admin"}},
+    responses={401: _E401, 403: _E403, 404: _E404, 409: _E409, 422: _E422},
 )
 def update_membership(
     account_id: uuid.UUID, body: MemberUpdate, access: TenantDep, conn: ConnDep, request: Request
@@ -76,7 +85,9 @@ def update_membership(
 
 
 @router.delete(
-    "/{account_id}", status_code=204, responses={404: {}, 409: {"description": "last_admin"}}
+    "/{account_id}",
+    status_code=204,
+    responses={401: _E401, 403: _E403, 404: _E404, 409: _E409},
 )
 def delete_membership(
     account_id: uuid.UUID, access: TenantDep, conn: ConnDep, request: Request
