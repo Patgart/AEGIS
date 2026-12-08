@@ -1,6 +1,6 @@
 # Identity and tenant isolation design (ADR-0002 proposal)
 
-Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003**; PO re-review findings (PO-003) addressed by migration `0003_active_admin_invariant`. [ADR-0002](../decisions/ADR-0002.md) records the approval. Section 13 records the member-assignment decision of the same day.
+Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003**; PO re-review findings (PO-003) addressed by migrations `0003_active_admin_invariant` and `0004_tenant_create_disable_race` (PO-005). [ADR-0002](../decisions/ADR-0002.md) records the approval. Section 13 records the member-assignment decision of the same day.
 
 The body below describes the implemented design. It differs from the original proposal in four places:
 
@@ -109,9 +109,10 @@ Invariant: every tenant keeps at least one **active** (not disabled) `tenant_adm
 - **Lock.** Every change that can reduce a tenant's administrators first takes the transaction-scoped advisory lock `aegis.lock_tenant_memberships(tenant)` (key `hashtextextended('aegis.memberships:' || tenant, 0)`). Membership writes in the API take it for their one tenant. This serializes them, including two admins removing each other at once, without blocking other tenants and without granting the runtime role `UPDATE` on `tenants`.
 - **Demote or remove** (API). Under the lock, refuse with 409 `last_admin` when the target is an active admin and no *other active* admin exists. A disabled admin does not count, and can itself be demoted or removed.
 - **Disable an account** (CLI, `account_set_disabled`). Takes the instance-admin lock, then the lock of every tenant where the target is an admin, in tenant-id order, re-reading until the set is stable. Refuses (exit code 1, `last_active_admin`) when the target is the last active instance administrator or the last active admin of any tenant. Because both paths hold the same tenant lock, a concurrent disable and removal cannot both succeed.
+- **Create a tenant** (CLI, `tenant_create`, migration 0004). The first administrator must be active, checked inside the function while holding a share lock on its account row. `account_set_disabled` takes an exclusive lock on the same row before its checks, so a concurrent create and disable serialize: either the tenant commits first and the disable is refused as the tenant's last active admin, or the disable commits first and tenant creation is refused (`inactive_account`).
 - **Enable, promote, add** never reduce the count and need no check.
 
-Evidence: `test_last_admin_cannot_be_demoted_or_removed`, `test_concurrent_mutual_removal_never_leaves_zero_admins`, `test_disabling_last_active_tenant_admin_is_refused`, `test_disabled_peer_admin_does_not_count`, `test_last_active_instance_admin_cannot_disable_itself`, `test_concurrent_disable_and_removal_keep_an_active_admin`.
+Evidence: `test_last_admin_cannot_be_demoted_or_removed`, `test_concurrent_mutual_removal_never_leaves_zero_admins`, `test_disabling_last_active_tenant_admin_is_refused`, `test_disabled_peer_admin_does_not_count`, `test_last_active_instance_admin_cannot_disable_itself`, `test_concurrent_disable_and_removal_keep_an_active_admin`, `test_tenant_creation_waits_for_a_concurrent_disable`, `test_concurrent_tenant_creation_and_disable_never_strand_a_tenant`.
 
 ## 9. Audit envelope (to freeze in WP-003 for WP-004/006)
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -706,6 +707,62 @@ def test_concurrent_disable_and_removal_keep_an_active_admin(
         assert _active_admins(world, world.tenant_b) >= 1, outcome
         # Exactly one of the two operations can win.
         assert outcome in ((204, cli.EXIT_ERROR), (401, cli.EXIT_OK), (409, cli.EXIT_OK)), outcome
+
+
+def _create_tenant(world: World, name: str, admin: str) -> int:
+    """CLI create-tenant; the caller provides root's password on sys.stdin."""
+    return cli.main(
+        ["create-tenant", "--as", "root", "--name", name, "--admin", admin], world.settings
+    )
+
+
+def _stranded_tenants(world: World) -> list[str]:
+    with superuser(world.db) as c:
+        return [
+            r[0]
+            for r in c.execute(
+                "SELECT t.name FROM aegis.tenants t WHERE NOT EXISTS ("
+                " SELECT 1 FROM aegis.memberships m JOIN aegis.accounts a ON a.id = m.account_id"
+                " WHERE m.tenant_id = t.id AND m.role = 'tenant_admin' AND a.disabled_at IS NULL)"
+            )
+        ]
+
+
+def test_tenant_creation_waits_for_a_concurrent_disable(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An uncommitted disable holds dave's row; tenant creation must wait and then refuse.
+    monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORDS["root"] + "\n"))
+    with superuser(world.db) as c:
+        c.autocommit = False
+        c.execute("UPDATE aegis.accounts SET disabled_at = now() WHERE login = 'dave'")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(_create_tenant, world, "Raced", "dave")
+            time.sleep(0.5)
+            assert not pending.done(), "tenant creation did not wait for the account row lock"
+            c.commit()
+            assert pending.result() == cli.EXIT_ERROR
+    assert _stranded_tenants(world) == []
+
+
+def test_concurrent_tenant_creation_and_disable_never_strand_a_tenant(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Root nominates dave as first admin of a new tenant while root disables dave.
+    for i in range(10):
+        with superuser(world.db) as c:
+            c.execute("UPDATE aegis.accounts SET disabled_at = NULL WHERE login = 'dave'")
+        # One password line per CLI invocation; both threads read from the same stdin.
+        monkeypatch.setattr("sys.stdin", io.StringIO((PASSWORDS["root"] + "\n") * 2))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            create = pool.submit(_create_tenant, world, f"Race {i}", "dave")
+            disable = pool.submit(
+                cli.main, ["disable-account", "--as", "root", "--login", "dave"], world.settings
+            )
+            outcome = (create.result(), disable.result())
+        assert _stranded_tenants(world) == [], outcome
+        # Either the tenant exists and the disable was refused, or the reverse.
+        assert outcome in ((cli.EXIT_OK, cli.EXIT_ERROR), (cli.EXIT_ERROR, cli.EXIT_OK)), outcome
 
 
 # --- login throttling (PO-003) --------------------------------------------------------

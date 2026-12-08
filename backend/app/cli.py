@@ -30,6 +30,9 @@ from app.identity.capabilities import TenantRole
 from app.identity.credentials import CredentialPolicyError, normalize_login, password_service
 
 EXIT_OK, EXIT_ERROR, EXIT_ALREADY, EXIT_AUTH = 0, 1, 3, 4
+# Business-rule refusals raised by the database functions (SQLSTATE P0001 + HINT);
+# their message is safe to show to the operator.
+REFUSAL_HINTS = frozenset({"last_active_admin", "inactive_account"})
 
 
 def _read_secret(prompt: str) -> str:
@@ -251,7 +254,7 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
             except DBAPIError as exc:
                 trans.rollback()
                 diag = getattr(exc.orig, "diag", None)
-                if diag is not None and diag.message_hint == "last_active_admin":
+                if diag is not None and diag.message_hint in REFUSAL_HINTS:
                     print(f"error: {diag.message_primary}", file=sys.stderr)
                     return EXIT_ERROR
                 print(
