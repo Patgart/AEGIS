@@ -63,6 +63,19 @@ sign_in() { # port login password jar -> prints csrf token, returns non-zero on 
   jq -r .csrf_token <<<"$body"
 }
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$@" || true; }
+# Leak scans never read from a pipe: each source is collected into a file first, and a
+# failed or empty collection is a failure, not "nothing found". scan_absent returns 0
+# when no needle occurs in the files, 1 when one does, 2 when grep itself fails.
+collect() { # file command... -> non-zero if the command fails or produces nothing
+  local file="$1"; shift
+  "$@" > "$file" 2>&1 || { echo "collection failed: $*" >&2; return 1; }
+  [[ -s "$file" ]] || { echo "collection empty: $*" >&2; return 1; }
+}
+scan_absent() { # needles-file file...
+  local rc=0
+  grep -qF -f "$1" -- "${@:2}" || rc=$?
+  case "$rc" in 0) return 1 ;; 1) return 0 ;; *) return 2 ;; esac
+}
 
 log "environment"
 env_line="$(uname -srm); $(docker version --format 'Docker Engine {{.Server.Version}}'); Docker Compose $(docker compose version --short 2>/dev/null || echo unknown)"
@@ -125,7 +138,7 @@ chmod 644 "$AEGIS_REHEARSAL_DNS_DIR/records.json"
 verified="$(post "$domains/$domain_id/verify" | jq -r .outcome)"
 [[ "$verified" == "verified" ]] && pass "source: domain verified through the controlled resolver" || fail "source: verify outcome $verified"
 # Keep the source logs: the challenge value must not appear in them.
-"${SRC_COMPOSE[@]}" logs --no-color api dns > "$work/source.log" 2>&1
+collect "$work/source.log" "${SRC_COMPOSE[@]}" logs --no-color api dns || fail "could not collect the source logs"
 
 log "backup"
 key="$work/backup.key"
@@ -133,10 +146,34 @@ key="$work/backup.key"
 backup_out="$(AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$SRC" scripts/backup.sh "$work/backups")"
 echo "$backup_out"
 dump="$(ls "$work"/backups/*.dump.gpg)"
+# Two concurrent backups into the same directory must produce two distinct, complete
+# pairs and leave no partial files behind.
+(AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$SRC" scripts/backup.sh "$work/concurrent" > "$work/concurrent-1.log" 2>&1) &
+first=$!
+(AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$SRC" scripts/backup.sh "$work/concurrent" > "$work/concurrent-2.log" 2>&1) &
+second=$!
+concurrent_ok=1
+wait "$first" || concurrent_ok=0
+wait "$second" || concurrent_ok=0
+pairs=0
+for candidate in "$work"/concurrent/*.dump.gpg; do
+  [[ -f "$candidate" ]] || continue
+  [[ "$(jq -r .sha256 "${candidate%.dump.gpg}.json")" == "$(sha256sum "$candidate" | cut -d' ' -f1)" ]] && pairs=$((pairs + 1))
+done
+leftovers="$(find "$work/concurrent" -type f ! -name '*.dump.gpg' ! -name '*.json' | wc -l)"
+[[ "$concurrent_ok" == "1" && "$pairs" == "2" && "$leftovers" == "0" ]] \
+  && pass "two concurrent backups wrote two distinct complete pairs" \
+  || fail "concurrent backups: exit ok=$concurrent_ok, verified pairs=$pairs, leftover files=$leftovers"
 manifest="${dump%.dump.gpg}.json"
 jq . "$manifest"
-if head -c 5 "$dump" | grep -q PGDMP; then fail "backup is not encrypted"; else pass "backup is encrypted (no PGDMP header)"; fi
-if strings "$dump" | grep -qE 'Synthetic A|argon2'; then fail "plaintext found in backup"; else pass "no plaintext in backup"; fi
+[[ "$(head -c 5 "$dump")" != "PGDMP" ]] && pass "backup is encrypted (no PGDMP header)" || fail "backup is not encrypted"
+printf '%s\n' 'Synthetic A' 'argon2' > "$work/plaintext.needles"
+if collect "$work/backup.strings" strings -n 4 "$dump"; then
+  scan_absent "$work/plaintext.needles" "$work/backup.strings" && rc=0 || rc=$?
+  case "$rc" in 0) pass "no plaintext in backup" ;; 1) fail "plaintext found in backup" ;; *) fail "backup scan failed" ;; esac
+else
+  fail "could not read the backup for the plaintext scan"
+fi
 
 log "simulated loss of the source"
 "${SRC_COMPOSE[@]}" down --volumes --remove-orphans
@@ -168,9 +205,9 @@ owned="$(psql_dst "SELECT count(*) FROM pg_tables WHERE schemaname = 'aegis' AND
 [[ "$owned" == "0" ]] && pass "all tables owned by the migrator" || fail "$owned tables not owned by the migrator"
 # Every tenant-scoped table (one with a tenant_id column) and tenants itself must keep
 # forced row-level security after the restore.
-rls="$(psql_dst "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'aegis' AND c.relforcerowsecurity")"
-unprotected="$(psql_dst "SELECT string_agg(DISTINCT c.relname, ',') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid WHERE n.nspname = 'aegis' AND c.relkind = 'r' AND (a.attname = 'tenant_id' OR c.relname = 'tenants') AND NOT c.relforcerowsecurity")"
-[[ -z "$unprotected" && ",$rls," == *",tenants,"* ]] && pass "forced row-level security on $rls" || fail "tenant tables without forced RLS: $unprotected (forced: $rls)"
+rls="$(psql_dst "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'aegis' AND c.relrowsecurity AND c.relforcerowsecurity")"
+unprotected="$(psql_dst "SELECT string_agg(DISTINCT c.relname, ',') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid WHERE n.nspname = 'aegis' AND c.relkind = 'r' AND (a.attname = 'tenant_id' OR c.relname = 'tenants') AND NOT (c.relrowsecurity AND c.relforcerowsecurity)")"
+[[ -z "$unprotected" && ",$rls," == *",tenants,"* ]] && pass "row-level security enabled and forced on $rls" || fail "tenant tables without enabled+forced RLS: $unprotected (protected: $rls)"
 active="$(psql_dst 'SELECT count(*) FROM aegis.sessions WHERE revoked_at IS NULL')"
 [[ "$active" == "0" ]] && pass "restored sessions revoked" || fail "$active restored sessions still active"
 [[ "$(status -b "$work/carol-src.jar" "$API/api/v1/session")" == "401" ]] && pass "pre-backup session cookie rejected" || fail "pre-backup session still accepted"
@@ -190,9 +227,9 @@ if sign_in $DST_PORT bob "${pw[bob]}" "$work/bob.jar" >/dev/null; then
 else
   fail "bob cannot sign in"
 fi
-domain_rls="$(psql_dst "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'aegis' AND c.relname LIKE 'domain%' AND c.relkind = 'r' AND c.relforcerowsecurity")"
+domain_rls="$(psql_dst "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'aegis' AND c.relname LIKE 'domain%' AND c.relkind = 'r' AND c.relrowsecurity AND c.relforcerowsecurity")"
 [[ "$domain_rls" == "domain_challenges,domain_verification_attempts,domains" ]] \
-  && pass "forced RLS on all three domain tables" || fail "domain tables with forced RLS: $domain_rls"
+  && pass "RLS enabled and forced on all three domain tables" || fail "domain tables with enabled+forced RLS: $domain_rls"
 if sign_in $DST_PORT carol "${pw[carol]}" "$work/carol.jar" >/dev/null; then
   names="$(curl -s -b "$work/carol.jar" "$API/api/v1/session" | jq -r '[.memberships[].tenant_name] | join(",")')"
   [[ "$names" == "Synthetic A" ]] && pass "carol keeps exactly her membership" || fail "carol memberships: $names"
@@ -208,20 +245,29 @@ for want in instance.bootstrapped:success tenant.created:success membership.crea
             domain.verification:failed domain.verification:success instance.restored:success; do
   [[ " $trail " == *" $want "* ]] && pass "audit has $want" || fail "audit lacks $want"
 done
-leak=0
-for secret in "${pw[@]}"; do
-  docker compose -p "$DST" logs --no-color api | grep -qF "$secret" && leak=1
-  psql_dst "SELECT details::text FROM aegis.audit_events" | grep -qF "$secret" && leak=1
-done
-[[ "$leak" == "0" ]] && pass "no password in audit details or API logs" || fail "password leaked"
+printf '%s\n' "${pw[@]}" > "$work/password.needles"
+printf '%s\n' "$challenge_value" > "$work/challenge.needles"
+if collect "$work/restore.log" docker compose -p "$DST" logs --no-color \
+   && collect "$work/audit.txt" psql_dst "SELECT action || ' ' || details::text FROM aegis.audit_events" \
+   && collect "$work/restored.sql" docker compose -p "$DST" exec -T -u postgres postgres pg_dump -U postgres -d aegis \
+   && [[ -s "$work/source.log" ]]; then
+  scan_absent "$work/password.needles" "$work/source.log" "$work/restore.log" "$work/audit.txt" && rc=0 || rc=$?
+  case "$rc" in
+    0) pass "no password in source or restored logs or audit details" ;;
+    1) fail "password leaked" ;;
+    *) fail "password scan failed" ;;
+  esac
+  scan_absent "$work/challenge.needles" "$work/source.log" "$work/restore.log" "$work/audit.txt" "$work/restored.sql" && rc=0 || rc=$?
+  case "$rc" in
+    0) pass "challenge value absent from logs, audit and the restored database" ;;
+    1) fail "challenge value leaked" ;;
+    *) fail "challenge scan failed" ;;
+  esac
+else
+  fail "could not collect logs, audit or database dump for the leak scans"
+fi
 verification="$(psql_dst "SELECT details->>'outcome' FROM aegis.audit_events WHERE action = 'domain.verification' AND outcome = 'success'")"
 [[ "$verification" == "verified" ]] && pass "restored audit keeps the verification result" || fail "verification audit: $verification"
-challenge_leak=0
-grep -qF "$challenge_value" "$work/source.log" && challenge_leak=1
-docker compose -p "$DST" logs --no-color > "$work/restore.log" 2>&1
-grep -qF "$challenge_value" "$work/restore.log" && challenge_leak=1
-docker compose -p "$DST" exec -T -u postgres postgres pg_dump -U postgres -d aegis | grep -qF "$challenge_value" && challenge_leak=1
-[[ "$challenge_leak" == "0" ]] && pass "challenge value absent from logs, audit and the restored database" || fail "challenge value leaked"
 
 log "evidence"
 mkdir -p "$evidence_dir"

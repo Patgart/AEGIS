@@ -16,8 +16,10 @@ The dump streams from the container straight into `gpg --symmetric` (AES-256). T
 
 | File | Content |
 | --- | --- |
-| `aegis-<UTC stamp>.dump.gpg` | Encrypted dump |
-| `aegis-<UTC stamp>.json` | Manifest with the format, SHA-256 and size of the `.gpg` file, the schema revision, the PostgreSQL version, the dump duration and the per-table row counts. It contains no data. |
+| `aegis-<UTC stamp>-<random>.dump.gpg` | Encrypted dump |
+| `aegis-<UTC stamp>-<random>.json` | Manifest with the format, SHA-256 and size of the `.gpg` file, the schema revision, the PostgreSQL version, the dump duration and the per-table row counts. It contains no data. |
+
+Each run reserves a unique name. Both files are written under `.partial` names and published (dump first, then manifest, never overwriting) only after both writes succeed, so concurrent backups cannot clobber each other and a manifest always sits next to a complete dump.
 
 The row counts are read right after the dump. On a quiet instance they match the dump exactly. Under concurrent writes they are only indicative. Stop the `api` service first when exact counts matter.
 
@@ -48,7 +50,7 @@ A restore always goes into a **new Compose project with an empty volume**. The s
 ```bash
 AEGIS_BACKUP_KEY_FILE=/secure/aegis-backup.key \
 AEGIS_COMPOSE_PROJECT=aegis-restore AEGIS_API_PORT=8001 \
-  scripts/restore.sh backups/aegis-<stamp>.dump.gpg
+  scripts/restore.sh backups/aegis-<stamp>-<random>.dump.gpg
 ```
 
 Prerequisites:
@@ -77,21 +79,21 @@ To make the restored instance the live one, stop the old project. Then either po
 
 1. Builds the image. Each run uses unique Compose project names (`aegis-rh-<run>-src` and `aegis-rh-<run>-restore`), and cleanup removes only the containers and volumes of that run.
 2. Loads synthetic data into a source stack: two tenants, admins, a viewer and a denied action. It also claims a domain, issues a challenge, and publishes the TXT value on a controlled DNS responder (`scripts/rehearsal/compose.dns.yaml`, source stack only). It then verifies the domain through the real `servers` resolver adapter, first `pending` and then `verified`.
-3. Backs the source up with a throwaway key.
+3. Backs the source up with a throwaway key, and runs two more backups concurrently into one directory to check that they produce two distinct, complete pairs.
 4. **Destroys the source stack and its volume.**
 5. Restores into an isolated project on port 8011.
 6. Checks the restored instance:
    - Schema revision and per-table row counts match the manifest.
    - Readiness returns 200.
    - Application roles have no superuser, BYPASSRLS, CREATEROLE or CREATEDB attributes.
-   - Every table is owned by the migrator, and RLS is forced on `tenants` and on every table with a `tenant_id` column.
+   - Every table is owned by the migrator, and RLS is both enabled and forced on `tenants` and on every table with a `tenant_id` column.
    - Restored sessions are revoked.
    - Users can sign in with their restored passwords.
    - Tenant separation holds: the other tenant's memberships and domains return 404, the other tenant's admin cannot see the restored domain, and memberships are kept exactly.
    - The restored domain is still `verified`, and the audit trail keeps the verification result.
-   - All three domain tables keep forced RLS.
+   - All three domain tables keep RLS enabled and forced.
    - CSRF still protects mutations.
-   - The audit trail is complete. No password appears in audit details or logs, and the challenge value appears nowhere in the source and restored logs, the audit trail or the restored database.
+   - The audit trail is complete. No password appears in the source or restored logs or the audit trail, and the challenge value appears nowhere in those or in the restored database. The scans read collected files, never pipes, and a failed or empty collection fails the check.
 7. Writes Markdown evidence to `$AEGIS_EVIDENCE_DIR` (default `backups/evidence`).
 
 Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, PostgreSQL 18.7, schema revision 0005 with a verified domain, 2026-12-08):
@@ -99,10 +101,10 @@ Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, Postgre
 | Measure | Value |
 | --- | --- |
 | Encrypted backup size | 11.8 kB |
-| pg_dump + gpg | 0.23 s |
-| Decrypt + pg_restore (single transaction) | 0.19 s |
-| Restore start to readiness 200 | 9.13 s |
-| Checks | 48 / 48 passed |
+| pg_dump + gpg | 0.24 s |
+| Decrypt + pg_restore (single transaction) | 0.26 s |
+| Restore start to readiness 200 | 8.88 s |
+| Checks | 49 / 49 passed |
 
 CI's first green rehearsal measured 8.99 s from restore start to readiness on the pre-domain schema. The Product Owner uses the CI result as the baseline. These numbers come from synthetic data.
 
