@@ -84,7 +84,7 @@ All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../b
 | `AEGIS_PASSWORD_HASH_TIME_COST` / `_MEMORY_KIB` / `_PARALLELISM` | `3` / `65536` / `4` | Argon2id; production refuses less than t=2, m=19 MiB |
 | `AEGIS_LOGIN_LOCK_THRESHOLD` / `_BASE_SECONDS` / `_MAX_SECONDS` | `5` / `30` / `900` | per login and source address |
 | `AEGIS_LOGIN_FAILURE_WINDOW_SECONDS` | `900` | failures older than this stop counting once no lock is active |
-| `AEGIS_DNS_RESOLVER` | `none` | `none`: domain verification answers 503 `dns_unavailable`; `fake`: answers from `AEGIS_DNS_FAKE_RECORDS_FILE` (refused in production). See [domains](../api/DOMAINS.md) |
+| `AEGIS_DNS_RESOLVER` | `none` | `none`: domain verification answers 503 `dns_unavailable`; `servers`: TXT queries only to `AEGIS_DNS_RESOLVER_ADDRESSES` (comma-separated IPs, port `AEGIS_DNS_RESOLVER_PORT`, default 53); `fake`: answers from `AEGIS_DNS_FAKE_RECORDS_FILE` (refused in production). See [domains](../api/DOMAINS.md) |
 | `AEGIS_DOMAIN_CHALLENGE_TTL_SECONDS` / `AEGIS_DNS_DEADLINE_SECONDS` / `AEGIS_DNS_MAX_ATTEMPTS` | `86400` / `5` / `2` | challenge expiry and lookup bounds |
 | `AEGIS_DNS_VERIFY_PER_DOMAIN_PER_MINUTE` / `_PER_TENANT_PER_MINUTE` | `10` / `60` | 429 `rate_limited` with `Retry-After` beyond these |
 | `AEGIS_ENABLE_API_DOCS` | `false` | Swagger UI at `/api/v1/docs` loads third-party browser assets |
@@ -158,6 +158,7 @@ Unset `AEGIS_FRONTEND_DIST_DIR` to run the API without the UI (for example in ba
 | argon2-cffi 25.1.0, argon2-cffi-bindings 26.2.0, cffi 2.1.1, pycparser 3.12 (WP-003, decision D1) | locked | MIT / MIT / MIT-0 / BSD-3-Clause |
 | psycopg / psycopg-binary 3.3.9 | wheel bundles libpq and OpenSSL | LGPL-3.0-only (libpq: PostgreSQL, OpenSSL: Apache-2.0) |
 | idna 3.21 (WP-004 domain normalization; was already locked transitively, now a direct dependency) | locked | BSD-3-Clause |
+| dnspython 2.9.2 (WP-004 TXT lookups, owner decision 2026-12-08; no runtime dependencies) | locked | ISC |
 | Transitive: anyio, h11, click, mako, markupsafe, annotated-types, annotated-doc, typing-extensions, typing-inspection, python-dotenv, opentelemetry-api | locked | MIT / BSD-3-Clause / PSF-2.0 / Apache-2.0 |
 
 Python 3.13 was chosen over 3.14 because it is the version the backend is tested on here and is supported upstream until 2029. All licenses above are compatible with distribution under AGPL-3.0; a machine-generated SBOM and image notices remain open under R-06 before any image is distributed.

@@ -31,6 +31,10 @@ x-backend-env: &backend-env
   # Browsers accept Secure cookies on loopback; set false only for other plain-HTTP dev
   # hosts together with AEGIS_ENVIRONMENT=development.
   AEGIS_SESSION_COOKIE_SECURE: ${AEGIS_SESSION_COOKIE_SECURE:-true}
+  # Domain verification resolver: none (default, verify answers dns_unavailable) or
+  # servers with explicit operator-approved resolver IPs. See docs/api/DOMAINS.md.
+  AEGIS_DNS_RESOLVER: ${AEGIS_DNS_RESOLVER:-none}
+  AEGIS_DNS_RESOLVER_ADDRESSES: ${AEGIS_DNS_RESOLVER_ADDRESSES:-}
 
 services:
   postgres:

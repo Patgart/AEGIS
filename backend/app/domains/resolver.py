@@ -1,7 +1,8 @@
 """DNS TXT lookup adapters for domain verification (reads only).
 
 AEGIS never writes DNS and holds no DNS provider credentials. The resolver is chosen by
-configuration (AEGIS_DNS_RESOLVER); there is no implicit fallback to the host resolver.
+configuration (AEGIS_DNS_RESOLVER); there is no implicit fallback to the host resolver
+(dnspython is created with configure=False, so /etc/resolv.conf is never read).
 """
 
 from __future__ import annotations
@@ -11,6 +12,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+
+import dns.exception
+import dns.rdatatype
+import dns.resolver
 
 from app.core.config import Settings
 
@@ -66,6 +71,40 @@ class FakeResolver:
         return TxtAnswer(tuple(entry))
 
 
+class ServerResolver:
+    """Queries TXT records only at the configured recursive resolvers (no host config).
+
+    One query per call; BoundedResolver adds the attempt limit and overall deadline.
+    NXDOMAIN and NODATA are a successful lookup without records, not a failure.
+    """
+
+    def __init__(self, addresses: list[str], port: int, timeout_seconds: float) -> None:
+        resolver = dns.resolver.Resolver(configure=False)
+        resolver.nameservers = list(addresses)
+        resolver.port = port
+        resolver.timeout = timeout_seconds
+        resolver.lifetime = timeout_seconds
+        resolver.cache = None
+        self._resolver = resolver
+
+    def lookup_txt(self, name: str) -> TxtAnswer:
+        try:
+            answer = self._resolver.resolve(
+                name, dns.rdatatype.TXT, raise_on_no_answer=False, search=False
+            )
+        except dns.resolver.NXDOMAIN:
+            return TxtAnswer(())
+        except (dns.exception.DNSException, OSError):
+            raise ResolverUnavailable("DNS query failed") from None
+        records: list[str] = []
+        for rdata in answer.rrset or ():
+            try:
+                records.append(b"".join(rdata.strings).decode("ascii"))
+            except UnicodeDecodeError:
+                continue  # cannot equal an ASCII challenge value
+        return TxtAnswer(tuple(records))
+
+
 class BoundedResolver:
     """Applies the attempt limit and overall deadline around another resolver."""
 
@@ -88,7 +127,10 @@ class BoundedResolver:
 
 def resolver_for(settings: Settings) -> TxtResolver:
     inner: TxtResolver
-    if settings.dns_resolver == "fake" and settings.dns_fake_records_file is not None:
+    if settings.dns_resolver == "servers":
+        per_attempt = settings.dns_deadline_seconds / settings.dns_max_attempts
+        inner = ServerResolver(settings.dns_resolver_ips(), settings.dns_resolver_port, per_attempt)
+    elif settings.dns_resolver == "fake" and settings.dns_fake_records_file is not None:
         inner = FakeResolver(settings.dns_fake_records_file, settings.dns_deadline_seconds)
     else:
         inner = UnconfiguredResolver()
