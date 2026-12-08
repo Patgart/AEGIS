@@ -83,6 +83,7 @@ All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../b
 | `AEGIS_SESSION_COOKIE_SECURE` | `true` | `false` only outside production, for plain-HTTP dev hosts other than loopback |
 | `AEGIS_PASSWORD_HASH_TIME_COST` / `_MEMORY_KIB` / `_PARALLELISM` | `3` / `65536` / `4` | Argon2id; production refuses less than t=2, m=19 MiB |
 | `AEGIS_LOGIN_LOCK_THRESHOLD` / `_BASE_SECONDS` / `_MAX_SECONDS` | `5` / `30` / `900` | per login and source address |
+| `AEGIS_LOGIN_FAILURE_WINDOW_SECONDS` | `900` | failures older than this stop counting once no lock is active |
 | `AEGIS_ENABLE_API_DOCS` | `false` | Swagger UI at `/api/v1/docs` loads third-party browser assets |
 | `AEGIS_API_BIND_ADDRESS` / `AEGIS_API_PORT` | `127.0.0.1` / `8000` | Compose only. A non-loopback bind is network exposure and needs the DR-003 decision. |
 
@@ -100,11 +101,12 @@ Design: [identity and tenancy](../architecture/IDENTITY_AND_TENANCY.md). Provisi
 docker compose run --rm api python -m app.cli bootstrap --login admin              # once; exit 3 if already done
 docker compose run --rm api python -m app.cli create-account --as admin --login alice
 docker compose run --rm api python -m app.cli create-tenant --as admin --name "Example" --admin alice
+docker compose run --rm api python -m app.cli add-member --as admin --tenant <tenant-id> --login bob --role viewer
 docker compose run --rm api python -m app.cli set-password    --as admin --login alice   # revokes alice's sessions
 docker compose run --rm api python -m app.cli disable-account --as admin --login alice   # revokes alice's sessions
 ```
 
-An instance administrator has no access to tenant data unless they also hold a membership. Tenant admins manage memberships through `/api/v1/tenants/{tenant_id}/memberships`. The last tenant admin cannot be removed or demoted (409 `last_admin`).
+An instance administrator has no access to tenant data unless they also hold a membership. Only instance administrators add accounts to tenants (`add-member`), so the API never reveals whether a login exists. Tenant admins list members, change roles and remove members through `/api/v1/tenants/{tenant_id}/memberships`. Every tenant keeps at least one active tenant admin and the instance at least one active instance administrator: the last active tenant admin cannot be removed or demoted (409 `last_admin`), and `disable-account` refuses (exit code 1) to disable the last active admin of a tenant or of the instance. Disabled admins do not count.
 
 Browser clients: `POST /api/v1/session` with the `Origin` header, then send `X-CSRF-Token` (from the session response) and `Origin` on every POST/PATCH/DELETE.
 

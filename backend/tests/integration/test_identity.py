@@ -21,6 +21,7 @@ from sqlalchemy import text
 from app import cli
 from app.core.config import Settings
 from app.core.database import create_db_engine
+from app.identity.credentials import PasswordService
 from app.main import create_app
 from tests.integration.conftest import Database, alembic
 
@@ -311,10 +312,11 @@ def test_idle_and_absolute_expiry(world: World, app_client: TestClient, column: 
 def test_password_change_and_disable_revoke_sessions(
     world: World, app_client: TestClient, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
-    login(app_client, "alice")
+    # carol shares Tenant B's administration with bob, so disabling her is allowed.
+    login(app_client, "carol")
     stdin = PASSWORDS["root"] + "\n" + "brand-new-password-1\n"
     assert (
-        run_cli(world.settings, monkeypatch, stdin, command, "--as", "root", "--login", "alice")
+        run_cli(world.settings, monkeypatch, stdin, command, "--as", "root", "--login", "carol")
         == 0
     )
     assert app_client.get("/api/v1/session").status_code == 401
@@ -367,15 +369,12 @@ def test_mutations_require_origin_and_csrf_token(
 ) -> None:
     csrf = login(app_client, "alice")
     headers = {k: (csrf if v == "VALID" else v) for k, v in headers.items()}
-    r = app_client.post(
-        members_url(world.tenant_a), json={"login": "dave", "role": "viewer"}, headers=headers
-    )
+    carol = f"{members_url(world.tenant_a)}/{world.ids['carol']}"
+    r = app_client.patch(carol, json={"role": "viewer"}, headers=headers)
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "csrf_failed"
-    ok = app_client.post(
-        members_url(world.tenant_a), json={"login": "dave", "role": "viewer"}, headers=unsafe(csrf)
-    )
-    assert ok.status_code == 201
+    ok = app_client.patch(carol, json={"role": "viewer"}, headers=unsafe(csrf))
+    assert ok.status_code == 200
 
 
 # --- tenant isolation and authorization -----------------------------------------------
@@ -391,11 +390,6 @@ def test_foreign_and_unknown_tenants_are_indistinguishable(
     assert foreign.json()["error"]["code"] == unknown.json()["error"]["code"] == "not_found"
     bob = world.ids["bob"]
     for r in (
-        app_client.post(
-            members_url(world.tenant_b),
-            json={"login": "alice", "role": "tenant_admin"},
-            headers=unsafe(csrf),
-        ),
         app_client.patch(
             f"{members_url(world.tenant_b)}/{bob}", json={"role": "viewer"}, headers=unsafe(csrf)
         ),
@@ -435,19 +429,23 @@ def test_listing_is_tenant_scoped_and_paginated(world: World, app_client: TestCl
 
 def test_viewer_cannot_manage_and_denial_is_audited(world: World, app_client: TestClient) -> None:
     csrf = login(app_client, "carol")
-    r = app_client.post(
-        members_url(world.tenant_a), json={"login": "dave", "role": "viewer"}, headers=unsafe(csrf)
+    r = app_client.patch(
+        f"{members_url(world.tenant_a)}/{world.ids['alice']}",
+        json={"role": "viewer"},
+        headers=unsafe(csrf),
     )
     assert r.status_code == 403 and r.json()["error"]["code"] == "forbidden"
-    denied = audit_rows(world, "membership.created")
+    denied = audit_rows(world, "membership.role_changed")
     assert denied[-1][0] == "denied" and denied[-1][3] == world.tenant_a
     assert denied[-1][4] == {"capability": "memberships:manage"}
     assert denied[-1][5]  # request correlation id recorded
     # Same account is admin in tenant B and may manage there.
-    ok = app_client.post(
-        members_url(world.tenant_b), json={"login": "dave", "role": "viewer"}, headers=unsafe(csrf)
+    ok = app_client.patch(
+        f"{members_url(world.tenant_b)}/{world.ids['bob']}",
+        json={"role": "viewer"},
+        headers=unsafe(csrf),
     )
-    assert ok.status_code == 201
+    assert ok.status_code == 200
 
 
 def test_instance_admin_has_no_implicit_tenant_access(world: World, app_client: TestClient) -> None:
@@ -524,6 +522,247 @@ def test_concurrent_mutual_removal_never_leaves_zero_admins(world: World) -> Non
             ).fetchone()[0]
         assert admins >= 1, codes
         assert codes in ([204, 404], [204, 409]), codes
+
+
+# --- member assignment (decision 2026-12-08: instance admin adds, Phase 1) ------------
+
+
+def _add_member(
+    world: World, monkeypatch: pytest.MonkeyPatch, tenant: uuid.UUID, name: str, role: str
+) -> int:
+    return run_cli(
+        world.settings,
+        monkeypatch,
+        PASSWORDS["root"] + "\n",
+        "add-member",
+        "--as",
+        "root",
+        "--tenant",
+        str(tenant),
+        "--login",
+        name,
+        "--role",
+        role,
+    )
+
+
+def test_api_cannot_add_members(world: World, app_client: TestClient) -> None:
+    # No endpoint answers whether a login exists: a tenant admin cannot probe accounts.
+    csrf = login(app_client, "alice")
+    for name in ("dave", "no-such-login"):
+        r = app_client.post(
+            members_url(world.tenant_a),
+            json={"login": name, "role": "viewer"},
+            headers=unsafe(csrf),
+        )
+        assert r.status_code == 405
+    assert (
+        "post"
+        not in app_client.get("/api/v1/openapi.json").json()["paths"][
+            "/api/v1/tenants/{tenant_id}/memberships"
+        ]
+    )
+
+
+def test_instance_admin_adds_members_with_the_cli(
+    world: World, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _add_member(world, monkeypatch, world.tenant_a, "dave", "viewer") == cli.EXIT_OK
+    login(app_client, "dave")
+    names = [m["tenant_name"] for m in app_client.get("/api/v1/session").json()["memberships"]]
+    assert names == ["Tenant A"]
+    created = audit_rows(world, "membership.created")
+    assert created[-1][:4] == ("success", "operator_cli", world.ids["root"], world.tenant_a)
+    # Duplicates, unknown logins and unknown tenants are refused without changes.
+    assert _add_member(world, monkeypatch, world.tenant_a, "dave", "viewer") == cli.EXIT_ERROR
+    assert _add_member(world, monkeypatch, world.tenant_a, "nobody", "viewer") == cli.EXIT_ERROR
+    assert _add_member(world, monkeypatch, uuid.uuid4(), "dave", "viewer") == cli.EXIT_ERROR
+
+
+def test_only_instance_admins_can_add_members(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = run_cli(
+        world.settings,
+        monkeypatch,
+        PASSWORDS["alice"] + "\n",
+        "add-member",
+        "--as",
+        "alice",
+        "--tenant",
+        str(world.tenant_a),
+        "--login",
+        "dave",
+        "--role",
+        "tenant_admin",
+    )
+    assert code == cli.EXIT_AUTH
+
+
+# --- active-admin invariant (PO-003) --------------------------------------------------
+
+
+def _cli(world: World, monkeypatch: pytest.MonkeyPatch, command: str, target: str) -> int:
+    stdin = PASSWORDS["root"] + "\n"
+    return run_cli(world.settings, monkeypatch, stdin, command, "--as", "root", "--login", target)
+
+
+def _active_admins(world: World, tenant: uuid.UUID) -> int:
+    with superuser(world.db) as c:
+        row = c.execute(
+            "SELECT count(*) FROM aegis.memberships m JOIN aegis.accounts a "
+            "ON a.id = m.account_id WHERE m.tenant_id = %s AND m.role = 'tenant_admin' "
+            "AND a.disabled_at IS NULL",
+            (tenant,),
+        ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
+def test_disabling_last_active_tenant_admin_is_refused(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _cli(world, monkeypatch, "disable-account", "alice") == cli.EXIT_ERROR
+    assert "last active tenant admin" in capsys.readouterr().err
+    assert _active_admins(world, world.tenant_a) == 1
+    assert audit_rows(world, "account.disabled") == []
+
+
+def test_disabled_peer_admin_does_not_count(
+    world: World, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Tenant B: bob and carol are admins. Disabling carol is allowed (bob remains) ...
+    assert _cli(world, monkeypatch, "disable-account", "carol") == cli.EXIT_OK
+    # ... but afterwards bob is the last *active* admin and cannot step down.
+    csrf = login(app_client, "bob")
+    bob = world.ids["bob"]
+    for r in (
+        app_client.patch(
+            f"{members_url(world.tenant_b)}/{bob}", json={"role": "viewer"}, headers=unsafe(csrf)
+        ),
+        app_client.delete(f"{members_url(world.tenant_b)}/{bob}", headers=unsafe(csrf)),
+    ):
+        assert r.status_code == 409 and r.json()["error"]["code"] == "last_admin"
+    # The disabled admin itself may still be demoted or removed.
+    carol = world.ids["carol"]
+    r = app_client.delete(f"{members_url(world.tenant_b)}/{carol}", headers=unsafe(csrf))
+    assert r.status_code == 204
+    # And bob cannot be disabled either.
+    assert _cli(world, monkeypatch, "disable-account", "bob") == cli.EXIT_ERROR
+    assert _active_admins(world, world.tenant_b) == 1
+
+
+def test_last_active_instance_admin_cannot_disable_itself(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _cli(world, monkeypatch, "disable-account", "root") == cli.EXIT_ERROR
+    assert "last active instance administrator" in capsys.readouterr().err
+    stdin = PASSWORDS["root"] + "\n" + "second-admin-password\n"
+    assert (
+        run_cli(
+            world.settings,
+            monkeypatch,
+            stdin,
+            "create-account",
+            "--as",
+            "root",
+            "--login",
+            "root2",
+            "--instance-admin",
+        )
+        == cli.EXIT_OK
+    )
+    assert _cli(world, monkeypatch, "disable-account", "root") == cli.EXIT_OK
+
+
+def test_concurrent_disable_and_removal_keep_an_active_admin(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Tenant B: root disables carol while carol removes bob. Whatever the interleaving,
+    # Tenant B must keep at least one active admin.
+    for _ in range(10):
+        monkeypatch.setattr("sys.stdin", io.StringIO(PASSWORDS["root"] + "\n"))
+        with superuser(world.db) as c:
+            c.execute("UPDATE aegis.accounts SET disabled_at = NULL")
+            c.execute(
+                "INSERT INTO aegis.memberships VALUES (%s, %s, 'tenant_admin') "
+                "ON CONFLICT (tenant_id, account_id) DO UPDATE SET role = 'tenant_admin'",
+                (world.tenant_b, world.ids["bob"]),
+            )
+        with new_client(world) as carol:
+            csrf = login(carol, "carol")
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                removal = pool.submit(
+                    carol.delete,
+                    f"{members_url(world.tenant_b)}/{world.ids['bob']}",
+                    headers=unsafe(csrf),
+                )
+                disable = pool.submit(
+                    cli.main,
+                    ["disable-account", "--as", "root", "--login", "carol"],
+                    world.settings,
+                )
+                outcome = (removal.result().status_code, disable.result())
+        assert _active_admins(world, world.tenant_b) >= 1, outcome
+        # Exactly one of the two operations can win.
+        assert outcome in ((204, cli.EXIT_ERROR), (401, cli.EXIT_OK), (409, cli.EXIT_OK)), outcome
+
+
+# --- login throttling (PO-003) --------------------------------------------------------
+
+
+def _attempt(client: TestClient, password: str) -> int:
+    r = client.post(
+        "/api/v1/session",
+        json={"login": "dave", "password": password},
+        headers={"Origin": ORIGIN},
+    )
+    return r.status_code
+
+
+def _attempt_row(world: World) -> tuple[int, object]:
+    with superuser(world.db) as c:
+        row = c.execute(
+            "SELECT failures, locked_until FROM aegis.login_attempts WHERE login = 'dave'"
+        ).fetchone()
+    assert row is not None
+    return int(row[0]), row[1]
+
+
+def test_locked_login_does_no_hashing_and_does_not_extend_the_lock(
+    world: World, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for _ in range(world.settings.login_lock_threshold):
+        assert _attempt(app_client, "not-the-password") == 401
+    failures, until = _attempt_row(world)
+    assert until is not None
+
+    calls: list[object] = []
+    original = PasswordService.verify
+
+    def counting(self: PasswordService, password_hash: str | None, password: str) -> bool:
+        calls.append(password_hash)
+        return original(self, password_hash, password)
+
+    monkeypatch.setattr(PasswordService, "verify", counting)
+    for password in ("not-the-password", PASSWORDS["dave"], "again-wrong"):
+        assert _attempt(app_client, password) == 401
+    assert calls == []
+    assert _attempt_row(world) == (failures, until)
+
+
+def test_failures_outside_the_window_stop_counting(world: World, app_client: TestClient) -> None:
+    for _ in range(world.settings.login_lock_threshold - 1):
+        assert _attempt(app_client, "not-the-password") == 401
+    with superuser(world.db) as c:
+        c.execute(
+            "UPDATE aegis.login_attempts SET updated_at = now() - make_interval(secs => %s) "
+            "WHERE login = 'dave'",
+            (world.settings.login_failure_window_seconds + 1,),
+        )
+    assert _attempt(app_client, "not-the-password") == 401
+    assert _attempt_row(world) == (1, None)
+    login(app_client, "dave")
 
 
 # --- database-level isolation (runtime role) ------------------------------------------
@@ -630,11 +869,11 @@ def test_runtime_role_cannot_reach_credentials_or_rewrite_audit(
         conn.execute(text(statement))
 
 
-def test_audit_trail_is_complete_and_free_of_secrets(world: World, app_client: TestClient) -> None:
+def test_audit_trail_is_complete_and_free_of_secrets(
+    world: World, app_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _add_member(world, monkeypatch, world.tenant_a, "dave", "viewer") == cli.EXIT_OK
     csrf = login(app_client, "alice")
-    app_client.post(
-        members_url(world.tenant_a), json={"login": "dave", "role": "viewer"}, headers=unsafe(csrf)
-    )
     app_client.patch(
         f"{members_url(world.tenant_a)}/{world.ids['dave']}",
         json={"role": "tenant_admin"},

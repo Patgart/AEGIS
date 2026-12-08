@@ -1,11 +1,12 @@
 # Identity and tenant isolation design (ADR-0002 proposal)
 
-Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003** (Ready for Review). [ADR-0002](../decisions/ADR-0002.md) records the approval.
+Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003**; PO re-review findings (PO-003) addressed by migration `0003_active_admin_invariant`. [ADR-0002](../decisions/ADR-0002.md) records the approval. Section 13 records the member-assignment decision of the same day.
 
-Implementation differs from the proposal in three places:
+The body below describes the implemented design. It differs from the original proposal in four places:
 
 - **CSRF token** is derived from the session token (`SHA-256("aegis-csrf-v1:" + token)`), not stored. It needs no storage, it changes with every session, and it cannot be computed without the HttpOnly cookie. `sessions` has no `csrf_hash` column.
 - **Last-admin serialization** uses a transaction-scoped advisory lock keyed on the tenant id instead of `SELECT … FOR UPDATE` on the tenant row. This gives the same serialization without granting the runtime role UPDATE on `tenants`. All membership writes go through that lock.
+- **Admin invariant counts active accounts** (section 8). A disabled tenant admin no longer counts as the remaining admin, and disabling an account is refused when it would leave a tenant, or the instance, without an active administrator.
 - **Operator CLI** (`python -m app.cli`) authenticates an instance administrator with `--as <login>` and a password on stdin. `recover-admin` (migrator credentials) is deferred to the WP-006 runbook.
 
 ADR-0002 asks for: a scoped design, role grants, last-admin race handling, membership revocation model and planned PostgreSQL evidence. Each has a section below. Decisions that need PO approval are collected at the end.
@@ -39,7 +40,7 @@ Permissions are evaluated as named capabilities (`memberships:read`, `membership
 | `accounts` | no | `id uuid`, `login citext UNIQUE` (normalized, NFKC + lowercase), `password_hash text`, `is_instance_admin bool`, `disabled_at`, `password_changed_at` |
 | `tenants` | self | `id uuid`, `name`, `created_at`. Public identifier = `id` (random UUIDv4, never authorization) |
 | `memberships` | yes | `(tenant_id, account_id)` PK, `role` CHECK in (`tenant_admin`, `viewer`), FK to tenants and accounts |
-| `sessions` | no | `id uuid`, `token_hash bytea UNIQUE`, `csrf_hash bytea`, `account_id`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at` |
+| `sessions` | no | `id uuid`, `token_hash bytea UNIQUE`, `account_id`, `created_at`, `last_seen_at`, `expires_at`, `revoked_at` |
 | `login_attempts` | no | `(login, source)`, `failures`, `locked_until` |
 | `instance_state` | no | single row (`id = 1` CHECK), `bootstrapped_at` |
 
@@ -64,10 +65,11 @@ Builds on the WP-001 role model (migrator owns everything, runtime has DML via d
 - `memberships` gets a second, read-only policy `account_id = aegis.ctx_account()` so the API can list the caller's own memberships across tenants (needed to build `GET /session` and to authorize a tenant before setting tenant context).
 - The runtime role gets **no** privileges on `accounts.password_hash`, `sessions` or `login_attempts`. It reaches them only through:
   - `aegis.auth_lookup(login)` → `(account_id, password_hash, disabled)` for verification in Python;
-  - `aegis.session_resolve(token_hash)` → `(session_id, account_id, csrf_hash)` for a live, unexpired, unrevoked session, also bumping `last_seen_at`;
-  - `aegis.session_create / session_revoke / record_login_failure` for writes.
+  - `aegis.session_resolve(token_hash, idle_seconds)` → `(session_id, account_id, expires_at)` for a live, unexpired, unrevoked session, also bumping `last_seen_at`;
+  - `aegis.session_create / session_revoke` and `login_locked_until / login_failed / login_succeeded` for session and throttling state;
+  - `aegis.bootstrap_admin / account_create / account_set_password / account_set_disabled / tenant_create` for the operator CLI; each checks that the acting account is an active instance administrator (or the one-time bootstrap condition).
 
-  All are `SECURITY DEFINER`, owned by the migrator, with `SET search_path = aegis, pg_temp`, and `EXECUTE` granted only to the runtime role. This is the "explicit privileged lookup path" DATA_MODEL.md asks for, kept to five functions that can be reviewed line by line.
+  All are `SECURITY DEFINER`, owned by the migrator, with `SET search_path = aegis, pg_temp`, and `EXECUTE` granted only to the runtime role. This is the "explicit privileged lookup path" DATA_MODEL.md asks for, kept small enough to review line by line.
 
 ## 5. Request flow and pooled connections
 
@@ -88,20 +90,28 @@ Background jobs (Phase 2) use the same pattern: the job carries `tenant_id`, the
 | Cookie | `__Host-aegis_session`, `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`. Loopback development without TLS uses `aegis_session` without `Secure`, enabled only when `AEGIS_ENVIRONMENT=development` and the request host is a loopback address |
 | Lifetime | Idle timeout 30 min, absolute 12 h (configurable). New token on every sign-in (no fixation). Sign-out revokes the row |
 | Revocation | Disabling an account or changing its password revokes all its sessions in the same transaction |
-| CSRF | Unsafe methods require both an `Origin` header equal to the configured public origin and an `X-CSRF-Token` header matching the per-session token (returned by `GET /api/v1/session`, stored hashed). Either missing → 403 `csrf_failed` |
+| CSRF | Unsafe methods require both an `Origin` header equal to the configured public origin and an `X-CSRF-Token` header matching the per-session token. The token is derived, not stored: base64url(`SHA-256("aegis-csrf-v1:" + session token)`), returned by `POST` and `GET /api/v1/session`. Either check failing → 403 `csrf_failed` |
 | Password hashing | Argon2id via `argon2-cffi` (new dependency, decision D1), RFC 9106 second recommended parameters (t=3, p=4, m=64 MiB); parameters stored in the hash so they can be raised later with rehash-on-login |
-| Login limits | Per normalized login and per source address: after 5 failures, exponential lock starting at 30 s, capped at 15 min. Same generic 401 `invalid_credentials` for unknown login, wrong password, disabled account and lock. Verification of an unknown login still runs a dummy Argon2 hash to keep timing flat |
+| Login limits | Per normalized login and per source address: after 5 failures within the failure window (`AEGIS_LOGIN_FAILURE_WINDOW_SECONDS`, default 15 min), exponential lock starting at 30 s, capped at 15 min. While a lock is active, attempts are refused before any credential lookup or Argon2 work and do not extend the lock; they are still audited (`reason: locked`). Failures older than the window stop counting once no lock is active. Same generic 401 `invalid_credentials` for unknown login, wrong password, disabled account and lock. Verification of an unknown login still runs a dummy Argon2 hash to keep timing flat |
 
 ## 7. Bootstrap and operator provisioning
 
-Phase 1 provisioning is an operator CLI in the backend image (`aegis-admin`), run with `docker compose run --rm api aegis-admin …` using the runtime role and the same SECURITY DEFINER boundary (plus two functions `tenant_create`, `account_create` that check `is_instance_admin` of the acting account, or the bootstrap condition).
+Phase 1 provisioning is an operator CLI in the backend image, run with `docker compose run --rm api python -m app.cli …` using the runtime role and the SECURITY DEFINER functions listed in section 4. Commands: `bootstrap`, `create-account`, `create-tenant`, `add-member`, `set-password`, `disable-account`, `enable-account`; every command except `bootstrap` authenticates an instance administrator with `--as <login>` and a password on stdin. See [RUNTIME.md](../operations/RUNTIME.md).
 
-- `aegis-admin bootstrap --login <l>` reads the password from stdin, never from arguments. In one transaction: `INSERT INTO instance_state (id, bootstrapped_at) VALUES (1, now()) ON CONFLICT DO NOTHING`; if no row was inserted, exit code 3 "already bootstrapped" and nothing else happens. Otherwise create the account with `is_instance_admin = true`. Two concurrent runs: the primary key makes exactly one succeed.
-- Recovery when the only instance admin is lost: `aegis-admin recover-admin` run with the **migrator** credentials (operator has host access), audited, documented in the WP-006 runbook.
+- `bootstrap --login <l>` reads the password from stdin, never from arguments. In one transaction: `INSERT INTO instance_state (id, bootstrapped_at) VALUES (1, now()) ON CONFLICT DO NOTHING`; if no row was inserted, exit code 3 "already bootstrapped" and nothing else happens. Otherwise create the account with `is_instance_admin = true`. Two concurrent runs: the primary key makes exactly one succeed.
+- Recovery when the only instance admin is lost: a `recover-admin` command run with the **migrator** credentials (operator has host access), audited, documented in the WP-006 runbook.
+- Instances that already lost their last active administrator before migration 0003 (possible with the WP-003 code, which counted disabled admins) are recovered the same way. A tenant whose only admins are disabled is recovered by an instance administrator running `enable-account` for one of them. If no active instance administrator is left, there is no CLI path until WP-006 ships; the operator then needs a one-off SQL step with the migrator credentials, which Developer 1 provides on request.
 
 ## 8. Last-admin protection
 
-Any change that removes or demotes a `tenant_admin` runs in one transaction that first takes `SELECT … FROM tenants WHERE id = :tenant FOR UPDATE`, then counts remaining admins excluding the target, and refuses with 409 `last_admin` if the count would be zero. The tenant-row lock serializes all membership changes of one tenant, including two admins removing each other at once, without blocking other tenants.
+Invariant: every tenant keeps at least one **active** (not disabled) `tenant_admin`, and the instance keeps at least one active instance administrator.
+
+- **Lock.** Every change that can reduce a tenant's administrators first takes the transaction-scoped advisory lock `aegis.lock_tenant_memberships(tenant)` (key `hashtextextended('aegis.memberships:' || tenant, 0)`). Membership writes in the API take it for their one tenant. This serializes them, including two admins removing each other at once, without blocking other tenants and without granting the runtime role `UPDATE` on `tenants`.
+- **Demote or remove** (API). Under the lock, refuse with 409 `last_admin` when the target is an active admin and no *other active* admin exists. A disabled admin does not count, and can itself be demoted or removed.
+- **Disable an account** (CLI, `account_set_disabled`). Takes the instance-admin lock, then the lock of every tenant where the target is an admin, in tenant-id order, re-reading until the set is stable. Refuses (exit code 1, `last_active_admin`) when the target is the last active instance administrator or the last active admin of any tenant. Because both paths hold the same tenant lock, a concurrent disable and removal cannot both succeed.
+- **Enable, promote, add** never reduce the count and need no check.
+
+Evidence: `test_last_admin_cannot_be_demoted_or_removed`, `test_concurrent_mutual_removal_never_leaves_zero_admins`, `test_disabling_last_active_tenant_admin_is_refused`, `test_disabled_peer_admin_does_not_count`, `test_last_active_instance_admin_cannot_disable_itself`, `test_concurrent_disable_and_removal_keep_an_active_admin`.
 
 ## 9. Audit envelope (to freeze in WP-003 for WP-004/006)
 
@@ -118,7 +128,7 @@ Real PostgreSQL in CI, runtime role, two tenants A and B, one account member of 
 - Concurrent bootstrap ×5 → exactly one instance admin. Concurrent mutual removal of the last two admins ×50 iterations → never zero admins.
 - Sessions: expired, idle-expired, revoked, after password change, after membership removal (next request 404), fixation (token changes on login).
 - CSRF: missing token, wrong token, foreign `Origin`, missing `Origin` → 403; `GET` unaffected.
-- Login limits: 6th failure locked; lock is per login and source; timing of unknown vs known login within a stated tolerance.
+- Login limits: 6th failure locked; lock is per login and source; a locked login does no Argon2 work and does not extend the lock; failures outside the window stop counting.
 - Audit: each mutation above produces one event with the envelope fields and no secret values.
 
 ## 11. Alternatives considered
@@ -140,3 +150,15 @@ Real PostgreSQL in CI, runtime role, two tenants A and B, one account member of 
 | D4 | Non-member tenant access returns 404, not 403 | Approve; matches INTERFACES.md and avoids tenant enumeration |
 | D5 | Login identifier: free-form normalized login (not required to be an email) | Approve; SSO later maps external subjects to accounts |
 | D6 | Accept the stated limit that RLS does not protect against a compromised API process | Approve as documented residual risk under R-01 |
+
+## 13. Member assignment without account enumeration (decided)
+
+**Decision (human project owner, 2026-12-08): option B for Phase 1.** Only an instance administrator adds accounts to tenants, with `python -m app.cli add-member --as <admin> --tenant <id> --login <l> --role <role>`. The API no longer has `POST /api/v1/tenants/{t}/memberships`; tenant admins list members, change roles and remove members. Invitations (option C) are to be planned as a work package before the first multi-customer pilot.
+
+**Problem it solves.** The former `POST` endpoint answered 404 `account_not_found` when no active account had the login, and 201 or 409 otherwise, so any tenant admin could probe which logins exist on the instance (and whether an account is disabled), across tenant boundaries.
+
+| Option | How it works | Cost |
+| --- | --- | --- |
+| A. Accept for Phase 1 | Keep the endpoint, record as residual risk under R-01 | None now |
+| **B. Instance admin assigns, tenant admin manages (chosen)** | Only the operator CLI creates memberships; tenant admins change roles and remove existing members | Small; tenant admins depend on the operator for onboarding |
+| C. Invitations with uniform responses | Tenant admin creates an invitation for a login; the API always answers 202. The invited account accepts after sign-in; only then is the membership created. Invitations expire and are audited | Medium: new table, two endpoints, one UI flow (Developer 2) |
