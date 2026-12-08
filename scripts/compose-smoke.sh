@@ -10,6 +10,8 @@
 #   6. after PostgreSQL restarts, readiness recovers without restarting the API
 #   7. operator bootstrap runs once, sign-in issues a session, mutations need CSRF
 #      (WP-003, AC-03 subset)
+#   8. the built UI is served at the API origin root with fingerprinted, immutable
+#      assets, and unknown API paths still return the JSON error envelope
 # Tears the stack and its volume down afterwards unless KEEP_STACK=1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -50,7 +52,8 @@ scripts/generate-dev-secrets.sh
 "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
 if [[ -n "${AEGIS_BUILD_CA_FILE:-}" ]]; then
   # Builds behind a TLS-intercepting proxy: pass its CA as a BuildKit secret.
-  docker build --secret "id=build_ca,src=$AEGIS_BUILD_CA_FILE" -t aegis-backend:local backend
+  docker build --secret "id=build_ca,src=$AEGIS_BUILD_CA_FILE" \
+    --build-context frontend=frontend -t aegis-backend:local backend
 else
   "${COMPOSE[@]}" build
 fi
@@ -130,6 +133,24 @@ after="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$API/api/v1/session")
 [[ "$after" == "401" ]] && pass "revoked session 401" || fail "revoked session returned $after"
 rm -f "$jar" /tmp/aegis-smoke-login.json
 if "${COMPOSE[@]}" logs --no-color api | grep -qF "$admin_pw"; then fail "password found in API logs"; else pass "password absent from API logs"; fi
+
+log "user interface (WP-002 integration)"
+ui_headers="$(mktemp)"
+ui_code="$(curl -s -D "$ui_headers" -o /tmp/aegis-smoke-index.html -w '%{http_code}' "$API/")"
+[[ "$ui_code" == "200" ]] && pass "UI root 200" || fail "UI root returned $ui_code"
+grep -qi '^content-type: text/html' "$ui_headers" && pass "UI root is HTML" || fail "UI root content type"
+grep -qi '^content-security-policy: .*frame-ancestors' "$ui_headers" && pass "UI root sends CSP" || fail "UI root has no CSP"
+asset="$(grep -oE '/assets/[A-Za-z0-9._-]+\.js' /tmp/aegis-smoke-index.html | head -n 1)"
+if [[ -n "$asset" ]]; then
+  asset_headers="$(curl -s -D - -o /dev/null "$API$asset")"
+  grep -q '^HTTP/[0-9.]* 200' <<<"$asset_headers" && pass "UI asset $asset 200" || fail "UI asset $asset not 200"
+  grep -qi '^cache-control: .*immutable' <<<"$asset_headers" && pass "UI asset is immutable" || fail "UI asset cache headers"
+else
+  fail "no fingerprinted script in index.html"
+fi
+api404="$(curl -s "$API/api/v1/does-not-exist")"
+grep -q '"code":"not_found"' <<<"$api404" && pass "unknown API path keeps JSON 404" || fail "unknown API path returned: ${api404:0:80}"
+rm -f "$ui_headers" /tmp/aegis-smoke-index.html
 
 log "api log sample (structured JSON)"
 "${COMPOSE[@]}" logs --no-color --tail 5 api

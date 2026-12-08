@@ -1,7 +1,23 @@
 # syntax=docker/dockerfile:1
-# AEGIS backend image: API (default command) and migration entry point.
-# Base image pinned by digest; update deliberately and record in the dependency inventory.
+# AEGIS backend image: API (default command), migration entry point and the built UI.
+# Base images pinned by digest; update deliberately and record in the dependency inventory.
+# The frontend sources come from the named build context "frontend" (../frontend):
+#   docker build --build-context frontend=frontend -t aegis-backend:local backend
 ARG PYTHON_IMAGE=python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+ARG NODE_IMAGE=node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+
+FROM ${NODE_IMAGE} AS ui-build
+ENV NPM_CONFIG_UPDATE_NOTIFIER=false NPM_CONFIG_FUND=false NPM_CONFIG_AUDIT=false
+WORKDIR /src
+COPY --from=frontend package.json package-lock.json .npmrc ./
+# Exactly the locked dependencies, no install scripts. Node 24.23.0 ships npm 11.21.3,
+# which engine-strict requires.
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -s /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi \
+ && npm ci --ignore-scripts
+COPY --from=frontend index.html tsconfig.json vite.config.ts ./
+COPY --from=frontend src ./src
+RUN npm run build
 
 FROM ${PYTHON_IMAGE} AS builder
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -35,6 +51,8 @@ WORKDIR /opt/aegis/backend
 COPY --chown=root:root alembic.ini ./
 COPY --chown=root:root app ./app
 COPY --chown=root:root migrations ./migrations
+COPY --from=ui-build --chown=root:root /src/dist /opt/aegis/frontend
+ENV AEGIS_FRONTEND_DIST_DIR=/opt/aegis/frontend
 USER 10001:10001
 EXPOSE 8000
 # Liveness only: readiness (DB + schema) is a separate probe so that a database outage

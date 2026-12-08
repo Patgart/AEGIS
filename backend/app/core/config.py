@@ -94,6 +94,9 @@ class Settings(BaseSettings):
     # The OpenAPI document itself is always served at /api/v1/openapi.json.
     enable_api_docs: bool = False
 
+    # Directory with the built frontend (frontend/dist). Unset: the API serves no UI.
+    frontend_dist_dir: Path | None = None
+
     @field_validator("db_schema", "db_runtime_role")
     @classmethod
     def _identifier(cls, value: str) -> str:
