@@ -17,4 +17,4 @@ The record value is shown once when generated. Switching tenants, signing out, o
 
 ## Verification environment
 
-Frontend browser tests consume the published synthetic fixtures from the Phase 1 contract. The production bundle calls the same-origin API directly. In environments where WP-004 domain routes are unavailable, the Domains section reports that the resource is unavailable. Integrated acceptance of the live DNS workflow requires those routes and the approved DNS setup. [Phase 1 contract](../../contracts/phase1/README.md)
+Frontend browser tests consume the published synthetic fixtures from the Phase 1 contract. The production bundle calls the same-origin API directly. Run npm run test:live from frontend/ after the clean npm install and Chromium setup described in the frontend README. The command provisions an isolated loopback Compose stack, real PostgreSQL and the development-only file-backed DNS resolver, then removes the disposable stack. The live browser suite covers sign-in, tenant permissions, member changes and TXT verification without publishing DNS records. [Phase 1 contract](../../contracts/phase1/README.md)

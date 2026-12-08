@@ -1,0 +1,121 @@
+import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const frontend = join(root, "frontend");
+const temporaryRoot = await realpath(tmpdir());
+const project = `aegis-ac05-${randomBytes(6).toString("hex")}`;
+
+async function availablePort() {
+  const listener = createServer();
+  await new Promise((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = listener.address();
+  await new Promise((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+  return port;
+}
+
+function execute(program, args, options) {
+  const outcome = spawnSync(program, args, options);
+  if (outcome.error) throw outcome.error;
+  if (outcome.status !== 0) {
+    if (outcome.stderr) process.stderr.write(outcome.stderr);
+    throw new Error(`${program} exited with status ${outcome.status}`);
+  }
+  return outcome.stdout;
+}
+
+const port = await availablePort();
+const scratch = await mkdtemp(join(temporaryRoot, "aegis-ac05-"));
+const override = join(scratch, "compose.json");
+const baseArgs = ["compose", "-p", project, "-f", join(root, "compose.yaml"), "-f", override];
+const dnsFolder = join(scratch, "dns");
+const dnsFile = join(dnsFolder, "records.json");
+const origin = `http://127.0.0.1:${port}`;
+const env = { ...process.env, AEGIS_API_PORT: String(port), AEGIS_API_BIND_ADDRESS: "127.0.0.1" };
+const password = () => randomBytes(32).toString("base64url");
+const operatorPassword = password();
+const operator = "ac05-operator";
+const member = "ac05-member";
+const firstAdmin = "ac05-first-admin";
+const cli = (args, ...passwords) => execute("docker", [
+  ...baseArgs, "exec", "-T", "api", "python", "-m", "app.cli", ...args,
+], { env, input: passwords.join("\n") + "\n", encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+
+let composeConfigured = false;
+try {
+  await mkdir(dnsFolder, { mode: 0o755 });
+  await writeFile(dnsFile, "{}", { mode: 0o644 });
+  const secrets = {};
+  for (const role of ["superuser", "migrator", "runtime"]) {
+    const name = `aegis_db_${role}_password`;
+    const file = join(scratch, name);
+    await writeFile(file, password(), { mode: 0o644 });
+    secrets[name] = { file };
+  }
+  const testEnvironment = {
+    AEGIS_ENVIRONMENT: "development",
+    AEGIS_PUBLIC_ORIGIN: origin,
+    AEGIS_SESSION_COOKIE_SECURE: "false",
+  };
+  await writeFile(override, JSON.stringify({
+    secrets,
+    services: {
+      migrate: { image: `${project}-api`, environment: testEnvironment },
+      api: {
+        image: `${project}-api`,
+        pull_policy: "never",
+        environment: {
+          ...testEnvironment,
+          AEGIS_DNS_RESOLVER: "fake",
+          AEGIS_DNS_FAKE_RECORDS_FILE: "/aegis-test-dns/records.json",
+        },
+        volumes: [{ type: "bind", source: dnsFolder, target: "/aegis-test-dns", read_only: true }],
+      },
+    },
+  }));
+  composeConfigured = true;
+  execute("docker", [...baseArgs, "build", "migrate"], { env, stdio: "inherit" });
+  execute("docker", [...baseArgs, "up", "-d", "--wait", "--wait-timeout", "180"], { env, stdio: "inherit" });
+
+  cli(["bootstrap", "--login", operator], operatorPassword);
+  for (const login of [firstAdmin, member]) {
+    cli(["create-account", "--as", operator, "--login", login], operatorPassword, password());
+  }
+  function createTenant(name, admin) {
+    const output = cli(["create-tenant", "--as", operator, "--name", name, "--admin", admin], operatorPassword);
+    const id = output.match(/\(([0-9a-f-]{36})\)/i)?.[1];
+    if (!id) throw new Error("The operator CLI did not return a tenant ID.");
+    return id;
+  }
+  cli(["add-member", "--as", operator, "--tenant", createTenant("AC05 Viewer", firstAdmin), "--login", operator, "--role", "viewer"], operatorPassword);
+  cli(["add-member", "--as", operator, "--tenant", createTenant("AC05 Admin", operator), "--login", member, "--role", "viewer"], operatorPassword);
+  execute(process.execPath, ["node_modules/playwright/cli.js", "test", "--config", "playwright.live.config.ts"], {
+    cwd: frontend,
+    stdio: "inherit",
+    env: { ...env, AEGIS_LIVE_TEST_ORIGIN: origin, AEGIS_LIVE_TEST_DNS_FILE: dnsFile, AEGIS_LIVE_TEST_PASSWORD: operatorPassword },
+  });
+} finally {
+  try {
+    if (composeConfigured) {
+      execute("docker", [...baseArgs, "down", "--volumes"], { env, stdio: "inherit" });
+      const image = `${project}-api`;
+      if (spawnSync("docker", ["image", "inspect", image], { stdio: "ignore" }).status === 0) {
+        execute("docker", ["image", "rm", image], { stdio: "inherit" });
+      }
+    }
+  } finally {
+    const resolved = await realpath(scratch);
+    if (dirname(resolved) !== temporaryRoot || !basename(resolved).startsWith("aegis-ac05-")) {
+      throw new Error("Unexpected temporary directory. Resolve it before cleanup.");
+    }
+    await rm(resolved, { recursive: true, force: true });
+  }
+}

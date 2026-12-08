@@ -60,7 +60,7 @@
 
 **Assigned Developer** Developer 2
 
-**Status** In Progress
+**Status** Ready for Review
 
 **Objective** Make session, account membership and verified domains usable from the browser.
 
@@ -100,7 +100,7 @@
 
 **Implementation evidence (2026-12-08)** Developer 2 signed off on the corrected Phase 1 fixture revision d118377 after checking 45 scenarios, fixture actor and target, CSRF, Retry-After, and implemented OpenAPI parity. The WP-005 frontend implements session, tenant selection, permitted membership actions, and domain TXT proof. Windows verification passed all 9 transport and 11 Chromium tests, lint, type checking and production build. [Operator instructions](../operations/ADMINISTRATION.md)
 
-**Remaining evidence** Developer 1 should review the UI against the contract. Integrated AC-05 still requires live WP-004 domain operations. Product Owner acceptance follows integrated evidence.
+**Integrated AC-05 evidence (2026-12-08)** npm run test:live passed three Chromium cases against a clean same-origin Compose stack using WP-004 on main at 386c68b, PostgreSQL and the controlled DNS resolver. It covered keyboard sign-in, tenant selection and TXT proof, membership changes and last-admin protection, and late responses after tenant switch or sign-out. The nine transport and 11 fixture-browser tests also passed. Developer 1 review and the Product Owner decision are pending.
 
 ## WP-007 Core integration and operator handoff
 
