@@ -1,0 +1,145 @@
+# Developer 2 work packages
+
+## WP-002 Frontend and CI foundation
+
+**Work Package ID** WP-002
+
+**Title** Frontend and CI foundation
+
+**Priority** P0
+
+**Assigned Developer** Developer 2
+
+**Status** Ready for Development
+
+**Objective** Set up an accessible application shell and stable local frontend checks.
+
+**Business Value** Provide a predictable UI baseline and give integration work a runnable test surface.
+
+**Scope** React/TypeScript/Vite scaffold, same-origin API adapter shape, shell, theme support, fixtures and frontend CI commands.
+
+**Out of Scope** Live authentication, dashboards, chart dependencies and edits to shared workflow/Compose.
+
+**Functional Requirements** AEGIS-TEST-001 and AEGIS-DOC-001. Single documented compile/build/check path and fixture contract setup.
+
+**Non-Functional Requirements** Pin Node/tool versions and lockfiles. Verify keyboard interaction, focus visibility and 360 px/desktop layouts.
+
+**Security Requirements** SC-06. Synthetic fixtures, no secrets in bundled config, least-privilege shared CI integration.
+
+**Dependencies** ADR-0001. Work concurrently with WP-001. D1 owns shared workflow entry point.
+
+**Affected Components** Frontend workspace, fixture files and local CI scripts.
+
+**Interface Contracts** Use versioned prefix and same-origin client. Provide frontend build artifact path and exact CI commands to D1.
+
+**Implementation Deliverables** Buildable shell, dependency inventory, build/typecheck/lint/test commands and shared-check handoff.
+
+**Testing Requirements** Run clean lockfile install and frontend checks. Check skip/focus/theme interactions with browser/keyboard evidence.
+
+**Documentation Requirements** Document prerequisites, commands, synthetic fixtures and handoff.
+
+**Acceptance Criteria** Clean install and production build complete with lockfile, theme switch persists, keyboard reaches primary landmarks and the shell fits 360 px without horizontal scrolling. D1 can call the recorded commands independently.
+
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+
+**Risks** UI tooling can expand packages and build maintenance early.
+
+**Open Questions** Choose minimal accessible primitives and justify any extra UI dependencies.
+
+**Required Approvals** ADR-0001 scope. PO reviews significant framework additions. D1 validates workflow integration.
+
+## WP-005 Administration interface
+
+**Work Package ID** WP-005
+
+**Title** Administration interface
+
+**Priority** P0
+
+**Assigned Developer** Developer 2
+
+**Status** Blocked
+
+**Objective** Make session, account membership and verified domains usable from the browser.
+
+**Business Value** Let operators complete authorized setup without direct API calls.
+
+**Scope** Sign-in/out, tenant selection, permitted membership actions, domain list/create and proof workflow with accessible states.
+
+**Out of Scope** React implementation of server-side authorization, external IdP, exports, analytics and DNS changes.
+
+**Functional Requirements** AEGIS-UX-001. Render per-role workflows and usable pending, expired, unavailable, verified and unauthorized states.
+
+**Non-Functional Requirements** Keyboard accessible, responsive light/dark layouts and visible error/focus states.
+
+**Security Requirements** SC-01/02. Never persist or display sensitive session material. Clear scoped state on tenant change and discard stale responses.
+
+**Dependencies** WP-002 and agreed Phase 1 OpenAPI/fixtures. Start against fixtures when approved. Real integration requires WP-003 and WP-004.
+
+**Affected Components** Frontend routes/components, API client types and UI tests.
+
+**Interface Contracts** Consume versioned session, membership and domain schema from D1. Report schema issues in shared PR before changing client assumptions.
+
+**Implementation Deliverables** Usable workflows with test evidence and type/fixture integration.
+
+**Testing Requirements** Test role-specific affordances, denial responses, logout, tenant switch with old in-flight responses, DNS errors, keyboard and contrast.
+
+**Documentation Requirements** Update operator guidance for sign-in, switching tenants and TXT proof.
+
+**Acceptance Criteria** AC-05 passes against mocked and integrated interfaces. On tenant switch or logout the old tenant's domain results never render, including delayed responses.
+
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+
+**Risks** Stale generated client types or caching can leak data.
+
+**Open Questions** Review terminology and UI treatment of pending DNS proofs with fixture users.
+
+**Required Approvals** D1 reviews API assumptions and PO accepts UX evidence.
+
+## WP-007 Core integration and operator handoff
+
+**Work Package ID** WP-007
+
+**Title** Core integration and operator handoff
+
+**Priority** P0
+
+**Assigned Developer** Developer 2
+
+**Status** Blocked
+
+**Objective** Rehearse the full Phase 1 deployment and bring evidence together.
+
+**Business Value** Give the Product Owner an auditable basis for core preview acceptance.
+
+**Scope** End-to-end harness, accessibility and operator workflow validation, acceptance traceability and reference performance measurement.
+
+**Out of Scope** Phase 2 ingestion, production deployment, disruptive remote settings and implementation of D1-owned runtime fixes.
+
+**Functional Requirements** AEGIS-TEST-001 and AEGIS-DOC-001. Run core smoke and cross-tenant fixtures from a fresh environment.
+
+**Non-Functional Requirements** AEGIS-NFR-001. Record dataset and host; measure proposed domain list criterion with D1, pending threshold approval.
+
+**Security Requirements** SC-01 through SC-07 where applicable. Use synthetic data, exercise permission denial and verify log redaction.
+
+**Dependencies** WP-003 through WP-006 integrated. D1 supports runtime and query evidence.
+
+**Affected Components** Browser/integration harness, operator docs and acceptance register evidence.
+
+**Interface Contracts** Use existing published API and Compose interfaces. Share evidence mapped to AC IDs, control IDs and exact revision.
+
+**Implementation Deliverables** Reproducible integration commands, core preview checklist, test reports and documented gaps.
+
+**Testing Requirements** Run AC-01–05, two tenants, DNS failure fixtures, migration and restore smoke, and reference workload where an environment is available.
+
+**Documentation Requirements** Consolidate core install and verification walkthrough, known limits and review evidence.
+
+**Acceptance Criteria** AC-01–05 receive pass/fail results with reproducible commands and a reviewed SHA. Walkthrough can be followed from a fresh instance. Record proposed AC-10 measurement and missing environment prerequisites. Critical findings block acceptance.
+
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+
+**Risks** Fixture and real-app differences can hide integration defects.
+
+**Open Questions** Who provides the Linux reference environment and agreed workload profile? Track DR-001.
+
+**Required Approvals** PO accepts core preview after D1 reviews evidence and resolves merge blockers.

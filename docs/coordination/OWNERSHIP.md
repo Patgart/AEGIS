@@ -1,0 +1,11 @@
+# Ownership and Git collaboration
+
+- **Human project owner** decides license changes, major product or architectural departures, mandatory commercial dependencies or material cost, public production services, disclosure of sensitive data, reduced security, significant residual risk, breaking deployment changes, and irreversible operations.
+- **Product Owner** owns scope, requirements, package assignments, routine ADR disposition and formal acceptance. Open a decision request with options, evidence and consequences when a decision falls outside delegated authority.
+- **Developer 1** owns backend, API/OpenAPI, database/migrations, identity/tenant enforcement, ingestion/worker/protocol design and core runtime. D1 owns Compose and shared CI workflow entry points.
+- **Developer 2** owns frontend, client types, UX, dashboards, integration and browser tests and future sender/reputation/security operations and adapter UX. D2 owns frontend CI commands and fixtures under the jointly reviewed contract.
+- **Shared interfaces** have one publisher and a named reviewer. D1 publishes API/data/runtime contracts, D2 reviews client impact. D2 publishes frontend integration commands and fixtures, D1 reviews shared compatibility. Cross-module API changes require both reviewers' coordination and Product Owner decision when significant.
+
+Use package-scoped branches named `codex/wp-NNN-short-name`, forked from current `main`, and draft PRs with package, requirements, ADRs, tests and docs. Coordinate shared-file edits before starting and use one integration PR for a contract change. Commit only scoped changes. Resolve conflicts with the owning developer and rerun checks. Do not push commits directly to `main`. Before merge require peer review, passing required checks and Product Owner readiness review. Record formal acceptance when the approved criteria and evidence are complete. Remote rules are a project setting to verify with the human owner.
+
+Update backlog and handover for meaningful progress, status, contract changes or decisions. For a blocker record owner, dependency, next action and acceptance impact. Cross-review independently and record findings visibly in the PR and acceptance register.
