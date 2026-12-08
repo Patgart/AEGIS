@@ -13,6 +13,7 @@ from typing import Annotated, NoReturn
 from fastapi import APIRouter, Query
 
 from app.api.errors import ErrorResponse
+from app.api.openapi import CSRF_HEADER, RETRY_AFTER
 from app.domains.schemas import Challenge, Domain, DomainCreate, DomainPage, VerificationResult
 
 router = APIRouter(prefix="/tenants/{tenant_id}/domains", tags=["domains"])
@@ -53,6 +54,7 @@ def list_domains(
     response_model=Domain,
     status_code=201,
     operation_id="createDomain",
+    openapi_extra=CSRF_HEADER,
     summary="Add a pending domain (capability domains:manage)",
     responses={
         401: _E401,
@@ -85,6 +87,7 @@ def get_domain(tenant_id: uuid.UUID, domain_id: uuid.UUID) -> Domain:
     response_model=Challenge,
     status_code=201,
     operation_id="issueDomainChallenge",
+    openapi_extra=CSRF_HEADER,
     summary="Issue a new TXT challenge, invalidating any previous one (domains:manage)",
     responses={
         401: _E401,
@@ -101,13 +104,18 @@ def issue_challenge(tenant_id: uuid.UUID, domain_id: uuid.UUID) -> Challenge:
     "/{domain_id}/verify",
     response_model=VerificationResult,
     operation_id="verifyDomain",
+    openapi_extra=CSRF_HEADER,
     summary="Look up the TXT record once and report the outcome (domains:manage)",
     responses={
         401: _E401,
         403: _E403,
         404: _E404,
         409: {"model": ErrorResponse, "description": "no_active_challenge"},
-        429: {"model": ErrorResponse, "description": "rate_limited (Retry-After header)"},
+        429: {
+            "model": ErrorResponse,
+            "description": "rate_limited: wait Retry-After seconds",
+            "headers": RETRY_AFTER,
+        },
         503: {
             "model": ErrorResponse,
             "description": "dns_unavailable: resolver failed or timed out; retryable",

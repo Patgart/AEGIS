@@ -39,7 +39,9 @@ class DomainCreate(_Model):
     name: str = Field(
         min_length=1,
         max_length=300,
-        description="Domain name as typed; Unicode or A-label. Normalized server-side.",
+        description="Domain name as typed; Unicode or A-label. Normalized server-side; "
+        "the normalized name may be at most 236 octets so that the challenge record name "
+        "(_aegis-challenge.<name>) fits the 253-octet DNS limit.",
         examples=["Example.COM.", "bücher.example"],
     )
 

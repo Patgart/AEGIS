@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import ConnDep, TenantDep, require_capability
 from app.api.errors import ApiError, ErrorResponse, error_response
+from app.api.openapi import CSRF_HEADER
 from app.identity import service
 from app.identity.capabilities import Capability, TenantRole
 
@@ -69,6 +70,7 @@ def list_memberships(
     "/{account_id}",
     response_model=MemberOut,
     responses={401: _E401, 403: _E403, 404: _E404, 409: _E409, 422: _E422},
+    openapi_extra=CSRF_HEADER,
 )
 def update_membership(
     account_id: uuid.UUID, body: MemberUpdate, access: TenantDep, conn: ConnDep, request: Request
@@ -88,6 +90,7 @@ def update_membership(
     "/{account_id}",
     status_code=204,
     responses={401: _E401, 403: _E403, 404: _E404, 409: _E409},
+    openapi_extra=CSRF_HEADER,
 )
 def delete_membership(
     account_id: uuid.UUID, access: TenantDep, conn: ConnDep, request: Request

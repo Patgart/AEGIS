@@ -1,5 +1,14 @@
 {
   "synthetic": true,
+  "actors": {
+    "carol": {
+      "session": "session.json#current_api_v1_session_get/success",
+      "memberships": {
+        "Synthetic A": "viewer",
+        "Synthetic B": "tenant_admin"
+      }
+    }
+  },
   "operations": [
     {
       "operation": "sign_in_api_v1_session_post",
@@ -9,6 +18,7 @@
         {
           "name": "success",
           "description": "Valid credentials; sets the session cookie (HttpOnly, SameSite=Strict).",
+          "actor": "carol",
           "request": {
             "body": {
               "login": "carol",
@@ -57,6 +67,7 @@
         {
           "name": "invalid_credentials",
           "description": "Wrong password, unknown login, disabled account and locked login all look the same.",
+          "actor": "carol",
           "request": {
             "body": {
               "login": "carol",
@@ -80,6 +91,7 @@
         {
           "name": "csrf_failed",
           "description": "Origin missing or foreign.",
+          "actor": "carol",
           "request": {
             "body": {
               "login": "carol",
@@ -107,6 +119,7 @@
         {
           "name": "success",
           "description": "Current identity, memberships and capabilities; the UI derives tenant switcher and allowed actions from capabilities, never from role names.",
+          "actor": "carol",
           "request": {},
           "response": {
             "status": 200,
@@ -147,6 +160,7 @@
         {
           "name": "expired",
           "description": "Session idle (30 min) or absolute (12 h) expiry, revoked, or no cookie. Clear all tenant state and show sign-in.",
+          "actor": "carol",
           "request": {},
           "response": {
             "status": 401,
@@ -169,6 +183,7 @@
         {
           "name": "success",
           "description": "Revokes the session and clears the cookie.",
+          "actor": "carol",
           "request": {
             "headers": {
               "Origin": "https://aegis.example",
@@ -182,6 +197,7 @@
         {
           "name": "csrf_failed",
           "description": "Missing or wrong X-CSRF-Token.",
+          "actor": "carol",
           "request": {
             "headers": {
               "Origin": "https://aegis.example"

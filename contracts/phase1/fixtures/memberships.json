@@ -1,5 +1,14 @@
 {
   "synthetic": true,
+  "actors": {
+    "carol": {
+      "session": "session.json#current_api_v1_session_get/success",
+      "memberships": {
+        "Synthetic A": "viewer",
+        "Synthetic B": "tenant_admin"
+      }
+    }
+  },
   "operations": [
     {
       "operation": "list_memberships_api_v1_tenants__tenant_id__memberships_get",
@@ -9,9 +18,10 @@
         {
           "name": "first_page",
           "description": "Ordered by login; follow next_cursor.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
             },
             "query": {
               "limit": 1
@@ -22,31 +32,60 @@
             "body": {
               "items": [
                 {
-                  "account_id": "7d1f0000-0000-4000-8000-0000000a1100",
-                  "login": "alice",
+                  "account_id": "7d1f0000-0000-4000-8000-0000000c4400",
+                  "login": "carol",
                   "role": "tenant_admin"
                 }
               ],
-              "next_cursor": "YWxpY2U"
+              "next_cursor": "Y2Fyb2w"
             }
           }
         },
         {
           "name": "last_page",
           "description": "next_cursor null ends the list.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
             },
             "query": {
               "limit": 1,
-              "cursor": "YWxpY2U"
+              "cursor": "Y2Fyb2w"
             }
           },
           "response": {
             "status": 200,
             "body": {
               "items": [
+                {
+                  "account_id": "7d1f0000-0000-4000-8000-0000000da7e0",
+                  "login": "dave",
+                  "role": "viewer"
+                }
+              ],
+              "next_cursor": null
+            }
+          }
+        },
+        {
+          "name": "viewer_reads",
+          "description": "A viewer may list members (memberships:read).",
+          "actor": "carol",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "items": [
+                {
+                  "account_id": "7d1f0000-0000-4000-8000-0000000a1100",
+                  "login": "alice",
+                  "role": "tenant_admin"
+                },
                 {
                   "account_id": "7d1f0000-0000-4000-8000-0000000c4400",
                   "login": "carol",
@@ -60,6 +99,7 @@
         {
           "name": "non_member_tenant",
           "description": "Unknown tenant and tenant without membership are indistinguishable.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000ffff"
@@ -79,9 +119,10 @@
         {
           "name": "expired",
           "description": "Session expired.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
             }
           },
           "response": {
@@ -104,11 +145,12 @@
       "scenarios": [
         {
           "name": "success",
-          "description": "Role changed.",
+          "description": "Tenant admin carol promotes dave in Synthetic B.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
-              "account_id": "7d1f0000-0000-4000-8000-0000000c4400"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000da7e0"
             },
             "body": {
               "role": "tenant_admin"
@@ -121,19 +163,20 @@
           "response": {
             "status": 200,
             "body": {
-              "account_id": "7d1f0000-0000-4000-8000-0000000c4400",
-              "login": "carol",
+              "account_id": "7d1f0000-0000-4000-8000-0000000da7e0",
+              "login": "dave",
               "role": "tenant_admin"
             }
           }
         },
         {
           "name": "last_admin",
-          "description": "Would leave the tenant without an active tenant admin.",
+          "description": "Carol is the only active admin of Synthetic B and cannot demote herself.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
-              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000c4400"
             },
             "body": {
               "role": "viewer"
@@ -156,7 +199,8 @@
         },
         {
           "name": "forbidden",
-          "description": "Caller lacks memberships:manage in this tenant.",
+          "description": "Carol is only a viewer in Synthetic A (no memberships:manage).",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
@@ -183,11 +227,12 @@
         },
         {
           "name": "foreign_member",
-          "description": "Account is not a member of this tenant (or the tenant is not visible).",
+          "description": "Alice is not a member of Synthetic B.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
-              "account_id": "7d1f0000-0000-4000-8000-0000000b0b00"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
             },
             "body": {
               "role": "viewer"
@@ -217,11 +262,12 @@
       "scenarios": [
         {
           "name": "success",
-          "description": "Membership removed; takes effect on the member's next request.",
+          "description": "Carol removes dave from Synthetic B; takes effect on dave's next request.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
-              "account_id": "7d1f0000-0000-4000-8000-0000000c4400"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000da7e0"
             },
             "headers": {
               "Origin": "https://aegis.example",
@@ -234,11 +280,12 @@
         },
         {
           "name": "last_admin",
-          "description": "Would leave the tenant without an active tenant admin.",
+          "description": "Carol is the only active admin of Synthetic B and cannot remove herself.",
+          "actor": "carol",
           "request": {
             "path_params": {
-              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
-              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000c4400"
             },
             "headers": {
               "Origin": "https://aegis.example",
@@ -251,6 +298,31 @@
               "error": {
                 "code": "last_admin",
                 "message": "A tenant must keep at least one active tenant admin",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "forbidden",
+          "description": "Carol is only a viewer in Synthetic A.",
+          "actor": "carol",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "forbidden",
+                "message": "Forbidden",
                 "request_id": "synthetic-request-0001"
               }
             }

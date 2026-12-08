@@ -267,6 +267,17 @@
     "/api/v1/session": {
       "delete": {
         "operationId": "sign_out_api_v1_session_delete",
+        "parameters": [
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -541,6 +552,15 @@
               "title": "Tenant Id",
               "type": "string"
             }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -623,6 +643,15 @@
             "schema": {
               "format": "uuid",
               "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }

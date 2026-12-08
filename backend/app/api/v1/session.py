@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, SecretStr
 from app import audit
 from app.api.deps import ConnDep, PrincipalDep, SettingsDep, check_origin, cookie_name
 from app.api.errors import ErrorResponse, error_response
+from app.api.openapi import CSRF_HEADER
 from app.identity import service
 from app.identity.capabilities import Capability
 from app.identity.credentials import password_service
@@ -120,6 +121,7 @@ def current(principal: PrincipalDep, conn: ConnDep) -> SessionOut:
 @router.delete(
     "",
     status_code=204,
+    openapi_extra=CSRF_HEADER,
     responses={
         401: {"model": ErrorResponse, "description": "unauthenticated"},
         403: {"model": ErrorResponse, "description": "csrf_failed"},
