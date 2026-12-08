@@ -1,0 +1,117 @@
+# AEGIS core profile (WP-001, ADR-0001): PostgreSQL, one-shot migration, API.
+#
+# - Only the API is published, and only on host loopback (AEGIS_API_BIND_ADDRESS).
+# - PostgreSQL sits on an internal network with no host port and no Internet route.
+# - Credentials are Docker secrets read from ./secrets (generate with
+#   scripts/generate-dev-secrets.sh; never commit them).
+# - The API process holds only the runtime role password; the migration process only
+#   the migrator password; the PostgreSQL superuser password is used by initdb only.
+# See docs/operations/RUNTIME.md.
+
+name: aegis
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=16m,mode=1777"]
+
+x-backend-env: &backend-env
+  AEGIS_ENVIRONMENT: ${AEGIS_ENVIRONMENT:-production}
+  AEGIS_LOG_LEVEL: ${AEGIS_LOG_LEVEL:-INFO}
+  AEGIS_DB_HOST: postgres
+  AEGIS_DB_PORT: "5432"
+  AEGIS_DB_NAME: aegis
+  # Traffic stays on the internal Docker network; set "require"/"verify-full" when
+  # pointing at an external PostgreSQL.
+  AEGIS_DB_SSLMODE: ${AEGIS_DB_SSLMODE:-disable}
+  AEGIS_DB_RUNTIME_ROLE: aegis_runtime
+
+services:
+  postgres:
+    image: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: aegis
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/aegis_db_superuser_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=peer
+      AEGIS_DB_MIGRATOR_ROLE: aegis_migrator
+      AEGIS_DB_RUNTIME_ROLE: aegis_runtime
+    secrets:
+      - aegis_db_superuser_password
+      - aegis_db_migrator_password
+      - aegis_db_runtime_password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./deploy/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aegis -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    shm_size: 128m
+    stop_grace_period: 30s
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "2.0", memory: 1g}
+
+  migrate:
+    build: {context: ./backend}
+    image: aegis-backend:local
+    command: ["alembic", "upgrade", "head"]
+    <<: *hardening
+    environment:
+      <<: *backend-env
+      AEGIS_DB_USER: aegis_migrator
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/aegis_db_migrator_password
+    secrets: [aegis_db_migrator_password]
+    networks: [data]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 256m}
+
+  api:
+    image: aegis-backend:local
+    <<: *hardening
+    environment:
+      <<: *backend-env
+      AEGIS_DB_USER: aegis_runtime
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/aegis_db_runtime_password
+    secrets: [aegis_db_runtime_password]
+    ports:
+      - "${AEGIS_API_BIND_ADDRESS:-127.0.0.1}:${AEGIS_API_PORT:-8000}:8000"
+    networks: [data, edge]
+    depends_on:
+      # Startup ordering is a convenience only: the API tolerates PostgreSQL outages and
+      # reports them through /health/ready.
+      migrate: {condition: service_completed_successfully}
+    stop_grace_period: 25s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512m}
+
+networks:
+  # No external connectivity: only containers attached here can reach PostgreSQL.
+  data:
+    internal: true
+  # Needed to publish the API port on the host; the API is the only member.
+  edge: {}
+
+volumes:
+  postgres-data: {}
+
+secrets:
+  aegis_db_superuser_password:
+    file: ./secrets/aegis_db_superuser_password
+  aegis_db_migrator_password:
+    file: ./secrets/aegis_db_migrator_password
+  aegis_db_runtime_password:
+    file: ./secrets/aegis_db_runtime_password
