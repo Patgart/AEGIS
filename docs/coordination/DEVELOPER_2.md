@@ -10,7 +10,7 @@
 
 **Assigned Developer** Developer 2
 
-**Status** Ready for Development
+**Status** Ready for Review
 
 **Objective** Set up an accessible application shell and stable local frontend checks.
 
@@ -47,6 +47,8 @@
 **Open Questions** Choose minimal accessible primitives and justify any extra UI dependencies.
 
 **Required Approvals** ADR-0001 scope. PO reviews significant framework additions. D1 validates workflow integration.
+
+**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 review of Linux checks and static serving is pending. Product Owner acceptance is pending.
 
 ## WP-005 Administration interface
 
