@@ -1,6 +1,12 @@
 # Identity and tenant isolation design (ADR-0002 proposal)
 
-Status: **Proposed by Developer 1 for Product Owner review**, 2026-12-08. Resolves blocker B-01 / DR-005 input. Nothing here is implemented; WP-003 starts only after the PO records a disposition on [ADR-0002](../decisions/ADR-0002.md).
+Status: **Approved** by the human project owner on 2026-12-08 with decisions D1–D6 as recommended. **Implemented in WP-003** (Ready for Review). [ADR-0002](../decisions/ADR-0002.md) records the approval.
+
+Implementation differs from the proposal in three places:
+
+- **CSRF token** is derived from the session token (`SHA-256("aegis-csrf-v1:" + token)`), not stored. It needs no storage, it changes with every session, and it cannot be computed without the HttpOnly cookie. `sessions` has no `csrf_hash` column.
+- **Last-admin serialization** uses a transaction-scoped advisory lock keyed on the tenant id instead of `SELECT … FOR UPDATE` on the tenant row. This gives the same serialization without granting the runtime role UPDATE on `tenants`. All membership writes go through that lock.
+- **Operator CLI** (`python -m app.cli`) authenticates an instance administrator with `--as <login>` and a password on stdin. `recover-admin` (migrator credentials) is deferred to the WP-006 runbook.
 
 ADR-0002 asks for: a scoped design, role grants, last-admin race handling, membership revocation model and planned PostgreSQL evidence. Each has a section below. Decisions that need PO approval are collected at the end.
 

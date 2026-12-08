@@ -8,6 +8,8 @@
 #   4. the API runs as a non-root user, and runtime/migrator identities are separate
 #   5. with PostgreSQL stopped, readiness returns 503 while liveness stays 200
 #   6. after PostgreSQL restarts, readiness recovers without restarting the API
+#   7. operator bootstrap runs once, sign-in issues a session, mutations need CSRF
+#      (WP-003, AC-03 subset)
 # Tears the stack and its volume down afterwards unless KEEP_STACK=1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -99,6 +101,35 @@ log "recovery"
 if wait_for_status /health/ready 200 60; then pass "readiness recovers after postgres restart"; else fail "readiness did not recover"; fi
 api_restarts="$(docker inspect -f '{{.RestartCount}}' "$("${COMPOSE[@]}" ps -q api)")"
 [[ "$api_restarts" == "0" ]] && pass "api was not restarted" || fail "api restarted $api_restarts times"
+
+log "identity (WP-003)"
+admin_pw="smoke-$(head -c 12 /dev/urandom | base64 | tr -d '/+=')"
+if printf '%s\n' "$admin_pw" | "${COMPOSE[@]}" run --rm -T --no-deps api python -m app.cli bootstrap --login smoke-admin; then
+  pass "bootstrap created instance admin"
+else
+  fail "bootstrap failed"
+fi
+set +e
+printf '%s\n' "$admin_pw" | "${COMPOSE[@]}" run --rm -T --no-deps api python -m app.cli bootstrap --login other >/dev/null 2>&1
+second=$?
+set -e
+[[ "$second" == "3" ]] && pass "second bootstrap refused (exit 3)" || fail "second bootstrap exit $second"
+jar="$(mktemp)"
+login_code="$(curl -s -o /tmp/aegis-smoke-login.json -w '%{http_code}' -c "$jar" -H "Origin: $API" \
+  -H 'Content-Type: application/json' --data "{\"login\":\"smoke-admin\",\"password\":\"$admin_pw\"}" "$API/api/v1/session")"
+[[ "$login_code" == "200" ]] && pass "sign-in 200" || fail "sign-in returned $login_code"
+grep -q '__Host-aegis_session' "$jar" && pass "session cookie uses __Host- prefix" || fail "session cookie missing"
+session_code="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$API/api/v1/session")"
+[[ "$session_code" == "200" ]] && pass "GET /api/v1/session with cookie 200" || fail "session lookup $session_code"
+nocsrf="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -X DELETE -H "Origin: $API" "$API/api/v1/session")"
+[[ "$nocsrf" == "403" ]] && pass "sign-out without CSRF token 403" || fail "sign-out without CSRF returned $nocsrf"
+csrf="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["csrf_token"])' /tmp/aegis-smoke-login.json)"
+logout="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -X DELETE -H "Origin: $API" -H "X-CSRF-Token: $csrf" "$API/api/v1/session")"
+[[ "$logout" == "204" ]] && pass "sign-out with CSRF token 204" || fail "sign-out returned $logout"
+after="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$API/api/v1/session")"
+[[ "$after" == "401" ]] && pass "revoked session 401" || fail "revoked session returned $after"
+rm -f "$jar" /tmp/aegis-smoke-login.json
+if "${COMPOSE[@]}" logs --no-color api | grep -qF "$admin_pw"; then fail "password found in API logs"; else pass "password absent from API logs"; fi
 
 log "api log sample (structured JSON)"
 "${COMPOSE[@]}" logs --no-color --tail 5 api

@@ -69,6 +69,25 @@ class Settings(BaseSettings):
     # Readiness probe deadline for the database round-trip.
     readiness_timeout_ms: int = Field(default=2000, ge=100, le=30_000)
 
+    # Browser sessions (ADR-0002). The public origin is the exact scheme://host[:port]
+    # browsers use; unsafe requests must carry it in the Origin header.
+    public_origin: str = "http://127.0.0.1:8000"
+    session_idle_seconds: int = Field(default=1800, ge=60, le=86_400)
+    session_absolute_seconds: int = Field(default=43_200, ge=300, le=604_800)
+    # Secure cookies need HTTPS (browsers also accept them on http://localhost).
+    # Disabling is allowed only outside production, for plain-HTTP local development.
+    session_cookie_secure: bool = True
+
+    # Argon2id parameters (RFC 9106, second recommended option by default).
+    password_hash_time_cost: int = Field(default=3, ge=1, le=10)
+    password_hash_memory_kib: int = Field(default=65_536, ge=1024, le=1_048_576)
+    password_hash_parallelism: int = Field(default=4, ge=1, le=16)
+
+    # Login throttling per normalized login and source address.
+    login_lock_threshold: int = Field(default=5, ge=1, le=100)
+    login_lock_base_seconds: int = Field(default=30, ge=1, le=3600)
+    login_lock_max_seconds: int = Field(default=900, ge=1, le=86_400)
+
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.
     enable_api_docs: bool = False
@@ -77,6 +96,23 @@ class Settings(BaseSettings):
     @classmethod
     def _identifier(cls, value: str) -> str:
         return validate_identifier(value)
+
+    @field_validator("public_origin")
+    @classmethod
+    def _origin(cls, value: str) -> str:
+        if not re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+", value):
+            raise ValueError("must be scheme://host[:port] without a path")
+        return value
+
+    @model_validator(mode="after")
+    def _safe_session_settings(self) -> Settings:
+        if self.environment == "production":
+            if not self.session_cookie_secure:
+                raise ValueError("AEGIS_SESSION_COOKIE_SECURE=false is not allowed in production")
+            if self.password_hash_memory_kib < 19_456 or self.password_hash_time_cost < 2:
+                # OWASP minimum for Argon2id: m=19 MiB, t=2.
+                raise ValueError("Argon2id parameters below the production minimum")
+        return self
 
     @model_validator(mode="after")
     def _password_file_exists(self) -> Settings:

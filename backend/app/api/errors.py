@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.exc import OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.request_context import current_request_id
@@ -37,6 +38,17 @@ _STATUS_CODES: dict[int, str] = {
     500: "internal_error",
     503: "dependency_unavailable",
 }
+
+
+class ApiError(Exception):
+    """Raise to return an error envelope with a specific code; the request transaction
+    rolls back."""
+
+    def __init__(self, status: int, code: str, message: str | None = None) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code
+        self.message = message
 
 
 class ErrorBody(BaseModel):
@@ -79,6 +91,17 @@ async def _validation_exception(_: Request, exc: Exception) -> JSONResponse:
     return error_response(422, message="Request validation failed: " + ", ".join(fields))
 
 
+async def _api_error(_: Request, exc: Exception) -> JSONResponse:
+    if not isinstance(exc, ApiError):  # pragma: no cover - registration guard
+        return await _unhandled_exception(_, exc)
+    return error_response(exc.status, exc.code, exc.message)
+
+
+async def _database_unavailable(_: Request, exc: Exception) -> JSONResponse:
+    logger.warning("database_unavailable", extra={"fields": {"error_type": type(exc).__name__}})
+    return error_response(503)
+
+
 async def _unhandled_exception(_: Request, exc: Exception) -> JSONResponse:
     logger.error("unhandled_exception", exc_info=exc)
     return error_response(500)
@@ -87,4 +110,6 @@ async def _unhandled_exception(_: Request, exc: Exception) -> JSONResponse:
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, _http_exception)
     app.add_exception_handler(RequestValidationError, _validation_exception)
+    app.add_exception_handler(ApiError, _api_error)
+    app.add_exception_handler(OperationalError, _database_unavailable)
     app.add_exception_handler(Exception, _unhandled_exception)
