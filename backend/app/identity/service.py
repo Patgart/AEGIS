@@ -44,10 +44,7 @@ def set_tenant_context(conn: Connection, tenant_id: uuid.UUID) -> None:
 
 def lock_tenant_memberships(conn: Connection, tenant_id: uuid.UUID) -> None:
     """Serialize membership changes of one tenant (last-admin protection)."""
-    conn.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended('aegis.memberships:' || :t, 0))"),
-        {"t": str(tenant_id)},
-    )
+    conn.execute(text("SELECT lock_tenant_memberships(:t)"), {"t": tenant_id})
 
 
 # --- authentication -------------------------------------------------------------------
@@ -77,11 +74,23 @@ def authenticate(
     locked = conn.execute(
         text("SELECT login_locked_until(:l, :s)"), {"l": login, "s": source}
     ).scalar_one()
+    if locked is not None:
+        # While locked: no credential lookup, no Argon2 work and no new failure, so a
+        # flood of attempts can neither burn CPU nor push the lock further out.
+        audit.record(
+            conn,
+            action="session.login",
+            outcome="failed",
+            actor_type="anonymous",
+            actor_id=None,
+            details={"reason": "locked"},
+        )
+        return None
     row = conn.execute(
         text("SELECT account_id, password_hash, disabled FROM auth_lookup(:l)"), {"l": login}
     ).one_or_none()
     valid = passwords.verify(row.password_hash if row else None, password)
-    if valid and row is not None and not row.disabled and locked is None:
+    if valid and row is not None and not row.disabled:
         conn.execute(text("SELECT login_succeeded(:l, :s)"), {"l": login, "s": source})
         audit.record(
             conn,
@@ -92,18 +101,17 @@ def authenticate(
         )
         return uuid.UUID(str(row.account_id))
     conn.execute(
-        text("SELECT login_failed(:l, :s, :th, :base, :max)"),
+        text("SELECT login_failed(:l, :s, :th, :base, :max, :win)"),
         {
             "l": login,
             "s": source,
             "th": settings.login_lock_threshold,
             "base": settings.login_lock_base_seconds,
             "max": settings.login_lock_max_seconds,
+            "win": settings.login_failure_window_seconds,
         },
     )
-    reason = "locked" if locked is not None else "invalid_credentials"
-    if row is not None and row.disabled:
-        reason = "disabled"
+    reason = "disabled" if row is not None and row.disabled else "invalid_credentials"
     audit.record(
         conn,
         action="session.login",
@@ -234,11 +242,21 @@ def list_members(
     return items, next_cursor
 
 
-def _admin_count(conn: Connection, tenant_id: uuid.UUID) -> int:
-    return int(
+def _is_last_active_admin(conn: Connection, tenant_id: uuid.UUID, account_id: uuid.UUID) -> bool:
+    """True if ``account_id`` is an active tenant admin and no other active admin exists.
+
+    Disabled admins do not count. Callers hold the tenant's membership lock, which
+    ``account_set_disabled`` also takes, so the answer cannot change before commit.
+    """
+    return bool(
         conn.execute(
-            text("SELECT count(*) FROM memberships WHERE tenant_id = :t AND role = 'tenant_admin'"),
-            {"t": tenant_id},
+            text(
+                "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = :a AND disabled_at IS NULL) "
+                "AND NOT EXISTS (SELECT 1 FROM memberships m JOIN accounts a "
+                "ON a.id = m.account_id WHERE m.tenant_id = :t AND m.role = 'tenant_admin' "
+                "AND m.account_id <> :a AND a.disabled_at IS NULL)"
+            ),
+            {"t": tenant_id, "a": account_id},
         ).scalar_one()
     )
 
@@ -288,9 +306,11 @@ def change_member_role(
     if (
         current == TenantRole.TENANT_ADMIN
         and role != TenantRole.TENANT_ADMIN
-        and _admin_count(conn, tenant_id) <= 1
+        and _is_last_active_admin(conn, tenant_id, account_id)
     ):
-        raise IdentityError(409, "last_admin", "A tenant must keep at least one tenant admin")
+        raise IdentityError(
+            409, "last_admin", "A tenant must keep at least one active tenant admin"
+        )
     if current != role.value:
         conn.execute(
             text("UPDATE memberships SET role = :r WHERE tenant_id = :t AND account_id = :a"),
@@ -320,8 +340,10 @@ def remove_member(
     current = membership_role(conn, tenant_id, account_id)
     if current is None:
         raise IdentityError(404, "not_found", "Not Found")
-    if current == TenantRole.TENANT_ADMIN and _admin_count(conn, tenant_id) <= 1:
-        raise IdentityError(409, "last_admin", "A tenant must keep at least one tenant admin")
+    if current == TenantRole.TENANT_ADMIN and _is_last_active_admin(conn, tenant_id, account_id):
+        raise IdentityError(
+            409, "last_admin", "A tenant must keep at least one active tenant admin"
+        )
     conn.execute(
         text("DELETE FROM memberships WHERE tenant_id = :t AND account_id = :a"),
         {"t": tenant_id, "a": account_id},

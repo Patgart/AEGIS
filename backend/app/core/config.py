@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     login_lock_threshold: int = Field(default=5, ge=1, le=100)
     login_lock_base_seconds: int = Field(default=30, ge=1, le=3600)
     login_lock_max_seconds: int = Field(default=900, ge=1, le=86_400)
+    # Failures older than this window (and not inside an active lock) stop counting.
+    login_failure_window_seconds: int = Field(default=900, ge=60, le=86_400)
 
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.

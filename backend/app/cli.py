@@ -223,6 +223,10 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
                 return EXIT_ERROR
             except DBAPIError as exc:
                 trans.rollback()
+                diag = getattr(exc.orig, "diag", None)
+                if diag is not None and diag.message_hint == "last_active_admin":
+                    print(f"error: {diag.message_primary}", file=sys.stderr)
+                    return EXIT_ERROR
                 print(
                     f"error: database rejected the operation ({exc.orig.__class__.__name__})",
                     file=sys.stderr,
