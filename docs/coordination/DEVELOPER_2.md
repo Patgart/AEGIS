@@ -48,7 +48,7 @@
 
 **Required Approvals** ADR-0001 scope. PO reviews significant framework additions. D1 validates workflow integration.
 
-**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 review of Linux checks and static serving is pending. Product Owner acceptance is pending.
+**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 delivered Linux CI and static serving in PR #7. The frontend and Compose smoke checks passed on `edf5fb7`. Product Owner acceptance is pending. [CI run](https://github.com/Patgart/AEGIS/actions/runs/48048197233)
 
 ## WP-005 Administration interface
 
@@ -97,6 +97,10 @@
 **Open Questions** Review terminology and UI treatment of pending DNS proofs with fixture users.
 
 **Required Approvals** D1 reviews API assumptions and PO accepts UX evidence.
+
+**Contract review (2026-12-08)** Developer 2 reviewed WP-004's Phase 1 freeze at `1ba690b585d6`. The client-facing operations and individual examples are usable. The B-02 workflow fixture sign-off awaits an explicitly linked tenant-admin session and a distinct membership target for the successful role update and removal. The domain contract supports an independent fixture journey from creation to TXT verification. The live WP-004 endpoints and AC-05 still require integration.
+
+**Test handoff** The WP-005 browser walkthrough needs tenant-admin and viewer journeys, a delay after switching tenants or signing out, role update and removal with last-admin rejection, and TXT proof pending, mismatch, expiry, retry and success paths. Domain time-based tests use a controlled clock for the dated synthetic examples.
 
 ## WP-007 Core integration and operator handoff
 
