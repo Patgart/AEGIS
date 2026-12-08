@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage, getSession, signIn, signOut } from "../services/api/phase1";
-import type { Session } from "../services/api/phase1";
+import type { HttpFailure, Session, Tenant } from "../services/api/phase1";
 import { TenantWorkspace } from "../features/administration/TenantWorkspace";
 import "./administration.css";
 
@@ -17,26 +17,48 @@ function readTheme(): Theme | null {
   }
 }
 
+type Refresh = { tenant: Tenant; failure?: HttpFailure };
+
 type View =
   | { kind: "loading" }
   | { kind: "signed-out"; notice?: string }
-  | { kind: "load-error"; error: string; preferred?: string }
+  | { kind: "load-error"; error: string; refresh?: Refresh }
   | { kind: "signing-out" }
   | { kind: "sign-out-error"; csrf: string; error: string }
-  | { kind: "signed-in"; session: Session; tenantId: string; scope: AbortController };
+  | {
+    kind: "signed-in"; session: Session; tenantId: string; scope: AbortController;
+    revalidated: boolean; notice?: string;
+  };
 
-function signedIn(session: Session, preferred?: string): View {
+function signedIn(session: Session, preferred?: string, revalidated = false, notice?: string): View {
   return {
-    kind: "signed-in", session, scope: new AbortController(),
+    kind: "signed-in", session, scope: new AbortController(), revalidated, notice,
     tenantId: session.tenants.some((tenant) => tenant.id === preferred) ? preferred ?? "" : "",
   };
 }
 
-async function loadView(signal: AbortSignal, preferred?: string): Promise<View> {
+const sessionEnded = "Your session ended. Sign in again to continue.";
+const sessionRefreshed = "Your session was refreshed. Try the action again.";
+
+async function loadView(signal: AbortSignal, refresh?: Refresh): Promise<View> {
   const result = await getSession(signal);
-  if (result.ok) return signedIn(result.data, preferred);
-  if (result.kind === "http" && result.status === 401) return { kind: "signed-out" };
-  return { kind: "load-error", error: errorMessage(result), preferred };
+  if (!result.ok) {
+    if (result.kind === "http" && result.status === 401) {
+      return { kind: "signed-out", notice: refresh ? sessionEnded : undefined };
+    }
+    return { kind: "load-error", error: errorMessage(result), refresh };
+  }
+  if (!refresh) return signedIn(result.data);
+
+  const { tenant, failure } = refresh;
+  const current = result.data.tenants.find((entry) => entry.id === tenant.id);
+  if (!current) return signedIn(result.data, undefined, false, "You no longer have access to the selected tenant.");
+  const changed = current.capabilities.length !== tenant.capabilities.length ||
+    tenant.capabilities.some((capability) => !current.capabilities.includes(capability));
+  const notice = changed ? "Your permissions for this tenant changed."
+    : failure?.code === "csrf_failed" ? sessionRefreshed
+    : failure ? errorMessage(failure) : undefined;
+  return signedIn(result.data, tenant.id, Boolean(failure), notice);
 }
 
 export function App() {
@@ -74,19 +96,27 @@ export function App() {
     setView(signedIn(view.session, id));
   }
 
-  function expireSession() {
-    if (view.kind !== "signed-in" || view.scope.signal.aborted) return;
-    view.scope.abort();
-    setView({ kind: "signed-out", notice: "Your session ended. Sign in again to continue." });
-    headingRef.current?.focus();
-  }
-
-  async function reloadSession(preferred?: string) {
+  const reloadSession = useCallback(async (refresh?: Refresh) => {
     if (view.kind === "signed-in") view.scope.abort();
     setView({ kind: "loading" });
-    setView(await loadView(new AbortController().signal, preferred));
+    setView(await loadView(new AbortController().signal, refresh));
     headingRef.current?.focus();
-  }
+  }, [view]);
+
+  const handleAccessFailure = useCallback((failure: HttpFailure, initial: boolean) => {
+    if (view.kind !== "signed-in" || view.scope.signal.aborted) return;
+    if (failure.status === 401) {
+      view.scope.abort();
+      setView({ kind: "signed-out", notice: sessionEnded });
+      headingRef.current?.focus();
+      return;
+    }
+    // Let a repeated failure during the remounted list load render as a section error.
+    // A user-triggered request can still revalidate access again.
+    if (view.revalidated && initial) return;
+    const tenant = view.session.tenants.find((entry) => entry.id === view.tenantId);
+    if (tenant) void reloadSession({ tenant, failure });
+  }, [reloadSession, view]);
 
   async function endSession(csrf: string) {
     if (view.kind === "signed-in") view.scope.abort();
@@ -94,6 +124,15 @@ export function App() {
     const result = await signOut(csrf);
     if (result.ok || (result.kind === "http" && result.status === 401)) {
       setView({ kind: "signed-out", notice: "You signed out." });
+    } else if (result.kind === "http" && result.code === "csrf_failed") {
+      const current = await getSession();
+      if (current.ok) {
+        setView({ kind: "sign-out-error", csrf: current.data.csrf, error: "Your session was refreshed. Retry sign-out." });
+      } else if (current.kind === "http" && current.status === 401) {
+        setView({ kind: "signed-out", notice: "You signed out." });
+      } else {
+        setView({ kind: "sign-out-error", csrf, error: errorMessage(current) });
+      }
     } else {
       setView({ kind: "sign-out-error", csrf, error: errorMessage(result) });
     }
@@ -134,7 +173,7 @@ export function App() {
           <section className="status-panel" aria-labelledby="session-status-title">
             <h2 id="session-status-title">Session unavailable</h2>
             <p role="alert">{view.error}</p>
-            <button type="button" onClick={() => void reloadSession(view.preferred)}>Retry session</button>
+            <button type="button" onClick={() => void reloadSession(view.refresh)}>Retry session</button>
           </section>
         )}
         {view.kind === "sign-out-error" && (
@@ -149,6 +188,7 @@ export function App() {
         )}
         {view.kind === "signed-in" && (
           <>
+            {view.notice && <p role="status">{view.notice}</p>}
             <section className="tenant-bar" aria-label="Active session">
               <div className="field">
                 <label htmlFor="tenant">Tenant</label>
@@ -168,8 +208,8 @@ export function App() {
                 tenant={activeTenant}
                 session={view.session}
                 signal={view.scope.signal}
-                onExpired={expireSession}
-                onOwnMembershipChanged={() => void reloadSession(activeTenant.id)}
+                onAccessFailure={handleAccessFailure}
+                onOwnMembershipChanged={() => void reloadSession({ tenant: activeTenant })}
               />
             ) : <p role="status">{view.session.tenants.length ? "Select a tenant to view its domains and members." : "Your account has no tenant memberships."}</p>}
           </>

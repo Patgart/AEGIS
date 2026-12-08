@@ -3,12 +3,13 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 const password = process.env.AEGIS_LIVE_TEST_PASSWORD;
+const adminPassword = process.env.AEGIS_LIVE_TEST_ADMIN_PASSWORD;
 const dnsFile = process.env.AEGIS_LIVE_TEST_DNS_FILE;
 const operator = "ac05-operator";
 const member = "ac05-member";
 const adminTenant = "AC05 Admin";
 const viewerTenant = "AC05 Viewer";
-if (!password || !dnsFile) throw new Error("Run the live suite with npm run test:live.");
+if (!password || !dnsFile || !adminPassword) throw new Error("Run the live suite with npm run test:live.");
 
 async function signIn(page: Page) {
   await page.goto("/");
@@ -20,12 +21,62 @@ async function signIn(page: Page) {
   await page.keyboard.type(password!);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Security workspace" })).toBeFocused();
+  const sessionCookie = (await page.context().cookies()).find(({ name }) => name === "__Host-aegis_session");
+  expect(sessionCookie?.secure).toBe(true);
+  expect(sessionCookie?.httpOnly).toBe(true);
   await page.keyboard.press("Tab");
   const tenant = page.getByLabel("Tenant");
   await expect(tenant).toBeFocused();
   await tenant.press("Home");
   await tenant.press("ArrowDown");
   await expect(tenant.locator("option:checked")).toHaveText(adminTenant);
+}
+
+for (const change of ["demotion", "removal"] as const) {
+  test(`refreshes tenant access after another administrator performs a ${change}`, async ({ page, browser, baseURL }) => {
+    const tenantName = change === "demotion" ? "AC05 Demotion" : "AC05 Revocation";
+    await signIn(page);
+    await page.getByLabel("Tenant").selectOption({ label: tenantName });
+    await expect(page.getByRole("button", { name: "Add domain" })).toBeEnabled();
+
+    const admin = await browser.newContext({ baseURL });
+    try {
+      const other = await admin.newPage();
+      await other.goto("/");
+      await other.getByLabel("Login").fill("ac05-first-admin");
+      await other.getByLabel("Password").fill(adminPassword!);
+      await other.getByRole("button", { name: "Sign in" }).click();
+      await other.getByLabel("Tenant").selectOption({ label: tenantName });
+      if (change === "demotion") {
+        await other.getByLabel(`Role for ${operator}`, { exact: true }).selectOption("viewer");
+        await other.getByRole("button", { name: `Save role for ${operator}` }).click();
+        await expect(other.getByText(`Updated the role for ${operator}.`)).toBeVisible();
+      } else {
+        other.once("dialog", (dialog) => void dialog.accept());
+        await other.getByRole("button", { name: `Remove ${operator}` }).click();
+        await expect(other.getByText(`Removed ${operator}.`)).toBeVisible();
+      }
+
+      await page.getByLabel("Domain name").fill("stale-access.example");
+      await page.getByRole("button", { name: "Add domain" }).click();
+      const notice = change === "demotion" ? "Your permissions for this tenant changed."
+        : "You no longer have access to the selected tenant.";
+      await expect(page.getByText(notice)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add domain" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /Save role|Remove/ })).toHaveCount(0);
+      await expect(page.getByText("stale-access.example", { exact: true })).toHaveCount(0);
+      const options = page.getByLabel("Tenant").locator("option");
+      if (change === "demotion") {
+        await expect(page.getByLabel("Tenant").locator("option:checked")).toHaveText(tenantName);
+        await expect(page.getByText("No domains registered in this tenant.")).toBeVisible();
+      } else {
+        await expect(options.filter({ hasText: tenantName })).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Domains" })).toHaveCount(0);
+      }
+    } finally {
+      await admin.close();
+    }
+  });
 }
 
 async function addDomain(page: Page, name: string) {

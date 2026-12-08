@@ -8,7 +8,6 @@ type Props = {
   canManage: boolean;
   signal: AbortSignal;
   accountId: string;
-  onExpired: () => void;
   onOwnMembershipChanged: () => void;
 };
 
@@ -16,8 +15,8 @@ function roleName(role: Role) {
   return role === "tenant_admin" ? "Tenant administrator" : "Viewer";
 }
 
-export function Members({ api, canManage, signal, accountId, onExpired, onOwnMembershipChanged }: Props) {
-  const page = useApiPage(api.listMembers, signal, onExpired);
+export function Members({ api, canManage, signal, accountId, onOwnMembershipChanged }: Props) {
+  const page = useApiPage(api.listMembers, signal);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string }>();
 
@@ -30,8 +29,7 @@ export function Members({ api, canManage, signal, accountId, onExpired, onOwnMem
     if (signal.aborted) return;
     setBusy(false);
     if (!result.ok) {
-      if (result.kind === "http" && result.status === 401) onExpired();
-      else setMessage({ error: true, text: errorMessage(result) });
+      setMessage({ error: true, text: errorMessage(result) });
       return;
     }
     if (member.id === accountId) {

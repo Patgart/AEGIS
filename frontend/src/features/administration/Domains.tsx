@@ -8,7 +8,6 @@ type Props = {
   api: TenantApi;
   canManage: boolean;
   signal: AbortSignal;
-  onExpired: () => void;
 };
 
 const outcomeMessage = {
@@ -18,9 +17,10 @@ const outcomeMessage = {
   mismatch: "The TXT record does not match the current value.",
   expired: "The TXT record challenge expired. Generate a new record before checking again.",
 };
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-export function Domains({ api, canManage, signal, onExpired }: Props) {
-  const page = useApiPage(api.listDomains, signal, onExpired);
+export function Domains({ api, canManage, signal }: Props) {
+  const page = useApiPage(api.listDomains, signal);
   const [selectedId, setSelectedId] = useState("");
   const [busy, setBusy] = useState(false);
   const [challenge, setChallenge] = useState<Challenge>();
@@ -40,8 +40,7 @@ export function Domains({ api, canManage, signal, onExpired }: Props) {
   }
 
   function failed(result: Failure) {
-    if (result.kind === "http" && result.status === 401) onExpired();
-    else setMessage({ error: true, text: errorMessage(result) });
+    setMessage({ error: true, text: errorMessage(result) });
   }
 
   async function addDomain(event: FormEvent<HTMLFormElement>) {
@@ -130,7 +129,7 @@ export function Domains({ api, canManage, signal, onExpired }: Props) {
       {page.items?.length === 0 && !page.loading && <p>No domains registered in this tenant.</p>}
       {page.items && page.items.length > 0 && (
         <ul className="record-list">
-          {page.items.map((domain) => (
+          {[...page.items].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0).map((domain) => (
             <li className="record-row" key={domain.id}>
               <div>
                 <strong>{domain.displayName}</strong>
@@ -182,12 +181,32 @@ export function Domains({ api, canManage, signal, onExpired }: Props) {
 }
 
 function ChallengeRecord({ challenge }: { challenge: Challenge }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const expires = new Date(challenge.expiresAt);
+
+  async function copyValue() {
+    try {
+      await navigator.clipboard.writeText(challenge.value);
+      setCopyStatus("TXT record value copied.");
+    } catch {
+      setCopyStatus("Select the record value to copy it manually.");
+    }
+  }
+
   return (
-    <dl className="dns-record">
-      <dt>Record name</dt><dd><code>{challenge.name}</code></dd>
-      <dt>Record type</dt><dd><code>{challenge.type}</code></dd>
-      <dt>Record value</dt><dd><code>{challenge.value}</code></dd>
-      <dt>Expires</dt><dd><time dateTime={challenge.expiresAt}>{challenge.expiresAt}</time></dd>
-    </dl>
+    <>
+      <dl className="dns-record">
+        <dt>Record name</dt><dd><code>{challenge.name}</code></dd>
+        <dt>Record type</dt><dd><code>{challenge.type}</code></dd>
+        <dt>Record value</dt><dd><code>{challenge.value}</code></dd>
+        <dt>Expires</dt><dd><time dateTime={challenge.expiresAt}>
+          {Number.isNaN(expires.getTime()) ? challenge.expiresAt : dateFormat.format(expires)}
+        </time></dd>
+      </dl>
+      <div className="button-row dns-copy">
+        <button type="button" onClick={() => void copyValue()}>Copy TXT value</button>
+        {copyStatus && <span role="status">{copyStatus}</span>}
+      </div>
+    </>
   );
 }

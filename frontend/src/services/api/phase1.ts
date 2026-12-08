@@ -1,7 +1,8 @@
 import { requestApi } from "./client";
-import type { ApiResult } from "./client";
+import type { ApiResult, RequestOptions } from "./client";
 
 export type Failure = Extract<ApiResult<unknown>, { ok: false }>;
+export type HttpFailure = Extract<Failure, { kind: "http" }>;
 export type Tenant = ReturnType<typeof decodeTenant>;
 export type Session = ReturnType<typeof decodeSession>;
 export type Domain = ReturnType<typeof decodeDomain>;
@@ -110,22 +111,42 @@ export const signIn = (login: string, password: string, signal?: AbortSignal) =>
 export const signOut = (csrf: string, signal?: AbortSignal) =>
   requestApi(["session"], noContent, { method: "DELETE", csrf, signal });
 
-export function tenantApi(tenant: string, csrf: string, signal: AbortSignal) {
+export function tenantApi(
+  tenant: string,
+  csrf: string,
+  signal: AbortSignal,
+  onAccessFailure: (failure: HttpFailure, initial: boolean) => void,
+) {
   const domains = ["tenants", tenant, "domains"] as const;
   const members = ["tenants", tenant, "memberships"] as const;
+
+  async function scoped<T>(
+    path: readonly [string, ...string[]],
+    decode: (body: unknown) => T,
+    options: RequestOptions,
+    initial = false,
+  ) {
+    const result = await requestApi(path, decode, { ...options, signal });
+    if (!signal.aborted && !result.ok && result.kind === "http" &&
+        (result.status === 401 || result.status === 403 || result.status === 404)) {
+      onAccessFailure(result, initial);
+    }
+    return result;
+  }
+
   return {
-    listDomains: (cursor?: string) => requestApi(domains, page(decodeDomain), { cursor, signal }),
+    listDomains: (cursor?: string, initial?: boolean) => scoped(domains, page(decodeDomain), { cursor }, initial),
     createDomain: (name: string) =>
-      requestApi(domains, decodeDomain, { method: "POST", csrf, body: { name }, signal }),
+      scoped(domains, decodeDomain, { method: "POST", csrf, body: { name } }),
     issueChallenge: (id: string) =>
-      requestApi([...domains, id, "challenge"], decodeChallenge, { method: "POST", csrf, signal }),
+      scoped([...domains, id, "challenge"], decodeChallenge, { method: "POST", csrf }),
     verifyDomain: (id: string) =>
-      requestApi([...domains, id, "verify"], decodeVerification, { method: "POST", csrf, signal }),
-    listMembers: (cursor?: string) => requestApi(members, page(decodeMember), { cursor, signal }),
+      scoped([...domains, id, "verify"], decodeVerification, { method: "POST", csrf }),
+    listMembers: (cursor?: string, initial?: boolean) => scoped(members, page(decodeMember), { cursor }, initial),
     updateMember: (id: string, role: Role) =>
-      requestApi([...members, id], decodeMember, { method: "PATCH", csrf, body: { role }, signal }),
+      scoped([...members, id], decodeMember, { method: "PATCH", csrf, body: { role } }),
     removeMember: (id: string) =>
-      requestApi([...members, id], noContent, { method: "DELETE", csrf, signal }),
+      scoped([...members, id], noContent, { method: "DELETE", csrf }),
   };
 }
 
@@ -133,7 +154,7 @@ export type TenantApi = ReturnType<typeof tenantApi>;
 
 const errorMessages = new Map([
   ["invalid_credentials", "Check your login and password."],
-  ["csrf_failed", "Your session could not authorize this request. Reload the page and try again."],
+  ["csrf_failed", "Your session could not authorize this request."],
   ["last_admin", "Keep at least one active administrator in this tenant."],
   ["domain_exists", "This domain is already in this tenant."],
   ["invalid_domain_name", "Enter a valid domain name that can be used for TXT verification."],

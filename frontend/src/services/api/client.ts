@@ -5,7 +5,7 @@ export type ApiResult<T> =
   | { ok: false; kind: "http"; status: number; code?: string; retryAfter?: number }
   | { ok: false; kind: "unavailable" | "invalid-response" | "aborted" };
 
-type RequestOptions = {
+export type RequestOptions = {
   signal?: AbortSignal;
   transport?: typeof fetch;
   cursor?: string;

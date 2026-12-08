@@ -1,6 +1,6 @@
 # Tenant administration
 
-The Security workspace uses the Phase 1 same-origin API. Sign in with an operator-provisioned account and select a tenant. The role and capabilities assigned by the server determine which actions appear. Signing out clears the workspace immediately. If AEGIS cannot confirm sign-out, retry it from the sign-out screen.
+The Security workspace uses the Phase 1 same-origin API. Sign in with an operator-provisioned account and select a tenant. The role and capabilities assigned by the server determine which actions appear. If another administrator changes your access while the workspace is open, a permission denial refreshes your tenant choices and available actions. Retry a request yourself if AEGIS refreshes your session. Signing out clears the workspace immediately. If AEGIS cannot confirm sign-out, retry it from the sign-out screen.
 
 ## Members
 
@@ -9,7 +9,7 @@ Open the Members section to see accounts and roles for the selected tenant. A te
 ## Verify domain ownership
 
 1. Select the tenant that owns the domain. Enter the domain name and choose **Add domain**.
-2. Select the pending domain and choose **Generate TXT record**. Copy the record name, type, and value shown by AEGIS.
+2. Select the pending domain and choose **Generate TXT record**. Copy the record name and type shown by AEGIS. Use **Copy TXT value** for the record value.
 3. Publish that record through your DNS provider, then choose **Check TXT record**. DNS propagation can take time.
 4. If the record is missing or the value differs, check the exact name and value and try again. A resolver error is shown separately. If the challenge expired, replace the TXT record with a newly generated value.
 

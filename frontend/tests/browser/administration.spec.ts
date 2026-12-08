@@ -58,23 +58,35 @@ async function setup(page: Page, options: {
   initialSession?: boolean;
   verify?: string[];
   domainList?: string;
+  createDomain?: string;
+  onSessionGet?: () => void;
+  onCreateDomain?: () => void;
+  rejectFirstSignOut?: boolean;
   holdDomains?: Promise<void>;
   onDomainRequest?: () => void;
 } = {}) {
   let loggedIn = options.initialSession ?? false;
+  let rejectSignOut = options.rejectFirstSignOut;
   const verify = [...(options.verify ?? ["verified"])];
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
     if (url.pathname === current.path) {
-      if (method === "GET") return serve(route, current, loggedIn ? "success" : "expired");
+      if (method === "GET") {
+        options.onSessionGet?.();
+        return serve(route, current, loggedIn ? "success" : "expired");
+      }
       if (method === "POST") {
         if (request.postDataJSON().password !== credentials.password) {
           return route.fulfill({ status: 401, json: sample(signIn, "invalid_credentials").response.body });
         }
         loggedIn = true;
         return serve(route, signIn, "success");
+      }
+      if (rejectSignOut) {
+        rejectSignOut = false;
+        return serve(route, signOut, "csrf_failed");
       }
       loggedIn = false;
       return serve(route, signOut, "success");
@@ -91,11 +103,15 @@ async function setup(page: Page, options: {
         const scenario = isAdmin
           ? (url.searchParams.has("cursor") ? "last_page" : options.domainList ?? "first_page")
           : "empty";
+        if (scenario === "non_member_tenant") {
+          return route.fulfill({ status: 404, json: sample(listDomains, scenario).response.body });
+        }
         return serve(route, listDomains, scenario);
       }
       if (action === "challenge") return serve(route, issueChallenge, "success");
       if (action === "verify") return serve(route, verifyDomain, verify.shift() ?? "verified");
-      return serve(route, createDomain, "success_unicode");
+      options.onCreateDomain?.();
+      return serve(route, createDomain, options.createDomain ?? "success_unicode");
     }
     if (area === "memberships") {
       if (method === "GET") return serve(route, listMembers,
@@ -227,6 +243,51 @@ test("invalid credentials clear the password and announce a safe error", async (
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toHaveText("Check your login and password.");
   await expect(page.getByLabel("Password")).toBeEmpty();
+});
+
+test("a rejected CSRF token refreshes the session without retrying the mutation", async ({ page }) => {
+  let sessions = 0;
+  let mutations = 0;
+  await setup(page, {
+    initialSession: true, createDomain: "csrf_failed",
+    onSessionGet: () => { sessions++; }, onCreateDomain: () => { mutations++; },
+  });
+  await page.goto("/");
+  await page.getByLabel("Tenant").selectOption(admin.tenant_id);
+  const { name } = sample(createDomain, "csrf_failed").request.body as { name: string };
+  await page.getByLabel("Domain name").fill(name);
+  await page.getByRole("button", { name: "Add domain" }).click();
+  await expect(page.getByText("Your session was refreshed. Try the action again.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add domain" })).toBeEnabled();
+  expect(sessions).toBe(2);
+  expect(mutations).toBe(1);
+});
+
+test("a persistent tenant read failure does not restart session refresh", async ({ page }) => {
+  let sessions = 0;
+  await setup(page, { initialSession: true, domainList: "non_member_tenant", onSessionGet: () => { sessions++; } });
+  await page.goto("/");
+  await page.getByLabel("Tenant").selectOption(admin.tenant_id);
+  const domains = page.getByRole("region", { name: "Domains" });
+  await expect(domains.getByRole("alert")).toHaveText("This resource is unavailable in the selected tenant.");
+  expect(sessions).toBe(2);
+});
+
+test("sign-out refreshes a rejected token and keeps the workspace hidden until explicit retry", async ({ page }) => {
+  let sessions = 0;
+  await setup(page, {
+    initialSession: true, rejectFirstSignOut: true, onSessionGet: () => { sessions++; },
+  });
+  await page.goto("/");
+  await page.getByLabel("Tenant").selectOption(admin.tenant_id);
+  await expect(page.getByText("example.com", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("Your session was refreshed. Retry sign-out.")).toBeVisible();
+  await expect(page.getByLabel("Tenant")).toHaveCount(0);
+  await expect(page.getByText("example.com", { exact: true })).toHaveCount(0);
+  expect(sessions).toBe(2);
+  await page.getByRole("button", { name: "Retry sign-out" }).click();
+  await expect(page.getByText("You signed out.")).toBeVisible();
 });
 
 test("administration text and primary controls meet contrast in both themes", async ({ page }) => {

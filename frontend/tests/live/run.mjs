@@ -42,6 +42,7 @@ const origin = `http://127.0.0.1:${port}`;
 const env = { ...process.env, AEGIS_API_PORT: String(port), AEGIS_API_BIND_ADDRESS: "127.0.0.1" };
 const password = () => randomBytes(32).toString("base64url");
 const operatorPassword = password();
+const firstAdminPassword = password();
 const operator = "ac05-operator";
 const member = "ac05-member";
 const firstAdmin = "ac05-first-admin";
@@ -63,7 +64,7 @@ try {
   const testEnvironment = {
     AEGIS_ENVIRONMENT: "development",
     AEGIS_PUBLIC_ORIGIN: origin,
-    AEGIS_SESSION_COOKIE_SECURE: "false",
+    AEGIS_SESSION_COOKIE_SECURE: "true",
   };
   await writeFile(override, JSON.stringify({
     secrets,
@@ -86,9 +87,8 @@ try {
   execute("docker", [...baseArgs, "up", "-d", "--wait", "--wait-timeout", "180"], { env, stdio: "inherit" });
 
   cli(["bootstrap", "--login", operator], operatorPassword);
-  for (const login of [firstAdmin, member]) {
-    cli(["create-account", "--as", operator, "--login", login], operatorPassword, password());
-  }
+  cli(["create-account", "--as", operator, "--login", firstAdmin], operatorPassword, firstAdminPassword);
+  cli(["create-account", "--as", operator, "--login", member], operatorPassword, password());
   function createTenant(name, admin) {
     const output = cli(["create-tenant", "--as", operator, "--name", name, "--admin", admin], operatorPassword);
     const id = output.match(/\(([0-9a-f-]{36})\)/i)?.[1];
@@ -97,10 +97,19 @@ try {
   }
   cli(["add-member", "--as", operator, "--tenant", createTenant("AC05 Viewer", firstAdmin), "--login", operator, "--role", "viewer"], operatorPassword);
   cli(["add-member", "--as", operator, "--tenant", createTenant("AC05 Admin", operator), "--login", member, "--role", "viewer"], operatorPassword);
+  for (const name of ["AC05 Demotion", "AC05 Revocation"]) {
+    cli(["add-member", "--as", operator, "--tenant", createTenant(name, firstAdmin), "--login", operator, "--role", "tenant_admin"], operatorPassword);
+  }
   execute(process.execPath, ["node_modules/playwright/cli.js", "test", "--config", "playwright.live.config.ts"], {
     cwd: frontend,
     stdio: "inherit",
-    env: { ...env, AEGIS_LIVE_TEST_ORIGIN: origin, AEGIS_LIVE_TEST_DNS_FILE: dnsFile, AEGIS_LIVE_TEST_PASSWORD: operatorPassword },
+    env: {
+      ...env,
+      AEGIS_LIVE_TEST_ORIGIN: origin,
+      AEGIS_LIVE_TEST_DNS_FILE: dnsFile,
+      AEGIS_LIVE_TEST_PASSWORD: operatorPassword,
+      AEGIS_LIVE_TEST_ADMIN_PASSWORD: firstAdminPassword,
+    },
   });
 } finally {
   try {
