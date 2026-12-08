@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from app.api import health
 from app.api.errors import ErrorResponse, register_error_handlers
 from app.api.middleware import RequestContextMiddleware
-from app.api.v1 import memberships, session
+from app.api.v1 import domains, memberships, session
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, expected_schema_revision
 from app.core.logging import configure_logging
@@ -61,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(session.router, prefix=API_V1_PREFIX)
     app.include_router(memberships.router, prefix=API_V1_PREFIX)
+    app.include_router(domains.router, prefix=API_V1_PREFIX)
     if settings.frontend_dist_dir is not None:
         # Last: the catch-all UI routes must never shadow API or health routes.
         mount_frontend(app, settings.frontend_dist_dir)

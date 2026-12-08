@@ -14,6 +14,10 @@ dependencies = [
     "psycopg[binary]==3.3.9",
     "uvicorn==0.56.0",
     "argon2-cffi==25.1.0",
+    # IDNA 2008 / UTS 46 domain normalization (WP-004); already locked transitively.
+    "idna==3.21",
+    # DNS TXT lookups against operator-configured resolvers (WP-004, owner decision 2026-12-08).
+    "dnspython==2.9.2",
 ]
 
 [dependency-groups]
