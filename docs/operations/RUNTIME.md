@@ -1,0 +1,132 @@
+# Runtime foundation (WP-001)
+
+Status: **Ready for Review** — implementation of [WP-001](../coordination/DEVELOPER_1.md#wp-001-runtime-and-ci-foundation), not yet accepted by the Product Owner. Scope follows ADR-0001: PostgreSQL, a one-shot migration entry point and the API on host loopback. No broker, cache, proxy, worker, authentication or tenant data exists yet.
+
+## Quick start (Linux, Docker Engine + Compose v2)
+
+```bash
+scripts/generate-dev-secrets.sh     # random local DB passwords in ./secrets (git-ignored)
+docker compose up -d --build --wait
+curl -s http://127.0.0.1:8000/health/ready   # {"status":"ready"}
+docker compose down                 # keep data;  add --volumes to delete it
+```
+
+Run the full foundation check (clean volume, migrations, port inventory, DB outage and recovery):
+
+```bash
+scripts/compose-smoke.sh            # tears its own stack down; KEEP_STACK=1 keeps it
+```
+
+Behind a TLS-intercepting proxy, pass its CA to the image build: `AEGIS_BUILD_CA_FILE=/path/ca.crt scripts/compose-smoke.sh` (or `docker build --secret id=build_ca,src=/path/ca.crt -t aegis-backend:local backend`). The CA is mounted only during the build and is not stored in the image.
+
+## Services
+
+| Service | Image | Networks | Host port | Identity |
+| --- | --- | --- | --- | --- |
+| `postgres` | `postgres:18-trixie` (digest pinned) | `data` (internal) | none | superuser used only by first-run initdb |
+| `migrate` | `aegis-backend:local` | `data` | none | `aegis_migrator`, runs `alembic upgrade head` once and exits |
+| `api` | `aegis-backend:local` | `data`, `edge` | `127.0.0.1:8000` | `aegis_runtime`, uid 10001 |
+
+- `data` is `internal: true`: PostgreSQL has no route to or from outside Docker. Only `api` is on `edge`, which exists to publish its port.
+- `api` and `migrate` run as non-root uid 10001 with a read-only root filesystem, all capabilities dropped and `no-new-privileges`. No container is privileged or mounts the Docker socket.
+- CPU and memory limits are set per service (`deploy.resources.limits`).
+- Startup order (`postgres` healthy → `migrate` completed → `api`) is a convenience only. The API starts and stays live without a database and reports the outage through readiness. It reconnects without a restart.
+
+## Database roles
+
+Created once by [`deploy/postgres/initdb/provision-roles.psql`](../../deploy/postgres/initdb/provision-roles.psql) on an empty volume; the same script provisions test databases and can be run by an operator against an external PostgreSQL.
+
+| Role | Attributes | Privileges |
+| --- | --- | --- |
+| `aegis_migrator` | LOGIN; no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS | CONNECT + CREATE on database `aegis`; owns schema `aegis` and every object in it |
+| `aegis_runtime` | LOGIN, NOINHERIT; no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS | CONNECT; USAGE on schema `aegis`; SELECT/INSERT/UPDATE/DELETE on tables the migrator creates (default privileges); SELECT only on `aegis.alembic_version` |
+
+The runtime role never owns tables, so row-level security policies added under ADR-0002 will apply to it. Migration `0001` refuses to run if the runtime role has SUPERUSER, BYPASSRLS, CREATEROLE or CREATEDB. `PUBLIC` has no privileges on the database or the `public` schema.
+
+## Migrations
+
+- Entry point: `alembic upgrade head` in the backend image (`migrate` service). Connection settings come from `AEGIS_DB_*`; nothing is stored in `alembic.ini`.
+- Concurrent runs are serialized with a PostgreSQL advisory lock; a repeat run is a no-op.
+- Offline SQL generation is disabled.
+- Revision history lives in `aegis.alembic_version`. The API's readiness compares it with the single head shipped in the image; a mismatch is reported as not ready.
+- Upgrades: `docker compose build && docker compose up -d` re-runs `migrate` before replacing `api`. Back up before upgrading (WP-006 adds the runbook).
+
+## Health endpoints
+
+| Endpoint | Meaning | Codes |
+| --- | --- | --- |
+| `GET /health/live` | Process is serving requests. No dependency checks. Used by the container `HEALTHCHECK`. | 200 |
+| `GET /health/ready` | Database reachable as the runtime role **and** applied schema revision equals the image's expected revision. | 200 `{"status":"ready"}` / 503 `{"status":"not_ready"}` |
+
+Bodies are deliberately generic. The reason (`database_unavailable`, `schema_revision_mismatch`) is in the API log as a `readiness_failed` event.
+
+## Configuration
+
+All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../backend/app/core/config.py)). Secrets are read only from files (`*_FILE`), never from plain variables.
+
+| Variable | Default | Notes |
+| --- | --- | --- |
+| `AEGIS_ENVIRONMENT` | `production` | `development`, `test`, `production` |
+| `AEGIS_LOG_LEVEL` | `INFO` | DEBUG adds tracebacks to error logs |
+| `AEGIS_DB_HOST` / `_PORT` / `_NAME` | `postgres` / `5432` / `aegis` | |
+| `AEGIS_DB_USER` | `aegis_runtime` | `aegis_migrator` for the migrate process |
+| `AEGIS_DB_PASSWORD_FILE` | unset | path to a Docker secret |
+| `AEGIS_DB_SSLMODE` | `prefer` (Compose sets `disable` on the internal network) | use `verify-full` for an external server |
+| `AEGIS_DB_CONNECT_TIMEOUT_SECONDS` | `3` | |
+| `AEGIS_DB_STATEMENT_TIMEOUT_MS` | `5000` | per-connection `statement_timeout` |
+| `AEGIS_DB_POOL_SIZE` / `_MAX_OVERFLOW` | `5` / `5` | |
+| `AEGIS_DB_SCHEMA` | `aegis` | validated identifier |
+| `AEGIS_DB_RUNTIME_ROLE` | `aegis_runtime` | used by migrations for grants |
+| `AEGIS_READINESS_TIMEOUT_MS` | `2000` | |
+| `AEGIS_ENABLE_API_DOCS` | `false` | Swagger UI at `/api/v1/docs` loads third-party browser assets |
+| `AEGIS_API_BIND_ADDRESS` / `AEGIS_API_PORT` | `127.0.0.1` / `8000` | Compose only. A non-loopback bind is network exposure and needs the DR-003 decision. |
+
+## API conventions in place
+
+- OpenAPI 3.1 at `GET /api/v1/openapi.json`; committed copy in [`backend/openapi.json`](../../backend/openapi.json). CI fails when it drifts from code.
+- Error envelope on every error: `{"error": {"code", "message", "request_id"}}` with the status codes in [interfaces](../architecture/INTERFACES.md). Validation errors list field locations, never submitted values.
+- `X-Request-ID`: a caller value matching `[A-Za-z0-9._:-]{8,64}` is propagated, anything else is replaced with a UUID. It is returned on every response and included in every log line for that request.
+
+## Logs
+
+One JSON object per line on stdout: `timestamp` (UTC), `level`, `component`, `event`, `request_id`, plus event fields. Request logs record the route template, not the raw path. Fields whose names contain password, secret, token, authorization, cookie or key are redacted, and exception messages are not logged below DEBUG (they can contain connection strings). `docker compose logs api | jq .` reads them.
+
+## Failure diagnosis
+
+| Symptom | Check |
+| --- | --- |
+| `docker compose up` fails: secret file not found | Run `scripts/generate-dev-secrets.sh`. |
+| `migrate` exits non-zero | `docker compose logs migrate`. `runtime role ... does not exist`: the volume was initialized without the AEGIS init script; recreate the volume or run `provision-roles.psql` as a superuser. `refusing to grant`: the runtime role was given elevated attributes. |
+| Readiness 503, log `database_unavailable` | `docker compose ps postgres`; password files changed after the volume was initialized (initdb runs only on an empty volume, so role passwords do not follow later secret changes). |
+| Readiness 503, log `schema_revision_mismatch` | Run `docker compose run --rm migrate`. The image is newer or older than the database schema. |
+| Port 8000 already in use | Set `AEGIS_API_PORT`. |
+
+## CI
+
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), read-only token, actions pinned by commit SHA, no secrets:
+
+- `backend`: `uv sync --locked`, ruff lint and format check, mypy (strict), pytest including real-PostgreSQL tests against `postgres:18` (`AEGIS_TEST_REQUIRE_PG=1` turns a missing database into a failure instead of a skip).
+- `compose-smoke`: `scripts/compose-smoke.sh` on a clean runner.
+
+Frontend handoff (WP-002): Developer 2 supplies the install/build/check commands and artifact path; Developer 1 adds them as a job here.
+
+## Pinned inventory (2026-12-08)
+
+| Component | Version | License |
+| --- | --- | --- |
+| Base image | `python:3.13-slim-trixie@sha256:168d3a5d…e82a7` (Debian 13) | PSF / Debian packages |
+| PostgreSQL | `postgres:18-trixie@sha256:64c8b0d3…a9328` (18.7) | PostgreSQL |
+| uv (build only) | 0.11.32 | MIT / Apache-2.0 |
+| fastapi 0.165.2, starlette 1.10.0, pydantic 2.14.4, pydantic-settings 2.16.4, sqlalchemy 2.1.10, alembic 1.20.1, uvicorn 0.56.0 | locked in `backend/uv.lock` | MIT / BSD-3-Clause |
+| psycopg / psycopg-binary 3.3.9 | wheel bundles libpq and OpenSSL | LGPL-3.0-only (libpq: PostgreSQL, OpenSSL: Apache-2.0) |
+| Transitive: anyio, h11, click, idna, mako, markupsafe, annotated-types, annotated-doc, typing-extensions, typing-inspection, python-dotenv, opentelemetry-api | locked | MIT / BSD-3-Clause / PSF-2.0 / Apache-2.0 |
+
+Python 3.13 was chosen over 3.14 because it is the version the backend is tested on here and is supported upstream until 2029. All licenses above are compatible with distribution under AGPL-3.0; a machine-generated SBOM and image notices remain open under R-06 before any image is distributed.
+
+## Known limitations
+
+- Tested on Linux only (Docker Engine 29.9, Compose 5.7). Docker Desktop on Windows is not the reference platform.
+- PostgreSQL traffic inside the internal network is unencrypted.
+- Role passwords are fixed at volume initialization; rotation procedure follows in WP-006.
+- No backup/restore yet (WP-006). No metrics endpoint yet.
+- The Python base image is pinned by digest and must be refreshed deliberately for security updates; no automated update or vulnerability scan exists yet.

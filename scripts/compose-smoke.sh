@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# WP-001 / AC-01 foundation smoke test for the Compose core profile.
+#
+# Starts the stack from a clean volume, then verifies:
+#   1. migration completes and readiness becomes healthy
+#   2. a second migration run exits 0 and leaves exactly one current revision
+#   3. PostgreSQL publishes no host port; the API binds to loopback only
+#   4. the API runs as a non-root user, and runtime/migrator identities are separate
+#   5. with PostgreSQL stopped, readiness returns 503 while liveness stays 200
+#   6. after PostgreSQL restarts, readiness recovers without restarting the API
+# Tears the stack and its volume down afterwards unless KEEP_STACK=1.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+API="http://127.0.0.1:${AEGIS_API_PORT:-8000}"
+COMPOSE=(docker compose -p "${AEGIS_SMOKE_PROJECT:-aegis-smoke}")
+failures=0
+
+log()  { printf '\n== %s\n' "$*"; }
+pass() { printf 'PASS  %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; failures=$((failures + 1)); }
+status_of() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$API$1" || true; }
+
+wait_for_status() { # path expected timeout_seconds
+  local deadline=$((SECONDS + $3)) code
+  while (( SECONDS < deadline )); do
+    code="$(status_of "$1")"
+    [[ "$code" == "$2" ]] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+cleanup() {
+  if [[ "${KEEP_STACK:-0}" != "1" ]]; then
+    "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
+
+log "environment"
+uname -srm
+docker version --format 'Docker Engine {{.Server.Version}}'
+docker compose version
+
+log "clean start"
+scripts/generate-dev-secrets.sh
+"${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+if [[ -n "${AEGIS_BUILD_CA_FILE:-}" ]]; then
+  # Builds behind a TLS-intercepting proxy: pass its CA as a BuildKit secret.
+  docker build --secret "id=build_ca,src=$AEGIS_BUILD_CA_FILE" -t aegis-backend:local backend
+else
+  "${COMPOSE[@]}" build
+fi
+"${COMPOSE[@]}" up -d --wait --wait-timeout 180 postgres api
+
+if wait_for_status /health/ready 200 60; then pass "readiness 200 after first start"; else fail "readiness not 200 after start"; fi
+[[ "$(status_of /health/live)" == "200" ]] && pass "liveness 200" || fail "liveness not 200"
+
+log "repeat migration"
+if "${COMPOSE[@]}" run --rm --no-deps migrate; then pass "second migration exited 0"; else fail "second migration failed"; fi
+revisions="$("${COMPOSE[@]}" exec -T -u postgres postgres psql -U postgres -d aegis -tAc 'SELECT count(*) || '"'"':'"'"' || string_agg(version_num, '"'"','"'"') FROM aegis.alembic_version')"
+echo "alembic_version: $revisions"
+[[ "$revisions" == 1:* ]] && pass "exactly one current revision" || fail "unexpected revisions: $revisions"
+
+log "port inventory"
+published="$(docker ps --filter "label=com.docker.compose.project=${AEGIS_SMOKE_PROJECT:-aegis-smoke}" --format '{{.Names}} {{.Ports}}')"
+echo "$published"
+pg_ports="$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$("${COMPOSE[@]}" ps -q postgres)")"
+[[ "$pg_ports" == "{}" || "$pg_ports" == "null" ]] && pass "postgres publishes no host port" || fail "postgres port bindings: $pg_ports"
+api_bind="$("${COMPOSE[@]}" port api 8000)"
+[[ "$api_bind" == 127.0.0.1:* ]] && pass "api bound to loopback ($api_bind)" || fail "api bind is $api_bind"
+if grep -E '0\.0\.0\.0:|\[::\]:' <<<"$published"; then fail "a port is published on all interfaces"; else pass "no port on all interfaces"; fi
+
+log "identities"
+api_uid="$("${COMPOSE[@]}" exec -T api id -u)"
+[[ "$api_uid" != "0" ]] && pass "api runs as uid $api_uid" || fail "api runs as root"
+api_db_user="$("${COMPOSE[@]}" exec -T api printenv AEGIS_DB_USER)"
+[[ "$api_db_user" == "aegis_runtime" ]] && pass "api uses runtime role" || fail "api uses $api_db_user"
+if "${COMPOSE[@]}" exec -T api test -e /run/secrets/aegis_db_migrator_password; then
+  fail "api can see migrator secret"
+else
+  pass "api has no migrator secret"
+fi
+roles="$("${COMPOSE[@]}" exec -T -u postgres postgres psql -U postgres -d aegis -tAc \
+  "SELECT string_agg(rolname || '=' || rolsuper::int || rolbypassrls::int || rolcreaterole::int || rolcreatedb::int, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'aegis_%'")"
+echo "roles (super,bypassrls,createrole,createdb): $roles"
+[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
+
+log "database outage"
+"${COMPOSE[@]}" stop postgres
+if wait_for_status /health/ready 503 30; then pass "readiness 503 while postgres stopped"; else fail "readiness did not fail"; fi
+[[ "$(status_of /health/live)" == "200" ]] && pass "liveness stays 200 during outage" || fail "liveness failed during outage"
+body="$(curl -s --max-time 5 "$API/health/ready" || true)"
+[[ "$body" == '{"status":"not_ready"}' ]] && pass "readiness body is generic" || fail "readiness body: $body"
+
+log "recovery"
+"${COMPOSE[@]}" start postgres
+if wait_for_status /health/ready 200 60; then pass "readiness recovers after postgres restart"; else fail "readiness did not recover"; fi
+api_restarts="$(docker inspect -f '{{.RestartCount}}' "$("${COMPOSE[@]}" ps -q api)")"
+[[ "$api_restarts" == "0" ]] && pass "api was not restarted" || fail "api restarted $api_restarts times"
+
+log "api log sample (structured JSON)"
+"${COMPOSE[@]}" logs --no-color --tail 5 api
+
+if (( failures > 0 )); then
+  log "smoke FAILED ($failures failure(s))"
+  "${COMPOSE[@]}" logs --no-color --tail 50 || true
+  exit 1
+fi
+log "smoke PASSED"

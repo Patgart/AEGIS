@@ -1,0 +1,119 @@
+"""Application configuration.
+
+All settings come from environment variables prefixed ``AEGIS_``. Secret values are
+never read from plain environment variables: they are read from files (for example
+Docker secrets mounted under ``/run/secrets``) referenced by ``*_FILE`` settings, so
+they do not appear in ``docker inspect`` output or process environments.
+"""
+
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+# PostgreSQL role and schema names are interpolated into DDL in migrations, so they
+# are restricted to a conservative identifier syntax and quoted when used.
+_IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+
+
+def validate_identifier(value: str) -> str:
+    if not _IDENTIFIER.fullmatch(value):
+        raise ValueError("must be a lowercase PostgreSQL identifier ([a-z_][a-z0-9_]{0,62})")
+    return value
+
+
+def read_secret_file(path: Path) -> SecretStr:
+    """Read a secret from a file, stripping one trailing newline only."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        # Do not include file contents; the path is operator configuration, not secret.
+        raise ValueError(f"cannot read secret file {path}: {exc.strerror}") from None
+    value = raw.removesuffix("\n").removesuffix("\r")
+    if not value:
+        raise ValueError(f"secret file {path} is empty")
+    return SecretStr(value)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="AEGIS_", extra="ignore", frozen=True)
+
+    environment: Literal["development", "test", "production"] = "production"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+
+    # Database connection for *this process*. The API process is configured with the
+    # runtime role, the migration process with the migrator role. No process receives
+    # both sets of credentials.
+    db_host: str = "postgres"
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_name: str = "aegis"
+    db_user: str = "aegis_runtime"
+    db_password_file: Path | None = None
+    db_sslmode: Literal["disable", "prefer", "require", "verify-ca", "verify-full"] = "prefer"
+    db_connect_timeout_seconds: int = Field(default=3, ge=1, le=60)
+    db_statement_timeout_ms: int = Field(default=5000, ge=100, le=600_000)
+    db_pool_size: int = Field(default=5, ge=1, le=100)
+    db_max_overflow: int = Field(default=5, ge=0, le=100)
+
+    # Schema that holds all AEGIS objects, including the Alembic version table.
+    db_schema: str = "aegis"
+    # Role that receives runtime (DML-only) grants. Used only by migrations.
+    db_runtime_role: str = "aegis_runtime"
+
+    # Readiness probe deadline for the database round-trip.
+    readiness_timeout_ms: int = Field(default=2000, ge=100, le=30_000)
+
+    # Interactive API docs load third-party browser assets, so they are off by default.
+    # The OpenAPI document itself is always served at /api/v1/openapi.json.
+    enable_api_docs: bool = False
+
+    @field_validator("db_schema", "db_runtime_role")
+    @classmethod
+    def _identifier(cls, value: str) -> str:
+        return validate_identifier(value)
+
+    @model_validator(mode="after")
+    def _password_file_exists(self) -> Settings:
+        if self.db_password_file is not None and not self.db_password_file.is_file():
+            raise ValueError(
+                f"AEGIS_DB_PASSWORD_FILE does not point to a file: {self.db_password_file}"
+            )
+        return self
+
+    def db_password(self) -> SecretStr | None:
+        if self.db_password_file is None:
+            return None
+        return read_secret_file(self.db_password_file)
+
+    def database_url(self) -> URL:
+        password = self.db_password()
+        return URL.create(
+            drivername="postgresql+psycopg",
+            username=self.db_user,
+            password=password.get_secret_value() if password else None,
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+            query={"sslmode": self.db_sslmode},
+        )
+
+    def connect_args(self) -> dict[str, object]:
+        return {
+            "connect_timeout": self.db_connect_timeout_seconds,
+            "application_name": "aegis",
+            "options": (
+                f"-c search_path={self.db_schema} "
+                f"-c statement_timeout={self.db_statement_timeout_ms}"
+            ),
+        }
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

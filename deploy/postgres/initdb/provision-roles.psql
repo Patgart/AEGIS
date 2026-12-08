@@ -1,0 +1,28 @@
+-- AEGIS database role provisioning (run once, as a PostgreSQL superuser or a role
+-- with CREATEROLE, against the AEGIS database).
+--
+-- Required psql variables:
+--   db_name, migrator_role, runtime_role,
+--   migrator_password_file, runtime_password_file  (files holding the passwords)
+--
+-- Passwords are read from files inside psql so they never appear in process
+-- arguments. psql strips the trailing newline of backquoted output.
+--
+-- The migrator role owns the application schema and runs Alembic. The runtime role is
+-- used by the API: it can connect but cannot create objects, bypass row-level
+-- security, create roles or databases. The superuser is not used by AEGIS processes.
+\set ON_ERROR_STOP on
+\set migrator_password `cat -- :'migrator_password_file'`
+\set runtime_password `cat -- :'runtime_password_file'`
+
+CREATE ROLE :"migrator_role" LOGIN PASSWORD :'migrator_password'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION;
+CREATE ROLE :"runtime_role" LOGIN PASSWORD :'runtime_password'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOREPLICATION NOINHERIT;
+
+REVOKE ALL ON DATABASE :"db_name" FROM PUBLIC;
+GRANT CONNECT, CREATE ON DATABASE :"db_name" TO :"migrator_role";
+GRANT CONNECT ON DATABASE :"db_name" TO :"runtime_role";
+
+-- AEGIS objects live in their own schema; nobody needs the public schema.
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
