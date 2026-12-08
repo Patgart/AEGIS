@@ -1,6 +1,6 @@
 # Runtime foundation (WP-001)
 
-Status: **Ready for Review** — implementation of [WP-001](../coordination/DEVELOPER_1.md#wp-001-runtime-and-ci-foundation), not yet accepted by the Product Owner. Scope follows ADR-0001: PostgreSQL, a one-shot migration entry point and the API on host loopback. No broker, cache, proxy, worker, authentication or tenant data exists yet.
+Scope follows ADR-0001: PostgreSQL, a one-shot migration entry point and the API on host loopback. WP-001 (runtime) is merged and awaits PO acceptance; WP-003 (identity and tenants) is Ready for Review. No broker, cache, proxy or worker exists yet.
 
 ## Quick start (Linux, Docker Engine + Compose v2)
 
@@ -78,6 +78,11 @@ All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../b
 | `AEGIS_DB_SCHEMA` | `aegis` | validated identifier |
 | `AEGIS_DB_RUNTIME_ROLE` | `aegis_runtime` | used by migrations for grants |
 | `AEGIS_READINESS_TIMEOUT_MS` | `2000` | |
+| `AEGIS_PUBLIC_ORIGIN` | `http://127.0.0.1:8000` | exact origin browsers use; unsafe requests must send it as `Origin` |
+| `AEGIS_SESSION_IDLE_SECONDS` / `_ABSOLUTE_SECONDS` | `1800` / `43200` | |
+| `AEGIS_SESSION_COOKIE_SECURE` | `true` | `false` only outside production, for plain-HTTP dev hosts other than loopback |
+| `AEGIS_PASSWORD_HASH_TIME_COST` / `_MEMORY_KIB` / `_PARALLELISM` | `3` / `65536` / `4` | Argon2id; production refuses less than t=2, m=19 MiB |
+| `AEGIS_LOGIN_LOCK_THRESHOLD` / `_BASE_SECONDS` / `_MAX_SECONDS` | `5` / `30` / `900` | per login and source address |
 | `AEGIS_ENABLE_API_DOCS` | `false` | Swagger UI at `/api/v1/docs` loads third-party browser assets |
 | `AEGIS_API_BIND_ADDRESS` / `AEGIS_API_PORT` | `127.0.0.1` / `8000` | Compose only. A non-loopback bind is network exposure and needs the DR-003 decision. |
 
@@ -86,6 +91,22 @@ All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../b
 - OpenAPI 3.1 at `GET /api/v1/openapi.json`; committed copy in [`backend/openapi.json`](../../backend/openapi.json). CI fails when it drifts from code.
 - Error envelope on every error: `{"error": {"code", "message", "request_id"}}` with the status codes in [interfaces](../architecture/INTERFACES.md). Validation errors list field locations, never submitted values.
 - `X-Request-ID`: a caller value matching `[A-Za-z0-9._:-]{8,64}` is propagated, anything else is replaced with a UUID. It is returned on every response and included in every log line for that request.
+
+## Identity and tenants (WP-003)
+
+Design: [identity and tenancy](../architecture/IDENTITY_AND_TENANCY.md). Provision with the operator CLI in the API image. Passwords are read from stdin (or prompted on a terminal), never from arguments:
+
+```bash
+docker compose run --rm api python -m app.cli bootstrap --login admin              # once; exit 3 if already done
+docker compose run --rm api python -m app.cli create-account --as admin --login alice
+docker compose run --rm api python -m app.cli create-tenant --as admin --name "Example" --admin alice
+docker compose run --rm api python -m app.cli set-password    --as admin --login alice   # revokes alice's sessions
+docker compose run --rm api python -m app.cli disable-account --as admin --login alice   # revokes alice's sessions
+```
+
+An instance administrator has no access to tenant data unless they also hold a membership. Tenant admins manage memberships through `/api/v1/tenants/{tenant_id}/memberships`. The last tenant admin cannot be removed or demoted (409 `last_admin`).
+
+Browser clients: `POST /api/v1/session` with the `Origin` header, then send `X-CSRF-Token` (from the session response) and `Origin` on every POST/PATCH/DELETE.
 
 ## Logs
 
@@ -118,6 +139,7 @@ Frontend handoff (WP-002): Developer 2 supplies the install/build/check commands
 | PostgreSQL | `postgres:18-trixie@sha256:64c8b0d3…a9328` (18.7) | PostgreSQL |
 | uv (build only) | 0.11.32 | MIT / Apache-2.0 |
 | fastapi 0.165.2, starlette 1.10.0, pydantic 2.14.4, pydantic-settings 2.16.4, sqlalchemy 2.1.10, alembic 1.20.1, uvicorn 0.56.0 | locked in `backend/uv.lock` | MIT / BSD-3-Clause |
+| argon2-cffi 25.1.0, argon2-cffi-bindings 26.2.0, cffi 2.1.1, pycparser 3.12 (WP-003, decision D1) | locked | MIT / MIT / MIT-0 / BSD-3-Clause |
 | psycopg / psycopg-binary 3.3.9 | wheel bundles libpq and OpenSSL | LGPL-3.0-only (libpq: PostgreSQL, OpenSSL: Apache-2.0) |
 | Transitive: anyio, h11, click, idna, mako, markupsafe, annotated-types, annotated-doc, typing-extensions, typing-inspection, python-dotenv, opentelemetry-api | locked | MIT / BSD-3-Clause / PSF-2.0 / Apache-2.0 |
 
@@ -128,5 +150,7 @@ Python 3.13 was chosen over 3.14 because it is the version the backend is tested
 - Tested on Linux only (Docker Engine 29.9, Compose 5.7). Docker Desktop on Windows is not the reference platform.
 - PostgreSQL traffic inside the internal network is unencrypted.
 - Role passwords are fixed at volume initialization; rotation procedure follows in WP-006.
+- Lost last instance administrator: recovery command (`recover-admin`, migrator credentials) follows in WP-006.
+- Argon2 hashes are not upgraded on login when parameters are raised (rehash-on-login needs one more definer function).
 - No backup/restore yet (WP-006). No metrics endpoint yet.
 - The Python base image is pinned by digest and must be refreshed deliberately for security updates; no automated update or vulnerability scan exists yet.

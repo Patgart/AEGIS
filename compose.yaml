@@ -26,6 +26,11 @@ x-backend-env: &backend-env
   # pointing at an external PostgreSQL.
   AEGIS_DB_SSLMODE: ${AEGIS_DB_SSLMODE:-disable}
   AEGIS_DB_RUNTIME_ROLE: aegis_runtime
+  # Exact origin browsers use for the UI/API; unsafe requests must send it as Origin.
+  AEGIS_PUBLIC_ORIGIN: ${AEGIS_PUBLIC_ORIGIN:-http://127.0.0.1:8000}
+  # Browsers accept Secure cookies on loopback; set false only for other plain-HTTP dev
+  # hosts together with AEGIS_ENVIRONMENT=development.
+  AEGIS_SESSION_COOKIE_SECURE: ${AEGIS_SESSION_COOKIE_SECURE:-true}
 
 services:
   postgres:

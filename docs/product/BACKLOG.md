@@ -6,7 +6,7 @@ Allowed lifecycle states are Proposed, Under Review, Approved, Ready for Develop
 | --- | --- | --- | --- | --- | --- |
 | [WP-001 Runtime and CI foundation](../coordination/DEVELOPER_1.md#wp-001-runtime-and-ci-foundation) | 0 | P0 | D1 | Ready for Development | AEGIS-ARCH-001, AEGIS-OPS-001 |
 | [WP-002 Frontend and CI foundation](../coordination/DEVELOPER_2.md#wp-002-frontend-and-ci-foundation) | 0 | P0 | D2 | Ready for Development | AEGIS-TEST-001, AEGIS-DOC-001 |
-| [WP-003 Identity and tenant boundary](../coordination/DEVELOPER_1.md#wp-003-identity-and-tenant-boundary) | 1 | P0 | D1 | Blocked | AEGIS-SEC-001, AEGIS-FR-001 |
+| [WP-003 Identity and tenant boundary](../coordination/DEVELOPER_1.md#wp-003-identity-and-tenant-boundary) | 1 | P0 | D1 | Ready for Review | AEGIS-SEC-001, AEGIS-FR-001 |
 | [WP-004 Domain inventory and verification](../coordination/DEVELOPER_1.md#wp-004-domain-inventory-and-verification) | 1 | P0 | D1 | Blocked | AEGIS-FR-002 |
 | [WP-005 Administration interface](../coordination/DEVELOPER_2.md#wp-005-administration-interface) | 1 | P0 | D2 | Blocked | AEGIS-UX-001 |
 | [WP-006 Audit and recovery baseline](../coordination/DEVELOPER_1.md#wp-006-audit-and-recovery-baseline) | 1 | P0 | D1 | Blocked | AEGIS-OPS-001, AEGIS-SEC-001 |
