@@ -44,11 +44,18 @@ class ApiError(Exception):
     """Raise to return an error envelope with a specific code; the request transaction
     rolls back."""
 
-    def __init__(self, status: int, code: str, message: str | None = None) -> None:
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(code)
         self.status = status
         self.code = code
         self.message = message
+        self.headers = headers or {}
 
 
 class ErrorBody(BaseModel):
@@ -94,7 +101,9 @@ async def _validation_exception(_: Request, exc: Exception) -> JSONResponse:
 async def _api_error(_: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, ApiError):  # pragma: no cover - registration guard
         return await _unhandled_exception(_, exc)
-    return error_response(exc.status, exc.code, exc.message)
+    response = error_response(exc.status, exc.code, exc.message)
+    response.headers.update(exc.headers)
+    return response
 
 
 async def _database_unavailable(_: Request, exc: Exception) -> JSONResponse:
