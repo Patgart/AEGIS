@@ -56,7 +56,12 @@ def test_phase1_contract_extends_the_implemented_api_unchanged() -> None:
 def _operations() -> dict[str, dict[str, Any]]:
     doc = json.loads((PHASE1 / "openapi.json").read_text(encoding="utf-8"))
     return {
-        op["operationId"]: {"method": method.upper(), "path": path, "responses": op["responses"]}
+        op["operationId"]: {
+            "method": method.upper(),
+            "path": path,
+            "responses": op["responses"],
+            "parameters": op.get("parameters", []),
+        }
         for path, methods in doc["paths"].items()
         for method, op in methods.items()
     }
@@ -82,11 +87,79 @@ def test_fixtures_conform_to_the_contract(label: str, fixture: dict[str, Any]) -
         status = scenario["response"]["status"]
         body = scenario["response"].get("body")
         assert str(status) in contract["responses"], f"{scenario['name']}: {status} undocumented"
+        _check_headers(contract, scenario)
         model = SUCCESS_MODELS[fixture["operation"]] if status < 400 else ErrorResponse
         if model is None:
             assert body is None
         else:
             TypeAdapter(model).validate_python(body, strict=False)
+
+
+def _check_headers(contract: dict[str, Any], scenario: dict[str, Any]) -> None:
+    """Headers in fixtures must match the machine-readable declarations both ways."""
+    sent = {h.lower() for h in scenario["request"].get("headers", {})}
+    declared = {p["name"].lower(): p for p in contract["parameters"] if p["in"] == "header"}
+    status = scenario["response"]["status"]
+    for name, param in declared.items():
+        # A request that reaches the handler must carry every required header; only the
+        # failure scenarios that demonstrate a missing header may omit it.
+        if param.get("required") and status < 400:
+            assert name in sent, f"{scenario['name']}: required header {name} missing"
+    undeclared = sent - set(declared) - {"origin"}
+    assert not undeclared, f"{scenario['name']}: undeclared request headers {undeclared}"
+    returned = {h.lower() for h in scenario["response"].get("headers", {})}
+    documented = {h.lower() for h in contract["responses"][str(status)].get("headers", {})}
+    assert returned <= documented, f"{scenario['name']}: undeclared response headers"
+
+
+def _current_session() -> dict[str, Any]:
+    session = json.loads((PHASE1 / "fixtures" / "session.json").read_text(encoding="utf-8"))
+    current = next(
+        op for op in session["operations"] if op["operation"] == "current_api_v1_session_get"
+    )
+    body: dict[str, Any] = next(s for s in current["scenarios"] if s["name"] == "success")[
+        "response"
+    ]["body"]
+    return body
+
+
+def _session_capabilities() -> dict[str, set[str]]:
+    return {m["tenant_id"]: set(m["capabilities"]) for m in _current_session()["memberships"]}
+
+
+def _required_capability(method: str, path: str) -> str:
+    area = "domains" if "/domains" in path else "memberships"
+    return f"{area}:read" if method == "GET" else f"{area}:manage"
+
+
+def test_successful_mutations_are_performed_by_an_authorized_actor() -> None:
+    # One coherent journey: every 2xx tenant scenario is allowed for the signed-in actor
+    # of session.json, and every 403 "forbidden" scenario is not (Developer 2, B-02).
+    capabilities = _session_capabilities()
+    for _, fixture in _fixture_operations():
+        if "{tenant_id}" not in fixture["path"]:
+            continue
+        for scenario in fixture["scenarios"]:
+            assert scenario.get("actor") == "carol", scenario["name"]
+            tenant = scenario["request"]["path_params"]["tenant_id"]
+            status = scenario["response"]["status"]
+            needed = _required_capability(fixture["method"], fixture["path"])
+            allowed = needed in capabilities.get(tenant, set())
+            if status < 400:
+                assert allowed, f"{fixture['operation']}/{scenario['name']}: actor lacks {needed}"
+            code = scenario["response"].get("body", {}).get("error", {}).get("code")
+            if code == "forbidden":
+                assert tenant in capabilities and not allowed, scenario["name"]
+
+
+def test_mutation_success_targets_another_account() -> None:
+    actor_id = _current_session()["account"]["id"]
+    for _, fixture in _fixture_operations():
+        if "{account_id}" not in fixture["path"]:
+            continue
+        for scenario in fixture["scenarios"]:
+            if scenario["response"]["status"] < 400:
+                assert scenario["request"]["path_params"]["account_id"] != actor_id
 
 
 def test_every_contract_operation_has_fixtures() -> None:

@@ -1,5 +1,14 @@
 {
   "synthetic": true,
+  "actors": {
+    "carol": {
+      "session": "session.json#current_api_v1_session_get/success",
+      "memberships": {
+        "Synthetic A": "viewer",
+        "Synthetic B": "tenant_admin"
+      }
+    }
+  },
   "operations": [
     {
       "operation": "listDomains",
@@ -9,6 +18,7 @@
         {
           "name": "first_page",
           "description": "Stable order by normalized name; bounded page size (1-200, default 50).",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -47,6 +57,7 @@
         {
           "name": "last_page",
           "description": "",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -77,6 +88,7 @@
         {
           "name": "empty",
           "description": "Tenant has no domains yet.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
@@ -93,6 +105,7 @@
         {
           "name": "non_member_tenant",
           "description": "Same response as an unknown tenant.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000ffff"
@@ -112,6 +125,7 @@
         {
           "name": "expired",
           "description": "Session expired.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -138,6 +152,7 @@
         {
           "name": "success_unicode",
           "description": "Input is normalized: trimmed, trailing dot removed, IDNA A-label, lower case.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -166,6 +181,7 @@
         {
           "name": "domain_exists",
           "description": "Same normalized name already in this tenant (another tenant may claim it independently).",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -192,6 +208,7 @@
         {
           "name": "invalid_domain_name",
           "description": "Not a valid DNS name after normalization (single label, IP literal, wildcard, label too long, ...).",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -216,8 +233,36 @@
           }
         },
         {
+          "name": "name_too_long",
+          "description": "Normalized name longer than 236 octets: the challenge owner name would exceed 253.",
+          "actor": "carol",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
+            },
+            "body": {
+              "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 422,
+            "body": {
+              "error": {
+                "code": "invalid_domain_name",
+                "message": "Domain name is too long to verify",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
           "name": "forbidden",
           "description": "Viewer lacks domains:manage.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
@@ -244,6 +289,7 @@
         {
           "name": "csrf_failed",
           "description": "Missing or wrong X-CSRF-Token.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001"
@@ -276,6 +322,7 @@
         {
           "name": "success",
           "description": "",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -298,6 +345,7 @@
         {
           "name": "foreign_domain",
           "description": "Domain id of another tenant: same as unknown.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
@@ -325,6 +373,7 @@
         {
           "name": "success",
           "description": "Create this TXT record, then verify. The value is shown only once; issuing again replaces it and the old value stops working.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -349,6 +398,7 @@
         {
           "name": "already_verified",
           "description": "Verified domains need no challenge.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -373,6 +423,7 @@
         {
           "name": "forbidden",
           "description": "Viewer lacks domains:manage.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
@@ -404,6 +455,7 @@
         {
           "name": "verified",
           "description": "Exact current value found: pending -> verified, challenge consumed.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -434,6 +486,7 @@
         {
           "name": "already_verified",
           "description": "Replay or concurrent success: no change.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -464,6 +517,7 @@
         {
           "name": "pending",
           "description": "No TXT record at the record name yet (DNS may be propagating). State unchanged.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -494,6 +548,7 @@
         {
           "name": "mismatch",
           "description": "TXT records exist but none equals the current value (for example an old, replaced value). State unchanged.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -524,6 +579,7 @@
         {
           "name": "expired",
           "description": "Challenge expired; issue a new one. State unchanged.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -554,6 +610,7 @@
         {
           "name": "no_active_challenge",
           "description": "Pending domain without a challenge.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -578,6 +635,7 @@
         {
           "name": "dns_unavailable",
           "description": "Resolver failed or timed out within the deadline. Retry later; state unchanged.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -602,6 +660,7 @@
         {
           "name": "rate_limited",
           "description": "Too many verification attempts for this domain.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
@@ -629,6 +688,7 @@
         {
           "name": "forbidden",
           "description": "Viewer lacks domains:manage.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
@@ -653,6 +713,7 @@
         {
           "name": "foreign_domain",
           "description": "Domain id of another tenant.",
+          "actor": "carol",
           "request": {
             "path_params": {
               "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",

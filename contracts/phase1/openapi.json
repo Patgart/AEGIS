@@ -143,7 +143,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
-            "description": "Domain name as typed; Unicode or A-label. Normalized server-side.",
+            "description": "Domain name as typed; Unicode or A-label. Normalized server-side; the normalized name may be at most 236 octets so that the challenge record name (_aegis-challenge.<name>) fits the 253-octet DNS limit.",
             "examples": [
               "Example.COM.",
               "b\u00fccher.example"
@@ -463,6 +463,17 @@
     "/api/v1/session": {
       "delete": {
         "operationId": "sign_out_api_v1_session_delete",
+        "parameters": [
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -715,6 +726,15 @@
               "title": "Tenant Id",
               "type": "string"
             }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -901,6 +921,15 @@
               "title": "Domain Id",
               "type": "string"
             }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -994,6 +1023,15 @@
               "title": "Domain Id",
               "type": "string"
             }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1055,7 +1093,16 @@
                 }
               }
             },
-            "description": "rate_limited (Retry-After header)"
+            "description": "rate_limited: wait Retry-After seconds",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -1219,6 +1266,15 @@
               "title": "Tenant Id",
               "type": "string"
             }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1301,6 +1357,15 @@
             "schema": {
               "format": "uuid",
               "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "csrf_token from POST/GET /api/v1/session. The browser must also send Origin equal to the configured public origin.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
               "type": "string"
             }
           }
