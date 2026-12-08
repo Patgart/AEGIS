@@ -69,14 +69,14 @@ Prerequisites:
 
 To make the restored instance the live one, stop the old project. Then either point the reverse proxy or port at the restored project, or restore again under the live project name after `docker compose down --volumes` on that project. Only use `down --volumes` once the backup has been verified by a rehearsal.
 
-**Downtime.** The instance is unavailable from the moment the old one stops until the restored API reports ready. In the rehearsal below, that time was under 10 s for synthetic data, plus the time to stop the old stack. Changes made after the backup are lost. The recovery point is the last backup.
+**Downtime.** The instance is unavailable from the moment the old one stops until the restored API reports ready. In the rehearsal below, that time was about 10 s for synthetic data, plus the time to stop the old stack. Changes made after the backup are lost. The recovery point is the last backup.
 
 ## Rehearsal and timed evidence
 
 `scripts/restore-rehearsal.sh` runs in CI as the `restore-rehearsal` job, which writes its evidence to the job summary. It runs these steps:
 
 1. Builds the image.
-2. Loads synthetic data into a source stack: two tenants, admins, a viewer and a denied action.
+2. Loads synthetic data into a source stack: two tenants, admins, a viewer, a denied action, and a claimed domain with a challenge and a verification attempt.
 3. Backs the source up with a throwaway key.
 4. **Destroys the source stack and its volume.**
 5. Restores into an isolated project on port 8011.
@@ -84,23 +84,23 @@ To make the restored instance the live one, stop the old project. Then either po
    - Schema revision and per-table row counts match the manifest.
    - Readiness returns 200.
    - Application roles have no superuser, BYPASSRLS, CREATEROLE or CREATEDB attributes.
-   - Every table is owned by the migrator, and RLS is forced on `audit_events`, `memberships` and `tenants`.
+   - Every table is owned by the migrator, and RLS is forced on `tenants` and on every table with a `tenant_id` column.
    - Restored sessions are revoked.
    - Users can sign in with their restored passwords.
-   - Tenant separation holds: the other tenant returns 404, and memberships are kept exactly.
+   - Tenant separation holds: the other tenant's memberships and domains return 404, and memberships are kept exactly.
    - CSRF still protects mutations.
    - The audit trail is complete, and no password appears in audit details or logs.
 7. Writes Markdown evidence to `$AEGIS_EVIDENCE_DIR` (default `backups/evidence`).
 
-Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, PostgreSQL 18.7, schema revision 0004, 2026-12-08):
+Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, PostgreSQL 18.7, schema revision 0005, 2026-12-08):
 
 | Measure | Value |
 | --- | --- |
-| Encrypted backup size | 9.5 kB |
-| pg_dump + gpg | 0.20 s |
-| Decrypt + pg_restore (single transaction) | 0.40 s |
-| Restore start to readiness 200 | 9.40 s |
-| Checks | 30 / 30 passed |
+| Encrypted backup size | 11.7 kB |
+| pg_dump + gpg | 0.24 s |
+| Decrypt + pg_restore (single transaction) | 0.23 s |
+| Restore start to readiness 200 | 9.60 s |
+| Checks | 41 / 41 passed |
 
 These numbers come from synthetic data. Establish RPO and RTO with a rehearsal on representative volumes before production.
 

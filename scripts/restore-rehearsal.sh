@@ -91,6 +91,18 @@ denied="$(status -b "$work/carol-src.jar" -X PATCH -H "Origin: $AEGIS_PUBLIC_ORI
   -H 'Content-Type: application/json' --data '{"role":"viewer"}' \
   "http://127.0.0.1:$SRC_PORT/api/v1/tenants/$tenant_a/memberships/$alice_id")"
 [[ "$denied" == "403" ]] && pass "source: viewer change denied (audited)" || fail "source: viewer change returned $denied"
+# Domain inventory (WP-004): claim, challenge and a verification attempt. No resolver is
+# configured in the rehearsal, so the attempt ends in 503 dns_unavailable (audited).
+csrf_alice="$(sign_in $SRC_PORT alice "${pw[alice]}" "$work/alice-src.jar")"
+domains="http://127.0.0.1:$SRC_PORT/api/v1/tenants/$tenant_a/domains"
+post() { curl -s -b "$work/alice-src.jar" -X POST -H "Origin: $AEGIS_PUBLIC_ORIGIN" \
+  -H "X-CSRF-Token: $csrf_alice" -H 'Content-Type: application/json' "$@"; }
+domain_id="$(post --data '{"name":"rehearsal.example"}' "$domains" | jq -r .id)"
+[[ "$domain_id" =~ ^[0-9a-f-]{36}$ ]] && pass "source: domain claimed" || fail "source: domain claim failed"
+challenge="$(post -o /dev/null -w '%{http_code}' "$domains/$domain_id/challenge")"
+[[ "$challenge" == "201" ]] && pass "source: challenge issued" || fail "source: challenge returned $challenge"
+verify="$(post -o /dev/null -w '%{http_code}' "$domains/$domain_id/verify")"
+[[ "$verify" == "503" ]] && pass "source: verification without resolver 503 (audited)" || fail "source: verify returned $verify"
 
 log "backup"
 key="$work/backup.key"
@@ -131,8 +143,11 @@ roles="$(psql_dst "SELECT string_agg(rolname || '=' || rolsuper::int || rolbypas
 [[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
 owned="$(psql_dst "SELECT count(*) FROM pg_tables WHERE schemaname = 'aegis' AND tableowner <> 'aegis_migrator'")"
 [[ "$owned" == "0" ]] && pass "all tables owned by the migrator" || fail "$owned tables not owned by the migrator"
+# Every tenant-scoped table (one with a tenant_id column) and tenants itself must keep
+# forced row-level security after the restore.
 rls="$(psql_dst "SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'aegis' AND c.relforcerowsecurity")"
-[[ "$rls" == "audit_events,memberships,tenants" ]] && pass "forced row-level security on $rls" || fail "forced RLS on: $rls"
+unprotected="$(psql_dst "SELECT string_agg(DISTINCT c.relname, ',') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_attribute a ON a.attrelid = c.oid WHERE n.nspname = 'aegis' AND c.relkind = 'r' AND (a.attname = 'tenant_id' OR c.relname = 'tenants') AND NOT c.relforcerowsecurity")"
+[[ -z "$unprotected" && ",$rls," == *",tenants,"* ]] && pass "forced row-level security on $rls" || fail "tenant tables without forced RLS: $unprotected (forced: $rls)"
 active="$(psql_dst 'SELECT count(*) FROM aegis.sessions WHERE revoked_at IS NULL')"
 [[ "$active" == "0" ]] && pass "restored sessions revoked" || fail "$active restored sessions still active"
 [[ "$(status -b "$work/carol-src.jar" "$API/api/v1/session")" == "401" ]] && pass "pre-backup session cookie rejected" || fail "pre-backup session still accepted"
@@ -140,6 +155,8 @@ active="$(psql_dst 'SELECT count(*) FROM aegis.sessions WHERE revoked_at IS NULL
 if csrf_a="$(sign_in $DST_PORT alice "${pw[alice]}" "$work/alice.jar")"; then pass "alice signs in with restored credentials"; else fail "alice cannot sign in"; fi
 [[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_a/memberships")" == "200" ]] && pass "alice reads own tenant" || fail "alice cannot read own tenant"
 [[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_b/memberships")" == "404" ]] && pass "alice gets 404 for the other tenant" || fail "tenant separation broken"
+[[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_a/domains")" == "200" ]] && pass "alice reads own domains" || fail "alice cannot read own domains"
+[[ "$(status -b "$work/alice.jar" "$API/api/v1/tenants/$tenant_b/domains")" == "404" ]] && pass "alice gets 404 for the other tenant's domains" || fail "domain tenant separation broken"
 if sign_in $DST_PORT carol "${pw[carol]}" "$work/carol.jar" >/dev/null; then
   names="$(curl -s -b "$work/carol.jar" "$API/api/v1/session" | jq -r '[.memberships[].tenant_name] | join(",")')"
   [[ "$names" == "Synthetic A" ]] && pass "carol keeps exactly her membership" || fail "carol memberships: $names"
@@ -151,7 +168,8 @@ logout="$(status -b "$work/alice.jar" -X DELETE -H "Origin: $API" -H "X-CSRF-Tok
 trail="$(psql_dst "SELECT string_agg(DISTINCT action || ':' || outcome, ' ' ORDER BY action || ':' || outcome) FROM aegis.audit_events")"
 echo "audit: $trail"
 for want in instance.bootstrapped:success tenant.created:success membership.created:success \
-            membership.role_changed:denied instance.restored:success; do
+            membership.role_changed:denied domain.created:success domain.challenge_issued:success \
+            domain.verification:failed instance.restored:success; do
   [[ " $trail " == *" $want "* ]] && pass "audit has $want" || fail "audit lacks $want"
 done
 leak=0
