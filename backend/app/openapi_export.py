@@ -2,8 +2,7 @@
 
 - ``python -m app.openapi_export > openapi.json``: the API as implemented.
 - ``python -m app.openapi_export --phase1 > ../contracts/phase1/openapi.json``: the frozen
-  Phase 1 contract: the implemented API plus the WP-004 domain operations, which are
-  contract-only until WP-004 lands (app/domains/contract.py).
+  Phase 1 contract (fully implemented since WP-004).
 
 Developer 2 consumes both; CI fails when either drifts from the code
 (tests/unit/test_openapi_contract.py).
@@ -16,7 +15,7 @@ import sys
 from typing import Any
 
 from app.core.config import Settings
-from app.main import API_V1_PREFIX, create_app
+from app.main import create_app
 
 
 def _dump(schema: dict[str, Any]) -> str:
@@ -28,10 +27,8 @@ def render() -> str:
 
 
 def render_phase1() -> str:
-    from app.domains import contract
-
+    # Since WP-004 the Phase 1 contract is fully implemented: same document, own title.
     app = create_app(Settings(environment="development"))
-    app.include_router(contract.router, prefix=API_V1_PREFIX)
     app.title = "AEGIS API (Phase 1 contract)"
     return _dump(app.openapi())
 
