@@ -1,0 +1,204 @@
+{
+  "synthetic": true,
+  "operations": [
+    {
+      "operation": "sign_in_api_v1_session_post",
+      "method": "POST",
+      "path": "/api/v1/session",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "Valid credentials; sets the session cookie (HttpOnly, SameSite=Strict).",
+          "request": {
+            "body": {
+              "login": "carol",
+              "password": "<synthetic>"
+            },
+            "headers": {
+              "Origin": "https://aegis.example"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "account": {
+                "id": "7d1f0000-0000-4000-8000-0000000c4400",
+                "login": "carol",
+                "is_instance_admin": false
+              },
+              "memberships": [
+                {
+                  "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+                  "tenant_name": "Synthetic A",
+                  "role": "viewer",
+                  "capabilities": [
+                    "domains:read",
+                    "memberships:read"
+                  ]
+                },
+                {
+                  "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+                  "tenant_name": "Synthetic B",
+                  "role": "tenant_admin",
+                  "capabilities": [
+                    "audit:read",
+                    "domains:manage",
+                    "domains:read",
+                    "memberships:manage",
+                    "memberships:read"
+                  ]
+                }
+              ],
+              "csrf_token": "c3ludGhldGljLWNzcmYtdG9rZW4tbm90LXJlYWwtMDAwMDAw",
+              "expires_at": "2026-01-15T21:00:00Z"
+            }
+          }
+        },
+        {
+          "name": "invalid_credentials",
+          "description": "Wrong password, unknown login, disabled account and locked login all look the same.",
+          "request": {
+            "body": {
+              "login": "carol",
+              "password": "<wrong>"
+            },
+            "headers": {
+              "Origin": "https://aegis.example"
+            }
+          },
+          "response": {
+            "status": 401,
+            "body": {
+              "error": {
+                "code": "invalid_credentials",
+                "message": "Invalid login or password",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "csrf_failed",
+          "description": "Origin missing or foreign.",
+          "request": {
+            "body": {
+              "login": "carol",
+              "password": "<synthetic>"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "csrf_failed",
+                "message": "Cross-site request rejected",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "current_api_v1_session_get",
+      "method": "GET",
+      "path": "/api/v1/session",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "Current identity, memberships and capabilities; the UI derives tenant switcher and allowed actions from capabilities, never from role names.",
+          "request": {},
+          "response": {
+            "status": 200,
+            "body": {
+              "account": {
+                "id": "7d1f0000-0000-4000-8000-0000000c4400",
+                "login": "carol",
+                "is_instance_admin": false
+              },
+              "memberships": [
+                {
+                  "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+                  "tenant_name": "Synthetic A",
+                  "role": "viewer",
+                  "capabilities": [
+                    "domains:read",
+                    "memberships:read"
+                  ]
+                },
+                {
+                  "tenant_id": "7d1f0000-0000-4000-8000-00000000b001",
+                  "tenant_name": "Synthetic B",
+                  "role": "tenant_admin",
+                  "capabilities": [
+                    "audit:read",
+                    "domains:manage",
+                    "domains:read",
+                    "memberships:manage",
+                    "memberships:read"
+                  ]
+                }
+              ],
+              "csrf_token": "c3ludGhldGljLWNzcmYtdG9rZW4tbm90LXJlYWwtMDAwMDAw",
+              "expires_at": "2026-01-15T21:00:00Z"
+            }
+          }
+        },
+        {
+          "name": "expired",
+          "description": "Session idle (30 min) or absolute (12 h) expiry, revoked, or no cookie. Clear all tenant state and show sign-in.",
+          "request": {},
+          "response": {
+            "status": 401,
+            "body": {
+              "error": {
+                "code": "unauthenticated",
+                "message": "Unauthorized",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "sign_out_api_v1_session_delete",
+      "method": "DELETE",
+      "path": "/api/v1/session",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "Revokes the session and clears the cookie.",
+          "request": {
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 204
+          }
+        },
+        {
+          "name": "csrf_failed",
+          "description": "Missing or wrong X-CSRF-Token.",
+          "request": {
+            "headers": {
+              "Origin": "https://aegis.example"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "csrf_failed",
+                "message": "Cross-site request rejected",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

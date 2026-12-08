@@ -1,0 +1,262 @@
+{
+  "synthetic": true,
+  "operations": [
+    {
+      "operation": "list_memberships_api_v1_tenants__tenant_id__memberships_get",
+      "method": "GET",
+      "path": "/api/v1/tenants/{tenant_id}/memberships",
+      "scenarios": [
+        {
+          "name": "first_page",
+          "description": "Ordered by login; follow next_cursor.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+            },
+            "query": {
+              "limit": 1
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "items": [
+                {
+                  "account_id": "7d1f0000-0000-4000-8000-0000000a1100",
+                  "login": "alice",
+                  "role": "tenant_admin"
+                }
+              ],
+              "next_cursor": "YWxpY2U"
+            }
+          }
+        },
+        {
+          "name": "last_page",
+          "description": "next_cursor null ends the list.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+            },
+            "query": {
+              "limit": 1,
+              "cursor": "YWxpY2U"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "items": [
+                {
+                  "account_id": "7d1f0000-0000-4000-8000-0000000c4400",
+                  "login": "carol",
+                  "role": "viewer"
+                }
+              ],
+              "next_cursor": null
+            }
+          }
+        },
+        {
+          "name": "non_member_tenant",
+          "description": "Unknown tenant and tenant without membership are indistinguishable.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000ffff"
+            }
+          },
+          "response": {
+            "status": 404,
+            "body": {
+              "error": {
+                "code": "not_found",
+                "message": "Not Found",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "expired",
+          "description": "Session expired.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001"
+            }
+          },
+          "response": {
+            "status": 401,
+            "body": {
+              "error": {
+                "code": "unauthenticated",
+                "message": "Unauthorized",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "update_membership_api_v1_tenants__tenant_id__memberships__account_id__patch",
+      "method": "PATCH",
+      "path": "/api/v1/tenants/{tenant_id}/memberships/{account_id}",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "Role changed.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000c4400"
+            },
+            "body": {
+              "role": "tenant_admin"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 200,
+            "body": {
+              "account_id": "7d1f0000-0000-4000-8000-0000000c4400",
+              "login": "carol",
+              "role": "tenant_admin"
+            }
+          }
+        },
+        {
+          "name": "last_admin",
+          "description": "Would leave the tenant without an active tenant admin.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
+            },
+            "body": {
+              "role": "viewer"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 409,
+            "body": {
+              "error": {
+                "code": "last_admin",
+                "message": "A tenant must keep at least one active tenant admin",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "forbidden",
+          "description": "Caller lacks memberships:manage in this tenant.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
+            },
+            "body": {
+              "role": "viewer"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 403,
+            "body": {
+              "error": {
+                "code": "forbidden",
+                "message": "Forbidden",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        },
+        {
+          "name": "foreign_member",
+          "description": "Account is not a member of this tenant (or the tenant is not visible).",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000b0b00"
+            },
+            "body": {
+              "role": "viewer"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 404,
+            "body": {
+              "error": {
+                "code": "not_found",
+                "message": "Not Found",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "operation": "delete_membership_api_v1_tenants__tenant_id__memberships__account_id__delete",
+      "method": "DELETE",
+      "path": "/api/v1/tenants/{tenant_id}/memberships/{account_id}",
+      "scenarios": [
+        {
+          "name": "success",
+          "description": "Membership removed; takes effect on the member's next request.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000c4400"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 204
+          }
+        },
+        {
+          "name": "last_admin",
+          "description": "Would leave the tenant without an active tenant admin.",
+          "request": {
+            "path_params": {
+              "tenant_id": "7d1f0000-0000-4000-8000-00000000a001",
+              "account_id": "7d1f0000-0000-4000-8000-0000000a1100"
+            },
+            "headers": {
+              "Origin": "https://aegis.example",
+              "X-CSRF-Token": "<csrf_token from session>"
+            }
+          },
+          "response": {
+            "status": 409,
+            "body": {
+              "error": {
+                "code": "last_admin",
+                "message": "A tenant must keep at least one active tenant admin",
+                "request_id": "synthetic-request-0001"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
