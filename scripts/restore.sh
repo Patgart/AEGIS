@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# WP-006: restore an encrypted AEGIS backup into a NEW, empty Compose project
+# (docs/operations/BACKUP_RESTORE.md).
+#
+#   AEGIS_BACKUP_KEY_FILE=/secure/aegis-backup.key \
+#   AEGIS_COMPOSE_PROJECT=aegis-restore AEGIS_API_PORT=8001 \
+#     scripts/restore.sh backups/aegis-<stamp>.dump.gpg
+#
+# Steps: verify the manifest checksum, start PostgreSQL on a fresh volume (initdb creates
+# the migrator and runtime roles from ./secrets), refuse if the database already holds
+# the aegis schema, stream gpg --decrypt into pg_restore in a single transaction, revoke
+# every restored session and record an `instance.restored` audit event, run the migration
+# service (a no-op when the backup is at the image's revision), start the API and wait for
+# readiness. Restoring never touches another project's volume.
+#
+# Environment: AEGIS_BACKUP_KEY_FILE (required), AEGIS_COMPOSE_PROJECT (default
+# aegis-restore), AEGIS_API_PORT (default 8001), AEGIS_PUBLIC_ORIGIN (default
+# http://127.0.0.1:$AEGIS_API_PORT).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+die() { echo "restore: $*" >&2; exit 1; }
+backup="${1:-}"
+[[ -n "$backup" && -s "$backup" ]] || die "usage: scripts/restore.sh <backup.dump.gpg>"
+key="${AEGIS_BACKUP_KEY_FILE:-}"
+[[ -n "$key" && -s "$key" ]] || die "set AEGIS_BACKUP_KEY_FILE to the passphrase file"
+project="${AEGIS_COMPOSE_PROJECT:-aegis-restore}"
+export AEGIS_API_PORT="${AEGIS_API_PORT:-8001}"
+export AEGIS_PUBLIC_ORIGIN="${AEGIS_PUBLIC_ORIGIN:-http://127.0.0.1:$AEGIS_API_PORT}"
+COMPOSE=(docker compose -p "$project")
+
+manifest="${backup%.dump.gpg}.json"
+if [[ -s "$manifest" ]]; then
+  expected="$(jq -r .sha256 "$manifest")"
+  actual="$(sha256sum "$backup" | cut -d' ' -f1)"
+  [[ "$expected" == "$actual" ]] || die "checksum mismatch for $backup (manifest $expected)"
+  echo "restore: checksum matches $manifest"
+else
+  echo "restore: WARNING no manifest next to $backup; checksum not verified" >&2
+fi
+
+psql_tA() { "${COMPOSE[@]}" exec -T -u postgres postgres psql -X -U postgres -d aegis -v ON_ERROR_STOP=1 -tAc "$1"; }
+
+"${COMPOSE[@]}" up -d --wait --wait-timeout 120 postgres
+[[ "$(psql_tA "SELECT count(*) FROM pg_namespace WHERE nspname = 'aegis'")" == "0" ]] \
+  || die "project $project already has an aegis schema; restore only into a fresh volume"
+
+gnupg_home="$(mktemp -d)"
+trap 'rm -rf "$gnupg_home"' EXIT
+started="$(date +%s.%N)"
+GNUPGHOME="$gnupg_home" gpg --batch --quiet --pinentry-mode loopback \
+    --passphrase-file "$key" --decrypt "$backup" \
+  | "${COMPOSE[@]}" exec -T -u postgres postgres \
+      pg_restore -U postgres -d aegis --exit-on-error --single-transaction
+restored="$(date +%s.%N)"
+
+# Sessions in the backup are revoked: everyone signs in again on the restored instance.
+psql_tA "BEGIN;
+  UPDATE aegis.sessions SET revoked_at = now() WHERE revoked_at IS NULL;
+  INSERT INTO aegis.audit_events (scope, actor_type, action, resource_type, resource_id, outcome, details)
+    VALUES ('instance', 'system', 'instance.restored', 'backup', '$(basename "$backup")', 'success', '{}');
+  COMMIT;" >/dev/null
+
+"${COMPOSE[@]}" run --rm migrate
+"${COMPOSE[@]}" up -d --wait --wait-timeout 120 api
+deadline=$((SECONDS + 60))
+until [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$AEGIS_API_PORT/health/ready" || true)" == "200" ]]; do
+  (( SECONDS < deadline )) || die "readiness did not reach 200"
+  sleep 1
+done
+ready="$(date +%s.%N)"
+
+awk -v a="$started" -v b="$restored" -v c="$ready" \
+  'BEGIN { printf "restore: decrypt+pg_restore %.2fs, ready after %.2fs total\n", b - a, c - a }'
+echo "restore_seconds=$(awk -v a="$started" -v b="$restored" 'BEGIN { printf "%.2f", b - a }')"
+echo "ready_seconds=$(awk -v a="$started" -v c="$ready" 'BEGIN { printf "%.2f", c - a }')"

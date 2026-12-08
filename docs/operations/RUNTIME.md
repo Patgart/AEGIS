@@ -49,7 +49,7 @@ The runtime role never owns tables, so row-level security policies added under A
 - Concurrent runs are serialized with a PostgreSQL advisory lock; a repeat run is a no-op.
 - Offline SQL generation is disabled.
 - Revision history lives in `aegis.alembic_version`. The API's readiness compares it with the single head shipped in the image; a mismatch is reported as not ready.
-- Upgrades: `docker compose build && docker compose up -d` re-runs `migrate` before replacing `api`. Back up before upgrading (WP-006 adds the runbook).
+- Upgrades: `docker compose build && docker compose up -d` re-runs `migrate` before replacing `api`. Back up before upgrading ([BACKUP_RESTORE.md](BACKUP_RESTORE.md)).
 
 ## Health endpoints
 
@@ -162,8 +162,8 @@ Python 3.13 was chosen over 3.14 because it is the version the backend is tested
 
 - Tested on Linux only (Docker Engine 29.9, Compose 5.7). Docker Desktop on Windows is not the reference platform.
 - PostgreSQL traffic inside the internal network is unencrypted.
-- Role passwords are fixed at volume initialization; rotation procedure follows in WP-006.
-- Lost last instance administrator: recovery command (`recover-admin`, migrator credentials) follows in WP-006.
+- Role passwords are set at volume initialization; rotate them with the procedure in [BACKUP_RESTORE.md](BACKUP_RESTORE.md#rotate-a-database-role-password).
+- Lost last instance administrator: `recover-admin` with the migrator credentials, see [BACKUP_RESTORE.md](BACKUP_RESTORE.md#lost-administrator-recover-admin).
 - Argon2 hashes are not upgraded on login when parameters are raised (rehash-on-login needs one more definer function).
-- No backup/restore yet (WP-006). No metrics endpoint yet.
+- Backups are logical (`pg_dump`) and encrypted; no point-in-time recovery. See [BACKUP_RESTORE.md](BACKUP_RESTORE.md). No metrics endpoint yet.
 - The Python base image is pinned by digest and must be refreshed deliberately for security updates; no automated update or vulnerability scan exists yet.

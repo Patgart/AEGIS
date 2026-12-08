@@ -11,3 +11,6 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# Encrypted backups, manifests and rehearsal evidence (scripts/backup.sh)
+/backups/

@@ -293,6 +293,27 @@ def add_member(
     return MemberRow(uuid.UUID(str(account.id)), account.login, role.value)
 
 
+def _audit_last_admin_refusal(
+    conn: Connection,
+    action: str,
+    tenant_id: uuid.UUID,
+    actor: uuid.UUID,
+    account_id: uuid.UUID,
+) -> None:
+    # Recorded in the request transaction; the API commits it with the 409 response.
+    audit.record(
+        conn,
+        action=action,
+        outcome="failed",
+        actor_type="account",
+        actor_id=actor,
+        tenant_id=tenant_id,
+        resource_type="account",
+        resource_id=str(account_id),
+        details={"reason": "last_admin"},
+    )
+
+
 def change_member_role(
     conn: Connection,
     tenant_id: uuid.UUID,
@@ -309,6 +330,7 @@ def change_member_role(
         and role != TenantRole.TENANT_ADMIN
         and _is_last_active_admin(conn, tenant_id, account_id)
     ):
+        _audit_last_admin_refusal(conn, "membership.role_changed", tenant_id, actor, account_id)
         raise IdentityError(
             409, "last_admin", "A tenant must keep at least one active tenant admin"
         )
@@ -342,6 +364,7 @@ def remove_member(
     if current is None:
         raise IdentityError(404, "not_found", "Not Found")
     if current == TenantRole.TENANT_ADMIN and _is_last_active_admin(conn, tenant_id, account_id):
+        _audit_last_admin_refusal(conn, "membership.removed", tenant_id, actor, account_id)
         raise IdentityError(
             409, "last_admin", "A tenant must keep at least one active tenant admin"
         )
