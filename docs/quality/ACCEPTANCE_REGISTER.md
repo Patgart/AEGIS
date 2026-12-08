@@ -1,10 +1,11 @@
 # Acceptance register
 
-No implementation has been submitted. Acceptance and test results are pending for all packages.
+The WP-002 entry records submission evidence. Peer review and the Product Owner decision are pending.
 
 | Review | Package and revision | Evidence | Findings | Decision and date |
 | --- | --- | --- | --- | --- |
-| Pending | WP-001 through WP-007 | Awaiting implementation | None reviewed | Pending |
+| WP-002 submission | WP-002 at 25d702a67f0a | [Initialization report](../../frontend/INITIALIZATION_REPORT.md). Windows lockfile install, lint, type check, six transport tests, production build and four Chromium tests passed. AEGIS-TEST-001 and AEGIS-DOC-001 evidence submitted. | Developer 1 shared Linux CI and static-serving review pending. | Pending |
+| Pending | WP-001 and WP-003–WP-007 | Awaiting separate review records | None recorded here | Pending |
 
 ## Formal review template
 
