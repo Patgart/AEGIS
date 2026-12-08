@@ -1,0 +1,4 @@
+{
+  "success": { "label": "Synthetic workspace" },
+  "rejected": { "diagnostic": "Synthetic internal detail" }
+}

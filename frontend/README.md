@@ -1,0 +1,24 @@
+# AEGIS frontend
+
+WP-002 provides the local application shell and frontend checks for AEGIS-TEST-001 and AEGIS-DOC-001 under ADR-0001. The workspace uses React, TypeScript, Vite, and native HTML/CSS controls. The shell serves a static preview with a skip link, semantic landmarks, and a persisted System, Light or Dark preference.
+
+## Run and verify
+
+Use the Node version in `.node-version` and the npm version in `package.json`. From this directory, run:
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm exec -- playwright install --only-shell chromium
+npm run test:browser
+```
+
+`check` runs lint, transport tests, type checking and the production build. Playwright serves that build on `127.0.0.1:4173`. On a Linux runner that lacks browser libraries, add `--with-deps` to the Playwright install command. For interactive local development, use `npm run dev`.
+
+## Integration handoff
+
+Developer 1 can call the commands above from `frontend/` in the shared CI workflow. Serve the contents of `frontend/dist/` at the origin root, with the backend handling `/api/v1/` separately. Preserve the fingerprinted files in `dist/assets/`. The frontend runtime contains compiled static files and needs no Node process. For an inventory, use `npm ls --all` and `npm sbom --sbom-format cyclonedx`. Capture the SBOM and applicable notices with the image review before redistribution.
+
+The read-only transport uses versioned, same-origin paths, same-origin cookies, and redirects disabled. Screens can pass an `AbortSignal` and must validate the response with an endpoint decoder. HTTP failures return a status without backend diagnostics. The synthetic examples in `tests/fixtures/` exercise the transport and do not define a server endpoint or enter the static build. Only the theme preference is persisted by the shell.
+
+WP-005 needs Developer 1’s reviewed OpenAPI definitions and synthetic responses for session, membership and domain workflows. When those arrive, review capability and denial cases, confirm the mutation/CSRF contract, and validate cancellation and state clearing on tenant changes and logout. The shell makes no live API requests.
