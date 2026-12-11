@@ -9,13 +9,19 @@
 #   4. a stop drains the loop: exit code 0 within the grace period, "report_worker_stopped"
 # Tears the stack down afterwards unless KEEP_STACK=1. Expects the aegis-backend:local
 # image (set AEGIS_SKIP_BUILD=1 to reuse it; AEGIS_BUILD_CA_FILE as in compose-smoke.sh).
+# The Compose project is always a fresh, reserved name: cleanup removes volumes, so it
+# only ever touches what this run created (PO-032). No project-name override.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-PROJECT="${AEGIS_WORKER_HEALTH_PROJECT:-aegis-worker-health}"
+unset COMPOSE_FILE COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+source scripts/lib/compose-project.sh
+# Fails closed when the name is in use or Docker cannot be inspected; nothing below
+# (cleanup included) runs then.
+PROJECT="$(reserve_compose_project aegis-worker-health)"
 export AEGIS_ENVIRONMENT=development AEGIS_REPORT_INTAKE_ENABLED=true
 export AEGIS_API_PORT="${AEGIS_API_PORT:-8010}"
-COMPOSE=(docker compose -p "$PROJECT" --profile reports)
+COMPOSE=(docker compose -p "$PROJECT" -f compose.yaml --profile reports)
 failures=0
 
 log()  { printf '\n== %s\n' "$*"; }
@@ -27,11 +33,10 @@ cleanup() {
     "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   fi
 }
-trap cleanup EXIT
+trap cleanup EXIT  # registered only after the reservation above
 
-log "clean start (reports profile)"
+log "fresh start (reports profile, project $PROJECT)"
 scripts/generate-dev-secrets.sh
-"${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
 if [[ "${AEGIS_SKIP_BUILD:-0}" != "1" ]]; then
   if [[ -n "${AEGIS_BUILD_CA_FILE:-}" ]]; then
     docker build --secret "id=build_ca,src=$AEGIS_BUILD_CA_FILE" \

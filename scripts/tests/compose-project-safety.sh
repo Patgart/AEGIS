@@ -57,4 +57,40 @@ if [[ "$rc" != 0 ]] && ! grep -qE '(^| )(compose|down|rm|prune)( |$)' "$stub/cal
 else
   fail "benchmark exit $rc, Docker calls: $(tr '\n' ';' < "$stub/calls")"
 fi
+# PO-032: the worker health check reserves its own project the same way, and an
+# unrelated project (here under the name its old override defaulted to) keeps its data.
+if grep -nE 'AEGIS_WORKER_HEALTH_PROJECT|-p "\$\{' scripts/tests/worker-health.sh; then
+  fail "worker-health.sh takes a project name from the environment"
+else
+  pass "worker-health.sh has no project-name override"
+fi
+awk '/PROJECT="\$\(reserve_compose_project aegis-worker-health\)"/{r=NR} /trap cleanup EXIT/{t=NR} /down --volumes/{d=d?d:NR} END{exit !(r && t && r < t && r < d)}' scripts/tests/worker-health.sh \
+  && pass "worker-health.sh reserves its project before cleanup exists" || fail "worker-health.sh cleanup precedes the reservation"
+: > "$stub/calls"
+rc=0; PATH="$stub:$PATH" AEGIS_SKIP_BUILD=1 scripts/tests/worker-health.sh >/dev/null 2>&1 || rc=$?
+if [[ "$rc" != 0 ]] && ! grep -qE '(^| )(compose|down|rm|prune)( |$)' "$stub/calls"; then
+  pass "worker-health.sh stops before any Compose command when Docker cannot be inspected"
+else
+  fail "worker-health.sh exit $rc, Docker calls: $(tr '\n' ';' < "$stub/calls")"
+fi
+
+if [[ "${AEGIS_SAFETY_RUN_WORKER_HEALTH:-0}" == "1" ]]; then
+  victim="aegis-worker-health"
+  if compose_project_in_use "$victim"; then
+    fail "project $victim already exists here; not touching it"
+  else
+    docker volume create --label "com.docker.compose.project=$victim" "${victim}_postgres-data" >/dev/null
+    trap 'docker volume rm -f "${occupied}_data" "${victim}_postgres-data" >/dev/null 2>&1 || true; rm -rf "$stub"' EXIT
+    docker run --rm --user 0 --entrypoint sh -v "${victim}_postgres-data:/d" aegis-backend:local \
+      -c 'echo synthetic-keep > /d/marker'
+    if AEGIS_WORKER_HEALTH_PROJECT="$victim" COMPOSE_PROJECT_NAME="$victim" AEGIS_SKIP_BUILD=1 \
+        scripts/tests/worker-health.sh; then
+      pass "worker-health.sh passed with an unrelated project present"
+    else
+      fail "worker-health.sh failed"
+    fi
+    kept="$(docker run --rm --user 0 --entrypoint cat -v "${victim}_postgres-data:/d" aegis-backend:local /d/marker 2>/dev/null || true)"
+    [[ "$kept" == "synthetic-keep" ]] && pass "unrelated project volume and its data survived" || fail "unrelated volume data: '$kept'"
+  fi
+fi
 exit "$failures"
