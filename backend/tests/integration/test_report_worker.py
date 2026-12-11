@@ -618,3 +618,51 @@ def test_worker_and_preflight_refuse_api_access_to_worker_functions(
         su(world, "REVOKE EXECUTE ON FUNCTION aegis.report_job_claim(text, int) FROM PUBLIC")
     assert role_guard.main([], runtime) == 0
     assert worker.main(["--once"], worker_settings(world)) == 0
+
+
+# -- WP-008-11: liveness without HTTP ----------------------------------------------------
+
+
+def test_serving_worker_heartbeat_makes_health_pass_and_staleness_fail(
+    world: World, tmp_path: Any
+) -> None:
+    beat = tmp_path / "worker.heartbeat"
+    settings = worker_settings(world, report_worker_heartbeat_file=beat)
+    assert worker.health(settings) == 1  # not started yet: no heartbeat
+    e = create_db_engine(settings)
+    stop = threading.Event()
+    thread = threading.Thread(target=Worker(e, settings).serve, args=(stop,))
+    try:
+        thread.start()
+        deadline = time.monotonic() + 10
+        while not beat.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        first = beat.stat().st_mtime
+        assert worker.main(["--health"], settings) == 0
+        # Idle passes keep beating (poll interval 1 s by default).
+        deadline = time.monotonic() + 10
+        while beat.stat().st_mtime == first and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert beat.stat().st_mtime > first
+    finally:
+        stop.set()
+        thread.join(timeout=30)
+        e.dispose()
+    assert not thread.is_alive()
+    limit = Worker.heartbeat_max_age(settings)
+    stamp = beat.stat().st_mtime
+    assert worker.health(settings, now=stamp + limit - 1) == 0
+    assert worker.health(settings, now=stamp + limit + 1) == 1
+
+
+def test_health_fails_without_a_configured_heartbeat(world: World) -> None:
+    assert worker.main(["--health"], worker_settings(world)) == 1
+
+
+def test_health_needs_no_database(world: World, tmp_path: Any) -> None:
+    beat = tmp_path / "worker.heartbeat"
+    beat.touch()
+    unreachable = worker_settings(world, report_worker_heartbeat_file=beat).model_copy(
+        update={"db_port": 1}
+    )
+    assert worker.health(unreachable) == 0

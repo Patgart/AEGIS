@@ -145,6 +145,11 @@ class Settings(BaseSettings):
     report_worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
     report_pending_cap_seconds: int = Field(default=24 * 3600, ge=60, le=7 * 24 * 3600)
     report_sweep_interval_seconds: int = Field(default=60, ge=1, le=3600)
+    # Liveness for the worker, which serves no HTTP (WP-008-11): the processing loop
+    # touches this file on every pass, and `python -m app.reports.worker --health` fails
+    # when it is missing or older than the longest legitimate pass (see
+    # Worker.heartbeat_max_age). Unset: no heartbeat (tests, --once).
+    report_worker_heartbeat_file: Path | None = None
 
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.

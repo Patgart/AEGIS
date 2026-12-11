@@ -99,8 +99,14 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/compose-smoke.sh
-      # PO-018: benchmark cleanup only touches the Compose project its run reserved.
+      # PO-018/PO-032: benchmark and worker-health cleanup only touch the Compose project
+      # their run reserved. This also runs the WP-008-11 worker health check
+      # (scripts/tests/worker-health.sh) next to an unrelated project that must survive.
+      # PO-033: the harness only writes to or removes volumes it created and still owns
+      # (scripts/tests/lib/owned-volume.sh), and stops when Docker cannot be inspected.
       - run: scripts/tests/compose-project-safety.sh
+        env:
+          AEGIS_SAFETY_RUN_WORKER_HEALTH: "1"
 
   restore-rehearsal:
     name: backup and isolated restore rehearsal (WP-006)

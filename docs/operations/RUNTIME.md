@@ -26,7 +26,7 @@ Behind a TLS-intercepting proxy, pass its CA to the image build: `AEGIS_BUILD_CA
 | `postgres` | `postgres:18-trixie` (digest pinned) | `data` (internal) | none | superuser used only by first-run initdb |
 | `migrate` | `aegis-backend:local` | `data` | none | `aegis_migrator`, runs `alembic upgrade head` once and exits |
 | `api` | `aegis-backend:local` | `data`, `edge` | `127.0.0.1:8000` | `aegis_runtime`, uid 10001 |
-| `worker` (profile `reports`, off by default) | `aegis-backend:local` | `data` | none | `aegis_worker`, uid 10001; leased report worker, needs `AEGIS_REPORT_INTAKE_ENABLED=true` ([REPORTS.md](../api/REPORTS.md#worker-wp-008-03)) |
+| `worker` (profile `reports`, off by default) | `aegis-backend:local` | `data` | none | `aegis_worker`, uid 10001; leased report worker, needs `AEGIS_REPORT_INTAKE_ENABLED=true` ([REPORTS.md](../api/REPORTS.md#worker-wp-008-03)). Health: heartbeat file `/tmp/aegis-worker.heartbeat`, checked by `python -m app.reports.worker --health` (stale after lease + 90 s, no database access), not the API's HTTP probe (WP-008-11); verified by `scripts/tests/worker-health.sh`, which reserves a fresh Compose project and runs in CI through `scripts/tests/compose-project-safety.sh` |
 
 - `data` is `internal: true`: PostgreSQL has no route to or from outside Docker. Only `api` is on `edge`, which exists to publish its port.
 - `api` and `migrate` run as non-root uid 10001 with a read-only root filesystem, all capabilities dropped and `no-new-privileges`. No container is privileged or mounts the Docker socket.

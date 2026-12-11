@@ -48,6 +48,7 @@ import platform
 import signal
 import sys
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -293,6 +294,27 @@ class Worker:
                 logger.error("report_sweep_error", extra={"fields": {"error": _error_code(exc)}})
             stop.wait(self.settings.report_sweep_interval_seconds)
 
+    @staticmethod
+    def heartbeat_max_age(settings: Settings) -> float:
+        """Longest gap between two heartbeats of a live loop.
+
+        A pass processes at most one job inside its lease, or waits out a back-off of at
+        most 60 s; the margin covers claim, commit and scheduling delays.
+        """
+        return settings.report_worker_lease_seconds + 60 + 30
+
+    def _heartbeat(self) -> None:
+        path = self.settings.report_worker_heartbeat_file
+        if path is None:
+            return
+        try:
+            path.touch()  # updates the modification time of an existing file
+        except OSError as exc:
+            # Health then reports the worker unhealthy; processing itself continues.
+            logger.error(
+                "report_worker_heartbeat_error", extra={"fields": {"error": type(exc).__name__}}
+            )
+
     def serve(self, stop: threading.Event) -> None:
         """Process jobs until ``stop``; the sweeper runs in its own thread meanwhile."""
         poll = self.settings.report_worker_poll_seconds
@@ -303,6 +325,7 @@ class Worker:
         failures = 0
         logger.info("report_worker_started")
         while not stop.is_set():
+            self._heartbeat()
             try:
                 handled = self.run_once()
                 failures = 0
@@ -332,13 +355,38 @@ def identity_problem(engine: Engine, settings: Settings) -> str | None:
     return "; ".join(problems) or None
 
 
+def health(settings: Settings, now: float | None = None) -> int:
+    """Container liveness: 0 when the heartbeat is fresh, 1 otherwise. No database access,
+    so a database outage (which the loop survives with back-off) is not a dead worker."""
+    path = settings.report_worker_heartbeat_file
+    if path is None:
+        print("unhealthy: AEGIS_REPORT_WORKER_HEARTBEAT_FILE is not set", file=sys.stderr)
+        return 1
+    try:
+        age = (time.time() if now is None else now) - path.stat().st_mtime
+    except OSError:
+        print("unhealthy: no heartbeat yet", file=sys.stderr)
+        return 1
+    if age > Worker.heartbeat_max_age(settings):
+        print(f"unhealthy: last heartbeat {age:.0f} s ago", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.reports.worker")
     parser.add_argument(
         "--once", action="store_true", help="sweep, process until no job is claimable, exit"
     )
+    parser.add_argument(
+        "--health",
+        action="store_true",
+        help="exit 0 if the running worker's heartbeat file is fresh (container health check)",
+    )
     args = parser.parse_args(argv)
     settings = settings or Settings()
+    if args.health:
+        return health(settings)
     configure_logging(settings.log_level)
     if not settings.report_intake_enabled:
         print("error: report intake is disabled (AEGIS_REPORT_INTAKE_ENABLED)", file=sys.stderr)
