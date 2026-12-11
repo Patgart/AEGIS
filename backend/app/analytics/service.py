@@ -19,7 +19,7 @@ import ipaddress
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime
 
 from sqlalchemy import Connection, text
 
@@ -54,9 +54,9 @@ class Window:
 
     @property
     def params(self) -> dict[str, object]:
-        start = datetime.combine(self.first, time(), UTC)
-        end = datetime.combine(self.last + timedelta(days=1), time(), UTC)
-        return {"d": self.domain_id, "lo": start, "hi": end}
+        # The exclusive upper bound (last + 1 day) is computed in PostgreSQL: for the last
+        # day Python can represent (9999-12-31, which reports may carry) it would overflow.
+        return {"d": self.domain_id, "lo": self.first, "hi": self.last}
 
 
 def window(conn: Connection, domain_id: uuid.UUID, first: date, last: date) -> Window:
@@ -73,7 +73,13 @@ def window(conn: Connection, domain_id: uuid.UUID, first: date, last: date) -> W
     return Window(domain_id, first, last)
 
 
-_IN_WINDOW = "a.domain_id = :d AND a.begin_at >= :lo AND a.begin_at < :hi"
+_IN_WINDOW = (
+    "a.domain_id = :d "
+    "AND a.begin_at >= CAST(:lo AS date)::timestamp AT TIME ZONE 'UTC' "
+    "AND a.begin_at < (CAST(:hi AS date) + 1)::timestamp AT TIME ZONE 'UTC'"
+)
+# Record ids are bigint identities.
+MAX_RECORD_ID = 2**63 - 1
 _ALIGNED = "(r.dkim_aligned = 'pass' OR r.spf_aligned = 'pass')"
 
 
@@ -152,6 +158,23 @@ def _count(value: str) -> str:
     return value
 
 
+def _cursor_time(value: str) -> datetime:
+    """A record cursor's report time: an aware timestamp that storage can hold."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        raise AnalyticsError(422, "invalid_input", "Invalid cursor") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise AnalyticsError(422, "invalid_input", "Invalid cursor")
+    return parsed
+
+
+def _cursor_id(value: str) -> int:
+    if not value.isdigit() or len(value) > 19 or int(value) > MAX_RECORD_ID:
+        raise AnalyticsError(422, "invalid_input", "Invalid cursor")
+    return int(value)
+
+
 def sources(
     conn: Connection, w: Window, limit: int, cursor: str | None
 ) -> tuple[list[SourceSummary], str | None]:
@@ -214,10 +237,7 @@ def records(
     after = ""
     if cursor:
         at, ident = _decode(cursor, 2)
-        try:
-            params.update({"cat": datetime.fromisoformat(at), "cid": int(ident)})
-        except ValueError:
-            raise AnalyticsError(422, "invalid_input", "Invalid cursor") from None
+        params.update({"cat": _cursor_time(at), "cid": _cursor_id(ident)})
         after = "AND (a.begin_at, r.id) < (:cat, :cid)"
     rows = conn.execute(
         text(
