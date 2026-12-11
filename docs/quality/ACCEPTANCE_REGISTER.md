@@ -190,6 +190,21 @@ The checked-in Chromium manual upload suite uses the packaged app, PostgreSQL, t
 **Decision** Accept WP-009 for synthetic AC-06 manual upload and AC-08 at the merged #35 revision. The worker-health correction is tracked independently in WP-008-11. DR-002 still governs real data and retention, and DR-001 governs reference capacity.
 
 
+## PO-033 · Worker test isolation and custom role guard
+
+**Date and scope** 2026-12-11. Product Owner re-review of WP-008-11 and WP-008-10 against `main` at `bbd10bb`. The CI rerun commits preserve the reviewed application and test content.
+
+| Package | PR head | CI test merge | Evidence |
+| --- | --- | --- | --- |
+| WP-008-11 | `5dcaa13b5ff5663a101e99deac1fd3d0efc34f1a7865af71eacbb9720489581f` | `436bb38ecee296e3421f31397921fb62c74a51f6555a0dec807c4dad7fa9ef76` | [CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48836602736) · [Compose and live worker health](https://github.com/Patgart/AEGIS/actions/runs/48836602736/job/150164957043) |
+| WP-008-10 | `a2d6f578548aff5fca82426ba57cd4686d5c295cb87bbd6548cccab83b543b09` | `ae23bee805db12a042ef13be9af5987067b32790372455d84ad080c3a510d69e` | [CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48836584103) · [PostgreSQL and worker tests](https://github.com/Patgart/AEGIS/actions/runs/48836584103/job/150164891042) |
+
+**WP-008-11 · Worker health passed, harness isolation requires changes.** The worker test reserves a new Compose project before registering cleanup, ignores project-name overrides and exits before Compose if inspection fails. On the disposable Ubuntu CI runner, the worker became healthy, refreshed its heartbeat while idle, failed its probe without the heartbeat and shut down cleanly on SIGTERM. The API kept its HTTP check. The unrelated, labelled fixture volume and its marker survived the worker test. The preservation harness itself uses a fixed volume name, treats a Docker inspection error as permission to proceed, and can write to and remove an existing volume without Compose labels. The green CI path uses a fresh runner and leaves that case uncovered. The volume-mutating harness ran in CI only. [#37](https://github.com/Patgart/AEGIS/pull/37) · [Preservation harness](https://github.com/Patgart/AEGIS/blob/5dcaa13b5ff5663a101e99deac1fd3d0efc34f1a7865af71eacbb9720489581f/scripts/tests/compose-project-safety.sh#L77-L94)
+
+**WP-008-10 · Existing database coverage requires changes.** The edited migration rejects invalid worker roles before granting privileges on fresh databases and upgrades from `0007`. Databases already stamped `0008` skip those checks because `0008` shipped in #30. Worker startup checks the active login and its runtime-role relationship, but leaves effective API grants to the worker functions and indirect schema-owner membership unchecked. The fresh restore rehearsals passed on both candidates, including pending-report parking and exactly-once resubmission. Existing manually provisioned databases still need a forward guard or a repeatable deployment preflight before rollout. [#39](https://github.com/Patgart/AEGIS/pull/39) · [Migration guard](https://github.com/Patgart/AEGIS/blob/a2d6f578548aff5fca82426ba57cd4686d5c295cb87bbd6548cccab83b543b09/backend/migrations/versions/0008_report_worker.py#L66) · [Startup guard](https://github.com/Patgart/AEGIS/blob/a2d6f578548aff5fca82426ba57cd4686d5c295cb87bbd6548cccab83b543b09/backend/app/reports/worker.py#L319)
+
+**Decision** Changes Required for both PRs. Dev 1 owns B-09 and B-10. Fix the fixture lifecycle in #37 first, including existing unlabelled volumes and lookup failures. For #39, cover databases already at `0008`, validate effective grants and role membership, and verify refused configurations leave privileges unchanged. The candidates conflict in the worker and its integration tests. After the first merge, update the remaining branch against `main`, resolve that overlap and rerun checks. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion)
+
 ## Formal review template
 
 | Field | Entry |

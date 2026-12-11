@@ -245,10 +245,10 @@
 | WP-008-07 · Persist denial audit after upload recheck | Accepted | #29 merged after the one-connection denial audit and admission regressions passed together. |
 | WP-008-08 · Separate worker database privileges | Accepted for synthetic Compose scope | Dedicated worker identity and secret, API execution denied, and worker cross-tenant claims verified. |
 | WP-008-09 · Preserve pending expiry progress | Accepted for synthetic scope | The independent sweep progresses past locked rows and across batches, continues during long processing and reports overdue payloads. |
-| WP-008-10 · Validate manually provisioned role separation | Ready for Development | Before supporting a broader rollout, reject shared API, worker or migrator roles and privileged worker identities in the custom database configuration. Verify invalid configurations fail without broadening the API role's grants. |
-| WP-008-11 · Correct reports worker health reporting | Changes Required | #37's heartbeat passed CI. Reserve a fresh Compose project before cleanup, reject occupied or uninspectable projects, and verify unrelated data survives before re-review. |
+| WP-008-10 · Validate manually provisioned role separation | Changes Required | In [#39](https://github.com/Patgart/AEGIS/pull/39), add a forward migration or repeatable deployment preflight that covers databases already at `0008`. Verify worker login, privilege and migrator or schema-owner membership boundaries, and effective API access to the worker functions. Demonstrate refusal without privilege changes on both fresh and existing databases, then document remediation and rollback. |
+| WP-008-11 · Correct reports worker health reporting | Changes Required | In [#37](https://github.com/Patgart/AEGIS/pull/37), reserve a fresh volume for the preservation harness and verify ownership before writes or removal. Test that an existing volume without Compose labels is preserved and that inspection errors prevent all writes and removals. Rerun CI and the live worker-health check. |
 
-The approved synthetic ingestion baseline and reviewed fixtures are on `main`. WP-008-10 remains an independent follow-up for manually provisioned database roles.
+The approved synthetic ingestion baseline and reviewed fixtures are on `main`. Start with #37’s test isolation. After the first worker PR merges, update the other branch from `main`, resolve the overlap in the worker and its integration tests, and rerun CI. [PO-033](../quality/ACCEPTANCE_REGISTER.md#po-033--worker-test-isolation-and-custom-role-guard)
 
 ## WP-009 Analytics workflow
 

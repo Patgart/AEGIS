@@ -20,4 +20,4 @@ Allowed lifecycle states are Proposed, Under Review, Approved, Ready for Develop
 
 The owner column records the original delivery role for completed packages. Developer 1 maintains all implementation and owns all open work. WP-002, WP-003, WP-005, WP-006 and WP-007 have synthetic acceptance evidence. [Acceptance register](../quality/ACCEPTANCE_REGISTER.md)
 
-WP-008 is accepted for synthetic ingestion and logical recovery. WP-009 is accepted for synthetic analytics and manual upload. Dev 1 owns the worker health test follow-up in WP-008-11. DR-002 governs real-data intake and normalized-data retention. [Decision requests](../coordination/DECISION_REQUESTS.md)
+WP-008 is accepted for synthetic ingestion and logical recovery. WP-009 is accepted for synthetic analytics and manual upload. Dev 1 owns the preservation harness fix in WP-008-11 and existing-database role validation in WP-008-10. DR-002 governs real-data intake and normalized-data retention. [Decision requests](../coordination/DECISION_REQUESTS.md)
