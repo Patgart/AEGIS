@@ -212,4 +212,19 @@
 
 - Calibrate the domain-list benchmark after DR-001 confirms the reference host and workload. Record dataset size, concurrency, error rate, latency percentiles and query plans.
 - Maintain both live browser suites and the restore rehearsal. Track whether sign-in saturation merits a separate request-backpressure package using representative load evidence.
-- Prepare ingestion and analytics estimates for WP-008 and WP-009 during ADR-0003 and DR-006 review. Begin implementation after package approval. Keep fixtures synthetic until the human owner settles DR-002.
+- Continue Phase 2 preparation in the assignments below.
+
+## Phase 2 preparation for WP-008 and WP-009
+
+**Owner** Developer 1
+
+**Status** Changes Required for the preparation evidence in [PR #22](https://github.com/Patgart/AEGIS/pull/22). Implementation packages remain Proposed. [PO-023](../quality/ACCEPTANCE_REGISTER.md#po-023--changes-required)
+
+| Task | Completion evidence |
+| --- | --- |
+| P2-01 · Isolate the benchmark | Provision disposable run-owned database and broker resources. Verify setup rejects unsuitable targets, preserves unrelated resources and uses cleanup scoped to the run. |
+| P2-02 · Close the durable intake gap | Map acknowledgment, transaction scope, worker restart, retries, pending payload, deletion and backup behavior under AC-06, AC-07 and AC-09. Run a synthetic post-acknowledgment restart case and verify one analytics effect. Escalate any required real-data retention decision to the Product Owner for DR-002. |
+| P2-03 · Correct the queue evidence | Publish pinned image and client versions, host limits, repeat runs, comparable time windows and separate submitted, unique, completed and duplicate rates. Capture job-level reclaim/redelivery and fail the run on producer or worker errors. Treat the current estimates and capacity assumptions as provisional. |
+| P2-04 · Define the WP-009 consumer contract | Draft the analytics and upload-state dependencies and map tenant separation, accessible states and exact fixture totals to AC-08. Submit the proposed slice and updated estimates after the WP-008 contract review. |
+
+Sequence P2-01 before rerunning P2-03. P2-02 can proceed in parallel. The Product Owner will review ADR-0003 and DR-006 after the revised evidence, then decide when to release WP-008 for development and when its contracts can unblock WP-009.
