@@ -114,7 +114,11 @@ class Settings(BaseSettings):
     def dns_resolver_ips(self) -> list[str]:
         return [a.strip() for a in self.dns_resolver_addresses.split(",") if a.strip()]
 
-    # Aggregate report intake (WP-008, docs/api/REPORTS.md). Bodies are buffered in
+    # Aggregate report intake (WP-008, docs/api/REPORTS.md). Off by default: ADR-0003
+    # and DR-002 allow synthetic verification only, so an operator must opt in, and
+    # production refuses it until DR-002 allows real reports.
+    report_intake_enabled: bool = False
+    # Report upload and pending bounds. Bodies are buffered in
     # memory: at most report_upload_max_concurrency x report_max_upload_bytes per API
     # process. Pending bounds cap the bytes a tenant can hold before processing.
     report_max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
@@ -152,6 +156,10 @@ class Settings(BaseSettings):
                 raise ValueError("AEGIS_SESSION_COOKIE_SECURE=false is not allowed in production")
             if self.dns_resolver == "fake":
                 raise ValueError("AEGIS_DNS_RESOLVER=fake is not allowed in production")
+            if self.report_intake_enabled:
+                raise ValueError(
+                    "AEGIS_REPORT_INTAKE_ENABLED=true is not allowed in production (DR-002 open)"
+                )
             if self.password_hash_memory_kib < 19_456 or self.password_hash_time_cost < 2:
                 # OWASP minimum for Argon2id: m=19 MiB, t=2.
                 raise ValueError("Argon2id parameters below the production minimum")

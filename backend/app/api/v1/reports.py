@@ -3,22 +3,33 @@
 Contract: docs/api/REPORTS.md. Submitting needs reports:submit plus CSRF; reads need
 reports:read. The request body is the report file; it is read only after the
 session, CSRF, tenant membership, capability and media type checks, under a
-per-process bound on concurrent uploads and a size limit.
+per-process bound on concurrent uploads and a size limit. No database connection is
+held while the body is awaited (PO-026): access is checked in a short transaction
+before reading and again in the transaction that stores the report.
 """
 
 from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Path, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import Engine
 
-from app.api.deps import ConnDep, SettingsDep, TenantDep, require_capability
+from app.api.deps import (
+    ConnDep,
+    SettingsDep,
+    TenantAccess,
+    TenantDep,
+    require_capability,
+    require_session,
+    tenant_access,
+)
 from app.api.errors import ApiError, ErrorResponse
 from app.api.openapi import CSRF_HEADER, RETRY_AFTER
+from app.core.config import Settings
 from app.core.request_context import current_request_id
 from app.identity.capabilities import Capability
 from app.reports import service
@@ -44,52 +55,54 @@ def upload_slots(request: Request) -> asyncio.Semaphore:
     return slots
 
 
-async def report_body(
-    request: Request, access: TenantDep, settings: SettingsDep
-) -> AsyncIterator[tuple[bytes, str]]:
-    """The submitted bytes and media type, read only once the caller may submit."""
-    await run_in_threadpool(
-        require_capability, access, Capability.REPORTS_SUBMIT, request, "report.submitted"
-    )
-    try:
-        content_type = service.media_type(request.headers.get("content-type"))
-    except service.ReportError as exc:
-        raise _http(exc) from None
+def _authorized(request: Request, settings: Settings, tenant_id: uuid.UUID) -> TenantAccess:
+    """Session, CSRF, membership and reports:submit in a short transaction of its own.
+
+    Called before the body is read and again before the durable write, so no
+    database connection is held while an upload waits for a slot or streams
+    (PO-026), and a session or membership revoked meanwhile is honoured.
+    """
+    engine: Engine = request.app.state.engine
+    with engine.connect() as conn, conn.begin():
+        principal = require_session(request, conn, settings)
+        access = tenant_access(tenant_id, principal, conn)
+    require_capability(access, Capability.REPORTS_SUBMIT, request, "report.submitted")
+    return access
+
+
+def _persist(
+    request: Request,
+    settings: Settings,
+    tenant_id: uuid.UUID,
+    upload: tuple[bytes, str],
+    request_id: str | None,
+) -> ReportSubmission:
+    """Recheck access and store in one transaction, committed before the response."""
+    engine: Engine = request.app.state.engine
+    body, content_type = upload
+    with engine.connect() as conn, conn.begin():
+        principal = require_session(request, conn, settings)
+        access = tenant_access(tenant_id, principal, conn)  # also sets tenant context
+        require_capability(access, Capability.REPORTS_SUBMIT, request, "report.submitted")
+        return service.submit(
+            conn, settings, tenant_id, access.account_id, body, content_type, request_id
+        )
+
+
+async def _read_body(request: Request, settings: Settings) -> bytes:
     limit = settings.report_max_upload_bytes
-    declared = request.headers.get("content-length")
-    if declared is not None and (not declared.isdigit() or int(declared) > limit):
-        raise ApiError(413, "report_too_large", f"Reports are limited to {limit} bytes")
-
-    slots = upload_slots(request)
+    chunks: list[bytes] = []
+    size = 0
     try:
-        await asyncio.wait_for(slots.acquire(), settings.report_upload_wait_seconds)
+        async with asyncio.timeout(settings.report_upload_read_seconds):
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    raise ApiError(413, "report_too_large", f"Reports are limited to {limit} bytes")
+                chunks.append(chunk)
     except TimeoutError:
-        raise ApiError(
-            503,
-            "intake_busy",
-            "Too many uploads in progress; retry shortly",
-            {"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
-        ) from None
-    try:
-        chunks: list[bytes] = []
-        size = 0
-        try:
-            async with asyncio.timeout(settings.report_upload_read_seconds):
-                async for chunk in request.stream():
-                    size += len(chunk)
-                    if size > limit:
-                        raise ApiError(
-                            413, "report_too_large", f"Reports are limited to {limit} bytes"
-                        )
-                    chunks.append(chunk)
-        except TimeoutError:
-            raise ApiError(408, "upload_timeout", "The upload took too long") from None
-        yield b"".join(chunks), content_type
-    finally:
-        slots.release()
-
-
-ReportBody = Annotated[tuple[bytes, str], Depends(report_body, scope="function")]
+        raise ApiError(408, "upload_timeout", "The upload took too long") from None
+    return b"".join(chunks)
 
 
 @router.post(
@@ -136,26 +149,41 @@ ReportBody = Annotated[tuple[bytes, str], Depends(report_body, scope="function")
         },
     },
 )
-def submit_report(
-    access: TenantDep,
-    conn: ConnDep,
+async def submit_report(
+    tenant_id: Annotated[uuid.UUID, Path()],
+    request: Request,
     settings: SettingsDep,
-    upload: ReportBody,
     response: Response,
 ) -> ReportSubmission:
-    body, content_type = upload
+    await run_in_threadpool(_authorized, request, settings, tenant_id)
     try:
-        result = service.submit(
-            conn,
-            settings,
-            access.tenant_id,
-            access.account_id,
-            body,
-            content_type,
-            current_request_id(),
+        content_type = service.media_type(request.headers.get("content-type"))
+    except service.ReportError as exc:
+        raise _http(exc) from None
+    limit = settings.report_max_upload_bytes
+    declared = request.headers.get("content-length")
+    if declared is not None and (not declared.isdigit() or int(declared) > limit):
+        raise ApiError(413, "report_too_large", f"Reports are limited to {limit} bytes")
+
+    slots = upload_slots(request)
+    try:
+        await asyncio.wait_for(slots.acquire(), settings.report_upload_wait_seconds)
+    except TimeoutError:
+        raise ApiError(
+            503,
+            "intake_busy",
+            "Too many uploads in progress; retry shortly",
+            {"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        ) from None
+    try:  # the slot bounds buffered bodies until they are stored
+        body = await _read_body(request, settings)
+        result = await run_in_threadpool(
+            _persist, request, settings, tenant_id, (body, content_type), current_request_id()
         )
     except service.ReportError as exc:
         raise _http(exc) from None
+    finally:
+        slots.release()
     if result.outcome != "new":
         response.status_code = 200
     return result

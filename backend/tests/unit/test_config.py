@@ -55,3 +55,10 @@ def test_defaults_are_production_and_docs_disabled() -> None:
     settings = Settings()
     assert settings.environment == "production"
     assert settings.enable_api_docs is False
+
+
+def test_report_intake_is_off_by_default_and_refused_in_production() -> None:
+    assert Settings(environment="development").report_intake_enabled is False
+    assert Settings(environment="test", report_intake_enabled=True).report_intake_enabled
+    with pytest.raises(ValueError, match="REPORT_INTAKE_ENABLED"):
+        Settings(environment="production", report_intake_enabled=True)

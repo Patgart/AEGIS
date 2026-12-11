@@ -4,6 +4,10 @@ Status: **WP-008-01 implemented** (routes `backend/app/api/v1/reports.py`, logic
 
 This document is the shared contract that WP-009 consumes. Changes to states, fields or codes after Product Owner review go through a contract change, as for Phase 1.
 
+## Activation
+
+Report intake is **off by default**. The routes below exist only when the operator sets `AEGIS_REPORT_INTAKE_ENABLED=true`, and the API refuses to start with that setting in `production` while DR-002 is open. Enable it only in development or test environments with synthetic reports (PO-026). With intake off, the paths return 404 like any unknown path. The `reports:*` capabilities are still listed in sessions.
+
 ## Operations
 
 All paths are under `/api/v1/tenants/{tenant_id}/reports`. Unknown tenant, non-member tenant and another tenant's report id all return the same 404.
@@ -68,6 +72,7 @@ Allowed transitions: `pending` → any other state except `needs_resubmission` b
 One request transaction stores the intake row (provenance: tenant, account, receipt time, size, media type, digest, request id), the bytes as a pending payload and the queued job, plus the audit event `report.submitted` (details `outcome`). It commits before the response is sent, so a `201` or `requeued` means the bytes are durable.
 
 - **Concurrent identical submissions** in one tenant: the unique key admits one `new`; the rest wait for it and return `duplicate`. A resubmission takes the intake row lock, so exactly one concurrent resubmission returns `requeued`, the rest `duplicate`.
+- **Database connections during uploads**: none is held while an upload waits for a slot or streams. Session, CSRF, membership and `reports:submit` are checked in a short transaction before the body is read, and again in the transaction that stores the report, so access revoked during the upload is honoured (404 or 403, nothing stored).
 - **Upload bounds** (operator settings, defaults): body at most `AEGIS_REPORT_MAX_UPLOAD_BYTES` = 10 MiB as received (larger `Content-Length` is refused before reading; a longer stream is cut off at the limit); at most `AEGIS_REPORT_UPLOAD_MAX_CONCURRENCY` = 2 uploads buffered at once per API process, others wait up to 10 s and then get 503 `intake_busy`.
 - **Pending bounds per tenant**: at most `AEGIS_REPORT_MAX_PENDING_PER_TENANT` = 100 pending intakes and `AEGIS_REPORT_MAX_PENDING_BYTES_PER_TENANT` = 100 MiB of pending bytes; beyond that a submission that would store bytes gets 429 `intake_backlog_full` with `Retry-After`. Checks run under a per-tenant transaction lock, so concurrent submissions cannot overshoot.
 - Tables `report_intakes`, `report_pending_payloads`, `report_jobs` and `report_requeue_events` are tenant-scoped with forced row-level security.

@@ -23,7 +23,9 @@ def _dump(schema: dict[str, Any]) -> str:
 
 
 def render() -> str:
-    return _dump(create_app(Settings(environment="development")).openapi())
+    # The implemented API, including routes an operator must enable (report intake).
+    settings = Settings(environment="development", report_intake_enabled=True)
+    return _dump(create_app(settings).openapi())
 
 
 # Added after the Phase 1 freeze (WP-008, docs/api/REPORTS.md); not part of that contract.
@@ -33,7 +35,7 @@ PHASE2_CAPABILITIES = frozenset({"reports:read", "reports:submit"})
 def render_phase1() -> str:
     # The Phase 1 contract is the implemented API minus later additions, so the frozen
     # document stays byte-identical while Phase 2 routes are added.
-    app = create_app(Settings(environment="development"), include_phase2=False)
+    app = create_app(Settings(environment="development"))  # report intake off by default
     app.title = "AEGIS API (Phase 1 contract)"
     schema = app.openapi()
     capability = schema["components"]["schemas"]["Capability"]

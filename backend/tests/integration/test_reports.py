@@ -8,6 +8,11 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import http.client
+import json
+import socket
+import threading
+import time
 import uuid
 from collections import Counter
 from collections.abc import Iterator
@@ -15,11 +20,14 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.integration import test_identity
 from tests.integration.test_identity import (
+    ORIGIN,
+    PASSWORDS,
     World,
     audit_rows,
     login,
@@ -45,7 +53,10 @@ def url(tenant: uuid.UUID, *rest: str) -> str:
 
 
 def client_for(world: World, **overrides: object) -> TestClient:
-    return TestClient(create_app(settings_for(world.db, **overrides)))
+    # Report intake is opt-in for synthetic verification (PO-026).
+    values: dict[str, object] = {"report_intake_enabled": True}
+    values.update(overrides)
+    return TestClient(create_app(settings_for(world.db, **values)))
 
 
 @pytest.fixture
@@ -210,7 +221,7 @@ def test_submission_requires_origin_and_csrf(world: World, alice: tuple[TestClie
         headers={**XML, "X-CSRF-Token": csrf, "Origin": "https://evil.example"},
     )
     assert wrong_origin.status_code == 403
-    with TestClient(create_app(world.settings)) as anonymous:
+    with client_for(world) as anonymous:
         assert (
             anonymous.post(url(world.tenant_a), content=synthetic(8), headers=XML).status_code
             == 401
@@ -374,3 +385,108 @@ def test_report_tables_force_row_level_security(world: World) -> None:
         ("report_pending_payloads", True, True),
         ("report_requeue_events", True, True),
     ]
+
+
+def test_intake_is_closed_unless_enabled(world: World) -> None:
+    with TestClient(create_app(world.settings)) as client:
+        csrf = login(client, "alice")
+        assert submit(client, csrf, world.tenant_a, synthetic(300)).status_code == 404
+        assert client.get(url(world.tenant_a)).status_code == 404
+        assert client.get(f"/api/v1/tenants/{world.tenant_a}/domains").status_code == 200
+    assert counts(world) == (0, 0, 0)
+
+
+class LiveServer:
+    """The app under uvicorn on a loopback port, to hold real sockets open."""
+
+    def __init__(self, world: World, **overrides: object) -> None:
+        values: dict[str, object] = {"report_intake_enabled": True}
+        values.update(overrides)
+        self.app = create_app(settings_for(world.db, **values))
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.server = uvicorn.Server(
+            uvicorn.Config(self.app, log_level="warning", lifespan="on", timeout_keep_alive=60)
+        )
+        self.thread = threading.Thread(target=self.server.run, kwargs={"sockets": [self.sock]})
+
+    def __enter__(self) -> LiveServer:
+        self.thread.start()
+        deadline = time.monotonic() + 10
+        while not self.server.started:
+            assert time.monotonic() < deadline, "server did not start"
+            time.sleep(0.05)
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.server.should_exit = True
+        self.thread.join(timeout=10)
+
+    def request(
+        self, method: str, path: str, headers: dict[str, str], body: bytes | None = None
+    ) -> tuple[int, dict[str, str], bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request(method, path, body=body, headers=headers)
+            r = conn.getresponse()
+            return r.status, {k.lower(): v for k, v in r.getheaders()}, r.read()
+        finally:
+            conn.close()
+
+
+def test_stalled_uploads_hold_no_database_connection(world: World) -> None:
+    # One pooled connection and no overflow: if a stalled upload held it, every other
+    # request would wait for the pool (3 s) and fail.
+    with LiveServer(world, db_pool_size=1, db_max_overflow=0, report_upload_read_seconds=30) as s:
+        status, headers, body = s.request(
+            "POST",
+            "/api/v1/session",
+            {"Origin": ORIGIN, "Content-Type": "application/json"},
+            b'{"login": "alice", "password": "%s"}' % PASSWORDS["alice"].encode(),
+        )
+        assert status == 200
+        cookie = headers["set-cookie"].split(";", 1)[0]
+        csrf = json.loads(body)["csrf_token"]
+        stalled = []
+        for _ in range(3):  # two hold upload slots, one waits for a slot
+            raw = socket.create_connection(("127.0.0.1", s.port))
+            raw.sendall(
+                (
+                    f"POST {url(world.tenant_a)} HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                    f"Origin: {ORIGIN}\r\nX-CSRF-Token: {csrf}\r\nCookie: {cookie}\r\n"
+                    "Content-Type: application/xml\r\nContent-Length: 100000\r\n\r\n<feedback>"
+                ).encode()
+            )
+            stalled.append(raw)
+        time.sleep(1.0)  # each stalled request is past authorization and waiting
+        try:
+            started = time.monotonic()
+            for path in ("/api/v1/session", f"/api/v1/tenants/{world.tenant_a}/domains"):
+                status, _, _ = s.request("GET", path, {"Cookie": cookie})
+                assert status == 200, path
+            assert s.request("GET", url(world.tenant_a), {"Cookie": cookie})[0] == 200
+            assert time.monotonic() - started < 2.5
+        finally:
+            for raw in stalled:
+                raw.close()
+    assert counts(world) == (0, 0, 0)
+
+
+def test_access_is_rechecked_before_the_report_is_stored(world: World) -> None:
+    with client_for(world) as client:
+        csrf = login(client, "alice")
+
+        # Revoke alice's membership after the first check, while the body streams.
+        def body() -> Iterator[bytes]:
+            yield b"<feedback>"
+            with superuser(world.db) as c:
+                c.execute(
+                    "DELETE FROM aegis.memberships WHERE account_id = %s AND tenant_id = %s",
+                    (world.ids["alice"], world.tenant_a),
+                )
+            yield b"</feedback>"
+
+        r = client.post(url(world.tenant_a), content=body(), headers={**unsafe(csrf), **XML})
+        assert r.status_code == 404
+    assert counts(world) == (0, 0, 0)
