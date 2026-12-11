@@ -212,4 +212,20 @@
 
 - Calibrate the domain-list benchmark after DR-001 confirms the reference host and workload. Record dataset size, concurrency, error rate, latency percentiles and query plans.
 - Maintain both live browser suites and the restore rehearsal. Track whether sign-in saturation merits a separate request-backpressure package using representative load evidence.
-- Prepare ingestion and analytics estimates for WP-008 and WP-009 during ADR-0003 and DR-006 review. Begin implementation after package approval. Keep fixtures synthetic until the human owner settles DR-002.
+- Continue Phase 2 preparation in the assignments below.
+
+## Phase 2 preparation for WP-008 and WP-009
+
+**Owner** Developer 1
+
+**Status** Changes Required for the preparation evidence in [PR #22](https://github.com/Patgart/AEGIS/pull/22). Implementation packages remain Proposed. [PO-024](../quality/ACCEPTANCE_REGISTER.md#po-024--re-review-of-pr-22)
+
+| Task | Status | Completion evidence |
+| --- | --- | --- |
+| P2-01 · Isolate the benchmark | Changes Required | Keep the run-owned database and broker isolation. Remove associated anonymous volumes and verify cleanup after success and failure while preserving unrelated resources. |
+| P2-02 · Close the durable intake gap | In Progress | The proposed transaction stores the pending payload before acknowledgment and applies the effect and deletes the payload together. Finish the post-acknowledgment recovery proof with P2-03 and settle restore behavior in P2-05. |
+| P2-03 · Correct the queue evidence | Changes Required | Retain separate rate windows and job-level assertions. Rerun after P2-01 from a clean source revision recorded in the manifest. Trigger the worker interruption only after an observed acknowledgment. Keep capacity assumptions provisional. |
+| P2-04 · Define the WP-009 consumer contract | Ready for Review | The draft covers tenant-scoped routes, upload states, and AC-08 checks. Align the final state transitions with P2-05 before package approval. |
+| P2-05 · Restore and resubmit pending reports | Ready for Development (synthetic design and test only) | Define how an authorized reupload of identical bytes restores the payload and requeues a recovered intake. Specify the race with a concurrent duplicate and demonstrate one committed effect after isolated restore. Document backup scope, expiry and the DR-002 decision needed for real data. |
+
+Finish P2-01 before rerunning P2-03. P2-05 can proceed in parallel and supplies the state transitions for P2-04. The Product Owner will review ADR-0003 and DR-006 after the revised evidence before releasing either implementation package.

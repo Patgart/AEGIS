@@ -20,4 +20,4 @@ Allowed lifecycle states are Proposed, Under Review, Approved, Ready for Develop
 
 The owner column records the original delivery role for completed packages. Developer 1 maintains all implementation and owns all open work. WP-002, WP-003, WP-005, WP-006 and WP-007 have synthetic acceptance evidence. [Acceptance register](../quality/ACCEPTANCE_REGISTER.md)
 
-WP-008 and WP-009 remain Proposed. Developer 1 prepares estimates and synthetic validation cases for ADR-0003 and DR-006. The Product Owner scopes and approves the packages before development. DR-002 governs real-data intake. [Decision requests](../coordination/DECISION_REQUESTS.md)
+WP-008 and WP-009 remain Proposed. Developer 1 has submitted revised estimates and the WP-009 consumer contract draft. The queue evidence remains under re-review. The [Phase 2 preparation tasks](../coordination/DEVELOPER_1.md#phase-2-preparation-for-wp-008-and-wp-009) track the changes required before ADR-0003 and DR-006 review. The Product Owner scopes and approves the packages before development. DR-002 governs real-data intake. [Decision requests](../coordination/DECISION_REQUESTS.md)
