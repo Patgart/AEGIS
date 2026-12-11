@@ -1,0 +1,52 @@
+{
+  "mode": "restore-verify",
+  "run_id": "7546cef528da",
+  "schema": "bench_51e469b9be46",
+  "source": {
+    "revision": "e8baf1505de4d3c0a0e1b68335a623f4010a0e51762b8e074b4b02d9ff887b1d",
+    "dirty": "no"
+  },
+  "versions": {
+    "psycopg": "3.3.10",
+    "pika": null,
+    "python": "3.13.18"
+  },
+  "workload": {
+    "unique": 400,
+    "clients": 8,
+    "workers": 4,
+    "resubmissions": 3200,
+    "cost_ms": 2.0
+  },
+  "restored": {
+    "intake_states": {
+      "applied": 200,
+      "pending": 200
+    },
+    "pending_payload_rows": 0
+  },
+  "parked": 200,
+  "outcomes": {
+    "duplicate": 3000,
+    "requeued": 200,
+    "new": 1
+  },
+  "max_requeue_events_per_intake": 1,
+  "checks": {
+    "no_worker_or_client_error": true,
+    "backup_held_no_pending_bytes": true,
+    "restored_applied_intakes_have_effects": true,
+    "every_pending_intake_parked": true,
+    "parked_jobs_not_claimed_before_resubmission": true,
+    "one_requeue_per_parked_intake": true,
+    "requeued_outcomes_match_parked": true,
+    "other_resubmissions_acknowledged_as_duplicates": true,
+    "one_effect_per_parked_intake": true,
+    "every_report_applied_once": true,
+    "analytics_total_exact": true,
+    "no_pending_payload_left": true,
+    "all_intakes_applied_all_jobs_done": true,
+    "other_tenant_got_own_intake_and_did_not_requeue": true
+  },
+  "errors": []
+}

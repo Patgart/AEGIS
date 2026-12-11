@@ -8,4 +8,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. PR #22 re-review verified green CI and an improved queue prototype. Docker data-volume cleanup, restore followed by same-bytes resubmission, and exact benchmark traceability remain open. [PO-024](../quality/ACCEPTANCE_REGISTER.md#po-024--re-review-of-pr-22)
 
+2026-12-11. The Product Owner accepted the Phase 2 prototype evidence and approved ADR-0003 with conditions. WP-008 can begin with synthetic inputs. WP-009 waits for the reviewed ingestion contract. [PO-025](../quality/ACCEPTANCE_REGISTER.md#po-025--phase-2-preparation-accepted)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)

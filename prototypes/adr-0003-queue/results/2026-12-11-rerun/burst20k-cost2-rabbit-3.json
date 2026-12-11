@@ -1,0 +1,70 @@
+{
+  "mode": "rabbit",
+  "run_id": "cbe1d570184e",
+  "versions": {
+    "psycopg": "3.3.10",
+    "pika": "1.5.1",
+    "python": "3.13.18"
+  },
+  "workload": {
+    "submissions": 22000,
+    "unique": 20000,
+    "duplicates": 2000,
+    "producers": 8,
+    "workers": 8,
+    "cost_ms": 2.0,
+    "lease_s": 3.0,
+    "poll_ms": 20.0
+  },
+  "windows_s": {
+    "intake": 50.92,
+    "drain": 61.05
+  },
+  "rates_per_s": {
+    "submitted_during_intake": 432.1,
+    "unique_during_intake": 392.8,
+    "completed_during_intake": 267.1,
+    "completed_over_drain": 327.6
+  },
+  "ack_ms": {
+    "p50": 17.53,
+    "p95": 29.25,
+    "p99": 41.36,
+    "max": 161.53
+  },
+  "submit_to_effect_ms": {
+    "p50": 11914.58,
+    "p95": 18165.01,
+    "p99": 18448.92,
+    "max": 18518.54
+  },
+  "probe_ms": {
+    "idle": {
+      "p50": 1.14,
+      "p95": 1.56,
+      "p99": 2.0,
+      "max": 2.0
+    },
+    "under_load": {
+      "p50": 3.59,
+      "p95": 9.2,
+      "p99": 11.67,
+      "max": 15.91
+    }
+  },
+  "recovery": {
+    "crashed_job": 1,
+    "crashed_worker": "w0",
+    "completed_by": "w4",
+    "delivery_or_attempt": 2
+  },
+  "checks": {
+    "no_worker_or_producer_error": true,
+    "every_unique_report_applied_once": true,
+    "duplicates_acknowledged_without_work": true,
+    "analytics_total_exact": true,
+    "no_pending_payload_left": true,
+    "crashed_job_recovered_by_another_worker": true
+  },
+  "errors": []
+}

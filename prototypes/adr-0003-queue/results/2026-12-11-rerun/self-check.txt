@@ -1,0 +1,7 @@
+PASS  unrelated table survives
+PASS  unrelated queue 'reports' survives
+PASS  no bench schema left after runs
+PASS  no bench queue left after runs
+PASS  non-loopback target refused (exit 3)
+PASS  AEGIS-like database refused before setup (exit 3)
+PASS  refused run created nothing
