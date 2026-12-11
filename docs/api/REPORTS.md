@@ -1,6 +1,6 @@
 # Aggregate report intake API (WP-008 contract)
 
-Status: **WP-008-01 implemented** (routes `backend/app/api/v1/reports.py`, logic `backend/app/reports/`, migration `0006_report_intake`). Parsing (WP-008-02), the worker and restore parking (WP-008-03) build on the states and tables defined here. Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
+Status: **WP-008-01 and WP-008-02 implemented** (routes `backend/app/api/v1/reports.py`; logic `backend/app/reports/`: `service.py` intake, `parser.py` parsing, `processing.py` per-intake outcome; migrations `0006_report_intake`, `0007_aggregate_reports`). The leased worker, payload cap and restore parking (WP-008-03) build on the states and tables defined here. Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
 
 This document is the shared contract that WP-009 consumes. Changes to states, fields or codes after Product Owner review go through a contract change, as for Phase 1.
 
@@ -14,7 +14,7 @@ All paths are under `/api/v1/tenants/{tenant_id}/reports`. Unknown tenant, non-m
 
 | Operation | Capability | Success | Errors |
 | --- | --- | --- | --- |
-| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 422 `empty_report`, 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
+| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 408 `upload_timeout`, 422 `empty_report`, `failure_report_disabled` or a parser code (nothing stored; see [admission](#admission-before-storage-po-026-po-027)), 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
 | `GET ""` list | `reports:read` (tenant admin, viewer) | 200 `ReportPage`, newest first, `limit` 1–200 (default 50), opaque `cursor`, optional `state` filter | 401, 404, 422 bad cursor or state |
 | `GET /{report_id}` | `reports:read` | 200 `ReportIntake` | 401, 404 |
 
@@ -60,6 +60,48 @@ No route ever returns the submitted bytes.
 | `needs_resubmission` | A restore lost the pending bytes; the job is parked until identical bytes arrive. The UI asks to upload the same file again | Operator restore step (WP-008-03) |
 
 Allowed transitions: `pending` → any other state except `needs_resubmission` by the worker or sweeper; `pending` → `needs_resubmission` only by the operator restore step; `needs_resubmission` → `pending` only by a submission of identical bytes in the same tenant. Every other state is final. Submitting bytes that match a final state returns `duplicate` with that state; to retry a rejected report, fix and submit different bytes.
+
+## Admission before storage (PO-026, PO-027)
+
+Admission fails closed. Before a submission is stored, the API unpacks the container and parses and validates the whole document exactly as processing will. The same bounds and rules apply (see the next section). Only a valid RFC 9990 or RFC 7489 aggregate report is stored. Anything else gets 422 with a stable code, and no intake, payload, job or audit row is written:
+
+| Code | Cause |
+| --- | --- |
+| `failure_report_disabled` | An RFC 6591 failure report, raw or inside gzip or zip; failure-report intake stays disabled under DR-002 |
+| `malformed_archive`, `nested_archive`, `oversize_expansion` | Unsafe or invalid container, nesting, or too large after decompression or in element or record count |
+| `unsafe_xml`, `malformed_xml` | DOCTYPE or entities; not well-formed XML (including plain text, JSON and other non-XML content) |
+| `not_aggregate_report` | Well-formed XML whose root is not `feedback` (HTML, other XML documents) |
+| `invalid_report` | A `feedback` document that fails the required fields, enumerations or bounds |
+
+Processing parses again and applies the same rules as a second line, so the `rejected` states below remain defined.
+
+## Parsing and admission (WP-008-02)
+
+Processing one intake happens in one transaction: parse the pending bytes, decide the outcome, store the normalized report only when applied, delete the bytes, record the final state and complete the job. If it fails before commit, nothing changed and it can run again without double counting.
+
+- **Formats:** RFC 9990 (namespace `urn:ietf:params:xml:ns:dmarc-2.0`, `version` 1.0 if present) and legacy RFC 7489 (no namespace). The container is detected from its bytes, not from `Content-Type`: raw XML, gzip (one member) or zip (exactly one unencrypted `.xml` member, stored or deflated).
+- **Bounds** (operator settings): at most `AEGIS_REPORT_MAX_EXPANDED_BYTES` = 50 MiB after decompression and `AEGIS_REPORT_MAX_RECORDS` = 100,000 records; depth 16; 100 authentication results per record. Records are interpreted as they close, so memory follows the normalized output.
+- **Safe XML:** expat with no DTD processing. Any DOCTYPE, entity declaration or external entity is rejected before expansion.
+- **Fail closed:** required fields, integer ranges, IP addresses and the RFC enumerations (union of both RFCs) are checked. Unknown optional elements are ignored and `<extension>` is never interpreted.
+- **Admission:** the published policy domain must be a *verified* domain of the submitting tenant. A report never verifies or authorizes a domain, and the claimed organization is never used for authorization.
+- **Identity:** `(tenant, lower(org_name), report_id, date range begin, date range end)` is unique among applied reports, as approved in the ADR-0003 evidence. A different file with the same identity is quarantined and never merged; the same report id for another period is a distinct report.
+- **Storage bounds:** `date_range` values must lie between 0 and 253402300799 (9999-12-31T23:59:59Z), per-record counts at most 2^53−1 and the report's message total at most 2^63−1. Values beyond them are `rejected` / `invalid_report` and no normalized rows are written.
+
+| Final state | `state_reason` | Cause |
+| --- | --- | --- |
+| `applied` | – | Stored in `aggregate_reports` and `aggregate_records` |
+| `rejected` | `unsafe_xml` | DOCTYPE, entity declaration or external entity |
+| `rejected` | `malformed_xml` | Not well-formed XML, undeclared entity, unsupported encoding |
+| `rejected` | `malformed_archive` | Invalid, truncated or multi-member gzip; zip with other than one `.xml` member, encryption or unsupported compression |
+| `rejected` | `nested_archive` | An archive inside an archive |
+| `rejected` | `oversize_expansion` | Expansion, element or record cap exceeded |
+| `rejected` | `not_aggregate_report` | Root element is not `feedback` |
+| `rejected` | `invalid_report` | Missing or invalid required field, bad enumeration value, unknown namespace, no records |
+| `quarantined` | `failure_report` | An RFC 6591 failure report that passed intake screening (second line only; intake refuses them) |
+| `quarantined` | `identity_conflict` | Same reporting organization, report id and date range as an applied report, different bytes |
+| `unverified_domain` | `domain_not_verified` | Policy domain not verified in this tenant |
+
+Audit event `report.processed` (actor `system`, details `outcome` and `reason`). Synthetic fixtures with exact expected counts: [`backend/tests/fixtures/reports/`](../../backend/tests/fixtures/reports/README.md).
 
 ## Authorization
 
