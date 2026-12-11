@@ -30,3 +30,24 @@ The runner builds the checked-out API and UI image and starts a disposable loopb
 ## Local result for this revision
 
 `npm run test:live -- chromium reports`: 4 passed (Chromium, sandbox, 2026-12-11). The existing `npm run test:live` administration suite still passed 5/5 with the shared runner changes. CI records its verdict in the job summary for each revision. The [retargeted run](https://github.com/Patgart/AEGIS/actions/runs/48831865732) verifies the candidate against the merged analytics API.
+
+## Operator walkthrough (WP-009-04)
+
+The [synthetic reports walkthrough](../operations/PHASE1_PREVIEW.md#walk-through-synthetic-reports-and-analytics) lets an operator repeat the AC-06 manual upload and AC-08 checks by hand. It starts a disposable loopback stack under a newly reserved Compose project with the `reports` profile. [`deploy/compose.synthetic-reports.yaml`](../../deploy/compose.synthetic-reports.yaml) supplies a synthetic TXT answer file. The operator signs in at the exact origin, verifies `example.com`, uploads both fixtures, compares the totals with the expected table and removes the stack.
+
+**Rehearsal on `main` at `35bc320` (2026-12-11, Chromium, sandbox).** The commands were run as documented, and a script drove the browser steps.
+
+- **Stack:** PostgreSQL, API and worker were healthy after `up --wait`, and readiness returned `ready`.
+- **Origin:** sign-in at `localhost:8010` was refused with 403 and "Your session could not authorize this request." Sign-in at `127.0.0.1:8010` succeeded.
+- **Domain:** the TXT step verified `example.com`.
+- **Uploads:** both fixtures were processed within about 2 s. A repeated upload was reported as already uploaded, and no row was added.
+- **Analytics for 2026-12-11:** 172 messages, 160 pass, 12 fail and 2 reports. Disposition was 42/120/7/3 and sources were 160/7/3/2, with 2 evidence records for 192.0.2.10. Escape returned focus to the evidence button.
+- **Removal:** `down --volumes` left no container, network or volume of the project, and the synthetic DNS folder was deleted.
+
+One step differs in the sandbox: the image was built with the proxy CA secret instead of `docker compose build migrate`. It is the same Dockerfile and build context.
+
+**CI on the same revision.** Main run [48889064755](https://github.com/Patgart/AEGIS/actions/runs/48889064755) passed both browser runs:
+
+- [Chromium manual upload and analytics](https://github.com/Patgart/AEGIS/actions/runs/48889064755/job/150350529610) (`npm run test:live -- chromium reports`);
+- [Firefox exact-origin sign-in](https://github.com/Patgart/AEGIS/actions/runs/48889064755/job/150350529664) (`npm run test:live -- firefox`).
+

@@ -1,0 +1,17 @@
+# Synthetic report walkthrough (WP-009-04, docs/operations/PHASE1_PREVIEW.md).
+#
+# Use only together with compose.yaml, on loopback, with synthetic data and
+# AEGIS_ENVIRONMENT=development: the API refuses the fake resolver and report intake in
+# production (DR-002). It answers domain verification from a JSON file in the host
+# folder AEGIS_SYNTHETIC_DNS_DIR, which the operator edits during the walkthrough and
+# removes afterwards. No real DNS is queried and no real report is involved.
+services:
+  api:
+    environment:
+      AEGIS_DNS_RESOLVER: fake
+      AEGIS_DNS_FAKE_RECORDS_FILE: /aegis-synthetic-dns/records.json
+    volumes:
+      - type: bind
+        source: ${AEGIS_SYNTHETIC_DNS_DIR:?set AEGIS_SYNTHETIC_DNS_DIR to the synthetic DNS folder}
+        target: /aegis-synthetic-dns
+        read_only: true
