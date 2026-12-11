@@ -22,6 +22,8 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. WP-009 analytics totals match the approved fixtures. PRs #34 and #35 require fixes before merging, and reproducible integrated evidence remains assigned to Dev 1. [PO-031](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
 
+2026-12-11. #37 merged after worker health and volume preservation passed. #39 includes the worker-health changes and remains open for role-guard fixes. [PO-034](../quality/ACCEPTANCE_REGISTER.md#po-034--worker-volume-isolation-and-existing-database-re-review)
+
 2026-12-11. #37 and #39 require changes. Dev 1 owns safe volume handling in the preservation harness and role validation for databases already at `0008`. [PO-033](../quality/ACCEPTANCE_REGISTER.md#po-033--worker-test-isolation-and-custom-role-guard)
 
 2026-12-11. #34 and #35 merged in order and WP-009 passed the synthetic manual upload and analytics criteria. Dev 1 owns the worker health test cleanup correction in #37. [PO-032](../quality/ACCEPTANCE_REGISTER.md#po-032--analytics-and-live-upload-acceptance)
