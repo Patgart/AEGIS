@@ -23,7 +23,7 @@ API_V1_PREFIX = "/api/v1"
 logger = logging.getLogger("aegis.app")
 
 
-def create_app(settings: Settings | None = None, *, include_phase2: bool = True) -> FastAPI:
+def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -70,7 +70,9 @@ def create_app(settings: Settings | None = None, *, include_phase2: bool = True)
     app.include_router(session.router, prefix=API_V1_PREFIX)
     app.include_router(memberships.router, prefix=API_V1_PREFIX)
     app.include_router(domains.router, prefix=API_V1_PREFIX)
-    if include_phase2:  # only False to render the frozen Phase 1 contract
+    if settings.report_intake_enabled:
+        # Synthetic verification only (ADR-0003, DR-002): the routes do not exist in a
+        # default deployment, and production refuses the setting.
         app.include_router(reports.router, prefix=API_V1_PREFIX)
     if settings.frontend_dist_dir is not None:
         # Last: the catch-all UI routes must never shadow API or health routes.
