@@ -62,6 +62,22 @@ The review verified the runner's Bash syntax, inspected the pinned Docker image 
 
 **Decision** Changes Required. PostgreSQL with a leased job table remains the candidate for ADR-0003 and DR-006. The WP-009 consumer draft is ready for contract review. WP-008 and WP-009 remain Proposed, and the human owner retains DR-002.
 
+## PO-025 · Phase 2 preparation accepted
+
+The Product Owner reviewed [PR #22](https://github.com/Patgart/AEGIS/pull/22) at `9270515968b2f8c1b9e82a1870b068b27f2828e7e5a8010a45cbb5155da739e8` on 2026-12-11. The benchmark manifest and result files identify clean source `e8baf1505de4d3c0a0e1b68335a623f4010a0e51762b8e074b4b02d9ff887b1d`. Git confirmed the benchmark code and runner are identical in the measured revision and GitHub's tested merge tree. All six application CI jobs passed, including 197 PostgreSQL backend tests, 14 fixture browser cases, five live Chromium cases, two live Firefox cases and the 50-check Phase 1 restore. [CI run](https://github.com/Patgart/AEGIS/actions/runs/48781840913)
+
+| Prior finding | Verified disposition |
+| --- | --- |
+| P2-01 · Benchmark scope and cleanup | The runner removes its labeled containers and anonymous volumes and propagates cleanup failure. The evidence reports seven runner self-checks and 16 cleanup checks, including successful completion, SIGTERM and injected failure with unrelated resources preserved. |
+| P2-02 and P2-03 · Durable intake and reproducible recovery | All 12 result files identify the clean measured source. Each records an interruption after acknowledgment, recovery by another worker on attempt or delivery two, exactly one effect and no remaining payload for that job. Burst drain was 264–293 effects/s for PostgreSQL and 282–290 for RabbitMQ on the sandbox. DR-001 governs capacity targets. |
+| P2-05 · Restore and resubmission | The three submitted logical restores excluded pending payload data and each passed 14 checks. Of 3,200 same-tenant resubmissions per run, 200 requeued parked intakes and 3,000 were duplicates. A different tenant's submission produced a separate intake. |
+| P2-04 · Analytics draft | The draft distinguishes a duplicate submission outcome from persisted report states and maps tenant isolation, fixture totals and accessible UI states to AC-08. WP-009 depends on the reviewed WP-008 contract. |
+
+The Product Owner independently ran the measured PostgreSQL restore path on disposable local containers: 14 checks passed, with 50 requeues, 750 duplicate resubmissions and one separate intake for the alternate tenant. The archive excluded pending payload data. The test containers and volumes were removed.
+
+**Decision** Accept the preparation evidence. Approve ADR-0003 with conditions and resolve the queue choice in DR-006. Developer 1 may start WP-008 with synthetic data using a leased PostgreSQL queue. Capacity remains provisional. Real-data handling and retention require DR-002, including explicit treatment of database files, WAL and backup methods. [Submitted prototype evidence](https://github.com/Patgart/AEGIS/tree/9270515968b2f8c1b9e82a1870b068b27f2828e7e5a8010a45cbb5155da739e8/prototypes/adr-0003-queue/results/2026-12-11-po024) · [ADR-0003](../decisions/ADR-0003.md)
+
+
 ## Formal review template
 
 | Field | Entry |

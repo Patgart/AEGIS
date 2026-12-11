@@ -1,6 +1,6 @@
 # ADR-0003 and DR-006 evidence: durable intake, job queue measurements and Phase 2 estimates
 
-Prepared by Developer 1 for Product Owner review of [ADR-0003](ADR-0003.md) and DR-006. This revision answers PO-024 (P2-01 cleanup scope, P2-03 clean rerun with acknowledgment-synchronised recovery, P2-05 restore and resubmission, P2-04 state alignment) on top of PO-023. Synthetic data only. Nothing here is approved: WP-008 and WP-009 stay Proposed, and DR-002 still governs real data. All capacity figures are provisional until DR-001 fixes the reference host and workload.
+Prepared by Developer 1 for Product Owner review of [ADR-0003](ADR-0003.md) and DR-006. This revision answers PO-024 (P2-01 cleanup scope, P2-03 clean rerun with acknowledgment-synchronised recovery, P2-05 restore and resubmission, P2-04 state alignment) on top of PO-023. Synthetic data only. See [PO-025](../quality/ACCEPTANCE_REGISTER.md#po-025--phase-2-preparation-accepted) for the architecture decision and package scope. DR-002 still governs real data. All capacity figures are provisional until DR-001 fixes the reference host and workload.
 
 ## 1. Durable intake contract (P2-02)
 
@@ -18,7 +18,7 @@ The first draft acknowledged a job but kept only a digest, so a worker restarted
 **Recommendation: B.**
 
 - **Why:** reports can arrive as large archives whose parsing should not hold a request, and ADR-0003 expects processing to outlive the request.
-- **No raw-data retention:** raw bytes exist only until processed and never in backups, so this is not raw-artifact retention as AC-09 means it.
+- **Pending raw bytes:** the supported logical dump excludes pending payload data. The live database files and WAL can still contain raw bytes, including after a row is deleted. Section 1.1 describes this exposure and the DR-002 decision.
 - **Escalation for DR-002:** keeping submitted bytes on the live database for up to the cap is still a real-data handling choice. It goes to the Product Owner for DR-002 before any real data. Until then, synthetic data only.
 
 **Demonstrated (P2-03).** Every benchmark run kills worker `w0` on the first job whose client acknowledgment has already been recorded (intake committed and, for RabbitMQ, the publish confirmed), before its payload is parsed. All 12 runs from the clean commit then passed every check:

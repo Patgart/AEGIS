@@ -218,14 +218,33 @@
 
 **Owner** Developer 1
 
-**Status** Changes Required for the preparation evidence in [PR #22](https://github.com/Patgart/AEGIS/pull/22). Implementation packages remain Proposed. [PO-024](../quality/ACCEPTANCE_REGISTER.md#po-024--re-review-of-pr-22)
+**Status** Accepted for synthetic architecture preparation in [PO-025](../quality/ACCEPTANCE_REGISTER.md#po-025--phase-2-preparation-accepted).
 
-| Task | Status | Completion evidence |
-| --- | --- | --- |
-| P2-01 · Isolate the benchmark | Changes Required | Keep the run-owned database and broker isolation. Remove associated anonymous volumes and verify cleanup after success and failure while preserving unrelated resources. |
-| P2-02 · Close the durable intake gap | In Progress | The proposed transaction stores the pending payload before acknowledgment and applies the effect and deletes the payload together. Finish the post-acknowledgment recovery proof with P2-03 and settle restore behavior in P2-05. |
-| P2-03 · Correct the queue evidence | Changes Required | Retain separate rate windows and job-level assertions. Rerun after P2-01 from a clean source revision recorded in the manifest. Trigger the worker interruption only after an observed acknowledgment. Keep capacity assumptions provisional. |
-| P2-04 · Define the WP-009 consumer contract | Ready for Review | The draft covers tenant-scoped routes, upload states, and AC-08 checks. Align the final state transitions with P2-05 before package approval. |
-| P2-05 · Restore and resubmit pending reports | Ready for Development (synthetic design and test only) | Define how an authorized reupload of identical bytes restores the payload and requeues a recovered intake. Specify the race with a concurrent duplicate and demonstrate one committed effect after isolated restore. Document backup scope, expiry and the DR-002 decision needed for real data. |
+| Task | Disposition |
+| --- | --- |
+| P2-01 · Benchmark isolation and cleanup | Accepted. The scoped runner and cleanup regression cover completion, interruption and reported cleanup failure. |
+| P2-02 · Durable intake | Accepted for the design baseline. The prototype commits a pending payload before acknowledgment. |
+| P2-03 · Queue evidence | Accepted for sandbox comparison. Reference capacity depends on DR-001. |
+| P2-04 · WP-009 consumer contract | Draft accepted for planning. Publish the final WP-008 states and fixture contract before implementing WP-009. |
+| P2-05 · Restore and resubmit | Accepted in the synthetic prototype. Repeat against the WP-008 implementation before acceptance. |
 
-Finish P2-01 before rerunning P2-03. P2-05 can proceed in parallel and supplies the state transitions for P2-04. The Product Owner will review ADR-0003 and DR-006 after the revised evidence before releasing either implementation package.
+## WP-008 Bounded aggregate ingestion
+
+**Owner** Developer 1
+
+**Status** Ready for Development with synthetic fixtures under [ADR-0003](../decisions/ADR-0003.md) and DR-006. Scope covers AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07 and the synthetic AC-09 recovery and retention slice. Provide a package-scoped PR and evidence against the exact revision.
+
+| Task | Completion evidence |
+| --- | --- |
+| WP-008-01 · Intake and shared contract | Publish the API, state transitions and authorization rules. Store provenance, tenant-scoped deduplication key, bounded pending data and scheduled work in one durable transaction before acknowledging. Agree the analytics contract with the Product Owner. |
+| WP-008-02 · Bounded parsing and admission | Validate synthetic current and legacy aggregate fixtures. Enforce upload and expansion bounds, safe parser configuration, verified-domain admission and conflict handling. Keep failure-report intake disabled. |
+| WP-008-03 · Worker and recovery | Implement a leased PostgreSQL worker with retry limits and ownership checks. Prove reclaim, concurrent retries and one analytics effect. Delete pending bytes with the effect, rehearse logical backup without pending data, then restore and verify identical resubmissions requeue parked jobs once. Document pending bytes and deletion across the live database, WAL and backups. |
+| WP-008-04 · Acceptance evidence | Link automated AC-06, AC-07 and AC-09 results, tenant isolation checks, operator instructions and upgrade or rollback steps. Publish fixed fixtures and the approved consumer contract for WP-009. |
+
+## WP-009 Analytics workflow
+
+**Owner** Developer 1
+
+**Status** Blocked for implementation until WP-008 publishes the reviewed state, provenance and normalized data contracts. Prepare the acceptance cases for tenant-scoped summaries and drill-down, exact fixture totals, and accessible loading, empty and error states under AC-08. Begin implementation after Product Owner release of this package.
+
+**External decisions** DR-002 governs real-data intake, pending payload lifetime and supported backups. DR-001 governs reference performance and recovery targets.
