@@ -37,6 +37,7 @@ from alembic import op
 from sqlalchemy import text
 
 from app.core.config import Settings
+from app.reports import role_guard
 
 revision: str = "0008"
 down_revision: str | None = "0007"
@@ -67,55 +68,20 @@ def _require_separate_worker_role(worker: str, runtime: str) -> None:
     """WP-008-10: refuse a manually provisioned configuration that shares identities.
 
     Runs before any grant, so a refused configuration changes nothing (in particular it
-    never widens the API's runtime role). The worker must be its own unprivileged login
-    role, distinct from the API's runtime role and the migrator, and neither may be a
-    member of the other: membership would let the API run the cross-tenant functions
-    or let the worker act as the API or as the schema owner.
+    never widens the API's runtime role). The check lives in app.reports.role_guard;
+    migration 0009 repeats it for databases that reached 0008 before it existed.
     """
     bind = op.get_bind()
-    row = bind.execute(
-        text(
-            "SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication, "
-            "current_user FROM pg_roles WHERE rolname = :w"
-        ),
-        {"w": worker},
-    ).one_or_none()
-    if row is None:
+    migrator = bind.execute(text("SELECT current_user")).scalar_one()
+    problems = role_guard.worker_role_problems(
+        bind, schema=_settings().db_schema, worker=worker, runtime=runtime, migrator=migrator
+    )
+    if problems:
         raise RuntimeError(
-            f'database role "{worker}" does not exist: provision the report worker role first '
-            "(scripts/provision-worker-role.sh, docs/operations/RUNTIME.md)"
+            "refusing to grant report privileges: "
+            + "; ".join(problems)
+            + " (docs/operations/RUNTIME.md, report worker role)"
         )
-    privileged, migrator = row
-    hint = " (docs/operations/RUNTIME.md, database roles)"
-    if worker in (runtime, migrator):
-        raise RuntimeError(
-            f'report worker role "{worker}" is also the '
-            f"{'runtime' if worker == runtime else 'migrator'} role: give the worker its own "
-            "role" + hint
-        )
-    if privileged:
-        raise RuntimeError(
-            f'report worker role "{worker}" has SUPERUSER, BYPASSRLS, CREATEROLE, CREATEDB or '
-            "REPLICATION; refusing to grant it report privileges" + hint
-        )
-    for member, of in (
-        (runtime, worker),
-        (worker, runtime),
-        (worker, migrator),
-        (migrator, worker),
-    ):
-        shared = bind.execute(
-            text(
-                "SELECT pg_has_role(m.oid, o.oid, 'MEMBER') FROM pg_roles m, pg_roles o "
-                "WHERE m.rolname = :m AND o.rolname = :o"
-            ),
-            {"m": member, "o": of},
-        ).scalar()
-        if shared:
-            raise RuntimeError(
-                f'role "{member}" is a member of "{of}": the report worker, runtime and '
-                "migrator roles must not share privileges through membership" + hint
-            )
 
 
 def upgrade() -> None:

@@ -20,7 +20,7 @@ from sqlalchemy import Engine, text
 
 from app.core.config import Settings
 from app.core.database import create_db_engine
-from app.reports import processing, worker
+from app.reports import processing, role_guard, worker
 from app.reports.worker import Worker
 from tests.integration import test_identity
 from tests.integration.test_identity import World, audit_rows, login, run_cli, settings_for
@@ -568,7 +568,7 @@ def test_worker_refuses_shared_membership_with_the_runtime_role(
     su(world, grant.format(**names))
     try:
         assert worker.main(["--once"], worker_settings(world)) == 2
-        assert "shares membership with the runtime role" in capsys.readouterr().err
+        assert "must not share privileges through membership" in capsys.readouterr().err
     finally:
         revoke = grant.replace("GRANT", "REVOKE").replace(" TO ", " FROM ")
         su(world, revoke.format(**names))
@@ -582,3 +582,39 @@ def test_worker_refuses_a_privileged_role(world: World, capsys: Any) -> None:
         assert "is privileged" in capsys.readouterr().err
     finally:
         su(world, f'ALTER ROLE "{world.db.worker}" NOCREATEDB')
+
+
+def test_worker_refuses_indirect_schema_owner_membership(world: World, capsys: Any) -> None:
+    """PO-033: membership through an intermediate role counts (pg_has_role MEMBER)."""
+    mid = f"{world.db.worker}_mid"
+    su(world, f'CREATE ROLE "{mid}" NOLOGIN')
+    try:
+        su(world, f'GRANT "{world.db.migrator}" TO "{mid}"')
+        su(world, f'GRANT "{mid}" TO "{world.db.worker}"')
+        assert worker.main(["--once"], worker_settings(world)) == 2
+        assert "must not share privileges with an owner" in capsys.readouterr().err
+    finally:
+        su(world, f'DROP ROLE "{mid}"')
+    assert worker.main(["--once"], worker_settings(world)) == 0
+
+
+def test_worker_and_preflight_refuse_api_access_to_worker_functions(
+    world: World, capsys: Any
+) -> None:
+    """PO-033: effective API EXECUTE on a worker function (here through PUBLIC)."""
+    runtime = settings_for(world.db)
+    assert role_guard.main([], runtime) == 0
+    capsys.readouterr()
+    su(world, "GRANT EXECUTE ON FUNCTION aegis.report_job_claim(text, int) TO PUBLIC")
+    try:
+        assert worker.main(["--once"], worker_settings(world)) == 2
+        assert "can execute aegis.report_job_claim" in capsys.readouterr().err
+        # The preflight is read-only and works with any role's credentials.
+        assert role_guard.main([], runtime) == 1
+        err = capsys.readouterr().err
+        assert f'runtime role "{world.db.runtime}" can execute' in err
+        assert "remediation: docs/operations/RUNTIME.md" in err
+    finally:
+        su(world, "REVOKE EXECUTE ON FUNCTION aegis.report_job_claim(text, int) FROM PUBLIC")
+    assert role_guard.main([], runtime) == 0
+    assert worker.main(["--once"], worker_settings(world)) == 0

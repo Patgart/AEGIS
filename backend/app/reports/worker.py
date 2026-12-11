@@ -58,6 +58,7 @@ from app.core.config import Settings
 from app.core.database import create_db_engine
 from app.core.logging import configure_logging
 from app.identity.service import set_tenant_context
+from app.reports import role_guard
 from app.reports.processing import Outcome, finish, process_intake
 from app.reports.schemas import ReportState
 
@@ -319,38 +320,16 @@ class Worker:
 def identity_problem(engine: Engine, settings: Settings) -> str | None:
     """WP-008-10: why this connection must not run the worker, or None.
 
-    Migration 0008 refuses shared or privileged worker roles when it grants; this
-    repeats the check at start-up for databases provisioned by hand afterwards. The
-    worker must connect as the configured worker role, which must be unprivileged, not
-    the schema owner and not share membership with the runtime role in either direction.
+    The worker must connect as the configured worker role, and that role must pass the
+    same catalog check as migrations 0008 and 0009 (app.reports.role_guard), so roles
+    changed by hand after the upgrade are caught at every start.
     """
     with engine.connect() as conn:
-        row = conn.execute(
-            text(
-                "SELECT current_user, "
-                "r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb "
-                "OR r.rolreplication, "
-                "current_user = (SELECT nspowner::regrole::text FROM pg_namespace "
-                "WHERE nspname = :schema), "
-                "coalesce((SELECT pg_has_role(current_user, rt.oid, 'MEMBER') "
-                "OR pg_has_role(rt.oid, r.oid, 'MEMBER') FROM pg_roles rt "
-                "WHERE rt.rolname = :runtime), false) "
-                "FROM pg_roles r WHERE r.rolname = current_user"
-            ),
-            {"schema": settings.db_schema, "runtime": settings.db_runtime_role},
-        ).one()
-    user, privileged, owner, shared = row
-    if user != settings.db_worker_role:
-        return f'connected as "{user}", not the report worker role "{settings.db_worker_role}"'
-    if user == settings.db_runtime_role:
-        return f'the report worker role "{user}" is also the runtime role'
-    if privileged:
-        return f'the report worker role "{user}" is privileged (SUPERUSER, BYPASSRLS, ...)'
-    if owner:
-        return f'the report worker role "{user}" owns the schema'
-    if shared:
-        return f'the report worker role "{user}" shares membership with the runtime role'
-    return None
+        user = conn.execute(text("SELECT current_user")).scalar_one()
+        if user != settings.db_worker_role:
+            return f'connected as "{user}", not the report worker role "{settings.db_worker_role}"'
+        problems = role_guard.check(conn, settings)
+    return "; ".join(problems) or None
 
 
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:

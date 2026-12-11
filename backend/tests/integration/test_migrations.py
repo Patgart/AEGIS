@@ -142,57 +142,182 @@ def _admin_sql(statement: str) -> None:
         admin.execute(statement)
 
 
-@pytest.mark.parametrize(
-    ("setup", "env_role", "message"),
-    [
-        (None, "runtime", "is also the runtime role"),
-        (None, "migrator", "is also the migrator role"),
-        ('ALTER ROLE "{worker}" CREATEDB', None, "refusing to grant it report privileges"),
-        ('ALTER ROLE "{worker}" BYPASSRLS', None, "refusing to grant it report privileges"),
-        ('GRANT "{worker}" TO "{runtime}"', None, "must not share privileges"),
-        ('GRANT "{runtime}" TO "{worker}"', None, "must not share privileges"),
-        ('GRANT "{migrator}" TO "{worker}"', None, "must not share privileges"),
-        ('GRANT "{worker}" TO "{migrator}"', None, "must not share privileges"),
-    ],
-    ids=[
-        "worker-is-runtime",
-        "worker-is-migrator",
-        "worker-createdb",
-        "worker-bypassrls",
-        "api-member-of-worker",
-        "worker-member-of-api",
-        "worker-member-of-migrator",
-        "migrator-member-of-worker",
-    ],
-)
-def test_migration_refuses_shared_or_privileged_worker_role(
-    database: Database, setup: str | None, env_role: str | None, message: str
-) -> None:
-    names = {"worker": database.worker, "runtime": database.runtime, "migrator": database.migrator}
-    assert alembic(database, "upgrade", "0007").returncode == 0
-    if setup:
-        _admin_sql(setup.format(**names))
-    before = _runtime_grants(database)
-    env = {"AEGIS_DB_WORKER_ROLE": names[env_role]} if env_role else None
-    result = alembic(database, "upgrade", "head", env=env)
-    assert result.returncode != 0
-    assert message in result.stderr, result.stderr
-    assert _revisions(database) == ["0007"]
-    # Nothing was granted: in particular the API's runtime role is not widened.
-    assert _runtime_grants(database) == before
+def _db_admin_sql(database: Database, statement: str) -> None:
+    """Superuser statement inside the test database (function grants are per database)."""
+    from tests.integration.test_identity import superuser
+
+    with superuser(database) as admin:
+        admin.execute(statement)  # type: ignore[call-overload]
+
+
+def _function_acls(database: Database) -> list[tuple[str, ...]]:
     with database.connect(database.migrator) as conn:
-        assert conn.execute(
-            "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
-            "WHERE n.nspname = 'aegis' AND p.proname LIKE 'report\\_%%'"
-        ).fetchone() == (0,)
+        return [
+            tuple(str(c) for c in r)
+            for r in conn.execute(
+                "SELECT p.oid::regprocedure::text, coalesce(p.proacl::text, '') FROM pg_proc p "
+                "JOIN pg_namespace n ON n.oid = p.pronamespace "
+                "WHERE n.nspname = 'aegis' ORDER BY 1"
+            )
+        ]
+
+
+# (setup, undo, worker role from the environment, expected message). {mid} is an
+# intermediate role created for indirect membership and dropped afterwards.
+ROLE_CASES = {
+    "worker-is-runtime": ([], [], "runtime", "is also the runtime role"),
+    "worker-is-migrator": ([], [], "migrator", "is also the migrator role"),
+    "worker-createdb": (
+        ['ALTER ROLE "{worker}" CREATEDB'],
+        ['ALTER ROLE "{worker}" NOCREATEDB'],
+        None,
+        "is privileged",
+    ),
+    "worker-bypassrls": (
+        ['ALTER ROLE "{worker}" BYPASSRLS'],
+        ['ALTER ROLE "{worker}" NOBYPASSRLS'],
+        None,
+        "is privileged",
+    ),
+    "worker-nologin": (
+        ['ALTER ROLE "{worker}" NOLOGIN'],
+        ['ALTER ROLE "{worker}" LOGIN'],
+        None,
+        "cannot log in",
+    ),
+    "api-member-of-worker": (
+        ['GRANT "{worker}" TO "{runtime}"'],
+        ['REVOKE "{worker}" FROM "{runtime}"'],
+        None,
+        "must not share privileges through membership",
+    ),
+    "worker-member-of-api": (
+        ['GRANT "{runtime}" TO "{worker}"'],
+        ['REVOKE "{runtime}" FROM "{worker}"'],
+        None,
+        "must not share privileges through membership",
+    ),
+    "worker-member-of-migrator": (
+        ['GRANT "{migrator}" TO "{worker}"'],
+        ['REVOKE "{migrator}" FROM "{worker}"'],
+        None,
+        "must not share privileges with an owner",
+    ),
+    "migrator-member-of-worker": (
+        ['GRANT "{worker}" TO "{migrator}"'],
+        ['REVOKE "{worker}" FROM "{migrator}"'],
+        None,
+        "must not share privileges with an owner",
+    ),
+    "worker-indirect-member-of-schema-owner": (
+        [
+            'CREATE ROLE "{mid}" NOLOGIN',
+            'GRANT "{migrator}" TO "{mid}"',
+            'GRANT "{mid}" TO "{worker}"',
+        ],
+        ['DROP ROLE "{mid}"'],
+        None,
+        "must not share privileges with an owner",
+    ),
+    "api-indirect-member-of-schema-owner": (
+        [
+            'CREATE ROLE "{mid}" NOLOGIN',
+            'GRANT "{migrator}" TO "{mid}"',
+            'GRANT "{mid}" TO "{runtime}"',
+        ],
+        ['DROP ROLE "{mid}"'],
+        None,
+        "must not hold owner privileges",
+    ),
+}
+# Effective API access to the worker functions exists only once 0008 created them.
+EXISTING_ONLY_CASES = {
+    "api-execute-grant": (
+        ['GRANT EXECUTE ON FUNCTION aegis.report_job_claim(text, int) TO "{runtime}"'],
+        ['REVOKE EXECUTE ON FUNCTION aegis.report_job_claim(text, int) FROM "{runtime}"'],
+        None,
+        "can execute aegis.report_job_claim",
+    ),
+    "api-execute-via-public": (
+        ["GRANT EXECUTE ON FUNCTION aegis.report_pending_overdue(int) TO PUBLIC"],
+        ["REVOKE EXECUTE ON FUNCTION aegis.report_pending_overdue(int) FROM PUBLIC"],
+        None,
+        "can execute aegis.report_pending_overdue",
+    ),
+    "api-execute-via-role": (
+        [
+            'CREATE ROLE "{mid}" NOLOGIN',
+            'GRANT EXECUTE ON FUNCTION aegis.report_expiry_lock(int, int) TO "{mid}"',
+            'GRANT "{mid}" TO "{runtime}"',
+        ],
+        [
+            'REVOKE EXECUTE ON FUNCTION aegis.report_expiry_lock(int, int) FROM "{mid}"',
+            'DROP ROLE "{mid}"',
+        ],
+        None,
+        "can execute aegis.report_expiry_lock",
+    ),
+}
+
+
+def _refused_then_fixed(database: Database, start: str, case: tuple[object, ...]) -> None:
+    setup, undo, env_role, message = case
+    assert isinstance(setup, list) and isinstance(undo, list) and isinstance(message, str)
+    names = {
+        "worker": database.worker,
+        "runtime": database.runtime,
+        "migrator": database.migrator,
+        "mid": f"{database.worker}_mid",
+    }
+    assert alembic(database, "upgrade", start).returncode == 0
+    try:
+        for statement in setup:
+            _db_admin_sql(database, statement.format(**names))
+        before = (_runtime_grants(database), _function_acls(database))
+        env = {"AEGIS_DB_WORKER_ROLE": names[str(env_role)]} if env_role else None
+        result = alembic(database, "upgrade", "head", env=env)
+        assert result.returncode != 0
+        assert message in result.stderr, result.stderr
+        assert _revisions(database) == [start]
+        # Nothing was granted or revoked: the API's runtime role is not widened, and
+        # the worker functions (absent before 0008) keep their privileges.
+        assert (_runtime_grants(database), _function_acls(database)) == before
+        if start == "0007":
+            assert not any("report_" in fn for fn, _ in _function_acls(database))
+    finally:
+        for statement in undo:
+            _db_admin_sql(database, statement.format(**names))
+        _admin_sql(f'DROP ROLE IF EXISTS "{names["mid"]}"')
     # Once the configuration is corrected, the same database upgrades normally.
-    if setup:
-        undo = (
-            setup.replace("GRANT", "REVOKE").replace(" TO ", " FROM ")
-            if setup.startswith("GRANT")
-            else setup.replace("CREATEDB", "NOCREATEDB").replace("BYPASSRLS", "NOBYPASSRLS")
-        )
-        _admin_sql(undo.format(**names))
     fixed = alembic(database, "upgrade", "head")
     assert fixed.returncode == 0, fixed.stderr
     assert _revisions(database) == [expected_schema_revision()]
+
+
+@pytest.mark.parametrize("case", ROLE_CASES.values(), ids=ROLE_CASES.keys())
+def test_fresh_upgrade_refuses_shared_or_privileged_worker_role(
+    database: Database, case: tuple[object, ...]
+) -> None:
+    """Migration 0008 refuses before it grants (fresh databases, upgrades from 0007)."""
+    _refused_then_fixed(database, "0007", case)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [*ROLE_CASES.values(), *EXISTING_ONLY_CASES.values()],
+    ids=[*ROLE_CASES.keys(), *EXISTING_ONLY_CASES.keys()],
+)
+def test_existing_0008_database_refuses_shared_or_privileged_worker_role(
+    database: Database, case: tuple[object, ...]
+) -> None:
+    """PO-033: databases already at 0008 are checked by 0009 without privilege changes."""
+    _refused_then_fixed(database, "0008", case)
+
+
+def test_0009_downgrade_changes_no_privileges(database: Database) -> None:
+    assert alembic(database, "upgrade", "head").returncode == 0
+    before = (_runtime_grants(database), _function_acls(database))
+    assert alembic(database, "downgrade", "0008").returncode == 0
+    assert _revisions(database) == ["0008"]
+    assert (_runtime_grants(database), _function_acls(database)) == before
+    assert alembic(database, "upgrade", "head").returncode == 0
