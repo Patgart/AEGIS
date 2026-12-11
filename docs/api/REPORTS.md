@@ -1,6 +1,6 @@
 # Aggregate report intake API (WP-008 contract)
 
-Status: **WP-008-01 implemented** (routes `backend/app/api/v1/reports.py`, logic `backend/app/reports/`, migration `0006_report_intake`). Parsing (WP-008-02), the worker and restore parking (WP-008-03) build on the states and tables defined here. Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
+Status: **WP-008-01 and WP-008-02 implemented** (routes `backend/app/api/v1/reports.py`; logic `backend/app/reports/`: `service.py` intake, `parser.py` parsing, `processing.py` per-intake outcome; migrations `0006_report_intake`, `0007_aggregate_reports`). The leased worker, payload cap and restore parking (WP-008-03) build on the states and tables defined here. Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
 
 This document is the shared contract that WP-009 consumes. Changes to states, fields or codes after Product Owner review go through a contract change, as for Phase 1.
 
@@ -56,6 +56,33 @@ No route ever returns the submitted bytes.
 | `needs_resubmission` | A restore lost the pending bytes; the job is parked until identical bytes arrive. The UI asks to upload the same file again | Operator restore step (WP-008-03) |
 
 Allowed transitions: `pending` → any other state except `needs_resubmission` by the worker or sweeper; `pending` → `needs_resubmission` only by the operator restore step; `needs_resubmission` → `pending` only by a submission of identical bytes in the same tenant. Every other state is final. Submitting bytes that match a final state returns `duplicate` with that state; to retry a rejected report, fix and submit different bytes.
+
+## Parsing and admission (WP-008-02)
+
+Processing one intake happens in one transaction: parse the pending bytes, decide the outcome, store the normalized report only when applied, delete the bytes, record the final state and complete the job. If it fails before commit, nothing changed and it can run again without double counting.
+
+- **Formats:** RFC 9990 (namespace `urn:ietf:params:xml:ns:dmarc-2.0`, `version` 1.0 if present) and legacy RFC 7489 (no namespace). The container is detected from its bytes, not from `Content-Type`: raw XML, gzip (one member) or zip (exactly one unencrypted `.xml` member, stored or deflated).
+- **Bounds** (operator settings): at most `AEGIS_REPORT_MAX_EXPANDED_BYTES` = 50 MiB after decompression and `AEGIS_REPORT_MAX_RECORDS` = 100,000 records; depth 16; 100 authentication results per record. Records are interpreted as they close, so memory follows the normalized output.
+- **Safe XML:** expat with no DTD processing. Any DOCTYPE, entity declaration or external entity is rejected before expansion.
+- **Fail closed:** required fields, integer ranges, IP addresses and the RFC enumerations (union of both RFCs) are checked. Unknown optional elements are ignored and `<extension>` is never interpreted.
+- **Admission:** the published policy domain must be a *verified* domain of the submitting tenant. A report never verifies or authorizes a domain, and the claimed organization is never used for authorization.
+- **Identity:** `(tenant, lower(org_name), report_id)` is unique among applied reports. A different file with the same identity is quarantined and never merged.
+
+| Final state | `state_reason` | Cause |
+| --- | --- | --- |
+| `applied` | – | Stored in `aggregate_reports` and `aggregate_records` |
+| `rejected` | `unsafe_xml` | DOCTYPE, entity declaration or external entity |
+| `rejected` | `malformed_xml` | Not well-formed XML, undeclared entity, unsupported encoding |
+| `rejected` | `malformed_archive` | Invalid, truncated or multi-member gzip; zip with other than one `.xml` member, encryption or unsupported compression |
+| `rejected` | `nested_archive` | An archive inside an archive |
+| `rejected` | `oversize_expansion` | Expansion, element or record cap exceeded |
+| `rejected` | `not_aggregate_report` | Root element is not `feedback` |
+| `rejected` | `invalid_report` | Missing or invalid required field, bad enumeration value, unknown namespace, no records |
+| `quarantined` | `failure_report` | An RFC 6591 failure report; failure-report intake is disabled |
+| `quarantined` | `identity_conflict` | Same reporting organization and report id as an applied report, different bytes |
+| `unverified_domain` | `domain_not_verified` | Policy domain not verified in this tenant |
+
+Audit event `report.processed` (actor `system`, details `outcome` and `reason`). Synthetic fixtures with exact expected counts: [`backend/tests/fixtures/reports/`](../../backend/tests/fixtures/reports/README.md).
 
 ## Authorization
 

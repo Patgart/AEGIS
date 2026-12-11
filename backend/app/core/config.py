@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     report_upload_max_concurrency: int = Field(default=2, ge=1, le=32)
     report_upload_wait_seconds: float = Field(default=10.0, gt=0, le=60)
     report_upload_read_seconds: float = Field(default=30.0, gt=0, le=600)
+    # Parsing bounds (WP-008-02): bytes after decompression and records per report.
+    report_max_expanded_bytes: int = Field(default=50 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
+    report_max_records: int = Field(default=100_000, ge=1, le=10_000_000)
     report_max_pending_per_tenant: int = Field(default=100, ge=1, le=100_000)
     report_max_pending_bytes_per_tenant: int = Field(
         default=100 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024 * 1024
