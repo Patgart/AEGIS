@@ -83,10 +83,15 @@ def _persist(
     with engine.connect() as conn, conn.begin():
         principal = require_session(request, conn, settings)
         access = tenant_access(tenant_id, principal, conn)  # also sets tenant context
-        require_capability(access, Capability.REPORTS_SUBMIT, request, "report.submitted")
-        return service.submit(
-            conn, settings, tenant_id, access.account_id, body, content_type, request_id
-        )
+        if Capability.REPORTS_SUBMIT in access.capabilities:
+            return service.submit(
+                conn, settings, tenant_id, access.account_id, body, content_type, request_id
+            )
+    # The role changed during the upload. The write connection is back in the pool
+    # before the denial is audited in its own transaction (PO-027, WP-008-07), so a
+    # one-connection pool can still record it.
+    require_capability(access, Capability.REPORTS_SUBMIT, request, "report.submitted")
+    raise AssertionError("require_capability returns only for a granted capability")
 
 
 def _screen(body: bytes, settings: Settings) -> None:
