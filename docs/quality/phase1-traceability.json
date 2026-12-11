@@ -4,7 +4,9 @@
   "criteria": {
     "AC-01": {
       "title": "Clean start, single migration, readiness, outage behaviour, port inventory",
-      "ci_jobs": ["compose smoke (AC-01 foundation subset)"],
+      "ci_jobs": [
+        "compose smoke (AC-01 foundation subset)"
+      ],
       "backend_tests": [
         "tests/integration/test_migrations.py::test_migration_is_repeatable_and_records_one_revision",
         "tests/integration/test_migrations.py::test_concurrent_migrations_serialize",
@@ -38,7 +40,9 @@
     },
     "AC-03": {
       "title": "Bootstrap once, sessions (rotate, sign out, expiry, removal), role denial, cross-origin rejection, bounded failures",
-      "ci_jobs": ["compose smoke (AC-01 foundation subset)"],
+      "ci_jobs": [
+        "compose smoke (AC-01 foundation subset)"
+      ],
       "backend_tests": [
         "tests/integration/test_identity.py::test_bootstrap_is_one_time",
         "tests/integration/test_identity.py::test_concurrent_bootstrap_creates_exactly_one_admin",
@@ -67,7 +71,9 @@
     },
     "AC-04": {
       "title": "TXT challenge: exact value only, missing, expired/replaced, wrong tenant/domain, normalization duplicates, resolver failure, DNS reads only",
-      "ci_jobs": ["backup and isolated restore rehearsal (WP-006)"],
+      "ci_jobs": [
+        "backup and isolated restore rehearsal (WP-006)"
+      ],
       "backend_tests": [
         "tests/integration/test_domains.py::test_exact_value_verifies_once",
         "tests/integration/test_domains.py::test_replaced_challenge_invalidates_the_old_value",
@@ -93,13 +99,18 @@
     },
     "AC-05": {
       "title": "Keyboard workflow, tenant switching, accessibility, themes and layouts (browser)",
-      "ci_jobs": ["frontend (lint, transport tests, types, build, browser)"],
+      "ci_jobs": [
+        "frontend (lint, transport tests, types, build, browser)",
+        "live browser (AC-05, integrated Chromium)"
+      ],
       "backend_tests": [],
-      "note": "Developer 2's fixture browser suite runs in CI; the live suite (npm run test:live, PR #12) is to join shared Linux CI in WP-007."
+      "note": "Developer 2's fixture browser suite runs in the frontend job; the live suite (npm run test:live) runs on a fresh loopback stack in the live browser job, which writes its own verdict to the job summary."
     },
     "WP-006 recovery (AC-09 subset)": {
       "title": "Audit evidence, break-glass recovery, encrypted backup and isolated restore",
-      "ci_jobs": ["backup and isolated restore rehearsal (WP-006)"],
+      "ci_jobs": [
+        "backup and isolated restore rehearsal (WP-006)"
+      ],
       "backend_tests": [
         "tests/integration/test_recovery.py::test_last_admin_refusals_are_audited_as_failed",
         "tests/integration/test_recovery.py::test_recover_admin_refuses_runtime_credentials",

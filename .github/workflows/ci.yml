@@ -106,3 +106,49 @@ jobs:
       - name: Publish timed evidence to the job summary
         if: always()
         run: cat "$RUNNER_TEMP"/evidence/*.md >> "$GITHUB_STEP_SUMMARY" || true
+
+  # WP-007: Developer 2's integrated AC-05 suite (frontend/tests/live) on Linux. It
+  # builds the checked-out API and UI, provisions a disposable loopback Compose stack
+  # with PostgreSQL and the development-only DNS fixture, and removes it afterwards.
+  live-browser:
+    name: live browser (AC-05, integrated Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm exec -- playwright install --with-deps --only-shell chromium
+      - name: npm run test:live
+        id: live
+        run: npm run test:live
+      - name: Record the result for this revision
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOME: ${{ steps.live.outcome }}
+        run: |
+          {
+            echo "## AC-05 live browser evidence (${GITHUB_SHA})"
+            echo
+            echo "| Criterion | Verdict | Command |"
+            echo "|---|---|---|"
+            if [[ "$OUTCOME" == "success" ]]; then v=PASS; else v=FAIL; fi
+            echo "| AC-05 integrated Chromium on a fresh loopback stack | **$v** | \`npm run test:live\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Playwright failure context only; the suite uses synthetic, per-run credentials.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: live-browser-failure-context
+          path: frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
