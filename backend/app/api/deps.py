@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -52,8 +53,31 @@ def get_conn(request: Request) -> Iterator[Connection]:
 ConnDep = Annotated[Connection, Depends(get_conn, scope="function")]
 
 
+_ORIGIN_SHAPE = re.compile(r"(?:https?://[A-Za-z0-9.\-\[\]:]{1,200}|null)")
+
+
+def _observed_origin(value: str | None) -> str:
+    """Origin header for logs: kept only when it has the shape of an origin."""
+    if value is None:
+        return "(absent)"
+    return value if _ORIGIN_SHAPE.fullmatch(value) else "(malformed)"
+
+
 def check_origin(request: Request, settings: Settings) -> None:
-    if request.method in UNSAFE_METHODS and request.headers.get("origin") != settings.public_origin:
+    observed = request.headers.get("origin")
+    if request.method in UNSAFE_METHODS and observed != settings.public_origin:
+        # Operators compare these two to diagnose a sign-in rejected for its origin
+        # (for example localhost versus 127.0.0.1). Origins carry no credentials.
+        logger.warning(
+            "origin_rejected",
+            extra={
+                "fields": {
+                    "route": request.url.path,
+                    "configured_origin": settings.public_origin,
+                    "observed_origin": _observed_origin(observed),
+                }
+            },
+        )
         raise ApiError(403, "csrf_failed", "Cross-site request rejected")
 
 
@@ -68,6 +92,18 @@ def require_session(request: Request, conn: ConnDep, settings: SettingsDep) -> P
     token = request.cookies.get(cookie_name(settings))
     resolved = service.resolve_session(conn, settings, token) if token else None
     if resolved is None or token is None:
+        # Distinguishes "the browser sent no session cookie" (cookie refused or not
+        # stored, such as a Secure cookie over plain HTTP) from an expired or
+        # revoked session. Neither value reveals the token.
+        logger.info(
+            "session_rejected",
+            extra={
+                "fields": {
+                    "route": request.url.path,
+                    "session_presented": token is not None,
+                }
+            },
+        )
         raise HTTPException(status_code=401)
     if request.method in UNSAFE_METHODS:
         check_origin(request, settings)

@@ -48,7 +48,20 @@ The database is not the bottleneck: the plan cost is flat with cursor depth, and
 
 With 8 sign-ins at once, the API container was OOM-killed at its 512 MiB limit: each Argon2id verification uses 64 MiB, and sign-ins run in parallel without a bound. The measurement script now signs in sequentially. The runtime fix (bounded concurrent password hashing) is a separate Developer 1 PR.
 
+## AC-05 live browser suite in shared CI
+
+The `live browser (AC-05, integrated Chromium)` job runs Developer 2's `npm run test:live` on Linux for every PR and push to main. It writes its verdict with the revision to the job summary and uploads Playwright failure context on failure.
+
+## Firefox sign-in diagnosis
+
+The API now logs the two facts needed to tell the likely causes apart, without credentials, cookies or tokens:
+
+- `origin_rejected` (403 `csrf_failed`): `configured_origin` and `observed_origin`. A mismatch such as `localhost` versus `127.0.0.1` shows up directly.
+- `session_rejected` (401): `session_presented` false means the browser did not send the `Secure`, `__Host-` session cookie; true means the session itself was not valid.
+
+`docs/operations/RUNTIME.md` (failure diagnosis) has the operator steps. The exact-origin and CSRF controls are unchanged.
+
 ## Not covered here
 
-- AC-05 and the live Chromium suite (`npm run test:live`) joining shared Linux CI: Developer 2, after PR #12.
+- AC-05 verdict and the Firefox report: Developer 2.
 - The AC-10 aggregate analytics workload: Phase 2.
