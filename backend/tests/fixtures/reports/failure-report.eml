@@ -1,0 +1,17 @@
+From: dmarc-failures@receiver.example
+To: ruf@example.com
+Subject: Synthetic failure report
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=feedback-report; boundary="b1"
+
+--b1
+Content-Type: text/plain
+
+Synthetic failure report for AEGIS tests.
+--b1
+Content-Type: message/feedback-report
+
+Feedback-Type: auth-failure
+Auth-Failure: dmarc
+Reported-Domain: example.com
+--b1--

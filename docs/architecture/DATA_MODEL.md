@@ -13,4 +13,4 @@ Use tenant-leading composite references on tenant-owned joins to reject mismatch
 
 ## Report intake (WP-008, migration 0006)
 
-`report_intakes` (tenant, SHA-256 of the bytes as received, unique per tenant; provenance; state), `report_pending_payloads` (bytes until processing ends; excluded from backups), `report_jobs` (leased PostgreSQL job, DR-006) and `report_requeue_events`. All tenant-scoped with forced row-level security. States and transitions: [REPORTS.md](../api/REPORTS.md#states).
+`report_intakes` (tenant, SHA-256 of the bytes as received, unique per tenant; provenance; state), `report_pending_payloads` (bytes until processing ends; excluded from backups), `report_jobs` (leased PostgreSQL job, DR-006) and `report_requeue_events`. All tenant-scoped with forced row-level security. States and transitions: [REPORTS.md](../api/REPORTS.md#states). Applied reports are normalized into `aggregate_reports` (verified domain, reporting organization, report id, date range, published policy; identity unique per tenant) and `aggregate_records` (source IP, message count, policy evaluation, authentication results), both with forced row-level security (migration 0007).

@@ -32,7 +32,7 @@ from app.api.openapi import CSRF_HEADER, RETRY_AFTER
 from app.core.config import Settings
 from app.core.request_context import current_request_id
 from app.identity.capabilities import Capability
-from app.reports import service
+from app.reports import parser, processing, service
 from app.reports.schemas import ReportIntake, ReportPage, ReportState, ReportSubmission
 
 router = APIRouter(prefix="/tenants/{tenant_id}/reports", tags=["reports"])
@@ -89,6 +89,18 @@ def _persist(
         )
 
 
+def _screen(body: bytes, settings: Settings) -> None:
+    """Store nothing but valid aggregate reports (fail closed, PO-027)."""
+    if not body:
+        return  # service.submit answers empty_report
+    try:
+        parser.screen(body, processing.limits(settings))
+    except parser.FailureReport:
+        raise ApiError(422, "failure_report_disabled", "Failure reports are not accepted") from None
+    except parser.Rejected as exc:
+        raise ApiError(422, exc.code, "The file is not a valid aggregate report") from None
+
+
 async def _read_body(request: Request, settings: Settings) -> bytes:
     limit = settings.report_max_upload_bytes
     chunks: list[bytes] = []
@@ -136,7 +148,12 @@ async def _read_body(request: Request, settings: Settings) -> bytes:
         408: {"model": ErrorResponse, "description": "upload_timeout"},
         413: {"model": ErrorResponse, "description": "report_too_large"},
         415: {"model": ErrorResponse, "description": "unsupported_media_type"},
-        422: {"model": ErrorResponse, "description": "empty_report"},
+        422: {
+            "model": ErrorResponse,
+            "description": "empty_report, failure_report_disabled or a parser code "
+            "(malformed_archive, nested_archive, oversize_expansion, unsafe_xml, "
+            "malformed_xml, not_aggregate_report, invalid_report); nothing is stored",
+        },
         429: {
             "model": ErrorResponse,
             "description": "intake_backlog_full: too many pending reports in this tenant",
@@ -177,6 +194,7 @@ async def submit_report(
         ) from None
     try:  # the slot bounds buffered bodies until they are stored
         body = await _read_body(request, settings)
+        await run_in_threadpool(_screen, body, settings)
         result = await run_in_threadpool(
             _persist, request, settings, tenant_id, (body, content_type), current_request_id()
         )
