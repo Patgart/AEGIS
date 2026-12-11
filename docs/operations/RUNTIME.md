@@ -82,6 +82,7 @@ All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../b
 | `AEGIS_SESSION_IDLE_SECONDS` / `_ABSOLUTE_SECONDS` | `1800` / `43200` | |
 | `AEGIS_SESSION_COOKIE_SECURE` | `true` | `false` only outside production, for plain-HTTP dev hosts other than loopback |
 | `AEGIS_PASSWORD_HASH_TIME_COST` / `_MEMORY_KIB` / `_PARALLELISM` | `3` / `65536` / `4` | Argon2id; production refuses less than t=2, m=19 MiB |
+| `AEGIS_PASSWORD_HASH_MAX_CONCURRENCY` | `2` | Argon2 hashes running at once; others wait. Keep this times `_MEMORY_KIB` well below the API memory limit (512 MiB in Compose) |
 | `AEGIS_LOGIN_LOCK_THRESHOLD` / `_BASE_SECONDS` / `_MAX_SECONDS` | `5` / `30` / `900` | per login and source address |
 | `AEGIS_LOGIN_FAILURE_WINDOW_SECONDS` | `900` | failures older than this stop counting once no lock is active |
 | `AEGIS_DNS_RESOLVER` | `none` | `none`: domain verification answers 503 `dns_unavailable`; `servers`: TXT queries only to `AEGIS_DNS_RESOLVER_ADDRESSES` (comma-separated IPs, port `AEGIS_DNS_RESOLVER_PORT`, default 53); `fake`: answers from `AEGIS_DNS_FAKE_RECORDS_FILE` (refused in production). See [domains](../api/DOMAINS.md) |
@@ -126,6 +127,8 @@ One JSON object per line on stdout: `timestamp` (UTC), `level`, `component`, `ev
 | Readiness 503, log `database_unavailable` | `docker compose ps postgres`; password files changed after the volume was initialized (initdb runs only on an empty volume, so role passwords do not follow later secret changes). |
 | Readiness 503, log `schema_revision_mismatch` | Run `docker compose run --rm migrate`. The image is newer or older than the database schema. |
 | Port 8000 already in use | Set `AEGIS_API_PORT`. |
+| Sign-in or a change answers 403 `csrf_failed` | Log `origin_rejected` shows `configured_origin` and `observed_origin`. They must match exactly: `http://localhost:8000` is not `http://127.0.0.1:8000`. Open the UI at `AEGIS_PUBLIC_ORIGIN`, or set it to the origin the browser uses. |
+| Sign-in succeeds, the next request answers 401 | Log `session_rejected` with `session_presented: false` means the browser did not send the session cookie (it is `Secure` and `__Host-` prefixed; check the browser's cookie storage for the origin). `true` means the session expired, was revoked or the account lost access. |
 
 ## CI
 

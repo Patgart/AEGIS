@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import unicodedata
 from functools import lru_cache
 
@@ -45,21 +46,25 @@ class PasswordService:
             memory_cost=settings.password_hash_memory_kib,
             parallelism=settings.password_hash_parallelism,
         )
+        # Bounds the memory held by Argon2 at once (see Settings). Waiting is
+        # preferred over failing: the request keeps its normal response and timing.
+        self._slots = threading.BoundedSemaphore(settings.password_hash_max_concurrency)
         # Verified against when the login is unknown, so response time does not reveal
         # whether an account exists.
         self._dummy_hash = self._hasher.hash("aegis-dummy-password-for-timing")
 
     def hash(self, password: str) -> str:
         check_password_policy(password)
-        return self._hasher.hash(password)
+        with self._slots:
+            return self._hasher.hash(password)
 
     def verify(self, password_hash: str | None, password: str) -> bool:
         if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
             return False
         try:
-            return self._hasher.verify(password_hash or self._dummy_hash, password) and (
-                password_hash is not None
-            )
+            with self._slots:
+                matched = self._hasher.verify(password_hash or self._dummy_hash, password)
+            return matched and password_hash is not None
         except (VerifyMismatchError, VerificationError, InvalidHashError):
             return False
 

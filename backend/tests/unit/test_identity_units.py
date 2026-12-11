@@ -89,3 +89,53 @@ def test_tokens() -> None:
 def test_viewer_capabilities_are_read_only() -> None:
     assert capabilities_for("viewer") == [Capability.DOMAINS_READ, Capability.MEMBERSHIPS_READ]
     assert Capability.MEMBERSHIPS_MANAGE in capabilities_for("tenant_admin")
+
+
+def test_password_hashing_concurrency_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Parallel sign-ins must not each hold Argon2 memory at once (OOM under load)."""
+    import threading
+    import time
+
+    svc = PasswordService(
+        Settings(
+            environment="test",
+            password_hash_time_cost=1,
+            password_hash_memory_kib=1024,
+            password_hash_parallelism=1,
+            password_hash_max_concurrency=2,
+        )
+    )
+    hashed = svc.hash("correct horse battery")
+    lock = threading.Lock()
+    running = peak = 0
+    real = svc._hasher
+
+    class SlowHasher:
+        def verify(self, h: str, p: str) -> bool:
+            nonlocal running, peak
+            with lock:
+                running += 1
+                peak = max(peak, running)
+            time.sleep(0.05)
+            with lock:
+                running -= 1
+            return real.verify(h, p)
+
+    monkeypatch.setattr(svc, "_hasher", SlowHasher())
+    results: list[bool] = []
+    threads = [
+        threading.Thread(target=lambda: results.append(svc.verify(hashed, "correct horse battery")))
+        for _ in range(8)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results == [True] * 8
+    assert peak == 2
+
+
+def test_password_hash_concurrency_default_fits_the_compose_memory_limit() -> None:
+    s = Settings()
+    # Compose limits the API to 512 MiB; keep Argon2 well under half of it.
+    assert s.password_hash_max_concurrency * s.password_hash_memory_kib <= 256 * 1024
