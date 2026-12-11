@@ -1,0 +1,42 @@
+# AEGIS restore rehearsal 2026-12-08T13:32:16Z
+
+- Environment: Linux 6.18.44-fc-v1362 x86_64; Docker Engine 29.9.3; 5.7.1
+- Commit: c015a41
+- Schema revision: 0004; PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5)
+- Backup: 9526 bytes encrypted, pg_dump+gpg 0.20 s
+- Restore (decrypt + pg_restore, single transaction): 0.40 s
+- Restore start to API readiness 200: 9.40 s
+- Downtime model: the restored instance is unavailable until readiness; the source was destroyed before restore
+- Row counts: {"accounts":4,"alembic_version":1,"audit_events":15,"instance_state":1,"login_attempts":0,"memberships":3,"sessions":1,"tenants":2}
+
+## Checks
+- PASS source: viewer change denied (audited)
+- PASS backup is encrypted (no PGDMP header)
+- PASS no plaintext in backup
+- PASS source stack and volume destroyed
+- PASS restored readiness 200
+- PASS schema revision 0004 preserved (migration no-op)
+- PASS rows accounts = 4
+- PASS rows alembic_version = 1
+- PASS rows audit_events = 16
+- PASS rows instance_state = 1
+- PASS rows login_attempts = 0
+- PASS rows memberships = 3
+- PASS rows sessions = 1
+- PASS rows tenants = 2
+- PASS unprivileged application roles
+- PASS all tables owned by the migrator
+- PASS forced row-level security on audit_events,memberships,tenants
+- PASS restored sessions revoked
+- PASS pre-backup session cookie rejected
+- PASS alice signs in with restored credentials
+- PASS alice reads own tenant
+- PASS alice gets 404 for the other tenant
+- PASS carol keeps exactly her membership
+- PASS CSRF-protected mutation works after restore
+- PASS audit has instance.bootstrapped:success
+- PASS audit has tenant.created:success
+- PASS audit has membership.created:success
+- PASS audit has membership.role_changed:denied
+- PASS audit has instance.restored:success
+- PASS no password in audit details or API logs

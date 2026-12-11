@@ -134,6 +134,17 @@ logout="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -X DELETE -H "Origin:
 after="$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$API/api/v1/session")"
 [[ "$after" == "401" ]] && pass "revoked session 401" || fail "revoked session returned $after"
 rm -f "$jar" /tmp/aegis-smoke-login.json
+# PO-012: the session must be committed before the sign-in response, so a request sent
+# immediately after it through the deployed listener always sees the session.
+immediate_fail=0
+for _ in $(seq 1 25); do
+  jar="$(mktemp)"
+  curl -s -o /dev/null -c "$jar" -H "Origin: $API" -H 'Content-Type: application/json' \
+    --data "{\"login\":\"smoke-admin\",\"password\":\"$admin_pw\"}" "$API/api/v1/session"
+  [[ "$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" "$API/api/v1/session")" == "200" ]] || immediate_fail=$((immediate_fail + 1))
+  rm -f "$jar"
+done
+[[ "$immediate_fail" == "0" ]] && pass "25 sign-ins each followed immediately by an authenticated request" || fail "$immediate_fail of 25 immediate follow-up requests were not authenticated"
 if "${COMPOSE[@]}" logs --no-color api | grep -qF "$admin_pw"; then fail "password found in API logs"; else pass "password absent from API logs"; fi
 
 log "domains (WP-004)"
