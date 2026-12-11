@@ -22,4 +22,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. WP-009 analytics totals match the approved fixtures. PRs #34 and #35 require fixes before merging, and reproducible integrated evidence remains assigned to Dev 1. [PO-031](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
 
+2026-12-11. #34 and #35 merged in order and WP-009 passed the synthetic manual upload and analytics criteria. Dev 1 owns the worker health test cleanup correction in #37. [PO-032](../quality/ACCEPTANCE_REGISTER.md#po-032--analytics-and-live-upload-acceptance)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)

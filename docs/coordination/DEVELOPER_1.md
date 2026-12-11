@@ -246,7 +246,7 @@
 | WP-008-08 · Separate worker database privileges | Accepted for synthetic Compose scope | Dedicated worker identity and secret, API execution denied, and worker cross-tenant claims verified. |
 | WP-008-09 · Preserve pending expiry progress | Accepted for synthetic scope | The independent sweep progresses past locked rows and across batches, continues during long processing and reports overdue payloads. |
 | WP-008-10 · Validate manually provisioned role separation | Ready for Development | Before supporting a broader rollout, reject shared API, worker or migrator roles and privileged worker identities in the custom database configuration. Verify invalid configurations fail without broadening the API role's grants. |
-| WP-008-11 · Correct reports worker health reporting | Ready for Development | The worker inherits the API-only image health check. Give the worker a suitable health policy and verify a reports-profile start and drain on a disposable stack. |
+| WP-008-11 · Correct reports worker health reporting | Changes Required | #37's heartbeat passed CI. Reserve a fresh Compose project before cleanup, reject occupied or uninspectable projects, and verify unrelated data survives before re-review. |
 
 The approved synthetic ingestion baseline and reviewed fixtures are on `main`. WP-008-10 remains an independent follow-up for manually provisioned database roles.
 
@@ -254,13 +254,13 @@ The approved synthetic ingestion baseline and reviewed fixtures are on `main`. W
 
 **Owner** Developer 1
 
-**Status** In Progress with synthetic data. Use the approved [consumer contract](../api/WP009_CONSUMER_CONTRACT.md) and [fixture catalog](../../backend/tests/fixtures/reports/README.md). Scope covers AC-08 and the manual upload portion of AC-06.
+**Status** Accepted for synthetic AC-06 manual upload and AC-08 under [PO-032](../quality/ACCEPTANCE_REGISTER.md#po-032--analytics-and-live-upload-acceptance). Use the approved [consumer contract](../api/WP009_CONSUMER_CONTRACT.md) and [fixture catalog](../../backend/tests/fixtures/reports/README.md). Scope covers AC-08 and the manual upload portion of AC-06.
 
 | Task | Status | Completion evidence |
 | --- | --- | --- |
-| WP-009-01 · Analytics API | Changes Required | #34 verified exact fixture and large counts. Fix the maximum accepted date and record cursor bounds with API regressions. |
-| WP-009-02 · Report upload and analytics UI | Changes Required | #35 must reset source pagination on query changes and use contract-accurate guidance for expired and parked reports. Retarget after #34 lands. |
-| WP-009-03 · Integrated acceptance evidence | In Progress | Check in the fresh-stack manual upload and analytics suite. Assert both approved fixtures, exact summary and source totals, evidence drill-down, duplicate handling, and tenant separation. Link CI to AC-06 and AC-08. |
+| WP-009-01 · Analytics API | Accepted | #34 verified exact fixture and large counts, maximum supported UTC date and bounded record cursors. |
+| WP-009-02 · Report upload and analytics UI | Accepted | #35 fixed delayed paging and corrected expired and restored upload guidance. The retargeted branch passed against merged #34. |
+| WP-009-03 · Integrated acceptance evidence | Accepted | The checked-in suite covers both approved fixtures, exact summary and source totals, evidence drill-down, duplicate handling, unverified-domain exclusion and tenant separation. [Evidence](../quality/WP009_EVIDENCE.md) |
 
 [PO-031 review](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
 

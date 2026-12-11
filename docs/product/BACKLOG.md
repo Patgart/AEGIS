@@ -12,7 +12,7 @@ Allowed lifecycle states are Proposed, Under Review, Approved, Ready for Develop
 | [WP-006 Audit and recovery baseline](../coordination/DEVELOPER_1.md#wp-006-audit-and-recovery-baseline) | 1 | P0 | D1 | Accepted | AEGIS-OPS-001, AEGIS-SEC-001 |
 | [WP-007 Core integration and operator handoff](../coordination/DEVELOPER_1.md#wp-007-core-integration-and-operator-handoff) | 1 | P0 | D1 | Accepted | AEGIS-TEST-001, AEGIS-DOC-001, AEGIS-NFR-001 |
 | [WP-008 Bounded aggregate ingestion](../coordination/DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) | 2 | P0 | D1 | Accepted | AEGIS-DATA-001, AEGIS-FR-003 |
-| [WP-009 Analytics workflow](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow) | 2 | P0 | D1 | In Progress | AEGIS-FR-003, AEGIS-DOC-001 |
+| [WP-009 Analytics workflow](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow) | 2 | P0 | D1 | Accepted | AEGIS-FR-003, AEGIS-DOC-001 |
 | EP-010 Enterprise and collection adapters | 2, 5, 10 | P1 | D1 | Proposed | AEGIS-INT-001 |
 | EP-011 Authentication, transport and evidence | 3–7 | P2 | D1 | Proposed | AEGIS-FR-004 |
 | EP-012 Advisory AI and managed DNS | 8–9 | P3 | D1 | Deferred | AEGIS-SEC-002 |
@@ -20,4 +20,4 @@ Allowed lifecycle states are Proposed, Under Review, Approved, Ready for Develop
 
 The owner column records the original delivery role for completed packages. Developer 1 maintains all implementation and owns all open work. WP-002, WP-003, WP-005, WP-006 and WP-007 have synthetic acceptance evidence. [Acceptance register](../quality/ACCEPTANCE_REGISTER.md)
 
-WP-008 is accepted for synthetic ingestion and logical recovery. Dev 1 owns the WP-009 API and UI fixes and integrated evidence on the approved synthetic fixtures. DR-002 governs real-data intake and normalized-data retention. [Decision requests](../coordination/DECISION_REQUESTS.md)
+WP-008 is accepted for synthetic ingestion and logical recovery. WP-009 is accepted for synthetic analytics and manual upload. Dev 1 owns the worker health test follow-up in WP-008-11. DR-002 governs real-data intake and normalized-data retention. [Decision requests](../coordination/DECISION_REQUESTS.md)
