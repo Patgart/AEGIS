@@ -142,6 +142,23 @@ Independently ran the exact worker-role SQL twice on a disposable initialized Po
 **Decision** Accept the audit and worker slices for synthetic scope. Existing PostgreSQL volumes require the documented worker-role preflight before revision 0008. Add a configuration guard against shared or privileged identities for manually provisioned databases before broader rollout. DR-002 still governs real-data intake, payload retention and recovery policy. WP-008-04 is ready for Dev 1; WP-009 implementation waits for review of the consumer contract and fixtures. [Runtime and upgrade steps](../operations/RUNTIME.md)
 
 
+## PO-030 · WP-008 acceptance and WP-009 release
+
+The Product Owner reviewed [PR #33](https://github.com/Patgart/AEGIS/pull/33) on 2026-12-11. The submitted revision `95b7e0bd221f636dd52ae91481e07b3d7377edb2f8fd5856683421636a1f7afc` was tested against `main` in GitHub merge `b5e5b80`. All six checks passed. The PostgreSQL suite passed 332 tests. The strict traceability report mapped 57 passing functions, with no mapped failures, skips or missing results. The isolated restore rehearsal passed 71 checks and the Compose job confirmed the API cannot execute worker functions. [Submitted CI](https://github.com/Patgart/AEGIS/actions/runs/48804078143)
+
+| Scope | Decision |
+| --- | --- |
+| AC-06 | Accept the synthetic API slice. Both report formats, exact counts, committed provenance and verified-domain admission are evidenced. The manual upload UI remains WP-009 work. |
+| AC-07 | Accept for synthetic scope. The evidence covers upload bounds, archive and XML rejection, duplicate submissions, report conflicts, worker recovery and idempotent application. |
+| AC-09 | Accept the synthetic pending-payload and logical recovery slice. The normalized-data retention policy and its restore enforcement remain open under DR-002. |
+| Tenant isolation | Accept for synthetic scope. Forced row-level security, tenant-scoped lookups and worker function grants passed the mapped tests and Compose checks. |
+| WP-009 handoff | Approve the consumer contract, the UTC begin-day rule without proration, and the alignment summary based on the reported DKIM or SPF aligned result. Analytics message counts use exact decimal strings. The fixture instructions distinguish intake rejection from defensive worker quarantine. |
+
+The Product Owner independently read both XML fixtures and confirmed the timestamps, per-source counts, dispositions and combined result of 172 messages, 160 aligned passes and 12 failures. The calculation uses alignment rather than disposition, as described in the [consumer contract](../api/WP009_CONSUMER_CONTRACT.md). The full suites ran in GitHub Actions. The existing-volume upgrade and rollback sequence was reviewed from Dev 1's submitted sandbox evidence. PO-029 independently verified the worker role SQL.
+
+**Decision** Accept WP-008-04 and the WP-008 synthetic ingestion scope. Release WP-009 for synthetic development. DR-002 still governs real data, pending bytes, retention and recovery policy. DR-001 governs reference capacity and recovery targets.
+
+
 ## Formal review template
 
 | Field | Entry |

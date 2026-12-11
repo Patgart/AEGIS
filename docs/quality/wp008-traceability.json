@@ -1,0 +1,96 @@
+{
+  "format": "aegis-traceability/1",
+  "title": "WP-008 backend evidence",
+  "description": "WP-008 (aggregate report intake, parsing, worker and recovery) mapped to the MVP acceptance criteria it serves (docs/product/ACCEPTANCE_CRITERIA.md): AC-06, AC-07, the WP-008 part of AC-09, and tenant isolation of the report tables. scripts/phase1_evidence.py --map renders the pass/fail table per revision; backend/tests/unit/test_traceability.py keeps every referenced test in existence. Synthetic data only (DR-002). Details: docs/quality/WP008_EVIDENCE.md.",
+  "criteria": {
+    "AC-06": {
+      "title": "RFC 9990 and RFC 7489 fixtures by API with provenance and exact counts; unverified domains and failure reports never reach analytics",
+      "ci_jobs": [
+        "backup and isolated restore rehearsal (WP-006)"
+      ],
+      "backend_tests": [
+        "tests/unit/test_report_parser.py::test_rfc9990_fixture_counts_exactly",
+        "tests/unit/test_report_parser.py::test_rfc7489_fixture_counts_exactly",
+        "tests/unit/test_report_parser.py::test_containers_yield_the_same_report",
+        "tests/integration/test_reports.py::test_submission_commits_intake_payload_and_job_with_provenance",
+        "tests/integration/test_report_processing.py::test_fixture_is_applied_with_exact_counts",
+        "tests/integration/test_report_processing.py::test_unverified_or_pending_domain_never_reaches_analytics",
+        "tests/integration/test_reports.py::test_disabled_and_unsafe_content_is_refused_before_storage",
+        "tests/integration/test_report_processing.py::test_failure_report_past_screening_is_still_quarantined",
+        "tests/unit/test_report_parser.py::test_failure_reports_are_recognised_not_parsed",
+        "tests/unit/test_report_parser.py::test_screen_refuses_failure_reports_in_every_wrapper",
+        "tests/integration/test_report_worker.py::test_worker_applies_one_job_and_then_idles"
+      ],
+      "note": "The manual (UI) upload route is WP-009; AC-06 is met here for the API route only. The restore rehearsal submits a synthetic report through the API of a running stack and the worker applies it."
+    },
+    "AC-07": {
+      "title": "Oversize, unsafe XML, malformed archives, identity conflicts and interrupted processing rejected or isolated; concurrent duplicates give one result per tenant; retries never double-count",
+      "ci_jobs": [],
+      "backend_tests": [
+        "tests/integration/test_reports.py::test_empty_and_oversize_bodies_are_refused",
+        "tests/integration/test_reports.py::test_expansion_bound_is_enforced_before_storage",
+        "tests/integration/test_reports.py::test_only_valid_aggregate_reports_are_stored",
+        "tests/unit/test_report_parser.py::test_dtds_and_entities_are_rejected",
+        "tests/unit/test_report_parser.py::test_undeclared_entity_and_malformed_xml",
+        "tests/unit/test_report_parser.py::test_depth_and_element_caps",
+        "tests/unit/test_report_parser.py::test_gzip_bomb_is_cut_off_at_the_expansion_limit",
+        "tests/unit/test_report_parser.py::test_zip_bomb_is_cut_off_at_the_expansion_limit",
+        "tests/unit/test_report_parser.py::test_zip_lying_about_its_size_is_still_cut_off",
+        "tests/unit/test_report_parser.py::test_malformed_and_nested_archives",
+        "tests/unit/test_report_parser.py::test_encrypted_zip_member_is_rejected",
+        "tests/unit/test_report_parser.py::test_invalid_reports_are_rejected",
+        "tests/unit/test_report_parser.py::test_bounds_match_storage",
+        "tests/integration/test_report_processing.py::test_unsafe_input_is_rejected_and_bytes_deleted",
+        "tests/integration/test_report_processing.py::test_same_identity_with_different_bytes_is_quarantined",
+        "tests/integration/test_report_processing.py::test_same_report_id_in_another_period_is_a_distinct_report",
+        "tests/integration/test_report_processing.py::test_timestamps_beyond_storage_are_rejected_without_rows",
+        "tests/integration/test_report_processing.py::test_message_total_beyond_storage_is_rejected_without_rows",
+        "tests/integration/test_reports.py::test_concurrent_identical_submissions_create_one_intake",
+        "tests/integration/test_reports.py::test_duplicate_bytes_store_nothing_and_other_tenants_get_their_own_intake",
+        "tests/integration/test_report_processing.py::test_each_tenant_counts_its_own_copy",
+        "tests/integration/test_report_processing.py::test_second_run_finds_nothing_to_do",
+        "tests/integration/test_report_worker.py::test_dead_worker_lease_is_reclaimed_with_one_effect_and_fenced",
+        "tests/integration/test_report_worker.py::test_lease_expiry_during_processing_does_not_hand_the_job_to_another_worker",
+        "tests/integration/test_report_worker.py::test_concurrent_workers_apply_each_report_exactly_once",
+        "tests/integration/test_report_worker.py::test_failure_is_retried_with_backoff_then_applied",
+        "tests/integration/test_report_worker.py::test_retries_exhausted_quarantines_and_deletes_bytes",
+        "tests/integration/test_report_worker.py::test_input_that_kills_workers_is_quarantined_after_max_claims"
+      ]
+    },
+    "AC-09 (WP-008)": {
+      "title": "Pending report bytes: bounded lifetime with audit, excluded from backups, parked on restore before serving, identical resubmission applies once",
+      "ci_jobs": [
+        "backup and isolated restore rehearsal (WP-006)"
+      ],
+      "backend_tests": [
+        "tests/integration/test_report_worker.py::test_sweeper_expires_pending_bytes_after_the_cap",
+        "tests/integration/test_report_worker.py::test_locked_oldest_rows_do_not_hold_back_later_due_rows_across_batches",
+        "tests/integration/test_report_worker.py::test_more_due_rows_than_one_batch_all_expire_in_one_sweep",
+        "tests/integration/test_report_worker.py::test_sweeper_expires_during_long_processing",
+        "tests/integration/test_report_worker.py::test_park_pending_after_restore_and_identical_resubmission_requeues_once",
+        "tests/integration/test_reports.py::test_concurrent_resubmission_requeues_once",
+        "tests/integration/test_reports.py::test_pending_bounds_refuse_new_bytes_but_not_duplicates"
+      ],
+      "note": "Retention of normalized analytics data has no approved policy yet (DR-002); the AC-09 retention run for it is not covered here. The rehearsal job checks backup exclusion, parking before the API serves, and one effect after resubmission."
+    },
+    "WP-008 isolation": {
+      "title": "Report tables tenant-scoped under forced RLS; foreign ids 404; capability and privilege boundaries for API and worker roles",
+      "ci_jobs": [
+        "compose smoke (AC-01 foundation subset)"
+      ],
+      "backend_tests": [
+        "tests/integration/test_reports.py::test_report_tables_force_row_level_security",
+        "tests/integration/test_report_processing.py::test_normalized_tables_force_row_level_security",
+        "tests/integration/test_reports.py::test_foreign_report_ids_and_tenants_are_not_found",
+        "tests/integration/test_reports.py::test_viewer_reads_but_cannot_submit_and_denial_is_audited",
+        "tests/integration/test_reports.py::test_submission_requires_origin_and_csrf",
+        "tests/integration/test_reports.py::test_access_is_rechecked_before_the_report_is_stored",
+        "tests/integration/test_reports.py::test_role_downgrade_during_upload_is_denied_and_audited_on_one_connection",
+        "tests/integration/test_reports.py::test_intake_is_closed_unless_enabled",
+        "tests/integration/test_report_worker.py::test_worker_role_sees_only_context_tenant_rows_and_claims_return_ids_only",
+        "tests/integration/test_report_worker.py::test_api_runtime_role_cannot_execute_worker_functions",
+        "tests/integration/test_report_worker.py::test_worker_role_claims_across_tenants_but_reads_nothing_else"
+      ]
+    }
+  }
+}

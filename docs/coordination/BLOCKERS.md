@@ -6,8 +6,8 @@
 | B-02 | WP-004, WP-005, WP-006 | Resolved for integration. The Phase 1 contract is signed off, the domain routes are merged, and WP-005 and WP-006 have synthetic acceptance evidence. |
 | B-03 | Phase 1 preview acceptance | Resolved in WP-007. The integrated revision passed the bounded sign-in, Firefox, browser, DNS and restore checks. |
 | B-04 | Real data, network exposure and production release | Human owner handles DR-001–DR-004 when those gates approach. The loopback synthetic foundation can proceed. |
-| B-05 | WP-008, WP-009 | Resolved for synthetic WP-008 development. WP-009 implementation waits for Dev 1 to publish the ingestion interfaces and fixtures and for PO review. DR-002 governs real-data handling and retention. |
+| B-05 | WP-008, WP-009 | Resolved for synthetic WP-009 development. The Product Owner accepted the consumer contract and fixtures in PO-030. DR-002 governs real-data handling and retention. |
 | B-06 | WP-008-02 | Resolved in #26. Full aggregate validation precedes durable intake. |
-| B-07 | WP-008-03, WP-008-07 | Resolved in #29 and #30 for the synthetic Compose scope. WP-009 remains gated by the reviewed consumer contract and fixtures. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
+| B-07 | WP-008-03, WP-008-07 | Resolved in #29 and #30 for the synthetic Compose scope. The consumer contract and fixtures were accepted in PO-030. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
 
 Environment assumptions and remote branch controls are tracked in [decision requests](DECISION_REQUESTS.md).
