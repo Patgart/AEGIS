@@ -67,7 +67,11 @@ Prerequisites:
 4. Revokes every restored session, so all users sign in again.
 5. Records an `instance.restored` audit event (actor `system`).
 6. Runs `migrate`, which is a no-op at the same revision.
-7. Starts the API **on host loopback only**, then waits for `/health/ready` to return 200. The script forces `AEGIS_API_BIND_ADDRESS=127.0.0.1` and ignores any other value from the shell or `.env`. It then checks the published binding and stops the API if any binding is not loopback.
+7. Starts the API **on host loopback only**, then waits for `/health/ready` to return 200. The script:
+   - forces `AEGIS_API_BIND_ADDRESS=127.0.0.1` and ignores any other value from the shell or `.env`;
+   - uses `compose.yaml` alone (`-f compose.yaml`; `COMPOSE_FILE` and `compose.override.yaml` are ignored);
+   - refuses to start when the effective configuration publishes any port other than the API on 127.0.0.1;
+   - checks the bindings again after start, and stops the API if that check or the start fails.
 
 ### Cutover (a separate operator step)
 
@@ -94,7 +98,7 @@ Only use `down --volumes` once a rehearsal has verified the backup.
 6. Checks the restored instance:
    - Schema revision and per-table row counts match the manifest.
    - Readiness returns 200.
-   - The restored API is published on 127.0.0.1 only, even though the rehearsal runs the restore with `AEGIS_API_BIND_ADDRESS=0.0.0.0` inherited, and PostgreSQL publishes no port.
+   - The restored API is published on 127.0.0.1 only and PostgreSQL publishes no port, although the rehearsal runs the restore with `AEGIS_API_BIND_ADDRESS=0.0.0.0` inherited, a `COMPOSE_FILE` overlay publishing extra ports and (if the checkout has none) a `compose.override.yaml` doing the same.
    - Application roles have no superuser, BYPASSRLS, CREATEROLE or CREATEDB attributes.
    - Every table is owned by the migrator, and RLS is both enabled and forced on `tenants` and on every table with a `tenant_id` column.
    - Restored sessions are revoked.

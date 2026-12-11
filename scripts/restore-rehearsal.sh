@@ -40,6 +40,7 @@ fail() { printf 'FAIL  %s\n' "$*"; results+=("FAIL $*"); failures=$((failures + 
 results=()
 
 cleanup() {
+  [[ "${created_override:-0}" == "1" ]] && rm -f compose.override.yaml
   "${SRC_COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
   if [[ "${KEEP_STACK:-0}" != "1" ]]; then
     docker compose -p "$DST" down --volumes --remove-orphans >/dev/null 2>&1 || true
@@ -181,11 +182,27 @@ log "simulated loss of the source"
 pass "source stack and volume destroyed"
 
 log "restore into isolated project"
-# Restore with a non-loopback bind address inherited from the environment: restore.sh
-# must override it, and the effective binding is asserted below.
-restore_out="$(AEGIS_API_BIND_ADDRESS=0.0.0.0 AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$DST" AEGIS_API_PORT=$DST_PORT \
+# Restore under hostile settings: a non-loopback bind address inherited from the
+# environment, COMPOSE_FILE pointing at an overlay that publishes extra ports, and (when
+# the checkout has none) an auto-loaded compose.override.yaml doing the same. restore.sh
+# must ignore all three; the effective bindings are asserted below.
+cat > "$work/hostile-ports.yaml" <<YAML
+services:
+  api:
+    ports: ["0.0.0.0:$((DST_PORT + 100)):8000"]
+  postgres:
+    ports: ["0.0.0.0:$((DST_PORT + 101)):5432"]
+YAML
+created_override=0
+if [[ ! -e compose.override.yaml ]]; then
+  cp "$work/hostile-ports.yaml" compose.override.yaml
+  created_override=1
+fi
+restore_out="$(COMPOSE_FILE="compose.yaml:$work/hostile-ports.yaml" \
+  AEGIS_API_BIND_ADDRESS=0.0.0.0 AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$DST" AEGIS_API_PORT=$DST_PORT \
   AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$DST_PORT" scripts/restore.sh "$dump")"
 echo "$restore_out"
+[[ "$created_override" == "1" ]] && rm -f compose.override.yaml
 restore_seconds="$(sed -n 's/^restore_seconds=//p' <<<"$restore_out")"
 ready_seconds="$(sed -n 's/^ready_seconds=//p' <<<"$restore_out")"
 export AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$DST_PORT"
@@ -201,7 +218,7 @@ pg_bind="$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(docker compo
 if [[ -n "$effective" && "$effective" == "$reported" && ! "$effective" =~ (^|[[:space:]])(0\.0\.0\.0|::|\[::\]): ]] \
    && [[ "$(tr ' ' '\n' <<<"$effective" | grep -vc '^127\.0\.0\.1:' || true)" == "0" ]] \
    && [[ "$pg_bind" == "{}" || "$pg_bind" == "null" ]]; then
-  pass "restored API published on loopback only ($effective) despite inherited 0.0.0.0; PostgreSQL unpublished"
+  pass "restored API published on loopback only ($effective) despite inherited 0.0.0.0, COMPOSE_FILE overlay$([[ "$created_override" == "1" ]] && echo " and compose.override.yaml"); PostgreSQL unpublished"
 else
   fail "restored bindings: api=$effective reported=$reported postgres=$pg_bind"
 fi

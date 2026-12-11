@@ -39,7 +39,22 @@ fi
 # Exported, so it takes precedence over .env and any inherited value.
 export AEGIS_API_BIND_ADDRESS=127.0.0.1
 export AEGIS_PUBLIC_ORIGIN="${AEGIS_PUBLIC_ORIGIN:-http://127.0.0.1:$AEGIS_API_PORT}"
-COMPOSE=(docker compose -p "$project")
+# Only compose.yaml: an explicit -f stops Compose from also loading compose.override.yaml
+# or COMPOSE_FILE, which could publish ports regardless of AEGIS_API_BIND_ADDRESS.
+unset COMPOSE_FILE COMPOSE_PROFILES
+COMPOSE=(docker compose -p "$project" -f compose.yaml)
+
+# Validate the effective port configuration before anything starts: only the api
+# service may publish ports, and only on 127.0.0.1.
+ports="$("${COMPOSE[@]}" config --format json | jq -r '
+  .services | to_entries[] | select(.value.ports != null) | .key as $svc
+  | .value.ports[] | "\($svc) \(.host_ip // "") \(.published // "")"')"
+while read -r svc host_ip published; do
+  [[ -z "$svc" ]] && continue
+  [[ "$svc" == "api" && "$host_ip" == "127.0.0.1" ]] \
+    || die "refusing to restore: $svc would publish ${host_ip:-<all interfaces>}:$published (only api on 127.0.0.1 is allowed)"
+done <<<"$ports"
+grep -q '^api 127\.0\.0\.1 ' <<<"$ports" || die "refusing to restore: api has no loopback port in the effective configuration"
 
 manifest="${backup%.dump.gpg}.json"
 if [[ -s "$manifest" ]]; then
@@ -79,6 +94,9 @@ COMMIT;
 SQL
 
 "${COMPOSE[@]}" run --rm migrate
+# Should the start or the binding check below fail, stop the API rather than leave it
+# serving the restored data.
+trap 'rm -rf "$gnupg_home"; [[ "${api_verified:-0}" == "1" ]] || "${COMPOSE[@]}" stop api >/dev/null 2>&1 || true' EXIT
 "${COMPOSE[@]}" up -d --wait --wait-timeout 120 api
 # Fail closed: stop the API at once unless every published binding is loopback.
 bindings="$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$("${COMPOSE[@]}" ps -q api)")"
@@ -89,6 +107,7 @@ for binding in $bindings; do
   fi
 done
 [[ -n "$bindings" ]] || die "restored API has no published port"
+api_verified=1
 echo "restore: API published on ${bindings% } (loopback only)"
 echo "api_bindings=${bindings% }"
 deadline=$((SECONDS + 60))
