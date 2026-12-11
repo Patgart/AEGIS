@@ -6,4 +6,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. The first Phase 2 evidence was reviewed in PR #22. Application CI passed. The review requires safer benchmark isolation, evidence of job recovery and a durable intake contract before ADR-0003 and DR-006 proceed. Developer 1 owns the rework. [Review findings](../quality/ACCEPTANCE_REGISTER.md#po-023--changes-required)
 
+2026-12-11. PR #22 re-review verified green CI and an improved queue prototype. Docker data-volume cleanup, restore followed by same-bytes resubmission, and exact benchmark traceability remain open. [PO-024](../quality/ACCEPTANCE_REGISTER.md#po-024--re-review-of-pr-22)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)

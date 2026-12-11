@@ -218,13 +218,14 @@
 
 **Owner** Developer 1
 
-**Status** Changes Required for the preparation evidence in [PR #22](https://github.com/Patgart/AEGIS/pull/22). Implementation packages remain Proposed. [PO-023](../quality/ACCEPTANCE_REGISTER.md#po-023--changes-required)
+**Status** Changes Required for the preparation evidence in [PR #22](https://github.com/Patgart/AEGIS/pull/22). Implementation packages remain Proposed. [PO-024](../quality/ACCEPTANCE_REGISTER.md#po-024--re-review-of-pr-22)
 
-| Task | Completion evidence |
-| --- | --- |
-| P2-01 · Isolate the benchmark | Provision disposable run-owned database and broker resources. Verify setup rejects unsuitable targets, preserves unrelated resources and uses cleanup scoped to the run. |
-| P2-02 · Close the durable intake gap | Map acknowledgment, transaction scope, worker restart, retries, pending payload, deletion and backup behavior under AC-06, AC-07 and AC-09. Run a synthetic post-acknowledgment restart case and verify one analytics effect. Escalate any required real-data retention decision to the Product Owner for DR-002. |
-| P2-03 · Correct the queue evidence | Publish pinned image and client versions, host limits, repeat runs, comparable time windows and separate submitted, unique, completed and duplicate rates. Capture job-level reclaim/redelivery and fail the run on producer or worker errors. Treat the current estimates and capacity assumptions as provisional. |
-| P2-04 · Define the WP-009 consumer contract | Draft the analytics and upload-state dependencies and map tenant separation, accessible states and exact fixture totals to AC-08. Submit the proposed slice and updated estimates after the WP-008 contract review. |
+| Task | Status | Completion evidence |
+| --- | --- | --- |
+| P2-01 · Isolate the benchmark | Changes Required | Keep the run-owned database and broker isolation. Remove associated anonymous volumes and verify cleanup after success and failure while preserving unrelated resources. |
+| P2-02 · Close the durable intake gap | In Progress | The proposed transaction stores the pending payload before acknowledgment and applies the effect and deletes the payload together. Finish the post-acknowledgment recovery proof with P2-03 and settle restore behavior in P2-05. |
+| P2-03 · Correct the queue evidence | Changes Required | Retain separate rate windows and job-level assertions. Rerun after P2-01 from a clean source revision recorded in the manifest. Trigger the worker interruption only after an observed acknowledgment. Keep capacity assumptions provisional. |
+| P2-04 · Define the WP-009 consumer contract | Ready for Review | The draft covers tenant-scoped routes, upload states, and AC-08 checks. Align the final state transitions with P2-05 before package approval. |
+| P2-05 · Restore and resubmit pending reports | Ready for Development (synthetic design and test only) | Define how an authorized reupload of identical bytes restores the payload and requeues a recovered intake. Specify the race with a concurrent duplicate and demonstrate one committed effect after isolated restore. Document backup scope, expiry and the DR-002 decision needed for real data. |
 
-Sequence P2-01 before rerunning P2-03. P2-02 can proceed in parallel. The Product Owner will review ADR-0003 and DR-006 after the revised evidence, then decide when to release WP-008 for development and when its contracts can unblock WP-009.
+Finish P2-01 before rerunning P2-03. P2-05 can proceed in parallel and supplies the state transitions for P2-04. The Product Owner will review ADR-0003 and DR-006 after the revised evidence before releasing either implementation package.

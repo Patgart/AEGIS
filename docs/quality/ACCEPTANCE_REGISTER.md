@@ -48,6 +48,20 @@ Reviewed `ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa` on 2
 
 Keep ADR-0003 and DR-006 open pending re-review. WP-008 and WP-009 remain Proposed. DR-002 remains with the human owner for real-data handling and retention.
 
+## PO-024 · Re-review of PR #22
+
+The Product Owner reviewed [PR #22](https://github.com/Patgart/AEGIS/pull/22) at `287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3` on 2026-12-11. GitHub tested merge `06ddf68` against `5e84a7a`. All six application CI jobs passed, including 197 PostgreSQL backend tests, 14 browser fixtures, five live Chromium cases, two live Firefox cases and the 50-check isolated restore. The restore job covers the existing Phase 1 application. The prototype is outside that CI workflow. [CI run](https://github.com/Patgart/AEGIS/actions/runs/48776514560)
+
+The review verified the runner's Bash syntax, inspected the pinned Docker image configs, and checked all 12 submitted JSON results for the recovery assertions and consistency of submitted and completed rates. Each file reports a second worker completing the interrupted job on attempt or delivery two. The committed manifest names the previous PR head `ae39772`; the benchmark was not rerun in this review. [Submitted environment](https://github.com/Patgart/AEGIS/blob/287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3/prototypes/adr-0003-queue/results/2026-12-11-rerun/environment.txt) · [Results](https://github.com/Patgart/AEGIS/tree/287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3/prototypes/adr-0003-queue/results/2026-12-11-rerun)
+
+| Severity | Finding and required change for Dev 1 |
+| --- | --- |
+| High | The runner now creates its own containers and namespaces, resolving the fixed-name deletion finding. Its cleanup removes containers without their anonymous data volumes. The pinned PostgreSQL and RabbitMQ image configs declare volumes at `/var/lib/postgresql` and `/var/lib/rabbitmq`. Docker's removal command requires the volume option to remove anonymous mounts. Scope cleanup to this run's containers and associated volumes, propagate cleanup failure, and verify unrelated Docker resources survive both successful and interrupted runs. [Runner cleanup](https://github.com/Patgart/AEGIS/blob/287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3/prototypes/adr-0003-queue/run.sh#L29-L39) |
+| High | The proposed logical restore excludes the pending payload and marks the intake `needs_resubmission`. The normal deduplication path always returns the existing intake, so a resubmission of the original report would leave the restored job without bytes. Define the allowed state transition and authorization. Prove an isolated restore followed by concurrent resubmissions produces one requeued job and one analytics effect. State where the pending bytes may persist, including supported backup and recovery modes, under DR-002. [Restore and identity contract](https://github.com/Patgart/AEGIS/blob/287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3/docs/decisions/ADR-0003-evidence.md#L8-L40) |
+| Medium | The checked-in result files report recovery and comparable rates, but the manifest identifies the previous head, and the worker exit is keyed to first claim rather than an observed acknowledgment. Preserve the exact source revision and dirty-state metadata. Synchronize the recovery case with a recorded acknowledgment and verify job completion, payload cleanup and one effect. [Manifest generation](https://github.com/Patgart/AEGIS/blob/287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3/prototypes/adr-0003-queue/run.sh#L59-L67) · [Crash and recovery trigger](https://github.com/Patgart/AEGIS/blob/287b07d8c7c28ab528eb2fa44c4f9977d27f5dd86f1c40b586924823fcdf01f3/prototypes/adr-0003-queue/bench.py#L283-L321) |
+
+**Decision** Changes Required. PostgreSQL with a leased job table remains the candidate for ADR-0003 and DR-006. The WP-009 consumer draft is ready for contract review. WP-008 and WP-009 remain Proposed, and the human owner retains DR-002.
+
 ## Formal review template
 
 | Field | Entry |
