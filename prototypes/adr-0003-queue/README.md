@@ -3,14 +3,9 @@
 Measurement code for [ADR-0003 evidence](../../docs/decisions/ADR-0003-evidence.md). Not application code; not imported or shipped. Synthetic data only.
 
 ```bash
-docker run -d --name q-pg --cpus 2 --memory 1g -e POSTGRES_PASSWORD=bench-only -p 127.0.0.1:55433:5432 postgres:18-trixie
-docker run -d --name q-rmq --cpus 1 --memory 512m -p 127.0.0.1:5673:5672 rabbitmq:4.2-alpine
-docker exec q-rmq rabbitmqctl add_user bench bench-only && docker exec q-rmq rabbitmqctl set_permissions -p / bench ".*" ".*" ".*"
-PG=postgresql://postgres:bench-only@127.0.0.1:55433/postgres
-uv run --no-project --with 'psycopg[binary]' --with pika python bench.py pg --pg "$PG"
-uv run --no-project --with 'psycopg[binary]' --with pika python bench.py rabbit --pg "$PG" --amqp amqp://bench:bench-only@127.0.0.1:5673/%2F
-# burst scenario: add --reports 20000 --cost 2 --workers 8
-docker rm -f q-pg q-rmq
+prototypes/adr-0003-queue/run.sh [OUT_DIR]   # REPEATS=3 by default; needs Docker and uv
 ```
 
-The passwords are throwaway values for a loopback-only container. `results/` holds the 2026-12-11 sandbox output.
+`run.sh` starts two containers that only this run owns (pinned PostgreSQL 18 and RabbitMQ 4.2 images, random loopback ports, a per-run label and random throwaway passwords). It runs a safety self-check and the benchmark scenarios, then removes only the containers with its label. `bench.py` refuses non-loopback targets and databases with an AEGIS schema (exit 3), works only in a new `bench_<run id>` schema and `bench.<run id>` queue, and drops only those. Its exit status is non-zero when any check fails.
+
+`results/2026-12-11-rerun/` holds the run used in the evidence: environment, self-check and one JSON file per run. The environment file's revision is the base commit; the measured code is the commit that added these results.
