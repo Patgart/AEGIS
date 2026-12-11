@@ -7,6 +7,7 @@ admin carol); dave has no membership.
 
 from __future__ import annotations
 
+import base64
 import gzip
 import hashlib
 import json
@@ -422,3 +423,71 @@ def test_routes_are_absent_without_report_intake(world: World) -> None:
         assert r.status_code == 404
         paths = client.app.openapi()["paths"]  # type: ignore[attr-defined]
         assert not any("/analytics" in p for p in paths)
+
+
+def test_last_representable_day_is_counted_without_overflow(
+    world: World, alice: tuple[TestClient, str]
+) -> None:
+    """PO-031: 9999-12-31 is valid for reports and queries; its next day is not a Python date."""
+    domain = add_domain(world, world.tenant_a, "example.com")
+    insert_report(
+        world,
+        world.tenant_a,
+        domain,
+        "9999-12-31T23:59:59+00:00",
+        [
+            ("192.0.2.1", 7, "none", "pass", "pass"),
+        ],
+    )
+    client, _ = alice
+    last = {"domain_id": domain, "from": "9999-12-31", "to": "9999-12-31"}
+    assert get(client, world.tenant_a, "summary", **last)["messages"] == "7"
+    sources = get(client, world.tenant_a, "sources", **last)["items"]
+    assert isinstance(sources, list) and [s["messages"] for s in sources] == ["7"]
+    records = get(client, world.tenant_a, "sources/192.0.2.1/records", **last)["items"]
+    assert isinstance(records, list)
+    assert [r["begin_at"] for r in records] == ["9999-12-31T23:59:59Z"]
+    first = {"domain_id": domain, "from": "0001-01-01", "to": "0001-01-01"}
+    assert get(client, world.tenant_a, "summary", **first)["messages"] == "0"
+
+
+def _cursor(*parts: str) -> str:
+    return base64.urlsafe_b64encode("|".join(parts).encode()).decode().rstrip("=")
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        _cursor("2026-12-11T00:00:00+00:00", str(2**63)),  # above bigint
+        _cursor("2026-12-11T00:00:00+00:00", "9" * 30),
+        _cursor("2026-12-11T00:00:00+00:00", "-1"),
+        _cursor("2026-12-11T00:00:00", "1"),  # no offset: ambiguous
+        _cursor("10000-01-01T00:00:00+00:00", "1"),
+        _cursor("2026-13-01T00:00:00+00:00", "1"),
+    ],
+    ids=["id-over-bigint", "id-30-digits", "id-negative", "naive-time", "year-10000", "month-13"],
+)
+def test_out_of_range_record_cursors_are_invalid_input(
+    world: World, alice: tuple[TestClient, str], cursor: str
+) -> None:
+    domain = add_domain(world, world.tenant_a, "example.com")
+    client, _ = alice
+    r = client.get(
+        url(world.tenant_a, "sources/192.0.2.10/records"),
+        params={"domain_id": domain, **DAY, "cursor": cursor},
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["error"]["code"] == "invalid_input"
+
+
+def test_largest_valid_record_cursor_is_accepted(
+    world: World, alice: tuple[TestClient, str]
+) -> None:
+    domain = add_domain(world, world.tenant_a, "example.com")
+    client, _ = alice
+    params = {
+        "domain_id": domain,
+        **DAY,
+        "cursor": _cursor("9999-12-31T23:59:59+00:00", str(2**63 - 1)),
+    }
+    assert get(client, world.tenant_a, "sources/192.0.2.10/records", **params)["items"] == []

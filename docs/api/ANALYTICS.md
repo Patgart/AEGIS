@@ -27,7 +27,7 @@ Errors use the standard envelope:
 
 ## Window and counting rules
 
-- `from` and `to` are UTC calendar dates, both inclusive, at most 366 days apart (`to - from + 1 <= 366`).
+- `from` and `to` are UTC calendar dates, both inclusive, at most 366 days apart (`to - from + 1 <= 366`), from `0001-01-01` to `9999-12-31`. The last day is a valid query: the exclusive upper bound is computed in PostgreSQL, so `9999-12-31` does not overflow (PO-031).
 - A report belongs to the UTC day of its `begin_at`. The window selects reports with `begin_at` in `[from 00:00Z, to + 1 day 00:00Z)`. Reports are never prorated.
 - Only `aggregate_reports` and `aggregate_records` are read, as the runtime role with the tenant context set, so row-level security limits every query to the tenant. Intakes in any state other than `applied` never contribute.
 - *DMARC pass* means `dkim_aligned = 'pass'` or `spf_aligned = 'pass'`. Disposition is reported separately.
@@ -41,7 +41,7 @@ Errors use the standard envelope:
 
 `RecordPage`: `domain_id`, `from`, `to`, `source_ip`, `items`, `next_cursor`. The path accepts any valid spelling of an IPv4 or IPv6 address and answers with its canonical form. Each `EvidenceRecord` has `id`, `report` (the intake id, usable with `GET /tenants/{t}/reports/{id}`), `org_name`, `report_id`, `begin_at`, `end_at`, `source_ip`, `messages`, `disposition`, `dkim_aligned`, `spf_aligned`, `override_reasons`, `header_from`, `envelope_from`, `envelope_to`, `dkim_results` and `spf_results` (`{domain, result, selector | scope}`). Order: report `begin_at` descending, then record `id` descending.
 
-Cursors are opaque. A client passes `next_cursor` back unchanged with the same `domain_id`, `from` and `to`. `next_cursor` is `null` on the last page.
+Cursors are opaque. A malformed or out-of-range cursor (for records: a timestamp without a UTC offset or outside years 1–9999, or an id outside the `bigint` range) returns 422 `invalid_input`. A client passes `next_cursor` back unchanged with the same `domain_id`, `from` and `to`. `next_cursor` is `null` on the last page.
 
 `org_name`, `report_id`, `header_from` and the envelope fields are reporter-supplied text: the UI renders them as text, never as markup or links.
 
@@ -59,6 +59,7 @@ Cursors are opaque. A client passes `next_cursor` back unchanged with the same `
 | Unverified, foreign and unknown domains, foreign and unknown tenants give 404 | `test_unverified_domain_and_foreign_ids_are_not_found` |
 | Each tenant counts only its own copy of the same report | `test_tenants_see_only_their_own_copies` |
 | Viewer reads; non-member gets 404; anonymous gets 401 | `test_viewer_reads_and_non_member_is_not_found` |
+| `9999-12-31` and `0001-01-01` windows; out-of-range record cursors refused, the largest valid one accepted (PO-031) | `test_last_representable_day_is_counted_without_overflow`, `test_out_of_range_record_cursors_are_invalid_input`, `test_largest_valid_record_cursor_is_accepted` |
 | Routes absent and undocumented with intake off | `test_routes_are_absent_without_report_intake` |
 
 ## User interface (WP-009-02)
