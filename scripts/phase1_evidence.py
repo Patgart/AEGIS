@@ -72,7 +72,7 @@ def verdict(tests: list[str], results: dict[str, str]) -> tuple[str, dict[str, i
 
 def render(mapping: dict, results: dict[str, str], revision: str) -> tuple[str, bool]:
     lines = [
-        f"## Phase 1 backend evidence ({revision})",
+        f"## {mapping.get('title', 'Phase 1 backend evidence')} ({revision})",
         "",
         "| Criterion | Verdict | Passed | Failed | Skipped | Missing | CI jobs |",
         "|---|---|---|---|---|---|---|",

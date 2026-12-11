@@ -1,8 +1,8 @@
 # Aggregate report intake API (WP-008 contract)
 
-Status: **WP-008-01 and WP-008-02 implemented** (routes `backend/app/api/v1/reports.py`; logic `backend/app/reports/`: `service.py` intake, `parser.py` parsing, `processing.py` per-intake outcome; migrations `0006_report_intake`, `0007_aggregate_reports`). The leased worker, payload cap and restore parking (WP-008-03) build on the states and tables defined here. Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
+Status: **WP-008-01 to WP-008-03 and WP-008-05 to WP-008-09 implemented** (routes `backend/app/api/v1/reports.py`; logic `backend/app/reports/`: `service.py` intake, `parser.py` parsing, `processing.py` per-intake outcome, `worker.py` leased worker and sweeper; migrations `0006_report_intake`, `0007_aggregate_reports`, `0008_report_worker`). Acceptance evidence: [WP008_EVIDENCE.md](../quality/WP008_EVIDENCE.md). Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
 
-This document is the shared contract that WP-009 consumes. Changes to states, fields or codes after Product Owner review go through a contract change, as for Phase 1.
+This document and the [WP-009 consumer contract](WP009_CONSUMER_CONTRACT.md) are the shared contract that WP-009 consumes. Changes to states, fields or codes after Product Owner review go through a contract change, as for Phase 1.
 
 ## Activation
 
