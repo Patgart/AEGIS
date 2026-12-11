@@ -238,15 +238,16 @@
 | --- | --- | --- |
 | WP-008-01 · Intake and shared contract | Accepted for synthetic scope | Merged in #25. Intake defaults off and production opt-in is refused until DR-002 is resolved. Preserve the tenant-scoped atomic intake, requeue and Phase 1 contract checks. |
 | WP-008-02 · Bounded parsing and admission | Accepted for synthetic scope | #26 validates the complete aggregate before storage and preserves date-scoped identity, numeric bounds and tenant-scoped verified-domain admission. |
-| WP-008-03 · Worker and recovery | Changes Required | #30 demonstrated reclaim, one effect and logical restore with resubmission. Complete WP-008-08 and WP-008-09, refresh from current `main`, and rerun worker, migration and restore checks. |
-| WP-008-04 · Acceptance evidence | Pending worker and recovery | Link automated AC-06, AC-07 and AC-09 results, tenant isolation checks, operator instructions and upgrade or rollback steps. Publish fixed fixtures and the approved consumer contract for WP-009. |
+| WP-008-03 · Worker and recovery | Accepted for synthetic scope | #30 passed claim, reclaim, retry, expiry and logical restore with one effect after resubmission. Run the role preflight on an existing volume before applying revision 0008. |
+| WP-008-04 · Acceptance evidence | Ready for Development | Consolidate AC-06, AC-07 and synthetic AC-09 evidence on one candidate. Publish versioned consumer fixtures, the analytics and upload-state contract, and the upgrade and rollback steps. Request PO review before WP-009 implementation. |
 | WP-008-05 · Isolate upload capacity from database capacity | Accepted | Streaming and waiting do not hold a database connection. The persistence transaction rechecks access. CI passed the stalled-upload and membership-revocation scenarios. |
 | WP-008-06 · Enforce report identity and admission at the contract boundary | Accepted | #26 covers unsupported content across raw, gzip and zip, with no intake, payload or job stored. |
-| WP-008-07 · Persist denial audit after upload recheck | Fix verified; integration pending | #29 passed the single-connection denial and durable audit test. Refresh on current `main`, preserve both test suites in `test_reports.py` and rerun CI. |
-| WP-008-08 · Separate worker database privileges | Ready for Development | Restrict cross-tenant claim and expiry execution to the approved worker identity. Verify API credentials cannot execute the functions and worker credentials can claim across tenants. |
-| WP-008-09 · Preserve pending expiry progress | Ready for Development | Prove later due rows expire when earlier rows are locked or one batch is exhausted. Measure delay during long processing and expose overdue payloads. |
+| WP-008-07 · Persist denial audit after upload recheck | Accepted | #29 merged after the one-connection denial audit and admission regressions passed together. |
+| WP-008-08 · Separate worker database privileges | Accepted for synthetic Compose scope | Dedicated worker identity and secret, API execution denied, and worker cross-tenant claims verified. |
+| WP-008-09 · Preserve pending expiry progress | Accepted for synthetic scope | The independent sweep progresses past locked rows and across batches, continues during long processing and reports overdue payloads. |
+| WP-008-10 · Validate manually provisioned role separation | Ready for Development | Before supporting a broader rollout, reject shared API, worker or migrator roles and privileged worker identities in the custom database configuration. Verify invalid configurations fail without broadening the API role's grants. |
 
-#25 and #26 are on `main`. Refresh #29 and #30 against it before the next readiness review. [PO-028](../quality/ACCEPTANCE_REGISTER.md#po-028--wp-008-admission-denial-audit-and-worker-review)
+The intake, parser, denial audit and worker slices are on `main`. Complete WP-008-04 before requesting Phase 2 ingestion acceptance. [PO-029](../quality/ACCEPTANCE_REGISTER.md#po-029--upload-denial-audit-and-worker-re-review)
 
 ## WP-009 Analytics workflow
 
