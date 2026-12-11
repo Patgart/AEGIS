@@ -63,6 +63,12 @@ def _observed_origin(value: str | None) -> str:
     return value if _ORIGIN_SHAPE.fullmatch(value) else "(malformed)"
 
 
+def _route_template(request: Request) -> str:
+    # The template, never the raw path: paths carry tenant and resource identifiers,
+    # which the logging policy keeps out of logs (PO-018).
+    return str(getattr(request.scope.get("route"), "path", "unmatched"))
+
+
 def check_origin(request: Request, settings: Settings) -> None:
     observed = request.headers.get("origin")
     if request.method in UNSAFE_METHODS and observed != settings.public_origin:
@@ -72,7 +78,7 @@ def check_origin(request: Request, settings: Settings) -> None:
             "origin_rejected",
             extra={
                 "fields": {
-                    "route": request.url.path,
+                    "route": _route_template(request),
                     "configured_origin": settings.public_origin,
                     "observed_origin": _observed_origin(observed),
                 }
@@ -99,7 +105,7 @@ def require_session(request: Request, conn: ConnDep, settings: SettingsDep) -> P
             "session_rejected",
             extra={
                 "fields": {
-                    "route": request.url.path,
+                    "route": _route_template(request),
                     "session_presented": token is not None,
                 }
             },

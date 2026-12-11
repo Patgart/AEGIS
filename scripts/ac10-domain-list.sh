@@ -14,6 +14,7 @@
 # Knobs (environment): AC10_TENANTS (20), AC10_DOMAINS (2000 per tenant),
 # AC10_CONCURRENCY (8), AC10_DURATION (30 s), AC10_PAGE_SIZE (50),
 # AEGIS_API_PORT (8020), AC10_OUT (output directory), KEEP_STACK=1 to keep it.
+# The project name is generated per run (aegis-ac10-<random>) and printed.
 # All data is synthetic (*.ac10.example). The stack and its volume are removed
 # afterwards.
 set -euo pipefail
@@ -22,7 +23,10 @@ cd "$(dirname "$0")/.."
 unset COMPOSE_FILE COMPOSE_PROFILES
 export AEGIS_API_PORT="${AEGIS_API_PORT:-8020}"
 export AEGIS_API_BIND_ADDRESS=127.0.0.1
-PROJECT="${AC10_PROJECT:-aegis-ac10-$$}"
+source scripts/lib/compose-project.sh
+# Always a fresh project with no existing resources: cleanup removes volumes, so it
+# must only ever see what this run created (PO-018). No environment override.
+PROJECT="$(reserve_compose_project aegis-ac10)"
 COMPOSE=(docker compose -p "$PROJECT" -f compose.yaml)
 API="http://127.0.0.1:$AEGIS_API_PORT"
 export AEGIS_PUBLIC_ORIGIN="$API"  # sign-in checks Origin against it
@@ -34,6 +38,8 @@ mkdir -p "$OUT"
 cleanup() {
   if [[ "${KEEP_STACK:-0}" != "1" ]]; then
     "${COMPOSE[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  else
+    echo "stack kept: docker compose -p $PROJECT -f compose.yaml down --volumes"
   fi
 }
 trap cleanup EXIT
