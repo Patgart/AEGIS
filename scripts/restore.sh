@@ -94,6 +94,12 @@ COMMIT;
 SQL
 
 "${COMPOSE[@]}" run --rm migrate
+# Pending report bytes are never in a backup (scripts/backup.sh): park every pending
+# report so no worker waits for bytes that will not come; identical resubmission by
+# the tenant requeues it once (docs/api/REPORTS.md, WP-008-03).
+parked="$("${COMPOSE[@]}" run --rm -T migrate python -m app.cli park-pending)"
+echo "restore: $parked"
+echo "parked_reports=$(sed -n 's/^parked \([0-9]*\) .*/\1/p' <<<"$parked")"
 # Should the start or the binding check below fail, stop the API rather than leave it
 # serving the restored data.
 trap 'rm -rf "$gnupg_home"; [[ "${api_verified:-0}" == "1" ]] || "${COMPOSE[@]}" stop api >/dev/null 2>&1 || true' EXIT

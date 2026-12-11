@@ -35,6 +35,9 @@ x-backend-env: &backend-env
   # servers with explicit operator-approved resolver IPs. See docs/api/DOMAINS.md.
   AEGIS_DNS_RESOLVER: ${AEGIS_DNS_RESOLVER:-none}
   AEGIS_DNS_RESOLVER_ADDRESSES: ${AEGIS_DNS_RESOLVER_ADDRESSES:-}
+  # Report intake (WP-008, docs/api/REPORTS.md): off by default and refused in
+  # production while DR-002 is open; synthetic verification only.
+  AEGIS_REPORT_INTAKE_ENABLED: ${AEGIS_REPORT_INTAKE_ENABLED:-false}
 
 services:
   postgres:
@@ -104,6 +107,28 @@ services:
     depends_on:
       # Startup ordering is a convenience only: the API tolerates PostgreSQL outages and
       # reports them through /health/ready.
+      migrate: {condition: service_completed_successfully}
+    stop_grace_period: 25s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512m}
+
+  # Leased report worker (WP-008-03). Only with the "reports" profile and report intake
+  # enabled: docker compose --profile reports up -d worker. Runtime role, no ports,
+  # data network only.
+  worker:
+    image: aegis-backend:local
+    profiles: [reports]
+    command: ["python", "-m", "app.reports.worker"]
+    <<: *hardening
+    environment:
+      <<: *backend-env
+      AEGIS_DB_USER: aegis_runtime
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/aegis_db_runtime_password
+    secrets: [aegis_db_runtime_password]
+    networks: [data]
+    depends_on:
       migrate: {condition: service_completed_successfully}
     stop_grace_period: 25s
     restart: unless-stopped

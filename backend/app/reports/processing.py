@@ -5,7 +5,7 @@ set. In that one transaction it parses the pending bytes, decides the outcome,
 writes the normalized report (only when applied), deletes the bytes, records the
 final state and completes the job. A crash before commit leaves everything as it
 was, so the job can run again without double counting. The leased worker that
-calls it, retries and the payload cap are WP-008-03.
+calls it, retries and the payload cap are in ``app.reports.worker`` (WP-008-03).
 
 Outcomes:
 * ``rejected`` (reason = parser code): unsafe or invalid input;
@@ -177,6 +177,23 @@ def process_intake(conn: Connection, settings: Settings, intake_id: uuid.UUID) -
         return None
     tenant_id: uuid.UUID = row.tenant_id
     outcome = decide(conn, settings, tenant_id, intake_id, bytes(row.body))
+    finish(conn, tenant_id, intake_id, outcome)
+    return outcome
+
+
+def finish(
+    conn: Connection,
+    tenant_id: uuid.UUID,
+    intake_id: uuid.UUID,
+    outcome: Outcome,
+    *,
+    action: str = "report.processed",
+) -> None:
+    """Record a final state for a locked pending intake, in the caller's transaction.
+
+    Deletes the pending bytes, sets the intake state, completes the job and writes
+    the audit event (actor ``system``), so the effect and the deletion commit together.
+    """
     conn.execute(
         text("DELETE FROM report_pending_payloads WHERE intake_id = :id"), {"id": intake_id}
     )
@@ -199,7 +216,7 @@ def process_intake(conn: Connection, settings: Settings, intake_id: uuid.UUID) -
         details["reason"] = outcome.reason
     audit.record(
         conn,
-        action="report.processed",
+        action=action,
         outcome="success",
         actor_type="system",
         actor_id=None,
@@ -209,7 +226,6 @@ def process_intake(conn: Connection, settings: Settings, intake_id: uuid.UUID) -
         details=details,
     )
     logger.info(
-        "report_processed",
+        action.replace(".", "_"),
         extra={"fields": {"outcome": outcome.state.value, "reason": outcome.reason}},
     )
-    return outcome

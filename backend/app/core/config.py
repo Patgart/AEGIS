@@ -132,6 +132,16 @@ class Settings(BaseSettings):
     report_max_pending_bytes_per_tenant: int = Field(
         default=100 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024 * 1024
     )
+    # Leased worker (WP-008-03). A claim holds the job for the lease; the processing
+    # transaction runs with statement_timeout = lease, so a lease outlives the work it
+    # covers. After report_worker_max_attempts claims, an intake is quarantined with
+    # retries_exhausted. Unprocessed pending bytes are deleted after the pending cap.
+    report_worker_lease_seconds: int = Field(default=120, ge=5, le=3600)
+    report_worker_max_attempts: int = Field(default=3, ge=1, le=20)
+    report_worker_retry_seconds: int = Field(default=30, ge=1, le=3600)
+    report_worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
+    report_pending_cap_seconds: int = Field(default=24 * 3600, ge=60, le=7 * 24 * 3600)
+    report_sweep_interval_seconds: int = Field(default=60, ge=1, le=3600)
 
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.

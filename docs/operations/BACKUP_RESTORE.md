@@ -9,7 +9,7 @@ Scope: the Compose core profile ([RUNTIME.md](RUNTIME.md)). Requirements AEGIS-O
 The dump does **not** include:
 
 - **The database roles and their passwords.** They are cluster-wide. The target environment's initdb creates them again from its own `./secrets`.
-- **Submitted report bytes awaiting processing** (`report_pending_payloads` rows; the table itself is included). Intakes that were still `pending` at backup time have no bytes after a restore; the restore parking step and resubmission are WP-008-03 ([REPORTS.md](../api/REPORTS.md#where-submitted-bytes-exist)).
+- **Submitted report bytes awaiting processing** (`report_pending_payloads` rows; the table itself is included). Intakes that were still `pending` at backup time have no bytes after a restore: `scripts/restore.sh` parks them and the tenant resubmits identical bytes ([REPORTS.md](../api/REPORTS.md#restore-parking-wp-008-03)).
 - **The Docker secrets.**
 - **The backup key.**
 
@@ -68,7 +68,8 @@ Prerequisites:
 4. Revokes every restored session, so all users sign in again.
 5. Records an `instance.restored` audit event (actor `system`).
 6. Runs `migrate`, which is a no-op at the same revision.
-7. Starts the API **on host loopback only**, then waits for `/health/ready` to return 200. The script:
+7. Parks pending reports whose bytes the backup did not carry (`python -m app.cli park-pending` in the `migrate` service). Each becomes `needs_resubmission` until the tenant uploads the same file again ([REPORTS.md](../api/REPORTS.md#restore-parking-wp-008-03)). The script prints `parked_reports=<n>`.
+8. Starts the API **on host loopback only**, then waits for `/health/ready` to return 200. The script:
    - forces `AEGIS_API_BIND_ADDRESS=127.0.0.1` and ignores any other value from the shell or `.env`;
    - uses `compose.yaml` alone (`-f compose.yaml`; `COMPOSE_FILE` and `compose.override.yaml` are ignored);
    - refuses to start when the effective configuration publishes any port other than the API on 127.0.0.1;
@@ -92,7 +93,7 @@ Only use `down --volumes` once a rehearsal has verified the backup.
 `scripts/restore-rehearsal.sh` runs in CI as the `restore-rehearsal` job, which writes its evidence to the job summary. It runs these steps:
 
 1. Builds the image. Each run uses unique Compose project names (`aegis-rh-<run>-src` and `aegis-rh-<run>-restore`), and cleanup removes only the containers and volumes of that run.
-2. Loads synthetic data into a source stack: two tenants, admins, a viewer and a denied action. It also claims a domain, issues a challenge, and publishes the TXT value on a controlled DNS responder (`scripts/rehearsal/compose.dns.yaml`, source stack only). It then verifies the domain through the real `servers` resolver adapter, first `pending` and then `verified`.
+2. Loads synthetic data into a source stack: two tenants, admins, a viewer and a denied action. With report intake enabled (the stacks run as `development` for that, because production refuses intake while DR-002 is open), it submits one synthetic report that the worker applies and a second one that stays pending at backup time. It also claims a domain, issues a challenge, and publishes the TXT value on a controlled DNS responder (`scripts/rehearsal/compose.dns.yaml`, source stack only). It then verifies the domain through the real `servers` resolver adapter, first `pending` and then `verified`.
 3. Backs the source up with a throwaway key, and runs two more backups concurrently into one directory to check that they produce two distinct, complete pairs.
 4. **Destroys the source stack and its volume.**
 5. Restores into an isolated project on port 8011.
@@ -107,6 +108,7 @@ Only use `down --volumes` once a rehearsal has verified the backup.
    - Tenant separation holds: the other tenant's memberships and domains return 404, the other tenant's admin cannot see the restored domain, and memberships are kept exactly.
    - The restored domain is still `verified`, and the audit trail keeps the verification result.
    - All three domain tables keep RLS enabled and forced.
+   - Reports: the manifest shows 1 pending payload at backup time; the restored database has none and does not contain the pending report's bytes; `restore.sh` parked exactly that report; the worker claims nothing before resubmission; identical resubmission returns `requeued` once and then `duplicate`; the worker applies it, leaving two applied reports, one requeue event and no pending bytes.
    - CSRF still protects mutations.
    - The audit trail is complete. No password appears in the source or restored logs or the audit trail, and the challenge value appears nowhere in those or in the restored database. The scans read collected files, never pipes, and a failed or empty collection fails the check.
 7. Writes Markdown evidence to `$AEGIS_EVIDENCE_DIR` (default `backups/evidence`).
