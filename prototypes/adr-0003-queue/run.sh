@@ -13,6 +13,7 @@
 #   REPEATS=3        runs per variant and scenario
 #   PROFILE=full     full | quick (one small scenario, used by cleanup-check.sh)
 #   ALLOW_DIRTY=0    refuse to run from a working tree with uncommitted changes
+#   CLEANUP_FAULT=0  test hook: report cleanup failure (exit 4) after removing
 #
 # Exit status is non-zero if the self-check, any run or the cleanup fails.
 set -euo pipefail
@@ -58,6 +59,10 @@ cleanup() {
   # shellcheck disable=SC2086
   vols="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' $ids)" \
     || { echo "cleanup: cannot inspect run containers" >&2; return 1; }
+  if [[ "${CLEANUP_FAULT:-0}" == 1 ]]; then # test hook for cleanup-check.sh: remove, then report failure
+    # shellcheck disable=SC2086
+    docker rm -f -v $ids >/dev/null; echo "cleanup: injected failure" >&2; return 1
+  fi
   # shellcheck disable=SC2086
   docker rm -f -v $ids >/dev/null || { echo "cleanup: docker rm failed" >&2; return 1; }
   left="$(docker ps -aq --filter "label=$LABEL")" || return 1

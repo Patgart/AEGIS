@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # P2-01 (PO-024): prove run.sh removes only its own containers and volumes, on a
-# successful run and on an interrupted (SIGTERM) run.
+# successful run and on an interrupted (SIGTERM) run, and that a failed cleanup
+# makes the run fail.
 #
 # Creates an unrelated container with a named and an anonymous volume, snapshots
 # every Docker container and volume, runs run.sh (PROFILE=quick) to completion,
@@ -74,6 +75,12 @@ grep -q '^cleanup: removed 2 containers' "$OUT/interrupted/cleanup.txt" \
   && pass "interrupted run reported its cleanup: $(head -n1 "$OUT/interrupted/cleanup.txt")" \
   || fail "interrupted run cleanup not reported"
 compare interrupted
+
+echo "== cleanup failure is propagated"
+rc=0; CLEANUP_FAULT=1 PROFILE=quick REPEATS=1 ALLOW_DIRTY="${ALLOW_DIRTY:-0}" ./run.sh "$OUT/fault" > "$OUT/fault.log" 2>&1 || rc=$?
+[[ "$rc" == 4 ]] && pass "run whose cleanup fails exits 4" || fail "run whose cleanup fails exited $rc"
+grep -q '^cleanup FAILED' "$OUT/fault/cleanup.txt" && pass "cleanup failure recorded in cleanup.txt" || fail "cleanup failure not recorded"
+compare fault
 
 echo "== failures: $failures"
 exit "$failures"
