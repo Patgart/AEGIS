@@ -43,7 +43,9 @@ const stateDetails: Partial<Record<ReportState, string>> = {
   applied: "Counted in analytics.",
   quarantined: "Kept out of analytics.",
   rejected: "The file could not be processed.",
-  expired_unprocessed: "The file was not processed in time and was discarded. Upload it again.",
+  // Expired is final: the same bytes are recognized as a duplicate and never processed again.
+  expired_unprocessed: "Not processed within the time limit, so it is not counted. Uploading the same file again does not process it; upload a newly generated copy of the report instead.",
+  // Only a restored intake that lost its stored copy is processed when the same file returns.
   needs_resubmission: "The stored copy was lost during a restore. Upload the same file again to process it.",
 };
 
@@ -52,6 +54,8 @@ const outcomes = {
   duplicate: "This file was already uploaded to this tenant. It is not counted twice.",
   requeued: "Report received again and scheduled for processing.",
 };
+
+const expiredDuplicate = "This file was uploaded before and expired without being processed. The same file is not processed again; upload a newly generated copy of the report instead.";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -120,7 +124,8 @@ export function Reports({ api, canSubmit, signal }: Props) {
       return;
     }
     form.reset();
-    setMessage({ error: false, text: outcomes[result.data.outcome] });
+    const expired = result.data.outcome === "duplicate" && result.data.state === "expired_unprocessed";
+    setMessage({ error: false, text: expired ? expiredDuplicate : outcomes[result.data.outcome] });
     if (!filter || filter === result.data.state) page.put(result.data);
   }
 

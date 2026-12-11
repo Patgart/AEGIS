@@ -69,6 +69,7 @@ type Options = {
   summary?: object;
   analyticsStatus?: number;
   sources?: object[][];
+  holdNextPage?: Promise<void>;
 };
 
 async function setup(page: Page, options: Options = {}) {
@@ -109,6 +110,11 @@ async function setup(page: Page, options: Options = {}) {
           source("2001:db8::25", "7", "0", ["receiver.example"]),
         ], [source("198.51.100.77", "3", "0", ["receiver.example"]), source("203.0.113.5", "2", "0", ["legacy-receiver.example"])]];
         const index = url.searchParams.get("cursor") ? Number(url.searchParams.get("cursor")) : 0;
+        if (index > 0 && options.holdNextPage) {
+          const hold = options.holdNextPage;
+          options.holdNextPage = undefined;
+          await hold;
+        }
         return route.fulfill({ json: { ...window, items: pages[index], next_cursor: index + 1 < pages.length ? String(index + 1) : null } });
       }
       const after = url.searchParams.get("cursor");
@@ -327,4 +333,54 @@ test("report states and results meet contrast in both themes", async ({ page }) 
     });
     for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+test("a source page still loading for an old query does not block the new query's paging", async ({ page }) => {
+  let release!: () => void;
+  const seen = await setup(page, { holdNextPage: new Promise<void>((resolve) => { release = resolve; }) });
+  await openTenant(page);
+  const analytics = page.getByRole("region", { name: "DMARC analytics" });
+  const sources = analytics.getByRole("region", { name: "Sending sources" });
+  await analytics.getByLabel("From (UTC)").fill("2026-12-11");
+  await analytics.getByRole("button", { name: "Show analytics" }).click();
+  await analytics.getByRole("button", { name: "Load more sources" }).click();
+  await expect(analytics.getByRole("button", { name: "Loading sources…" })).toBeDisabled();
+
+  await analytics.getByLabel("From (UTC)").fill("2026-12-10");
+  await analytics.getByRole("button", { name: "Show analytics" }).click();
+  await expect(sources.getByRole("rowheader")).toHaveText(["192.0.2.10", "2001:db8::25"]);
+  const more = analytics.getByRole("button", { name: "Load more sources" });
+  await expect(more).toBeEnabled();
+  await more.click();
+  await expect(sources.getByRole("rowheader")).toHaveText(["192.0.2.10", "2001:db8::25", "198.51.100.77", "203.0.113.5"]);
+  expect(seen.analytics.at(-1)!.searchParams.get("from")).toBe("2026-12-10");
+
+  // The stale page for the old query arrives last and is ignored.
+  const stale = page.waitForResponse((response) => new URL(response.url()).searchParams.get("from") === "2026-12-11" &&
+    new URL(response.url()).searchParams.has("cursor"));
+  release();
+  await (await stale).finished();
+  await expect(sources.getByRole("rowheader")).toHaveCount(4);
+  await expect(analytics.getByRole("button", { name: "Load more sources" })).toHaveCount(0);
+});
+
+test("expired reports and restored reports get different recovery guidance", async ({ page }) => {
+  const expired = intake(4, "expired_unprocessed");
+  await setup(page, {
+    reports: [expired, intake(5, "needs_resubmission")],
+    submit: () => ({ status: 200, body: { ...expired, outcome: "duplicate" } }),
+  });
+  await openTenant(page);
+  const reports = page.getByRole("region", { name: "DMARC reports" });
+  const expiredRow = reports.getByRole("row").filter({ hasText: "Expired before processing" });
+  await expect(expiredRow).toContainText("Uploading the same file again does not process it");
+  await expect(expiredRow).not.toContainText("Upload the same file again to process it");
+  const parkedRow = reports.getByRole("row").filter({ hasText: "The stored copy was lost during a restore" });
+  await expect(parkedRow).toContainText("Upload the same file again to process it.");
+
+  await reports.getByLabel("Aggregate report file").setInputFiles({ name: "old.xml", mimeType: "text/xml", buffer: Buffer.from("<x/>") });
+  await reports.getByRole("button", { name: "Upload report" }).click();
+  await expect(reports.getByRole("status")).toHaveText(
+    "This file was uploaded before and expired without being processed. The same file is not processed again; upload a newly generated copy of the report instead.",
+  );
 });

@@ -82,6 +82,9 @@ export function Analytics({ api, signal }: Props) {
     if (dayNumber(query.to) - dayNumber(query.from) + 1 > MAX_DAYS) return setFormError(`Choose at most ${MAX_DAYS} days.`);
     const id = ++request.current;
     setSelected(undefined);
+    // A source page still loading for the previous query must not keep this one busy
+    // (PO-031): its response is dropped on the revision check below.
+    setMoreBusy(false);
     setMoreError("");
     setResults({ kind: "loading" });
     const [summary, sources] = await Promise.all([api.analyticsSummary(query), api.analyticsSources(query)]);
