@@ -1,6 +1,6 @@
 # WP-009 evidence: analytics API, manual upload and analytics UI
 
-Status: **candidate for PO review** (WP-009-01 [#34](https://github.com/Patgart/AEGIS/pull/34), WP-009-02 and WP-009-03 [#35](https://github.com/Patgart/AEGIS/pull/35)). Synthetic data only while DR-002 is open. Contracts: [ANALYTICS.md](../api/ANALYTICS.md), [WP009_CONSUMER_CONTRACT.md](../api/WP009_CONSUMER_CONTRACT.md), [REPORTS.md](../api/REPORTS.md). Review: [PO-031](ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review).
+Status: **accepted for synthetic scope under [PO-032](ACCEPTANCE_REGISTER.md#po-032--analytics-and-live-upload-acceptance)** (WP-009-01 [#34](https://github.com/Patgart/AEGIS/pull/34), WP-009-02 and WP-009-03 [#35](https://github.com/Patgart/AEGIS/pull/35)). Synthetic data only while DR-002 is open. Contracts: [ANALYTICS.md](../api/ANALYTICS.md), [WP009_CONSUMER_CONTRACT.md](../api/WP009_CONSUMER_CONTRACT.md), [REPORTS.md](../api/REPORTS.md). Reviews: [PO-031](ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review) · [PO-032](ACCEPTANCE_REGISTER.md#po-032--analytics-and-live-upload-acceptance).
 
 ## Criteria and checked-in evidence
 
@@ -29,4 +29,4 @@ The runner builds the checked-out API and UI image and starts a disposable loopb
 
 ## Local result for this revision
 
-`npm run test:live -- chromium reports`: 4 passed (Chromium, sandbox, 2026-12-11). The existing `npm run test:live` administration suite still passed 5/5 with the shared runner changes. CI records its verdict in the job summary for each revision.
+`npm run test:live -- chromium reports`: 4 passed (Chromium, sandbox, 2026-12-11). The existing `npm run test:live` administration suite still passed 5/5 with the shared runner changes. CI records its verdict in the job summary for each revision. The [retargeted run](https://github.com/Patgart/AEGIS/actions/runs/48831865732) verifies the candidate against the merged analytics API.
