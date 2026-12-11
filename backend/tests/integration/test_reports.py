@@ -9,14 +9,17 @@ from __future__ import annotations
 import gzip
 import hashlib
 import http.client
+import io
 import json
 import socket
 import threading
 import time
 import uuid
+import zipfile
 from collections import Counter
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from threading import Barrier
 
 import pytest
@@ -489,4 +492,47 @@ def test_access_is_rechecked_before_the_report_is_stored(world: World) -> None:
 
         r = client.post(url(world.tenant_a), content=body(), headers={**unsafe(csrf), **XML})
         assert r.status_code == 404
+    assert counts(world) == (0, 0, 0)
+
+
+FAILURE = (
+    Path(__file__).resolve().parents[1] / "fixtures" / "reports" / "failure-report.eml"
+).read_bytes()
+
+
+def _zip(name: str, data: bytes) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(name, data)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("data", "content_type", "code"),
+    [
+        (FAILURE, "application/xml", "failure_report_disabled"),
+        (gzip.compress(FAILURE), "application/gzip", "failure_report_disabled"),
+        (_zip("r.xml", FAILURE), "application/zip", "failure_report_disabled"),
+        (_zip("r.eml", FAILURE), "application/zip", "malformed_archive"),
+        (gzip.compress(gzip.compress(synthetic(400))), "application/gzip", "nested_archive"),
+        (gzip.compress(synthetic(401))[:-8], "application/gzip", "malformed_archive"),
+    ],
+    ids=["raw", "gzip", "zip", "zip-eml", "nested", "truncated"],
+)
+def test_disabled_and_unsafe_content_is_refused_before_storage(
+    world: World, alice: tuple[TestClient, str], data: bytes, content_type: str, code: str
+) -> None:
+    client, csrf = alice
+    r = submit(client, csrf, world.tenant_a, data, **{"Content-Type": content_type})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, code)
+    assert counts(world) == (0, 0, 0)
+    assert audit_rows(world, "report.submitted") == []
+
+
+def test_expansion_bound_is_enforced_before_storage(world: World) -> None:
+    bomb = gzip.compress(b"<feedback>" + b" " * (2 * 1024 * 1024) + b"</feedback>")
+    with client_for(world, report_max_expanded_bytes=1024 * 1024) as client:
+        csrf = login(client, "alice")
+        r = submit(client, csrf, world.tenant_a, bomb, **{"Content-Type": "application/gzip"})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, "oversize_expansion")
     assert counts(world) == (0, 0, 0)

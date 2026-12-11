@@ -1934,7 +1934,7 @@
                 }
               }
             },
-            "description": "empty_report"
+            "description": "empty_report, failure_report_disabled, malformed_archive, nested_archive or oversize_expansion; nothing is stored"
           },
           "429": {
             "content": {

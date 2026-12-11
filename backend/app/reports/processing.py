@@ -13,7 +13,8 @@ Outcomes:
 * ``unverified_domain`` / ``domain_not_verified``: the policy domain is not a
   verified domain of this tenant. The report's claims never authorize a domain;
 * ``quarantined`` / ``identity_conflict``: another applied report of this tenant
-  has the same reporting organization and report id but different bytes;
+  has the same identity (reporting organization, report id and date range) but
+  different bytes;
 * ``applied``: the normalized report and its records are stored.
 """
 
@@ -78,7 +79,8 @@ def _store(
             "INSERT INTO aggregate_reports (intake_id, tenant_id, domain_id, format, org_name, "
             "org_key, report_id, email, begin_at, end_at, policy, record_count, message_count) "
             "VALUES (:id, :t, :d, :f, :org, :key, :rid, :email, :b, :e, CAST(:policy AS jsonb), "
-            ":records, :messages) ON CONFLICT (tenant_id, org_key, report_id) DO NOTHING "
+            ":records, :messages) "
+            "ON CONFLICT (tenant_id, org_key, report_id, begin_at, end_at) DO NOTHING "
             "RETURNING intake_id"
         ),
         {

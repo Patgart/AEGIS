@@ -54,6 +54,9 @@ SPF_RESULTS = frozenset(
 )
 SPF_SCOPES = frozenset({"mfrom", "helo"})  # helo: RFC 7489 only
 MAX_COUNT = 2**53 - 1
+MAX_TOTAL = 2**63 - 1  # bigint, the storage type of report and record totals
+# 9999-12-31T23:59:59Z: the last second Python datetimes (and so storage) represent.
+MAX_EPOCH = 253_402_300_799
 MAX_TEXT = 1024
 
 
@@ -190,6 +193,18 @@ def unpack(data: bytes, limits: Limits) -> bytes:
     if _is_gzip(out) or _is_zip(out):
         raise Rejected("nested_archive", "archives inside archives are not accepted")
     return out
+
+
+def screen(data: bytes, limits: Limits) -> None:
+    """Checks made before submitted bytes are stored (PO-026).
+
+    Unpacks the container with all archive bounds and refuses failure reports in
+    any supported wrapper, so neither unsafe archives nor disabled report types
+    reach durable storage. The XML itself is parsed later, by processing.
+    """
+    doc = unpack(data, limits)
+    if _looks_like_failure_report(doc):
+        raise FailureReport
 
 
 def _looks_like_failure_report(doc: bytes) -> bool:
@@ -342,8 +357,8 @@ class _Reader:
         report.email = node.text_of("email", required=False) or ""
         report.report_id = node.text_of("report_id") or ""
         dates = node.req("date_range")
-        report.begin = _int(dates.text_of("begin"), "date_range begin", hi=2**40)
-        report.end = _int(dates.text_of("end"), "date_range end", hi=2**40)
+        report.begin = _int(dates.text_of("begin"), "date_range begin", hi=MAX_EPOCH)
+        report.end = _int(dates.text_of("end"), "date_range end", hi=MAX_EPOCH)
         if report.end < report.begin:
             raise Rejected("invalid_report", "date_range ends before it begins")
 
@@ -446,6 +461,8 @@ def parse_document(doc: bytes, limits: Limits) -> ParsedReport:
         raise Rejected("invalid_report", "report_metadata and policy_published are required")
     if not report.records:
         raise Rejected("invalid_report", "a report needs at least one <record>")
+    if report.message_count > MAX_TOTAL:
+        raise Rejected("invalid_report", "message total exceeds the supported range")
     return report
 
 
@@ -468,5 +485,6 @@ __all__ = [
     "Rejected",
     "parse",
     "parse_document",
+    "screen",
     "unpack",
 ]

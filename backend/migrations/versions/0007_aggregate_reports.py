@@ -1,9 +1,10 @@
 """Normalized aggregate report model (WP-008-02, docs/api/REPORTS.md).
 
 - ``aggregate_reports``: one row per applied intake: verified domain, reporting
-  organization, report id and date range (the report identity), published policy.
-  The identity is unique per tenant: different bytes with the same identity are
-  quarantined as a conflict, never merged.
+  organization, report id and date range, published policy. The report identity
+  (tenant, organization, report id, date range; ADR-0003 evidence) is unique:
+  different bytes with the same identity are quarantined as a conflict, never
+  merged. The same report id in another period is a distinct report.
 - ``aggregate_records``: one row per report record: source, message count, policy
   evaluation and authentication results.
 
@@ -55,7 +56,7 @@ CREATE TABLE "{s}".aggregate_reports (
   record_count integer NOT NULL CHECK (record_count > 0),
   message_count bigint NOT NULL CHECK (message_count >= 0),
   applied_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (tenant_id, org_key, report_id)
+  UNIQUE (tenant_id, org_key, report_id, begin_at, end_at)
 );
 CREATE INDEX aggregate_reports_domain_time
   ON "{s}".aggregate_reports (tenant_id, domain_id, begin_at);

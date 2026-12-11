@@ -14,7 +14,7 @@ All paths are under `/api/v1/tenants/{tenant_id}/reports`. Unknown tenant, non-m
 
 | Operation | Capability | Success | Errors |
 | --- | --- | --- | --- |
-| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 422 `empty_report`, 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
+| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 408 `upload_timeout`, 422 `empty_report` / `failure_report_disabled` / `malformed_archive` / `nested_archive` / `oversize_expansion` (nothing stored), 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
 | `GET ""` list | `reports:read` (tenant admin, viewer) | 200 `ReportPage`, newest first, `limit` 1–200 (default 50), opaque `cursor`, optional `state` filter | 401, 404, 422 bad cursor or state |
 | `GET /{report_id}` | `reports:read` | 200 `ReportIntake` | 401, 404 |
 
@@ -61,6 +61,17 @@ No route ever returns the submitted bytes.
 
 Allowed transitions: `pending` → any other state except `needs_resubmission` by the worker or sweeper; `pending` → `needs_resubmission` only by the operator restore step; `needs_resubmission` → `pending` only by a submission of identical bytes in the same tenant. Every other state is final. Submitting bytes that match a final state returns `duplicate` with that state; to retry a rejected report, fix and submit different bytes.
 
+## Screening before storage (PO-026)
+
+Before a submission is stored, the API unpacks the container with the same bounds as processing (single gzip member, single `.xml` zip member, no nested archive, at most `AEGIS_REPORT_MAX_EXPANDED_BYTES` after decompression) and refuses failure reports in any wrapper. A refused submission answers 422 with the code below. No intake, payload, job or audit row is written. The XML itself is parsed later by processing.
+
+| Code | Cause |
+| --- | --- |
+| `failure_report_disabled` | An RFC 6591 failure report, raw or inside gzip or zip; failure-report intake stays disabled under DR-002 |
+| `malformed_archive` | Invalid, truncated or multi-member gzip; zip with other than one `.xml` member, encryption or unsupported compression |
+| `nested_archive` | An archive inside an archive |
+| `oversize_expansion` | More than the expansion limit after decompression |
+
 ## Parsing and admission (WP-008-02)
 
 Processing one intake happens in one transaction: parse the pending bytes, decide the outcome, store the normalized report only when applied, delete the bytes, record the final state and complete the job. If it fails before commit, nothing changed and it can run again without double counting.
@@ -70,7 +81,8 @@ Processing one intake happens in one transaction: parse the pending bytes, decid
 - **Safe XML:** expat with no DTD processing. Any DOCTYPE, entity declaration or external entity is rejected before expansion.
 - **Fail closed:** required fields, integer ranges, IP addresses and the RFC enumerations (union of both RFCs) are checked. Unknown optional elements are ignored and `<extension>` is never interpreted.
 - **Admission:** the published policy domain must be a *verified* domain of the submitting tenant. A report never verifies or authorizes a domain, and the claimed organization is never used for authorization.
-- **Identity:** `(tenant, lower(org_name), report_id)` is unique among applied reports. A different file with the same identity is quarantined and never merged.
+- **Identity:** `(tenant, lower(org_name), report_id, date range begin, date range end)` is unique among applied reports, as approved in the ADR-0003 evidence. A different file with the same identity is quarantined and never merged; the same report id for another period is a distinct report.
+- **Storage bounds:** `date_range` values must lie between 0 and 253402300799 (9999-12-31T23:59:59Z), per-record counts at most 2^53−1 and the report's message total at most 2^63−1. Values beyond them are `rejected` / `invalid_report` and no normalized rows are written.
 
 | Final state | `state_reason` | Cause |
 | --- | --- | --- |
@@ -82,8 +94,8 @@ Processing one intake happens in one transaction: parse the pending bytes, decid
 | `rejected` | `oversize_expansion` | Expansion, element or record cap exceeded |
 | `rejected` | `not_aggregate_report` | Root element is not `feedback` |
 | `rejected` | `invalid_report` | Missing or invalid required field, bad enumeration value, unknown namespace, no records |
-| `quarantined` | `failure_report` | An RFC 6591 failure report; failure-report intake is disabled |
-| `quarantined` | `identity_conflict` | Same reporting organization and report id as an applied report, different bytes |
+| `quarantined` | `failure_report` | An RFC 6591 failure report that passed intake screening (second line only; intake refuses them) |
+| `quarantined` | `identity_conflict` | Same reporting organization, report id and date range as an applied report, different bytes |
 | `unverified_domain` | `domain_not_verified` | Policy domain not verified in this tenant |
 
 Audit event `report.processed` (actor `system`, details `outcome` and `reason`). Synthetic fixtures with exact expected counts: [`backend/tests/fixtures/reports/`](../../backend/tests/fixtures/reports/README.md).

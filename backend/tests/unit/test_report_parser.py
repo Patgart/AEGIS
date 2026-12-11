@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.reports.parser import FailureReport, Limits, Rejected, parse
+from app.reports.parser import FailureReport, Limits, Rejected, parse, screen
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "reports"
 RFC9990 = (FIXTURES / "rfc9990-example.com.xml").read_bytes()
@@ -248,3 +248,41 @@ def test_too_many_auth_results_per_record() -> None:
     many = b"<dkim><domain>example.com</domain><result>pass</result></dkim>" * 101
     doc = RFC7489.replace(b"<auth_results>", b"<auth_results>" + many, 1)
     assert rejected(doc) == "invalid_report"
+
+
+def test_bounds_match_storage() -> None:
+    assert rejected(RFC9990.replace(b"1797033599", b"253402300800")) == "invalid_report"
+    assert parse(RFC9990.replace(b"1797033599", b"253402300799")).end == 253402300799
+    start = RFC7489.index(b"<record>")
+    end = RFC7489.index(b"</record>") + len(b"</record>")
+    big = RFC7489[start:end].replace(b"<count>40</count>", b"<count>9007199254740991</count>")
+    head, tail = RFC7489[:start], RFC7489[RFC7489.rindex(b"</feedback>") :]
+    assert parse(head + big * 1024 + tail).message_count == 1024 * (2**53 - 1)
+    assert rejected(head + big * 1025 + tail) == "invalid_report"
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda b: b,
+        gzip.compress,
+        lambda b: zipped(("report.xml", b)),
+        lambda b: zipped(("r.eml", b)),
+    ],
+    ids=["raw", "gzip", "zip", "zip-eml"],
+)
+def test_screen_refuses_failure_reports_in_every_wrapper(wrap) -> None:  # type: ignore[no-untyped-def]
+    eml = (FIXTURES / "failure-report.eml").read_bytes()
+    data = wrap(eml)
+    if data[:2] == b"PK" and b"r.eml" in data:
+        assert rejected(data) == "malformed_archive"  # only .xml members are unpacked
+        with pytest.raises(Rejected):
+            screen(data, Limits())
+        return
+    with pytest.raises(FailureReport):
+        screen(data, Limits())
+
+
+def test_screen_passes_aggregate_reports_untouched() -> None:
+    for data in (RFC9990, gzip.compress(RFC7489), zipped(("r.xml", RFC9990))):
+        screen(data, Limits())

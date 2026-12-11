@@ -20,7 +20,14 @@ from app.main import create_app
 from app.reports.processing import Outcome, process_intake
 from app.reports.schemas import ReportState
 from tests.integration import test_identity
-from tests.integration.test_identity import World, audit_rows, login, superuser, unsafe
+from tests.integration.test_identity import (
+    World,
+    audit_rows,
+    login,
+    settings_for,
+    superuser,
+    unsafe,
+)
 
 world = test_identity.world
 
@@ -46,9 +53,13 @@ def add_domain(world: World, tenant: uuid.UUID, name: str, *, verified: bool = T
         )
 
 
+def app_for(world: World) -> TestClient:
+    return TestClient(create_app(settings_for(world.db, report_intake_enabled=True)))
+
+
 @pytest.fixture
 def alice(world: World) -> Iterator[tuple[TestClient, str]]:
-    with TestClient(create_app(world.settings)) as client:
+    with app_for(world) as client:
         yield client, login(client, "alice")
 
 
@@ -153,9 +164,30 @@ def test_unverified_or_pending_domain_never_reaches_analytics(
     )  # a report never authorizes a domain
 
 
-def test_failure_reports_are_quarantined(world: World, alice: tuple[TestClient, str]) -> None:
-    client, csrf = alice
-    intake = submit(client, csrf, world.tenant_a, gzip.compress(FAILURE))
+def insert_pending(world: World, tenant: uuid.UUID, body: bytes) -> uuid.UUID:
+    """A pending intake written directly, bypassing the intake screening."""
+    intake = uuid.uuid4()
+    with superuser(world.db) as c:
+        c.execute(
+            "INSERT INTO aegis.report_intakes (id, tenant_id, sha256, size_bytes, content_type) "
+            "VALUES (%s, %s, sha256(%s), %s, 'application/gzip')",
+            (intake, tenant, body, len(body)),
+        )
+        c.execute(
+            "INSERT INTO aegis.report_pending_payloads (intake_id, tenant_id, body) "
+            "VALUES (%s, %s, %s)",
+            (intake, tenant, body),
+        )
+        c.execute(
+            "INSERT INTO aegis.report_jobs (intake_id, tenant_id) VALUES (%s, %s)", (intake, tenant)
+        )
+    return intake
+
+
+def test_failure_report_past_screening_is_still_quarantined(world: World) -> None:
+    # Intake refuses failure reports before storage (test_reports.py); processing
+    # keeps the same rule as a second line.
+    intake = insert_pending(world, world.tenant_a, gzip.compress(FAILURE))
     assert process(world, world.tenant_a, intake) == Outcome(
         ReportState.QUARANTINED, "failure_report"
     )
@@ -190,10 +222,60 @@ def test_same_identity_with_different_bytes_is_quarantined(
     assert one(world, "SELECT sum(message_count) FROM aegis.aggregate_records")[0] == 130
 
 
+def test_same_report_id_in_another_period_is_a_distinct_report(
+    world: World, alice: tuple[TestClient, str]
+) -> None:
+    add_domain(world, world.tenant_a, "example.com")
+    client, csrf = alice
+    first = submit(client, csrf, world.tenant_a, gzip.compress(RFC9990))
+    next_day = RFC9990.replace(b"<begin>1796947200</begin>", b"<begin>1797033600</begin>")
+    next_day = next_day.replace(b"<end>1797033599</end>", b"<end>1797119999</end>")
+    second = submit(client, csrf, world.tenant_a, gzip.compress(next_day))
+    assert process(world, world.tenant_a, first) == Outcome(ReportState.APPLIED)
+    assert process(world, world.tenant_a, second) == Outcome(ReportState.APPLIED)
+    assert one(world, "SELECT count(*), sum(message_count) FROM aegis.aggregate_reports") == (
+        2,
+        260,
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        (b"<begin>1796947200</begin>", b"<begin>253402300800</begin>"),
+        (b"<end>1797033599</end>", b"<end>99999999999999</end>"),
+    ],
+    ids=["begin-beyond-9999", "end-beyond-9999"],
+)
+def test_timestamps_beyond_storage_are_rejected_without_rows(
+    world: World, alice: tuple[TestClient, str], change: tuple[bytes, bytes]
+) -> None:
+    add_domain(world, world.tenant_a, "example.com")
+    client, csrf = alice
+    intake = submit(client, csrf, world.tenant_a, gzip.compress(RFC9990.replace(*change)))
+    assert process(world, world.tenant_a, intake) == Outcome(ReportState.REJECTED, "invalid_report")
+    assert final_state(world, intake) == ("rejected", "invalid_report", "done", 0)
+    assert one(world, "SELECT count(*) FROM aegis.aggregate_reports")[0] == 0
+
+
+def test_message_total_beyond_storage_is_rejected_without_rows(
+    world: World, alice: tuple[TestClient, str]
+) -> None:
+    add_domain(world, world.tenant_a, "example.com")
+    start = RFC7489.index(b"<record>")
+    end = RFC7489.index(b"</record>") + len(b"</record>")
+    big = RFC7489[start:end].replace(b"<count>40</count>", b"<count>9007199254740991</count>")
+    doc = RFC7489[:start] + big * 1025 + RFC7489[RFC7489.rindex(b"</feedback>") :]
+    client, csrf = alice
+    intake = submit(client, csrf, world.tenant_a, gzip.compress(doc))
+    assert process(world, world.tenant_a, intake) == Outcome(ReportState.REJECTED, "invalid_report")
+    assert one(world, "SELECT count(*) FROM aegis.aggregate_records")[0] == 0
+
+
 def test_each_tenant_counts_its_own_copy(world: World) -> None:
     add_domain(world, world.tenant_a, "example.com")
     add_domain(world, world.tenant_b, "example.com")
-    with TestClient(create_app(world.settings)) as a, TestClient(create_app(world.settings)) as b:
+    with app_for(world) as a, app_for(world) as b:
         ia = submit(a, login(a, "alice"), world.tenant_a, gzip.compress(RFC9990))
         ib = submit(b, login(b, "bob"), world.tenant_b, gzip.compress(RFC9990))
     assert process(world, world.tenant_a, ia) == Outcome(ReportState.APPLIED)
