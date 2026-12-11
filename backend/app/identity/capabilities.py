@@ -15,6 +15,8 @@ class Capability(StrEnum):
     DOMAINS_READ = "domains:read"
     DOMAINS_MANAGE = "domains:manage"
     AUDIT_READ = "audit:read"
+    REPORTS_READ = "reports:read"
+    REPORTS_SUBMIT = "reports:submit"
 
 
 class TenantRole(StrEnum):
@@ -24,7 +26,9 @@ class TenantRole(StrEnum):
 
 ROLE_CAPABILITIES: dict[TenantRole, frozenset[Capability]] = {
     TenantRole.TENANT_ADMIN: frozenset(Capability),
-    TenantRole.VIEWER: frozenset({Capability.MEMBERSHIPS_READ, Capability.DOMAINS_READ}),
+    TenantRole.VIEWER: frozenset(
+        {Capability.MEMBERSHIPS_READ, Capability.DOMAINS_READ, Capability.REPORTS_READ}
+    ),
 }
 
 

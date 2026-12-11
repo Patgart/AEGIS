@@ -224,7 +224,7 @@ def test_sign_in_returns_identity_memberships_and_capabilities(
     body = app_client.get("/api/v1/session").json()
     assert body["account"]["login"] == "carol"
     roles = {m["tenant_name"]: (m["role"], m["capabilities"]) for m in body["memberships"]}
-    assert roles["Tenant A"] == ("viewer", ["domains:read", "memberships:read"])
+    assert roles["Tenant A"] == ("viewer", ["domains:read", "memberships:read", "reports:read"])
     assert roles["Tenant B"][0] == "tenant_admin"
     assert "memberships:manage" in roles["Tenant B"][1]
     assert "password" not in json.dumps(body).lower()

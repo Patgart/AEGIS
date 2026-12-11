@@ -10,3 +10,7 @@
 | Report intake / aggregate rows | Phase 2. Carry source provenance, tenant/domain references, reported period, receipt, format and processing state. Tenant-scoped uniqueness and provenance accompany duplicate handling. Stage validation before an atomic normalized write. |
 
 Use tenant-leading composite references on tenant-owned joins to reject mismatched writes. Apply request/job context within a DB transaction. Review any privileged identity lookup/bootstrap path and limit privileges. Store UTC times and avoid hardcoded retention values before policy review. Define deletion, archive and backup interactions in acceptance evidence.
+
+## Report intake (WP-008, migration 0006)
+
+`report_intakes` (tenant, SHA-256 of the bytes as received, unique per tenant; provenance; state), `report_pending_payloads` (bytes until processing ends; excluded from backups), `report_jobs` (leased PostgreSQL job, DR-006) and `report_requeue_events`. All tenant-scoped with forced row-level security. States and transitions: [REPORTS.md](../api/REPORTS.md#states).

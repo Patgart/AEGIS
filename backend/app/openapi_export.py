@@ -2,7 +2,7 @@
 
 - ``python -m app.openapi_export > openapi.json``: the API as implemented.
 - ``python -m app.openapi_export --phase1 > ../contracts/phase1/openapi.json``: the frozen
-  Phase 1 contract (fully implemented since WP-004).
+  Phase 1 contract (fully implemented since WP-004; later routes are left out).
 
 Developer 2 consumes both; CI fails when either drifts from the code
 (tests/unit/test_openapi_contract.py).
@@ -26,11 +26,19 @@ def render() -> str:
     return _dump(create_app(Settings(environment="development")).openapi())
 
 
+# Added after the Phase 1 freeze (WP-008, docs/api/REPORTS.md); not part of that contract.
+PHASE2_CAPABILITIES = frozenset({"reports:read", "reports:submit"})
+
+
 def render_phase1() -> str:
-    # Since WP-004 the Phase 1 contract is fully implemented: same document, own title.
-    app = create_app(Settings(environment="development"))
+    # The Phase 1 contract is the implemented API minus later additions, so the frozen
+    # document stays byte-identical while Phase 2 routes are added.
+    app = create_app(Settings(environment="development"), include_phase2=False)
     app.title = "AEGIS API (Phase 1 contract)"
-    return _dump(app.openapi())
+    schema = app.openapi()
+    capability = schema["components"]["schemas"]["Capability"]
+    capability["enum"] = [c for c in capability["enum"] if c not in PHASE2_CAPABILITIES]
+    return _dump(schema)
 
 
 if __name__ == "__main__":

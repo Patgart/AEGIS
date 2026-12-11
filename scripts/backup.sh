@@ -49,7 +49,10 @@ trap 'rm -rf "$gnupg_home"; rm -f "$dump_part" "$manifest_part" "$reservation"' 
 psql_tA() { "${COMPOSE[@]}" exec -T -u postgres postgres psql -X -U postgres -d aegis -tAc "$1"; }
 
 started="$(date +%s.%N)"
+# Submitted report bytes awaiting processing are never backed up (docs/api/REPORTS.md,
+# ADR-0003): the table's definition is dumped, its rows are not.
 "${COMPOSE[@]}" exec -T -u postgres postgres pg_dump -U postgres -d aegis --format=custom \
+  --exclude-table-data=aegis.report_pending_payloads \
   | GNUPGHOME="$gnupg_home" gpg --batch --quiet --no-tty --pinentry-mode loopback \
       --passphrase-file "$key" --symmetric --cipher-algo AES256 \
       --s2k-digest-algo SHA512 --s2k-count 65011712 --output "$dump_part"

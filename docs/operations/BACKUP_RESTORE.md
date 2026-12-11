@@ -9,6 +9,7 @@ Scope: the Compose core profile ([RUNTIME.md](RUNTIME.md)). Requirements AEGIS-O
 The dump does **not** include:
 
 - **The database roles and their passwords.** They are cluster-wide. The target environment's initdb creates them again from its own `./secrets`.
+- **Submitted report bytes awaiting processing** (`report_pending_payloads` rows; the table itself is included). Intakes that were still `pending` at backup time have no bytes after a restore; the restore parking step and resubmission are WP-008-03 ([REPORTS.md](../api/REPORTS.md#where-submitted-bytes-exist)).
 - **The Docker secrets.**
 - **The backup key.**
 

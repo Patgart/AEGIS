@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from fastapi import FastAPI
 from app.api import health
 from app.api.errors import ErrorResponse, register_error_handlers
 from app.api.middleware import RequestContextMiddleware
-from app.api.v1 import domains, memberships, session
+from app.api.v1 import domains, memberships, reports, session
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, expected_schema_revision
 from app.core.logging import configure_logging
@@ -22,7 +23,7 @@ API_V1_PREFIX = "/api/v1"
 logger = logging.getLogger("aegis.app")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, include_phase2: bool = True) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -34,6 +35,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Build the password service (and its dummy hash) once, before requests
         # arrive, so the bound on concurrent Argon2 work holds from the first request.
         password_service(settings)
+        # Bounds report bodies buffered at once (docs/api/REPORTS.md). Created here so
+        # it belongs to the serving event loop.
+        app.state.report_upload_slots = asyncio.Semaphore(settings.report_upload_max_concurrency)
         logger.info(
             "startup",
             extra={
@@ -66,6 +70,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(session.router, prefix=API_V1_PREFIX)
     app.include_router(memberships.router, prefix=API_V1_PREFIX)
     app.include_router(domains.router, prefix=API_V1_PREFIX)
+    if include_phase2:  # only False to render the frozen Phase 1 contract
+        app.include_router(reports.router, prefix=API_V1_PREFIX)
     if settings.frontend_dist_dir is not None:
         # Last: the catch-all UI routes must never shadow API or health routes.
         mount_frontend(app, settings.frontend_dist_dir)

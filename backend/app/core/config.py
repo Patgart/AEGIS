@@ -114,6 +114,18 @@ class Settings(BaseSettings):
     def dns_resolver_ips(self) -> list[str]:
         return [a.strip() for a in self.dns_resolver_addresses.split(",") if a.strip()]
 
+    # Aggregate report intake (WP-008, docs/api/REPORTS.md). Bodies are buffered in
+    # memory: at most report_upload_max_concurrency x report_max_upload_bytes per API
+    # process. Pending bounds cap the bytes a tenant can hold before processing.
+    report_max_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+    report_upload_max_concurrency: int = Field(default=2, ge=1, le=32)
+    report_upload_wait_seconds: float = Field(default=10.0, gt=0, le=60)
+    report_upload_read_seconds: float = Field(default=30.0, gt=0, le=600)
+    report_max_pending_per_tenant: int = Field(default=100, ge=1, le=100_000)
+    report_max_pending_bytes_per_tenant: int = Field(
+        default=100 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024 * 1024
+    )
+
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.
     enable_api_docs: bool = False

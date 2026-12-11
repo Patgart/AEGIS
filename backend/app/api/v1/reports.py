@@ -1,0 +1,205 @@
+"""Aggregate report intake (/api/v1/tenants/{tenant_id}/reports, WP-008-01).
+
+Contract: docs/api/REPORTS.md. Submitting needs reports:submit plus CSRF; reads need
+reports:read. The request body is the report file; it is read only after the
+session, CSRF, tenant membership, capability and media type checks, under a
+per-process bound on concurrent uploads and a size limit.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from collections.abc import AsyncIterator
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
+
+from app.api.deps import ConnDep, SettingsDep, TenantDep, require_capability
+from app.api.errors import ApiError, ErrorResponse
+from app.api.openapi import CSRF_HEADER, RETRY_AFTER
+from app.core.request_context import current_request_id
+from app.identity.capabilities import Capability
+from app.reports import service
+from app.reports.schemas import ReportIntake, ReportPage, ReportState, ReportSubmission
+
+router = APIRouter(prefix="/tenants/{tenant_id}/reports", tags=["reports"])
+
+BUSY_RETRY_AFTER_SECONDS = 5
+
+_E401 = {"model": ErrorResponse, "description": "unauthenticated"}
+_E404 = {
+    "model": ErrorResponse,
+    "description": "not_found: unknown tenant, non-member tenant or foreign report id",
+}
+
+
+def _http(exc: service.ReportError) -> ApiError:
+    return ApiError(exc.status, exc.code, exc.message, exc.headers)
+
+
+def upload_slots(request: Request) -> asyncio.Semaphore:
+    slots: asyncio.Semaphore = request.app.state.report_upload_slots
+    return slots
+
+
+async def report_body(
+    request: Request, access: TenantDep, settings: SettingsDep
+) -> AsyncIterator[tuple[bytes, str]]:
+    """The submitted bytes and media type, read only once the caller may submit."""
+    await run_in_threadpool(
+        require_capability, access, Capability.REPORTS_SUBMIT, request, "report.submitted"
+    )
+    try:
+        content_type = service.media_type(request.headers.get("content-type"))
+    except service.ReportError as exc:
+        raise _http(exc) from None
+    limit = settings.report_max_upload_bytes
+    declared = request.headers.get("content-length")
+    if declared is not None and (not declared.isdigit() or int(declared) > limit):
+        raise ApiError(413, "report_too_large", f"Reports are limited to {limit} bytes")
+
+    slots = upload_slots(request)
+    try:
+        await asyncio.wait_for(slots.acquire(), settings.report_upload_wait_seconds)
+    except TimeoutError:
+        raise ApiError(
+            503,
+            "intake_busy",
+            "Too many uploads in progress; retry shortly",
+            {"Retry-After": str(BUSY_RETRY_AFTER_SECONDS)},
+        ) from None
+    try:
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            async with asyncio.timeout(settings.report_upload_read_seconds):
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > limit:
+                        raise ApiError(
+                            413, "report_too_large", f"Reports are limited to {limit} bytes"
+                        )
+                    chunks.append(chunk)
+        except TimeoutError:
+            raise ApiError(408, "upload_timeout", "The upload took too long") from None
+        yield b"".join(chunks), content_type
+    finally:
+        slots.release()
+
+
+ReportBody = Annotated[tuple[bytes, str], Depends(report_body, scope="function")]
+
+
+@router.post(
+    "",
+    response_model=ReportSubmission,
+    status_code=201,
+    operation_id="submitReport",
+    openapi_extra={
+        **CSRF_HEADER,
+        "requestBody": {
+            "required": True,
+            "description": "The report file as received (XML, gzip or zip)",
+            "content": {
+                media: {"schema": {"type": "string", "format": "binary"}}
+                for media in sorted(service.ACCEPTED_MEDIA_TYPES)
+            },
+        },
+    },
+    summary="Submit an aggregate report file (capability reports:submit)",
+    responses={
+        200: {
+            "model": ReportSubmission,
+            "description": "outcome duplicate (nothing stored) or requeued",
+        },
+        401: _E401,
+        403: {
+            "model": ErrorResponse,
+            "description": "forbidden (missing reports:submit) or csrf_failed",
+        },
+        404: _E404,
+        408: {"model": ErrorResponse, "description": "upload_timeout"},
+        413: {"model": ErrorResponse, "description": "report_too_large"},
+        415: {"model": ErrorResponse, "description": "unsupported_media_type"},
+        422: {"model": ErrorResponse, "description": "empty_report"},
+        429: {
+            "model": ErrorResponse,
+            "description": "intake_backlog_full: too many pending reports in this tenant",
+            "headers": RETRY_AFTER,
+        },
+        503: {
+            "model": ErrorResponse,
+            "description": "intake_busy: too many uploads in progress",
+            "headers": RETRY_AFTER,
+        },
+    },
+)
+def submit_report(
+    access: TenantDep,
+    conn: ConnDep,
+    settings: SettingsDep,
+    upload: ReportBody,
+    response: Response,
+) -> ReportSubmission:
+    body, content_type = upload
+    try:
+        result = service.submit(
+            conn,
+            settings,
+            access.tenant_id,
+            access.account_id,
+            body,
+            content_type,
+            current_request_id(),
+        )
+    except service.ReportError as exc:
+        raise _http(exc) from None
+    if result.outcome != "new":
+        response.status_code = 200
+    return result
+
+
+@router.get(
+    "",
+    response_model=ReportPage,
+    operation_id="listReports",
+    summary="List the tenant's report submissions, newest first (capability reports:read)",
+    responses={
+        401: _E401,
+        404: _E404,
+        422: {"model": ErrorResponse, "description": "invalid_input (bad cursor or state)"},
+    },
+)
+def list_reports(
+    access: TenantDep,
+    conn: ConnDep,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query(max_length=400)] = None,
+    state: ReportState | None = None,
+) -> ReportPage:
+    require_capability(access, Capability.REPORTS_READ, request, "report.list")
+    try:
+        items, next_cursor = service.list_reports(conn, limit, cursor, state)
+    except service.ReportError as exc:
+        raise _http(exc) from None
+    return ReportPage(items=items, next_cursor=next_cursor)
+
+
+@router.get(
+    "/{report_id}",
+    response_model=ReportIntake,
+    operation_id="getReport",
+    summary="Read one report submission (capability reports:read)",
+    responses={401: _E401, 404: _E404},
+)
+def get_report(
+    report_id: uuid.UUID, access: TenantDep, conn: ConnDep, request: Request
+) -> ReportIntake:
+    require_capability(access, Capability.REPORTS_READ, request, "report.read")
+    try:
+        return service.get_report(conn, report_id)
+    except service.ReportError as exc:
+        raise _http(exc) from None
