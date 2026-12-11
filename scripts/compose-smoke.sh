@@ -145,6 +145,19 @@ for _ in $(seq 1 25); do
   rm -f "$jar"
 done
 [[ "$immediate_fail" == "0" ]] && pass "25 sign-ins each followed immediately by an authenticated request" || fail "$immediate_fail of 25 immediate follow-up requests were not authenticated"
+# Argon2id holds 64 MiB per verification: parallel sign-ins must not exhaust the
+# API memory limit (found while measuring AC-10). Distinct logins avoid the lockout.
+restarts_before="$(docker inspect -f '{{.RestartCount}}' "$("${COMPOSE[@]}" ps -q api)")"
+for i in $(seq 1 12); do
+  curl -s -o /dev/null --max-time 60 -H "Origin: $API" -H 'Content-Type: application/json' \
+    --data "{\"login\":\"burst-$i\",\"password\":\"not-the-password-$i\"}" "$API/api/v1/session" &
+done
+wait
+restarts_after="$(docker inspect -f '{{.RestartCount}}' "$("${COMPOSE[@]}" ps -q api)")"
+oom="$(docker inspect -f '{{.State.OOMKilled}}' "$("${COMPOSE[@]}" ps -q api)")"
+[[ "$restarts_after" == "$restarts_before" && "$oom" == "false" && "$(status_of /health/ready)" == "200" ]] \
+  && pass "12 parallel sign-ins: API not restarted or OOM-killed, still ready" \
+  || fail "parallel sign-ins: restarts $restarts_before -> $restarts_after, OOMKilled=$oom"
 if "${COMPOSE[@]}" logs --no-color api | grep -qF "$admin_pw"; then fail "password found in API logs"; else pass "password absent from API logs"; fi
 
 log "domains (WP-004)"

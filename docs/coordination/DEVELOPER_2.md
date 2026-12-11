@@ -1,4 +1,6 @@
-# Developer 2 work packages
+# Developer 2 work packages (archive)
+
+Developer 2 handed over all work on 2026-12-11. Developer 1 maintains the completed frontend packages and owns the active backlog.
 
 ## WP-002 Frontend and CI foundation
 
@@ -10,7 +12,7 @@
 
 **Assigned Developer** Developer 2
 
-**Status** Ready for Review
+**Status** Accepted for the synthetic baseline
 
 **Objective** Set up an accessible application shell and stable local frontend checks.
 
@@ -48,7 +50,7 @@
 
 **Required Approvals** ADR-0001 scope. PO reviews significant framework additions. D1 validates workflow integration.
 
-**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 integrated Linux checks and static serving in PR #7. The frontend and Compose smoke passed at edf5fb7 in [CI run 15](https://github.com/Patgart/AEGIS/actions/runs/48048197233). Product Owner acceptance is pending.
+**Implementation evidence** The linked [initialization report](../../frontend/INITIALIZATION_REPORT.md) records the current contract review, Windows clean install, six transport tests and four Chromium checks. The [frontend handoff](../../frontend/README.md) supplies the CI commands and artifact path. Developer 1 integrated Linux checks and static serving in PR #7. The frontend and Compose smoke passed at edf5fb7 in [CI run 15](https://github.com/Patgart/AEGIS/actions/runs/48048197233). The Product Owner accepted the integrated foundation for the synthetic baseline.
 
 ## WP-005 Administration interface
 
@@ -60,7 +62,7 @@
 
 **Assigned Developer** Developer 2
 
-**Status** Ready for Review
+**Status** Accepted for the synthetic baseline
 
 **Objective** Make session, account membership and verified domains usable from the browser.
 
@@ -100,52 +102,8 @@
 
 **Implementation evidence (2026-12-08)** Developer 2 signed off on the corrected Phase 1 fixture revision d118377 after checking 45 scenarios, fixture actor and target, CSRF, Retry-After, and implemented OpenAPI parity. The WP-005 frontend implements session, tenant selection, permitted membership actions, and domain TXT proof. Windows verification passed all 9 transport and 11 Chromium tests, lint, type checking and production build. [Operator instructions](../operations/ADMINISTRATION.md)
 
-**Integrated AC-05 evidence (2026-12-08)** npm run test:live passed three Chromium cases against a clean same-origin Compose stack using WP-004 on main at 386c68b, PostgreSQL and the controlled DNS resolver. It covered keyboard sign-in, tenant selection and TXT proof, membership changes and last-admin protection, and late responses after tenant switch or sign-out. After Developer 1 review, tenant-scoped denials refresh session membership and capabilities, and a CSRF denial refreshes the token without replaying the action. The follow-up passed nine transport tests, 14 fixture browser cases and five live Chromium cases, including demotion and removal by a second administrator and the Secure HttpOnly session cookie. Developer 1 re-review and the Product Owner decision are pending. [Review and evidence](https://github.com/Patgart/AEGIS/pull/12)
+**Integrated AC-05 evidence (2026-12-08)** npm run test:live passed three Chromium cases against a clean same-origin Compose stack using WP-004 on main at 386c68b, PostgreSQL and the controlled DNS resolver. It covered keyboard sign-in, tenant selection and TXT proof, membership changes and last-admin protection, and late responses after tenant switch or sign-out. After Developer 1 review, tenant-scoped denials refresh session membership and capabilities, and a CSRF denial refreshes the token without replaying the action. The follow-up passed nine transport tests, 14 fixture browser cases and five live Chromium cases, including demotion and removal by a second administrator and the Secure HttpOnly session cookie. Developer 1 peer review is recorded. WP-005 is accepted for the synthetic preview. The updated branch `9228c68` passed five live Chromium tests and all four Linux CI jobs before merge. [Review and evidence](https://github.com/Patgart/AEGIS/pull/12) · [CI](https://github.com/Patgart/AEGIS/actions/runs/48725544812)
 
 ## WP-007 Core integration and operator handoff
 
-**Work Package ID** WP-007
-
-**Title** Core integration and operator handoff
-
-**Priority** P0
-
-**Assigned Developer** Developer 2
-
-**Status** Blocked
-
-**Objective** Rehearse the full Phase 1 deployment and bring evidence together.
-
-**Business Value** Give the Product Owner an auditable basis for core preview acceptance.
-
-**Scope** End-to-end harness, accessibility and operator workflow validation, acceptance traceability and reference performance measurement.
-
-**Out of Scope** Phase 2 ingestion, production deployment, disruptive remote settings and implementation of D1-owned runtime fixes.
-
-**Functional Requirements** AEGIS-TEST-001 and AEGIS-DOC-001. Run core smoke and cross-tenant fixtures from a fresh environment.
-
-**Non-Functional Requirements** AEGIS-NFR-001. Record dataset and host; measure proposed domain list criterion with D1, pending threshold approval.
-
-**Security Requirements** SC-01 through SC-07 where applicable. Use synthetic data, exercise permission denial and verify log redaction.
-
-**Dependencies** WP-003 through WP-006 integrated. D1 supports runtime and query evidence.
-
-**Affected Components** Browser/integration harness, operator docs and acceptance register evidence.
-
-**Interface Contracts** Use existing published API and Compose interfaces. Share evidence mapped to AC IDs, control IDs and exact revision.
-
-**Implementation Deliverables** Reproducible integration commands, core preview checklist, test reports and documented gaps.
-
-**Testing Requirements** Run AC-01–05, two tenants, DNS failure fixtures, migration and restore smoke, and reference workload where an environment is available.
-
-**Documentation Requirements** Consolidate core install and verification walkthrough, known limits and review evidence.
-
-**Acceptance Criteria** AC-01–05 receive pass/fail results with reproducible commands and a reviewed SHA. Walkthrough can be followed from a fresh instance. Record proposed AC-10 measurement and missing environment prerequisites. Critical findings block acceptance.
-
-**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
-
-**Risks** Fixture and real-app differences can hide integration defects.
-
-**Open Questions** Who provides the Linux reference environment and agreed workload profile? Track DR-001.
-
-**Required Approvals** PO accepts core preview after D1 reviews evidence and resolves merge blockers.
+Developer 1 took over the [work package](DEVELOPER_1.md#wp-007-core-integration-and-operator-handoff) in [PR #21](https://github.com/Patgart/AEGIS/pull/21). [PR #20](https://github.com/Patgart/AEGIS/pull/20) records the historical browser and operator handoff.

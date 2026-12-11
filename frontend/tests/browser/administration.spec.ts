@@ -136,6 +136,9 @@ test("keyboard sign-in, tenant selection and DNS proof work at 360 px", async ({
   await page.keyboard.type(credentials.password);
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Security workspace" })).toBeFocused();
+  // The heading takes focus as sign-in resolves; wait for the signed-in view to render
+  // before tabbing, or a fast Tab can land in the outgoing sign-in form.
+  await expect(page.getByLabel("Tenant")).toBeEnabled();
   await page.keyboard.press("Tab");
   await expect(page.getByLabel("Tenant")).toBeFocused();
   await page.keyboard.press("End");

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import time
 import uuid
 from collections.abc import Iterator
@@ -20,8 +21,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app import cli
+from app.api.deps import cookie_name
 from app.core.config import Settings
 from app.core.database import create_db_engine
+from app.core.logging import JsonFormatter
 from app.identity.credentials import PasswordService
 from app.main import create_app
 from tests.integration.conftest import Database, alembic
@@ -263,6 +266,63 @@ def test_login_requires_same_origin(world: World, app_client: TestClient) -> Non
         )
         assert r.status_code == 403
         assert r.json()["error"]["code"] == "csrf_failed"
+
+
+def test_rejections_log_origin_and_cookie_presence_without_secrets(
+    world: World, app_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="aegis.api.auth")
+    for origin in ("http://localhost:8000", "not an origin\r\nx"):
+        app_client.post(
+            "/api/v1/session",
+            json={"login": "alice", "password": PASSWORDS["alice"]},
+            headers={"Origin": origin},
+        )
+    tenant_path = f"/api/v1/tenants/{world.tenant_a}/domains"
+    app_client.get(tenant_path)  # no session cookie
+    app_client.cookies.set(cookie_name(world.settings), "made-up-token")
+    app_client.get(tenant_path)
+    app_client.cookies.clear()
+    # A signed-in mutation from the wrong origin on an identifier-bearing path.
+    login = app_client.post(
+        "/api/v1/session",
+        json={"login": "alice", "password": PASSWORDS["alice"]},
+        headers={"Origin": ORIGIN},
+    )
+    assert login.status_code == 200
+    app_client.post(
+        tenant_path,
+        json={"name": "diag.example"},
+        headers={"Origin": "http://localhost:8000", "X-CSRF-Token": login.json()["csrf_token"]},
+    )
+    app_client.cookies.clear()
+
+    fields = [getattr(r, "fields", {}) for r in caplog.records]
+    rejected = [f for f in fields if "observed_origin" in f]
+    assert [f["observed_origin"] for f in rejected] == [
+        "http://localhost:8000",
+        "(malformed)",
+        "http://localhost:8000",
+    ]
+    # Route templates only: identifiers in the path never reach the log (PO-018).
+    assert {
+        f["route"]
+        for f in fields
+        if "route" in f and ("observed_origin" in f or "session_presented" in f)
+    } == {
+        "/session",
+        "/tenants/{tenant_id}/domains",
+    }
+    assert all(f["configured_origin"] == world.settings.public_origin for f in rejected)
+    presence = [f["session_presented"] for f in fields if "session_presented" in f]
+    assert presence == [False, True]
+    # As written to stdout: the diagnostic fields survive redaction, secrets do not appear.
+    lines = [JsonFormatter().format(r) for r in caplog.records if r.name.startswith("aegis.")]
+    assert any('"observed_origin": "http://localhost:8000"' in line for line in lines)
+    assert any('"session_presented": true' in line for line in lines)
+    text = "\n".join(lines) + repr(fields)
+    assert PASSWORDS["alice"] not in text and "made-up-token" not in text
+    assert str(world.tenant_a) not in text
 
 
 def test_repeated_failures_lock_the_login(world: World, app_client: TestClient) -> None:

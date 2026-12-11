@@ -71,6 +71,8 @@ test("sends a same-origin JSON mutation with the session CSRF header", async () 
     transport(path, options) {
       assert.equal(path, "/api/v1/tenants/synthetic-tenant/domains");
       assert.equal(options.method, "POST");
+      assert.equal(options.mode, "same-origin");
+      assert.equal(options.referrerPolicy, "strict-origin");
       assert.equal(options.headers["X-CSRF-Token"], "synthetic-csrf-token");
       assert.equal(options.headers["Content-Type"], "application/json");
       assert.equal(options.headers.Origin, undefined);

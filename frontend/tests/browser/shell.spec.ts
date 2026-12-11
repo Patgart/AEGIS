@@ -6,6 +6,7 @@ test.beforeEach(async ({ page }) => {
 
 test("keyboard reaches visibly focused skip link, theme and main landmark", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   const skipLink = page.getByRole("link", { name: "Skip to main content" });
   const theme = page.getByRole("combobox", { name: "Theme" });
 

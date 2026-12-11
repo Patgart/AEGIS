@@ -10,11 +10,11 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Ready for Development
+**Status** Ready for Review
 
 **Objective** Establish the smallest reproducible application runtime.
 
-**Business Value** Give both developers a stable deployment target and verify the startup path.
+**Business Value** Provide a stable deployment target and verify the startup path.
 
 **Scope** FastAPI skeleton, PostgreSQL, Alembic entry point, loopback Compose, health and shared CI workflow entry.
 
@@ -30,7 +30,7 @@
 
 **Affected Components** Backend skeleton, deployment manifests, database and shared workflow.
 
-**Interface Contracts** GET health endpoints and same-origin local entry per [interfaces](../architecture/INTERFACES.md). D2 supplies a separate frontend check command. During early integration use an explicit frontend handoff, so WP-001 can run without a circular dependency.
+**Interface Contracts** GET health endpoints and same-origin local entry per [interfaces](../architecture/INTERFACES.md). The frontend check runs independently of WP-001.
 
 **Implementation Deliverables** Container build, Compose file, minimal migration and back-end/build smoke CI job.
 
@@ -40,7 +40,7 @@
 
 **Acceptance Criteria** AC-01 foundation subset. With a clean DB, migration exits zero twice and creates one current revision. Liveness stays healthy while readiness returns 503 during DB outage. DB has no host exposure; API host bind is loopback. Backend CI and pinned inventory are recorded.
 
-**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive independent Product Owner review and record the Product Owner decision against the tested revision.
 
 **Risks** Windows operator convenience may differ from Linux reference behavior.
 
@@ -58,7 +58,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Ready for Review (implementation complete, PO acceptance pending)
+**Status** Accepted for the synthetic baseline
 
 **Objective** Implement local access, tenant membership and storage isolation.
 
@@ -74,7 +74,7 @@
 
 **Security Requirements** SC-01/05. Maintain secure password hashing, session expiry/revocation, CSRF, bounded login and runtime role isolation.
 
-**Dependencies** WP-001 and approved ADR-0002. D2 reviews client contract and evidence with D1.
+**Dependencies** WP-001 and approved ADR-0002. The Product Owner reviews client contract and evidence.
 
 **Affected Components** Identity, PostgreSQL migrations, authorization, OpenAPI and operator bootstrap.
 
@@ -88,13 +88,17 @@
 
 **Acceptance Criteria** AC-02/03 pass. A viewer cannot mutate membership, the final admin survives concurrent removal attempts and a pooled request with no tenant sees no tenant-owned rows. Test audit events via the agreed envelope.
 
-**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive independent Product Owner review and record the Product Owner decision against the tested revision.
 
 **Risks** Custom authorization and pooled connections increase isolation risk.
 
 **Open Questions** Finalize lock/transaction and bootstrap details in ADR-0002.
 
-**Required Approvals** PO acceptance of ADR-0002 before development and D2 review of the OpenAPI handoff.
+**Required Approvals** PO acceptance of ADR-0002 before development and Product Owner review of OpenAPI compatibility.
+
+### WP-003 availability follow-up
+
+**Status** Accepted for the synthetic preview. The process-wide Argon2 bound was verified in the single API-process deployment at startup and under concurrent sign-in. [PR #18](https://github.com/Patgart/AEGIS/pull/18) · [Acceptance register](../quality/ACCEPTANCE_REGISTER.md)
 
 ## WP-004 Domain inventory and verification
 
@@ -106,7 +110,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Blocked
+**Status** Ready for Review
 
 **Objective** Add a tenant-scoped inventory with DNS TXT proof.
 
@@ -122,7 +126,7 @@
 
 **Security Requirements** SC-01/03/04. Tenant and domain bound, expiring, single-use challenge. Allow DNS reads only.
 
-**Dependencies** WP-003 and agreed audit envelope. D2 reviews domain OpenAPI early.
+**Dependencies** WP-003 and agreed audit envelope. The Product Owner reviews changes to the domain OpenAPI.
 
 **Affected Components** Domain module, tenant-aware migration, resolver adapter, OpenAPI.
 
@@ -136,13 +140,15 @@
 
 **Acceptance Criteria** AC-04 and relevant AC-02 cases pass. Correct TXT moves pending to verified once. Every other case preserves state. Verify no DNS write code path or credentials are present.
 
-**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive independent Product Owner review and record the Product Owner decision against the tested revision.
 
 **Risks** DNS caching and normalization can delay or confuse operator results.
 
 **Open Questions** Choose TTLs, privacy policy for resolver and handling of legitimate multi-tenant domain claims under documented model.
 
-**Required Approvals** PO reviews any resolver service addition and D2 approves contract compatibility before handoff.
+**Required Approvals** PO reviews any resolver service addition and reviews contract compatibility before handoff.
+
+**Implementation evidence** The domain API and operator-configured resolver are merged. D2 signed off on the contract. D1 supplies the runtime AC-04 and resolver boundary evidence in WP-007 for PO acceptance. [Domain API](https://github.com/Patgart/AEGIS/pull/13) · [Resolver](https://github.com/Patgart/AEGIS/pull/14)
 
 ## WP-006 Audit and recovery baseline
 
@@ -154,7 +160,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Blocked
+**Status** Accepted for the synthetic baseline
 
 **Objective** Record administrative actions and prove recoverability with synthetic data.
 
@@ -184,10 +190,26 @@
 
 **Acceptance Criteria** For the agreed baseline actions (bootstrap, membership changes and domain verification), success is attributable and permission failures have safe audit evidence. A restored instance passes readiness and preserves tenant separation. Publish timed evidence.
 
-**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive peer review and record the Product Owner decision against the tested revision.
+**Definition of Done** Meet the [Definition of Done](../quality/DEFINITION_OF_DONE.md), receive independent Product Owner review and record the Product Owner decision against the tested revision.
 
 **Risks** Recovery timing and audit retention are unmeasured until rehearsed.
 
 **Open Questions** Production RPO/RTO and retention remain DR-001/DR-002.
 
-**Required Approvals** PO reviews synthetic runbook. Human owner determines real-data policy before pilot.
+**Required Approvals** PO reviewed the synthetic recovery baseline. The human owner determines real-data policy before pilot.
+
+**Acceptance evidence** WP-006 merged as `976a118`. The 50-check Linux rehearsal verified tenant and domain isolation, concurrent backup publication, and loopback recovery under conflicting Compose settings. [PR #15](https://github.com/Patgart/AEGIS/pull/15) · [Restore CI](https://github.com/Patgart/AEGIS/actions/runs/48724886173/job/149779898275)
+
+## WP-007 Core integration and operator handoff
+
+**Status** Accepted for the synthetic Phase 1 preview. Developer 1 owns the package, its operations guides and the frontend and backend checks following the handoff on 2026-12-11.
+
+**Requirements** AEGIS-TEST-001, AEGIS-DOC-001 and AEGIS-NFR-001. ADR-0001 and ADR-0002 govern the preview.
+
+**Acceptance** Rehearse a fresh loopback stack with two synthetic tenants and controlled TXT responses. Verify deployment and migrations, tenant isolation, session handling, DNS verification, keyboard access and isolated restore. In Firefox, verify sign-in and the first authenticated tenant read at the configured origin, plus the denial at an alternate hostname. Use sanitized evidence tied to the tested revision. [Operator walkthrough](../operations/PHASE1_PREVIEW.md) · [Acceptance register](../quality/ACCEPTANCE_REGISTER.md)
+
+**Developer 1 follow-ups**
+
+- Calibrate the domain-list benchmark after DR-001 confirms the reference host and workload. Record dataset size, concurrency, error rate, latency percentiles and query plans.
+- Maintain both live browser suites and the restore rehearsal. Track whether sign-in saturation merits a separate request-backpressure package using representative load evidence.
+- Prepare ingestion and analytics estimates for WP-008 and WP-009 during ADR-0003 and DR-006 review. Begin implementation after package approval. Keep fixtures synthetic until the human owner settles DR-002.

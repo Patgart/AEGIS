@@ -7,7 +7,8 @@
 | WP-002 frontend foundation | D2 | Client toolchain and local contract fixtures available. Enables WP-005 after approved OpenAPI freeze. |
 | ADR-0002 approval and identity core | PO / D1 | Review membership/security model. WP-003 publishes tested roles and session/tenant contract, then unblocks WP-004 and WP-006. Freeze audit envelope during WP-003 so subsequent work can integrate it. |
 | Phase 1 OpenAPI freeze | D1 publishes / D2 reviews | Freeze session, membership and domain schema with mock responses. WP-005 may implement against these fixtures while WP-004 builds. Runtime acceptance requires real WP-003/WP-004 APIs. |
-| Audit/recovery slices and UI integration | D1 WP-006 / D2 WP-005 | Use agreed contracts in separate owned paths. Provide audited protected mutations, restore evidence and runnable UI to WP-007. |
-| Phase 1 integration accepted | D2 and PO | WP-007 verifies AC-01–05 and controls. Phase 2 refinement requires ADR-0003 and retention decisions plus Phase 1 evidence. |
+| Audit/recovery slices and UI integration | D1 | Merged in `318207d`. Developer 1 maintains the live harness and shared workflow. |
+| Phase 1 integration accepted | D1 and PO | `d19f46b` passed AC-01–05 and the synthetic AC-09 recovery subset, including the Firefox and WP-003 follow-ups. |
+| Phase 2 package approval | D1 and PO | D1 prepares measurements and estimates. PO reviews ADR-0003 and DR-006 before approving WP-008 and WP-009 for development. DR-002 governs real-data intake. |
 
-D1 alone edits shared workflow, runtime files, schema, OpenAPI and migrations. D2 supplies independently runnable frontend commands and consumes published fixtures. Change contracts via coordinated PR review.
+D2 entries above record historical delivery and review. Developer 1 maintains all interfaces and fixtures. The Product Owner reviews cross-boundary changes.
