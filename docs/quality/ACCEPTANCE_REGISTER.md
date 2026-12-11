@@ -36,6 +36,18 @@ Product Owner review of `d19f46bfec59fc3bdc2910344e137a3c8eb15757283f99e32c6233b
 
 The Product Owner reviewed the workflow logs, the changed code and the walkthrough against the live and restore coverage. The PostgreSQL suite passed 197 tests. Production recovery objectives and data retention remain with the human owner under DR-001 and DR-002. Developer 1 owns the follow-ups. [Handover](../coordination/HANDOVER.md)
 
+## PO-023 · Changes Required
+
+Reviewed `ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa` on 2026-12-11. The PR head and GitHub's tested merge `5f0bea1` have identical trees. All six application CI jobs passed, including 197 PostgreSQL backend tests, 14 fixture browser cases, five live Chromium cases, two live Firefox cases and the 50-check isolated restore. The workflow does not run the prototype. The Product Owner inspected the source and reconciled the four checked-in result files without executing the destructive setup. [CI](https://github.com/Patgart/AEGIS/actions/runs/48771720666) · [Raw results](https://github.com/Patgart/AEGIS/tree/ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa/prototypes/adr-0003-queue/results)
+
+| Severity | Finding and required change for Dev 1 |
+| --- | --- |
+| High | The prototype points at caller-supplied endpoints, drops four unqualified PostgreSQL tables and deletes the fixed RabbitMQ queue `reports`. Run against fresh benchmark-owned resources and confine cleanup to those resources. Demonstrate that unrelated resources survive and an unsuitable target is rejected before setup. [SQL setup](https://github.com/Patgart/AEGIS/blob/ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa/prototypes/adr-0003-queue/bench.py#L40) · [Broker setup](https://github.com/Patgart/AEGIS/blob/ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa/prototypes/adr-0003-queue/bench.py#L239-L248) |
+| High | The proposed contract acknowledges an asynchronous job while retaining only a digest. A restarted worker would have no bytes to parse. Specify what commits before acknowledgment, how a worker resumes, when any bytes are deleted and what backups may contain. Evaluate bounded synchronous normalization or a durable pending payload with an explicitly approved lifetime. Demonstrate recovery after acknowledgment and before parse, including one analytics effect. [Proposed contract](https://github.com/Patgart/AEGIS/blob/ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa/docs/decisions/ADR-0003-evidence.md#L42-L58) |
+| Medium | The RabbitMQ files report `see broker` for redelivery. A primary-key result count alone cannot show which job crashed and was retried. Capture job-level recovery and propagate worker failures to the command exit status. Report unique intake and completion rates on comparable windows. The PostgreSQL burst averaged about 458 unique submissions/s during intake and 388 results/s through drain; the published 503/s includes duplicates. Separate measured latency from causation and leave capacity thresholds provisional pending the reference workload. [Raw output fields](https://github.com/Patgart/AEGIS/blob/ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa/prototypes/adr-0003-queue/bench.py#L295-L318) · [Interpretation](https://github.com/Patgart/AEGIS/blob/ae39772f54070fed76e26b151ae260b60a0476df59d6633c891728d2ac81dafa/docs/decisions/ADR-0003-evidence.md#L25-L41) |
+
+Keep ADR-0003 and DR-006 open pending re-review. WP-008 and WP-009 remain Proposed. DR-002 remains with the human owner for real-data handling and retention.
+
 ## Formal review template
 
 | Field | Entry |
