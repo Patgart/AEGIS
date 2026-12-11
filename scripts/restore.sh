@@ -13,6 +13,11 @@
 # service (a no-op when the backup is at the image's revision), start the API and wait for
 # readiness. Restoring never touches another project's volume.
 #
+# The restored API is published on host loopback only (127.0.0.1), whatever
+# AEGIS_API_BIND_ADDRESS the shell or .env sets, and the script checks the effective
+# binding. Making the restored instance reachable by users is a separate cutover step
+# (docs/operations/BACKUP_RESTORE.md), taken only after verification.
+#
 # Environment: AEGIS_BACKUP_KEY_FILE (required), AEGIS_COMPOSE_PROJECT (default
 # aegis-restore), AEGIS_API_PORT (default 8001), AEGIS_PUBLIC_ORIGIN (default
 # http://127.0.0.1:$AEGIS_API_PORT).
@@ -28,6 +33,11 @@ key="${AEGIS_BACKUP_KEY_FILE:-}"
 [[ "$(stat -c '%u' "$key")" == "$(id -u)" ]] || die "key file $key must be owned by the user running the restore"
 project="${AEGIS_COMPOSE_PROJECT:-aegis-restore}"
 export AEGIS_API_PORT="${AEGIS_API_PORT:-8001}"
+if [[ -n "${AEGIS_API_BIND_ADDRESS:-}" && "$AEGIS_API_BIND_ADDRESS" != "127.0.0.1" ]]; then
+  echo "restore: ignoring AEGIS_API_BIND_ADDRESS=$AEGIS_API_BIND_ADDRESS; the restored API binds to 127.0.0.1 until cutover" >&2
+fi
+# Exported, so it takes precedence over .env and any inherited value.
+export AEGIS_API_BIND_ADDRESS=127.0.0.1
 export AEGIS_PUBLIC_ORIGIN="${AEGIS_PUBLIC_ORIGIN:-http://127.0.0.1:$AEGIS_API_PORT}"
 COMPOSE=(docker compose -p "$project")
 
@@ -70,6 +80,17 @@ SQL
 
 "${COMPOSE[@]}" run --rm migrate
 "${COMPOSE[@]}" up -d --wait --wait-timeout 120 api
+# Fail closed: stop the API at once unless every published binding is loopback.
+bindings="$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$("${COMPOSE[@]}" ps -q api)")"
+for binding in $bindings; do
+  if [[ "$binding" != 127.0.0.1:* ]]; then
+    "${COMPOSE[@]}" stop api >/dev/null 2>&1 || true
+    die "restored API published on $binding; stopped it (expected 127.0.0.1 only)"
+  fi
+done
+[[ -n "$bindings" ]] || die "restored API has no published port"
+echo "restore: API published on ${bindings% } (loopback only)"
+echo "api_bindings=${bindings% }"
 deadline=$((SECONDS + 60))
 until [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:$AEGIS_API_PORT/health/ready" || true)" == "200" ]]; do
   (( SECONDS < deadline )) || die "readiness did not reach 200"

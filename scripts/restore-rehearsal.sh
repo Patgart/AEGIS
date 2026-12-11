@@ -95,6 +95,7 @@ fi
 
 log "source stack with synthetic data"
 export AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$SRC_PORT"
+export AEGIS_API_BIND_ADDRESS=127.0.0.1
 mkdir -p "$AEGIS_REHEARSAL_DNS_DIR" && chmod 755 "$AEGIS_REHEARSAL_DNS_DIR"
 AEGIS_API_PORT=$SRC_PORT "${SRC_COMPOSE[@]}" up -d --wait --wait-timeout 180 postgres
 AEGIS_API_PORT=$SRC_PORT "${SRC_COMPOSE[@]}" up -d dns
@@ -180,7 +181,9 @@ log "simulated loss of the source"
 pass "source stack and volume destroyed"
 
 log "restore into isolated project"
-restore_out="$(AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$DST" AEGIS_API_PORT=$DST_PORT \
+# Restore with a non-loopback bind address inherited from the environment: restore.sh
+# must override it, and the effective binding is asserted below.
+restore_out="$(AEGIS_API_BIND_ADDRESS=0.0.0.0 AEGIS_BACKUP_KEY_FILE="$key" AEGIS_COMPOSE_PROJECT="$DST" AEGIS_API_PORT=$DST_PORT \
   AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$DST_PORT" scripts/restore.sh "$dump")"
 echo "$restore_out"
 restore_seconds="$(sed -n 's/^restore_seconds=//p' <<<"$restore_out")"
@@ -191,6 +194,17 @@ psql_dst() { docker compose -p "$DST" exec -T -u postgres postgres psql -X -U po
 
 log "verification"
 [[ "$(status "$API/health/ready")" == "200" ]] && pass "restored readiness 200" || fail "restored readiness not 200"
+reported="$(sed -n 's/^api_bindings=//p' <<<"$restore_out")"
+effective="$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$(docker compose -p "$DST" ps -q api)")"
+effective="${effective% }"
+pg_bind="$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(docker compose -p "$DST" ps -q postgres)")"
+if [[ -n "$effective" && "$effective" == "$reported" && ! "$effective" =~ (^|[[:space:]])(0\.0\.0\.0|::|\[::\]): ]] \
+   && [[ "$(tr ' ' '\n' <<<"$effective" | grep -vc '^127\.0\.0\.1:' || true)" == "0" ]] \
+   && [[ "$pg_bind" == "{}" || "$pg_bind" == "null" ]]; then
+  pass "restored API published on loopback only ($effective) despite inherited 0.0.0.0; PostgreSQL unpublished"
+else
+  fail "restored bindings: api=$effective reported=$reported postgres=$pg_bind"
+fi
 rev="$(psql_dst 'SELECT version_num FROM aegis.alembic_version')"
 [[ "$rev" == "$(jq -r .schema_revision "$manifest")" ]] && pass "schema revision $rev preserved (migration no-op)" || fail "revision $rev differs from manifest"
 for table in $(jq -r '.row_counts | keys[]' "$manifest"); do

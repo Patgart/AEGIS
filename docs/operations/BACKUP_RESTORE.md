@@ -67,9 +67,18 @@ Prerequisites:
 4. Revokes every restored session, so all users sign in again.
 5. Records an `instance.restored` audit event (actor `system`).
 6. Runs `migrate`, which is a no-op at the same revision.
-7. Starts the API and waits for `/health/ready` to return 200.
+7. Starts the API **on host loopback only**, then waits for `/health/ready` to return 200. The script forces `AEGIS_API_BIND_ADDRESS=127.0.0.1` and ignores any other value from the shell or `.env`. It then checks the published binding and stops the API if any binding is not loopback.
 
-To make the restored instance the live one, stop the old project. Then either point the reverse proxy or port at the restored project, or restore again under the live project name after `docker compose down --volumes` on that project. Only use `down --volumes` once the backup has been verified by a rehearsal.
+### Cutover (a separate operator step)
+
+A restore never makes the instance reachable by users. Verify the restored instance on `http://127.0.0.1:<port>` first: readiness, sign-in, the expected tenants and domains, and the audit trail. Then cut over deliberately:
+
+1. Stop the old project.
+2. Do one of the following:
+   - Point the reverse proxy or the published port at the restored project, recreating its `api` with the intended `AEGIS_API_BIND_ADDRESS`.
+   - Restore again under the live project name after `docker compose down --volumes` on that project.
+
+Only use `down --volumes` once a rehearsal has verified the backup.
 
 **Downtime.** The instance is unavailable from the moment the old one stops until the restored API reports ready. In the rehearsal below, that time was about 10 s for synthetic data, plus the time to stop the old stack. Changes made after the backup are lost. The recovery point is the last backup.
 
@@ -85,6 +94,7 @@ To make the restored instance the live one, stop the old project. Then either po
 6. Checks the restored instance:
    - Schema revision and per-table row counts match the manifest.
    - Readiness returns 200.
+   - The restored API is published on 127.0.0.1 only, even though the rehearsal runs the restore with `AEGIS_API_BIND_ADDRESS=0.0.0.0` inherited, and PostgreSQL publishes no port.
    - Application roles have no superuser, BYPASSRLS, CREATEROLE or CREATEDB attributes.
    - Every table is owned by the migrator, and RLS is both enabled and forced on `tenants` and on every table with a `tenant_id` column.
    - Restored sessions are revoked.
@@ -101,10 +111,10 @@ Reference run (sandbox, Linux 6.18, Docker Engine 29.9.3, Compose 5.7.1, Postgre
 | Measure | Value |
 | --- | --- |
 | Encrypted backup size | 11.8 kB |
-| pg_dump + gpg | 0.24 s |
-| Decrypt + pg_restore (single transaction) | 0.26 s |
-| Restore start to readiness 200 | 8.88 s |
-| Checks | 49 / 49 passed |
+| pg_dump + gpg | 0.51 s |
+| Decrypt + pg_restore (single transaction) | 0.21 s |
+| Restore start to readiness 200 | 9.00 s |
+| Checks | 50 / 50 passed |
 
 CI's first green rehearsal measured 8.99 s from restore start to readiness on the pre-domain schema. The Product Owner uses the CI result as the baseline. These numbers come from synthetic data.
 
