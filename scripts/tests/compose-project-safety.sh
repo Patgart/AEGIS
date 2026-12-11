@@ -33,4 +33,28 @@ grep -q 'trap cleanup EXIT' scripts/ac10-domain-list.sh \
   && pass "cleanup is registered only after the reservation" || fail "cleanup registered before the reservation"
 
 docker volume inspect "${occupied}_data" >/dev/null 2>&1 && pass "pre-existing volume untouched" || fail "pre-existing volume removed"
+
+# Docker inspection fails: no name is reserved, and the benchmark exits before it
+# can run any Compose command, cleanup included. A stub docker that fails every
+# call records its arguments.
+stub="$(mktemp -d)"
+trap 'docker volume rm -f "${occupied}_data" >/dev/null 2>&1 || true; rm -rf "$stub"' EXIT
+cat > "$stub/docker" <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$stub/calls"
+exit 1
+STUB
+chmod +x "$stub/docker"
+touch "$stub/calls"
+rc=0; got="$(PATH="$stub:$PATH" reserve_compose_project aegis-ac10 2>/dev/null)" || rc=$?
+[[ "$rc" != 0 && -z "$got" ]] && pass "failed Docker inspection reserves nothing" || fail "reserved '$got' although Docker inspection failed"
+rc=0; PATH="$stub:$PATH" bash -c 'source scripts/lib/compose-project.sh; compose_project_in_use x' || rc=$?
+[[ "$rc" == 2 ]] && pass "failed listing reported as error (2), not as unused" || fail "failed listing returned $rc"
+: > "$stub/calls"
+rc=0; PATH="$stub:$PATH" AC10_OUT="$stub/out" scripts/ac10-domain-list.sh >/dev/null 2>&1 || rc=$?
+if [[ "$rc" != 0 ]] && ! grep -qE '(^| )(compose|down|rm|prune)( |$)' "$stub/calls"; then
+  pass "benchmark stops before any Compose command or cleanup ($(wc -l < "$stub/calls") inspection calls)"
+else
+  fail "benchmark exit $rc, Docker calls: $(tr '\n' ';' < "$stub/calls")"
+fi
 exit "$failures"
