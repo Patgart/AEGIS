@@ -10,7 +10,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Ready for Development
+**Status** Ready for Review
 
 **Objective** Establish the smallest reproducible application runtime.
 
@@ -58,7 +58,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Ready for Review (implementation complete, PO acceptance pending)
+**Status** Accepted for the synthetic baseline
 
 **Objective** Implement local access, tenant membership and storage isolation.
 
@@ -96,6 +96,10 @@
 
 **Required Approvals** PO acceptance of ADR-0002 before development and D2 review of the OpenAPI handoff.
 
+### WP-003 availability follow-up
+
+**Status** Ready for Review in [PR #18](https://github.com/Patgart/AEGIS/pull/18). Developer 1 owns the fix and Developer 2 reviews the operator impact. Keep the approved password-hash parameters and existing API contract. Verify the configured limit on simultaneous hashing and demonstrate stable API readiness and no OOM or restart under the checked-in concurrent sign-in regression. Record the container limits, result and exact SHA. Track request backpressure separately if the evidence calls for it. The Product Owner reviews this follow-up before Phase 1 preview acceptance.
+
 ## WP-004 Domain inventory and verification
 
 **Work Package ID** WP-004
@@ -106,7 +110,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Blocked
+**Status** Ready for Review
 
 **Objective** Add a tenant-scoped inventory with DNS TXT proof.
 
@@ -144,6 +148,8 @@
 
 **Required Approvals** PO reviews any resolver service addition and D2 approves contract compatibility before handoff.
 
+**Implementation evidence** The domain API and operator-configured resolver are merged. D2 signed off on the contract. D1 supplies the runtime AC-04 and resolver boundary evidence in WP-007 for PO acceptance. [Domain API](https://github.com/Patgart/AEGIS/pull/13) · [Resolver](https://github.com/Patgart/AEGIS/pull/14)
+
 ## WP-006 Audit and recovery baseline
 
 **Work Package ID** WP-006
@@ -154,7 +160,7 @@
 
 **Assigned Developer** Developer 1
 
-**Status** Blocked
+**Status** Accepted for the synthetic baseline
 
 **Objective** Record administrative actions and prove recoverability with synthetic data.
 
@@ -190,4 +196,15 @@
 
 **Open Questions** Production RPO/RTO and retention remain DR-001/DR-002.
 
-**Required Approvals** PO reviews synthetic runbook. Human owner determines real-data policy before pilot.
+**Required Approvals** PO reviewed the synthetic recovery baseline. The human owner determines real-data policy before pilot.
+
+**Acceptance evidence** WP-006 merged as `976a118`. The 50-check Linux rehearsal verified tenant and domain isolation, concurrent backup publication, and loopback recovery under conflicting Compose settings. [PR #15](https://github.com/Patgart/AEGIS/pull/15) · [Restore CI](https://github.com/Patgart/AEGIS/actions/runs/48724886173/job/149779898275)
+
+## WP-007 Developer 1 support
+
+**Status** Ready for Review for the backend evidence in [PR #17](https://github.com/Patgart/AEGIS/pull/17). Developer 2 owns the integrated package.
+
+- Publish AC-01–04 and the AC-09 recovery subset on the same candidate SHA as D2's live browser results. Include test commands, run links, the resolver boundary check, migration and restore results. Mark skipped cases or evidence from a different revision explicitly.
+- Own the shared Linux workflow. Wire in D2's disposable `npm run test:live` invocation and surface its report alongside the backend, Compose and restore evidence.
+- Hand over the proposed AC-10 measurement with host, data size, concurrency, error rate and query plan. Repeat the agreed workload after the sign-in fix if needed. Record the result as provisional pending DR-001.
+- Help D2 diagnose Firefox sign-in using the API status and the configured-versus-observed origin. Keep the exact-origin and CSRF controls in place. Escalate a needed contract or security change to the Product Owner.
