@@ -169,7 +169,7 @@ def process_intake(conn: Connection, settings: Settings, intake_id: uuid.UUID) -
         text(
             "SELECT i.tenant_id, p.body FROM report_intakes i "
             "JOIN report_pending_payloads p ON p.intake_id = i.id "
-            "WHERE i.id = :id AND i.state = 'pending' FOR UPDATE OF i, p"
+            "WHERE i.id = :id AND i.state = 'pending' FOR UPDATE OF i"
         ),
         {"id": intake_id},
     ).one_or_none()

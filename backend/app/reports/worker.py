@@ -9,9 +9,11 @@ A **claim** (``report_job_claim``, its own short transaction) leases one job: qu
 and due, or running with an expired lease, and with its pending bytes present. The
 claim increments the job's attempt, which is the fencing token for this lease.
 
-**Processing** runs in one transaction with the intake's tenant context and
-``statement_timeout`` equal to the lease. It first locks the job row and checks that
-this worker still owns it (state ``running``, same worker and attempt), then calls
+**Processing** runs in one transaction with the intake's tenant context, bounded by
+the lease: ``statement_timeout`` and ``idle_in_transaction_session_timeout`` equal to
+the lease, and on PostgreSQL 17+ ``transaction_timeout`` for the whole transaction.
+It first locks the job row and checks that this worker still owns it (state
+``running``, same worker and attempt), then calls
 :func:`app.reports.processing.process_intake`. The row lock is held until commit, so
 claims (``FOR UPDATE SKIP LOCKED``) cannot take the job while it is processed, even
 past its lease; a worker that loses its lease before locking finds another attempt
@@ -24,9 +26,17 @@ nothing locked, and its job is reclaimed when the lease expires. A claim whose a
 exceeds ``max_attempts`` (for example input that crashes workers) is not processed:
 the intake is quarantined with ``retries_exhausted`` and its bytes are deleted.
 
-The **sweeper** deletes pending bytes older than the pending cap (proposed 24 h):
-the intake becomes ``expired_unprocessed``, with audit event ``report.expired``.
-Intakes being processed are skipped (``SKIP LOCKED``) and finish normally.
+The **sweeper** runs in its own thread, so long processing does not delay it. It
+deletes pending bytes older than the pending cap (proposed 24 h): the intake becomes
+``expired_unprocessed``, with audit event ``report.expired``. Each batch locks due
+jobs with ``SKIP LOCKED`` before its limit applies, so jobs being processed (which
+finish normally) never hold back later due rows, and batches repeat until no due row
+is left unlocked. After each sweep, ``report_pending_overdue`` gives the overdue
+signal: log event ``report_pending_overdue`` (warning) with the count and the oldest
+overdue age whenever bytes older than the cap remain.
+
+The worker connects with its own database role (``AEGIS_DB_WORKER_ROLE``, WP-008-08),
+the only role allowed to execute the cross-tenant functions.
 """
 
 from __future__ import annotations
@@ -38,7 +48,6 @@ import platform
 import signal
 import sys
 import threading
-import time
 import uuid
 from dataclasses import dataclass
 
@@ -55,6 +64,13 @@ from app.reports.schemas import ReportState
 logger = logging.getLogger("aegis.reports.worker")
 
 SWEEP_BATCH = 100
+
+
+@dataclass(frozen=True)
+class SweepResult:
+    expired: int
+    overdue: int
+    oldest_overdue_seconds: float
 
 
 @dataclass(frozen=True)
@@ -78,6 +94,7 @@ class Worker:
         self.engine = engine
         self.settings = settings
         self.name = name or default_name()
+        self.sweep_batch = SWEEP_BATCH
 
     # -- claim and ownership -------------------------------------------------------
 
@@ -105,9 +122,20 @@ class Worker:
         return owned is not None
 
     def _begin(self, conn: Connection, claim: Claim) -> None:
+        lease = f"{self.settings.report_worker_lease_seconds}s"
         conn.execute(
-            text("SELECT set_config('statement_timeout', :v, true)"),
-            {"v": f"{self.settings.report_worker_lease_seconds}s"},
+            text(
+                "SELECT set_config('statement_timeout', :v, true), "
+                "set_config('idle_in_transaction_session_timeout', :v, true)"
+            ),
+            {"v": lease},
+        )
+        conn.execute(
+            text(
+                "SELECT set_config('transaction_timeout', :v, true) "
+                "WHERE current_setting('server_version_num')::int >= 170000"
+            ),
+            {"v": lease},
         )
         set_tenant_context(conn, claim.tenant_id)
 
@@ -191,46 +219,60 @@ class Worker:
 
     # -- sweeper ---------------------------------------------------------------------
 
-    def sweep(self) -> int:
-        """Expire pending bytes older than the cap; returns the number expired."""
+    def sweep(self) -> SweepResult:
+        """Expire pending bytes older than the cap, batch by batch, then measure overdue."""
         cap = self.settings.report_pending_cap_seconds
-        with self.engine.connect() as conn, conn.begin():
-            due = conn.execute(
-                text("SELECT * FROM report_expiry_due(:cap, :n)"), {"cap": cap, "n": SWEEP_BATCH}
-            ).all()
         expired = 0
-        for intake_id, tenant_id in due:
+        while True:
             with self.engine.connect() as conn, conn.begin():
-                set_tenant_context(conn, tenant_id)
-                # Same lock order as processing (job, then intake and payload), without
-                # waiting: an intake being processed finishes normally.
-                job = conn.execute(
-                    text("SELECT 1 FROM report_jobs WHERE intake_id = :id FOR UPDATE SKIP LOCKED"),
-                    {"id": intake_id},
-                ).first()
-                if job is None:
-                    continue
-                still_due = conn.execute(
-                    text(
-                        "SELECT 1 FROM report_intakes i "
-                        "JOIN report_pending_payloads p ON p.intake_id = i.id "
-                        "WHERE i.id = :id AND i.state = 'pending' "
-                        "AND p.stored_at < clock_timestamp() - make_interval(secs => :cap) "
-                        "FOR UPDATE OF i, p SKIP LOCKED"
-                    ),
-                    {"id": intake_id, "cap": cap},
-                ).first()
-                if still_due is None:
-                    continue
-                finish(
-                    conn,
-                    tenant_id,
-                    intake_id,
-                    Outcome(ReportState.EXPIRED_UNPROCESSED),
-                    action="report.expired",
-                )
-                expired += 1
-        return expired
+                # Locks the due jobs (skipping those being processed) until commit; the
+                # processing lock order is the same (job, then intake). Pending bytes are
+                # only inserted or deleted under the intake row lock.
+                due = conn.execute(
+                    text("SELECT * FROM report_expiry_lock(:cap, :n)"),
+                    {"cap": cap, "n": self.sweep_batch},
+                ).all()
+                batch = 0
+                for intake_id, tenant_id in due:
+                    set_tenant_context(conn, tenant_id)
+                    still_due = conn.execute(
+                        text(
+                            "SELECT 1 FROM report_intakes i "
+                            "JOIN report_pending_payloads p ON p.intake_id = i.id "
+                            "WHERE i.id = :id AND i.state = 'pending' "
+                            "AND p.stored_at < clock_timestamp() - make_interval(secs => :cap) "
+                            "FOR UPDATE OF i"
+                        ),
+                        {"id": intake_id, "cap": cap},
+                    ).first()
+                    if still_due is None:
+                        continue
+                    finish(
+                        conn,
+                        tenant_id,
+                        intake_id,
+                        Outcome(ReportState.EXPIRED_UNPROCESSED),
+                        action="report.expired",
+                    )
+                    batch += 1
+            expired += batch
+            if len(due) < self.sweep_batch or batch == 0:
+                break
+        with self.engine.connect() as conn:
+            overdue, oldest = conn.execute(
+                text("SELECT * FROM report_pending_overdue(:cap)"), {"cap": cap}
+            ).one()
+        result = SweepResult(expired, int(overdue), float(oldest))
+        fields = {
+            "expired": result.expired,
+            "overdue": result.overdue,
+            "oldest_overdue_seconds": round(result.oldest_overdue_seconds, 1),
+        }
+        if result.overdue:
+            logger.warning("report_pending_overdue", extra={"fields": fields})
+        elif result.expired:
+            logger.info("report_sweep", extra={"fields": fields})
+        return result
 
     # -- loop ------------------------------------------------------------------------
 
@@ -242,16 +284,25 @@ class Worker:
             handled += 1
         return handled
 
+    def _sweep_loop(self, stop: threading.Event) -> None:
+        while not stop.is_set():
+            try:
+                self.sweep()
+            except Exception as exc:  # noqa: BLE001 - database unavailable and similar
+                logger.error("report_sweep_error", extra={"fields": {"error": _error_code(exc)}})
+            stop.wait(self.settings.report_sweep_interval_seconds)
+
     def serve(self, stop: threading.Event) -> None:
+        """Process jobs until ``stop``; the sweeper runs in its own thread meanwhile."""
         poll = self.settings.report_worker_poll_seconds
-        next_sweep = 0.0
+        sweeper = threading.Thread(
+            target=self._sweep_loop, args=(stop,), name="report-sweeper", daemon=True
+        )
+        sweeper.start()
         failures = 0
         logger.info("report_worker_started")
         while not stop.is_set():
             try:
-                if time.monotonic() >= next_sweep:
-                    self.sweep()
-                    next_sweep = time.monotonic() + self.settings.report_sweep_interval_seconds
                 handled = self.run_once()
                 failures = 0
             except Exception as exc:  # noqa: BLE001 - database unavailable and similar: back off
@@ -261,6 +312,7 @@ class Worker:
                 continue
             if not handled:
                 stop.wait(poll)
+        sweeper.join(timeout=30)
         logger.info("report_worker_stopped")
 
 

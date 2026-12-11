@@ -277,7 +277,7 @@ for table in $(jq -r '.row_counts | keys[]' "$manifest"); do
   [[ "$got" == "$want" ]] && pass "rows $table = $got" || fail "rows $table = $got, expected $want"
 done
 roles="$(psql_dst "SELECT string_agg(rolname || '=' || rolsuper::int || rolbypassrls::int || rolcreaterole::int || rolcreatedb::int, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'aegis_%'")"
-[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
+[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000 aegis_worker=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
 owned="$(psql_dst "SELECT count(*) FROM pg_tables WHERE schemaname = 'aegis' AND tableowner <> 'aegis_migrator'")"
 [[ "$owned" == "0" ]] && pass "all tables owned by the migrator" || fail "$owned tables not owned by the migrator"
 # Every tenant-scoped table (one with a tenant_id column) and tenants itself must keep

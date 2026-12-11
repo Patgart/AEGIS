@@ -63,7 +63,7 @@ Prerequisites:
 `scripts/restore.sh` runs these steps:
 
 1. Verifies the SHA-256 against the manifest.
-2. Starts PostgreSQL. initdb creates `aegis_migrator` and `aegis_runtime`.
+2. Starts PostgreSQL. initdb creates `aegis_migrator`, `aegis_runtime` and `aegis_worker`.
 3. Pipes `gpg --decrypt` into `pg_restore --exit-on-error --single-transaction`. A failed restore leaves an empty database, never a partial one.
 4. Revokes every restored session, so all users sign in again.
 5. Records an `instance.restored` audit event (actor `system`).

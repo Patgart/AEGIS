@@ -8,10 +8,12 @@ Tenant B (admin bob).
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
@@ -29,9 +31,12 @@ world = test_identity.world
 
 
 def worker_settings(world: World, **overrides: Any) -> Settings:
+    """Settings for the worker's own database role (WP-008-08)."""
     values: dict[str, Any] = {"report_intake_enabled": True, "report_worker_retry_seconds": 1}
     values.update(overrides)
-    return settings_for(world.db, **values)
+    return settings_for(world.db, **values).model_copy(
+        update={"db_user": world.db.worker, "db_password_file": world.db.worker_password_file}
+    )
 
 
 @pytest.fixture
@@ -107,7 +112,7 @@ def test_worker_applies_one_job_and_then_idles(world: World, engine: Engine, cli
     ]
 
 
-def test_runtime_role_sees_only_its_tenant_jobs_and_claims_return_ids_only(
+def test_worker_role_sees_only_context_tenant_rows_and_claims_return_ids_only(
     world: World,
     engine: Engine,
     clients,  # type: ignore[no-untyped-def]
@@ -115,7 +120,7 @@ def test_runtime_role_sees_only_its_tenant_jobs_and_claims_return_ids_only(
     put(clients, world.tenant_a, 1)
     put(clients, world.tenant_b, 2)
     with engine.connect() as conn, conn.begin():
-        # The migrator-only policies do not apply to the runtime role.
+        # The migrator-only policies do not apply to the worker role.
         assert conn.execute(text("SELECT count(*) FROM report_jobs")).scalar_one() == 0
         assert conn.execute(text("SELECT count(*) FROM report_pending_payloads")).scalar_one() == 0
         conn.execute(
@@ -303,7 +308,7 @@ def test_sweeper_expires_pending_bytes_after_the_cap(
     with engine.connect() as conn, conn.begin():
         holder._begin(conn, claim)
         assert holder._owns(conn, claim)
-        assert w.sweep() == 1  # busy is being processed: skipped, not waited for
+        assert w.sweep().expired == 1  # busy is being processed: skipped, not waited for
     assert final_state(world, old) == ("expired_unprocessed", None, "done", 0)
     assert final_state(world, fresh)[0] == "pending"
     assert final_state(world, busy)[0] == "pending"
@@ -311,7 +316,7 @@ def test_sweeper_expires_pending_bytes_after_the_cap(
     assert [(e[1], e[3], e[4]) for e in events] == [
         ("system", world.tenant_a, {"outcome": "expired_unprocessed"})
     ]
-    assert w.sweep() == 1  # busy is no longer locked and is still over the cap
+    assert w.sweep().expired == 1  # busy is no longer locked and is still over the cap
     assert final_state(world, busy) == ("expired_unprocessed", None, "done", 0)
 
 
@@ -382,3 +387,161 @@ def test_worker_once_drains_and_exits(world: World, clients) -> None:  # type: i
     assert worker.main(["--once"], worker_settings(world)) == 0
     for intake in intakes:
         assert final_state(world, intake) == ("applied", None, "done", 0)
+
+
+# -- WP-008-08: worker privilege boundary ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "SELECT * FROM aegis.report_job_claim('api', 5)",
+        "SELECT * FROM aegis.report_expiry_lock(0, 10)",
+        "SELECT * FROM aegis.report_pending_overdue(0)",
+    ],
+)
+def test_api_runtime_role_cannot_execute_worker_functions(
+    world: World,
+    clients,  # type: ignore[no-untyped-def]
+    call: str,
+) -> None:
+    put(clients, world.tenant_a, 1)
+    with (
+        world.db.connect(world.db.runtime) as conn,
+        pytest.raises(psycopg.errors.InsufficientPrivilege),
+    ):
+        conn.execute(call)
+    with world.db.connect(world.db.worker) as conn:
+        conn.execute(call)  # the worker role may
+
+
+def test_worker_role_claims_across_tenants_but_reads_nothing_else(
+    world: World,
+    clients,  # type: ignore[no-untyped-def]
+) -> None:
+    put(clients, world.tenant_a, 1)
+    put(clients, world.tenant_b, 2)
+    with world.db.connect(world.db.worker) as conn:
+        tenants = {
+            conn.execute("SELECT claimed_tenant FROM aegis.report_job_claim('w', 60)").fetchone()[0]
+            for _ in range(2)
+        }  # type: ignore[index]
+        assert tenants == {world.tenant_a, world.tenant_b}
+        for table in ("accounts", "sessions", "memberships", "tenants", "report_requeue_events"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute(f"SELECT 1 FROM aegis.{table} LIMIT 1")
+    with world.db.connect(world.db.runtime) as conn:
+        # The API role keeps its tenant policy: nothing without a tenant context.
+        assert conn.execute("SELECT count(*) FROM aegis.report_jobs").fetchone() == (0,)
+
+
+# -- WP-008-09: expiry progress --------------------------------------------------------
+
+
+def age(world: World, intakes: list[uuid.UUID], hours: int = 25) -> None:
+    # Distinct ages keep the order deterministic: the first intake is the oldest.
+    for i, intake in enumerate(intakes):
+        su(
+            world,
+            "UPDATE aegis.report_pending_payloads SET stored_at = now() - make_interval("
+            "hours => %s, secs => %s) WHERE intake_id = %s",
+            hours,
+            len(intakes) - i,
+            intake,
+        )
+
+
+def lock_jobs(engine: Engine, tenant: uuid.UUID, intakes: list[uuid.UUID]):  # type: ignore[no-untyped-def]
+    conn = engine.connect()
+    conn.begin()
+    conn.execute(text("SELECT set_config('aegis.tenant_id', :t, true)"), {"t": str(tenant)})
+    locked = conn.execute(
+        text("SELECT intake_id FROM report_jobs WHERE intake_id = ANY(:ids) FOR UPDATE"),
+        {"ids": intakes},
+    ).all()
+    assert len(locked) == len(intakes)
+    return conn
+
+
+def test_locked_oldest_rows_do_not_hold_back_later_due_rows_across_batches(
+    world: World,
+    engine: Engine,
+    clients,  # type: ignore[no-untyped-def]
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    intakes = [put(clients, world.tenant_a, n) for n in range(7)]
+    age(world, intakes)
+    w = Worker(engine, worker_settings(world), "sweeper")
+    w.sweep_batch = 2
+    holder = lock_jobs(engine, world.tenant_a, intakes[:3])  # the 3 oldest are "processing"
+    try:
+        with caplog.at_level("WARNING", logger="aegis.reports.worker"):
+            result = w.sweep()
+    finally:
+        holder.rollback()
+        holder.close()
+    # 4 later rows expired over several batches of 2 although the oldest 3 were locked.
+    assert result.expired == 4
+    assert (result.overdue, result.oldest_overdue_seconds > 25 * 3600) == (3, True)
+    for intake in intakes[3:]:
+        assert final_state(world, intake) == ("expired_unprocessed", None, "done", 0)
+    for intake in intakes[:3]:
+        assert final_state(world, intake)[0] == "pending"
+    overdue = [r for r in caplog.records if r.getMessage() == "report_pending_overdue"]
+    assert len(overdue) == 1
+    assert overdue[0].fields["overdue"] == 3  # type: ignore[attr-defined]
+    after = w.sweep()
+    assert (after.expired, after.overdue) == (3, 0)
+    assert len(audit_rows(world, "report.expired")) == 7
+
+
+def test_more_due_rows_than_one_batch_all_expire_in_one_sweep(
+    world: World,
+    engine: Engine,
+    clients,  # type: ignore[no-untyped-def]
+) -> None:
+    intakes = [put(clients, t, n) for n in range(5) for t in (world.tenant_a, world.tenant_b)]
+    age(world, intakes)
+    w = Worker(engine, worker_settings(world), "sweeper")
+    w.sweep_batch = 3
+    assert w.sweep() == worker.SweepResult(10, 0, 0.0)
+
+
+def test_sweeper_expires_during_long_processing(
+    world: World,
+    engine: Engine,
+    clients,  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slow = put(clients, world.tenant_a, 1)
+    settings = worker_settings(world, report_sweep_interval_seconds=1)
+    w = Worker(engine, settings, "w1")
+    real = processing.decide
+    started, release = threading.Event(), threading.Event()
+
+    def long(*args: Any, **kwargs: Any) -> processing.Outcome:
+        started.set()
+        assert release.wait(20)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(processing, "decide", long)
+    stop = threading.Event()
+    loop = threading.Thread(target=w.serve, args=(stop,))
+    loop.start()
+    try:
+        assert started.wait(10)  # the worker is now inside a long processing transaction
+        due = put(clients, world.tenant_a, 2)
+        age(world, [due])
+        made_due = time.monotonic()
+        while final_state(world, due)[0] != "expired_unprocessed":
+            assert time.monotonic() - made_due < 5, "sweeper waited for processing"
+            time.sleep(0.05)
+        delay = time.monotonic() - made_due
+        assert final_state(world, slow)[0] == "pending"  # still processing
+    finally:
+        release.set()
+        stop.set()
+        loop.join(30)
+    assert delay < 2.5  # one sweep interval (1 s) plus scheduling, not the processing time
+    assert final_state(world, slow) == ("applied", None, "done", 0)
+    print(f"expiry delay during long processing: {delay:.2f} s")

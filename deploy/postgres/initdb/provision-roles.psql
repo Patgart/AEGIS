@@ -2,15 +2,17 @@
 -- with CREATEROLE, against the AEGIS database).
 --
 -- Required psql variables:
---   db_name, migrator_role, runtime_role,
---   migrator_password_file, runtime_password_file  (files holding the passwords)
+--   db_name, migrator_role, runtime_role, worker_role,
+--   migrator_password_file, runtime_password_file, worker_password_file
+--   (files holding the passwords)
 --
 -- Passwords are read from files inside psql so they never appear in process
 -- arguments. psql strips the trailing newline of backquoted output.
 --
 -- The migrator role owns the application schema and runs Alembic. The runtime role is
 -- used by the API: it can connect but cannot create objects, bypass row-level
--- security, create roles or databases. The superuser is not used by AEGIS processes.
+-- security, create roles or databases. The report worker role is provisioned the same
+-- way (provision-worker-role.psql). The superuser is not used by AEGIS processes.
 \set ON_ERROR_STOP on
 \set migrator_password `cat -- :'migrator_password_file'`
 \set runtime_password `cat -- :'runtime_password_file'`
@@ -26,3 +28,5 @@ GRANT CONNECT ON DATABASE :"db_name" TO :"runtime_role";
 
 -- AEGIS objects live in their own schema; nobody needs the public schema.
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
+
+\ir provision-worker-role.psql

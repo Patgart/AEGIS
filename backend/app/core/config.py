@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     db_schema: str = "aegis"
     # Role that receives runtime (DML-only) grants. Used only by migrations.
     db_runtime_role: str = "aegis_runtime"
+    # Role of the report worker (WP-008-08): the only role allowed to run the
+    # cross-tenant claim and expiry functions. Used only by migrations.
+    db_worker_role: str = "aegis_worker"
 
     # Readiness probe deadline for the database round-trip.
     readiness_timeout_ms: int = Field(default=2000, ge=100, le=30_000)
@@ -150,7 +153,7 @@ class Settings(BaseSettings):
     # Directory with the built frontend (frontend/dist). Unset: the API serves no UI.
     frontend_dist_dir: Path | None = None
 
-    @field_validator("db_schema", "db_runtime_role")
+    @field_validator("db_schema", "db_runtime_role", "db_worker_role")
     @classmethod
     def _identifier(cls, value: str) -> str:
         return validate_identifier(value)
