@@ -149,3 +149,5 @@
 **Open Questions** Who provides the Linux reference environment and agreed workload profile? Track DR-001.
 
 **Required Approvals** PO accepts core preview after D1 reviews evidence and resolves merge blockers.
+
+**WP-007 browser handoff** The live harness runs Chromium by default. Run npm run test:live -- firefox for Firefox sign-in at the configured loopback origin, the first authenticated tenant request, and the expected rejection at an alternate hostname. The review uses one candidate containing the Developer 1 evidence and availability fixes. [Phase 1 operator walkthrough](../operations/PHASE1_PREVIEW.md)

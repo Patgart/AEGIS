@@ -6,6 +6,11 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const browser = process.argv[2] ?? "chromium";
+if (!["chromium", "firefox"].includes(browser) || process.argv.length > 3) {
+  throw new Error("Usage: npm run test:live -- [chromium|firefox]");
+}
+
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const frontend = join(root, "frontend");
 const temporaryRoot = await realpath(tmpdir());
@@ -106,6 +111,7 @@ try {
     env: {
       ...env,
       AEGIS_LIVE_TEST_ORIGIN: origin,
+      AEGIS_LIVE_TEST_BROWSER: browser,
       AEGIS_LIVE_TEST_DNS_FILE: dnsFile,
       AEGIS_LIVE_TEST_PASSWORD: operatorPassword,
       AEGIS_LIVE_TEST_ADMIN_PASSWORD: firstAdminPassword,

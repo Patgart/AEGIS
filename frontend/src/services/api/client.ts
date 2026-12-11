@@ -33,6 +33,9 @@ export async function requestApi<T>(
     response = await transport(path, {
       method: options.method ?? "GET",
       mode: "same-origin",
+      // Firefox sends Origin: null for same-origin mutations under the document's no-referrer policy.
+      // Keep requests same-origin and send only the origin for the server's CSRF check.
+      referrerPolicy: options.method && options.method !== "GET" ? "strict-origin" : undefined,
       credentials: "same-origin",
       redirect: "error",
       cache: "no-store",
