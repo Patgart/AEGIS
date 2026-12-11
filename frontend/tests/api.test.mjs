@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readApi } from "../src/services/api/client.ts";
+import { readApi, requestApi } from "../src/services/api/client.ts";
 import fixture from "./fixtures/transport.json" with { type: "json" };
 
 function decodeLabel(body) {
@@ -61,4 +61,45 @@ test("discards a late successful result after cancellation", async () => {
     },
   });
   assert.deepEqual(result, { ok: false, kind: "aborted" });
+});
+
+test("sends a same-origin JSON mutation with the session CSRF header", async () => {
+  const result = await requestApi(["tenants", "synthetic-tenant", "domains"], decodeLabel, {
+    method: "POST",
+    body: { name: "example.com" },
+    csrf: "synthetic-csrf-token",
+    transport(path, options) {
+      assert.equal(path, "/api/v1/tenants/synthetic-tenant/domains");
+      assert.equal(options.method, "POST");
+      assert.equal(options.headers["X-CSRF-Token"], "synthetic-csrf-token");
+      assert.equal(options.headers["Content-Type"], "application/json");
+      assert.equal(options.headers.Origin, undefined);
+      assert.deepEqual(JSON.parse(options.body), { name: "example.com" });
+      return Promise.resolve(Response.json(fixture.success, { status: 201 }));
+    },
+  });
+  assert.deepEqual(result, { ok: true, data: "Synthetic workspace" });
+});
+
+test("encodes an opaque cursor and returns only safe HTTP error fields", async () => {
+  const result = await requestApi(["tenants", "synthetic-tenant", "domains"], decodeLabel, {
+    cursor: "opaque=1&x=2",
+    transport(path) {
+      assert.equal(path, "/api/v1/tenants/synthetic-tenant/domains?cursor=opaque%3D1%26x%3D2");
+      return Promise.resolve(Response.json({
+        error: { code: "rate_limited", message: fixture.rejected.diagnostic, request_id: "fixture-request" },
+      }, { status: 429, headers: { "Retry-After": "30" } }));
+    },
+  });
+  assert.deepEqual(result, { ok: false, kind: "http", status: 429, code: "rate_limited", retryAfter: 30 });
+});
+
+test("decodes the empty success response for sign-out and removal", async () => {
+  const result = await requestApi(["session"], (body) => {
+    assert.equal(body, undefined);
+  }, {
+    method: "DELETE", csrf: "synthetic-csrf-token",
+    transport: async () => new Response(null, { status: 204 }),
+  });
+  assert.deepEqual(result, { ok: true, data: undefined });
 });
