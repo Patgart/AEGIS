@@ -1,0 +1,42 @@
+{
+  "mode": "pg",
+  "submissions": 2200,
+  "unique_reports": 2000,
+  "duplicates_acknowledged": 200,
+  "intake_rows": 2000,
+  "results": 2000,
+  "lost": 0,
+  "reclaimed_or_redelivered": 1,
+  "producers": 8,
+  "workers": 4,
+  "cost_ms": 20.0,
+  "intake_seconds": 2.05,
+  "intake_rate_per_s": 1074.0,
+  "drain_seconds": 15.88,
+  "ack_ms": {
+    "p50": 7.09,
+    "p95": 11.39,
+    "p99": 13.86,
+    "max": 19.61
+  },
+  "submit_to_result_ms": {
+    "p50": 7268.86,
+    "p95": 13168.31,
+    "p99": 13686.45,
+    "max": 13836.15
+  },
+  "probe_idle_ms": {
+    "p50": 1.04,
+    "p95": 1.81,
+    "p99": 2.57,
+    "max": 2.57
+  },
+  "probe_under_load_ms": {
+    "p50": 0.83,
+    "p95": 3.14,
+    "p99": 5.41,
+    "max": 6.38
+  },
+  "probe_mean_idle_ms": 1.111,
+  "probe_mean_load_ms": 1.137
+}
