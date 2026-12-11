@@ -14,3 +14,6 @@ htmlcov/
 
 # Encrypted backups, manifests and rehearsal evidence (scripts/backup.sh)
 /backups/
+
+# pytest JUnit report (CI evidence input)
+/backend/junit.xml

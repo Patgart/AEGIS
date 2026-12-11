@@ -50,7 +50,15 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest -v
+      - run: uv run pytest -v --junitxml=junit.xml
+      # WP-007: pass/fail per acceptance criterion for this revision, from the
+      # traceability map (docs/quality/phase1-traceability.json).
+      - name: Phase 1 backend evidence
+        if: ${{ !cancelled() && hashFiles('backend/junit.xml') != '' }}
+        shell: bash  # -eo pipefail, so --strict fails the step through tee
+        run: |
+          python3 ../scripts/phase1_evidence.py --junit junit.xml \
+            --revision "${GITHUB_SHA}" --strict | tee -a "$GITHUB_STEP_SUMMARY"
 
   frontend:
     name: frontend (lint, transport tests, types, build, browser)
