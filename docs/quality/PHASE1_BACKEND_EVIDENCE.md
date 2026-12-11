@@ -29,7 +29,7 @@ Thresholds await sign-off (DR-001) and the approved reference host. This is the 
 scripts/ac10-domain-list.sh   # knobs: AC10_TENANTS AC10_DOMAINS AC10_CONCURRENCY AC10_DURATION AC10_PAGE_SIZE AC10_OUT
 ```
 
-It starts an isolated Compose project on `127.0.0.1:8020`, seeds synthetic tenants and domains (`*.ac10.example`), signs in one session per worker and walks `GET /api/v1/tenants/{tenant}/domains` with cursors. It writes `environment.txt` (revision, host, dataset), `result.json` (requests, error rate, p50/p95/p99) and `plans.txt` (EXPLAIN ANALYZE of the first and a middle page as `aegis_runtime` with tenant context), then removes the stack.
+It starts an isolated Compose project on `127.0.0.1:8020` under a freshly reserved name (`aegis-ac10-<random>`, refused if Docker already has resources with that label, cleaned up only after the reservation), seeds synthetic tenants and domains (`*.ac10.example`), signs in one session per worker and walks `GET /api/v1/tenants/{tenant}/domains` with cursors. It writes `environment.txt` (revision, host, dataset), `result.json` (requests, error rate, p50/p95/p99) and `plans.txt` (EXPLAIN ANALYZE of the first and a middle page as `aegis_runtime` with tenant context), then removes the stack.
 
 Sandbox run, 2026-12-11, revision 859e287 (main), not the reference host:
 

@@ -15,6 +15,7 @@ from app.api.v1 import domains, memberships, session
 from app.core.config import Settings, get_settings
 from app.core.database import create_db_engine, expected_schema_revision
 from app.core.logging import configure_logging
+from app.identity.credentials import password_service
 from app.web import mount_frontend
 
 API_V1_PREFIX = "/api/v1"
@@ -30,6 +31,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # The engine connects lazily: the API starts and stays live while PostgreSQL is
         # unavailable, and readiness reports the outage.
         app.state.engine = create_db_engine(settings)
+        # Build the password service (and its dummy hash) once, before requests
+        # arrive, so the bound on concurrent Argon2 work holds from the first request.
+        password_service(settings)
         logger.info(
             "startup",
             extra={

@@ -91,6 +91,8 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/compose-smoke.sh
+      # PO-018: benchmark cleanup only touches the Compose project its run reserved.
+      - run: scripts/tests/compose-project-safety.sh
 
   restore-rehearsal:
     name: backup and isolated restore rehearsal (WP-006)

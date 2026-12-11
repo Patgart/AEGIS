@@ -139,3 +139,64 @@ def test_password_hash_concurrency_default_fits_the_compose_memory_limit() -> No
     s = Settings()
     # Compose limits the API to 512 MiB; keep Argon2 well under half of it.
     assert s.password_hash_max_concurrency * s.password_hash_memory_kib <= 256 * 1024
+
+
+def test_concurrent_first_calls_build_one_password_service(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cold start: overlapping first sign-ins must share one service and one bound."""
+    import threading
+    import time
+
+    from app.identity import credentials
+
+    settings = Settings(
+        environment="test",
+        password_hash_time_cost=1,
+        password_hash_memory_kib=1024,
+        password_hash_parallelism=1,
+        password_hash_max_concurrency=1,
+    )
+    built: list[int] = []
+    real_init = credentials.PasswordService.__init__
+
+    def slow_init(self: credentials.PasswordService, s: Settings) -> None:
+        built.append(1)
+        time.sleep(0.05)  # widen the window in which a racing caller could build another
+        real_init(self, s)
+
+    monkeypatch.setattr(credentials.PasswordService, "__init__", slow_init)
+    monkeypatch.setattr(credentials, "_services", {})
+    start = threading.Barrier(8)
+    services: list[credentials.PasswordService] = []
+
+    def first_call() -> None:
+        start.wait()
+        services.append(credentials.password_service(settings))
+
+    threads = [threading.Thread(target=first_call) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(built) == 1
+    assert len({id(s) for s in services}) == 1
+
+
+def test_api_startup_builds_the_password_service_before_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.identity import credentials
+    from app.main import create_app
+
+    monkeypatch.setattr(credentials, "_services", {})
+    settings = Settings(
+        environment="test",
+        password_hash_time_cost=1,
+        password_hash_memory_kib=1024,
+        password_hash_parallelism=1,
+    )
+    with TestClient(create_app(settings)):
+        assert settings in credentials._services  # built in lifespan, no request sent

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import threading
 import unicodedata
-from functools import lru_cache
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -50,8 +49,9 @@ class PasswordService:
         # preferred over failing: the request keeps its normal response and timing.
         self._slots = threading.BoundedSemaphore(settings.password_hash_max_concurrency)
         # Verified against when the login is unknown, so response time does not reveal
-        # whether an account exists.
-        self._dummy_hash = self._hasher.hash("aegis-dummy-password-for-timing")
+        # whether an account exists. Hashed inside a slot like every other hash.
+        with self._slots:
+            self._dummy_hash = self._hasher.hash("aegis-dummy-password-for-timing")
 
     def hash(self, password: str) -> str:
         check_password_policy(password)
@@ -72,6 +72,21 @@ class PasswordService:
         return self._hasher.check_needs_rehash(password_hash)
 
 
-@lru_cache(maxsize=4)
+_services: dict[Settings, PasswordService] = {}
+_services_lock = threading.Lock()
+
+
 def password_service(settings: Settings) -> PasswordService:
-    return PasswordService(settings)
+    """The one PasswordService per settings, so its hashing bound is process-wide.
+
+    Creation happens under a lock: concurrent first calls must not each build a
+    service with its own semaphore and run their own dummy hash (PO-019). The API
+    creates it at startup, before it accepts requests.
+    """
+    service = _services.get(settings)
+    if service is None:
+        with _services_lock:
+            service = _services.get(settings)
+            if service is None:
+                service = _services[settings] = PasswordService(settings)
+    return service
