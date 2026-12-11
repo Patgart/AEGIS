@@ -93,6 +93,20 @@ The Product Owner reviewed [PR #25](https://github.com/Patgart/AEGIS/pull/25) at
 **Decision** Changes Required for both PRs. Review and land #25 before retargeting #26 to `main` and verifying the stacked result again. WP-008 remains in progress under synthetic scope, WP-009 implementation waits for the reviewed contract and fixtures, and DR-002 remains open.
 
 
+## PO-027 · WP-008 intake and parser re-review
+
+The Product Owner reviewed [PR #25](https://github.com/Patgart/AEGIS/pull/25) at `fe09b7368fb9550432bfb835f90ffd1d8cd7be82efe74d3eb8a450dddaec8848` and [PR #26](https://github.com/Patgart/AEGIS/pull/26) at `fb715b3f10f7192ed828f8443612d70cfb020fe669f9bc209709372685f99f26` on 2026-12-11. #25 merged first as `3cff6c0`. Git verified that its final tree matched the tested merge. #26 now targets `main` and includes that merge. Its source is unchanged from the revised stacked candidate and GitHub ran CI again on test merge `be2184c`. The Product Owner checked the source and GitHub Actions logs. The full suites were not rerun locally. [Intake CI](https://github.com/Patgart/AEGIS/actions/runs/48788585454) · [Retargeted parser CI](https://github.com/Patgart/AEGIS/actions/runs/48789881435)
+
+| PR and decision | Verified change or remaining work |
+| --- | --- |
+| #25 · Accepted for synthetic intake | Intake is disabled by default and production refuses opt-in while DR-002 is open. The upload wait and body stream run outside the authorization transaction. The write rechecks access and commits before returning. CI passed 217 backend tests, including the default-off, production-refusal, single-connection stalled-upload and membership-revocation regressions, plus five live Chromium, two Firefox and 54 isolated restore checks. |
+| #25 · Follow-up | A role downgrade detected at persistence denies submission, but the denial audit opens a second connection while the write transaction still holds its own. Dev 1 should record the denial after releasing the write connection and verify audit persistence with a one-connection pool. [Persistence recheck](https://github.com/Patgart/AEGIS/blob/fe09b7368fb9550432bfb835f90ffd1d8cd7be82efe74d3eb8a450dddaec8848/backend/app/api/v1/reports.py#L72-L91) · [Denial audit](https://github.com/Patgart/AEGIS/blob/fe09b7368fb9550432bfb835f90ffd1d8cd7be82efe74d3eb8a450dddaec8848/backend/app/api/deps.py#L146-L178) |
+| #26 · Corrected identity and bounds | The conflict key now uses tenant, organization, report ID and date range. Timestamp and total-message checks match downstream limits. The tests cover distinct periods, same-period conflicts and rejection without normalized rows. |
+| #26 · High, Changes Required | Admission before durable storage still relies on detecting known failure-report markers in an initial byte window. The screen does not require the unpacked content to be an aggregate XML document before storing it. The submitted wrapper tests establish that recognizable fixtures are denied. Make admission fail closed for unsupported content and demonstrate that rejected input creates no intake, payload or job for each supported wrapper. [Admission screen](https://github.com/Patgart/AEGIS/blob/fb715b3f10f7192ed828f8443612d70cfb020fe669f9bc209709372685f99f26/backend/app/reports/parser.py#L198-L214) |
+
+WP-008 continues under synthetic scope. WP-009 implementation waits for the reviewed admission and consumer contracts. DR-002 still governs real-data intake and failure-report policy.
+
+
 ## Formal review template
 
 | Field | Entry |
