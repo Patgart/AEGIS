@@ -60,7 +60,7 @@ try {
   await mkdir(dnsFolder, { mode: 0o755 });
   await writeFile(dnsFile, "{}", { mode: 0o644 });
   const secrets = {};
-  for (const role of ["superuser", "migrator", "runtime"]) {
+  for (const role of ["superuser", "migrator", "runtime", "worker"]) {
     const name = `aegis_db_${role}_password`;
     const file = join(scratch, name);
     await writeFile(file, password(), { mode: 0o644 });
