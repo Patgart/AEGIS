@@ -20,4 +20,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. PO-030 accepted WP-008 for synthetic ingestion and approved the consumer contract and fixture handoff. Dev 1 can start WP-009 analytics and manual upload. Normalized-data retention remains open under DR-002. [Acceptance](../quality/ACCEPTANCE_REGISTER.md#po-030--wp-008-acceptance-and-wp-009-release)
 
+2026-12-11. WP-009 analytics totals match the approved fixtures. PRs #34 and #35 require fixes before merging, and reproducible integrated evidence remains assigned to Dev 1. [PO-031](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)
