@@ -1,0 +1,82 @@
+# Aggregate report intake API (WP-008 contract)
+
+Status: **WP-008-01 implemented** (routes `backend/app/api/v1/reports.py`, logic `backend/app/reports/`, migration `0006_report_intake`). Parsing (WP-008-02), the worker and restore parking (WP-008-03) build on the states and tables defined here. Decisions: [ADR-0003](../decisions/ADR-0003.md) (approved with conditions, PO-025), DR-006 (leased PostgreSQL job table). DR-002 is open: **synthetic data only**. Requirements: AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07, AC-09.
+
+This document is the shared contract that WP-009 consumes. Changes to states, fields or codes after Product Owner review go through a contract change, as for Phase 1.
+
+## Activation
+
+Report intake is **off by default**. The routes below exist only when the operator sets `AEGIS_REPORT_INTAKE_ENABLED=true`, and the API refuses to start with that setting in `production` while DR-002 is open. Enable it only in development or test environments with synthetic reports (PO-026). With intake off, the paths return 404 like any unknown path. The `reports:*` capabilities are still listed in sessions.
+
+## Operations
+
+All paths are under `/api/v1/tenants/{tenant_id}/reports`. Unknown tenant, non-member tenant and another tenant's report id all return the same 404.
+
+| Operation | Capability | Success | Errors |
+| --- | --- | --- | --- |
+| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 422 `empty_report`, 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
+| `GET ""` list | `reports:read` (tenant admin, viewer) | 200 `ReportPage`, newest first, `limit` 1–200 (default 50), opaque `cursor`, optional `state` filter | 401, 404, 422 bad cursor or state |
+| `GET /{report_id}` | `reports:read` | 200 `ReportIntake` | 401, 404 |
+
+The request body of a submission is the report file itself, not JSON. `Content-Type` must be one of `application/xml`, `text/xml`, `application/gzip`, `application/x-gzip` or `application/zip` (parameters such as `charset` are ignored). The submission route is the documented route for both manual (browser) and API clients; Phase 1 authenticates both with a session and CSRF token. API tokens for unattended clients are a later decision.
+
+```bash
+# Synthetic example: a signed-in session cookie and its CSRF token
+curl -sS -X POST "https://aegis.example/api/v1/tenants/$TENANT/reports" \
+  -H "Origin: https://aegis.example" -H "X-CSRF-Token: $CSRF" -b "$COOKIE_JAR" \
+  -H "Content-Type: application/gzip" --data-binary @synthetic-report.xml.gz
+```
+
+## Models
+
+`ReportIntake`
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Intake id (UUID) |
+| `state` | See [states](#states) |
+| `state_reason` | Stable code for `quarantined`, `rejected` and `unverified_domain`, otherwise `null` |
+| `received_at` | Server receipt time (UTC) |
+| `state_changed_at` | Time of the last state change |
+| `size_bytes` | Size of the submitted bytes as received |
+| `sha256` | Hex SHA-256 of the submitted bytes; with the tenant, the deduplication key |
+| `content_type` | Normalized media type as submitted |
+| `submitted_by` | Account that first submitted these bytes |
+
+`ReportSubmission` is a `ReportIntake` plus `outcome`: `new`, `duplicate` (the same tenant already submitted identical bytes; nothing was stored or scheduled) or `requeued` (identical bytes restored a `needs_resubmission` intake). A duplicate is a submission outcome, never a stored state. `ReportPage` is `{items, next_cursor}`.
+
+No route ever returns the submitted bytes.
+
+## States
+
+| State | Meaning | Entered by |
+| --- | --- | --- |
+| `pending` | Bytes stored, processing scheduled or running. The UI shows *processing* | Submission (`new`) or resubmission (`requeued`) |
+| `applied` | Parsed, admitted and counted once in analytics; bytes deleted | Worker (WP-008-03) |
+| `quarantined` | Isolated without analytics, with `state_reason` (for example `identity_conflict`, `failure_report`, `retries_exhausted`); bytes deleted | Worker |
+| `unverified_domain` | The report's policy domain is not a verified domain of this tenant; bytes deleted | Worker |
+| `rejected` | Unsafe or malformed input, with `state_reason` (for example `oversize_expansion`, `unsafe_xml`, `malformed_archive`); bytes deleted | Worker |
+| `expired_unprocessed` | Not processed within the pending cap (proposed 24 h); bytes deleted, audited | Sweeper (WP-008-03) |
+| `needs_resubmission` | A restore lost the pending bytes; the job is parked until identical bytes arrive. The UI asks to upload the same file again | Operator restore step (WP-008-03) |
+
+Allowed transitions: `pending` → any other state except `needs_resubmission` by the worker or sweeper; `pending` → `needs_resubmission` only by the operator restore step; `needs_resubmission` → `pending` only by a submission of identical bytes in the same tenant. Every other state is final. Submitting bytes that match a final state returns `duplicate` with that state; to retry a rejected report, fix and submit different bytes.
+
+## Authorization
+
+- `reports:submit` (tenant admin) submits; `reports:read` (tenant admin, viewer) lists and reads. Instance admins have no implicit tenant access (ADR-0002).
+- The deduplication key is `(tenant_id, sha256(bytes as received))`, unique. A submission can only ever match its own tenant's intake, so resubmission needs no extra capability and there is no admin requeue route. Another tenant submitting the same bytes gets its own intake.
+- The claimed reporting organization and policy domain inside the report are never used for authorization; admission is by verified domain of the submitting tenant (AC-06, WP-008-02).
+
+## Storage and concurrency
+
+One request transaction stores the intake row (provenance: tenant, account, receipt time, size, media type, digest, request id), the bytes as a pending payload and the queued job, plus the audit event `report.submitted` (details `outcome`). It commits before the response is sent, so a `201` or `requeued` means the bytes are durable.
+
+- **Concurrent identical submissions** in one tenant: the unique key admits one `new`; the rest wait for it and return `duplicate`. A resubmission takes the intake row lock, so exactly one concurrent resubmission returns `requeued`, the rest `duplicate`.
+- **Database connections during uploads**: none is held while an upload waits for a slot or streams. Session, CSRF, membership and `reports:submit` are checked in a short transaction before the body is read, and again in the transaction that stores the report, so access revoked during the upload is honoured (404 or 403, nothing stored).
+- **Upload bounds** (operator settings, defaults): body at most `AEGIS_REPORT_MAX_UPLOAD_BYTES` = 10 MiB as received (larger `Content-Length` is refused before reading; a longer stream is cut off at the limit); at most `AEGIS_REPORT_UPLOAD_MAX_CONCURRENCY` = 2 uploads buffered at once per API process, others wait up to 10 s and then get 503 `intake_busy`.
+- **Pending bounds per tenant**: at most `AEGIS_REPORT_MAX_PENDING_PER_TENANT` = 100 pending intakes and `AEGIS_REPORT_MAX_PENDING_BYTES_PER_TENANT` = 100 MiB of pending bytes; beyond that a submission that would store bytes gets 429 `intake_backlog_full` with `Retry-After`. Checks run under a per-tenant transaction lock, so concurrent submissions cannot overshoot.
+- Tables `report_intakes`, `report_pending_payloads`, `report_jobs` and `report_requeue_events` are tenant-scoped with forced row-level security.
+
+## Where submitted bytes exist
+
+Only in `report_pending_payloads` on the live database (and its table and WAL files until vacuum and recycling), from submission until the effect commits, the report is rejected or quarantined, or the pending cap expires. `scripts/backup.sh` excludes this table's data (its definition is kept); after a restore, the parking step (WP-008-03) turns pending intakes into `needs_resubmission`. Physical backups, WAL archiving or snapshots are not supported because they would carry pending bytes. Whether this is acceptable for real data is DR-002.
