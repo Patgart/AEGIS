@@ -490,3 +490,36 @@ def test_access_is_rechecked_before_the_report_is_stored(world: World) -> None:
         r = client.post(url(world.tenant_a), content=body(), headers={**unsafe(csrf), **XML})
         assert r.status_code == 404
     assert counts(world) == (0, 0, 0)
+
+
+def test_role_downgrade_during_upload_is_denied_and_audited_on_one_connection(
+    world: World,
+) -> None:
+    # One pooled connection: the denial audit must not wait for the write connection.
+    with client_for(world, db_pool_size=1, db_max_overflow=0) as client:
+        csrf = login(client, "alice")
+
+        def body() -> Iterator[bytes]:
+            yield synthetic(600)[:100]
+            with superuser(world.db) as c:  # keep an admin, then demote alice
+                c.execute(
+                    "INSERT INTO aegis.memberships VALUES (%s, %s, 'tenant_admin')",
+                    (world.tenant_a, world.ids["bob"]),
+                )
+                c.execute(
+                    "UPDATE aegis.memberships SET role = 'viewer' "
+                    "WHERE tenant_id = %s AND account_id = %s",
+                    (world.tenant_a, world.ids["alice"]),
+                )
+            yield synthetic(600)[100:]
+
+        started = time.monotonic()
+        r = client.post(url(world.tenant_a), content=body(), headers={**unsafe(csrf), **XML})
+        elapsed = time.monotonic() - started
+    assert r.status_code == 403
+    assert elapsed < 2.5  # no wait for the pool (3 s timeout)
+    denials = [e for e in audit_rows(world, "report.submitted") if e[0] == "denied"]
+    assert [(e[2], e[3], e[4]) for e in denials] == [
+        (world.ids["alice"], world.tenant_a, {"capability": "reports:submit"})
+    ]
+    assert counts(world) == (0, 0, 0)
