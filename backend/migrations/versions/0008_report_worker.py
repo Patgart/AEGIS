@@ -74,7 +74,12 @@ def _require_separate_worker_role(worker: str, runtime: str) -> None:
     bind = op.get_bind()
     migrator = bind.execute(text("SELECT current_user")).scalar_one()
     problems = role_guard.worker_role_problems(
-        bind, schema=_settings().db_schema, worker=worker, runtime=runtime, migrator=migrator
+        bind,
+        schema=_settings().db_schema,
+        worker=worker,
+        runtime=runtime,
+        migrator=migrator,
+        require_functions=False,
     )
     if problems:
         raise RuntimeError(

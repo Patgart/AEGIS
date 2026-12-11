@@ -67,14 +67,20 @@ def worker_role_problems(
     worker: str,
     runtime: str,
     migrator: str | None = None,
+    require_functions: bool = True,
 ) -> list[str]:
     """Every reason the configured roles break the worker boundary; empty when sound.
 
     The worker must be an existing, unprivileged login role that is neither the API's
     runtime role nor an owner (the migrator, the schema owner or the owner of a worker
     function), and shares no membership with any of them in either direction. The
-    runtime role must not be a member of an owner and must not be able to execute the
-    worker functions by any route.
+    runtime role must exist, must not be an owner or a member of one, and must not be
+    able to execute the worker functions by any route.
+
+    ``require_functions`` is false only in migration 0008, which checks before it
+    creates the functions. Everywhere else (migration 0009, the worker start-up and the
+    preflight) the database is already migrated, so a missing schema or worker function
+    is incomplete catalog state and refused rather than skipped (PO-034).
     """
     problems: list[str] = []
     owners: dict[str, str] = {}
@@ -85,6 +91,8 @@ def worker_role_problems(
     ).scalar()
     if schema_owner:
         owners.setdefault(str(schema_owner).strip('"'), "schema owner")
+    else:
+        problems.append(f'schema "{schema}" does not exist')
     functions: dict[str, str] = {}
     for fn in WORKER_FUNCTIONS:
         row = conn.execute(
@@ -97,13 +105,31 @@ def worker_role_problems(
         if row is not None:
             functions[fn] = f"{schema}.{fn}"
             owners.setdefault(str(row[1]).strip('"'), f"owner of {fn}")
+        elif require_functions:
+            problems.append(
+                f"worker function {schema}.{fn} is missing: the database is incompletely migrated"
+            )
+
+    runtime_exists = _role(conn, runtime) is not None
+    if not runtime_exists:
+        problems.append(
+            f'runtime role "{runtime}" does not exist: AEGIS_DB_RUNTIME_ROLE must name the '
+            "API's role, or its access to the worker functions cannot be checked"
+        )
+    for owner, kind in owners.items():
+        if runtime == owner:
+            problems.append(
+                f'runtime role "{runtime}" is the {kind}: the API must not own the schema or '
+                "the worker functions"
+            )
 
     role = _role(conn, worker)
     if role is None:
-        return [
+        problems.append(
             f'report worker role "{worker}" does not exist: provision it first '
             "(scripts/provision-worker-role.sh)"
-        ]
+        )
+        return problems
     can_login, privileged = role
     if worker == runtime:
         problems.append(f'report worker role "{worker}" is also the runtime role')
@@ -115,7 +141,7 @@ def worker_role_problems(
     if privileged:
         problems.append(f'report worker role "{worker}" is privileged ({_PRIVILEGED})')
 
-    if worker != runtime and _role(conn, runtime) is not None:
+    if worker != runtime and runtime_exists:
         for member, of in ((worker, runtime), (runtime, worker)):
             if _member(conn, member, of):
                 problems.append(
@@ -156,12 +182,14 @@ def worker_role_problems(
 
 
 def check(conn: Connection, settings: Settings, migrator: str | None = None) -> list[str]:
+    """The check on an already migrated database (0009, worker start-up, preflight)."""
     return worker_role_problems(
         conn,
         schema=settings.db_schema,
         worker=settings.db_worker_role,
         runtime=settings.db_runtime_role,
         migrator=migrator,
+        require_functions=True,
     )
 
 

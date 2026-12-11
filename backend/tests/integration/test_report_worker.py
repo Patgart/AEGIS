@@ -666,3 +666,30 @@ def test_health_needs_no_database(world: World, tmp_path: Any) -> None:
         update={"db_port": 1}
     )
     assert worker.health(unreachable) == 0
+
+
+def test_worker_and_preflight_refuse_incomplete_catalog_and_missing_runtime_role(
+    world: World, capsys: Any
+) -> None:
+    """PO-034: on a migrated database a missing worker function or runtime role is refused."""
+    runtime = settings_for(world.db)
+    su(
+        world,
+        "ALTER FUNCTION aegis.report_pending_overdue(int) RENAME TO report_pending_overdue_moved",
+    )
+    try:
+        assert worker.main(["--once"], worker_settings(world)) == 2
+        assert "report_pending_overdue(int) is missing" in capsys.readouterr().err
+        assert role_guard.main([], runtime) == 1
+        assert "report_pending_overdue(int) is missing" in capsys.readouterr().err
+    finally:
+        su(
+            world,
+            "ALTER FUNCTION aegis.report_pending_overdue_moved(int) "
+            "RENAME TO report_pending_overdue",
+        )
+    missing = runtime.model_copy(update={"db_runtime_role": f"{world.db.runtime}_missing"})
+    assert role_guard.main([], missing) == 1
+    assert "does not exist: AEGIS_DB_RUNTIME_ROLE" in capsys.readouterr().err
+    assert role_guard.main([], runtime) == 0
+    assert worker.main(["--once"], worker_settings(world)) == 0

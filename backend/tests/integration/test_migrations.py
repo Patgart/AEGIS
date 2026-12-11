@@ -179,6 +179,19 @@ ROLE_CASES = {
         None,
         "is privileged",
     ),
+    # PO-034: the API's role must exist and must not itself be an owner.
+    "runtime-missing": (
+        [],
+        [],
+        {"AEGIS_DB_RUNTIME_ROLE": "mid"},
+        "does not exist: AEGIS_DB_RUNTIME_ROLE",
+    ),
+    "runtime-is-migrator": (
+        [],
+        [],
+        {"AEGIS_DB_RUNTIME_ROLE": "migrator"},
+        "is the migrator",
+    ),
     "worker-nologin": (
         ['ALTER ROLE "{worker}" NOLOGIN'],
         ['ALTER ROLE "{worker}" LOGIN'],
@@ -232,6 +245,19 @@ ROLE_CASES = {
 }
 # Effective API access to the worker functions exists only once 0008 created them.
 EXISTING_ONLY_CASES = {
+    # PO-034: direct API ownership of a worker function, and incomplete catalog state.
+    "runtime-owns-function": (
+        ['ALTER FUNCTION aegis.report_job_claim(text, int) OWNER TO "{runtime}"'],
+        ['ALTER FUNCTION aegis.report_job_claim(text, int) OWNER TO "{migrator}"'],
+        None,
+        "is the owner of report_job_claim",
+    ),
+    "worker-function-missing": (
+        ["ALTER FUNCTION aegis.report_pending_overdue(int) RENAME TO report_pending_overdue_moved"],
+        ["ALTER FUNCTION aegis.report_pending_overdue_moved(int) RENAME TO report_pending_overdue"],
+        None,
+        "report_pending_overdue(int) is missing",
+    ),
     "api-execute-grant": (
         ['GRANT EXECUTE ON FUNCTION aegis.report_job_claim(text, int) TO "{runtime}"'],
         ['REVOKE EXECUTE ON FUNCTION aegis.report_job_claim(text, int) FROM "{runtime}"'],
@@ -274,7 +300,10 @@ def _refused_then_fixed(database: Database, start: str, case: tuple[object, ...]
         for statement in setup:
             _db_admin_sql(database, statement.format(**names))
         before = (_runtime_grants(database), _function_acls(database))
-        env = {"AEGIS_DB_WORKER_ROLE": names[str(env_role)]} if env_role else None
+        if isinstance(env_role, dict):
+            env = {var: names[key] for var, key in env_role.items()}
+        else:
+            env = {"AEGIS_DB_WORKER_ROLE": names[str(env_role)]} if env_role else None
         result = alembic(database, "upgrade", "head", env=env)
         assert result.returncode != 0
         assert message in result.stderr, result.stderr
