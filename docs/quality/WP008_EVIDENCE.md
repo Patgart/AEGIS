@@ -10,7 +10,7 @@ Local run at `6d21fc1` (PostgreSQL 16, 332 backend tests passed):
 
 | Criterion | Verdict | Tests | CI jobs on the same revision |
 | --- | --- | --- | --- |
-| AC-06 Current and legacy fixtures by API with provenance and exact counts; unverified domains and failure reports never reach analytics | **PASS** | 11 | backup and isolated restore rehearsal |
+| AC-06 (WP-008 API slice) Current and legacy fixtures by API with provenance and exact counts; unverified domains and failure reports never reach analytics | **PASS** | 11 | backup and isolated restore rehearsal |
 | AC-07 Oversize, unsafe XML, malformed archives, identity conflicts and interrupted processing rejected or isolated; concurrent duplicates give one result per tenant; retries never double-count | **PASS** | 28 | – |
 | AC-09 (WP-008) Pending bytes bounded with audit, excluded from backups, parked on restore before serving, identical resubmission applies once | **PASS** | 7 | backup and isolated restore rehearsal |
 | WP-008 isolation: forced RLS, foreign ids 404, capability, CSRF and database-role boundaries | **PASS** | 11 | compose smoke |
@@ -92,9 +92,9 @@ Verified on 2026-12-11 in a sandbox Compose project (`aegis-upg`). The volume wa
 | Rollback (development only) | `docker compose run --rm migrate alembic downgrade 0005`, then deploy the previous image | 0008 → 0005. All report and analytics tables, policies and worker grants are dropped. **Report data is lost.** Re-upgrading works (also covered by `test_downgrade_and_reupgrade`) |
 | Rollback (any data worth keeping) | Restore the pre-upgrade backup into a new project ([BACKUP_RESTORE.md](../operations/BACKUP_RESTORE.md)) | The supported path: restores forward only |
 
-The `aegis_worker` role stays in the cluster after a downgrade. It has no privileges at 0005 and can be dropped by the superuser.
+The `aegis_worker` role stays in the cluster after a downgrade. Its database login and CONNECT grant remain. Revision 0005 lacks worker application-schema and report privileges.
 
 ## Fixtures and consumer contract for WP-009
 
 - Fixed fixtures with exact per-fixture, combined and per-source expectations: [WP009_CONSUMER_CONTRACT.md §5](../api/WP009_CONSUMER_CONTRACT.md#5-fixed-fixtures-and-exact-expectations), using the files in [`backend/tests/fixtures/reports/`](../../backend/tests/fixtures/reports/README.md).
-- Consumer contract (states, normalized model, invariants, time semantics, analytics routes): [WP009_CONSUMER_CONTRACT.md](../api/WP009_CONSUMER_CONTRACT.md). It is published for PO approval and finalizes the P2-04 draft.
+- Consumer contract (states, normalized model, invariants, time semantics, analytics routes): [WP009_CONSUMER_CONTRACT.md](../api/WP009_CONSUMER_CONTRACT.md). PO-030 approves this contract for synthetic WP-009 development.

@@ -1,10 +1,10 @@
 # WP-009 consumer contract for WP-008 outputs
 
-Status: **published for Product Owner approval** (WP-008-04). It finalizes the [P2-04 draft](../decisions/ADR-0003-evidence.md#3-wp-009-consumer-contract-draft-p2-04), which was accepted for planning, against what WP-008 shipped (main `6d21fc1`). WP-009 builds on this page only. A change to anything listed here is a contract change and needs PO review. Synthetic data only while DR-002 is open.
+Status: **approved for synthetic WP-009 implementation** under [PO-030](../quality/ACCEPTANCE_REGISTER.md#po-030--wp-008-acceptance-and-wp-009-release). It finalizes the [P2-04 draft](../decisions/ADR-0003-evidence.md#3-wp-009-consumer-contract-draft-p2-04), which was accepted for planning, against what WP-008 shipped (main `6d21fc1`). WP-009 builds on this page only. A change to anything listed here is a contract change and needs PO review. Synthetic data only while DR-002 is open.
 
 ## 1. What WP-009 may read
 
-WP-009 reads the tables below as the **runtime role**, inside a transaction with the tenant context set (`set_tenant_context`). Every table is tenant-scoped under forced row-level security, so a missing context returns no rows (fail closed). WP-009 never writes to these tables. The worker and the intake API are the only writers.
+WP-009 reads the tables below as the **runtime role**, inside a transaction with the tenant context set (`set_tenant_context`). Every table is tenant-scoped under forced row-level security, so a missing context returns no rows (fail closed). WP-009 never writes to these tables. The intake API, worker, sweeper and restore parking step write the data listed below.
 
 | Source | Grain | Written by |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ The existing routes `GET /tenants/{t}/reports` (`state`, `cursor`, `limit`) and 
 
 **Invariants WP-009 may rely on**
 
-1. Each applied intake has exactly one `aggregate_reports` row, and the `message_count` of its records sums to the report's `message_count`.
+1. Applying an intake creates exactly one `aggregate_reports` row. Its records sum to the report's `message_count`. Domain removal cascades to analytics rows. Upload history can still show the intake as `applied`.
 2. A report counts once per tenant. Identical bytes deduplicate at intake. A different file with the same reporting organization, report id and date range is quarantined (`identity_conflict`), never merged. Another tenant's copy counts only in that tenant.
 3. Rows appear only in the transaction that sets `applied`. Retries, worker crashes and restores never add a second copy.
 4. `domain_id` always belongs to the same tenant. Deleting a domain removes its reports and records (`ON DELETE CASCADE`).
@@ -70,7 +70,9 @@ The existing routes `GET /tenants/{t}/reports` (`state`, `cursor`, `limit`) and 
 
 **Time semantics.** A report covers `[begin_at, end_at]`. For day-based analytics, WP-009 assigns a report to the UTC day of `begin_at`. A range filter `from`/`to` (UTC dates, at most 366 days) selects reports with `begin_at` in `[from 00:00, to + 1 day 00:00)`. Reports are not prorated across days. Any other rule must be added here first.
 
-**Alignment summary (proposed for AC-08).** A record is *DMARC pass* when `dkim_aligned = 'pass'` or `spf_aligned = 'pass'`, otherwise *DMARC fail*. Totals are sums of `message_count`.
+**Alignment summary.** A record counts as *DMARC pass* when `dkim_aligned = 'pass'` or `spf_aligned = 'pass'`, otherwise as *DMARC fail*. The summary uses reported alignment and keeps disposition separate. Totals are sums of `message_count`. [RFC 9989 §5.3.5](https://www.rfc-editor.org/rfc/rfc9989.html#section-5.3.5)
+
+**Count representation.** Analytics returns every message count as a nonnegative decimal string, including per-record, summary, disposition and per-source counts. Sum and sort counts numerically before encoding. The browser preserves their digits even above JavaScript's safe integer range.
 
 ## 4. Analytics routes (from P2-04, unchanged)
 
@@ -100,6 +102,6 @@ Per source, both fixtures together: `192.0.2.10` 160 messages (pass), `2001:db8:
 | Same fixtures, `example.com` not verified | Intakes `unverified_domain`; analytics empty |
 | Same bytes submitted again | `duplicate`; totals unchanged |
 | Tenant B submits the same files | Tenant B gets its own totals; tenant A unchanged; each tenant gets 404 for the other's ids |
-| `failure-report.eml` | Refused at intake (422 `failure_report_disabled`); analytics unchanged |
+| `failure-report.eml` | When sent through a supported upload wrapper, refused before storage (422 `failure_report_disabled`); analytics unchanged. Unsupported media types are refused with 415. |
 
 `tests/unit/test_report_parser.py` and `tests/integration/test_report_processing.py` assert the per-fixture counts. A WP-009 test asserting the table above is part of AC-08.

@@ -16,4 +16,8 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. #26 merged after a fresh CI run against `main`. The denial-audit fix in #29 passed standalone and needs an integrated rerun. #30 has verified restore evidence and requires changes to worker privileges and expiry progress. [PO-028](../quality/ACCEPTANCE_REGISTER.md#po-028--wp-008-admission-denial-audit-and-worker-review)
 
+2026-12-11. #29 and #30 merged in order. The worker has a separate database identity and the independent sweeper progresses past locked rows. The integrated restore rehearsal passed 71 checks. The evidence and consumer contract remain assigned to Dev 1 in WP-008-04. [PO-029](../quality/ACCEPTANCE_REGISTER.md#po-029--upload-denial-audit-and-worker-re-review)
+
+2026-12-11. PO-030 accepted WP-008 for synthetic ingestion and approved the consumer contract and fixture handoff. Dev 1 can start WP-009 analytics and manual upload. Normalized-data retention remains open under DR-002. [Acceptance](../quality/ACCEPTANCE_REGISTER.md#po-030--wp-008-acceptance-and-wp-009-release)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)
