@@ -545,3 +545,40 @@ def test_sweeper_expires_during_long_processing(
     assert delay < 2.5  # one sweep interval (1 s) plus scheduling, not the processing time
     assert final_state(world, slow) == ("applied", None, "done", 0)
     print(f"expiry delay during long processing: {delay:.2f} s")
+
+
+# -- WP-008-10: the worker refuses a shared or privileged identity at start-up ----------
+
+
+def test_worker_refuses_to_run_as_the_runtime_role(world: World, capsys: Any) -> None:
+    settings = settings_for(world.db, report_intake_enabled=True)  # runtime credentials
+    assert worker.main(["--once"], settings) == 2
+    assert "not the report worker role" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "grant",
+    ['GRANT "{runtime}" TO "{worker}"', 'GRANT "{worker}" TO "{runtime}"'],
+    ids=["worker-member-of-runtime", "runtime-member-of-worker"],
+)
+def test_worker_refuses_shared_membership_with_the_runtime_role(
+    world: World, capsys: Any, grant: str
+) -> None:
+    names = {"runtime": world.db.runtime, "worker": world.db.worker}
+    su(world, grant.format(**names))
+    try:
+        assert worker.main(["--once"], worker_settings(world)) == 2
+        assert "shares membership with the runtime role" in capsys.readouterr().err
+    finally:
+        revoke = grant.replace("GRANT", "REVOKE").replace(" TO ", " FROM ")
+        su(world, revoke.format(**names))
+    assert worker.main(["--once"], worker_settings(world)) == 0
+
+
+def test_worker_refuses_a_privileged_role(world: World, capsys: Any) -> None:
+    su(world, f'ALTER ROLE "{world.db.worker}" CREATEDB')
+    try:
+        assert worker.main(["--once"], worker_settings(world)) == 2
+        assert "is privileged" in capsys.readouterr().err
+    finally:
+        su(world, f'ALTER ROLE "{world.db.worker}" NOCREATEDB')

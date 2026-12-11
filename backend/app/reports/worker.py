@@ -316,6 +316,43 @@ class Worker:
         logger.info("report_worker_stopped")
 
 
+def identity_problem(engine: Engine, settings: Settings) -> str | None:
+    """WP-008-10: why this connection must not run the worker, or None.
+
+    Migration 0008 refuses shared or privileged worker roles when it grants; this
+    repeats the check at start-up for databases provisioned by hand afterwards. The
+    worker must connect as the configured worker role, which must be unprivileged, not
+    the schema owner and not share membership with the runtime role in either direction.
+    """
+    with engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT current_user, "
+                "r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb "
+                "OR r.rolreplication, "
+                "current_user = (SELECT nspowner::regrole::text FROM pg_namespace "
+                "WHERE nspname = :schema), "
+                "coalesce((SELECT pg_has_role(current_user, rt.oid, 'MEMBER') "
+                "OR pg_has_role(rt.oid, r.oid, 'MEMBER') FROM pg_roles rt "
+                "WHERE rt.rolname = :runtime), false) "
+                "FROM pg_roles r WHERE r.rolname = current_user"
+            ),
+            {"schema": settings.db_schema, "runtime": settings.db_runtime_role},
+        ).one()
+    user, privileged, owner, shared = row
+    if user != settings.db_worker_role:
+        return f'connected as "{user}", not the report worker role "{settings.db_worker_role}"'
+    if user == settings.db_runtime_role:
+        return f'the report worker role "{user}" is also the runtime role'
+    if privileged:
+        return f'the report worker role "{user}" is privileged (SUPERUSER, BYPASSRLS, ...)'
+    if owner:
+        return f'the report worker role "{user}" owns the schema'
+    if shared:
+        return f'the report worker role "{user}" shares membership with the runtime role'
+    return None
+
+
 def main(argv: list[str] | None = None, settings: Settings | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.reports.worker")
     parser.add_argument(
@@ -329,6 +366,12 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         return 2
     engine = create_db_engine(settings)
     try:
+        problem = identity_problem(engine, settings)
+        if problem:
+            print(
+                f"error: {problem}; refusing to start (docs/operations/RUNTIME.md)", file=sys.stderr
+            )
+            return 2
         w = Worker(engine, settings)
         if args.once:
             print(f"handled {w.drain()} report job(s)")

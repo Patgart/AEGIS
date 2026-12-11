@@ -37,6 +37,8 @@ Behind a TLS-intercepting proxy, pass its CA to the image build: `AEGIS_BUILD_CA
 
 Created once by [`deploy/postgres/initdb/provision-roles.psql`](../../deploy/postgres/initdb/provision-roles.psql) on an empty volume; the same script provisions test databases and can be run by an operator against an external PostgreSQL.
 
+**Manually provisioned databases (WP-008-10).** If roles are created by hand instead of by the script, migration 0008 refuses a configuration that shares identities before it grants anything, so a refused run changes no privileges and never widens the runtime role. The report worker role (`AEGIS_DB_WORKER_ROLE`) must exist, must differ from the runtime role and from the migrator, must have none of SUPERUSER, BYPASSRLS, CREATEROLE, CREATEDB and REPLICATION, and must share no membership with the runtime role or the migrator, in either direction. The worker repeats the check at start-up and exits 2 if it connects as any other role, as a privileged role, as the schema owner or with runtime-role membership. Fix the roles and run the migration again; the same database then upgrades normally.
+
 | Role | Attributes | Privileges |
 | --- | --- | --- |
 | `aegis_migrator` | LOGIN; no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS | CONNECT + CREATE on database `aegis`; owns schema `aegis` and every object in it |
@@ -126,7 +128,7 @@ One JSON object per line on stdout: `timestamp` (UTC), `level`, `component`, `ev
 | Symptom | Check |
 | --- | --- |
 | `docker compose up` fails: secret file not found | Run `scripts/generate-dev-secrets.sh`. |
-| `migrate` exits non-zero | `docker compose logs migrate`. `runtime role ... does not exist`: the volume was initialized without the AEGIS init script; recreate the volume or run `provision-roles.psql` as a superuser. `refusing to grant`: the runtime role was given elevated attributes. |
+| `migrate` exits non-zero | `docker compose logs migrate`. `runtime role ... does not exist`: the volume was initialized without the AEGIS init script; recreate the volume or run `provision-roles.psql` as a superuser. `refusing to grant`: the runtime role was given elevated attributes. `report worker role ... is also the ... role`, `... must not share privileges through membership` or `refusing to grant it report privileges`: the worker role is shared or privileged; see the manually provisioned databases note under database roles. |
 | Readiness 503, log `database_unavailable` | `docker compose ps postgres`; password files changed after the volume was initialized (initdb runs only on an empty volume, so role passwords do not follow later secret changes). |
 | Readiness 503, log `schema_revision_mismatch` | Run `docker compose run --rm migrate`. The image is newer or older than the database schema. |
 | Port 8000 already in use | Set `AEGIS_API_PORT`. |

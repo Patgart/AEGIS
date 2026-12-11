@@ -50,24 +50,77 @@ FUNCTIONS = (
 )
 
 
-def _names() -> tuple[str, str]:
+def _settings() -> Settings:
     config = op.get_context().config
     if config is None:
         raise RuntimeError("migration context has no configuration")
     settings: Settings = config.attributes["settings"]
+    return settings
+
+
+def _names() -> tuple[str, str]:
+    settings = _settings()
     return settings.db_schema, settings.db_worker_role
+
+
+def _require_separate_worker_role(worker: str, runtime: str) -> None:
+    """WP-008-10: refuse a manually provisioned configuration that shares identities.
+
+    Runs before any grant, so a refused configuration changes nothing (in particular it
+    never widens the API's runtime role). The worker must be its own unprivileged login
+    role, distinct from the API's runtime role and the migrator, and neither may be a
+    member of the other: membership would let the API run the cross-tenant functions
+    or let the worker act as the API or as the schema owner.
+    """
+    bind = op.get_bind()
+    row = bind.execute(
+        text(
+            "SELECT rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication, "
+            "current_user FROM pg_roles WHERE rolname = :w"
+        ),
+        {"w": worker},
+    ).one_or_none()
+    if row is None:
+        raise RuntimeError(
+            f'database role "{worker}" does not exist: provision the report worker role first '
+            "(scripts/provision-worker-role.sh, docs/operations/RUNTIME.md)"
+        )
+    privileged, migrator = row
+    hint = " (docs/operations/RUNTIME.md, database roles)"
+    if worker in (runtime, migrator):
+        raise RuntimeError(
+            f'report worker role "{worker}" is also the '
+            f"{'runtime' if worker == runtime else 'migrator'} role: give the worker its own "
+            "role" + hint
+        )
+    if privileged:
+        raise RuntimeError(
+            f'report worker role "{worker}" has SUPERUSER, BYPASSRLS, CREATEROLE, CREATEDB or '
+            "REPLICATION; refusing to grant it report privileges" + hint
+        )
+    for member, of in (
+        (runtime, worker),
+        (worker, runtime),
+        (worker, migrator),
+        (migrator, worker),
+    ):
+        shared = bind.execute(
+            text(
+                "SELECT pg_has_role(m.oid, o.oid, 'MEMBER') FROM pg_roles m, pg_roles o "
+                "WHERE m.rolname = :m AND o.rolname = :o"
+            ),
+            {"m": member, "o": of},
+        ).scalar()
+        if shared:
+            raise RuntimeError(
+                f'role "{member}" is a member of "{of}": the report worker, runtime and '
+                "migrator roles must not share privileges through membership" + hint
+            )
 
 
 def upgrade() -> None:
     s, wk = _names()
-    exists = (
-        op.get_bind().execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": wk}).first()
-    )
-    if exists is None:
-        raise RuntimeError(
-            f'database role "{wk}" does not exist: provision the report worker role first '
-            "(scripts/provision-worker-role.sh, docs/operations/RUNTIME.md)"
-        )
+    _require_separate_worker_role(wk, _settings().db_runtime_role)
     op.execute(f"""
 CREATE POLICY report_jobs_owner_read ON "{s}".report_jobs
   FOR SELECT TO CURRENT_USER USING (true);
