@@ -232,14 +232,18 @@
 
 **Owner** Developer 1
 
-**Status** Ready for Development with synthetic fixtures under [ADR-0003](../decisions/ADR-0003.md) and DR-006. Scope covers AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07 and the synthetic AC-09 recovery and retention slice. Provide a package-scoped PR and evidence against the exact revision.
+**Status** In Progress with synthetic fixtures under [ADR-0003](../decisions/ADR-0003.md) and DR-006. Scope covers AEGIS-DATA-001, AEGIS-FR-003, AC-06, AC-07 and the synthetic AC-09 recovery and retention slice. Provide a package-scoped PR and evidence against the exact revision.
 
-| Task | Completion evidence |
-| --- | --- |
-| WP-008-01 · Intake and shared contract | Publish the API, state transitions and authorization rules. Store provenance, tenant-scoped deduplication key, bounded pending data and scheduled work in one durable transaction before acknowledging. Agree the analytics contract with the Product Owner. |
-| WP-008-02 · Bounded parsing and admission | Validate synthetic current and legacy aggregate fixtures. Enforce upload and expansion bounds, safe parser configuration, verified-domain admission and conflict handling. Keep failure-report intake disabled. |
-| WP-008-03 · Worker and recovery | Implement a leased PostgreSQL worker with retry limits and ownership checks. Prove reclaim, concurrent retries and one analytics effect. Delete pending bytes with the effect, rehearse logical backup without pending data, then restore and verify identical resubmissions requeue parked jobs once. Document pending bytes and deletion across the live database, WAL and backups. |
-| WP-008-04 · Acceptance evidence | Link automated AC-06, AC-07 and AC-09 results, tenant isolation checks, operator instructions and upgrade or rollback steps. Publish fixed fixtures and the approved consumer contract for WP-009. |
+| Task | Status | Completion evidence |
+| --- | --- | --- |
+| WP-008-01 · Intake and shared contract | Changes Required | Keep report intake disabled in the default deployment and opt in only for synthetic verification. Complete WP-008-05. Preserve the tenant-scoped atomic intake, requeue and Phase 1 contract checks. [PR #25](https://github.com/Patgart/AEGIS/pull/25) |
+| WP-008-02 · Bounded parsing and admission | Changes Required | Complete WP-008-06 and cap timestamps and message totals at their representable bounds. Preserve exact fixture totals and tenant-scoped verified-domain admission. [PR #26](https://github.com/Patgart/AEGIS/pull/26) |
+| WP-008-03 · Worker and recovery | Pending intake/processing contracts | Implement a leased PostgreSQL worker with retry limits and ownership checks. Prove reclaim, concurrent retries and one analytics effect. Delete pending bytes with the effect, rehearse logical backup without pending data, then restore and verify identical resubmissions requeue parked jobs once. Document pending bytes and deletion across the live database, WAL and backups. |
+| WP-008-04 · Acceptance evidence | Pending worker and recovery | Link automated AC-06, AC-07 and AC-09 results, tenant isolation checks, operator instructions and upgrade or rollback steps. Publish fixed fixtures and the approved consumer contract for WP-009. |
+| WP-008-05 · Isolate upload capacity from database capacity | Ready for Development | Release the authorization connection before waiting for a slot or the body. Recheck access before the durable write. Verify ordinary authenticated operations remain responsive during stalled uploads. |
+| WP-008-06 · Enforce report identity and admission at the contract boundary | Ready for Development | Match conflict handling to the approved date-scoped identity. Refuse disabled failure-report content before durable storage and verify the terminal rejection behavior for out-of-range normalized values. |
+
+Resolve and re-review #25 first, then retarget #26 to `main` and verify the integrated parser and intake changes. [PO-026](../quality/ACCEPTANCE_REGISTER.md#po-026--wp-008-intake-and-parser-review)
 
 ## WP-009 Analytics workflow
 
