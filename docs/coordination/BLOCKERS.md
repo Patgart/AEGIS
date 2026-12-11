@@ -7,6 +7,6 @@
 | B-03 | Phase 1 preview acceptance | Resolved in WP-007. The integrated revision passed the bounded sign-in, Firefox, browser, DNS and restore checks. |
 | B-04 | Real data, network exposure and production release | Human owner handles DR-001–DR-004 when those gates approach. The loopback synthetic foundation can proceed. |
 | B-05 | WP-008, WP-009 | Resolved for synthetic WP-008 development. WP-009 implementation waits for Dev 1 to publish the ingestion interfaces and fixtures and for PO review. DR-002 governs real-data handling and retention. |
-| B-06 | WP-008-01, WP-008-02 | Dev 1 resolves the activation, connection lifetime, report admission and identity findings in PO-026. #25 precedes #26. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
+| B-06 | WP-008-02 | #25 is merged and #26 now targets `main`. Dev 1 closes the fail-closed admission finding before parser merge. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
 
 Environment assumptions and remote branch controls are tracked in [decision requests](DECISION_REQUESTS.md).

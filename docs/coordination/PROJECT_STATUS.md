@@ -12,4 +12,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. WP-008 intake and parser entered review in PRs #25 and #26. Both application CI runs passed. Intake activation, database connection lifetime, report identity and disabled report admission require changes before merge. Dev 1 owns the rework. [PO-026](../quality/ACCEPTANCE_REGISTER.md#po-026--wp-008-intake-and-parser-review)
 
+2026-12-11. #25 merged with intake disabled by default and database connections released during streaming. #26 now targets `main`; its format-admission check still needs changes. Dev 1 owns the fix and the upload denial-audit follow-up. [PO-027](../quality/ACCEPTANCE_REGISTER.md#po-027--wp-008-intake-and-parser-re-review)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)
