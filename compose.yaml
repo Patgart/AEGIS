@@ -131,7 +131,18 @@ services:
       <<: *backend-env
       AEGIS_DB_USER: aegis_worker
       AEGIS_DB_PASSWORD_FILE: /run/secrets/aegis_db_worker_password
+      AEGIS_REPORT_WORKER_HEARTBEAT_FILE: /tmp/aegis-worker.heartbeat
     secrets: [aegis_db_worker_password]
+    # The image's health check probes the API's HTTP port, which the worker does not serve
+    # (WP-008-11). The processing loop touches the heartbeat file on every pass; the check
+    # fails when it is missing or older than lease + 90 s. It reads no database, so an
+    # outage that the worker rides out with back-off does not mark it dead.
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.reports.worker", "--health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
     networks: [data]
     depends_on:
       migrate: {condition: service_completed_successfully}

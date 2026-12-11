@@ -99,6 +99,10 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/compose-smoke.sh
+      # WP-008-11: reports-profile worker becomes healthy via its heartbeat and drains on stop.
+      - run: scripts/tests/worker-health.sh
+        env:
+          AEGIS_SKIP_BUILD: "1"
       # PO-018: benchmark cleanup only touches the Compose project its run reserved.
       - run: scripts/tests/compose-project-safety.sh
 
