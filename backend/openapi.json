@@ -25,6 +25,136 @@
         "title": "AccountOut",
         "type": "object"
       },
+      "AnalyticsSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "disposition": {
+            "$ref": "#/components/schemas/Dispositions"
+          },
+          "dkim_aligned_fail": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Dkim Aligned Fail",
+            "type": "string"
+          },
+          "dkim_aligned_pass": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Dkim Aligned Pass",
+            "type": "string"
+          },
+          "dmarc_fail": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Dmarc Fail",
+            "type": "string"
+          },
+          "dmarc_pass": {
+            "description": "Messages with DKIM or SPF aligned pass",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Dmarc Pass",
+            "type": "string"
+          },
+          "domain_id": {
+            "format": "uuid",
+            "title": "Domain Id",
+            "type": "string"
+          },
+          "from": {
+            "description": "First UTC day (inclusive)",
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "messages": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Messages",
+            "type": "string"
+          },
+          "reports": {
+            "description": "Applied reports whose begin_at falls in the window",
+            "minimum": 0.0,
+            "title": "Reports",
+            "type": "integer"
+          },
+          "spf_aligned_fail": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Spf Aligned Fail",
+            "type": "string"
+          },
+          "spf_aligned_pass": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Spf Aligned Pass",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last UTC day (inclusive)",
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain_id",
+          "from",
+          "to",
+          "reports",
+          "messages",
+          "dmarc_pass",
+          "dmarc_fail",
+          "dkim_aligned_pass",
+          "dkim_aligned_fail",
+          "spf_aligned_pass",
+          "spf_aligned_fail",
+          "disposition"
+        ],
+        "title": "AnalyticsSummary",
+        "type": "object"
+      },
+      "AuthResult": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "result": {
+            "title": "Result",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "selector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selector"
+          }
+        },
+        "required": [
+          "domain",
+          "result"
+        ],
+        "title": "AuthResult",
+        "type": "object"
+      },
       "Capability": {
         "enum": [
           "memberships:read",
@@ -33,7 +163,8 @@
           "domains:manage",
           "audit:read",
           "reports:read",
-          "reports:submit"
+          "reports:submit",
+          "analytics:read"
         ],
         "title": "Capability",
         "type": "string"
@@ -75,6 +206,43 @@
           "expires_at"
         ],
         "title": "Challenge",
+        "type": "object"
+      },
+      "Dispositions": {
+        "additionalProperties": false,
+        "properties": {
+          "none": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "None",
+            "type": "string"
+          },
+          "pass": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Pass",
+            "type": "string"
+          },
+          "quarantine": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Quarantine",
+            "type": "string"
+          },
+          "reject": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Reject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "none",
+          "pass",
+          "quarantine",
+          "reject"
+        ],
+        "title": "Dispositions",
         "type": "object"
       },
       "Domain": {
@@ -242,6 +410,130 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "EvidenceRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "begin_at": {
+            "format": "date-time",
+            "title": "Begin At",
+            "type": "string"
+          },
+          "disposition": {
+            "title": "Disposition",
+            "type": "string"
+          },
+          "dkim_aligned": {
+            "title": "Dkim Aligned",
+            "type": "string"
+          },
+          "dkim_results": {
+            "items": {
+              "$ref": "#/components/schemas/AuthResult"
+            },
+            "title": "Dkim Results",
+            "type": "array"
+          },
+          "end_at": {
+            "format": "date-time",
+            "title": "End At",
+            "type": "string"
+          },
+          "envelope_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envelope From"
+          },
+          "envelope_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Envelope To"
+          },
+          "header_from": {
+            "title": "Header From",
+            "type": "string"
+          },
+          "id": {
+            "description": "Stable record id",
+            "title": "Id",
+            "type": "integer"
+          },
+          "messages": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Messages",
+            "type": "string"
+          },
+          "org_name": {
+            "title": "Org Name",
+            "type": "string"
+          },
+          "override_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Override Reasons",
+            "type": "array"
+          },
+          "report": {
+            "description": "Applied report (intake id); see GET /reports/{id}",
+            "format": "uuid",
+            "title": "Report",
+            "type": "string"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "source_ip": {
+            "title": "Source Ip",
+            "type": "string"
+          },
+          "spf_aligned": {
+            "title": "Spf Aligned",
+            "type": "string"
+          },
+          "spf_results": {
+            "items": {
+              "$ref": "#/components/schemas/AuthResult"
+            },
+            "title": "Spf Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "report",
+          "org_name",
+          "report_id",
+          "begin_at",
+          "end_at",
+          "source_ip",
+          "messages",
+          "disposition",
+          "dkim_aligned",
+          "spf_aligned",
+          "override_reasons",
+          "header_from",
+          "envelope_from",
+          "envelope_to",
+          "dkim_results",
+          "spf_results"
+        ],
+        "title": "EvidenceRecord",
+        "type": "object"
+      },
       "HealthStatus": {
         "properties": {
           "status": {
@@ -354,6 +646,60 @@
           "capabilities"
         ],
         "title": "MembershipOut",
+        "type": "object"
+      },
+      "RecordPage": {
+        "additionalProperties": false,
+        "properties": {
+          "domain_id": {
+            "format": "uuid",
+            "title": "Domain Id",
+            "type": "string"
+          },
+          "from": {
+            "description": "First UTC day (inclusive)",
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRecord"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "source_ip": {
+            "title": "Source Ip",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last UTC day (inclusive)",
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain_id",
+          "from",
+          "to",
+          "source_ip",
+          "items",
+          "next_cursor"
+        ],
+        "title": "RecordPage",
         "type": "object"
       },
       "ReportIntake": {
@@ -612,6 +958,105 @@
         "title": "SessionOut",
         "type": "object"
       },
+      "SourcePage": {
+        "additionalProperties": false,
+        "properties": {
+          "domain_id": {
+            "format": "uuid",
+            "title": "Domain Id",
+            "type": "string"
+          },
+          "from": {
+            "description": "First UTC day (inclusive)",
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "to": {
+            "description": "Last UTC day (inclusive)",
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain_id",
+          "from",
+          "to",
+          "items",
+          "next_cursor"
+        ],
+        "title": "SourcePage",
+        "type": "object"
+      },
+      "SourceSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "dmarc_fail": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Dmarc Fail",
+            "type": "string"
+          },
+          "dmarc_pass": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Dmarc Pass",
+            "type": "string"
+          },
+          "messages": {
+            "description": "Exact message count as a decimal string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "title": "Messages",
+            "type": "string"
+          },
+          "reporting_orgs": {
+            "description": "Distinct reporting organizations, sorted",
+            "items": {
+              "type": "string"
+            },
+            "title": "Reporting Orgs",
+            "type": "array"
+          },
+          "reports": {
+            "minimum": 0.0,
+            "title": "Reports",
+            "type": "integer"
+          },
+          "source_ip": {
+            "title": "Source Ip",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_ip",
+          "messages",
+          "dmarc_pass",
+          "dmarc_fail",
+          "reports",
+          "reporting_orgs"
+        ],
+        "title": "SourceSummary",
+        "type": "object"
+      },
       "SubmissionOutcome": {
         "enum": [
           "new",
@@ -821,6 +1266,430 @@
         "summary": "Sign In",
         "tags": [
           "session"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/analytics/sources": {
+      "get": {
+        "operationId": "listAnalyticsSources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A verified domain of this tenant",
+            "in": "query",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "description": "A verified domain of this tenant",
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First UTC day, inclusive",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First UTC day, inclusive",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (at most 366 days)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last UTC day, inclusive (at most 366 days)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 400,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourcePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "forbidden (missing analytics:read)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found: unknown or non-member tenant, or a domain id that is not a verified domain of this tenant"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_input: range over 366 days, 'to' before 'from', bad cursor or IP"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Sending sources by message count, then IP (analytics:read)",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/analytics/sources/{source_ip}/records": {
+      "get": {
+        "operationId": "listAnalyticsRecords",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_ip",
+            "required": true,
+            "schema": {
+              "title": "Source Ip",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A verified domain of this tenant",
+            "in": "query",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "description": "A verified domain of this tenant",
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First UTC day, inclusive",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First UTC day, inclusive",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (at most 366 days)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last UTC day, inclusive (at most 366 days)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 400,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "forbidden (missing analytics:read)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found: unknown or non-member tenant, or a domain id that is not a verified domain of this tenant"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_input: range over 366 days, 'to' before 'from', bad cursor or IP"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Evidence records of one source, newest report first (analytics:read)",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/tenants/{tenant_id}/analytics/summary": {
+      "get": {
+        "operationId": "getAnalyticsSummary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Tenant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A verified domain of this tenant",
+            "in": "query",
+            "name": "domain_id",
+            "required": true,
+            "schema": {
+              "description": "A verified domain of this tenant",
+              "format": "uuid",
+              "title": "Domain Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First UTC day, inclusive",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "First UTC day, inclusive",
+              "format": "date",
+              "title": "From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last UTC day, inclusive (at most 366 days)",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "Last UTC day, inclusive (at most 366 days)",
+              "format": "date",
+              "title": "To",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "unauthenticated"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "forbidden (missing analytics:read)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "not_found: unknown or non-member tenant, or a domain id that is not a verified domain of this tenant"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "invalid_input: range over 366 days, 'to' before 'from', bad cursor or IP"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Error envelope"
+          }
+        },
+        "summary": "Message totals for one verified domain and UTC day range (analytics:read)",
+        "tags": [
+          "analytics"
         ]
       }
     },
