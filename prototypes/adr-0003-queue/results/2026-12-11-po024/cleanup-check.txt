@@ -1,0 +1,16 @@
+PASS  successful run exit 0
+PASS  successful run reported its cleanup: cleanup: removed 2 containers and 2 anonymous volumes of adr3-ba4091b76924
+PASS  success: container set unchanged (run's removed, unrelated present)
+PASS  success: volume set unchanged (run's anonymous volumes removed, unrelated present)
+PASS  success: unrelated container still running
+PASS  interrupted run had its 2 containers up when signalled
+PASS  interrupted run exit 143 (SIGTERM)
+PASS  interrupted run reported its cleanup: cleanup: removed 2 containers and 2 anonymous volumes of adr3-966994171e8b
+PASS  interrupted: container set unchanged (run's removed, unrelated present)
+PASS  interrupted: volume set unchanged (run's anonymous volumes removed, unrelated present)
+PASS  interrupted: unrelated container still running
+PASS  run whose cleanup fails exits 4
+PASS  cleanup failure recorded in cleanup.txt
+PASS  fault: container set unchanged (run's removed, unrelated present)
+PASS  fault: volume set unchanged (run's anonymous volumes removed, unrelated present)
+PASS  fault: unrelated container still running

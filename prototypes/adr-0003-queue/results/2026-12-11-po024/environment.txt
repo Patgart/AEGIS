@@ -1,0 +1,9 @@
+run: adr3-b64c75251589
+revision: e8baf1505de4d3c0a0e1b68335a623f4010a0e51762b8e074b4b02d9ff887b1d
+dirty: no
+profile: full, repeats: 3
+host: Linux 6.18.44-fc-v1523 x86_64, 4 CPUs, 15.7 GiB
+docker: 29.9.3
+postgres: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328, --cpus 2 --memory 1g, 18.7 (Debian 18.7-1.pgdg13+5)
+rabbitmq: rabbitmq:4.2-alpine@sha256:260a1a45e055e8481ca5665bc4468e94b094200f6a58f11e3be0839adf702011, --cpus 1 --memory 512m, 4.2.9
+clients: psycopg[binary]==3.3.10, pika==1.5.1, Python 3.13.18

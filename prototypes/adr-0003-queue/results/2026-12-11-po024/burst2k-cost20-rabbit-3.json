@@ -1,0 +1,85 @@
+{
+  "mode": "rabbit",
+  "run_id": "508ef2699fa3",
+  "schema": "bench_508ef2699fa3",
+  "source": {
+    "revision": "e8baf1505de4d3c0a0e1b68335a623f4010a0e51762b8e074b4b02d9ff887b1d",
+    "dirty": "no"
+  },
+  "versions": {
+    "psycopg": "3.3.10",
+    "pika": "1.5.1",
+    "python": "3.13.18"
+  },
+  "workload": {
+    "submissions": 2200,
+    "unique": 2000,
+    "duplicates": 200,
+    "producers": 8,
+    "workers": 4,
+    "cost_ms": 20.0,
+    "lease_s": 3.0,
+    "poll_ms": 20.0
+  },
+  "windows_s": {
+    "intake": 3.58,
+    "drain": 18.23
+  },
+  "rates_per_s": {
+    "submitted_during_intake": 614.4,
+    "unique_during_intake": 558.6,
+    "completed_during_intake": 74.6,
+    "completed_over_drain": 109.7
+  },
+  "ack_ms": {
+    "p50": 12.29,
+    "p95": 18.91,
+    "p99": 22.14,
+    "max": 39.66
+  },
+  "submit_to_effect_ms": {
+    "p50": 7917.76,
+    "p95": 13942.73,
+    "p99": 14436.77,
+    "max": 14561.7
+  },
+  "probe_ms": {
+    "idle": {
+      "p50": 1.19,
+      "p95": 1.5,
+      "p99": 2.24,
+      "max": 2.24
+    },
+    "under_load": {
+      "p50": 0.89,
+      "p95": 4.4,
+      "p99": 6.44,
+      "max": 9.25
+    }
+  },
+  "broker_queue_depth_after_drain": 0,
+  "recovery": {
+    "crashed_job": 5,
+    "crashed_worker": "w0",
+    "client_acknowledged_before_crash": true,
+    "completed_by": "w1",
+    "attempt_or_delivery": 2,
+    "job_state": null,
+    "intake_state": "applied",
+    "payload_left": false,
+    "effects": 1
+  },
+  "checks": {
+    "no_worker_or_producer_error": true,
+    "every_unique_report_applied_once": true,
+    "duplicates_acknowledged_without_work": true,
+    "analytics_total_exact": true,
+    "no_pending_payload_left": true,
+    "every_intake_applied": true,
+    "crash_after_recorded_acknowledgment": true,
+    "crashed_job_recovered_by_another_worker": true,
+    "crashed_job_one_effect_payload_deleted_applied": true,
+    "broker_queue_empty_after_drain": true
+  },
+  "errors": []
+}

@@ -1,0 +1,24 @@
+{
+  "mode": "restore-prepare",
+  "run_id": "51e469b9be46",
+  "schema": "bench_51e469b9be46",
+  "source": {
+    "revision": "e8baf1505de4d3c0a0e1b68335a623f4010a0e51762b8e074b4b02d9ff887b1d",
+    "dirty": "no"
+  },
+  "versions": {
+    "psycopg": "3.3.10",
+    "pika": null,
+    "python": "3.13.18"
+  },
+  "intake_states": {
+    "applied": 200,
+    "pending": 200
+  },
+  "pending_payloads": 200,
+  "checks": {
+    "half_applied": true,
+    "rest_pending_with_payload": true
+  },
+  "errors": []
+}
