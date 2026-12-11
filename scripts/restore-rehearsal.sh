@@ -7,6 +7,8 @@
 #    controlled DNS responder, and loads synthetic data through the operator CLI and the
 #    API: an instance admin, two tenants with admins and a viewer, a denied (audited)
 #    action, and a domain verified through the real "servers" resolver adapter.
+#    Report intake (WP-008-03, synthetic): one report applied by the worker and one
+#    left pending, so the backup runs while report bytes await processing.
 # 2. Takes an encrypted backup with scripts/backup.sh and a throwaway key, then destroys
 #    the source stack and its volume (total loss of the core data).
 # 3. Restores into a separate project (aegis-rh-<run>-restore, API on :8011) with
@@ -14,7 +16,9 @@
 #    readiness, application role attributes, forced RLS, sign-in with restored
 #    credentials, tenant separation for memberships and domains, the restored domain
 #    verification, revoked restored sessions, the audit trail, and that no password or
-#    challenge value appears in logs, audit details or the restored database.
+#    challenge value appears in logs, audit details or the restored database. Reports:
+#    the pending bytes are not in the restored database, restore.sh parked that report,
+#    identical resubmission requeues it exactly once and the worker applies it.
 # 4. Writes timed evidence (Markdown) to $AEGIS_EVIDENCE_DIR (default ./backups/evidence).
 #
 # Set AEGIS_BUILD_CA_FILE when building behind a TLS-intercepting proxy, AEGIS_SKIP_BUILD=1
@@ -78,6 +82,28 @@ scan_absent() { # needles-file file...
   case "$rc" in 0) return 1 ;; 1) return 0 ;; *) return 2 ;; esac
 }
 
+report_xml() { # report-id -> minimal synthetic RFC 7489 aggregate report for rehearsal.example
+  printf '%s' '<?xml version="1.0"?><feedback><report_metadata><org_name>receiver.example</org_name>' \
+    '<email>r@receiver.example</email><report_id>'"$1"'</report_id><date_range><begin>1796947200</begin>' \
+    '<end>1797033599</end></date_range></report_metadata><policy_published><domain>rehearsal.example</domain>' \
+    '<p>none</p></policy_published><record><row><source_ip>192.0.2.1</source_ip><count>7</count>' \
+    '<policy_evaluated><disposition>none</disposition><dkim>pass</dkim><spf>pass</spf></policy_evaluated>' \
+    '</row><identifiers><header_from>rehearsal.example</header_from></identifiers></record></feedback>'
+}
+submit_report() { # port jar csrf file -> prints "<http status> <outcome>"
+  local out
+  out="$(curl -s -w '\n%{http_code}' --max-time 10 -b "$2" -X POST -H "Origin: http://127.0.0.1:$1" \
+    -H "X-CSRF-Token: $3" -H 'Content-Type: application/xml' --data-binary "@$4" \
+    "http://127.0.0.1:$1/api/v1/tenants/$tenant_a/reports")" || true
+  printf '%s %s\n' "$(tail -n1 <<<"$out")" "$(head -n -1 <<<"$out" | jq -r .outcome 2>/dev/null)"
+}
+drain_reports() { # project port -> prints the worker's summary line
+  local compose=(docker compose -p "$1" -f compose.yaml)
+  [[ "$1" == "$SRC" ]] && compose=("${SRC_COMPOSE[@]}")
+  AEGIS_API_PORT="$2" "${compose[@]}" run --rm -T --no-deps worker \
+    python -m app.reports.worker --once | grep '^handled ' || true
+}
+
 log "environment"
 env_line="$(uname -srm); $(docker version --format 'Docker Engine {{.Server.Version}}'); Docker Compose $(docker compose version --short 2>/dev/null || echo unknown)"
 echo "$env_line"
@@ -95,6 +121,10 @@ if [[ "${AEGIS_SKIP_BUILD:-0}" != "1" ]]; then
 fi
 
 log "source stack with synthetic data"
+# Report intake is refused in production while DR-002 is open, so the rehearsal stacks
+# run as "development" with intake on. Nothing else depends on the environment name:
+# Secure cookies and production Argon2id parameters stay as in production.
+export AEGIS_ENVIRONMENT=development AEGIS_REPORT_INTAKE_ENABLED=true
 export AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$SRC_PORT"
 export AEGIS_API_BIND_ADDRESS=127.0.0.1
 mkdir -p "$AEGIS_REHEARSAL_DNS_DIR" && chmod 755 "$AEGIS_REHEARSAL_DNS_DIR"
@@ -139,6 +169,18 @@ jq -n --arg n "$(jq -r .record_name <<<"$challenge")" --arg v "$challenge_value"
 chmod 644 "$AEGIS_REHEARSAL_DNS_DIR/records.json"
 verified="$(post "$domains/$domain_id/verify" | jq -r .outcome)"
 [[ "$verified" == "verified" ]] && pass "source: domain verified through the controlled resolver" || fail "source: verify outcome $verified"
+# Reports (WP-008-03): one applied by the worker, one still pending at backup time.
+report_xml "applied-$(rand)" > "$work/report-applied.xml"
+pending_marker="pending-$(rand)"
+report_xml "$pending_marker" > "$work/report-pending.xml"
+r="$(submit_report $SRC_PORT "$work/alice-src.jar" "$csrf_alice" "$work/report-applied.xml")"
+[[ "$r" == "201 new" ]] && pass "source: report submitted" || fail "source: report submission returned $r"
+drained="$(drain_reports "$SRC" $SRC_PORT)"
+[[ "$drained" == "handled 1 report job(s)" ]] && pass "source: worker applied the report" || fail "source: worker: $drained"
+r="$(submit_report $SRC_PORT "$work/alice-src.jar" "$csrf_alice" "$work/report-pending.xml")"
+[[ "$r" == "201 new" ]] && pass "source: second report submitted and left pending" || fail "source: pending submission returned $r"
+states="$(psql_src "SELECT string_agg(i.state || ':' || j.state, ',' ORDER BY i.received_at) FROM aegis.report_intakes i JOIN aegis.report_jobs j ON j.intake_id = i.id")"
+[[ "$states" == "applied:done,pending:queued" ]] && pass "source: report states before backup $states" || fail "source: report states $states"
 # Keep the source logs: the challenge value must not appear in them.
 collect "$work/source.log" "${SRC_COMPOSE[@]}" logs --no-color api dns || fail "could not collect the source logs"
 
@@ -168,6 +210,9 @@ leftovers="$(find "$work/concurrent" -type f ! -name '*.dump.gpg' ! -name '*.jso
   || fail "concurrent backups: exit ok=$concurrent_ok, verified pairs=$pairs, leftover files=$leftovers"
 manifest="${dump%.dump.gpg}.json"
 jq . "$manifest"
+[[ "$(jq -r .row_counts.report_pending_payloads "$manifest")" == "1" ]] \
+  && pass "source held 1 pending report payload at backup time" \
+  || fail "manifest pending payload count: $(jq -r .row_counts.report_pending_payloads "$manifest")"
 [[ "$(head -c 5 "$dump")" != "PGDMP" ]] && pass "backup is encrypted (no PGDMP header)" || fail "backup is not encrypted"
 printf '%s\n' 'Synthetic A' 'argon2' > "$work/plaintext.needles"
 if collect "$work/backup.strings" strings -n 4 "$dump"; then
@@ -226,12 +271,13 @@ rev="$(psql_dst 'SELECT version_num FROM aegis.alembic_version')"
 [[ "$rev" == "$(jq -r .schema_revision "$manifest")" ]] && pass "schema revision $rev preserved (migration no-op)" || fail "revision $rev differs from manifest"
 for table in $(jq -r '.row_counts | keys[]' "$manifest"); do
   want="$(jq -r --arg t "$table" '.row_counts[$t]' "$manifest")"
-  [[ "$table" == "audit_events" ]] && want=$((want + 1))  # + instance.restored
+  [[ "$table" == "audit_events" ]] && want=$((want + 2))  # + instance.restored, report.parked
+  [[ "$table" == "report_pending_payloads" ]] && want=0  # data excluded from every backup
   got="$(psql_dst "SELECT count(*) FROM aegis.\"$table\"")"
   [[ "$got" == "$want" ]] && pass "rows $table = $got" || fail "rows $table = $got, expected $want"
 done
 roles="$(psql_dst "SELECT string_agg(rolname || '=' || rolsuper::int || rolbypassrls::int || rolcreaterole::int || rolcreatedb::int, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'aegis_%'")"
-[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
+[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000 aegis_worker=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
 owned="$(psql_dst "SELECT count(*) FROM pg_tables WHERE schemaname = 'aegis' AND tableowner <> 'aegis_migrator'")"
 [[ "$owned" == "0" ]] && pass "all tables owned by the migrator" || fail "$owned tables not owned by the migrator"
 # Every tenant-scoped table (one with a tenant_id column) and tenants itself must keep
@@ -267,13 +313,41 @@ if sign_in $DST_PORT carol "${pw[carol]}" "$work/carol.jar" >/dev/null; then
 else
   fail "carol cannot sign in"
 fi
+[[ "$(sed -n 's/^parked_reports=//p' <<<"$restore_out")" == "1" ]] && pass "restore parked 1 pending report" || fail "restore parked: $(sed -n 's/^parked_reports=//p' <<<"$restore_out")"
+states="$(psql_dst "SELECT string_agg(i.state || ':' || j.state, ',' ORDER BY i.received_at) FROM aegis.report_intakes i JOIN aegis.report_jobs j ON j.intake_id = i.id")"
+[[ "$states" == "applied:done,needs_resubmission:parked" ]] && pass "restored report states $states" || fail "restored report states $states"
+# The pending report's id exists only inside its bytes until it is applied, so it must
+# not appear anywhere in the restored database before resubmission.
+printf '%s\n' "$pending_marker" > "$work/pending.needles"
+if collect "$work/restored-before-resubmission.sql" docker compose -p "$DST" exec -T -u postgres postgres pg_dump -U postgres -d aegis; then
+  scan_absent "$work/pending.needles" "$work/restored-before-resubmission.sql" && rc=0 || rc=$?
+  case "$rc" in
+    0) pass "pending report bytes absent from the restored database" ;;
+    1) fail "pending report bytes restored from the backup" ;;
+    *) fail "pending bytes scan failed" ;;
+  esac
+else
+  fail "could not dump the restored database for the pending bytes scan"
+fi
+drained="$(drain_reports "$DST" $DST_PORT)"
+[[ "$drained" == "handled 0 report job(s)" ]] && pass "worker claims no parked report" || fail "worker before resubmission: $drained"
+r1="$(submit_report $DST_PORT "$work/alice.jar" "$csrf_a" "$work/report-pending.xml")"
+r2="$(submit_report $DST_PORT "$work/alice.jar" "$csrf_a" "$work/report-pending.xml")"
+[[ "$r1" == "200 requeued" && "$r2" == "200 duplicate" ]] \
+  && pass "identical resubmission requeued once, then duplicate" || fail "resubmissions: $r1 / $r2"
+drained="$(drain_reports "$DST" $DST_PORT)"
+[[ "$drained" == "handled 1 report job(s)" ]] && pass "worker applied the resubmitted report" || fail "worker after resubmission: $drained"
+outcome="$(psql_dst "SELECT (SELECT string_agg(state, ',' ORDER BY received_at) FROM aegis.report_intakes) || ' reports=' || (SELECT count(*) FROM aegis.aggregate_reports) || ' requeues=' || (SELECT count(*) FROM aegis.report_requeue_events) || ' pending=' || (SELECT count(*) FROM aegis.report_pending_payloads)")"
+[[ "$outcome" == "applied,applied reports=2 requeues=1 pending=0" ]] \
+  && pass "each report applied exactly once; bytes deleted ($outcome)" || fail "reports after resubmission: $outcome"
 logout="$(status -b "$work/alice.jar" -X DELETE -H "Origin: $API" -H "X-CSRF-Token: $csrf_a" "$API/api/v1/session")"
 [[ "$logout" == "204" ]] && pass "CSRF-protected mutation works after restore" || fail "sign-out returned $logout"
 trail="$(psql_dst "SELECT string_agg(DISTINCT action || ':' || outcome, ' ' ORDER BY action || ':' || outcome) FROM aegis.audit_events")"
 echo "audit: $trail"
 for want in instance.bootstrapped:success tenant.created:success membership.created:success \
             membership.role_changed:denied domain.created:success domain.challenge_issued:success \
-            domain.verification:failed domain.verification:success instance.restored:success; do
+            domain.verification:failed domain.verification:success instance.restored:success \
+            report.submitted:success report.processed:success report.parked:success; do
   [[ " $trail " == *" $want "* ]] && pass "audit has $want" || fail "audit lacks $want"
 done
 printf '%s\n' "${pw[@]}" > "$work/password.needles"

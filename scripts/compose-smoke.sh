@@ -89,10 +89,20 @@ if "${COMPOSE[@]}" exec -T api test -e /run/secrets/aegis_db_migrator_password; 
 else
   pass "api has no migrator secret"
 fi
+if "${COMPOSE[@]}" exec -T api test -e /run/secrets/aegis_db_worker_password; then
+  fail "api can see worker secret"
+else
+  pass "api has no worker secret"
+fi
 roles="$("${COMPOSE[@]}" exec -T -u postgres postgres psql -U postgres -d aegis -tAc \
   "SELECT string_agg(rolname || '=' || rolsuper::int || rolbypassrls::int || rolcreaterole::int || rolcreatedb::int, ' ' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'aegis_%'")"
 echo "roles (super,bypassrls,createrole,createdb): $roles"
-[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
+[[ "$roles" == "aegis_migrator=0000 aegis_runtime=0000 aegis_worker=0000" ]] && pass "unprivileged application roles" || fail "role attributes: $roles"
+# WP-008-08: only the worker role may run the cross-tenant report worker functions.
+worker_fns="$("${COMPOSE[@]}" exec -T -u postgres postgres psql -U postgres -d aegis -tAc \
+  "SELECT string_agg(r || ':' || has_function_privilege(r, f, 'EXECUTE')::int, ' ' ORDER BY r, f) FROM unnest(ARRAY['aegis_runtime', 'aegis_worker']) r, unnest(ARRAY['aegis.report_job_claim(text,int)', 'aegis.report_expiry_lock(int,int)', 'aegis.report_pending_overdue(int)']) f")"
+[[ "$worker_fns" == "aegis_runtime:0 aegis_runtime:0 aegis_runtime:0 aegis_worker:1 aegis_worker:1 aegis_worker:1" ]] \
+  && pass "only the worker role executes the report worker functions" || fail "worker function privileges: $worker_fns"
 
 log "database outage"
 "${COMPOSE[@]}" stop postgres

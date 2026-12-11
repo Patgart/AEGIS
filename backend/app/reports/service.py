@@ -133,8 +133,9 @@ def submit(
         )
         conn.execute(
             text(
-                "UPDATE report_jobs SET state = 'queued', available_at = now(), "
-                "lease_until = NULL, worker = NULL WHERE intake_id = :id AND state = 'parked'"
+                "UPDATE report_jobs SET state = 'queued', available_at = now(), attempts = 0, "
+                "lease_until = NULL, worker = NULL, last_error_code = NULL "
+                "WHERE intake_id = :id AND state = 'parked'"
             ),
             {"id": intake_id},
         )

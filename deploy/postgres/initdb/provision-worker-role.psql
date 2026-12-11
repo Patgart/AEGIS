@@ -1,0 +1,20 @@
+-- AEGIS report worker role (WP-008-08). Included by provision-roles.psql on first
+-- initialization, and run on its own by scripts/provision-worker-role.sh to add the
+-- role to an existing database. Idempotent: an existing role only gets its password
+-- reset from the file.
+--
+-- Required psql variables: db_name, worker_role, worker_password_file.
+--
+-- The worker role runs the leased report worker. Like the runtime role it can connect
+-- but cannot create objects, bypass row-level security, create roles or databases.
+-- Migration 0008 grants it the report tables it processes and, unlike the API's
+-- runtime role, EXECUTE on the cross-tenant claim and expiry functions.
+\set ON_ERROR_STOP on
+\set worker_password `cat -- :'worker_password_file'`
+
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE '
+              'NOBYPASSRLS NOREPLICATION NOINHERIT', :'worker_role', :'worker_password')
+ WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'worker_role') \gexec
+SELECT format('ALTER ROLE %I LOGIN PASSWORD %L NOSUPERUSER NOCREATEDB NOCREATEROLE '
+              'NOBYPASSRLS NOREPLICATION NOINHERIT', :'worker_role', :'worker_password') \gexec
+GRANT CONNECT ON DATABASE :"db_name" TO :"worker_role";

@@ -52,11 +52,18 @@ class Database:
     runtime: str
     migrator_password_file: Path
     runtime_password_file: Path
+    worker: str
+    worker_password_file: Path
+
+    def password_file(self, role: str) -> Path:
+        if role == self.migrator:
+            return self.migrator_password_file
+        if role == self.worker:
+            return self.worker_password_file
+        return self.runtime_password_file
 
     def settings(self, role: str, **overrides: object) -> Settings:
-        password_file = (
-            self.migrator_password_file if role == self.migrator else self.runtime_password_file
-        )
+        password_file = self.password_file(role)
         values: dict[str, object] = {
             "environment": "test",
             "db_host": self.host,
@@ -66,6 +73,7 @@ class Database:
             "db_password_file": password_file,
             "db_sslmode": "disable",
             "db_runtime_role": self.runtime,
+            "db_worker_role": self.worker,
         }
         values.update(overrides)
         return Settings(**values)  # type: ignore[arg-type]
@@ -82,15 +90,14 @@ class Database:
                 "AEGIS_DB_PASSWORD_FILE": str(settings.db_password_file),
                 "AEGIS_DB_SSLMODE": "disable",
                 "AEGIS_DB_RUNTIME_ROLE": self.runtime,
+                "AEGIS_DB_WORKER_ROLE": self.worker,
                 "AEGIS_LOG_LEVEL": "WARNING",
             }
         )
         return env
 
     def connect(self, role: str) -> psycopg.Connection:
-        password_file = (
-            self.migrator_password_file if role == self.migrator else self.runtime_password_file
-        )
+        password_file = self.password_file(role)
         return psycopg.connect(
             host=self.host,
             port=self.port,
@@ -114,8 +121,9 @@ def database(tmp_path: Path) -> Iterator[Database]:
     name, migrator, runtime = f"aegis_t_{suffix}", f"aegis_mig_{suffix}", f"aegis_rt_{suffix}"
     migrator_pw = tmp_path / "migrator_password"
     runtime_pw = tmp_path / "runtime_password"
-    migrator_pw.write_text(secrets.token_urlsafe(24) + "\n")
-    runtime_pw.write_text(secrets.token_urlsafe(24) + "\n")
+    worker, worker_pw = f"aegis_wk_{suffix}", tmp_path / "worker_password"
+    for file in (migrator_pw, runtime_pw, worker_pw):
+        file.write_text(secrets.token_urlsafe(24) + "\n")
 
     with _admin() as admin:
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
@@ -147,6 +155,10 @@ def database(tmp_path: Path) -> Iterator[Database]:
             f"migrator_password_file={migrator_pw}",
             "-v",
             f"runtime_password_file={runtime_pw}",
+            "-v",
+            f"worker_role={worker}",
+            "-v",
+            f"worker_password_file={worker_pw}",
             "-f",
             str(PROVISION_SCRIPT),
         ],
@@ -154,13 +166,15 @@ def database(tmp_path: Path) -> Iterator[Database]:
         env=env,
     )
     try:
-        yield Database(host, port, name, migrator, runtime, migrator_pw, runtime_pw)
+        yield Database(
+            host, port, name, migrator, runtime, migrator_pw, runtime_pw, worker, worker_pw
+        )
     finally:
         with _admin() as admin:
             admin.execute(
                 sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
             )
-            for role in (runtime, migrator):
+            for role in (worker, runtime, migrator):
                 admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
 
 

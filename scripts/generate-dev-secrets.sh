@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 mkdir -p secrets
-for name in aegis_db_superuser_password aegis_db_migrator_password aegis_db_runtime_password; do
+for name in aegis_db_superuser_password aegis_db_migrator_password aegis_db_runtime_password \
+            aegis_db_worker_password; do
   file="secrets/$name"
   if [[ -s "$file" ]]; then
     echo "keep     $file"

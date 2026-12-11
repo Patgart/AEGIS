@@ -5,9 +5,10 @@ Run inside the backend image with the runtime role configuration, for example::
     docker compose run --rm -T api python -m app.cli bootstrap --login admin < password.txt
 
 Passwords are read from stdin (one per line, or prompted on a terminal), never from
-arguments. Every command except ``bootstrap`` and ``recover-admin`` authenticates an
-instance administrator (``--as``) first. ``recover-admin`` is the break-glass path for a
-lost last administrator: it needs the migrator credentials, so it runs in the ``migrate``
+arguments. Every command except ``bootstrap``, ``recover-admin`` and ``park-pending``
+authenticates an instance administrator (``--as``) first. ``park-pending`` is a restore
+step (WP-008-03) and ``recover-admin`` the break-glass path for a lost last
+administrator; both need the migrator credentials, so they run in the ``migrate``
 service (docs/operations/BACKUP_RESTORE.md).
 
 Exit codes: 0 success, 1 error, 2 usage, 3 already bootstrapped, 4 authentication failed.
@@ -168,7 +169,7 @@ def cmd_add_member(conn: Connection, settings: Settings, args: argparse.Namespac
     return EXIT_OK
 
 
-def cmd_recover_admin(conn: Connection, settings: Settings, args: argparse.Namespace) -> int:
+def _is_migrator(conn: Connection, settings: Settings, command: str) -> bool:
     is_owner = conn.execute(
         text(
             "SELECT pg_get_userbyid(nspowner) = current_user FROM pg_namespace WHERE nspname = :s"
@@ -177,10 +178,15 @@ def cmd_recover_admin(conn: Connection, settings: Settings, args: argparse.Names
     ).scalar_one_or_none()
     if not is_owner:
         print(
-            "error: recover-admin needs the migrator credentials; run it in the migrate "
-            "service: docker compose run --rm -T migrate python -m app.cli recover-admin ...",
+            f"error: {command} needs the migrator credentials; run it in the migrate "
+            f"service: docker compose run --rm -T migrate python -m app.cli {command} ...",
             file=sys.stderr,
         )
+    return bool(is_owner)
+
+
+def cmd_recover_admin(conn: Connection, settings: Settings, args: argparse.Namespace) -> int:
+    if not _is_migrator(conn, settings, "recover-admin"):
         return EXIT_ERROR
     if conn.execute(text("SELECT 1 FROM instance_state WHERE id = 1")).first() is None:
         print("error: instance is not bootstrapped; use bootstrap", file=sys.stderr)
@@ -223,6 +229,62 @@ def cmd_recover_admin(conn: Connection, settings: Settings, args: argparse.Names
         details={"login": login, "reason": outcome},
     )
     print(f"recovered instance administrator {login} ({account_id}); sign in with the new password")
+    return EXIT_OK
+
+
+def cmd_park_pending(conn: Connection, settings: Settings, args: argparse.Namespace) -> int:
+    """Restore step (WP-008-03): park pending intakes whose bytes the backup did not carry.
+
+    Logical backups exclude ``report_pending_payloads`` data, so after a restore every
+    ``pending`` intake has no bytes. Each becomes ``needs_resubmission`` and its job
+    ``parked`` (never claimed) until the tenant submits identical bytes, which requeues
+    it once. Intakes that still have bytes are left alone, so the step is safe to repeat.
+    """
+    if not _is_migrator(conn, settings, "park-pending"):
+        return EXIT_ERROR
+    # The migrator sees every tenant's intakes and payloads (0008 owner policies);
+    # each change is made with the intake's tenant context, like the worker's.
+    lost = conn.execute(
+        text(
+            "SELECT i.id, i.tenant_id FROM report_intakes i WHERE i.state = 'pending' "
+            "AND NOT EXISTS (SELECT 1 FROM report_pending_payloads p WHERE p.intake_id = i.id) "
+            "ORDER BY i.tenant_id, i.id"
+        )
+    ).all()
+    parked = 0
+    for intake_id, tenant_id in lost:
+        service.set_tenant_context(conn, tenant_id)
+        changed = conn.execute(
+            text(
+                "UPDATE report_intakes i SET state = 'needs_resubmission', "
+                "state_changed_at = now() WHERE i.id = :id AND i.state = 'pending' "
+                "AND NOT EXISTS (SELECT 1 FROM report_pending_payloads p "
+                "WHERE p.intake_id = i.id) RETURNING i.id"
+            ),
+            {"id": intake_id},
+        ).first()
+        if changed is None:
+            continue
+        conn.execute(
+            text(
+                "UPDATE report_jobs SET state = 'parked', lease_until = NULL, worker = NULL "
+                "WHERE intake_id = :id"
+            ),
+            {"id": intake_id},
+        )
+        audit.record(
+            conn,
+            action="report.parked",
+            outcome="success",
+            actor_type="operator_cli",
+            actor_id=None,
+            tenant_id=tenant_id,
+            resource_type="report",
+            resource_id=str(intake_id),
+            details={"outcome": "needs_resubmission", "reason": "pending_bytes_not_restored"},
+        )
+        parked += 1
+    print(f"parked {parked} pending report(s) without bytes; they need identical resubmission")
     return EXIT_OK
 
 
@@ -269,6 +331,7 @@ COMMANDS: dict[str, Callable[[Connection, Settings, argparse.Namespace], int]] =
     "set-password": _account_change("account.password_changed", "account_set_password", _new_hash),
     "disable-account": _account_change("account.disabled", "account_set_disabled", lambda _: True),
     "recover-admin": cmd_recover_admin,
+    "park-pending": cmd_park_pending,
     "enable-account": _account_change("account.enabled", "account_set_disabled", lambda _: False),
 }
 
@@ -297,6 +360,11 @@ def build_parser() -> argparse.ArgumentParser:
         "(migrator credentials)",
     )
     p.add_argument("--login", required=True)
+    sub.add_parser(
+        "park-pending",
+        help="restore step: park pending reports whose bytes were not restored "
+        "(migrator credentials)",
+    )
     for name in ("set-password", "disable-account", "enable-account"):
         p = sub.add_parser(name)
         p.add_argument("--as", dest="as_login", required=True)

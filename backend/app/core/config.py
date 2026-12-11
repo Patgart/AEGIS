@@ -65,6 +65,9 @@ class Settings(BaseSettings):
     db_schema: str = "aegis"
     # Role that receives runtime (DML-only) grants. Used only by migrations.
     db_runtime_role: str = "aegis_runtime"
+    # Role of the report worker (WP-008-08): the only role allowed to run the
+    # cross-tenant claim and expiry functions. Used only by migrations.
+    db_worker_role: str = "aegis_worker"
 
     # Readiness probe deadline for the database round-trip.
     readiness_timeout_ms: int = Field(default=2000, ge=100, le=30_000)
@@ -132,6 +135,16 @@ class Settings(BaseSettings):
     report_max_pending_bytes_per_tenant: int = Field(
         default=100 * 1024 * 1024, ge=1024, le=10 * 1024 * 1024 * 1024
     )
+    # Leased worker (WP-008-03). A claim holds the job for the lease; the processing
+    # transaction runs with statement_timeout = lease, so a lease outlives the work it
+    # covers. After report_worker_max_attempts claims, an intake is quarantined with
+    # retries_exhausted. Unprocessed pending bytes are deleted after the pending cap.
+    report_worker_lease_seconds: int = Field(default=120, ge=5, le=3600)
+    report_worker_max_attempts: int = Field(default=3, ge=1, le=20)
+    report_worker_retry_seconds: int = Field(default=30, ge=1, le=3600)
+    report_worker_poll_seconds: float = Field(default=1.0, gt=0, le=60)
+    report_pending_cap_seconds: int = Field(default=24 * 3600, ge=60, le=7 * 24 * 3600)
+    report_sweep_interval_seconds: int = Field(default=60, ge=1, le=3600)
 
     # Interactive API docs load third-party browser assets, so they are off by default.
     # The OpenAPI document itself is always served at /api/v1/openapi.json.
@@ -140,7 +153,7 @@ class Settings(BaseSettings):
     # Directory with the built frontend (frontend/dist). Unset: the API serves no UI.
     frontend_dist_dir: Path | None = None
 
-    @field_validator("db_schema", "db_runtime_role")
+    @field_validator("db_schema", "db_runtime_role", "db_worker_role")
     @classmethod
     def _identifier(cls, value: str) -> str:
         return validate_identifier(value)

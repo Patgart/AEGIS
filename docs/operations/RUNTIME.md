@@ -1,6 +1,6 @@
 # Runtime foundation (WP-001)
 
-Scope follows ADR-0001: PostgreSQL, a one-shot migration entry point and the API on host loopback. WP-001 (runtime) is merged and awaits PO acceptance; WP-003 (identity and tenants) is Ready for Review. No broker, cache, proxy or worker exists yet.
+Scope follows ADR-0001: PostgreSQL, a one-shot migration entry point and the API on host loopback. WP-001 (runtime) is merged and awaits PO acceptance; WP-003 (identity and tenants) is Ready for Review. No broker, cache or proxy exists; the report worker (WP-008) is optional and off by default.
 
 ## Quick start (Linux, Docker Engine + Compose v2)
 
@@ -26,6 +26,7 @@ Behind a TLS-intercepting proxy, pass its CA to the image build: `AEGIS_BUILD_CA
 | `postgres` | `postgres:18-trixie` (digest pinned) | `data` (internal) | none | superuser used only by first-run initdb |
 | `migrate` | `aegis-backend:local` | `data` | none | `aegis_migrator`, runs `alembic upgrade head` once and exits |
 | `api` | `aegis-backend:local` | `data`, `edge` | `127.0.0.1:8000` | `aegis_runtime`, uid 10001 |
+| `worker` (profile `reports`, off by default) | `aegis-backend:local` | `data` | none | `aegis_worker`, uid 10001; leased report worker, needs `AEGIS_REPORT_INTAKE_ENABLED=true` ([REPORTS.md](../api/REPORTS.md#worker-wp-008-03)) |
 
 - `data` is `internal: true`: PostgreSQL has no route to or from outside Docker. Only `api` is on `edge`, which exists to publish its port.
 - `api` and `migrate` run as non-root uid 10001 with a read-only root filesystem, all capabilities dropped and `no-new-privileges`. No container is privileged or mounts the Docker socket.
@@ -40,6 +41,7 @@ Created once by [`deploy/postgres/initdb/provision-roles.psql`](../../deploy/pos
 | --- | --- | --- |
 | `aegis_migrator` | LOGIN; no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS | CONNECT + CREATE on database `aegis`; owns schema `aegis` and every object in it |
 | `aegis_runtime` | LOGIN, NOINHERIT; no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS | CONNECT; USAGE on schema `aegis`; SELECT/INSERT/UPDATE/DELETE on tables the migrator creates (default privileges); SELECT only on `aegis.alembic_version` |
+| `aegis_worker` (WP-008-08) | LOGIN, NOINHERIT; no SUPERUSER/CREATEDB/CREATEROLE/BYPASSRLS | CONNECT; USAGE on schema `aegis`; only what report processing needs (migration 0008): SELECT/UPDATE on report intakes and jobs, SELECT/DELETE on pending payloads, SELECT/INSERT on aggregate reports and records, SELECT on domains, INSERT on audit events; and, as the only role, EXECUTE on the cross-tenant worker functions `report_job_claim`, `report_expiry_lock`, `report_pending_overdue`. Tenant row-level security applies to it like to the runtime role |
 
 The runtime role never owns tables, so row-level security policies added under ADR-0002 will apply to it. Migration `0001` refuses to run if the runtime role has SUPERUSER, BYPASSRLS, CREATEROLE or CREATEDB. `PUBLIC` has no privileges on the database or the `public` schema.
 
@@ -50,6 +52,7 @@ The runtime role never owns tables, so row-level security policies added under A
 - Offline SQL generation is disabled.
 - Revision history lives in `aegis.alembic_version`. The API's readiness compares it with the single head shipped in the image; a mismatch is reported as not ready.
 - Upgrades: `docker compose build && docker compose up -d` re-runs `migrate` before replacing `api`. Back up before upgrading ([BACKUP_RESTORE.md](BACKUP_RESTORE.md)).
+- **Upgrading a volume created before WP-008-08 to revision 0008:** run `AEGIS_COMPOSE_PROJECT=<project> scripts/provision-worker-role.sh` once first. It creates `./secrets/aegis_db_worker_password` if missing, recreates the `postgres` container if it lacks that secret (the volume is kept) and adds the `aegis_worker` role. Migration 0008 refuses to run without the role. The script is safe to repeat.
 
 ## Health endpoints
 

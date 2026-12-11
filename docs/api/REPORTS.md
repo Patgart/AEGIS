@@ -52,12 +52,12 @@ No route ever returns the submitted bytes.
 | State | Meaning | Entered by |
 | --- | --- | --- |
 | `pending` | Bytes stored, processing scheduled or running. The UI shows *processing* | Submission (`new`) or resubmission (`requeued`) |
-| `applied` | Parsed, admitted and counted once in analytics; bytes deleted | Worker (WP-008-03) |
+| `applied` | Parsed, admitted and counted once in analytics; bytes deleted | Worker |
 | `quarantined` | Isolated without analytics, with `state_reason` (for example `identity_conflict`, `failure_report`, `retries_exhausted`); bytes deleted | Worker |
 | `unverified_domain` | The report's policy domain is not a verified domain of this tenant; bytes deleted | Worker |
 | `rejected` | Unsafe or malformed input, with `state_reason` (for example `oversize_expansion`, `unsafe_xml`, `malformed_archive`); bytes deleted | Worker |
 | `expired_unprocessed` | Not processed within the pending cap (proposed 24 h); bytes deleted, audited | Sweeper (WP-008-03) |
-| `needs_resubmission` | A restore lost the pending bytes; the job is parked until identical bytes arrive. The UI asks to upload the same file again | Operator restore step (WP-008-03) |
+| `needs_resubmission` | A restore lost the pending bytes; the job is parked until identical bytes arrive. The UI asks to upload the same file again | Restore parking step (`park-pending`) |
 
 Allowed transitions: `pending` → any other state except `needs_resubmission` by the worker or sweeper; `pending` → `needs_resubmission` only by the operator restore step; `needs_resubmission` → `pending` only by a submission of identical bytes in the same tenant. Every other state is final. Submitting bytes that match a final state returns `duplicate` with that state; to retry a rejected report, fix and submit different bytes.
 
@@ -119,6 +119,43 @@ One request transaction stores the intake row (provenance: tenant, account, rece
 - **Pending bounds per tenant**: at most `AEGIS_REPORT_MAX_PENDING_PER_TENANT` = 100 pending intakes and `AEGIS_REPORT_MAX_PENDING_BYTES_PER_TENANT` = 100 MiB of pending bytes; beyond that a submission that would store bytes gets 429 `intake_backlog_full` with `Retry-After`. Checks run under a per-tenant transaction lock, so concurrent submissions cannot overshoot.
 - Tables `report_intakes`, `report_pending_payloads`, `report_jobs` and `report_requeue_events` are tenant-scoped with forced row-level security.
 
+## Worker (WP-008-03)
+
+`python -m app.reports.worker` (Compose service `worker`, profile `reports`, no ports) processes pending intakes with its own database role `aegis_worker`. `--once` sweeps, processes until nothing is claimable and exits. Several workers can run at once.
+
+- **Privilege boundary (WP-008-08).** Only `aegis_worker` may execute the cross-tenant functions below; the API's `aegis_runtime` gets `permission denied`. The worker role has only the table privileges processing needs and no access to accounts, sessions, memberships or tenants ([RUNTIME.md](../operations/RUNTIME.md#database-roles)). Tenant row-level security applies to both roles.
+- **Claim.** `report_job_claim` (SECURITY DEFINER, migration 0008) leases one job in its own short transaction: `queued` and due, or `running` with an expired lease, and only if its pending bytes exist. It increments `attempts`, which is the fencing token, and returns only the intake id, tenant id and attempt. Cross-tenant visibility comes from policies that apply only to the migrator role (the function owner): SELECT and UPDATE on `report_jobs`, SELECT on `report_pending_payloads` and `report_intakes`. The worker and runtime roles keep the tenant policy only.
+- **Ownership.** Processing runs in one transaction with the intake's tenant context, bounded by the lease: `statement_timeout` and `idle_in_transaction_session_timeout` equal to the lease, and `transaction_timeout` for the whole transaction on PostgreSQL 17+ (the Compose and CI version is 18). It first locks the job row and checks it is still `running` for this worker and attempt. Claims use `FOR UPDATE SKIP LOCKED`, so a job cannot be handed to another worker while it is processed, even past its lease. A worker that lost its lease before locking finds another attempt and does nothing.
+- **One effect.** Effect, byte deletion, final state, job completion and the `report.processed` audit event commit together. A worker that dies holds no lock; its job is reclaimed when the lease expires and the next attempt starts from the unchanged pending bytes.
+- **Retries.** An exception rolls processing back and requeues the job after `retry_seconds × 2^(attempt−1)` with `last_error_code` (exception class name only). A claim whose attempt exceeds `max_attempts` (for example input that crashes workers) is not processed again: the intake becomes `quarantined` / `retries_exhausted` and its bytes are deleted.
+- **Pending cap (WP-008-09).** The sweeper runs in its own thread every `AEGIS_REPORT_SWEEP_INTERVAL_SECONDS`, independent of processing, so a long processing transaction does not delay it (measured: a payload made due while another job was being processed expired after 1.0 s with a 1 s interval). Each batch calls `report_expiry_lock`, which locks up to 100 jobs whose bytes are older than `AEGIS_REPORT_PENDING_CAP_SECONDS` (default 24 h), oldest first, skipping jobs locked by processing *before* the limit applies. In the same transaction it deletes their bytes and marks them `expired_unprocessed` with audit event `report.expired` (actor `system`). Batches repeat until fewer than a full batch is due, so locked or older rows never hold back later due rows. Jobs being processed finish normally and are expired by a later sweep if they are still pending. A requeued intake's cap starts again at resubmission.
+- **Overdue signal.** After every sweep, `report_pending_overdue` counts bytes still older than the cap. If any remain (for example because their jobs are being processed), the worker logs `report_pending_overdue` at WARNING with `overdue` and `oldest_overdue_seconds`. Alert on this event; it should be rare and short-lived.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `AEGIS_REPORT_WORKER_LEASE_SECONDS` | 120 | Lease per claim; also the processing statement timeout |
+| `AEGIS_REPORT_WORKER_MAX_ATTEMPTS` | 3 | Claims before `retries_exhausted` |
+| `AEGIS_REPORT_WORKER_RETRY_SECONDS` | 30 | Base retry delay, doubled per attempt |
+| `AEGIS_REPORT_WORKER_POLL_SECONDS` | 1 | Idle poll interval |
+| `AEGIS_REPORT_PENDING_CAP_SECONDS` | 86400 | Pending cap (DR-002 escalation: 24 h proposed) |
+| `AEGIS_REPORT_SWEEP_INTERVAL_SECONDS` | 60 | Sweeper interval |
+
+The worker refuses to start while `AEGIS_REPORT_INTAKE_ENABLED` is false.
+
+## Restore parking (WP-008-03)
+
+`scripts/restore.sh` runs `python -m app.cli park-pending` in the `migrate` service (migrator credentials) after migrating and before the API starts. Every `pending` intake without bytes becomes `needs_resubmission`, its job `parked` (never claimed), with audit event `report.parked` (actor `operator_cli`, reason `pending_bytes_not_restored`). Intakes that still have bytes are left alone, so the step is safe to repeat. A same-tenant submission of identical bytes then requeues the intake exactly once (`200 requeued`, a `report_requeue_events` row, attempts reset); later identical submissions return `duplicate`. Another tenant's identical bytes create that tenant's own intake.
+
 ## Where submitted bytes exist
 
-Only in `report_pending_payloads` on the live database (and its table and WAL files until vacuum and recycling), from submission until the effect commits, the report is rejected or quarantined, or the pending cap expires. `scripts/backup.sh` excludes this table's data (its definition is kept); after a restore, the parking step (WP-008-03) turns pending intakes into `needs_resubmission`. Physical backups, WAL archiving or snapshots are not supported because they would carry pending bytes. Whether this is acceptable for real data is DR-002.
+| Location | How long | Deleted by |
+| --- | --- | --- |
+| API process memory | During the upload and the persistence transaction | End of the request |
+| `report_pending_payloads` (live table) | From the commit before `201` until processing commits or the pending cap | Processing (applied, rejected, quarantined, `retries_exhausted`) or the sweeper (`expired_unprocessed`), in the same transaction as the state change |
+| Worker process memory | During one processing attempt | End of the attempt |
+| Dead tuples in the table and TOAST files | After deletion until (auto)vacuum reclaims the space | Vacuum; the file pages are reused, not overwritten immediately |
+| WAL segments | After insertion until the segment is recycled after checkpoints | WAL recycling (typically minutes; longer under replication slots) |
+| Logical backups (`scripts/backup.sh`) | Never | The table's data is excluded (`--exclude-table-data`) |
+| Restored instances | Never | Pending intakes are parked; tenants resubmit identical bytes |
+
+Logs and audit events never contain report bytes or content. Physical backups, WAL archiving, replicas and volume snapshots are **not supported** because they would carry pending bytes (and dead tuples) beyond the cap. Whether this is acceptable for real data is DR-002; until it is decided, only synthetic reports are allowed.
