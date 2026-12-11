@@ -38,7 +38,11 @@ async function verifyExampleCom(page: Page) {
   await page.getByRole("button", { name: "Add domain" }).click();
   const proof = page.getByRole("region", { name: "example.com", exact: true });
   await proof.getByRole("button", { name: "Generate TXT record" }).click();
+  // allTextContents() does not wait: read the record only once it is shown.
+  await expect(proof.getByText("Record value")).toBeVisible();
   const [record, , value] = await proof.locator("dd code").allTextContents();
+  expect(record).toBe("_aegis-challenge.example.com");
+  expect(value).toBeTruthy();
   await writeFile(dnsFile!, JSON.stringify({ [record!]: [value] }));
   await proof.getByRole("button", { name: "Check TXT record" }).click();
   await expect(proof.getByText("Domain ownership verified.")).toBeVisible();
