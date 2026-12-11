@@ -82,6 +82,7 @@ All settings are `AEGIS_*` environment variables ([`app/core/config.py`](../../b
 | `AEGIS_SESSION_IDLE_SECONDS` / `_ABSOLUTE_SECONDS` | `1800` / `43200` | |
 | `AEGIS_SESSION_COOKIE_SECURE` | `true` | `false` only outside production, for plain-HTTP dev hosts other than loopback |
 | `AEGIS_PASSWORD_HASH_TIME_COST` / `_MEMORY_KIB` / `_PARALLELISM` | `3` / `65536` / `4` | Argon2id; production refuses less than t=2, m=19 MiB |
+| `AEGIS_PASSWORD_HASH_MAX_CONCURRENCY` | `2` | Argon2 hashes running at once; others wait. Keep this times `_MEMORY_KIB` well below the API memory limit (512 MiB in Compose) |
 | `AEGIS_LOGIN_LOCK_THRESHOLD` / `_BASE_SECONDS` / `_MAX_SECONDS` | `5` / `30` / `900` | per login and source address |
 | `AEGIS_LOGIN_FAILURE_WINDOW_SECONDS` | `900` | failures older than this stop counting once no lock is active |
 | `AEGIS_DNS_RESOLVER` | `none` | `none`: domain verification answers 503 `dns_unavailable`; `servers`: TXT queries only to `AEGIS_DNS_RESOLVER_ADDRESSES` (comma-separated IPs, port `AEGIS_DNS_RESOLVER_PORT`, default 53); `fake`: answers from `AEGIS_DNS_FAKE_RECORDS_FILE` (refused in production). See [domains](../api/DOMAINS.md) |

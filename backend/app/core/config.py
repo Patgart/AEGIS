@@ -82,6 +82,11 @@ class Settings(BaseSettings):
     password_hash_time_cost: int = Field(default=3, ge=1, le=10)
     password_hash_memory_kib: int = Field(default=65_536, ge=1024, le=1_048_576)
     password_hash_parallelism: int = Field(default=4, ge=1, le=16)
+    # Each Argon2id hash or verification holds password_hash_memory_kib for its
+    # duration. Unbounded parallel sign-ins can exhaust the container's memory
+    # (8 x 64 MiB reached the 512 MiB API limit), so at most this many run at once;
+    # further sign-ins wait. Keep max_concurrency x memory well below the limit.
+    password_hash_max_concurrency: int = Field(default=2, ge=1, le=32)
 
     # Login throttling per normalized login and source address.
     login_lock_threshold: int = Field(default=5, ge=1, le=100)
