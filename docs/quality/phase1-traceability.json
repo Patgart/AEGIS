@@ -41,7 +41,8 @@
     "AC-03": {
       "title": "Bootstrap once, sessions (rotate, sign out, expiry, removal), role denial, cross-origin rejection, bounded failures",
       "ci_jobs": [
-        "compose smoke (AC-01 foundation subset)"
+        "compose smoke (AC-01 foundation subset)",
+        "live browser (AC-03/AC-05, Firefox sign-in)"
       ],
       "backend_tests": [
         "tests/integration/test_identity.py::test_bootstrap_is_one_time",
@@ -102,7 +103,8 @@
       "title": "Keyboard workflow, tenant switching, accessibility, themes and layouts (browser)",
       "ci_jobs": [
         "frontend (lint, transport tests, types, build, browser)",
-        "live browser (AC-05, integrated Chromium)"
+        "live browser (AC-05, integrated Chromium)",
+        "live browser (AC-03/AC-05, Firefox sign-in)"
       ],
       "backend_tests": [],
       "note": "Developer 2's fixture browser suite runs in the frontend job; the live suite (npm run test:live) runs on a fresh loopback stack in the live browser job, which writes its own verdict to the job summary."
