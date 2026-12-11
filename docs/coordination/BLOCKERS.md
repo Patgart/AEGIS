@@ -8,6 +8,6 @@
 | B-04 | Real data, network exposure and production release | Human owner handles DR-001–DR-004 when those gates approach. The loopback synthetic foundation can proceed. |
 | B-05 | WP-008, WP-009 | Resolved for synthetic WP-008 development. WP-009 implementation waits for Dev 1 to publish the ingestion interfaces and fixtures and for PO review. DR-002 governs real-data handling and retention. |
 | B-06 | WP-008-02 | Resolved in #26. Full aggregate validation precedes durable intake. |
-| B-07 | WP-008-03, WP-008-07 | Dev 1 refreshes #29 for integrated CI and resolves #30 worker privileges and pending-expiry progress. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
+| B-07 | WP-008-03, WP-008-07 | Resolved in #29 and #30 for the synthetic Compose scope. WP-009 remains gated by the reviewed consumer contract and fixtures. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
 
 Environment assumptions and remote branch controls are tracked in [decision requests](DECISION_REQUESTS.md).

@@ -16,4 +16,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. #26 merged after a fresh CI run against `main`. The denial-audit fix in #29 passed standalone and needs an integrated rerun. #30 has verified restore evidence and requires changes to worker privileges and expiry progress. [PO-028](../quality/ACCEPTANCE_REGISTER.md#po-028--wp-008-admission-denial-audit-and-worker-review)
 
+2026-12-11. #29 and #30 merged in order. The worker has a separate database identity and the independent sweeper progresses past locked rows. The integrated restore rehearsal passed 71 checks. The evidence and consumer contract remain assigned to Dev 1 in WP-008-04. [PO-029](../quality/ACCEPTANCE_REGISTER.md#po-029--upload-denial-audit-and-worker-re-review)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)
