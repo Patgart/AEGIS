@@ -14,9 +14,9 @@ They see all tenants through policies that apply only to the migrator role (the
 function owner): SELECT and UPDATE on ``report_jobs``, SELECT on
 ``report_pending_payloads`` and ``report_intakes``. The last one also lets the
 ``park-pending`` restore step (migrator credentials) find pending intakes of every
-tenant; it changes each one with that tenant's context. The runtime role keeps its tenant policy only and
-does all processing, expiry and auditing in a transaction with the intake's tenant
-context, after checking it still owns the lease.
+tenant; it changes each one with that tenant's context. The runtime role keeps its
+tenant policy only and does all processing, expiry and auditing in a transaction
+with the intake's tenant context, after checking it still owns the lease.
 
 Revision ID: 0008
 Revises: 0007
