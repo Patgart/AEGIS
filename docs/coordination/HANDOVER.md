@@ -2,7 +2,7 @@
 
 | Recipient | Start here | Next work |
 | --- | --- | --- |
-| Developer 1 | [WP-007](DEVELOPER_1.md#wp-007-core-integration-and-operator-handoff) and [backlog](../product/BACKLOG.md) | Maintain backend, frontend, browser and restore checks. Start [WP-008](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) with synthetic data. Publish the shared contract and fixtures to unblock WP-009. Calibrate AC-10 after DR-001. |
+| Developer 1 | [WP-007](DEVELOPER_1.md#wp-007-core-integration-and-operator-handoff) and [backlog](../product/BACKLOG.md) | Maintain backend, frontend, browser and restore checks. Resolve the [WP-008 intake and parser findings](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion). Land #25 before #26. Publish the shared contract and fixtures to unblock WP-009. Calibrate AC-10 after DR-001. |
 | Product Owner | [Dependencies](DEPENDENCIES.md), [decisions](DECISION_REQUESTS.md) and [acceptance register](../quality/ACCEPTANCE_REGISTER.md) | Review cross-boundary changes, scope WP-008 and WP-009, and coordinate decisions with the human owner. |
 
 Developer 1 assumed all implementation ownership on 2026-12-11. Use a fresh loopback stack with synthetic data for preview and regression work. The packaged app passed the Firefox sign-in regression at the configured origin. Use the same scheme, host and port in the address bar and preserve only sanitized diagnostic metadata. [Operator walkthrough](../operations/PHASE1_PREVIEW.md) · [Recovery guide](../operations/BACKUP_RESTORE.md)

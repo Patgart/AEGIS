@@ -10,4 +10,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. The Product Owner accepted the Phase 2 prototype evidence and approved ADR-0003 with conditions. WP-008 can begin with synthetic inputs. WP-009 waits for the reviewed ingestion contract. [PO-025](../quality/ACCEPTANCE_REGISTER.md#po-025--phase-2-preparation-accepted)
 
+2026-12-11. WP-008 intake and parser entered review in PRs #25 and #26. Both application CI runs passed. Intake activation, database connection lifetime, report identity and disabled report admission require changes before merge. Dev 1 owns the rework. [PO-026](../quality/ACCEPTANCE_REGISTER.md#po-026--wp-008-intake-and-parser-review)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)
