@@ -44,7 +44,12 @@ def get_conn(request: Request) -> Iterator[Connection]:
         yield conn
 
 
-ConnDep = Annotated[Connection, Depends(get_conn)]
+# scope="function": the transaction commits (or rolls back) when the endpoint returns,
+# before the response starts. With the default request scope the commit would run in
+# cleanup after the response was sent, so a client acting on the response (for example
+# using a new session cookie) could reach the database before the change is visible
+# (PO-012). tests/integration/test_commit_ordering.py checks the ordering.
+ConnDep = Annotated[Connection, Depends(get_conn, scope="function")]
 
 
 def check_origin(request: Request, settings: Settings) -> None:

@@ -7,7 +7,7 @@ The body below describes the implemented design. It differs from the original pr
 - **CSRF token** is derived from the session token (`SHA-256("aegis-csrf-v1:" + token)`), not stored. It needs no storage, it changes with every session, and it cannot be computed without the HttpOnly cookie. `sessions` has no `csrf_hash` column.
 - **Last-admin serialization** uses a transaction-scoped advisory lock keyed on the tenant id instead of `SELECT … FOR UPDATE` on the tenant row. This gives the same serialization without granting the runtime role UPDATE on `tenants`. All membership writes go through that lock.
 - **Admin invariant counts active accounts** (section 8). A disabled tenant admin no longer counts as the remaining admin, and disabling an account is refused when it would leave a tenant, or the instance, without an active administrator.
-- **Operator CLI** (`python -m app.cli`) authenticates an instance administrator with `--as <login>` and a password on stdin. `recover-admin` (migrator credentials) is deferred to the WP-006 runbook.
+- **Operator CLI** (`python -m app.cli`) authenticates an instance administrator with `--as <login>` and a password on stdin. `recover-admin` (migrator credentials, run in the `migrate` service) is the break-glass path; see [BACKUP_RESTORE.md](../operations/BACKUP_RESTORE.md#lost-administrator-recover-admin).
 
 ADR-0002 asks for: a scoped design, role grants, last-admin race handling, membership revocation model and planned PostgreSQL evidence. Each has a section below. Decisions that need PO approval are collected at the end.
 
@@ -29,7 +29,7 @@ Two scopes. Instance roles are a property of the account; tenant roles are a pro
 | Add / change role / remove membership | via membership | yes | – |
 | Read domains (WP-004) | via membership | yes | yes |
 | Create domain, issue challenge, verify (WP-004) | via membership | yes | – |
-| Read tenant audit events (WP-006) | via membership | yes | – |
+| Read tenant audit events (`audit:read` reserved; no endpoint until Phase 5, operator procedure in [BACKUP_RESTORE.md](../operations/BACKUP_RESTORE.md#reading-the-audit-trail)) | via membership | yes | – |
 
 Permissions are evaluated as named capabilities (`memberships:read`, `memberships:manage`, `domains:read`, `domains:manage`, `audit:read`, `instance:manage`) mapped from roles in one table in code, so finer roles later do not change endpoint code. `GET /api/v1/session` returns the capability list per membership for the UI (UI visibility only; the server re-checks every call).
 
@@ -100,7 +100,7 @@ Phase 1 provisioning is an operator CLI in the backend image, run with `docker c
 
 - `bootstrap --login <l>` reads the password from stdin, never from arguments. In one transaction: `INSERT INTO instance_state (id, bootstrapped_at) VALUES (1, now()) ON CONFLICT DO NOTHING`; if no row was inserted, exit code 3 "already bootstrapped" and nothing else happens. Otherwise create the account with `is_instance_admin = true`. Two concurrent runs: the primary key makes exactly one succeed.
 - Recovery when the only instance admin is lost: a `recover-admin` command run with the **migrator** credentials (operator has host access), audited, documented in the WP-006 runbook.
-- Instances that already lost their last active administrator before migration 0003 (possible with the WP-003 code, which counted disabled admins) are recovered the same way. A tenant whose only admins are disabled is recovered by an instance administrator running `enable-account` for one of them. If no active instance administrator is left, there is no CLI path until WP-006 ships; the operator then needs a one-off SQL step with the migrator credentials, which Developer 1 provides on request.
+- Instances that already lost their last active administrator before migration 0003 (possible with the WP-003 code, which counted disabled admins) are recovered the same way. A tenant whose only admins are disabled is recovered by an instance administrator running `enable-account` for one of them. If no active instance administrator is left, the operator runs `recover-admin`.
 
 ## 8. Last-admin protection
 
