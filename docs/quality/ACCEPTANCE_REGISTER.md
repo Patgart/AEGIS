@@ -107,6 +107,24 @@ The Product Owner reviewed [PR #25](https://github.com/Patgart/AEGIS/pull/25) at
 WP-008 continues under synthetic scope. WP-009 implementation waits for the reviewed admission and consumer contracts. DR-002 still governs real-data intake and failure-report policy.
 
 
+## PO-028 · WP-008 admission, denial audit and worker review
+
+The Product Owner reviewed [PR #26](https://github.com/Patgart/AEGIS/pull/26) at `3e2ce8f83e7775cff1dccd2a73b57f2f92f844a511397747aba150c61508bd46`, [PR #29](https://github.com/Patgart/AEGIS/pull/29) at `96d16ee2bf99b55a0ac92da17bc8c01bb2bda57cb56768ae8d00a0de7f9a213e`, and stacked [PR #30](https://github.com/Patgart/AEGIS/pull/30) at `27ec46c708224c81b4757252e59dbb5b933179b20337813baee527088bb4c4b5` on 2026-12-11. The review checked source, merge trees and GitHub Actions logs. The full suites were not rerun locally.
+
+| PR and decision | Evidence and remaining work |
+| --- | --- |
+| #26 · Accepted for synthetic scope | Admission runs the full bounded parser before durable intake. The cross-wrapper tests cover unsupported content and assert that rejected submissions leave no intake, payload or job. The date-scoped conflict key, downstream numeric bounds and verified-domain admission remain in place. The fresh CI run against `main` at `b9c8de7` passed all six jobs, including 311 backend tests, all 24 admission cases, five live Chromium cases, two live Firefox cases and 56 isolated restore checks. The merged tree at `e51c390` matches the tested tree. [Fresh CI](https://github.com/Patgart/AEGIS/actions/runs/48796977833) |
+| #29 · Fix verified on its reviewed branch | The denial audit runs after the persistence connection returns to the pool. The regression with one connection passed, along with all six CI jobs and 218 backend tests. A Git test merge against #26 found a conflict in `backend/tests/integration/test_reports.py`. Refresh #29 from current `main`, keep both regression sets and rerun CI before any merge decision. [CI](https://github.com/Patgart/AEGIS/actions/runs/48792203498) |
+| #30 · Changes Required | The worker and parked-intake restore tests passed. CI logged 323 backend tests and 71 restore checks, including exclusion of pending payloads, parking before serving, and one effect after resubmission. Close the worker privilege and expiry gaps below before accepting the worker slice. [CI](https://github.com/Patgart/AEGIS/actions/runs/48796466664) |
+
+| Severity | Worker finding and completion evidence |
+| --- | --- |
+| High · Worker privilege boundary | Both cross-tenant definer functions are executable by the shared API/worker runtime role. The API database identity can thus invoke cross-tenant lookups and job lease mutation outside its tenant-scoped table policies. Restrict execution to a worker-specific database identity or obtain explicit approval for a different boundary. Verify API credentials cannot execute the worker entry points and worker claims still operate across tenants. [Definer functions and grants](https://github.com/Patgart/AEGIS/blob/27ec46c708224c81b4757252e59dbb5b933179b20337813baee527088bb4c4b5/backend/migrations/versions/0008_report_worker.py#L60-L90) · [Compose identity](https://github.com/Patgart/AEGIS/blob/27ec46c708224c81b4757252e59dbb5b933179b20337813baee527088bb4c4b5/compose.yaml#L117-L138) |
+| High · Pending-payload expiry under load | A sweep selects only the oldest 100 due rows, then skips locked jobs after applying that limit. Later due rows can be delayed by a locked first batch. The service also schedules sweeps between synchronous processing calls, and `statement_timeout` bounds SQL statements individually. Define and verify expiry progress with multiple batches and locked jobs, including the observed delay during long processing and a signal for overdue payloads. [Expiry selection](https://github.com/Patgart/AEGIS/blob/27ec46c708224c81b4757252e59dbb5b933179b20337813baee527088bb4c4b5/backend/migrations/versions/0008_report_worker.py#L76-L82) · [Sweeper and service loop](https://github.com/Patgart/AEGIS/blob/27ec46c708224c81b4757252e59dbb5b933179b20337813baee527088bb4c4b5/backend/app/reports/worker.py#L194-L264) |
+
+WP-008 continues under synthetic scope. WP-009 implementation waits for the reviewed worker and shared contracts. DR-002 still governs real-data intake and retention.
+
+
 ## Formal review template
 
 | Field | Entry |

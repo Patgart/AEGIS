@@ -14,4 +14,6 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. #25 merged with intake disabled by default and database connections released during streaming. #26 now targets `main`; its format-admission check still needs changes. Dev 1 owns the fix and the upload denial-audit follow-up. [PO-027](../quality/ACCEPTANCE_REGISTER.md#po-027--wp-008-intake-and-parser-re-review)
 
+2026-12-11. #26 merged after a fresh CI run against `main`. The denial-audit fix in #29 passed standalone and needs an integrated rerun. #30 has verified restore evidence and requires changes to worker privileges and expiry progress. [PO-028](../quality/ACCEPTANCE_REGISTER.md#po-028--wp-008-admission-denial-audit-and-worker-review)
+
 [Backlog](../product/BACKLOG.md) · [Blockers](BLOCKERS.md) · [Decision requests](DECISION_REQUESTS.md) · [Initialization report](INITIALIZATION_REPORT.md)

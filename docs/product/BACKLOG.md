@@ -20,4 +20,4 @@ Allowed lifecycle states are Proposed, Under Review, Approved, Ready for Develop
 
 The owner column records the original delivery role for completed packages. Developer 1 maintains all implementation and owns all open work. WP-002, WP-003, WP-005, WP-006 and WP-007 have synthetic acceptance evidence. [Acceptance register](../quality/ACCEPTANCE_REGISTER.md)
 
-WP-008 is in synthetic development. The synthetic intake slice is merged. Parser admission changes are under re-review. WP-009 implementation waits for the reviewed intake and analytics contracts from WP-008. DR-002 governs real-data intake. [Decision requests](../coordination/DECISION_REQUESTS.md)
+WP-008 is in synthetic development. The synthetic intake and parser slices are merged. The denial-audit fix needs integrated CI and the worker slice requires changes. WP-009 implementation waits for the reviewed intake and analytics contracts from WP-008. DR-002 governs real-data intake. [Decision requests](../coordination/DECISION_REQUESTS.md)
