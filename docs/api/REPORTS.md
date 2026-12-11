@@ -14,7 +14,7 @@ All paths are under `/api/v1/tenants/{tenant_id}/reports`. Unknown tenant, non-m
 
 | Operation | Capability | Success | Errors |
 | --- | --- | --- | --- |
-| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 408 `upload_timeout`, 422 `empty_report` / `failure_report_disabled` / `malformed_archive` / `nested_archive` / `oversize_expansion` (nothing stored), 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
+| `POST ""` submit | `reports:submit` (tenant admin) + `Origin` + `X-CSRF-Token` | 201 `ReportSubmission` (`outcome: new`); 200 `ReportSubmission` (`outcome: duplicate` or `requeued`) | 401, 403, 404, 413 `report_too_large`, 415 `unsupported_media_type`, 408 `upload_timeout`, 422 `empty_report`, `failure_report_disabled` or a parser code (nothing stored; see [admission](#admission-before-storage-po-026-po-027)), 429 `intake_backlog_full` (+`Retry-After`), 503 `intake_busy` (+`Retry-After`) |
 | `GET ""` list | `reports:read` (tenant admin, viewer) | 200 `ReportPage`, newest first, `limit` 1–200 (default 50), opaque `cursor`, optional `state` filter | 401, 404, 422 bad cursor or state |
 | `GET /{report_id}` | `reports:read` | 200 `ReportIntake` | 401, 404 |
 
@@ -61,16 +61,19 @@ No route ever returns the submitted bytes.
 
 Allowed transitions: `pending` → any other state except `needs_resubmission` by the worker or sweeper; `pending` → `needs_resubmission` only by the operator restore step; `needs_resubmission` → `pending` only by a submission of identical bytes in the same tenant. Every other state is final. Submitting bytes that match a final state returns `duplicate` with that state; to retry a rejected report, fix and submit different bytes.
 
-## Screening before storage (PO-026)
+## Admission before storage (PO-026, PO-027)
 
-Before a submission is stored, the API unpacks the container with the same bounds as processing (single gzip member, single `.xml` zip member, no nested archive, at most `AEGIS_REPORT_MAX_EXPANDED_BYTES` after decompression) and refuses failure reports in any wrapper. A refused submission answers 422 with the code below. No intake, payload, job or audit row is written. The XML itself is parsed later by processing.
+Admission fails closed. Before a submission is stored, the API unpacks the container and parses and validates the whole document exactly as processing will. The same bounds and rules apply (see the next section). Only a valid RFC 9990 or RFC 7489 aggregate report is stored. Anything else gets 422 with a stable code, and no intake, payload, job or audit row is written:
 
 | Code | Cause |
 | --- | --- |
 | `failure_report_disabled` | An RFC 6591 failure report, raw or inside gzip or zip; failure-report intake stays disabled under DR-002 |
-| `malformed_archive` | Invalid, truncated or multi-member gzip; zip with other than one `.xml` member, encryption or unsupported compression |
-| `nested_archive` | An archive inside an archive |
-| `oversize_expansion` | More than the expansion limit after decompression |
+| `malformed_archive`, `nested_archive`, `oversize_expansion` | Unsafe or invalid container, nesting, or too large after decompression or in element or record count |
+| `unsafe_xml`, `malformed_xml` | DOCTYPE or entities; not well-formed XML (including plain text, JSON and other non-XML content) |
+| `not_aggregate_report` | Well-formed XML whose root is not `feedback` (HTML, other XML documents) |
+| `invalid_report` | A `feedback` document that fails the required fields, enumerations or bounds |
+
+Processing parses again and applies the same rules as a second line, so the `rejected` states below remain defined.
 
 ## Parsing and admission (WP-008-02)
 

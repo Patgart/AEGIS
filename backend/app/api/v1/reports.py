@@ -90,7 +90,7 @@ def _persist(
 
 
 def _screen(body: bytes, settings: Settings) -> None:
-    """Refuse unsafe archives and disabled report types before anything is stored."""
+    """Store nothing but valid aggregate reports (fail closed, PO-027)."""
     if not body:
         return  # service.submit answers empty_report
     try:
@@ -98,7 +98,7 @@ def _screen(body: bytes, settings: Settings) -> None:
     except parser.FailureReport:
         raise ApiError(422, "failure_report_disabled", "Failure reports are not accepted") from None
     except parser.Rejected as exc:
-        raise ApiError(422, exc.code, "The report file cannot be unpacked safely") from None
+        raise ApiError(422, exc.code, "The file is not a valid aggregate report") from None
 
 
 async def _read_body(request: Request, settings: Settings) -> bytes:
@@ -150,8 +150,9 @@ async def _read_body(request: Request, settings: Settings) -> bytes:
         415: {"model": ErrorResponse, "description": "unsupported_media_type"},
         422: {
             "model": ErrorResponse,
-            "description": "empty_report, failure_report_disabled, malformed_archive, "
-            "nested_archive or oversize_expansion; nothing is stored",
+            "description": "empty_report, failure_report_disabled or a parser code "
+            "(malformed_archive, nested_archive, oversize_expansion, unsafe_xml, "
+            "malformed_xml, not_aggregate_report, invalid_report); nothing is stored",
         },
         429: {
             "model": ErrorResponse,

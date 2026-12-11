@@ -197,9 +197,9 @@ def test_failure_report_past_screening_is_still_quarantined(world: World) -> Non
 def test_unsafe_input_is_rejected_and_bytes_deleted(
     world: World, alice: tuple[TestClient, str]
 ) -> None:
-    client, csrf = alice
+    # Intake refuses this before storage (test_reports.py); processing is the second line.
     xxe = b'<?xml version="1.0"?><!DOCTYPE f [<!ENTITY x SYSTEM "file:///etc/passwd">]><f>&x;</f>'
-    intake = submit(client, csrf, world.tenant_a, gzip.compress(xxe))
+    intake = insert_pending(world, world.tenant_a, gzip.compress(xxe))
     assert process(world, world.tenant_a, intake) == Outcome(ReportState.REJECTED, "unsafe_xml")
     assert final_state(world, intake) == ("rejected", "unsafe_xml", "done", 0)
     events = audit_rows(world, "report.processed")
@@ -251,8 +251,7 @@ def test_timestamps_beyond_storage_are_rejected_without_rows(
     world: World, alice: tuple[TestClient, str], change: tuple[bytes, bytes]
 ) -> None:
     add_domain(world, world.tenant_a, "example.com")
-    client, csrf = alice
-    intake = submit(client, csrf, world.tenant_a, gzip.compress(RFC9990.replace(*change)))
+    intake = insert_pending(world, world.tenant_a, gzip.compress(RFC9990.replace(*change)))
     assert process(world, world.tenant_a, intake) == Outcome(ReportState.REJECTED, "invalid_report")
     assert final_state(world, intake) == ("rejected", "invalid_report", "done", 0)
     assert one(world, "SELECT count(*) FROM aegis.aggregate_reports")[0] == 0
@@ -266,8 +265,7 @@ def test_message_total_beyond_storage_is_rejected_without_rows(
     end = RFC7489.index(b"</record>") + len(b"</record>")
     big = RFC7489[start:end].replace(b"<count>40</count>", b"<count>9007199254740991</count>")
     doc = RFC7489[:start] + big * 1025 + RFC7489[RFC7489.rindex(b"</feedback>") :]
-    client, csrf = alice
-    intake = submit(client, csrf, world.tenant_a, gzip.compress(doc))
+    intake = insert_pending(world, world.tenant_a, gzip.compress(doc))
     assert process(world, world.tenant_a, intake) == Outcome(ReportState.REJECTED, "invalid_report")
     assert one(world, "SELECT count(*) FROM aegis.aggregate_records")[0] == 0
 

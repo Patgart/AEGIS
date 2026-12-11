@@ -196,15 +196,15 @@ def unpack(data: bytes, limits: Limits) -> bytes:
 
 
 def screen(data: bytes, limits: Limits) -> None:
-    """Checks made before submitted bytes are stored (PO-026).
+    """Admission check made before submitted bytes are stored (PO-026, PO-027).
 
-    Unpacks the container with all archive bounds and refuses failure reports in
-    any supported wrapper, so neither unsafe archives nor disabled report types
-    reach durable storage. The XML itself is parsed later, by processing.
+    Fail closed: only a complete, valid aggregate report passes. The container is
+    unpacked with all archive bounds and the document is parsed and validated in
+    full, exactly as processing will; failure reports in any wrapper and every
+    other kind of content are refused, so nothing but aggregate report XML
+    reaches durable storage. Processing parses again as a second line.
     """
-    doc = unpack(data, limits)
-    if _looks_like_failure_report(doc):
-        raise FailureReport
+    parse(data, limits)
 
 
 def _looks_like_failure_report(doc: bytes) -> bool:

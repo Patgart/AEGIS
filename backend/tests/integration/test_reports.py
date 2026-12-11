@@ -44,11 +44,23 @@ world = test_identity.world
 XML = {"Content-Type": "application/xml"}
 
 
-def synthetic(n: int) -> bytes:
-    return (
-        '<?xml version="1.0"?><feedback><report_metadata>'
-        f"<report_id>synthetic-{n}</report_id></report_metadata></feedback>"
+def synthetic(n: int, size: int | None = None) -> bytes:
+    """A minimal valid RFC 7489 aggregate report, unique per n, optionally padded."""
+    doc = (
+        '<?xml version="1.0"?><feedback><report_metadata><org_name>receiver.example'
+        "</org_name><email>r@receiver.example</email>"
+        f"<report_id>synthetic-{n}</report_id><date_range><begin>1796947200</begin>"
+        "<end>1797033599</end></date_range></report_metadata><policy_published>"
+        "<domain>example.com</domain><p>none</p></policy_published><record><row>"
+        "<source_ip>192.0.2.1</source_ip><count>1</count><policy_evaluated>"
+        "<disposition>none</disposition><dkim>pass</dkim><spf>pass</spf>"
+        "</policy_evaluated></row><identifiers><header_from>example.com</header_from>"
+        "</identifiers></record></feedback>"
     ).encode()
+    if size is not None:
+        assert size >= len(doc)
+        doc = doc[: -len(b"</feedback>")] + b" " * (size - len(doc)) + b"</feedback>"
+    return doc
 
 
 def url(tenant: uuid.UUID, *rest: str) -> str:
@@ -195,7 +207,7 @@ def test_empty_and_oversize_bodies_are_refused(world: World) -> None:
         csrf = login(client, "alice")
         empty = submit(client, csrf, world.tenant_a, b"")
         assert (empty.status_code, empty.json()["error"]["code"]) == (422, "empty_report")
-        declared = submit(client, csrf, world.tenant_a, b"x" * 2049)
+        declared = submit(client, csrf, world.tenant_a, synthetic(20, size=2049))
         assert (declared.status_code, declared.json()["error"]["code"]) == (
             413,
             "report_too_large",
@@ -210,7 +222,7 @@ def test_empty_and_oversize_bodies_are_refused(world: World) -> None:
             413,
             "report_too_large",
         )
-        assert submit(client, csrf, world.tenant_a, b"x" * 2048).status_code == 201
+        assert submit(client, csrf, world.tenant_a, synthetic(20, size=2048)).status_code == 201
     assert counts(world) == (1, 1, 1)
 
 
@@ -271,7 +283,7 @@ def test_pending_bounds_refuse_new_bytes_but_not_duplicates(world: World) -> Non
             assert submit(other, bob, world.tenant_b, synthetic(12)).status_code == 201
     with client_for(world, report_max_pending_bytes_per_tenant=1024) as client:
         csrf = login(client, "alice")
-        big = submit(client, csrf, world.tenant_a, b"y" * 1000)
+        big = submit(client, csrf, world.tenant_a, synthetic(21, size=1000))
         assert big.status_code == 429
     assert counts(world) == (3, 3, 3)
 
@@ -482,13 +494,13 @@ def test_access_is_rechecked_before_the_report_is_stored(world: World) -> None:
 
         # Revoke alice's membership after the first check, while the body streams.
         def body() -> Iterator[bytes]:
-            yield b"<feedback>"
+            yield synthetic(22)[:100]
             with superuser(world.db) as c:
                 c.execute(
                     "DELETE FROM aegis.memberships WHERE account_id = %s AND tenant_id = %s",
                     (world.ids["alice"], world.tenant_a),
                 )
-            yield b"</feedback>"
+            yield synthetic(22)[100:]
 
         r = client.post(url(world.tenant_a), content=body(), headers={**unsafe(csrf), **XML})
         assert r.status_code == 404
@@ -536,3 +548,53 @@ def test_expansion_bound_is_enforced_before_storage(world: World) -> None:
         r = submit(client, csrf, world.tenant_a, bomb, **{"Content-Type": "application/gzip"})
     assert (r.status_code, r.json()["error"]["code"]) == (422, "oversize_expansion")
     assert counts(world) == (0, 0, 0)
+
+
+def _wrappers(doc: bytes) -> list[tuple[bytes, str]]:
+    return [
+        (doc, "application/xml"),
+        (gzip.compress(doc), "application/gzip"),
+        (_zip("report.xml", doc), "application/zip"),
+    ]
+
+
+UNSUPPORTED = {
+    "plain-text": (b"hello, this is not a report", "malformed_xml"),
+    "json": (b'{"feedback": {"report_metadata": {}}}', "malformed_xml"),
+    "html": (b"<html><body><p>not a report</p></body></html>", "not_aggregate_report"),
+    "other-xml": (
+        b'<?xml version="1.0"?><invoice><total>1</total></invoice>',
+        "not_aggregate_report",
+    ),
+    "empty-feedback": (b"<feedback/>", "invalid_report"),
+    "metadata-only": (
+        b"<feedback><report_metadata><report_id>x</report_id></report_metadata></feedback>",
+        "invalid_report",
+    ),
+    "xxe": (
+        b'<?xml version="1.0"?><!DOCTYPE feedback [<!ENTITY x SYSTEM "file:///etc/passwd">]>'
+        b"<feedback>&x;</feedback>",
+        "unsafe_xml",
+    ),
+    "failure-report": (FAILURE, "failure_report_disabled"),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(UNSUPPORTED))
+@pytest.mark.parametrize("wrapper", [0, 1, 2], ids=["raw", "gzip", "zip"])
+def test_only_valid_aggregate_reports_are_stored(
+    world: World, alice: tuple[TestClient, str], kind: str, wrapper: int
+) -> None:
+    doc, code = UNSUPPORTED[kind]
+    data, content_type = _wrappers(doc)[wrapper]
+    client, csrf = alice
+    r = submit(client, csrf, world.tenant_a, data, **{"Content-Type": content_type})
+    assert (r.status_code, r.json()["error"]["code"]) == (422, code)
+    assert counts(world) == (0, 0, 0)
+    assert audit_rows(world, "report.submitted") == []
+    # A valid aggregate report in the same wrapper is accepted.
+    ok, _ = _wrappers(synthetic(500 + wrapper))[wrapper]
+    assert (
+        submit(client, csrf, world.tenant_a, ok, **{"Content-Type": content_type}).status_code
+        == 201
+    )
