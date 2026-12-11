@@ -5,9 +5,12 @@ Run inside the backend image with the runtime role configuration, for example::
     docker compose run --rm -T api python -m app.cli bootstrap --login admin < password.txt
 
 Passwords are read from stdin (one per line, or prompted on a terminal), never from
-arguments. Every command except ``bootstrap`` authenticates an instance administrator
-(``--as``) first. Exit codes: 0 success, 1 error, 2 usage, 3 already bootstrapped,
-4 authentication failed.
+arguments. Every command except ``bootstrap`` and ``recover-admin`` authenticates an
+instance administrator (``--as``) first. ``recover-admin`` is the break-glass path for a
+lost last administrator: it needs the migrator credentials, so it runs in the ``migrate``
+service (docs/operations/BACKUP_RESTORE.md).
+
+Exit codes: 0 success, 1 error, 2 usage, 3 already bootstrapped, 4 authentication failed.
 """
 
 from __future__ import annotations
@@ -165,6 +168,64 @@ def cmd_add_member(conn: Connection, settings: Settings, args: argparse.Namespac
     return EXIT_OK
 
 
+def cmd_recover_admin(conn: Connection, settings: Settings, args: argparse.Namespace) -> int:
+    is_owner = conn.execute(
+        text(
+            "SELECT pg_get_userbyid(nspowner) = current_user FROM pg_namespace WHERE nspname = :s"
+        ),
+        {"s": settings.db_schema},
+    ).scalar_one_or_none()
+    if not is_owner:
+        print(
+            "error: recover-admin needs the migrator credentials; run it in the migrate "
+            "service: docker compose run --rm -T migrate python -m app.cli recover-admin ...",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    if conn.execute(text("SELECT 1 FROM instance_state WHERE id = 1")).first() is None:
+        print("error: instance is not bootstrapped; use bootstrap", file=sys.stderr)
+        return EXIT_ERROR
+    login = normalize_login(args.login)
+    password_hash = password_service(settings).hash(_read_secret(f"New password for {login}: "))
+    # Same lock as account_set_disabled, so a concurrent disable cannot interleave.
+    conn.execute(text("SELECT pg_advisory_xact_lock(hashtextextended('aegis.instance_admins', 0))"))
+    account_id = conn.execute(
+        text(
+            "UPDATE accounts SET password_hash = :h, password_changed_at = now(), "
+            "is_instance_admin = true, disabled_at = NULL WHERE login = :l RETURNING id"
+        ),
+        {"l": login, "h": password_hash},
+    ).scalar_one_or_none()
+    outcome = "existing_account"
+    if account_id is None:
+        outcome = "new_account"
+        account_id = uuid.uuid4()
+        conn.execute(
+            text(
+                "INSERT INTO accounts (id, login, password_hash, is_instance_admin) "
+                "VALUES (:id, :l, :h, true)"
+            ),
+            {"id": account_id, "l": login, "h": password_hash},
+        )
+    conn.execute(
+        text("UPDATE sessions SET revoked_at = now() WHERE account_id = :a AND revoked_at IS NULL"),
+        {"a": account_id},
+    )
+    conn.execute(text("DELETE FROM login_attempts WHERE login = :l"), {"l": login})
+    audit.record(
+        conn,
+        action="instance.admin_recovered",
+        outcome="success",
+        actor_type="operator_cli",
+        actor_id=None,
+        resource_type="account",
+        resource_id=str(account_id),
+        details={"login": login, "reason": outcome},
+    )
+    print(f"recovered instance administrator {login} ({account_id}); sign in with the new password")
+    return EXIT_OK
+
+
 def _account_change(
     action: str, fn: str, extra: Callable[[argparse.Namespace], object]
 ) -> Callable[[Connection, Settings, argparse.Namespace], int]:
@@ -207,6 +268,7 @@ COMMANDS: dict[str, Callable[[Connection, Settings, argparse.Namespace], int]] =
     "add-member": cmd_add_member,
     "set-password": _account_change("account.password_changed", "account_set_password", _new_hash),
     "disable-account": _account_change("account.disabled", "account_set_disabled", lambda _: True),
+    "recover-admin": cmd_recover_admin,
     "enable-account": _account_change("account.enabled", "account_set_disabled", lambda _: False),
 }
 
@@ -229,6 +291,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tenant", required=True, type=uuid.UUID, help="tenant id")
     p.add_argument("--login", required=True)
     p.add_argument("--role", required=True, choices=[r.value for r in TenantRole])
+    p = sub.add_parser(
+        "recover-admin",
+        help="break-glass: make LOGIN an active instance admin with a new password "
+        "(migrator credentials)",
+    )
+    p.add_argument("--login", required=True)
     for name in ("set-password", "disable-account", "enable-account"):
         p = sub.add_parser(name)
         p.add_argument("--as", dest="as_login", required=True)

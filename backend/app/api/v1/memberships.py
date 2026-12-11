@@ -74,7 +74,7 @@ def list_memberships(
 )
 def update_membership(
     account_id: uuid.UUID, body: MemberUpdate, access: TenantDep, conn: ConnDep, request: Request
-) -> MemberOut:
+) -> MemberOut | Response:
     require_capability(access, Capability.MEMBERSHIPS_MANAGE, request, "membership.role_changed")
     try:
         return _out(
@@ -83,7 +83,7 @@ def update_membership(
             )
         )
     except service.IdentityError as exc:
-        raise _http(exc) from None
+        return _refusal(exc)
 
 
 @router.delete(
@@ -99,8 +99,16 @@ def delete_membership(
     try:
         service.remove_member(conn, access.tenant_id, access.account_id, account_id)
     except service.IdentityError as exc:
-        raise _http(exc) from None
+        return _refusal(exc)
     return Response(status_code=204)
+
+
+def _refusal(exc: service.IdentityError) -> Response:
+    if exc.code == "last_admin":
+        # A returned error response commits the request transaction, which keeps the
+        # refusal's audit record; nothing else was written before the check.
+        return error_response(exc.status, exc.code, exc.message)
+    raise _http(exc) from None
 
 
 def _http(exc: Exception) -> ApiError:
