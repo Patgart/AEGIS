@@ -9,9 +9,13 @@ export type RequestOptions = {
   signal?: AbortSignal;
   transport?: typeof fetch;
   cursor?: string;
+  /** Extra query parameters; the cursor is added after them. */
+  query?: Readonly<Record<string, string>>;
 } & (
-  | { method?: "GET"; body?: never; csrf?: never }
-  | { method: "POST" | "PATCH" | "DELETE"; body?: object; csrf?: string }
+  | { method?: "GET"; body?: never; file?: never; csrf?: never }
+  | { method: "POST" | "PATCH" | "DELETE"; body?: object; file?: never; csrf?: string }
+  /** A raw upload: the bytes are sent unchanged with their media type. */
+  | { method: "POST"; body?: never; file: { data: Blob; type: string }; csrf?: string }
 );
 
 export async function requestApi<T>(
@@ -22,10 +26,14 @@ export async function requestApi<T>(
   if (segments.some((segment) => !/^[\w~-][\w.~:-]*$/.test(segment))) {
     throw new TypeError("Invalid API path segment");
   }
-  const query = options.cursor ? "?" + new URLSearchParams({ cursor: options.cursor }) : "";
+  const params = new URLSearchParams(options.query);
+  if (options.cursor) params.set("cursor", options.cursor);
+  const search = params.toString();
+  const query = search ? `?${search}` : "";
   const path = `${apiPrefix}/${segments.map(encodeURIComponent).join("/")}${query}`;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (options.body) headers["Content-Type"] = "application/json";
+  if (options.file) headers["Content-Type"] = options.file.type;
   if (options.csrf) headers["X-CSRF-Token"] = options.csrf;
   let response: Response;
   try {
@@ -40,7 +48,7 @@ export async function requestApi<T>(
       redirect: "error",
       cache: "no-store",
       headers,
-      body: options.body ? JSON.stringify(options.body) : undefined,
+      body: options.file ? options.file.data : options.body ? JSON.stringify(options.body) : undefined,
       signal: options.signal,
     });
   } catch {
@@ -60,7 +68,7 @@ export async function requestApi<T>(
       }
     }
     if (options.signal?.aborted) return { ok: false, kind: "aborted" };
-    const retry = response.status === 429 ? response.headers.get("retry-after") : null;
+    const retry = response.status === 429 || response.status === 503 ? response.headers.get("retry-after") : null;
     return {
       ok: false, kind: "http", status: response.status,
       ...(typeof code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(code) ? { code } : {}),

@@ -175,6 +175,21 @@ The Product Owner independently ran one Chromium scenario on a disposable loopba
 **Decision** Changes Required for both PRs. Land #34 after its boundary tests pass, then retarget #35 to the merged `main` and rerun CI. Add the repeatable live manual upload and analytics flow to WP-009-03 evidence before accepting AC-06 manual upload or AC-08. DR-002 still governs real data.
 
 
+## PO-032 · Analytics and live upload acceptance
+
+The Product Owner reviewed [PR #34](https://github.com/Patgart/AEGIS/pull/34) at `d56c631eecbfb8f18d2d6126923006053fd42bc605be9fdeed8478eac0b54529`, [PR #35](https://github.com/Patgart/AEGIS/pull/35) retargeted to `main` at `03718530521e90726776f7e7b88c99f7ef40be860f25635ec6d078fe04a8ca89`, and [PR #37](https://github.com/Patgart/AEGIS/pull/37) at `6b1cb8a39a0686978776661b2aa01cd4e679015339e0f02ebf091926b71f3311` on 2026-12-11. #34 merged first as `fa01427`. #35's fresh test merge `89bbd86` includes that merge.
+
+| PR and decision | Evidence and remaining work |
+| --- | --- |
+| #34 · Accepted | PostgreSQL computes the exclusive upper UTC bound, including the last supported day. Record cursors require an aware timestamp and a bigint identifier. All six CI jobs passed, including 359 backend tests and the date, cursor, exact fixture and large-count regressions. [API CI](https://github.com/Patgart/AEGIS/actions/runs/48827217725) |
+| #35 · Accepted for synthetic scope | A new query clears old pagination state and ignores the stale page response. Expired and restored report guidance now use the correct transitions. All seven jobs in the fresh run passed, including 24 browser fixture cases and the four live reports cases. [Retargeted CI](https://github.com/Patgart/AEGIS/actions/runs/48831865732) |
+| #37 · Changes Required | CI verified the heartbeat health policy, startup, refresh when idle and graceful shutdown. The operator-facing smoke script still accepts a caller-selected Compose project and executes `down --volumes --remove-orphans` before establishing it owns that project. Reserve a fresh project through the existing helper, fail closed when Docker cannot inspect it, and verify an unrelated project and its volume survive. The Product Owner inspected this script and CI logs without running destructive cleanup locally. [Worker CI](https://github.com/Patgart/AEGIS/actions/runs/48828841688) · [Cleanup path](https://github.com/Patgart/AEGIS/blob/6b1cb8a39a0686978776661b2aa01cd4e679015339e0f02ebf091926b71f3311/scripts/tests/worker-health.sh#L16-L40) |
+
+The checked-in Chromium manual upload suite uses the packaged app, PostgreSQL, the real leased worker and the approved RFC 9990 and legacy RFC 7489 XML fixtures. It checks 172 messages, 160 passes and 12 failures, disposition counts 42/120/7/3, and source counts 160/7/3/2. It also checks the two-record drill-down with keyboard focus return, duplicate upload without a new intake, another tenant's isolated total of 42, unverified-domain exclusion and viewer access without upload. The Product Owner independently reran the checked-in suite from the same GitHub test merge on a fresh Windows-hosted loopback Docker stack. All four cases passed and the containers, data volume and run image were removed.
+
+**Decision** Accept WP-009 for synthetic AC-06 manual upload and AC-08 at the merged #35 revision. The worker-health correction is tracked independently in WP-008-11. DR-002 still governs real data and retention, and DR-001 governs reference capacity.
+
+
 ## Formal review template
 
 | Field | Entry |

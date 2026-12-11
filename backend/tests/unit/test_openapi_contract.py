@@ -50,7 +50,7 @@ def test_phase1_contract_extends_the_implemented_api_unchanged() -> None:
     implemented = json.loads(render())
     phase1 = json.loads(render_phase1())
     for path, operations in implemented["paths"].items():
-        if "/reports" in path:  # added after the Phase 1 freeze (WP-008)
+        if "/reports" in path or "/analytics" in path:  # after the Phase 1 freeze (WP-008/009)
             assert path not in phase1["paths"]
             continue
         assert phase1["paths"][path] == operations

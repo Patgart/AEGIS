@@ -167,6 +167,51 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # WP-009-03 (AC-06 manual upload, AC-08): the approved synthetic fixtures uploaded in
+  # Chromium on a fresh loopback stack with report intake and the leased worker enabled.
+  live-reports:
+    name: live browser (AC-06/AC-08, manual upload and analytics)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.node-version
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm exec -- playwright install --with-deps --only-shell chromium
+      - name: npm run test:live -- chromium reports
+        id: live
+        run: npm run test:live -- chromium reports
+      - name: Record the result for this revision
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOME: ${{ steps.live.outcome }}
+        run: |
+          {
+            echo "## WP-009 live manual upload and analytics evidence (${GITHUB_SHA})"
+            echo
+            echo "| Criterion | Verdict | Command |"
+            echo "|---|---|---|"
+            if [[ "$OUTCOME" == "success" ]]; then v=PASS; else v=FAIL; fi
+            echo "| AC-06 manual upload, AC-08 exact totals, drill-down, duplicate, unverified, tenant separation, viewer | **$v** | \`npm run test:live -- chromium reports\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Playwright failure context only; synthetic fixtures and per-run credentials.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: live-reports-failure-context
+          path: frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # WP-007: Firefox sign-in regression (Origin under the document's no-referrer
   # policy, exact-origin rejection of a localhost alias) on its own fresh stack.
   live-firefox:

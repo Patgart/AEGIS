@@ -1,5 +1,9 @@
 import { requestApi } from "./client";
 import type { ApiResult, RequestOptions } from "./client";
+import { choice, identifier, list, nullableString, object, page, string } from "./decode";
+import type { Page } from "./decode";
+import { decodeRecordPage, decodeReportPage, decodeSourcePage, decodeSubmission, decodeSummary } from "./reports";
+import type { ReportState } from "./reports";
 
 export type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 export type HttpFailure = Extract<Failure, { kind: "http" }>;
@@ -9,38 +13,7 @@ export type Domain = ReturnType<typeof decodeDomain>;
 export type Challenge = ReturnType<typeof decodeChallenge>;
 export type Member = ReturnType<typeof decodeMember>;
 export type Role = Member["role"];
-export type Page<T> = { items: T[]; cursor: string | null };
-
-function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError("Expected object");
-  return value as Record<string, unknown>;
-}
-
-function string(value: unknown): string {
-  if (typeof value !== "string") throw new TypeError("Expected string");
-  return value;
-}
-
-function identifier(value: unknown): string {
-  const id = string(value);
-  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) throw new TypeError("Expected identifier");
-  return id;
-}
-
-function nullableString(value: unknown) {
-  return value === null ? null : string(value);
-}
-
-function list<T>(value: unknown, decode: (item: unknown) => T): T[] {
-  if (!Array.isArray(value)) throw new TypeError("Expected array");
-  return value.map(decode);
-}
-
-function choice<T extends string>(value: unknown, allowed: readonly T[]): T {
-  const item = allowed.find((entry) => entry === value);
-  if (item === undefined) throw new TypeError("Unexpected value");
-  return item;
-}
+export type { Page };
 
 function decodeTenant(value: unknown) {
   const data = object(value);
@@ -94,13 +67,6 @@ function decodeVerification(value: unknown) {
   };
 }
 
-function page<T>(decode: (value: unknown) => T) {
-  return (value: unknown): Page<T> => {
-    const data = object(value);
-    return { items: list(data.items, decode), cursor: nullableString(data.next_cursor) };
-  };
-}
-
 function noContent(value: unknown) {
   if (value !== undefined) throw new TypeError("Expected empty response");
 }
@@ -119,16 +85,22 @@ export function tenantApi(
 ) {
   const domains = ["tenants", tenant, "domains"] as const;
   const members = ["tenants", tenant, "memberships"] as const;
+  const reports = ["tenants", tenant, "reports"] as const;
+  const analytics = ["tenants", tenant, "analytics"] as const;
 
   async function scoped<T>(
     path: readonly [string, ...string[]],
     decode: (body: unknown) => T,
     options: RequestOptions,
     initial = false,
+    // Report and analytics routes exist only where report intake is enabled, and a domain
+    // can leave the verified list: those sections show their own 404 instead of
+    // revalidating the whole session.
+    localNotFound = false,
   ) {
     const result = await requestApi(path, decode, { ...options, signal });
     if (!signal.aborted && !result.ok && result.kind === "http" &&
-        (result.status === 401 || result.status === 403 || result.status === 404)) {
+        (result.status === 401 || result.status === 403 || (result.status === 404 && !localNotFound))) {
       onAccessFailure(result, initial);
     }
     return result;
@@ -147,10 +119,21 @@ export function tenantApi(
       scoped([...members, id], decodeMember, { method: "PATCH", csrf, body: { role } }),
     removeMember: (id: string) =>
       scoped([...members, id], noContent, { method: "DELETE", csrf }),
+    listReports: (cursor?: string, state?: ReportState) =>
+      scoped(reports, decodeReportPage, { cursor, query: state ? { state } : undefined }, false, true),
+    submitReport: (data: Blob, type: string) =>
+      scoped(reports, decodeSubmission, { method: "POST", csrf, file: { data, type } }, false, true),
+    analyticsSummary: (query: AnalyticsQuery) =>
+      scoped([...analytics, "summary"], decodeSummary, { query }, false, true),
+    analyticsSources: (query: AnalyticsQuery, cursor?: string) =>
+      scoped([...analytics, "sources"], decodeSourcePage, { query, cursor }, false, true),
+    analyticsRecords: (query: AnalyticsQuery, ip: string, cursor?: string) =>
+      scoped([...analytics, "sources", ip, "records"], decodeRecordPage, { query, cursor }, false, true),
   };
 }
 
 export type TenantApi = ReturnType<typeof tenantApi>;
+export type AnalyticsQuery = { domain_id: string; from: string; to: string };
 
 const errorMessages = new Map([
   ["invalid_credentials", "Check your login and password."],
@@ -161,6 +144,18 @@ const errorMessages = new Map([
   ["no_active_challenge", "Generate a new TXT record before checking DNS."],
   ["dns_unavailable", "The DNS resolver is unavailable. Try checking again later."],
   ["already_verified", "This domain has already been verified. Reload the domain list to refresh its status."],
+  ["report_too_large", "The file is larger than the upload limit. Compress it, or split the report."],
+  ["unsupported_media_type", "Upload an aggregate report as .xml, .xml.gz or .zip."],
+  ["upload_timeout", "The upload took too long. Try again."],
+  ["empty_report", "The file is empty."],
+  ["failure_report_disabled", "This is a failure report. Only aggregate reports can be uploaded."],
+  ["not_aggregate_report", "This file is not a DMARC aggregate report."],
+  ["unsafe_xml", "The report uses XML features that are not allowed."],
+  ["malformed_xml", "The report is not well-formed XML."],
+  ["malformed_archive", "The archive could not be read."],
+  ["nested_archive", "Archives inside archives are not supported."],
+  ["oversize_expansion", "The report is too large after decompression."],
+  ["invalid_report", "The report is missing required fields or has invalid values."],
 ]);
 
 export function errorMessage(failure: Failure): string {
