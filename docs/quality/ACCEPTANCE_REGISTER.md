@@ -217,6 +217,16 @@ The shared guard skips all API grant checks when the configured runtime role doe
 
 The Product Owner updated #39 to merged `main` at `1160cfc327d2efd1218779571afd3687e08e1a6033b55b20c34dbff541fbafa1`, retaining both the role guard and the heartbeat paths and tests. The integrated head is `321ea109eb56249fc3fce73b16e6c4a7426eb59667e8fbe2cc06cd7a9fd74f62`. The open guard findings block merge independently of CI. [Integrated CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48843293173) · [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion)
 
+## PO-035 · Existing database role guard acceptance
+
+**Date and scope** 2026-12-11. Final Product Owner re-review of [#39](https://github.com/Patgart/AEGIS/pull/39) after [#37](https://github.com/Patgart/AEGIS/pull/37) merged. The CI rerun tested head `1992457d306f275ca54848e337889d211e7b21b6b6b593223d89aff629b10cf3` at test merge `963202bc82cdd32a64ee441a2c0630670cc2b46f4363dc920dce3bfaa796be28` against `main` at `6e1f115b4804c77dad37de395ee04ce142ceab2d6a9c2245811d610c928e0b6d`. [CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48847408557)
+
+**WP-008-10 · Accepted.** Migration `0009`, worker startup and the deployment preflight require the configured runtime role, reject direct API ownership, and refuse a missing schema or worker function. Migration `0008` retains its before-grant checks and permits worker functions that it has yet to create. The PostgreSQL rerun passed 401 backend tests, including 18 scenarios on databases at `0008`. The new cases covered a missing runtime role, a runtime role shared with the migrator, API ownership of a worker function, and a missing worker function. Refusal preserved the revision, runtime grants and function ACLs. The same databases upgraded after correction. The downgrade test also preserved privileges. [PostgreSQL and worker tests](https://github.com/Patgart/AEGIS/actions/runs/48847408557/job/150203480251)
+
+**WP-008-11 · Acceptance reconfirmed.** The combined Compose rerun preserved the separate project's labelled volume and the existing volume without Compose labels, including their markers. Inspection failures prevented fixture writes and removal. Live worker health and the isolated restore rehearsal passed. The Docker-mutating tests ran on disposable CI infrastructure. [Compose and live worker health](https://github.com/Patgart/AEGIS/actions/runs/48847408557/job/150203481112) · [Restore rehearsal](https://github.com/Patgart/AEGIS/actions/runs/48847408557/job/150203481110)
+
+**Decision** Close B-10 and accept WP-008-10 at merge revision `9a1d013e3949debe73bd59eddf94148ef354ed4c2d8e84f1bac45e105077c790`. Dev 1 maintains the migration, preflight and startup regressions. The project owner will test the current merged build before further WP-009 work. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion)
+
 ## Formal review template
 
 | Field | Entry |

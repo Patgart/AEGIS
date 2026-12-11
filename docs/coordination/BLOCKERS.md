@@ -11,6 +11,6 @@
 | B-07 | WP-008-03, WP-008-07 | Resolved in #29 and #30 for the synthetic Compose scope. The consumer contract and fixtures were accepted in PO-030. [Tasks](DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion) |
 | B-08 | WP-009-01, WP-009-02, WP-009-03 | Resolved in #34 and #35 for synthetic scope. The live manual upload and analytics evidence passed. |
 | B-09 | WP-008-11 | Resolved in #37. The preservation harness uses owned fixtures and stops on inspection errors. [PO-034](../quality/ACCEPTANCE_REGISTER.md#po-034--worker-volume-isolation-and-existing-database-re-review) |
-| B-10 | WP-008-10 | Dev 1 must make #39 refuse missing runtime identities and direct API ownership, then verify the existing-`0008` guard rejects incomplete catalog state. Broader rollout remains pending. [PO-034](../quality/ACCEPTANCE_REGISTER.md#po-034--worker-volume-isolation-and-existing-database-re-review) |
+| B-10 | WP-008-10 | Resolved in #39. Migration `0009`, preflight and worker startup refuse missing runtime identities, direct API ownership and incomplete catalog state. [PO-035](../quality/ACCEPTANCE_REGISTER.md#po-035--existing-database-role-guard-acceptance) |
 
 Environment assumptions and remote branch controls are tracked in [decision requests](DECISION_REQUESTS.md).

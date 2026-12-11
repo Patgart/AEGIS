@@ -245,10 +245,10 @@
 | WP-008-07 · Persist denial audit after upload recheck | Accepted | #29 merged after the one-connection denial audit and admission regressions passed together. |
 | WP-008-08 · Separate worker database privileges | Accepted for synthetic Compose scope | Dedicated worker identity and secret, API execution denied, and worker cross-tenant claims verified. |
 | WP-008-09 · Preserve pending expiry progress | Accepted for synthetic scope | The independent sweep progresses past locked rows and across batches, continues during long processing and reports overdue payloads. |
-| WP-008-10 · Validate manually provisioned role separation | Changes Required | In [#39](https://github.com/Patgart/AEGIS/pull/39), make migration `0009`, preflight and startup refuse a missing configured runtime role, direct API ownership and missing worker functions on an already migrated database. Cover refusal without changes to the revision or privileges, then demonstrate recovery after correcting the configuration. Preserve the fresh upgrade path and rerun CI. |
+| WP-008-10 · Validate manually provisioned role separation | Accepted | [#39](https://github.com/Patgart/AEGIS/pull/39) verifies rejection and recovery on `0008` without privilege or revision changes on refusal. Maintain the migration, worker startup and deployment preflight regressions. |
 | WP-008-11 · Correct reports worker health reporting | Accepted | [#37](https://github.com/Patgart/AEGIS/pull/37) passed live worker health and fixture preservation. Maintain the Compose checks with the worker tests. |
 
-The approved synthetic ingestion baseline and reviewed fixtures are on `main`. #39 has been updated after #37. Dev 1 owns the remaining role-guard findings. [PO-034](../quality/ACCEPTANCE_REGISTER.md#po-034--worker-volume-isolation-and-existing-database-re-review)
+The synthetic ingestion baseline, reviewed fixtures and worker safeguards are on `main`. [PO-035](../quality/ACCEPTANCE_REGISTER.md#po-035--existing-database-role-guard-acceptance)
 
 ## WP-009 Analytics workflow
 
@@ -263,5 +263,7 @@ The approved synthetic ingestion baseline and reviewed fixtures are on `main`. #
 | WP-009-03 · Integrated acceptance evidence | Accepted | The checked-in suite covers both approved fixtures, exact summary and source totals, evidence drill-down, duplicate handling, unverified-domain exclusion and tenant separation. [Evidence](../quality/WP009_EVIDENCE.md) |
 
 [PO-031 review](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
+
+**Handoff** The project owner will test the current merged build before Dev 1 starts further WP-009 work.
 
 **External decisions** DR-002 governs real-data intake, pending payload lifetime and supported backups. DR-001 governs reference performance and recovery targets.
