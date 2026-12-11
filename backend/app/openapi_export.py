@@ -28,8 +28,9 @@ def render() -> str:
     return _dump(create_app(settings).openapi())
 
 
-# Added after the Phase 1 freeze (WP-008, docs/api/REPORTS.md); not part of that contract.
-PHASE2_CAPABILITIES = frozenset({"reports:read", "reports:submit"})
+# Added after the Phase 1 freeze (WP-008/WP-009, docs/api/REPORTS.md, ANALYTICS.md);
+# not part of that contract.
+PHASE2_CAPABILITIES = frozenset({"reports:read", "reports:submit", "analytics:read"})
 
 
 def render_phase1() -> str:

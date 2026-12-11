@@ -88,6 +88,7 @@ def test_tokens() -> None:
 
 def test_viewer_capabilities_are_read_only() -> None:
     assert capabilities_for("viewer") == [
+        Capability.ANALYTICS_READ,
         Capability.DOMAINS_READ,
         Capability.MEMBERSHIPS_READ,
         Capability.REPORTS_READ,
