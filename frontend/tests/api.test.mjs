@@ -105,3 +105,34 @@ test("decodes the empty success response for sign-out and removal", async () => 
   });
   assert.deepEqual(result, { ok: true, data: undefined });
 });
+
+test("adds query parameters before the cursor and keeps IPv6 path segments", async () => {
+  const result = await readApi(["tenants", "synthetic-tenant", "analytics", "sources", "2001:db8::25", "records"], decodeLabel, {
+    transport(path) {
+      assert.equal(path,
+        "/api/v1/tenants/synthetic-tenant/analytics/sources/2001%3Adb8%3A%3A25/records?domain_id=d&from=2026-12-11&to=2026-12-11&cursor=c%3D");
+      return Promise.resolve(Response.json(fixture.success));
+    },
+    ...{ query: { domain_id: "d", from: "2026-12-11", to: "2026-12-11" }, cursor: "c=" },
+  });
+  assert.deepEqual(result, { ok: true, data: "Synthetic workspace" });
+});
+
+test("uploads raw bytes with their media type and reports Retry-After on 503", async () => {
+  const data = new Blob(["<feedback/>"]);
+  const result = await requestApi(["tenants", "synthetic-tenant", "reports"], decodeLabel, {
+    method: "POST",
+    file: { data, type: "application/xml" },
+    csrf: "synthetic-csrf-token",
+    transport(path, options) {
+      assert.equal(options.headers["Content-Type"], "application/xml");
+      assert.equal(options.headers["X-CSRF-Token"], "synthetic-csrf-token");
+      assert.equal(options.body, data);
+      return Promise.resolve(Response.json(
+        { error: { code: "intake_busy", message: "busy", request_id: "fixture-request" } },
+        { status: 503, headers: { "Retry-After": "10" } },
+      ));
+    },
+  });
+  assert.deepEqual(result, { ok: false, kind: "http", status: 503, code: "intake_busy", retryAfter: 10 });
+});

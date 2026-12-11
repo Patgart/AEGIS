@@ -60,3 +60,12 @@ Cursors are opaque. A client passes `next_cursor` back unchanged with the same `
 | Each tenant counts only its own copy of the same report | `test_tenants_see_only_their_own_copies` |
 | Viewer reads; non-member gets 404; anonymous gets 401 | `test_viewer_reads_and_non_member_is_not_found` |
 | Routes absent and undocumented with intake off | `test_routes_are_absent_without_report_intake` |
+
+## User interface (WP-009-02)
+
+The tenant workspace shows two sections when the session lists the capabilities (`frontend/src/features/reports/`):
+
+- **DMARC reports** (`reports:read`): upload history newest first with a state filter, the contract's state labels and reason texts (a raw code is never shown alone), "Refresh status" and "Load more uploads". With `reports:submit`, an upload form sends the file unchanged with its media type (`.xml`, `.xml.gz`/`.gz`, `.zip`; anything else is refused before sending) and reports `new`, `duplicate` and `requeued` outcomes and every refusal code, including `Retry-After` for 429 and 503.
+- **DMARC analytics** (`analytics:read`): verified domains only, UTC `from`/`to` dates (default: the last 30 days), validated before sending (order, 366 days). Results show summary tiles with exact grouped counts and shares computed with `BigInt`, disposition, a paged source table, and an evidence panel per source with paged records. Focus moves to the results heading and the evidence heading; Escape or "Back to sources" returns focus to the source's button.
+
+Where report intake is disabled, both sections show a section error instead of signing the user out: a 404 from these routes never revalidates the session. Browser evidence: `frontend/tests/browser/reports.spec.ts` (synthetic responses).
