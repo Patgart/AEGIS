@@ -1,6 +1,6 @@
 # Phase 1 backend evidence (WP-007, Developer 1 part)
 
-WP-007 is Developer 2's integration package. Developer 1 supplies the runtime and query evidence it needs: backend tests mapped to AC IDs, a pass/fail report per revision, the outbound-traffic check for AC-04 and the proposed AC-10 domain-list measurement. Browser evidence for AC-05 and the operator walkthrough stay with Developer 2.
+Developer 1 owns WP-007, including the browser suites and operator walkthrough. This report covers backend tests mapped to AC IDs, a pass/fail report per revision, the outbound-traffic check for AC-04 and the proposed AC-10 domain-list measurement.
 
 ## Pass/fail per criterion
 
@@ -50,7 +50,7 @@ With 8 sign-ins at once, the API container was OOM-killed at its 512 MiB limit: 
 
 ## AC-05 live browser suite in shared CI
 
-The `live browser (AC-05, integrated Chromium)` job runs Developer 2's `npm run test:live` on Linux for every PR and push to main. It writes its verdict with the revision to the job summary and uploads Playwright failure context on failure.
+The `live browser (AC-05, integrated Chromium)` job runs `npm run test:live` on Linux for every PR and push to main. It writes its verdict with the revision to the job summary and uploads Playwright failure context on failure.
 
 ## Firefox sign-in diagnosis
 
@@ -63,5 +63,5 @@ The API now logs the two facts needed to tell the likely causes apart, without c
 
 ## Not covered here
 
-- AC-05 verdict and the Firefox report: Developer 2.
+- AC-05 verdict and the Firefox report are recorded in the [acceptance register](ACCEPTANCE_REGISTER.md).
 - The AC-10 aggregate analytics workload: Phase 2.

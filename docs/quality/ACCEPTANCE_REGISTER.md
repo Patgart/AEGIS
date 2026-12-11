@@ -1,6 +1,6 @@
 # Acceptance register
 
-Latest Product Owner decisions for the synthetic Phase 1 scope. The open preview decision is WP-007.
+Latest Product Owner decisions for the synthetic Phase 1 scope.
 
 | Review | Package and revision | Evidence | Findings | Decision and date |
 | --- | --- | --- | --- | --- |
@@ -10,7 +10,31 @@ Latest Product Owner decisions for the synthetic Phase 1 scope. The open preview
 | PO-008 | WP-004 contract at `d118377` | [Consumer sign-off](https://github.com/Patgart/AEGIS/pull/11#issuecomment-7517623937) | Contract accepted. Runtime AC-04 closes in WP-007 after review. | Contract Accepted |
 | PO-015 | WP-006 at `edd6418`, merged as `976a118` | [50-check restore rehearsal](https://github.com/Patgart/AEGIS/actions/runs/48724886173/job/149779898275) | Loopback recovery and concurrent backup publication verified. | Accepted for the synthetic recovery baseline |
 | PO-016 | WP-005 at `9228c68`, merged as `318207d` | Five independent live Chromium tests passed. [CI](https://github.com/Patgart/AEGIS/actions/runs/48725544812) | The tested tree includes the session commit-ordering fix. Firefox report is tracked in WP-007. | Accepted for the synthetic preview |
-| Pending | WP-007 and Phase 1 preview | [D1 backend contribution](https://github.com/Patgart/AEGIS/pull/17) | D2 collects the integrated evidence after WP-003 availability review. | In Progress |
+| PO-022 | WP-007 at `d19f46b` | [Six Linux jobs](https://github.com/Patgart/AEGIS/actions/runs/48768760054) | Live browser, DNS, backend, Compose and isolated restore evidence passed. | Accepted for the synthetic preview, 2026-12-11 |
+
+## 2026-12-11 WP-007 review
+
+Product Owner review of `d19f46bfec59fc3bdc2910344e137a3c8eb15757283f99e32c6233b9e4ab9f8f`. Git confirmed its tree matched GitHub's tested merge tree, and the candidate contains the exact reviewed heads of PRs #17 through #20. Use a merge commit for #21 to preserve their order and retain the evidence in one integration. [Integration CI](https://github.com/Patgart/AEGIS/actions/runs/48768760054)
+
+| Review | Disposition | Findings |
+| --- | --- | --- |
+| PO-018 | Resolved in [PR #17](https://github.com/Patgart/AEGIS/pull/17) at `45ec26c` | High cleanup finding closed. The benchmark selects a fresh Compose project and stops before Compose commands if Docker inspection fails. All ten safety checks passed. Medium logging finding closed. Authentication diagnostics use route templates. |
+| PO-019 | Resolved in [PR #18](https://github.com/Patgart/AEGIS/pull/18) at `da0a13f` | The single API process initializes its Argon2 service at startup and bounds hashing and verification. The cold-start tests passed. The API stayed ready through 12 parallel sign-ins without an OOM or restart. Waiting for a hashing slot still occupies a request thread. |
+| PO-020 | Documentation carried in [PR #19](https://github.com/Patgart/AEGIS/pull/19) at `56a655b` | Retained the work-package history and updated current ownership under the Dev 1 handoff. |
+| PO-021 | Candidate carried in [PR #20](https://github.com/Patgart/AEGIS/pull/20) at `38ec68d` | Developer 1 continued the candidate in #21 and added a dedicated Linux Firefox job. |
+| PO-022 | Accepted for the loopback synthetic preview in [PR #21](https://github.com/Patgart/AEGIS/pull/21) | Six Linux jobs passed. The keyboard fixture waits for the signed-in tenant control. The Firefox regression passed with the API's exact-origin and CSRF controls in place. |
+
+| Criterion | Verified result |
+| --- | --- |
+| AC-01 | Pass. Compose smoke verified startup, migrations, loopback ingress, readiness and database outage handling. [Smoke](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188091) |
+| AC-02 | Pass. PostgreSQL checked tenant isolation and pooled context. Integrated Chromium checked tenant switching and sign-out. [Backend](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927187586) · [Chromium](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188247) |
+| AC-03 | Pass. Backend tests and Compose smoke verified identity and session handling. Firefox 159.0 got HTTP 200 on sign-in and the first tenant read at the configured loopback origin. The hostname alias got HTTP 403. [Firefox](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188103) |
+| AC-04 | Pass. Backend and live DNS tests covered controlled TXT outcomes and the resolver boundary. The restore job verified a domain using the server resolver. [Backend](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927187586) · [Recovery](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188007) |
+| AC-05 | Pass. CI ran 14 fixture browser cases, five integrated Chromium cases and two Firefox cases. [Fixtures](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188097) · [Chromium](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188247) · [Firefox](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188103) |
+| AC-09 recovery subset | Pass. The isolated encrypted restore verified recovered domain and audit data, tenant isolation and session revocation. Readiness returned after 9.68 seconds in the synthetic Linux rehearsal. [Recovery](https://github.com/Patgart/AEGIS/actions/runs/48768760054/job/149927188007) |
+| Proposed AC-10 | Provisional. Developer 1 reported p95 72.3 ms and zero errors on 42,000 synthetic domains. DR-001 still needs a reference host, workload and threshold. [Benchmark evidence](PHASE1_BACKEND_EVIDENCE.md) |
+
+The Product Owner reviewed the workflow logs, the changed code and the walkthrough against the live and restore coverage. The PostgreSQL suite passed 197 tests. Production recovery objectives and data retention remain with the human owner under DR-001 and DR-002. Developer 1 owns the follow-ups. [Handover](../coordination/HANDOVER.md)
 
 ## Formal review template
 

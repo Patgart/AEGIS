@@ -8,4 +8,4 @@ A package is complete after the Product Owner records explicit acceptance agains
 - Update operator/developer docs, OpenAPI and client contract, migrations and deployment configuration where applicable. Include meaningful logs and monitoring without secrets.
 - Record architecture decisions, deviations, known risks and follow-up work. Update package state, handover and the release checklist as appropriate.
 
-Peer review complements Product Owner acceptance. If a rapid integration merge precedes formal release acceptance, its checks and review still apply, and its status remains Ready for Review until an acceptance decision is recorded.
+Independent implementation review complements formal acceptance. The Product Owner provides this review while Developer 1 is the sole implementer. If a rapid integration merge precedes formal release acceptance, its checks and review still apply, and its status remains Ready for Review until an acceptance decision is recorded.

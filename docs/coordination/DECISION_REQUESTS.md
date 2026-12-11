@@ -6,7 +6,7 @@
 | DR-002 | Report, audit and backup retention and privacy policy — human owner | Before pilot real data or any failure report intake | Specify permitted data classes, retention/deletion, backup expiry, legal basis and external processing. MVP testing uses synthetic data. Keep failure reporting off. |
 | DR-003 | Production exposure and operational scope — human owner | Before external ingress or direct SMTP | Choose private deployment or separately reviewed TLS/public ingress and operator plan. Managed/authoritative DNS needs additional resilience approval. |
 | DR-004 | Repository enforcement and redistribution support — human owner for repository settings and legal decisions | Before relying on merge enforcement or publishing images | Verify developer access, required checks and protection. Confirm source distribution and AGPL obligations for actual artifacts. License changes require a separate human decision. |
-| DR-005 | Tenant isolation implementation — PO with D1 design review and D2 contract review | WP-003 | Review ADR-0002 and evidence design. Escalate any reduced isolation or material residual risk. |
-| DR-006 | Ingestion queue and artifact retention mechanics — PO with D1 measurements and D2 consumer review | WP-008/WP-009 | Compare PostgreSQL jobs and broker as recorded in ADR-0003. DR-002 applies to real data policy. |
+| DR-005 | Tenant isolation implementation — PO with D1 design and contract evidence | WP-003 | Review ADR-0002 and evidence design. Escalate any reduced isolation or material residual risk. |
+| DR-006 | Ingestion queue and artifact retention mechanics — PO with D1 measurements and consumer impact evidence | WP-008/WP-009 | Compare PostgreSQL jobs and broker as recorded in ADR-0003. DR-002 applies to real data policy. |
 
 All requests are open. Only approvals required for the current gate should block work.
