@@ -178,11 +178,13 @@ def database(tmp_path: Path) -> Iterator[Database]:
                 admin.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(role)))
 
 
-def alembic(database: Database, *args: str) -> subprocess.CompletedProcess[str]:
+def alembic(
+    database: Database, *args: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["alembic", *args],
         cwd=BACKEND_DIR,
-        env=database.env(database.migrator),
+        env={**database.env(database.migrator), **(env or {})},
         capture_output=True,
         text=True,
         timeout=120,

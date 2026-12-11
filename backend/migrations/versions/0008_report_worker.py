@@ -37,6 +37,7 @@ from alembic import op
 from sqlalchemy import text
 
 from app.core.config import Settings
+from app.reports import role_guard
 
 revision: str = "0008"
 down_revision: str | None = "0007"
@@ -50,24 +51,47 @@ FUNCTIONS = (
 )
 
 
-def _names() -> tuple[str, str]:
+def _settings() -> Settings:
     config = op.get_context().config
     if config is None:
         raise RuntimeError("migration context has no configuration")
     settings: Settings = config.attributes["settings"]
+    return settings
+
+
+def _names() -> tuple[str, str]:
+    settings = _settings()
     return settings.db_schema, settings.db_worker_role
+
+
+def _require_separate_worker_role(worker: str, runtime: str) -> None:
+    """WP-008-10: refuse a manually provisioned configuration that shares identities.
+
+    Runs before any grant, so a refused configuration changes nothing (in particular it
+    never widens the API's runtime role). The check lives in app.reports.role_guard;
+    migration 0009 repeats it for databases that reached 0008 before it existed.
+    """
+    bind = op.get_bind()
+    migrator = bind.execute(text("SELECT current_user")).scalar_one()
+    problems = role_guard.worker_role_problems(
+        bind,
+        schema=_settings().db_schema,
+        worker=worker,
+        runtime=runtime,
+        migrator=migrator,
+        require_functions=False,
+    )
+    if problems:
+        raise RuntimeError(
+            "refusing to grant report privileges: "
+            + "; ".join(problems)
+            + " (docs/operations/RUNTIME.md, report worker role)"
+        )
 
 
 def upgrade() -> None:
     s, wk = _names()
-    exists = (
-        op.get_bind().execute(text("SELECT 1 FROM pg_roles WHERE rolname = :r"), {"r": wk}).first()
-    )
-    if exists is None:
-        raise RuntimeError(
-            f'database role "{wk}" does not exist: provision the report worker role first '
-            "(scripts/provision-worker-role.sh, docs/operations/RUNTIME.md)"
-        )
+    _require_separate_worker_role(wk, _settings().db_runtime_role)
     op.execute(f"""
 CREATE POLICY report_jobs_owner_read ON "{s}".report_jobs
   FOR SELECT TO CURRENT_USER USING (true);

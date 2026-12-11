@@ -59,6 +59,7 @@ from app.core.config import Settings
 from app.core.database import create_db_engine
 from app.core.logging import configure_logging
 from app.identity.service import set_tenant_context
+from app.reports import role_guard
 from app.reports.processing import Outcome, finish, process_intake
 from app.reports.schemas import ReportState
 
@@ -339,6 +340,21 @@ class Worker:
         logger.info("report_worker_stopped")
 
 
+def identity_problem(engine: Engine, settings: Settings) -> str | None:
+    """WP-008-10: why this connection must not run the worker, or None.
+
+    The worker must connect as the configured worker role, and that role must pass the
+    same catalog check as migrations 0008 and 0009 (app.reports.role_guard), so roles
+    changed by hand after the upgrade are caught at every start.
+    """
+    with engine.connect() as conn:
+        user = conn.execute(text("SELECT current_user")).scalar_one()
+        if user != settings.db_worker_role:
+            return f'connected as "{user}", not the report worker role "{settings.db_worker_role}"'
+        problems = role_guard.check(conn, settings)
+    return "; ".join(problems) or None
+
+
 def health(settings: Settings, now: float | None = None) -> int:
     """Container liveness: 0 when the heartbeat is fresh, 1 otherwise. No database access,
     so a database outage (which the loop survives with back-off) is not a dead worker."""
@@ -377,6 +393,12 @@ def main(argv: list[str] | None = None, settings: Settings | None = None) -> int
         return 2
     engine = create_db_engine(settings)
     try:
+        problem = identity_problem(engine, settings)
+        if problem:
+            print(
+                f"error: {problem}; refusing to start (docs/operations/RUNTIME.md)", file=sys.stderr
+            )
+            return 2
         w = Worker(engine, settings)
         if args.once:
             print(f"handled {w.drain()} report job(s)")
