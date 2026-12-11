@@ -236,14 +236,15 @@
 
 | Task | Status | Completion evidence |
 | --- | --- | --- |
-| WP-008-01 · Intake and shared contract | Changes Required | Keep report intake disabled in the default deployment and opt in only for synthetic verification. Complete WP-008-05. Preserve the tenant-scoped atomic intake, requeue and Phase 1 contract checks. [PR #25](https://github.com/Patgart/AEGIS/pull/25) |
-| WP-008-02 · Bounded parsing and admission | Changes Required | Complete WP-008-06 and cap timestamps and message totals at their representable bounds. Preserve exact fixture totals and tenant-scoped verified-domain admission. [PR #26](https://github.com/Patgart/AEGIS/pull/26) |
+| WP-008-01 · Intake and shared contract | Accepted for synthetic scope | Merged in #25. Intake defaults off and production opt-in is refused until DR-002 is resolved. Preserve the tenant-scoped atomic intake, requeue and Phase 1 contract checks. |
+| WP-008-02 · Bounded parsing and admission | Changes Required | Keep the verified date-scoped identity and numeric bounds. Complete WP-008-06 before merging #26. |
 | WP-008-03 · Worker and recovery | Pending intake/processing contracts | Implement a leased PostgreSQL worker with retry limits and ownership checks. Prove reclaim, concurrent retries and one analytics effect. Delete pending bytes with the effect, rehearse logical backup without pending data, then restore and verify identical resubmissions requeue parked jobs once. Document pending bytes and deletion across the live database, WAL and backups. |
 | WP-008-04 · Acceptance evidence | Pending worker and recovery | Link automated AC-06, AC-07 and AC-09 results, tenant isolation checks, operator instructions and upgrade or rollback steps. Publish fixed fixtures and the approved consumer contract for WP-009. |
-| WP-008-05 · Isolate upload capacity from database capacity | Ready for Development | Release the authorization connection before waiting for a slot or the body. Recheck access before the durable write. Verify ordinary authenticated operations remain responsive during stalled uploads. |
-| WP-008-06 · Enforce report identity and admission at the contract boundary | Ready for Development | Match conflict handling to the approved date-scoped identity. Refuse disabled failure-report content before durable storage and verify the terminal rejection behavior for out-of-range normalized values. |
+| WP-008-05 · Isolate upload capacity from database capacity | Accepted | Streaming and waiting do not hold a database connection. The persistence transaction rechecks access. CI passed the stalled-upload and membership-revocation scenarios. |
+| WP-008-06 · Enforce report identity and admission at the contract boundary | Changes Required | Require recognizable aggregate XML after bounded unpacking and before durable storage. Verify unsupported content leaves no intake, payload or job behind across the supported wrappers. |
+| WP-008-07 · Persist denial audit after upload recheck | Ready for Development | Release the persistence connection before recording a role-downgrade denial in its own transaction. Verify prompt denial, a durable audit event and no report state with a one-connection pool. |
 
-Resolve and re-review #25 first, then retarget #26 to `main` and verify the integrated parser and intake changes. [PO-026](../quality/ACCEPTANCE_REGISTER.md#po-026--wp-008-intake-and-parser-review)
+#25 is on `main`; #26 has been retargeted and needs the admission fix. [PO-027](../quality/ACCEPTANCE_REGISTER.md#po-027--wp-008-intake-and-parser-re-review)
 
 ## WP-009 Analytics workflow
 
