@@ -61,3 +61,12 @@ Cursors are opaque. A malformed or out-of-range cursor (for records: a timestamp
 | Viewer reads; non-member gets 404; anonymous gets 401 | `test_viewer_reads_and_non_member_is_not_found` |
 | `9999-12-31` and `0001-01-01` windows; out-of-range record cursors refused, the largest valid one accepted (PO-031) | `test_last_representable_day_is_counted_without_overflow`, `test_out_of_range_record_cursors_are_invalid_input`, `test_largest_valid_record_cursor_is_accepted` |
 | Routes absent and undocumented with intake off | `test_routes_are_absent_without_report_intake` |
+
+## User interface (WP-009-02)
+
+The tenant workspace shows two sections when the session lists the capabilities (`frontend/src/features/reports/`):
+
+- **DMARC reports** (`reports:read`): upload history newest first with a state filter, the contract's state labels and reason texts (a raw code is never shown alone). An expired report is final, so its guidance asks for a newly generated copy, and a duplicate of an expired file says so; only a restored report that needs resubmission asks for the same file again (PO-031). It also offers "Refresh status" and "Load more uploads". With `reports:submit`, an upload form sends the file unchanged with its media type (`.xml`, `.xml.gz`/`.gz`, `.zip`; anything else is refused before sending) and reports `new`, `duplicate` and `requeued` outcomes and every refusal code, including `Retry-After` for 429 and 503.
+- **DMARC analytics** (`analytics:read`): verified domains only, UTC `from`/`to` dates (default: the last 30 days), validated before sending (order, 366 days). Results show summary tiles with exact grouped counts and shares computed with `BigInt`, disposition, a paged source table, and an evidence panel per source with paged records. Starting a new query resets source paging, so a page still loading for the previous query never blocks the new one (PO-031). Focus moves to the results heading and the evidence heading; Escape or "Back to sources" returns focus to the source's button.
+
+Where report intake is disabled, both sections show a section error instead of signing the user out: a 404 from these routes never revalidates the session. Browser evidence: `frontend/tests/browser/reports.spec.ts` (synthetic responses).
