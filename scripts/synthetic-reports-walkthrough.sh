@@ -94,14 +94,36 @@ cmd_up() {
   echo '{}' > "$dir/records.json"
   chmod 644 "$dir/$MARKER" "$dir/records.json"
 
-  # Until start-up is verified, a failure removes what this run just created: the
-  # freshly reserved project and its own DNS folder.
+  # Until start-up is verified, a failure removes what this run created (PO-037).
+  # Reservation only proves the name was unused at lookup time, so the database
+  # volume is removed only when its labels carry this run's id and DNS folder. A
+  # missing volume means there is nothing to delete: containers and networks go. A
+  # volume without matching labels, or any inspection error, leaves the project in
+  # place and names it for recovery.
   started=0
   undo() {
     [[ "$started" == 1 ]] && return
-    echo "start-up failed; removing $project" >&2
-    compose "$project" "$id" "$dir" "$port" down --volumes --remove-orphans >/dev/null 2>&1 || true
-    dns_dir_owned "$dir" "$id" && rm -f "$dir/$MARKER" "$dir/records.json" && rmdir "$dir"
+    local volume="${project}_postgres-data" listed labels
+    echo "start-up failed" >&2
+    if ! listed="$(docker volume ls -q --filter "name=$volume" 2>/dev/null)"; then
+      echo "cannot inspect Docker volumes; left $project in place." >&2
+      echo "Check it, then remove it with: $0 down $project" >&2
+    elif ! grep -qxF -- "$volume" <<<"$listed"; then
+      echo "removing $project (no database volume was created)" >&2
+      compose "$project" "$id" "$dir" "$port" down --remove-orphans >/dev/null 2>&1 || true
+    elif labels="$(docker volume inspect -f \
+          '{{index .Labels "aegis.walkthrough.id"}}|{{index .Labels "aegis.walkthrough.dns-dir"}}' \
+          "$volume" 2>/dev/null)" && [[ "$labels" == "$id|$dir" ]]; then
+      echo "removing $project and its volume (owned by this run)" >&2
+      compose "$project" "$id" "$dir" "$port" down --volumes --remove-orphans >/dev/null 2>&1 || true
+    else
+      echo "volume $volume is not verifiably this run's; left $project in place." >&2
+      echo "Check it, then remove it with: $0 down $project" >&2
+    fi
+    if dns_dir_owned "$dir" "$id"; then
+      rm -f "$dir/$MARKER" "$dir/records.json"
+      rmdir "$dir" 2>/dev/null || true
+    fi
   }
   trap undo EXIT
 

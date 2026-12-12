@@ -57,7 +57,7 @@ scripts/synthetic-reports-walkthrough.sh up
 The script does the following:
 - **Project:** it reserves a fresh Compose project named `aegis-reports-walkthrough-<12 hex>` and ignores `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` and `COMPOSE_PROFILES`. If the reservation or any Docker inspection fails, it stops before starting anything.
 - **Data:** it creates its own synthetic DNS folder. The project's database volume is labelled with a random walkthrough id and that folder, and the folder holds the same id.
-- **Services:** it starts PostgreSQL, the API and the report worker with the `reports` profile, the development environment and synthetic intake. If start-up fails, it removes the project and folder it just created.
+- **Services:** it starts PostgreSQL, the API and the report worker with the `reports` profile, the development environment and synthetic intake. If start-up fails, it removes its DNS folder. It removes the project's database volume only when the volume's labels prove that this run created it. Otherwise, or when Docker cannot be inspected, it leaves the project in place and prints its name for `down`.
 - **Network:** it publishes the API on `127.0.0.1:8010` only, whatever `AEGIS_API_BIND_ADDRESS` says, and checks the published listener. Set `AEGIS_WALKTHROUGH_PORT` to use another loopback port.
 
 When it finishes, it prints the project, the URL, the listener and the DNS folder. The worker is healthy at that point.
@@ -135,7 +135,8 @@ If the shell was closed or several walkthrough projects exist, list them with `s
 - start-up stops when Docker is unreachable or the reservation is refused;
 - names and projects that are not walkthrough projects are refused;
 - the listener is on loopback even when the shell asks for `0.0.0.0`;
-- an unrelated volume and its data survive normal cleanup, recovered cleanup and a failed start-up.
+- an unrelated volume and its data survive normal cleanup, recovered cleanup and a failed start-up;
+- a failed start-up leaves a volume it cannot prove it created, and removes one it can.
 
 ## Acceptance evidence
 

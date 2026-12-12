@@ -42,13 +42,18 @@ The [synthetic reports walkthrough](../operations/PHASE1_PREVIEW.md#walk-through
 
 The operator signs in at the exact origin, verifies `example.com`, uploads both fixtures, compares the totals with the expected table and removes the stack.
 
-**Isolation (PO-036).** [`scripts/tests/walkthrough-safety.sh`](../../scripts/tests/walkthrough-safety.sh) runs in the CI compose smoke job with `AEGIS_SAFETY_RUN_WALKTHROUGH=1`. It passed 25/25 locally on this revision:
+**Isolation (PO-036).** [`scripts/tests/walkthrough-safety.sh`](../../scripts/tests/walkthrough-safety.sh) runs in the CI compose smoke job with `AEGIS_SAFETY_RUN_WALKTHROUGH=1`. It passed 31/31 locally on this revision:
 - **Stops early:** `up` stops before any Compose command or folder when Docker is unreachable or the reservation is refused.
 - **Refuses foreign projects:** `down` refuses invalid names, and `down` and `dns` refuse a project that has the walkthrough name form but lacks the walkthrough labels, whose volume and data survive.
 - **Ignores the shell:** two real stacks ignored `COMPOSE_PROJECT_NAME` and `AEGIS_API_BIND_ADDRESS=0.0.0.0` from the shell, and each was published on `127.0.0.1:8010` only.
 - **Normal cleanup:** `down` without a name, in the same shell, removed every container, network and volume of the project and its DNS folder.
 - **Recovered cleanup:** `down <project>` from a fresh environment with a different `TMPDIR` did the same.
-- **Failed start-up:** a start-up that failed because the port was taken removed what it had created.
+- **Failed start-up (PO-037):** the rollback removes the database volume only when its labels carry this run's id and DNS folder.
+  - A volume that appeared under the reserved name without those labels was left in place with its marker, and the project was named for recovery.
+  - When Docker inspection failed, no Compose command ran.
+  - A volume created with this run's labels was removed.
+  - A real start-up that failed because the port was taken removed only what it had created.
+  - A mutant that restores the old unconditional rollback fails three of these checks.
 - **Unrelated data:** a separate Compose project's volume and its marker survived every case.
 
 **Rehearsal of the corrected runbook (branch merged with `main` at `6e7fca6`, 2026-12-12, Chromium, sandbox).** The script commands were run as documented, a script drove the browser steps, and the shell was set to `COMPOSE_PROJECT_NAME=<unrelated project>` and `AEGIS_API_BIND_ADDRESS=0.0.0.0`.
