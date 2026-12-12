@@ -13,8 +13,10 @@
 # scripts/lib/compose-project.sh and is never taken from the environment
 # (COMPOSE_PROJECT_NAME, COMPOSE_FILE and COMPOSE_PROFILES are ignored). If the
 # reservation or any Docker inspection fails, nothing is started or removed. The
-# database volume is labelled with a random walkthrough id and the DNS folder, and
-# the folder holds the same id. cli, dns and down act only on a project whose name
+# script creates the database volume itself, labelled with a random walkthrough id
+# and the DNS folder (which holds the same id), and reads the labels back before
+# Compose may start PostgreSQL on it; Compose uses it as an external volume and never
+# creates or removes it. cli, dns and down act only on a project whose name
 # has the walkthrough form and whose volume carries the id; down removes the DNS
 # folder only when its marker matches and it holds nothing else. The API is published
 # on 127.0.0.1 only (AEGIS_API_BIND_ADDRESS is overridden) and up verifies the listener.
@@ -39,6 +41,7 @@ compose() {
     AEGIS_API_BIND_ADDRESS=127.0.0.1 AEGIS_API_PORT="$port" \
     AEGIS_PUBLIC_ORIGIN="http://127.0.0.1:$port" \
     AEGIS_WALKTHROUGH_ID="$id" AEGIS_SYNTHETIC_DNS_DIR="$dir" \
+    AEGIS_WALKTHROUGH_VOLUME="${project}_postgres-data" \
     docker compose -p "$project" -f compose.yaml -f deploy/compose.synthetic-reports.yaml \
       --profile reports "$@"
 }
@@ -72,6 +75,20 @@ resolve() {
   esac
 }
 
+# run_volume_state VOLUME ID DIR: 0 when VOLUME carries exactly this run's id and DNS
+# folder, 1 when it does not exist, 2 when it exists without them, 3 when Docker
+# cannot be inspected.
+run_volume_state() {
+  local listed labels
+  listed="$(docker volume ls -q --filter "name=$1" 2>/dev/null)" || return 3
+  grep -qxF -- "$1" <<<"$listed" || return 1
+  labels="$(docker volume inspect -f \
+    '{{index .Labels "aegis.walkthrough.id"}}|{{index .Labels "aegis.walkthrough.dns-dir"}}' \
+    "$1" 2>/dev/null)" || return 3
+  [[ "$labels" == "$2|$3" ]] && return 0
+  return 2
+}
+
 dns_dir_owned() {  # DIR ID: the folder exists and holds this walkthrough's marker
   [[ -d "$1" && ! -L "$1" && -f "$1/$MARKER" && "$(cat "$1/$MARKER")" == "$2" ]]
 }
@@ -94,32 +111,32 @@ cmd_up() {
   echo '{}' > "$dir/records.json"
   chmod 644 "$dir/$MARKER" "$dir/records.json"
 
-  # Until start-up is verified, a failure removes what this run created (PO-037).
-  # Reservation only proves the name was unused at lookup time, so the database
-  # volume is removed only when its labels carry this run's id and DNS folder. A
-  # missing volume means there is nothing to delete: containers and networks go. A
-  # volume without matching labels, or any inspection error, leaves the project in
-  # place and names it for recovery.
+  # Until start-up is verified, a failure removes what this run created (PO-037). The
+  # database volume goes only when its labels carry this run's id and DNS folder; a
+  # volume without them, or any inspection error, leaves the project in place and
+  # names it for recovery.
+  volume="${project}_postgres-data"
   started=0
   undo() {
     [[ "$started" == 1 ]] && return
-    local volume="${project}_postgres-data" listed labels
+    local state=0
     echo "start-up failed" >&2
-    if ! listed="$(docker volume ls -q --filter "name=$volume" 2>/dev/null)"; then
-      echo "cannot inspect Docker volumes; left $project in place." >&2
-      echo "Check it, then remove it with: $0 down $project" >&2
-    elif ! grep -qxF -- "$volume" <<<"$listed"; then
-      echo "removing $project (no database volume was created)" >&2
-      compose "$project" "$id" "$dir" "$port" down --remove-orphans >/dev/null 2>&1 || true
-    elif labels="$(docker volume inspect -f \
-          '{{index .Labels "aegis.walkthrough.id"}}|{{index .Labels "aegis.walkthrough.dns-dir"}}' \
-          "$volume" 2>/dev/null)" && [[ "$labels" == "$id|$dir" ]]; then
-      echo "removing $project and its volume (owned by this run)" >&2
-      compose "$project" "$id" "$dir" "$port" down --volumes --remove-orphans >/dev/null 2>&1 || true
-    else
-      echo "volume $volume is not verifiably this run's; left $project in place." >&2
-      echo "Check it, then remove it with: $0 down $project" >&2
-    fi
+    run_volume_state "$volume" "$id" "$dir" || state=$?
+    case "$state" in
+      0)
+        echo "removing $project and its volume (owned by this run)" >&2
+        compose "$project" "$id" "$dir" "$port" down --remove-orphans >/dev/null 2>&1 || true
+        run_volume_state "$volume" "$id" "$dir" && docker volume rm "$volume" >/dev/null 2>&1 || true ;;
+      1)
+        echo "removing $project (no database volume was created)" >&2
+        compose "$project" "$id" "$dir" "$port" down --remove-orphans >/dev/null 2>&1 || true ;;
+      2)
+        echo "volume $volume is not verifiably this run's; left $project in place." >&2
+        echo "Check it, then remove it with: $0 down $project" >&2 ;;
+      *)
+        echo "cannot inspect Docker volumes; left $project in place." >&2
+        echo "Check it, then remove it with: $0 down $project" >&2 ;;
+    esac
     if dns_dir_owned "$dir" "$id"; then
       rm -f "$dir/$MARKER" "$dir/records.json"
       rmdir "$dir" 2>/dev/null || true
@@ -136,6 +153,23 @@ cmd_up() {
       compose "$project" "$id" "$dir" "$port" build migrate
     fi
   fi
+  # The database volume: created here under the reserved name and proven to be this
+  # run's before anything can mount it (PO-038). An existing volume, a failed create
+  # or a failed inspection stops start-up without touching it.
+  local pre=0
+  run_volume_state "$volume" "$id" "$dir" || pre=$?
+  case "$pre" in
+    1) ;;
+    3) die "cannot inspect Docker volumes; not creating $volume" ;;
+    *) die "volume $volume already exists; not touching it" ;;
+  esac
+  docker volume create \
+    --label "com.docker.compose.project=$project" \
+    --label "aegis.walkthrough.id=$id" --label "aegis.walkthrough.dns-dir=$dir" \
+    --label "aegis.walkthrough.port=$port" "$volume" >/dev/null \
+    || die "could not create $volume"
+  run_volume_state "$volume" "$id" "$dir" \
+    || die "volume $volume does not carry this run's labels after creation; not starting"
   compose "$project" "$id" "$dir" "$port" up -d --wait --wait-timeout 180
   owned "$project"
   [[ "$W_ID" == "$id" && "$W_DIR" == "$dir" ]] || die "volume labels do not match this run"
@@ -183,7 +217,11 @@ cmd_down() {
   local project left
   project="$(resolve "$@")"
   owned "$project"
-  compose "$project" "$W_ID" "$W_DIR" "$W_PORT" down --volumes --remove-orphans
+  compose "$project" "$W_ID" "$W_DIR" "$W_PORT" down --remove-orphans
+  # The volume is external to Compose: remove it here, after the same check.
+  run_volume_state "${project}_postgres-data" "$W_ID" "$W_DIR" \
+    || die "${project}_postgres-data changed ownership or cannot be inspected; left in place"
+  docker volume rm "${project}_postgres-data" >/dev/null
   left="$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" \
     || die "cannot verify the removal"
   [[ -z "$left" ]] || die "volumes of $project remain: $left"

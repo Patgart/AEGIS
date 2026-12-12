@@ -80,59 +80,73 @@ else
   fail "cannot prepare the unlabelled project volume"
 fi
 
-# 4. Failed start-up (PO-037). A wrapper lets the real engine answer but fails
-#    `compose up` after arranging what the rollback finds. The rollback may remove the
-#    database volume only when its labels prove this run created it.
-rollback_stub() {
+# 4. Volume ownership at start-up (PO-037/038). A wrapper forwards to the real engine
+#    but arranges what the script meets around its own volume creation, and fails
+#    `compose up` so the rollback runs. Fixture volumes are created and written only
+#    through the owned-volume helpers, with this test's owner label.
+real_dir="$(dirname "$real_docker")"
+start_stub() {
   cat > "$scratch/bin/docker" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$scratch/calls"
-if [[ -f "$scratch/inspect-broken" && "\$1 \$2" =~ ^volume\ (ls|inspect)\$ ]]; then exit 1; fi
-if [[ "\$1" == compose && " \$* " == *" up "* ]]; then
-  project="\$3"; volume="\${project}_postgres-data"
-  case "$1" in
-    foreign)  # someone else's volume appears under the reserved name
-      "$real_docker" volume create --label "aegis.test.owner=$OWNED_VOLUME_TOKEN" \
-        --label "com.docker.compose.project=\$project" "\$volume" >/dev/null
-      "$real_docker" run --rm --user 0 --entrypoint sh -v "\$volume:/d" aegis-backend:local \
-        -c 'echo synthetic-keep > /d/marker' ;;
-    owned)    # this run's own volume, as Compose would create it
-      "$real_docker" volume create --label "aegis.test.owner=$OWNED_VOLUME_TOKEN" \
-        --label "com.docker.compose.project=\$project" \
-        --label "aegis.walkthrough.id=\$AEGIS_WALKTHROUGH_ID" \
-        --label "aegis.walkthrough.dns-dir=\$AEGIS_SYNTHETIC_DNS_DIR" "\$volume" >/dev/null ;;
-    inspect)  touch "$scratch/inspect-broken" ;;
-  esac
-  exit 1
-fi
+fixture() {  # an owned fixture volume with a marker, created through the helpers
+  PATH="$real_dir:/usr/bin:/bin" OWNED_VOLUME_TOKEN="$OWNED_VOLUME_TOKEN" bash -c '
+    source scripts/tests/lib/owned-volume.sh
+    create_owned_volume "\$1" --label "com.docker.compose.project=\${1%_postgres-data}" \
+      && run_on_owned_volume "\$1" aegis-backend:local "echo synthetic-keep > /d/marker"' _ "\$1" \
+    >/dev/null 2>&1
+}
+last="\${!#}"
+case "$1:\$1 \$2" in
+  existing:"volume ls")     [[ "\$*" == *_postgres-data* && ! -f "$scratch/once" ]] \
+                              && touch "$scratch/once" && fixture "\${last#name=}" ;;
+  race:"volume create")     fixture "\$last" ;;
+  createfail:"volume create") exit 1 ;;
+  inspectfail:"volume create") touch "$scratch/inspect-broken" ;;
+esac
+[[ -f "$scratch/inspect-broken" && "\$1 \$2" == "volume inspect" ]] && exit 1
+[[ "\$1" == compose && " \$* " == *" up "* ]] && exit 1
 exec "$real_docker" "\$@"
 STUB
   chmod +x "$scratch/bin/docker"
   : > "$scratch/calls"
-  rm -f "$scratch/inspect-broken"
+  rm -f "$scratch/once" "$scratch/inspect-broken"
 }
-for mode in foreign inspect owned; do
-  rollback_stub "$mode"
+for mode in existing race createfail inspectfail owned; do
+  start_stub "$mode"
   rc=0; err="$(PATH="$scratch/bin:$PATH" AEGIS_SKIP_BUILD=1 TMPDIR="$scratch/tmp" "$W" up 2>&1 >/dev/null)" || rc=$?
   project="$(grep -o 'aegis-reports-walkthrough-[0-9a-f]\{12\}' "$scratch/calls" | head -1)"
   volume="${project}_postgres-data"
-  removed_volumes="$(grep -cE '^compose .* down .*--volumes' "$scratch/calls" || true)"
+  ups="$(grep -cE '^compose .* up( |$)' "$scratch/calls" || true)"
+  writes="$(grep -cE '^(run|volume rm)( |$)|^compose .* (up|down|run)( |$)' "$scratch/calls" || true)"
   case "$mode" in
-    foreign)
+    existing|race)
       kept="$(read_marker "$volume")"
-      [[ "$rc" != 0 && "$removed_volumes" == 0 && "$kept" == synthetic-keep && "$err" == *"left $project in place"* ]] \
-        && pass "failed start-up leaves a volume without this run's labels, and names $project" \
-        || fail "foreign rollback: exit $rc, down --volumes calls $removed_volumes, marker '$kept', said: $err"
-      if volume_exists "$volume"; then remove_owned_volume "$volume" || fail "cannot remove the foreign test volume"; fi ;;
-    inspect)
-      [[ "$rc" != 0 && -z "$(grep -E '^compose .* down' "$scratch/calls")" && "$err" == *"cannot inspect"*"$project"* ]] \
-        && pass "failed start-up removes nothing when Docker inspection fails, and names $project" \
-        || fail "inspection rollback: exit $rc, said: $err, calls: $(tr '\n' ';' < "$scratch/calls")" ;;
+      [[ "$rc" != 0 && "$writes" == 0 && "$kept" == synthetic-keep ]] \
+        && pass "$mode volume under the reserved name: start-up stops, no mount, write or removal, marker kept" \
+        || fail "$mode: exit $rc, writes $writes, marker '$kept', said: $err"
+      if owned_volume "$volume"; then remove_owned_volume "$volume" || fail "$mode: cannot remove the fixture"
+      elif volume_exists "$volume"; then fail "$mode: $volume exists but is not the fixture"; fi ;;
+    createfail)
+      [[ "$rc" != 0 && "$ups" == 0 && "$err" == *"could not create"* ]] && ! volume_exists "$volume" \
+        && pass "failed volume creation stops start-up before Compose" \
+        || fail "createfail: exit $rc, ups $ups, said: $err" ;;
+    inspectfail)
+      [[ "$rc" != 0 && "$writes" == 0 && "$err" == *"cannot inspect"*"$project"* ]] \
+        && pass "failed inspection after creation: no Compose start, no removal, $project named" \
+        || fail "inspectfail: exit $rc, writes $writes, said: $err"
+      # The script's own volume, left because it could not be verified: remove it here
+      # only if it points at this test's scratch folder.
+      if volume_exists "$volume"; then
+        d="$(docker volume inspect -f '{{index .Labels "aegis.walkthrough.dns-dir"}}' "$volume")"
+        [[ "$d" == "$scratch/tmp/"* ]] && docker volume rm "$volume" >/dev/null \
+          || fail "inspectfail: $volume is not this test's"
+      fi ;;
     owned)
-      [[ "$rc" != 0 && "$removed_volumes" == 1 && "$err" == *"owned by this run"* ]] \
-        && ! volume_exists "$volume" \
+      [[ "$rc" != 0 && "$err" == *"owned by this run"* ]] && grep -qx "volume rm $volume" "$scratch/calls" \
+        && ! volume_exists "$volume" && ! grep -qE '^run( |$)' "$scratch/calls" \
         && pass "failed start-up removes the volume it verifiably created" \
-        || { fail "owned rollback: exit $rc, down --volumes calls $removed_volumes, said: $err"; remove_owned_volume "$volume" || true; } ;;
+        || fail "owned: exit $rc, said: $err, calls: $(tr '\n' ';' < "$scratch/calls")" ;;
   esac
   [[ -z "$(ls -A "$scratch/tmp")" ]] && pass "$mode: the run's own DNS folder was removed" \
     || fail "$mode: DNS folders left: $(ls -A "$scratch/tmp")"
