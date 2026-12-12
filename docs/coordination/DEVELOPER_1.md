@@ -261,10 +261,10 @@ The synthetic ingestion baseline, reviewed fixtures and worker safeguards are on
 | WP-009-01 · Analytics API | Accepted | #34 verified exact fixture and large counts, maximum supported UTC date and bounded record cursors. |
 | WP-009-02 · Report upload and analytics UI | Accepted | #35 fixed delayed paging and corrected expired and restored upload guidance. The retargeted branch passed against merged #34. |
 | WP-009-03 · Integrated acceptance evidence | Accepted | The checked-in suite covers both approved fixtures, exact summary and source totals, evidence drill-down, duplicate handling, unverified-domain exclusion and tenant separation. [Evidence](../quality/WP009_EVIDENCE.md) |
-| WP-009-04 · Synthetic operator walkthrough | Ready for Development | Extend the [operator walkthrough](../operations/PHASE1_PREVIEW.md) with the reports profile, exact-origin sign-in, synthetic TXT verification and manual upload of the two approved fixtures. Document how to confirm the expected totals and how to remove the disposable stack. Rehearse on current `main` and link the existing Chromium report and Firefox sign-in runs in [WP-009 evidence](../quality/WP009_EVIDENCE.md). |
+| WP-009-04 · Synthetic operator walkthrough | Changes Required | In [#44](https://github.com/Patgart/AEGIS/pull/44), stop on failed project reservation, require the verified walkthrough project for startup and cleanup, scope DNS-folder deletion, and bind to loopback explicitly. Rehearse normal and recovered cleanup with a separate volume and record that it and its data survive. [PO-036](../quality/ACCEPTANCE_REGISTER.md#po-036--synthetic-operator-walkthrough-review) |
 
 [PO-031 review](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
 
-**Handoff** The project owner finished testing the local demo. Dev 1 can start WP-009-04 using synthetic data.
+**Handoff** The project owner finished testing the local demo. Dev 1 owns the WP-009-04 walkthrough isolation fixes and re-rehearsal using synthetic data.
 
 **External decisions** DR-002 governs real-data intake, pending payload lifetime and supported backups. DR-001 governs reference performance and recovery targets.
