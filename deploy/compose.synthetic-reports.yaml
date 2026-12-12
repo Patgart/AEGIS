@@ -1,0 +1,27 @@
+# Synthetic report walkthrough (WP-009-04, docs/operations/PHASE1_PREVIEW.md).
+#
+# Used only by scripts/synthetic-reports-walkthrough.sh, together with compose.yaml, on
+# loopback, with synthetic data and AEGIS_ENVIRONMENT=development: the API refuses the
+# fake resolver and report intake in production (DR-002). The API answers domain
+# verification from records.json in the walkthrough's own synthetic DNS folder. No real
+# DNS is queried and no real report is involved.
+#
+# The database volume is external: scripts/synthetic-reports-walkthrough.sh creates it
+# under a fresh name with the walkthrough id, DNS folder and port as labels, and reads
+# the labels back before Compose may start PostgreSQL on it. Compose never creates or
+# removes it; the script removes it only after the same ownership check (PO-036/038).
+services:
+  api:
+    environment:
+      AEGIS_DNS_RESOLVER: fake
+      AEGIS_DNS_FAKE_RECORDS_FILE: /aegis-synthetic-dns/records.json
+    volumes:
+      - type: bind
+        source: ${AEGIS_SYNTHETIC_DNS_DIR:?run scripts/synthetic-reports-walkthrough.sh}
+        target: /aegis-synthetic-dns
+        read_only: true
+
+volumes:
+  postgres-data:
+    external: true
+    name: ${AEGIS_WALKTHROUGH_VOLUME:?run scripts/synthetic-reports-walkthrough.sh}
