@@ -239,6 +239,16 @@ The Product Owner updated #39 to merged `main` at `1160cfc327d2efd1218779571afd3
 
 **Decision** Changes Required. Dev 1 owns B-11. Rehearse the corrected runbook on a disposable stack and demonstrate that a failed reservation stops execution and that an unrelated volume and its data survive normal and recovered cleanup. Record the local or CI evidence at the corrected revision. Remove the trailing blank line in the evidence file flagged by `git diff --check`. The original synthetic acceptance of WP-009-01 through WP-009-03 still applies. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
 
+## PO-037 · Walkthrough isolation re-review
+
+**Date and scope** 2026-12-12. Product Owner re-review of WP-009-04 in [#44](https://github.com/Patgart/AEGIS/pull/44). Dev 1's head `c66579b0620b7ae05cdba06bed45fcc871d1f2714242f8f3cc1e6ee761b9f545` and the CI rerun head `ad21ec341a00a441139c0bed31918165e6a3745d33fb0d3d6e16f91b41b44f76` contain the same source tree. The rerun uses test merge `b09bcd16920b868eb1f662c431b7e2f28937de4a1196eada90aaf5397262c1ca` against `main` at `6e7fca649ba8c724eda3966d979cdc9ff72bec05116420cfed20779298cc5bf0`. [Original CI](https://github.com/Patgart/AEGIS/actions/runs/48916797409) · [CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48951637346)
+
+**Reservation, loopback and ordinary cleanup passed.** The walkthrough uses an explicit reserved project and stops before Compose or DNS-folder creation if Docker is unavailable or the project is occupied. Container inspection showed a single listener at `127.0.0.1:8010` even with a wildcard bind configured in the shell. Both unnamed cleanup in the normal shell and named cleanup in a fresh shell removed only the test stack and DNS folder. The separate Compose volume and its marker survived both paths. A refused unlabelled project also kept its marker. [Compose safety evidence](https://github.com/Patgart/AEGIS/actions/runs/48916797409/job/150445682210)
+
+**High · Failed-start rollback still lacks an ownership check.** The exit handler calls `down --volumes` based on the reserved name alone, including after Docker inspection fails or labels fail to prove the database volume belongs to the current run. Reservation only checks what exists at the time of the lookup. The live busy-port test exercises rollback with the run's own volume and does not cover an ownership failure. Keep the failed-start path from deleting a volume whose ownership cannot be verified. [Rollback](https://github.com/Patgart/AEGIS/blob/ad21ec341a00a441139c0bed31918165e6a3745d33fb0d3d6e16f91b41b44f76/scripts/synthetic-reports-walkthrough.sh#L97-L122)
+
+**Decision** Changes Required. Dev 1 owns B-11. Require a matching per-run ownership check before volume removal in failed-start cleanup. On missing or mismatched ownership or an inspection error, leave the volume in place and print the project for recovery. Add disposable CI coverage of both refusal and owned-volume cleanup. Existing fixture and synthetic analytics acceptance under PO-032 remains in effect. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
+
 ## Formal review template
 
 | Field | Entry |
