@@ -48,37 +48,27 @@ This walkthrough (WP-009-04) runs report intake, the report worker and the analy
 
 ### Start a disposable stack
 
-Run every command below from the repository root, in the same shell. The project name is newly reserved, so the clean-up at the end can only remove this stack. The stack listens on port 8010 so that it can run next to the core walkthrough.
+Run the commands from the repository root on a Linux host with Docker. [`scripts/synthetic-reports-walkthrough.sh`](../../scripts/synthetic-reports-walkthrough.sh) manages the stack:
 
 ```bash
-source scripts/lib/compose-project.sh
-export COMPOSE_PROJECT_NAME="$(reserve_compose_project aegis-reports-walkthrough)"
-export COMPOSE_FILE=compose.yaml:deploy/compose.synthetic-reports.yaml
-export COMPOSE_PROFILES=reports
-export AEGIS_ENVIRONMENT=development AEGIS_REPORT_INTAKE_ENABLED=true
-export AEGIS_API_PORT=8010 AEGIS_PUBLIC_ORIGIN=http://127.0.0.1:8010
-export AEGIS_SYNTHETIC_DNS_DIR="$(mktemp -d)"
-chmod 755 "$AEGIS_SYNTHETIC_DNS_DIR"
-echo '{}' > "$AEGIS_SYNTHETIC_DNS_DIR/records.json"
-chmod 644 "$AEGIS_SYNTHETIC_DNS_DIR/records.json"
-echo "project $COMPOSE_PROJECT_NAME, synthetic DNS folder $AEGIS_SYNTHETIC_DNS_DIR"
-
-scripts/generate-dev-secrets.sh
-docker compose build migrate
-docker compose up -d --wait
-curl -fsS http://127.0.0.1:8010/health/ready
-docker compose ps worker
+scripts/synthetic-reports-walkthrough.sh up
 ```
 
-Note the printed project name and folder. `up --wait` returns once PostgreSQL, the API and the report worker are healthy. `docker compose ps worker` shows the worker as `healthy`. [`deploy/compose.synthetic-reports.yaml`](../../deploy/compose.synthetic-reports.yaml) points the API's domain verification at the JSON file in the synthetic DNS folder.
+The script does the following:
+- **Project:** it reserves a fresh Compose project named `aegis-reports-walkthrough-<12 hex>` and ignores `COMPOSE_PROJECT_NAME`, `COMPOSE_FILE` and `COMPOSE_PROFILES`. If the reservation or any Docker inspection fails, it stops before starting anything.
+- **Data:** it creates its own synthetic DNS folder. The project's database volume is labelled with a random walkthrough id and that folder, and the folder holds the same id.
+- **Services:** it starts PostgreSQL, the API and the report worker with the `reports` profile, the development environment and synthetic intake. If start-up fails, it removes the project and folder it just created.
+- **Network:** it publishes the API on `127.0.0.1:8010` only, whatever `AEGIS_API_BIND_ADDRESS` says, and checks the published listener. Set `AEGIS_WALKTHROUGH_PORT` to use another loopback port.
+
+When it finishes, it prints the project, the URL, the listener and the DNS folder. The worker is healthy at that point.
 
 ### Create the operator and tenant
 
-Enter a synthetic password when prompted and keep it out of transcripts and evidence.
+Enter a synthetic password when prompted and keep it out of transcripts and evidence. The `cli` command runs the operator CLI inside the walkthrough project. If several walkthrough projects exist, it refuses and asks you to remove the extras.
 
 ```bash
-docker compose run --rm api python -m app.cli bootstrap --login reports-operator
-docker compose run --rm api python -m app.cli create-tenant --as reports-operator --name "Synthetic Reports" --admin reports-operator
+scripts/synthetic-reports-walkthrough.sh cli bootstrap --login reports-operator
+scripts/synthetic-reports-walkthrough.sh cli create-tenant --as reports-operator --name "Synthetic Reports" --admin reports-operator
 ```
 
 ### Sign in at the exact origin
@@ -89,11 +79,10 @@ Open exactly `http://127.0.0.1:8010` in Chromium or Firefox. `localhost:8010` is
 
 1. Under **Domain name**, enter `example.com` and select **Add domain**.
 2. In the `example.com` panel, select **Generate TXT record**. The record name is `_aegis-challenge.example.com`. Copy the **Record value**.
-3. Publish the value as the synthetic answer. Put the copied value between the quotes:
+3. Publish the value as the synthetic answer:
 
    ```bash
-   value='paste the record value here'
-   printf '{"_aegis-challenge.example.com": ["%s"]}\n' "$value" > "$AEGIS_SYNTHETIC_DNS_DIR/records.json"
+   scripts/synthetic-reports-walkthrough.sh dns 'paste the record value here'
    ```
 
 4. Select **Check TXT record**. The panel shows **Domain ownership verified.**
@@ -127,15 +116,26 @@ Select **Show evidence for 192.0.2.10**. The evidence lists 2 records, one from 
 
 ### Remove the stack
 
-In the same shell, run:
-
 ```bash
-docker compose down --volumes
-rm -rf "$AEGIS_SYNTHETIC_DNS_DIR"
-docker volume ls --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" -q
+scripts/synthetic-reports-walkthrough.sh down
 ```
 
-The last command prints nothing once the stack's volumes are gone. Only resources of the reserved project are removed. The `aegis-backend:local` image and the files in `secrets/` are shared with the core walkthrough and stay. If the shell was closed, find the project with `docker compose ls -a --filter name=aegis-reports-walkthrough`. Then run `docker compose -p <project> --profile reports down --volumes` from the repository root and delete the synthetic DNS folder that was printed at the start.
+`down` removes the walkthrough project's containers, network and volume, and then deletes its DNS folder.
+
+Before it changes anything, it checks three things:
+- the project name has the walkthrough form;
+- the project's volume carries the walkthrough labels;
+- the DNS folder holds the same id and nothing else.
+
+If any check fails, or Docker cannot be inspected, it stops. Unrelated projects, volumes and folders are never touched. The `aegis-backend:local` image and the files in `secrets/` are shared with the core walkthrough and stay.
+
+If the shell was closed or several walkthrough projects exist, list them with `scripts/synthetic-reports-walkthrough.sh status` and run `scripts/synthetic-reports-walkthrough.sh down <project>` for each. The same checks apply, and they read the labels from Docker, so no state from the original shell is needed.
+
+[`scripts/tests/walkthrough-safety.sh`](../../scripts/tests/walkthrough-safety.sh) checks these guarantees in CI:
+- start-up stops when Docker is unreachable or the reservation is refused;
+- names and projects that are not walkthrough projects are refused;
+- the listener is on loopback even when the shell asks for `0.0.0.0`;
+- an unrelated volume and its data survive normal cleanup, recovered cleanup and a failed start-up.
 
 ## Acceptance evidence
 

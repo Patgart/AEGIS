@@ -107,6 +107,11 @@ jobs:
       - run: scripts/tests/compose-project-safety.sh
         env:
           AEGIS_SAFETY_RUN_WORKER_HEALTH: "1"
+      # PO-036: the synthetic reports walkthrough stops on a failed reservation, binds
+      # to loopback only, and its normal and recovered cleanup keep unrelated data.
+      - run: scripts/tests/walkthrough-safety.sh
+        env:
+          AEGIS_SAFETY_RUN_WALKTHROUGH: "1"
 
   restore-rehearsal:
     name: backup and isolated restore rehearsal (WP-006)

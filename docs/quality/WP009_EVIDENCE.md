@@ -33,21 +33,33 @@ The runner builds the checked-out API and UI image and starts a disposable loopb
 
 ## Operator walkthrough (WP-009-04)
 
-The [synthetic reports walkthrough](../operations/PHASE1_PREVIEW.md#walk-through-synthetic-reports-and-analytics) lets an operator repeat the AC-06 manual upload and AC-08 checks by hand. It starts a disposable loopback stack under a newly reserved Compose project with the `reports` profile. [`deploy/compose.synthetic-reports.yaml`](../../deploy/compose.synthetic-reports.yaml) supplies a synthetic TXT answer file. The operator signs in at the exact origin, verifies `example.com`, uploads both fixtures, compares the totals with the expected table and removes the stack.
+The [synthetic reports walkthrough](../operations/PHASE1_PREVIEW.md#walk-through-synthetic-reports-and-analytics) lets an operator repeat the AC-06 manual upload and AC-08 checks by hand.
 
-**Rehearsal on `main` at `35bc320` (2026-12-11, Chromium, sandbox).** The commands were run as documented, and a script drove the browser steps.
+[`scripts/synthetic-reports-walkthrough.sh`](../../scripts/synthetic-reports-walkthrough.sh) (`up`, `cli`, `dns`, `status`, `down`) runs it on a disposable stack:
+- The project name is newly reserved, and its database volume is labelled with a walkthrough id.
+- The API is published on loopback only.
+- [`deploy/compose.synthetic-reports.yaml`](../../deploy/compose.synthetic-reports.yaml) answers domain verification from the walkthrough's own synthetic DNS folder.
 
-- **Stack:** PostgreSQL, API and worker were healthy after `up --wait`, and readiness returned `ready`.
-- **Origin:** sign-in at `localhost:8010` was refused with 403 and "Your session could not authorize this request." Sign-in at `127.0.0.1:8010` succeeded.
-- **Domain:** the TXT step verified `example.com`.
+The operator signs in at the exact origin, verifies `example.com`, uploads both fixtures, compares the totals with the expected table and removes the stack.
+
+**Isolation (PO-036).** [`scripts/tests/walkthrough-safety.sh`](../../scripts/tests/walkthrough-safety.sh) runs in the CI compose smoke job with `AEGIS_SAFETY_RUN_WALKTHROUGH=1`. It passed 25/25 locally on this revision:
+- **Stops early:** `up` stops before any Compose command or folder when Docker is unreachable or the reservation is refused.
+- **Refuses foreign projects:** `down` refuses invalid names, and `down` and `dns` refuse a project that has the walkthrough name form but lacks the walkthrough labels, whose volume and data survive.
+- **Ignores the shell:** two real stacks ignored `COMPOSE_PROJECT_NAME` and `AEGIS_API_BIND_ADDRESS=0.0.0.0` from the shell, and each was published on `127.0.0.1:8010` only.
+- **Normal cleanup:** `down` without a name, in the same shell, removed every container, network and volume of the project and its DNS folder.
+- **Recovered cleanup:** `down <project>` from a fresh environment with a different `TMPDIR` did the same.
+- **Failed start-up:** a start-up that failed because the port was taken removed what it had created.
+- **Unrelated data:** a separate Compose project's volume and its marker survived every case.
+
+**Rehearsal of the corrected runbook (branch merged with `main` at `6e7fca6`, 2026-12-12, Chromium, sandbox).** The script commands were run as documented, a script drove the browser steps, and the shell was set to `COMPOSE_PROJECT_NAME=<unrelated project>` and `AEGIS_API_BIND_ADDRESS=0.0.0.0`.
+
+- **Stack:** `up` reserved its own project and reported listener `127.0.0.1:8010`, and `docker port` showed `8000/tcp -> 127.0.0.1:8010` only.
+- **Origin:** sign-in at `localhost:8010` was refused with "Your session could not authorize this request." Sign-in at `127.0.0.1:8010` succeeded.
+- **Domain:** `dns` published the TXT value, and `example.com` was verified.
 - **Uploads:** both fixtures were processed within about 2 s. A repeated upload was reported as already uploaded, and no row was added.
 - **Analytics for 2026-12-11:** 172 messages, 160 pass, 12 fail and 2 reports. Disposition was 42/120/7/3 and sources were 160/7/3/2, with 2 evidence records for 192.0.2.10. Escape returned focus to the evidence button.
-- **Removal:** `down --volumes` left no container, network or volume of the project, and the synthetic DNS folder was deleted.
+- **Removal:** `down` left no container, network or volume of the project, and the DNS folder was deleted. The unrelated project's volume and its marker survived.
 
-One step differs in the sandbox: the image was built with the proxy CA secret instead of `docker compose build migrate`. It is the same Dockerfile and build context.
+One step differs in the sandbox: the image was built with the proxy CA secret (`AEGIS_SKIP_BUILD=1` for `up`) instead of `docker compose build migrate`. It is the same Dockerfile and build context.
 
-**CI on the same revision.** Main run [48889064755](https://github.com/Patgart/AEGIS/actions/runs/48889064755) passed both browser runs:
-
-- [Chromium manual upload and analytics](https://github.com/Patgart/AEGIS/actions/runs/48889064755/job/150350529610) (`npm run test:live -- chromium reports`);
-- [Firefox exact-origin sign-in](https://github.com/Patgart/AEGIS/actions/runs/48889064755/job/150350529664) (`npm run test:live -- firefox`).
-
+**CI.** Main run [48889064755](https://github.com/Patgart/AEGIS/actions/runs/48889064755) passed the [Chromium manual upload and analytics](https://github.com/Patgart/AEGIS/actions/runs/48889064755/job/150350529610) and [Firefox exact-origin sign-in](https://github.com/Patgart/AEGIS/actions/runs/48889064755/job/150350529664) suites. The CI run of this PR adds the walkthrough safety test.
