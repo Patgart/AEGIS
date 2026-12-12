@@ -259,6 +259,16 @@ The Product Owner updated #39 to merged `main` at `1160cfc327d2efd1218779571afd3
 
 **Decision** Changes Required. Dev 1 owns B-11. Require successful volume creation and matching ownership before either write path, and fail closed on a create or inspection error. Add disposable checks that an existing volume's marker survives and that no write or mount is attempted when ownership is unverified. Keep the reservation, loopback and cleanup coverage. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
 
+## PO-039 · Synthetic operator walkthrough acceptance
+
+**Date and scope** 2026-12-12. Product Owner re-review of WP-009-04 in [#44](https://github.com/Patgart/AEGIS/pull/44). Dev 1's head `238b4d2329292b1962e61f27c567846a3e28984205c219e46be70b45a7ef55a8` and the CI rerun head `98acca7a2f50a328a627ab741b0cde202aa43d307a89918021a7bc9803efff77` have the same source tree. Fresh CI tested merge `98c400a71240741cd937a6c651f638b97bfcb6519bd4b8dac85cd90055f970d3` against `main` at `6e911ff013a4691970fbd5bb6f1b95b383fa93ece8e995134de3ebeb1712dd00`. [CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48974339844)
+
+**Reservation and startup passed.** The script reserves a fresh project, explicitly creates its database volume, and verifies per-run ownership before PostgreSQL can mount it. Compose treats that volume as external. The safety checks confirmed that a same-name or concurrently created volume kept its marker, a failed create did not start Compose, and an inspection failure prevented both startup and removal. The test harness uses its ownership helper before writing fixture markers.
+
+**Loopback and teardown passed.** Both live walkthrough runs published only `127.0.0.1:8010` even with a wildcard bind in the shell. Normal cleanup and recovered cleanup from a fresh shell removed each walkthrough's containers, networks, database volume and DNS folder. The separate volume and its marker survived both. Failed-start rollback removed a verified owned volume and preserved data when ownership could not be established. The fresh run passed all seven CI jobs, including 35 walkthrough checks on a disposable runner. The Chromium report and Firefox sign-in suites also passed. [Fresh safety logs](https://github.com/Patgart/AEGIS/actions/runs/48974339844/job/150632163615) · [Dev 1 CI](https://github.com/Patgart/AEGIS/actions/runs/48972794611)
+
+**Decision** Accept WP-009-04 and close B-11 at merge revision `8850cece3217d5ba96758fb6ef806b5ce071c47d358491c21574e64cf78c6204`. Dev 1 maintains the walkthrough and its CI checks. The acceptance covers the synthetic operator workflow and approved fixtures. DR-002 still governs real-data intake and retention. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
+
 ## Formal review template
 
 | Field | Entry |

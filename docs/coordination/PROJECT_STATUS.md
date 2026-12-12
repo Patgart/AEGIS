@@ -22,6 +22,8 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. WP-009 analytics totals match the approved fixtures. PRs #34 and #35 require fixes before merging, and reproducible integrated evidence remains assigned to Dev 1. [PO-031](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
 
+2026-12-12. #44 merged after project reservation, ownership before mount, loopback and all three cleanup paths passed. WP-009-04 is accepted for synthetic use, and B-11 is closed. [PO-039](../quality/ACCEPTANCE_REGISTER.md#po-039--synthetic-operator-walkthrough-acceptance)
+
 2026-12-12. #44 now guards failed-start removal. Startup and the new test fixture still need ownership checks before either can write to a volume. [PO-038](../quality/ACCEPTANCE_REGISTER.md#po-038--walkthrough-volume-ownership-review)
 
 2026-12-12. #44 passed project reservation, explicit loopback binding, and normal and recovered cleanup. Failed-start rollback still needs a volume ownership check. [PO-037](../quality/ACCEPTANCE_REGISTER.md#po-037--walkthrough-isolation-re-review)
