@@ -22,6 +22,8 @@ Updated 2026-12-08. Initial inspection of `main` at `2a77d08ecbcf3d7b90870b7fac4
 
 2026-12-11. WP-009 analytics totals match the approved fixtures. PRs #34 and #35 require fixes before merging, and reproducible integrated evidence remains assigned to Dev 1. [PO-031](../quality/ACCEPTANCE_REGISTER.md#po-031--wp-009-analytics-and-manual-upload-review)
 
+2026-12-12. #44 passed project reservation, explicit loopback binding, and normal and recovered cleanup. Failed-start rollback still needs a volume ownership check. [PO-037](../quality/ACCEPTANCE_REGISTER.md#po-037--walkthrough-isolation-re-review)
+
 2026-12-12. #44 requires changes to project reservation, loopback binding and cleanup. The candidate Chromium report and Firefox sign-in suites passed, and the fixture totals matched. [PO-036](../quality/ACCEPTANCE_REGISTER.md#po-036--synthetic-operator-walkthrough-review)
 
 2026-12-11. The project owner finished local demo testing. The demo and its data were removed. WP-009-04 is ready for Dev 1 to document and rehearse the synthetic operator workflow. [Dev 1 tasks](DEVELOPER_1.md#wp-009-analytics-workflow)
