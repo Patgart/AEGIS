@@ -249,6 +249,16 @@ The Product Owner updated #39 to merged `main` at `1160cfc327d2efd1218779571afd3
 
 **Decision** Changes Required. Dev 1 owns B-11. Require a matching per-run ownership check before volume removal in failed-start cleanup. On missing or mismatched ownership or an inspection error, leave the volume in place and print the project for recovery. Add disposable CI coverage of both refusal and owned-volume cleanup. Existing fixture and synthetic analytics acceptance under PO-032 remains in effect. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
 
+## PO-038 · Walkthrough volume ownership review
+
+**Date and scope** 2026-12-12. Product Owner re-review of WP-009-04 in [#44](https://github.com/Patgart/AEGIS/pull/44). Dev 1's head `a3def74da2b71ce014d297c727df997f924eb76522675879b91f750e20f202fa` and the rerun head `89a5411299d7c06d15f5141db79b536c33c232f13fae23e22f36893ade101748` have the same source tree. Fresh CI uses test merge `eccab2d0638e1dbee038fad27ef8a7e8490ffce28f2301411b302245e1e74456` against `main` at `10a7ad20dd53eab2b8b16dc3aef50666a78537364d5a26e91741a2421970da0d`. [CI rerun](https://github.com/Patgart/AEGIS/actions/runs/48971076827)
+
+**Checks passed on Dev 1's revision.** Failed reservation stopped before Compose. The API bound to loopback only. Normal and recovered cleanup preserved the separate project's volume and data. Failed-start rollback removed a verified run-owned volume, preserved the same-name fixture without matching ownership, and skipped Compose cleanup when Docker inspection failed. The Docker-mutating suite ran in disposable CI. [Compose safety evidence](https://github.com/Patgart/AEGIS/actions/runs/48952817121/job/150570756354)
+
+**High · Writes happen before volume ownership is proven.** In the walkthrough, Compose starts the services before the script verifies the database volume's per-run labels. A name reservation only reflects the resources visible to the initial lookup. Verify ownership before PostgreSQL can mount the volume. In the new rollback test, the wrapper calls Docker volume creation and then unconditionally mounts the name to write a marker, without checking that creation succeeded or that the volume carries the test owner's label. A reused name can therefore expose existing data to the test's write. Use the existing test ownership helper for creation and the write. [Walkthrough startup](https://github.com/Patgart/AEGIS/blob/89a5411299d7c06d15f5141db79b536c33c232f13fae23e22f36893ade101748/scripts/synthetic-reports-walkthrough.sh#L131-L143) · [Test fixture](https://github.com/Patgart/AEGIS/blob/89a5411299d7c06d15f5141db79b536c33c232f13fae23e22f36893ade101748/scripts/tests/walkthrough-safety.sh#L86-L104)
+
+**Decision** Changes Required. Dev 1 owns B-11. Require successful volume creation and matching ownership before either write path, and fail closed on a create or inspection error. Add disposable checks that an existing volume's marker survives and that no write or mount is attempted when ownership is unverified. Keep the reservation, loopback and cleanup coverage. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
+
 ## Formal review template
 
 | Field | Entry |
