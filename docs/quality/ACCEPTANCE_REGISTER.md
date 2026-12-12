@@ -227,6 +227,18 @@ The Product Owner updated #39 to merged `main` at `1160cfc327d2efd1218779571afd3
 
 **Decision** Close B-10 and accept WP-008-10 at merge revision `9a1d013e3949debe73bd59eddf94148ef354ed4c2d8e84f1bac45e105077c790`. Dev 1 maintains the migration, preflight and startup regressions. The project owner will test the current merged build before further WP-009 work. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-008-bounded-aggregate-ingestion)
 
+## PO-036 · Synthetic operator walkthrough review
+
+**Date and scope** 2026-12-12. Product Owner review of WP-009-04 in [#44](https://github.com/Patgart/AEGIS/pull/44) at head `16038359199481bbd084fa36cf1ab502220b420013463ece55da7620fd7be868` and test merge `e88390d9b1da80597a3c9ec73aeebbf445b6e045cbb094c43c194ec9c3c698d9`, based on `35bc320`.
+
+**Fixture and live evidence passed.** Independent totals from both approved XML files are 172 messages, 160 aligned passes, 12 failures, two reports and five records. Disposition counts are 42/120/7/3 (none/pass/quarantine/reject). Source counts are 160/7/3/2 in the walkthrough's order. Both records for `192.0.2.10` match the approved evidence. All seven candidate CI jobs passed. The Chromium suite passed four cases for upload, totals, deduplication, unverified domain exclusion, tenant separation and viewer access. Firefox passed two cases and recorded HTTP 200 on the configured origin and 403 on the loopback alias. The linked main run also passed both suites. These runs exercise the test runner's stack. The manual walkthrough rehearsal on main is reported by Dev 1. [Candidate CI](https://github.com/Patgart/AEGIS/actions/runs/48889932263) · [Chromium reports](https://github.com/Patgart/AEGIS/actions/runs/48889932263/job/150353509100) · [Firefox sign-in](https://github.com/Patgart/AEGIS/actions/runs/48889932263/job/150353509248) · [Main evidence](https://github.com/Patgart/AEGIS/actions/runs/48889064755)
+
+**High · Project isolation and cleanup.** The walkthrough uses an export with command substitution to reserve the Compose name. Bash returns the export's status, so a failed reservation can leave an empty name and allow subsequent commands to proceed. Compose can then select its default project. The destructive cleanup needs a verified explicit project name and must refuse a failed reservation or a missing or invalid walkthrough identifier. Recovery after a closed shell needs the same ownership check. Scope DNS-folder removal to the directory created for the walkthrough. [Startup](https://github.com/Patgart/AEGIS/blob/16038359199481bbd084fa36cf1ab502220b420013463ece55da7620fd7be868/docs/operations/PHASE1_PREVIEW.md#L49-L69) · [Cleanup](https://github.com/Patgart/AEGIS/blob/16038359199481bbd084fa36cf1ab502220b420013463ece55da7620fd7be868/docs/operations/PHASE1_PREVIEW.md#L128-L138)
+
+**High · Loopback binding.** The walkthrough sets its public origin and port, but inherits `AEGIS_API_BIND_ADDRESS` from the shell. Set the bind address explicitly and verify that the published listener is on loopback. [Compose port configuration](../../compose.yaml)
+
+**Decision** Changes Required. Dev 1 owns B-11. Rehearse the corrected runbook on a disposable stack and demonstrate that a failed reservation stops execution and that an unrelated volume and its data survive normal and recovered cleanup. Record the local or CI evidence at the corrected revision. Remove the trailing blank line in the evidence file flagged by `git diff --check`. The original synthetic acceptance of WP-009-01 through WP-009-03 still applies. [Dev 1 tasks](../coordination/DEVELOPER_1.md#wp-009-analytics-workflow)
+
 ## Formal review template
 
 | Field | Entry |
