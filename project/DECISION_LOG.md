@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### WP-002 correction review and image decision — 2026-12-14
+
+- **Disposition:** Changes Requested for [DEV-011 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7714100539) at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`. See [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation). Retain ADR-005 and ADR-033 and the Gunicorn decision.
+- **Approved direction (PO):** Prefer patched upstream images on the existing PostgreSQL 18/Trixie and Caddy 2 lines. Authorise candidate digest replacement, testing and a disposable fallback study. Derived product images require a separately reviewed proposal covering ongoing maintenance, licences, signing, storage compatibility and operator impact. Upstream packaging sources: [PostgreSQL](https://github.com/docker-library/postgres) and [Caddy](https://github.com/caddyserver/caddy-docker).
+- **Rejected for this review:** Accepting the existing image set, disabling or weakening SEC-009, or treating the 92 disposition entries as residual-risk approval. [deploy run 49391206038](https://github.com/Patgart/AEGIS/actions/runs/49391206038) failed on both architectures. Fixable Critical/High findings on a required image block acceptance. No human exception is requested.
+- **Outstanding:** Restart-safe reconciliation and candidate-specific applicability proof. DEC-028 API/schema design remains at WP-003; production signing trust remains DEC-050/WP-010.
+
 ### WP-002 implementation review — 2026-12-14
 
 - **Disposition:** Changes Requested for [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`. See [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction). The approved design and Gunicorn approval remain in force.

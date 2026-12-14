@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction) assigns F-015 through F-017.
+- **Status:** Changes Requested. [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation) assigns interruption and image remediation.
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -158,10 +158,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve deployment and migration ADR; verify clean install, private ports and failure recovery.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
-- **Implementation reference:** [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`.
-- **Verification evidence:** [deploy run 49365098539](https://github.com/Patgart/AEGIS/actions/runs/49365098539) passed on both architectures. Both proxy modes and IPv6 are evidenced. Recovery finalization and scan scope require correction. See [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction).
-- **Review decision and revision:** Changes Requested at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`. No implementation acceptance.
-- **Remaining risks / blockers:** F-015 interrupted finalization, F-016 artifact verification and recovery binding, F-017 runtime scan coverage and disposition matching. RSK-016/017/018/021/036 remain open.
+- **Implementation reference:** [DEV-011 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7714100539) at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`.
+- **Verification evidence:** [deploy run 49391206038](https://github.com/Patgart/AEGIS/actions/runs/49391206038) failed on both architectures. Bootstrap CI passed. Per-image scan coverage and scoped dispositions are implemented. Independent raw runtime evidence is pending.
+- **Review decision and revision:** Changes Requested at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`. F-016 source correction verified. F-015, F-017 and F-018 still require correction or verification.
+- **Remaining risks / blockers:** Unverified writer quiescence and late reconciliation across changing database pins. PostgreSQL and Caddy have fixable gated findings. Confirm scoped applicability and regression evidence at resubmission. RSK-016/017/018/021/036 remain open.
 
 ### WP-003 — Application shell, API and internationalisation
 

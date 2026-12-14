@@ -194,6 +194,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 correction and runtime image review — 2026-12-14
+
+Source: [DEV-011 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7714100539) at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`, [deploy run 49391206038](https://github.com/Patgart/AEGIS/actions/runs/49391206038), and [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation). Risk ratings, owners and release gates remain in force. No residual risk exception was granted.
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017 | Persistent finalization intent and new restore-attempt databases address the original late-crash sequence in source. F-015 remains open because classification may proceed without confirmed migration quiescence and late retry reuses previous Compose configuration. Verify with two signed database pins. |
+| RSK-018, RSK-036 | F-016 fixes staged artifact verification and host-side record binding in source. Recheck full regressions with accessible raw evidence before accepting the package. |
+| RSK-018, RSK-021 | All four images are scanned. The tested run failed on both architectures and DEV reports 70 fixable Critical/High matches in PostgreSQL and 24 in Caddy per architecture. Resolve F-018 through patched images and confirm F-017 candidate-level applicability and scan provenance. |
+
 ### WP-002 implementation review — 2026-12-14
 
 Source: [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`, [deploy run 49365098539](https://github.com/Patgart/AEGIS/actions/runs/49365098539), and [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction). Risk ratings and owners retained. No residual risk exception granted.

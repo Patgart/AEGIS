@@ -331,9 +331,9 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is Changes Requested at the initial implementation review.
+- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 remains Changes Requested after correction review. Interrupted recovery and the runtime image scan gate block acceptance.
 - Next DEV action: acknowledge COORD-20261214-PO-010 and resubmit the recovery record binding and compatibility policy with disposable verification.
-- Next action: DEV resolves F-015 through F-017 under [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction). WP-003 remains gated on WP-002 acceptance.
+- Next action: DEV remediates migration quiescence and the PostgreSQL/Caddy scan failures under [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation). WP-003 remains gated on WP-002 acceptance.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

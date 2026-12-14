@@ -65,6 +65,8 @@ Approve the staged topology, proxy trust boundary and r3 recovery contract. The 
 
 At the first implementation review (`1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`), product deployment CI was approved within WP-002. F-015 and F-016 require proof of restart-safe finalization and continuous binding of the exact signed artifacts across release registration, failure decisions and recovery. No change to this ADR's accepted design. See [COORD-20261214-PO-012](../../project/AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction).
 
+At the correction review (`71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`), PO confirmed the staged artifact binding in source. Before implementation acceptance, verify fail-closed migration quiescence during recovery and late finalization across changed database pins. Scan every deployed image at the candidate digest. See [COORD-20261214-PO-013](../../project/AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.
