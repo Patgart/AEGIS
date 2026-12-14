@@ -106,7 +106,7 @@ These entries are Proposed and block affected implementation until resolved, not
 
 | ID | Decision required / recommended direction | Required evidence | Before | Authority |
 |---|---|---|---|---|
-| DEC-028 | Shared schema, migration ownership and API contracts | Entity constraints, migration and rollback tests, OpenAPI review | WP-002/003 | PO |
+| DEC-028 | WP-002 migration ownership and recovery design approved. Shared schema and API contracts remain open for WP-003. | Product migration and recovery evidence (WP-002); entity constraints and OpenAPI review (WP-003) | WP-002/003 | PO |
 | DEC-029 | UI sessions, API tokens, enrolment and MFA recovery | Threat model; CSRF, revocation, bootstrap and recovery tests | WP-004 | PO |
 | DEC-030 | Resource-scoped permissions and aggregation/export filtering | Permission matrix and negative isolation fixtures | WP-005 | PO |
 | DEC-031 | Encryption key bootstrap, rotation and recovery | Key lifecycle ADR, rotation and restore exercises; no secrets in repository | WP-006 | PO |
@@ -195,6 +195,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### WP-002 r3 design approval — 2026-12-14
+
+- **Disposition:** Discovery reviewed. [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). WP-002 is Ready for implementation under [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment). F-011 and F-014 closed at design level.
+- **Approval (PO):** ADR-033 r3 and the WP-002 portion of DEC-028. Use the one-shot locked migrator, maintenance with writers stopped, installer-owned binding and a fail-closed previous-release decision. Verify fresh restore before cutover. Keep the previously accepted ADR-005 and Caddy modes, DEC-053 Gunicorn approval and deferred workers.
+- **Implementation gate:** Verify pinned real image digests, protection of installer evidence, serialization of the complete update, and fresh-restore behavior in the shipped deployment. The probe's simulated releases share one image. Preserve raw evidence, with the discovery-only workflow excluded from the integration candidate unless adapted and separately reviewed.
+- **Open decisions:** WP-003 shared schema/API portion of DEC-028, DEC-032/WP-007, DEC-034/WP-009 and DEC-050/WP-010. No risk exception, merge or release approval.
 
 ### WP-002 r2 design review — 2026-12-14
 

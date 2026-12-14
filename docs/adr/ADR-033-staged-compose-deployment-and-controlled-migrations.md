@@ -3,9 +3,9 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**. Proxy design approved (PO-010). Recovery contract revised for F-014 in DEV-009, awaiting PO review. |
+| Status | **Accepted for WP-002 design.** Implementation verification pending. |
 | Date / proposer | 2026-12-14, DEV (r1 at `0ac011c1d401`; r2 at `0280a786eadf`, DEV-008; r3 in DEV-009) |
-| Approver | PO (pending): DEC-027 D-07 (proxy) and the WP-002 portion of DEC-028 (migration ownership). Gunicorn approved by the human project owner (DEC-053). |
+| Approver | PO, 2026-12-14, reviewed `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`: DEC-027 D-07 (proxy) and the WP-002 portion of DEC-028 (migration ownership and recovery). Gunicorn approved by the human project owner (DEC-053). |
 | Related | ADR-001, ADR-002, ADR-005, ADR-015, ADR-019, ADR-027, ADR-029, DEC-027 D-13, DEC-032, DEC-034, DEC-050, DEC-053, ADM-012, ADM-016, NFR-001, NFR-005, NFR-010, NFR-013, SEC-005, SEC-007 |
 | Evidence | [WP-002 design r3](../architecture/WP-002-deployment-design.md); [probe runner and recorded runs](../architecture/wp-002-evidence/README.md) |
 
@@ -13,7 +13,7 @@
 
 ADR-002 makes Docker Compose the primary deployment. ADR-019 forbids an unrestricted Docker socket, and ADR-029 requires host-side updates. ADM-016 needs an integrated or existing proxy, custom certificates and optional ACME. NFR-013 needs controlled migrations and recovery from failed ones. PO-008 found that the r1 existing-proxy overlay gave the app egress and trusted forwarding headers without verifying the hop (F-012), and that r1 treated every failed release as needing only an image rollback (F-011).
 
-## Decision (proposed)
+## Decision
 
 1. **Services for v0.1:** `db`, `migrate` (one-shot), `app` (gunicorn), `proxy` (Caddy 2) and the `proxy-init` one-shot. Worker, broker and scheduler arrive at WP-008 (D-13).
 2. **Hardening for every service:** non-root, except `proxy-init` (root, only `CAP_CHOWN`, no network, no host bind, non-recursive `chown` of the two Caddy volumes, exits); read-only root filesystem; `cap_drop: ALL`; `no-new-privileges`; no Docker socket; no privileged mode. The proxy binds 443 inside its namespace through the namespaced sysctl `net.ipv4.ip_unprivileged_port_start=443`, not through a capability.
@@ -59,7 +59,7 @@ Implement the probe assertions as the WP-002 deployment test suite in CI on amd6
 
 ## PO review disposition
 
-Approve the staged topology, the integrated or mTLS relay proxy designs and one explicit TLS source per install. Keep the existing Gunicorn approval. Before approving recovery, bind the installer-owned recovery record to the intended update and require verification before allowing startup or cutover. Unknown or unverifiable compatibility must stop. See [COORD-20261214-PO-010](../../project/AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction).
+Approve the staged topology, proxy trust boundary and r3 recovery contract. The implementation must serialize the complete host-side maintenance operation, enforce writer shutdown before capture, protect the record and its independently stored digest from application writes, and bind the actual pinned previous and target image digests. The probe uses one image for simulated releases. Verify restore and privileges before cutover on the actual deployment. See [COORD-20261214-PO-011](../../project/AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment).
 
 ## Rollback / reversal
 

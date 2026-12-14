@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T16:54:38Z |
-| Milestone | v0.1 — Platform Foundation (planned) |
-| Active work | WP-002 — Proposed. Bounded recovery design correction assigned. |
-| Latest reviewed handoff | DEV-008, [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d` |
+| Last updated (UTC) | 2026-12-14T17:46:38Z |
+| Milestone | v0.1 — Platform Foundation, in progress |
+| Active work | WP-002 — Ready for implementation. DEV assignment issued. |
+| Latest reviewed handoff | DEV-009, [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
-| Local checkout | Local main at `67ee825daf79`, with untracked governance and prompts. GitHub candidate inspected at the exact submitted revision. |
-| Release readiness | WP-001 accepted. WP-002 implementation and v0.1 release remain gated. |
+| Local checkout | Local main at `67ee825daf79`, older than the reviewed GitHub branch. |
+| Release readiness | WP-002 implementation evidence and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-010, F-012 and F-013 closed for design. ADR-005 is accepted. ADR-033 retains the approved proxy direction but remains Proposed. Fix F-014 before approving the recovery portion of DEC-028. The PO rendered both profiles, inspected source and logs and verified the amd64 and arm64 GitHub run. Local Docker access did not permit runtime replay.
+Discovery reviewed. F-011 and F-014 closed for design. ADR-033 r3 and the WP-002 migration and recovery portion of DEC-028 are accepted. PO inspected the probe source, independently checked the committed amd64 and arm64 results and verified exact-revision CI. The local Docker API denied access. Product runtime verification remains pending.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-010](../AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction), corrects the recovery contract and submits targeted disposable evidence. No new human decision is needed for this correction. No assembly, merge or release action was authorised.
+DEV acknowledges [COORD-20261214-PO-011](../AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment), implements the bounded Compose deployment and submits candidate-specific verification. WP-003 remains Proposed. No human decision is currently required.
 
 ## Snapshot maintenance
 

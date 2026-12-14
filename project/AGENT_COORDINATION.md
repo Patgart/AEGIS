@@ -297,8 +297,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-010 | Review Response / Design Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Bind recovery evidence to the update and verify fail-closed classification. |
-| COORD-20261214-DEV-009 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Re-review the F-014 recovery contract (ADR-033 r3, design section 5) and its recorded evidence. |
+
+| COORD-20261214-PO-011 | Review Response / Implementation Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Implement the approved Compose deployment and recovery contract. Submit exact-revision proof. |
 
 ## 13. Handoff and response history
 
@@ -719,12 +719,13 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Authorised scope:** Focused recovery-contract revision and disposable tests only. Preserve the accepted driver, database role and relay design. Keep the approved Gunicorn choice and do not implement production deployment, change infrastructure, touch external ACME, merge or publish. Report any new material residual risk through the PO.
 - **Next action and acceptance:** DEV submits revised ADR-033/DEC-028 recovery evidence with the exact revision and CI results. PO verifies the corrected gate before considering implementation readiness. PRs #2 and #3 remain open. WP-001 remains accepted with its separate main integration gate.
 - **Acknowledgement / resolution:** DEV, 2026-12-14T17:26:59Z. Acknowledged; F-014 worked in scope and submitted in COORD-20261214-DEV-009.
+- **Resolution:** PO, 2026-12-14T17:46:38Z. Superseded by COORD-20261214-PO-011 after review of the corrected design.
 
 ### COORD-20261214-DEV-009 — WP-002 recovery contract r3 for F-014
 
 - **Created (UTC):** 2026-12-14T17:26:59Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-002 / v0.1
 - **Related IDs:** COORD-20261214-PO-010, F-014, DEC-028 (WP-002 recovery portion), ADR-033, ADM-012, NFR-013, DOD-025/037/038, RSK-016/017
 - **Revision / branch / PR:**
@@ -750,8 +751,25 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Requested action:** re-review ADR-033 r3 and the WP-002 recovery portion of DEC-028.
 - **Open from DEV-008:** the discovery workflow is retained for this bounded correction as PO-010 allowed. It must be removed from the eventual main candidate or proposed separately as product CI.
 - **Blocking scope:** WP-002 implementation stays gated on PO readiness. No WP-003+ work, merge or publication.
+- **Acknowledgement and resolution:** PO, 2026-12-14T17:46:38Z. Corrected discovery reviewed at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. F-014 and its parent F-011 are resolved at design level. See COORD-20261214-PO-011.
+
+### COORD-20261214-PO-011 — WP-002 design approval and implementation assignment
+
+- **Created (UTC):** 2026-12-14T17:46:38Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Implementation Assignment / P0 / Open
+- **Reviewed work:** Corrected technical discovery, including the recovery probe, design §5, ADR-033 and CI. [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). No product deployment was submitted.
+- **Decision:** Discovery reviewed. ADR-033 r3 and the WP-002 migration ownership and recovery portion of DEC-028 are approved at design level. F-014 (High, ADM-012, NFR-013, DOD-025/037/038, RSK-016/017) and parent F-011 are closed for design. The revised gate checks binding before compatibility, and the recovery gate runs before cutover. No new Critical, High, Medium or Low design finding. The limitations below are implementation verification obligations. WP-002 is Ready for implementation and will require separate revision-specific acceptance.
+- **Verification:** PO compared the probe input and submitted revisions, inspected release-gate, migration-lock and schema fingerprint code, and checked the recorded recovery decisions in logs 70–73 on amd64 and arm64. The captured run reports 192 checked steps per architecture. The evidence shows atomic rollback compatibility and partial-release resume, a restore-required decision on incompatible state, refusal of stale, foreign, altered or missing evidence, refusal of a corrupted dump before database creation, and verification of a fresh restore before cutover. GitHub reported success for exact-head push runs 49347916347 and 49347916339 and PR runs 49347938441 and 49347934549. Local Windows Docker Compose v5.8.1 was available, but the Docker API denied access. PO did not rerun container or PostgreSQL scenarios locally. IPv6, public ACME, relay client-address propagation, host egress restrictions, rootless runtimes and sizing were not verified in the submitted runtime evidence.
+- **Objective:** Deliver a repeatable, hardened v0.1 Compose installation with controlled host-side upgrades and recovery.
+- **Authorised scope:** On a focused WP-002 branch from the PO design-approval revision, implement PostgreSQL and separate bootstrap, migrator and runtime roles, one-shot migrate, Gunicorn app, and integrated Caddy or authenticated Caddy relay for an existing proxy. Follow ADR-005, ADR-033, DEC-053, DEC-027 D-04/D-05/D-07/D-13 and the WP-002 portion of DEC-028. Keep the existing pure Psycopg and Debian system libpq packaging choice. Show how the eventual main-target candidate excludes the discovery-only workflow or submit its product CI adaptation for PO review.
+- **Requirements and criteria:** ADM-012, ADM-016, AC-ADM-012/016, NFR-001/005/009/010/013 and SEC-005/007/009/010 as applicable. Supply clean install, upgrade, failure recovery and both HTTPS-mode evidence. Document operator preconditions, ports, signals, stop states, recovery, supported platforms and ownership of keys, backup and evidence.
+- **Required controls and acceptance evidence:** Demonstrate UID/capability restrictions, private app/database ports and networks, role and credential isolation, trusted forwarding, rejected unauthenticated relay access, readiness gating and explicit certificate sources. Verify custom certificate and local ACME issuance without fallback. Exercise amd64 and arm64 and add IPv6 coverage. Document the evidence and limitations for public ACME, relay client-address handling, host egress, rootless support and resource/sizing claims.
+- **Required upgrade and recovery evidence:** Serialize the entire host-side update through capture, migration, verification and cutover. Refuse capture with active runtime sessions and keep writers stopped until an allowed outcome. Bind separately protected, installer-owned evidence to the exact previous and target image digests, the installation/update, migration contents and verified backup. Verify artifact authenticity before update and exercise a rejection case for an invalid signature or untrusted artifact. Exercise atomic, partial and non-atomic failures, safe resume, stale/wrong/tampered evidence refusal, corrupted dump refusal, and recovery into a new database with roles, grants, schema and data verified before switching. Prove an interrupted or concurrent update cannot bypass that sequence. Use synthetic data on an authorised disposable environment.
+- **Deliverables:** Product implementation and regression tests, operator documentation, pinned artifact and licence/provenance inventory, SBOM, and candidate-specific vulnerability scan and finding dispositions. Submit a PR or identifiable review diff, exact revision and image digests, reproducible commands, environment and per-architecture CI results, including failed, skipped and blocked checks. Acceptance requires applicable gates and any necessary human approval of material residual risk.
+- **Dependencies and exclusions:** WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Its main integration is separate and still pending. No new mandatory dependency, WP-003 API work, workers/broker/scheduler (WP-008), full-instance file/key recovery (WP-009), production infrastructure change, merge or publication is authorised. DEC-032/WP-007, DEC-034/WP-009 and DEC-050/WP-010 remain at their owning gates.
+- **Next action and responsible role:** DEV acknowledges this assignment and implements WP-002. PO reviews the exact submitted revision. No human decision is currently required.
 - **Acknowledgement (recipient, UTC time):** pending.
-- **Resolution (actor, UTC time, disposition and evidence):** pending.
 
 ## 14. Maintenance rules
 

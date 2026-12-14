@@ -194,6 +194,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 r3 design review — 2026-12-14
+
+Source: [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). Risk ratings and ownership remain in force. PO granted no residual risk exception.
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017 | Recovery binding and pre-cutover verification demonstrated in the disposable probe. Implement and verify the host-side maintenance interlock, image-digest binding and verified new-database restore. Full-instance files and keys remain WP-009. |
+| RSK-018, RSK-021 | Probe scan reports zero Critical and 64 High matches per image, with no fixes reported. Require applicability and disposition on the shipping images, with their SBOM, provenance and licence evidence. |
+| RSK-007, RSK-019, RSK-036, RSK-040 | Carry approved proxy and role boundaries into the product and verify both modes, supported networks and operational isolation. The recorded probe does not establish host firewall restrictions, rootless behavior or operating footprint. |
+
 ### WP-002 r2 design review — 2026-12-14
 
 Reviewed `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d`. The prototype reduces uncertainty. No catalogue risk was closed or re-rated.

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | WP-001 accepted; WP-002 design discovery assigned |
+| Status | WP-001 accepted; WP-002 ready for implementation |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/BACKLOG.md` |
@@ -40,7 +40,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
-| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Proposed (recovery design correction assigned) |
+| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Ready (implementation assigned) |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
@@ -146,8 +146,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Proposed. Design r2 reviewed at `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d`. [Recovery design correction assigned](AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction).
-- **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Continue design corrections on the accepted baseline. Gunicorn is approved by the human project owner (DEC-053). ADR-005 is accepted at design level. Implementation requires corrected ADR-033, WP-002 recovery disposition under DEC-028 and PO readiness.
+- **Status:** Ready. [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment) authorises bounded implementation.
+- **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
   - ADM-016: Support integrated or existing reverse proxy, custom HTTPS certificates and optional ACME.
@@ -157,11 +157,11 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] ADM-016 — D: both deployment modes.
   - [ ] Approve deployment and migration ADR; verify clean install, private ports and failure recovery.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
-- **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
+- **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
 - **Implementation reference:** Pending.
-- **Verification evidence:** Not executed.
-- **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Verification evidence:** [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). Product implementation and candidate-specific verification are pending.
+- **Review decision and revision:** Discovery reviewed at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. F-011 and F-014 closed for design. Implementation acceptance pending.
+- **Remaining risks / blockers:** Verify the product maintenance lock and artifact-bound recovery, both proxy modes, platform matrix and candidate image findings per [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment). RSK-016/017/018/021/036 remain open.
 
 ### WP-003 — Application shell, API and internationalisation
 
