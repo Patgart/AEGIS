@@ -7,22 +7,22 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T13:33:54Z |
+| Last updated (UTC) | 2026-12-14T13:58:42Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Changes Requested after implementation review |
-| Latest reviewed handoff | [PR #3](https://github.com/Patgart/AEGIS/pull/3), candidate `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b` |
+| Primary work package | WP-001 — Changes Requested after correction recheck |
+| Latest reviewed handoff | DEV-005, [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff` |
 | Local checkout at inspection | `main` and cached `origin/main` at `67ee825daf79`, with untracked governance files. GitHub candidate inspected through the connector. |
 | Release readiness | No accepted package or release candidate. |
 
 ## Review outcome
 
-PO inspected the implementation diff, checked exact-head GitHub Actions results, verified the intentional red run and independently checked CI permissions/pins, the Django version, AGPL metadata and test coverage statically. Local Python, Git Bash and Docker runtime checks were unavailable. F-007 is resolved. F-006 remains open through F-008, a fail-open Docker inventory preflight.
+F-008 is resolved. PO verified the source ordering, test evidence and all three CI results on the submitted revision. Local Bash and Docker were unavailable for runtime execution. F-006 remains open via F-009, which requires ownership of the Compose namespace through cleanup.
 
-DEC-026, DEC-027, ADR-001 and ADR-003 retain their accepted scopes. No risk was closed or accepted.
+All existing architecture and licence decisions retain their scopes. No risk was closed or accepted.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-005](../AGENT_COORDINATION.md#coord-20261214-po-005--wp-001-implementation-review-and-correction), corrects the preflight and submits safe regression evidence plus exact-revision CI. PO re-reviews before accepting WP-001. PRs #2 and #3 remain open and WP-002 stays gated.
+DEV acknowledges [COORD-20261214-PO-006](../AGENT_COORDINATION.md#coord-20261214-po-006--wp-001-recheck-and-replay-isolation-correction) and submits the targeted isolation fix with safe regression and exact-revision CI evidence. PO re-reviews before accepting WP-001. PRs #2 and #3 remain open and WP-002 remains gated.
 
 ## Snapshot maintenance
 

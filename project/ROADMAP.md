@@ -332,8 +332,8 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - Active work package: WP-001 (Changes Requested after implementation review). WP-002 depends on WP-001 acceptance.
-- Next DEV action: acknowledge COORD-20261214-PO-005, correct the replay safety preflight and submit exact-revision regression and CI evidence.
+- Next DEV action: acknowledge COORD-20261214-PO-006, enforce per-run replay ownership and submit exact-revision regression and CI evidence.
 - Next PO action: re-review replay safety and CI at the resubmitted revision before accepting WP-001. DEC-027, ADR-003, ADR-001 and DEC-026 retain their prior approved scopes.
-- Outstanding verification: F-008 regression evidence and WP-001 acceptance. CI on the current reviewed SHA-256 revision was green. All v0.1 release gates remain outstanding.
+- Outstanding verification: F-009 ownership regression evidence and WP-001 acceptance. F-008 is resolved and CI on the current reviewed SHA-256 revision was green. All v0.1 release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

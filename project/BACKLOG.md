@@ -123,7 +123,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-006, SEC-009, SEC-010, SEC-014
 - **Owner:** DEV (PO owns governance, readiness and acceptance)
 - **Priority:** P0
-- **Status:** Changes Requested following DEV-004. See COORD-20261214-PO-005 for the remaining replay safety correction.
+- **Status:** Changes Requested after DEV-005 recheck. F-008 is resolved. F-006 still requires per-run resource ownership (F-009). See COORD-20261214-PO-006.
 - **Dependencies:** No upstream WP. Discovery needs repository and source access. Runtime probes require an authorised disposable environment. DEC-026 is accepted. PO approved corrected DEC-027 evidence and ADR-003 for bootstrap. WP-002 still requires WP-001 acceptance.
 - **In scope:**
   - Discovery checkpoint. Validate the candidate foundation stack and prepare repository, CI, dependency and licence proposals for PO review.
@@ -134,10 +134,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] PO records DEC-027 and applicable ADR dispositions against the reviewed proposal. The repository licence metadata matches the human owner's accepted DEC-026 decision.
   - [ ] After readiness approval, a clean checkout runs documented bootstrap checks. CI runs its approved checks with minimum permissions and an evidenced failure path. Handoff identifies where dependency/image scans, SBOM and release signing apply as artifacts become available.
 - **Required approvals / ADRs:** [Decision log](DECISION_LOG.md) DEC-026, DEC-027 and DEC-052. ADR-001 is accepted at design level. ADR-003 is accepted for the Python/Django bootstrap line and locking method. Screen ADR-004/005/006 during discovery with adoption gates at WP-003/002/008 respectively. ADR-019 and ADR-028 describe binding product constraints. Deployment validation belongs to WP-002.
-- **Implementation reference:** [PR #3](https://github.com/Patgart/AEGIS/pull/3), reviewed head `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`. See [correction assignment](AGENT_COORDINATION.md#coord-20261214-po-005--wp-001-implementation-review-and-correction).
+- **Implementation reference:** [PR #3](https://github.com/Patgart/AEGIS/pull/3), reviewed head `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. See [correction assignment](AGENT_COORDINATION.md#coord-20261214-po-006--wp-001-recheck-and-replay-isolation-correction).
 - **Verification evidence:** Discovery replay evidence remains in PR #2. For PR #3 the PO verified exact-head hosted CI, the deliberate red run, static scaffold/CI assertions and the retained safety-test logs. PO runtime re-execution was blocked. See COORD-20261214-PO-005.
-- **Review decision and revision:** Changes Requested against `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`. Scaffold/CI/licence evidence reviewed and F-007 closed. F-006 remains open through finding F-008. WP-001 remains unaccepted.
-- **Remaining risks / blockers:** RSK-002, RSK-018–021, RSK-034 and RSK-036. GitHub Actions and licence metadata evidence received. The replay guard must refuse failed inventory checks before side effects. Submit exact-revision proof for F-008.
+- **Review decision and revision:** Changes Requested against `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. Scaffold, CI and licence evidence remain reviewed. F-007 and F-008 are closed. F-006 remains open through F-009. WP-001 remains unaccepted.
+- **Remaining risks / blockers:** RSK-002, RSK-018–021, RSK-034 and RSK-036. GitHub Actions and licence metadata evidence received. The replay guard now refuses failed inventory. Submit exact-revision proof that teardown cannot affect another run using the same namespace.
 
 ### WP-002 — Container deployment and controlled migrations
 

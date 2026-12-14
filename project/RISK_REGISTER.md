@@ -194,6 +194,15 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-001 preflight correction recheck — 2026-12-14
+
+PO reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-016, RSK-036 | F-008 inventory error handling passed the committed mutation-free refusal checks. F-009 remains: a caller-selected Compose namespace has no exclusive claim between inventory and teardown. Enforce unique namespaces or exclusive ownership and verify the second-run refusal or disjoint ownership without real deletion. Preserve the disposable-daemon restriction. |
+| RSK-018, RSK-034 | GitHub reported success for all three exact-head CI runs. PO verified source and logs statically. Local Bash and Docker were unavailable, so the real-daemon guard suite and full replay were not rerun by PO. |
+
 ### WP-001 bootstrap implementation review — 2026-12-14
 
 PO reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`. No catalogue risk was closed or re-rated.

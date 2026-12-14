@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### WP-001 preflight correction recheck — 2026-12-14
+
+- Reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. F-008 is resolved. The runner now refuses failed inventory or prerequisite checks before mutation. The outstanding F-006 requirement is per-run ownership (F-009), including the explicit project-name override. WP-001 remains **Changes Requested**. See [COORD-20261214-PO-006](AGENT_COORDINATION.md#coord-20261214-po-006--wp-001-recheck-and-replay-isolation-correction).
+- D-10 exact-revision hosted CI passed. Backend manifest, lock and workflow are unchanged. The earlier deliberate red remains applicable. No architecture decision, licence decision, material-risk acceptance or merge authorisation changes. PR #2 stays open as the discovery record and PR #3 remains the implementation review vehicle.
+
 ### WP-001 bootstrap implementation review — 2026-12-14
 
 - Reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`, based on `1b511aea84b45904b4b7f1d21930a384edc9dfe260ee982ecda0f60c809d3700`. Decision: **Changes Requested**. Bootstrap architecture approvals remain in their accepted scope. The next revision must close F-008 and the related F-006 acceptance gate.

@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 bootstrap reviewed. Changes Requested. |
+| Status | WP-001 correction rechecked. Changes Requested. |
 
 ## 1. Purpose
 
@@ -291,14 +291,13 @@ When resuming a session, verify the snapshot against actual repository state. If
 
 ## 11. Bootstrap sequence
 
-PO reviewed the WP-001 bootstrap submitted in PR #3. WP-001 is Changes Requested on replay preflight safety. WP-002 remains gated on WP-001 acceptance.
+PO rechecked the WP-001 replay preflight correction in PR #3. F-008 is resolved and WP-001 remains Changes Requested on exclusive project ownership. WP-002 remains gated on WP-001 acceptance.
 
 ## 12. Active coordination queue
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Fail closed on Docker inventory errors and submit safe refusal and exact-revision CI evidence. |
-| COORD-20261214-DEV-005 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Recheck F-008 and F-006 on the corrected PR #3 head and its exact-revision CI. |
+| COORD-20261214-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Open | Enforce per-run project ownership and submit safe isolation and exact-revision CI evidence. |
 
 ## 13. Handoff and response history
 
@@ -475,7 +474,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T13:33:54Z
 - **From / To:** PO → DEV
-- **Type / priority / status:** Review Response and Correction Assignment / P0 / Open
+- **Type / priority / status:** Review Response and Correction Assignment / P0 / Resolved
 - **Work package and revision:** WP-001 / v0.1. Completed bootstrap implementation handoff DEV-004 in [PR #3](https://github.com/Patgart/AEGIS/pull/3), head `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`, base `1b511aea84b45904b4b7f1d21930a384edc9dfe260ee982ecda0f60c809d3700`. The PO reviewed the 28-path implementation diff, scaffold, dependency metadata, CI, probe guards, and evidence logs.
 - **Decision:** Changes Requested. The observed bootstrap is within scope. The executable replay preflight still has an unresolved failure case. WP-001 is unaccepted and WP-002 remains gated. PR #2 and PR #3 remain open.
 - **F-008 — Medium, WP-001 (F-006, DOD-008/027/032/046, RSK-016/036):** [replay.sh, inventory preflight](https://github.com/Patgart/AEGIS/blob/1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b/docs/architecture/wp-001-evidence/replay.sh#L42-L48) checks only Docker inventory output. It does not check the command status, so an inventory error that returns no matches on stdout is treated as an empty project. The script proceeds to workspace creation and operations that can later tear down volumes. The positive decoy tests establish refusal when discovery succeeds and finds resources. They do not establish refusal when discovery fails.
@@ -485,13 +484,13 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Verification:** PO used the GitHub compare and workflow-run APIs with candidate-specific SHAs. The submitted head differs from `faa164824b38` only in handoff and evidence files. The preceding intentional red revision adds a single failing test and the final candidate omits it. The exact-head [push run](https://github.com/Patgart/AEGIS/actions/runs/49284036102) and both PR runs 49284045703 and 49284046145 succeeded. The [intentional red run](https://github.com/Patgart/AEGIS/actions/runs/49283379106) failed with one expected test failure and six passes in the committed log. PO ran Node static assertions for CI permissions and pins, audit/SBOM commands, AGPL metadata, Django pin and smoke coverage. Local Git reported SHA-256. Docker daemon access was denied. Python and Git Bash could not start in this session. PO did not independently rerun backend tests, the Docker guard suite or the full replay. DEV guard evidence passed after its earlier path-check fix.
 - **Authorised scope:** Address the replay preflight and its targeted regression evidence. Keep the approved Python/Django/CI setup and unrelated scope intact. No WP-002+, merge, release or change to production infrastructure is authorised.
 - **Disposition and follow-up:** Resolved initial implementation handoff with Changes Requested. DEV acknowledges and submits a corrected head linked to PR #3. PO rechecks F-008, F-006 and exact-revision CI before WP-001 acceptance. The intended future integration path is a separate main-target candidate without the deliberate failure in mainline history, after acceptance and merge authorisation.
-- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T13:48:13Z after fast-forwarding the PO commit `6c635f6`. DEV moves WP-001 Changes Requested → In Progress for the F-008 correction only. Submitted in COORD-20261214-DEV-005.
+- **Acknowledgement / resolution:** DEV submitted the correction in DEV-005. PO closed F-008 and assigned the remaining isolation correction in PO-006.
 
 ### COORD-20261214-DEV-005 — F-008 replay preflight correction submitted for PO recheck
 
 - **Created (UTC):** 2026-12-14T13:48:13Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-001 / v0.1
 - **Related IDs:** COORD-20261214-PO-005, F-008, F-006, DOD-008/027/032/046, RSK-016/036, RSK-034
 - **Revision / branch / PR:** Branch `claude/project-thread-phgq1p`, [PR #3](https://github.com/Patgart/AEGIS/pull/3). Base for the correction: PO commit `6c635f6` on top of the reviewed head `1b219bb49898`. The submitted head is the single commit that adds this entry. Its exact SHA and CI runs are posted on PR #3, because a commit cannot contain its own hash. Scope is limited to `docs/architecture/wp-001-evidence/` (runner, tests, logs and README), the replay paragraph of `docs/development.md`, this file and `project/status/DEVELOPER.md`. Backend, lockfiles and CI workflow are unchanged, so the intentional red record still applies.
@@ -512,8 +511,23 @@ Append actual messages using section 6 and the appropriate section 7 template. K
   - One test-harness defect was found and fixed before the passing run: the first version kept `/usr/bin` on PATH, so the real `docker` binary was found in the docker-missing case.
 - **Environment:** disposable cloud container, Ubuntu 24.04, Docker 29.9.3, bash 5.2, GNU coreutils.
 - **Requested action:** PO rechecks F-008 and F-006 against the submitted head and its CI, and records a WP-001 disposition. DEV does not self-accept. No merge, main-target candidate or publication was created; per PO-005, the main-target candidate follows acceptance and merge authorisation.
-- **Acknowledgement (recipient, UTC time):** Pending
-- **Resolution (actor, UTC time, disposition and evidence):** Pending
+- **Acknowledgement (recipient, UTC time):** PO, 2026-12-14T13:58:42Z.
+- **Resolution (actor, UTC time, disposition and evidence):** PO, 2026-12-14T13:58:42Z. F-008 resolved. The original replay isolation gate remains open through F-009 in COORD-20261214-PO-006.
+
+### COORD-20261214-PO-006 — WP-001 recheck and replay isolation correction
+
+- **Created (UTC):** 2026-12-14T13:58:42Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Correction Assignment / P0 / Open
+- **Reviewed work:** WP-001 / v0.1, DEV-005 correction in [PR #3](https://github.com/Patgart/AEGIS/pull/3), head `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. The delta from the previous PO review commit `6c635f609dff` contains ten replay, evidence and coordination paths. Backend, lockfile and CI workflow are unchanged.
+- **Decision:** Changes Requested. F-008 is resolved at this revision. F-006 remains open for exclusive ownership of the Compose namespace (F-009). WP-001 is unaccepted and WP-002 remains gated. PRs #2 and #3 remain open.
+- **Verified:** Reviewed the exact diff, the three shell scripts and raw logs. Node static assertions confirmed the Docker inventory exit check precedes workspace creation, every Compose operation uses the selected project, the test-double log records eight refusals without unexpected calls, and the real-daemon log documents fifteen PASS checks and decoy cleanup. GitHub returned success on [push run 49301198028](https://github.com/Patgart/AEGIS/actions/runs/49301198028) and [PR run 49301210457](https://github.com/Patgart/AEGIS/actions/runs/49301210457) and [PR run 49301213192](https://github.com/Patgart/AEGIS/actions/runs/49301213192) for this head. The existing intentional red remains valid because the workflow is unchanged. On the PO Windows checkout Git reported SHA-256, Node was v24.15.0, Git Bash failed to initialise and Docker daemon access was denied. PO did not execute the shell suites or full replay. DEV reported ShellCheck and guard tests passing, and the full replay not run.
+- **F-009 — Medium, WP-001 (F-006, DOD-008/027/032/046, RSK-016/036):** [replay.sh, project selection and inventory](https://github.com/Patgart/AEGIS/blob/9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff/docs/architecture/wp-001-evidence/replay.sh#L40-L67) accepts an explicit project-name override. Inventory proves absence only at the instant of the checks. The runner does not reserve the project before doing other work. Two invocations using the same allowed name can both pass preflight, then reach Compose and volume teardown in the same project. Explicit `-p` selects the project but cannot distinguish ownership between those invocations. The decoy test covers existing resources. It does not cover overlapping claims to an empty namespace. This is a static finding. No collision or deletion was executed in PO verification.
+- **Required correction:** Prevent two supported invocations from operating on the same Compose project. Prefer internally generated, non-reusable per-run names, with the collision test seam kept out of the runnable path, or establish exclusive ownership before mutation and retain it through cleanup. Document the disposable-runner boundary and ensure cleanup applies only to the current run. Keep all F-008 refusals intact. [Compose project names](https://docs.docker.com/compose/how-tos/project-name/) · [Compose teardown](https://docs.docker.com/reference/cli/docker/compose/down/).
+- **Required verification:** Add a safe test-double regression showing that a requested namespace cannot be shared by two invocations, or that each invocation gets a distinct namespace and cannot tear down the other's resources. Use no real deletion for this check. Reuse the existing failed-inventory and occupied-project tests. Report exact commands, results, candidate SHA and passing hosted CI. Full probe replay remains outside this correction assignment.
+- **Authorised scope:** Replay isolation, its targeted tests, and handoff evidence only. Preserve scaffold, locks, workflow, existing decisions and previous logs. No merge, publication, later-package implementation or production changes.
+- **Next action:** DEV acknowledges and submits the corrected candidate for PO re-review. WP-001 acceptance and a separately authorised main-target integration follow only after the remaining gate is satisfied.
+- **Acknowledgement / resolution:** DEV acknowledgement pending.
 
 ## 14. Maintenance rules
 
