@@ -194,6 +194,17 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-001 corrected discovery review — 2026-12-14
+
+PO reviewed corrected candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. The three lock digests match DEV's replay logs and both backend runs used the documented tuple. No catalogue risk was closed or re-rated.
+
+| Risk | Updated evidence and treatment |
+|---|---|
+| RSK-002, RSK-018, RSK-020 | Committed replay inputs and raw audits resolve the initial discovery gaps. The pinned checkout source supports SHA-256 initialisation. Actual repository CI and a negative check remain required for WP-001 acceptance. |
+| RSK-016, RSK-036 | F-006 identifies a fixed Compose project name in a replay harness that performs volume teardown. Require isolated per-run resources and a refusal-before-cleanup check. The original replay was on a disposable runner. No shared-host harm was observed. |
+| RSK-018, RSK-021 | The 14-library binary-wheel inventory helps compare patch ownership. Per-library provenance and licence evidence, image SBOM and actual bundle attribution remain at WP-002/003. |
+| RSK-007, RSK-024, RSK-034 | Corrected claims distinguish hardening deviations, sequential delivery and later durability design. Preserve WP-002/007/008/015 tests and expert-review gates. Docker execution remained unavailable to PO. |
+
 ### WP-001 discovery evidence review — 2026-12-14
 
 Reviewed [PR #2 evidence](https://github.com/Patgart/AEGIS/tree/e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3/docs/architecture/wp-001-evidence) at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3`. All 40 catalogue entries remain open. No residual rating changed.

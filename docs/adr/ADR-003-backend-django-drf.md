@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**, revision 2 (revisions requested on 2026-12-14; resubmitted for PO re-review) |
+| Status | **Accepted** for the WP-001 bootstrap scope on 2026-12-14 |
 | Date / proposer | 2026-12-14, DEV |
-| Approver | PO disposition pending corrected discovery evidence. See [DEC-027](../../project/DECISION_LOG.md#dec-027--wp-001-discovery-review). |
+| Approver | PO, against corrected candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. See [DEC-027 readiness decision](../../project/DECISION_LOG.md#dec-027--wp-001-readiness-decision). |
 | Related | DEC-026, DEC-027, DEC-052, NFR-006, SEC-009, SEC-010, ADR-001, ADR-014, WP-001, WP-003 |
 | Evidence | [WP-001 discovery proposal](../architecture/WP-001-discovery-proposal.md) sections 3–5; [probe logs](../architecture/wp-001-evidence/logs/) |
 
@@ -23,9 +23,9 @@ The baseline names Python, Django and DRF. DEC-027 requires supported versions, 
 
 Common replay tuple: Python 3.14.11, DRF 3.18.3, Celery 5.7.0, Kombu 5.7.0, redis-py 8.2.0, psycopg 3.3.10 (binary wheel), drf-spectacular 0.30.0, Gunicorn 27.0.1, PostgreSQL 18.7. See [proposal section 5.1](../architecture/WP-001-discovery-proposal.md#51-backend-django-61-and-52-lts-on-the-same-tuple).
 
-## Decision (proposed)
+## Decision
 
-**Scope of this ADR (bootstrap, WP-001):** Python runtime line (accepted by PO, D-01), the Django line (D-02, open) and the pinning method (hash-locked, exact top-level pins; D-09 approved). Option A, with the support and upgrade plan in proposal section 6.1.
+**Scope of this ADR (bootstrap, WP-001):** Python 3.14, Django 6.1 and exact, hash-locked dependency pins. Option A keeps the bootstrap on a mainstream-supported line and enables a one-feature-release upgrade. Verify supported patch versions at implementation and track the tested 6.2 LTS upgrade before 6.1 support ends. The 5.2 LTS alternative remains a reassessment option if the upgrade plan materially changes.
 
 **Explicitly not decided here (later packages):**
 
@@ -50,7 +50,7 @@ Done: clean-checkout replay of options A and B (logs `replay-425af2b/10-backend-
 
 ## PO review disposition
 
-Python 3.14 is accepted as the bootstrap runtime line. The Django recommendation must be supported by clean, correctly scoped evidence and a concrete supported-version maintenance plan. Reconcile this draft's package list and validation claims with the reviewed bootstrap scope. DRF/OpenAPI adoption and production driver/image choices remain with WP-003 and WP-002 respectively. See [COORD-20261214-PO-003](../../project/AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment).
+PO checked the corrected replay inputs, package versions and lock digests against the raw logs and upstream support schedule. Acceptance is architectural. CI and implementation evidence remain due in [COORD-20261214-PO-004](../../project/AGENT_COORDINATION.md#coord-20261214-po-004--wp-001-discovery-re-review-and-bootstrap-assignment).
 
 ## Rollback / reversal
 

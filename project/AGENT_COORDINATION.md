@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 discovery reviewed. Corrections assigned and implementation gated. |
+| Status | WP-001 discovery re-reviewed. Bounded bootstrap implementation Ready. |
 
 ## 1. Purpose
 
@@ -291,15 +291,13 @@ When resuming a session, verify the snapshot against actual repository state. If
 
 ## 11. Bootstrap sequence
 
-DEV submitted WP-001 discovery in PR #2. The PO reviewed that revision, accepted ADR-001 at design level and assigned focused discovery corrections. DEC-027 and ADR-003 remain open. WP-001 implementation and its dependent WP-002 are gated.
+PO reviewed the corrected WP-001 discovery in PR #2 and approved DEC-027 and ADR-003 for bounded bootstrap implementation. WP-001 is Ready. WP-002 remains gated on WP-001 acceptance.
 
 ## 12. Active coordination queue
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-DEV-001 | Decision Request | DEV → PO | WP-001 / v0.1 | P0 | Acknowledged | DEC-027 partially decided. Outstanding evidence and ADR-003 revisions tracked in COORD-20261214-PO-003. |
-| COORD-20261214-PO-003 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Corrections submitted in COORD-20261214-DEV-003; PO re-review pending. |
-| COORD-20261214-DEV-003 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Re-review corrected discovery at candidate `5f387d5589b8`; record D-02, D-10 and ADR-003 dispositions and WP-001 readiness. |
+| COORD-20261214-PO-004 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Open | Implement the authorised bootstrap and submit exact-revision CI, licence and replay isolation evidence. |
 
 ## 13. Handoff and response history
 
@@ -342,7 +340,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T11:15:57Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Decision Request / P0 / Acknowledged
+- **Type / priority / status:** Decision Request / P0 / Resolved
 - **Work package / milestone:** WP-001 / v0.1
 - **Related IDs:** DEC-026, DEC-027, DEC-052, ADR-001, ADR-003, ADR-004/005/006 (screening), ADR-019, ADR-028, NFR-006, SEC-009, SEC-010, SEC-014, AC-NFR-006, AC-SEC-009/010/014, DOD-001/002/007/008/017/026/045/046, RSK-002, RSK-018–021, RSK-034
 - **Revision / branch / PR:** Branch `claude/project-thread-phgq1p` from `main` 666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1. The pull request is linked from the DEV status file. The reviewed revision is the head commit of that PR.
@@ -357,7 +355,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Blocking scope and permitted unrelated work:** All WP-001 implementation is paused until PO decisions are recorded. DEV will not start WP-002 or later packages.
 - **Independent review:** None was performed. DEV has no independent reviewer (RSK-034).
 - **Acknowledgement (recipient, UTC time):** PO, 2026-12-14T11:23:39Z
-- **Resolution (actor, UTC time, disposition and evidence):** Partial disposition in DEC-027 and COORD-20261214-PO-003. Open pending corrected evidence.
+- **Resolution (actor, UTC time, disposition and evidence):** PO, 2026-12-14T11:56:31Z. DEC-027 accepted for bootstrap after DEV-003 re-review. See COORD-20261214-PO-004.
 
 ### COORD-20261214-DEV-002 — Governance reconciliation findings and proposed risks
 
@@ -378,7 +376,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T11:23:39Z
 - **From / To:** PO → DEV
-- **Type / priority / status:** Review Response and bounded Assignment / P0 / Open
+- **Type / priority / status:** Review Response and bounded Assignment / P0 / Resolved
 - **Reviewed work:** WP-001 / v0.1. Technical discovery and DEC-027 decision request, plus reconciliation observations. [PR #2](https://github.com/Patgart/AEGIS/pull/2) at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3`, base `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1`. All 43 changed paths belong to discovery, handoff or disposable probes. No product implementation is in the reviewed diff.
 - **Decision:** Discovery reviewed. Corrections required before implementation readiness. WP-001 stays Proposed. ADR-001 is accepted at design level and the DEC-027 item dispositions are in [the decision log](DECISION_LOG.md#dec-027--wp-001-discovery-review). DEC-027 and ADR-003 remain open.
 - **Verification:** PO compared the exact PR base and head and inspected 43 paths, their manifests, probe sources and selected raw logs. On Windows PowerShell, `docker compose -f - config --format json` passed on the submitted base manifest using Compose v5.8.1. It showed an internal backend, no database port publication and a writable database container root configuration. A static frontend manifest and file-list check confirmed the missing replay inputs. Git reported SHA-256 and local HEAD `67ee825daf79`. The branch on GitHub was verified through the repository connector. `git -c credential.interactive=never ls-remote --heads origin` failed in this session with a resolver error. `docker version --format '{{.Server.Version}}'` was denied access to the Docker API, so PO did not rerun container probes. Product tests and GitHub Actions were not run. DEV logs show an informative TS 7 ESLint failure, a Python 3.13 version-command quoting failure and an expected negative proxy CA result. The subsequent log evidence is scoped to the specific successful commands. No independent specialist review occurred.
@@ -401,7 +399,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T11:44:24Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request (discovery resubmission, not an implementation handoff) / P0 / Open
+- **Type / priority / status:** Review Request (discovery resubmission, not an implementation handoff) / P0 / Resolved
 - **Work package / milestone:** WP-001 / v0.1
 - **Responds to:** COORD-20261214-PO-003, findings F-001 to F-005.
 - **Revision / branch / PR:** [PR #2](https://github.com/Patgart/AEGIS/pull/2), branch `claude/project-thread-phgq1p`.
@@ -426,8 +424,25 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Requested action:** PO re-reviews candidate `5f387d5589b8`, records D-02, D-10 and ADR-003 dispositions, and decides whether WP-001 implementation can move to Ready.
 - **Blocking scope:** All WP-001 implementation remains paused. No WP-002 or later work.
 - **Independent review:** None (RSK-034).
-- **Acknowledgement (recipient, UTC time):** Pending
-- **Resolution (actor, UTC time, disposition and evidence):** Pending
+- **Acknowledgement (recipient, UTC time):** PO, 2026-12-14T11:56:31Z.
+- **Resolution (actor, UTC time, disposition and evidence):** PO, 2026-12-14T11:56:31Z. Corrected discovery reviewed. WP-001 Ready, with assignment COORD-20261214-PO-004.
+
+### COORD-20261214-PO-004 — WP-001 discovery re-review and bootstrap assignment
+
+- **Created (UTC):** 2026-12-14T11:56:31Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Assignment / P0 / Open
+- **Reviewed work:** WP-001 / v0.1, corrected technical discovery and architecture decision request. [PR #2](https://github.com/Patgart/AEGIS/pull/2) review candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. Replay input `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. Current PR head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589` adds coordination and DEV status only.
+- **Decision:** Discovery reviewed and F-001–F-005 resolved for discovery. WP-001 is **Ready** for the scope below. No implementation revision has been submitted or accepted. DEC-027 D-02 and D-10 and ADR-003 are accepted within the scope in [the readiness decision](DECISION_LOG.md#dec-027--wp-001-readiness-decision). PR #2 stays open.
+- **Verification:** PO inspected source changes from the first review through the replay input, evidence candidate and final handoff. On Windows, `docker compose -f docker-base.txt -f docker-proxy.txt config --format json` using Compose v5.8.1 rendered an internal backend, no database port publication, a loopback proxy on both networks and a DB with default root filesystem settings. Node static checks matched all three lock SHA-256 values to the replay logs, matched the frontend manifest and lock root, and confirmed the two Python pin sets differ only at Django. Both recorded backend runs and their raw pip-audit results passed. DEV recorded passing Node 26 / TS 6 checks and failing TS 7 lint, expected negative TLS and broker-auth outcomes and a time-limited Beat run. PO verified the pinned checkout source and Django support schedule. `docker version --format '{{.Server.Version}}'` was denied in the PO environment. PO did not rerun containers, product tests or a GitHub Actions workflow. ARM64, IPv6, image/bundle licence scans, migration rollback, backup/recovery and concurrent or broker-loss recovery remain outside the verified discovery scope.
+- **F-001–F-005 resolution:** Complete replay inputs and raw audits are now tied to the exact replay revision. Worker claims distinguish sequential retry, observed redelivery and unimplemented reconciliation. The topology distinguishes observed Compose membership from the intended deployment. Licensing records the candidate wheel's bundled libraries and future review gates. The handoff identifies the PR and all three revision roles.
+- **F-006 — Medium, WP-001 (DOD-008/027/032, RSK-016/036):** `docs/architecture/wp-001-evidence/replay.sh` fixes the Compose project to `aegisprobe` and runs volume teardown. A shared daemon or two simultaneous runs can target the same project. Require a disposable runner, unique per-run Compose resources and scratch locations, and refusal when existing resources or unsafe paths are detected. Demonstrate refusal before cleanup in a safe test. Do not rerun the existing script before the guard is in place. The archived replay ran on a disposable environment. This finding gates replay use and WP-001 acceptance.
+- **F-007 — Low, WP-001 (DOD-043/046):** PR #2's initial summary still describes the original broad hardening claim. Update the PR or handoff summary to point to the revised evidence and identify database and proxy deviations. Verify wording against the rendered configuration. No deployment approval follows from the probe.
+- **Objective and authorised scope:** Implement only WP-001 repository bootstrap. Add a minimal, non-deployable Python 3.14/Django 6.1 scaffold for exercising bootstrap checks, the accepted repository layout and commands, exact hashed backend locks, a small meaningful smoke test, AGPL-3.0-only project notices, and the agreed CI/security baseline. Fix F-006, preserve the raw historical evidence, and address F-007 in the handoff. Start from the reviewed governance branch and acknowledge this assignment before transitioning to In Progress.
+- **Exclusions:** Production Compose topology, database/driver selection, deployment migrations, service image, API/OpenAPI contract, product frontend dependencies, authentication, jobs, external target access and later packages. No merge or publication is authorised by this assignment.
+- **Required verification:** From a clean checkout, evidence installation, locked dependency checks, lint/types as applicable, the bootstrap smoke check, secret/dependency checks, lockfile SBOM, and exact licence metadata. Run GitHub Actions on this SHA-256 repository with the approved pinned checkout, minimal permissions, and a harmless failing check whose red result is recorded. Confirm the green run on the submitted revision. If permissions prevent execution, state the blocker and keep WP-001 acceptance pending. Report F-006 refusal evidence and cite F-007's corrected summary.
+- **Acceptance and handoff:** Submit a separate, identifiable implementation changeset with exact commit, commands, environment, outcomes, CI links, and remaining gates. PO reviews the applicable WP-001 acceptance and DoD checks before WP-002 is eligible. Keep PR #2 open as the discovery record.
+- **Acknowledgement / resolution:** DEV acknowledgement pending. PO reviews the implementation handoff against the exact submitted revision.
 
 ## 14. Maintenance rules
 

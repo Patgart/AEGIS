@@ -69,7 +69,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 |---|---|---|---|
 | ADR-001 | Modular monolith with scalable workers | Accepted at design level against e9df9fdd33f5. See DEC-027 review. | WP-001 |
 | ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
-| ADR-003 | Python/Django/DRF backend. Exact adoption and pins pending | Proposed. Revision requested in DEC-027 review. | WP-001 |
+| ADR-003 | Python 3.14 and Django 6.1 for bootstrap with hash-locked dependencies | Accepted for WP-001. DRF/OpenAPI adoption at WP-003. | WP-001 |
 | ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
 | ADR-005 | PostgreSQL authoritative database | Proposed | WP-002 |
 | ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
@@ -106,7 +106,6 @@ These entries are Proposed and block affected implementation until resolved, not
 
 | ID | Decision required / recommended direction | Required evidence | Before | Authority |
 |---|---|---|---|---|
-| DEC-027 | Supported versions, lockfiles, Caddy, candidate six-service baseline and bootstrap CI | Bounded compatibility probes, licence inventory, resource trade-offs, trust boundaries and dependency alternatives | WP-001 readiness for affected scope. Confirm deployment design at WP-002 | PO |
 | DEC-028 | Shared schema, migration ownership and API contracts | Entity constraints, migration and rollback tests, OpenAPI review | WP-002/003 | PO |
 | DEC-029 | UI sessions, API tokens, enrolment and MFA recovery | Threat model; CSRF, revocation, bootstrap and recovery tests | WP-004 | PO |
 | DEC-030 | Resource-scoped permissions and aggregation/export filtering | Permission matrix and negative isolation fixtures | WP-005 | PO |
@@ -197,7 +196,17 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-027 — WP-001 readiness decision
+
+- **Status:** Accepted for bounded WP-001 implementation by PO on 2026-12-14. Reviewed candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`, based on replay input `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. [PR #2](https://github.com/Patgart/AEGIS/pull/2) head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589` adds coordination and DEV status only.
+- **D-02:** Accept Python 3.14 with Django 6.1 for bootstrap. Both Django 6.1.4 and 5.2.20 passed on the same recorded tuple and the verified package pins differ only at Django. Prefer 6.1 for mainstream support at bootstrap and a one-feature-release upgrade to 6.2 LTS. The alternative 5.2 LTS has security coverage through April 2028 and remains an option if the upgrade plan materially changes. Verify and lock the supported patch at implementation. Track review when Django 6.2 is released and complete the tested upgrade before 6.1 security support ends in December 2027. [Upstream support schedule](https://www.djangoproject.com/download/).
+- **D-10:** Accept `actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803` on GitHub-hosted `ubuntu-24.04` as the first CI configuration, with credential persistence disabled and the existing least-privilege policy. The exact upstream source implements SHA-256 initialisation. Verify the actual checkout, commit identity, read-only permissions, required checks and a deliberately failing safe check in GitHub Actions before WP-001 acceptance. DEV could not read Actions settings. If the workflow cannot run, report the exact permission or environment blocker. [Pinned checkout implementation](https://github.com/actions/checkout/blob/d23441a48e516b6c34aea4fa41551a30e30af803/src/git-command-manager.ts).
+- **ADR-003:** Accept only the Python and Django lines and the exact, hash-locked dependency method. Retain all other prior dispositions. D-03 and D-08 remain at WP-003, D-04/05/07 at WP-002, and D-06 at WP-008/015. None of the replay's other dependency pins are authorised for production by this decision.
+- **Verification boundary:** F-001–F-005 are closed as discovery findings. F-006 is tracked for WP-001 implementation and must be fixed before the replay runner is rerun or offered as a normal development command. WP-001 acceptance requires its own revision-specific implementation and CI evidence. See [COORD-20261214-PO-004](AGENT_COORDINATION.md#coord-20261214-po-004--wp-001-discovery-re-review-and-bootstrap-assignment).
+
 ### DEC-027 — WP-001 discovery review
+
+Historical first-round disposition. See the readiness decision above for the current state.
 
 - **Disposition:** Discovery reviewed. Partial decisions below apply to the proposal at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3` ([PR #2](https://github.com/Patgart/AEGIS/pull/2), base `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1`). DEC-027 stays Proposed pending corrections. WP-001 implementation is gated.
 - **Authority:** PO approves architecture and engineering conventions within the existing product baseline. No material production-dependency change, extra mandatory service, public release, or risk exception was authorised. Revisit human authority if a later proposal changes the confirmed baseline.
