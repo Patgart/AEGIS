@@ -67,6 +67,8 @@ At the first implementation review (`1e5db57ee444f76c4dd970567e053a648d8606b49d8
 
 At the correction review (`71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`), PO confirmed the staged artifact binding in source. Before implementation acceptance, verify fail-closed migration quiescence during recovery and late finalization across changed database pins. Scan every deployed image at the candidate digest. See [COORD-20261214-PO-013](../../project/AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation).
 
+At review of `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`, PO verified the recovery correction in source and the derived-image smoke study logs. DEC-054 permits a disposable integration candidate. The existing deployment design and required service roles remain in force. A product image change requires review of exact digests, signed provenance, operational effect, full deployment and recovery evidence and the applicable authority. See [COORD-20261214-PO-014](../../project/AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

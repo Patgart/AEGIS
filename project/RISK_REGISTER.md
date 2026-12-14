@@ -194,6 +194,15 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 image remediation candidate review — 2026-12-14
+
+Source: [DEV-012 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7716236874) at `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`, [derived-image study 49407100088](https://github.com/Patgart/AEGIS/actions/runs/49407100088), [product deploy run 49407100118](https://github.com/Patgart/AEGIS/actions/runs/49407100118) and [COORD-20261214-PO-014](AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment). Risk ratings, owners and release gates remain in force.
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017 | Source now fails closed if migration quiescence cannot be confirmed and late retry uses the selected database pin. Verify exact-candidate interruption and storage compatibility across real replacement images and preserve post-start writes. |
+| RSK-018, RSK-021, RSK-036 | Official pins still fail. The derived study reports zero fixable Critical/High for both images, but PostgreSQL retains one Critical and 90 High matches and Caddy one High. The study inputs are not reproducibly pinned. Candidate provenance, licence/source obligations, signing, maintenance ownership, rollback and per-digest residual review remain open under DEC-054. |
+
 ### WP-002 correction and runtime image review — 2026-12-14
 
 Source: [DEV-011 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7714100539) at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`, [deploy run 49391206038](https://github.com/Patgart/AEGIS/actions/runs/49391206038), and [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation). Risk ratings, owners and release gates remain in force. No residual risk exception was granted.

@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-054 — WP-002 integrated image remediation candidate
+
+- **PO decision, 2026-12-14:** Approve option B for candidate engineering only, beginning with Caddy, with a patched official image preferred for either service whenever it passes. Keep the existing default bundle pending product adoption. Do not accept the scan failures or recommend a time-limited exception. Human authority for production dependency and material risk decisions remains as defined in AGENTS.md.
+- **Reviewed evidence:** [DEV-012 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7716236874) at `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`. [derived-image study 49407100088](https://github.com/Patgart/AEGIS/actions/runs/49407100088) independently confirms passing smoke checks and zero fixable Critical/High for both derived images on amd64 and arm64. Derived PostgreSQL still reports one Critical and 90 High matches, and derived Caddy one High. [product deploy run 49407100118](https://github.com/Patgart/AEGIS/actions/runs/49407100118) still fails on the official image set. [Official PostgreSQL packaging](https://github.com/docker-library/official-images/blob/master/library/postgres) · [Official Caddy packaging](https://github.com/docker-library/official-images/blob/master/library/caddy)
+- **Rationale:** Passive waiting leaves both scan blockers open, including the externally exposed proxy. Isolated candidate work can verify both replacements while preserving a return to official digests. The disposable builds use mutable archives. Product adoption requires pinned inputs, supply-chain and operating ownership, licence and source review, signed artifacts, supported storage transition and passing product CI. Submit the decision package under [COORD-20261214-PO-014](AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment).
+- **Acceptance:** WP-002 Changes Requested. Existing ADR-005, ADR-033 and DEC-053 remain in force. No merge, publication or residual risk exception. Production signing trust remains DEC-050/WP-010.
+
 ### WP-002 correction review and image decision — 2026-12-14
 
 - **Disposition:** Changes Requested for [DEV-011 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7714100539) at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`. See [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation). Retain ADR-005 and ADR-033 and the Gunicorn decision.
