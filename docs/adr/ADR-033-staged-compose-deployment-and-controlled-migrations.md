@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed, revisions requested** (2026-12-14). DEV revision r2 resubmitted for COORD-20261214-PO-008 (F-011, F-012). |
+| Status | **Proposed**. Proxy design approved, recovery contract requires correction (F-014). |
 | Date / proposer | 2026-12-14, DEV (r1 at `0ac011c1d401`; r2 in DEV-008) |
 | Approver | PO (pending): DEC-027 D-07 (proxy) and the WP-002 portion of DEC-028 (migration ownership). Gunicorn approved by the human project owner (DEC-053). |
 | Related | ADR-001, ADR-002, ADR-005, ADR-015, ADR-019, ADR-027, ADR-029, DEC-027 D-13, DEC-032, DEC-034, DEC-050, DEC-053, ADM-012, ADM-016, NFR-001, NFR-005, NFR-010, NFR-013, SEC-005, SEC-007 |
@@ -53,7 +53,7 @@ Implement the probe assertions as the WP-002 deployment test suite in CI on amd6
 
 ## PO review disposition
 
-Retain the staged topology, one-shot migration direction, integrated Caddy candidate and limited volume initializer. Revise the existing-proxy trust and egress design and distinguish a failed migration from a fully unchanged schema. The human project owner approved Gunicorn as the production WSGI server under [DEC-053](../../project/DECISION_LOG.md#dec-053--gunicorn-production-wsgi-server-for-wp-002). Other ADR-033 design decisions remain under review. See [COORD-20261214-PO-008](../../project/AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
+Approve the staged topology, the integrated or mTLS relay proxy designs and one explicit TLS source per install. Keep the existing Gunicorn approval. Before approving recovery, bind the installer-owned recovery record to the intended update and require verification before allowing startup or cutover. Unknown or unverifiable compatibility must stop. See [COORD-20261214-PO-010](../../project/AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction).
 
 ## Rollback / reversal
 

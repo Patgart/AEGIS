@@ -332,8 +332,8 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is Proposed with targeted design corrections assigned.
-- Next DEV action: acknowledge COORD-20261214-PO-008 and resubmit the database role, migration recovery, proxy isolation and image evidence designs.
-- Next PO action: re-review ADR-005/033 and the WP-002 DEC-028 design. Record the human decision on the proposed production WSGI dependency before affected implementation.
+- Next DEV action: acknowledge COORD-20261214-PO-010 and resubmit the recovery record binding and compatibility policy with disposable verification.
+- Next PO action: review the corrected ADR-033 recovery design and DEC-028 before opening WP-002 implementation. ADR-005 is accepted at design level, and the human owner has approved Gunicorn under DEC-053.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 design and all v0.1 release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

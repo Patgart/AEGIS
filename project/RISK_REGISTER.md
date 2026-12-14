@@ -194,6 +194,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 r2 design review — 2026-12-14
+
+Reviewed `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d`. The prototype reduces uncertainty. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-008, RSK-007, RSK-036 | Recorded runs on amd64 and arm64 validate separated SQL principals, private app networks and relay mTLS. Confirm production secrets, network policy and fail-closed paths on the implementation revision. |
+| RSK-016, RSK-017 | Recovery fixtures cover atomic failure, a partially applied release and a non-atomic failure with fresh restore. F-014 remains open: the compatibility decision must bind its baseline and recovery evidence to the intended update and reject unknown state. |
+| RSK-018, RSK-021, RSK-034 | System libpq and its package closure are visible in both SBOMs. Scanner output reports 64 High matches per architecture (63 wont-fix, one not-fixed). Record applicability, alternatives and dispositions at acceptance/release gates. No scanner classification grants a risk exception. |
+
 ### WP-002 deployment discovery review — 2026-12-14
 
 Reviewed proposal and disposable probes at `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046`. No catalogue risk was closed or re-rated.

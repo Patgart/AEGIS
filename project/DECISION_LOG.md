@@ -71,7 +71,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
 | ADR-003 | Python 3.14 and Django 6.1 for bootstrap with hash-locked dependencies | Accepted for WP-001. DRF/OpenAPI adoption at WP-003. | WP-001 |
 | ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
-| ADR-005 | PostgreSQL authoritative database | Proposed revision. PostgreSQL 18 selected at design level. Role model and production driver remain pending. | WP-002 |
+| ADR-005 | PostgreSQL 18, separated principals and pure Psycopg with Debian system libpq | Accepted at design level for WP-002. Deployment verification pending. | WP-002 |
 | ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
 | ADR-007 | Unified asset inventory and typed relationships | Proposed | WP-011 |
 | ADR-008 | Shared assessment engine and versioned check contract | Proposed | WP-013 |
@@ -195,6 +195,16 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### WP-002 r2 design review — 2026-12-14
+
+- **Disposition:** Discovery reviewed at `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d` ([PR #3](https://github.com/Patgart/AEGIS/pull/3)). WP-002 remains Proposed pending the recovery decision contract. F-010 and F-012 are resolved for design. F-013 is resolved for packaging design and scanner availability. F-011 remains open through F-014. No deployment implementation was submitted.
+- **ADR-005 / D-04 and D-05:** Accept PostgreSQL 18, the bootstrap/migrator/runtime role split, and pure Psycopg using signed Debian `libpq5` as the design baseline. The closure is packaging for the same database capability under D-04. It adds no separate mandatory service and requires no separate human decision in this scope. The binary wheel stays disposable-only. Record exact package provenance, licenses and scanning in implementation evidence.
+- **ADR-033 / D-07 and DEC-028:** Accept Caddy integrated or authenticated relay mode, internal app/database networks, no published backend port, and exactly one explicit certificate source at design level. Accept the one-shot migrator and maintenance rule in principle. Keep ADR-033 and the WP-002 recovery portion of DEC-028 open until the release gate verifies the recovery record and compatibility before permitting a previous release to run. The API-contract portion remains for WP-003.
+- **SEC-009:** Require a successful scan with a current advisory database and artifact-linked results. Block fixable Critical/High findings on a candidate and require explicit disposition of unresolved Critical/High findings based on applicability and compensating controls. Scanner labels such as `wont-fix` are input to that review. The 64 High probe matches are open assessments. No residual risk exception or distribution is authorised.
+- **CI:** Retain the read-only, secret-free, hosted discovery workflow for the bounded correction. It is not a product acceptance or release job. Remove it from the eventual main-target candidate or submit a separately reviewed implementation CI proposal. The submitted run includes `pipefail`; earlier evidence is supported by its raw console results.
+- **Human decisions:** DEC-053 already authorises Gunicorn. No additional human decision is needed for the correction. Material residual risk acceptance and merging or publication remain separate.
+- **Next gate:** [COORD-20261214-PO-010](AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction).
 
 ### DEC-053 — Gunicorn production WSGI server for WP-002
 

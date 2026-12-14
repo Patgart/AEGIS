@@ -3,9 +3,9 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed, revisions requested** (2026-12-14). PostgreSQL 18 is the selected design baseline. DEV revision r2 resubmitted for COORD-20261214-PO-008 (F-010, F-013). |
+| Status | **Accepted at design level** (2026-12-14, WP-002). Implementation acceptance pending. |
 | Date / proposer | 2026-12-14, DEV (r1 at `0ac011c1d401`; r2 in DEV-008) |
-| Approver | PO (pending). Driver packaging is DEC-027 D-04, the database is D-05. |
+| Approver | PO against `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d`. See DEC-027 D-04/D-05 and COORD-20261214-PO-010. |
 | Related | ADR-001, ADR-002, ADR-003, ADR-019, ADR-027, ADR-028, ADR-033, DEC-027, DEC-028, DEC-034, NFR-010, NFR-013, SEC-009, SEC-010, WP-002, WP-009 |
 | Evidence | [WP-002 design r2](../architecture/WP-002-deployment-design.md) sections 2, 4 and 6; [probe runner and recorded runs](../architecture/wp-002-evidence/README.md) |
 
@@ -59,7 +59,7 @@ ADR-001 keeps job state and all authoritative records in PostgreSQL. WP-002 must
 
 ## PO review disposition
 
-Apply [COORD-20261214-PO-008](../../project/AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment). Separate bootstrap, migration and runtime roles and secrets. Verify a selected system-libpq build, linked-library inventory and scanner results before production packaging approval. Binary-wheel probe results do not approve a production fallback.
+Accept the three-principal design and pure Psycopg with Debian system libpq. Review actual image pins, package provenance, least privilege and scanner dispositions at implementation acceptance. The binary wheel is confined to disposable diagnostics. [Review](../../project/AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction).
 
 ## Rollback / reversal
 
