@@ -1,0 +1,167 @@
+2026-12-14T11:09:38Z
+v22.23.5
+10.9.9
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 182 packages, and audited 183 packages in 7s
+
+49 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+deps exit=0
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: web@0.0.0
+npm warn Found: typescript@5.9.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/eslint-plugin@8.75.0
+npm warn   node_modules/@typescript-eslint/eslint-plugin
+npm warn     @typescript-eslint/eslint-plugin@"8.75.0" from typescript-eslint@8.75.0
+npm warn     node_modules/typescript-eslint
+npm warn   11 more (@typescript-eslint/parser, ...)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from typescript-eslint@8.75.0
+npm warn node_modules/typescript-eslint
+npm warn   dev typescript-eslint@"^8.48.0" from the root project
+npm warn ERESOLVE overriding peer dependency
+npm warn ERESOLVE overriding peer dependency
+npm warn ERESOLVE overriding peer dependency
+npm warn ERESOLVE overriding peer dependency
+npm warn ERESOLVE overriding peer dependency
+npm warn ERESOLVE overriding peer dependency
+npm warn ERESOLVE overriding peer dependency
+
+added 90 packages, removed 41 packages, changed 20 packages, and audited 238 packages in 8s
+
+60 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+devdeps exit=0
+## TS Version 7.0.2
+$ npx tsc -b
+vite.config.ts(4,66): error TS2769: No overload matches this call.
+  The last overload gave the following error.
+    Object literal may only specify known properties, and 'test' does not exist in type 'UserConfigExport'.
+exit=1
+$ npx vite build
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-Xa2FMG9O.css    4.61 kB │ gzip:  1.56 kB
+dist/assets/index-DGlnWVd2.js   276.40 kB │ gzip: 86.94 kB
+
+✓ built in 124ms
+exit=0
+$ npx vitest run
+
+ RUN  v5.1.2 /tmp/probe/fe/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:10:11
+   Duration  545ms (environment 65%, import 15%, tests 10%, transform 9%, worker 1%)
+
+exit=0
+$ npx eslint .
+typescript-eslint does not support TS 7.0.
+Please see https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0 to run typescript-eslint using the TS 6 API.
+See also https://github.com/typescript-eslint/typescript-eslint/issues/10940 for tracking typescript-eslint's support for TS >=7.1
+
+Oops! Something went wrong! :(
+
+ESLint: 10.17.0
+
+Error: typescript-eslint does not support TS 7.0.
+    at Object.<anonymous> (/tmp/probe/fe/web/node_modules/typescript-eslint/dist/index.js:52:11)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at Object..js (node:internal/modules/cjs/loader:1913:10)
+    at Module.load (node:internal/modules/cjs/loader:1505:32)
+    at Function._load (node:internal/modules/cjs/loader:1309:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at loadCJSModuleWithModuleLoad (node:internal/modules/esm/translators:335:3)
+    at ModuleWrap.<anonymous> (node:internal/modules/esm/translators:235:7)
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:681:26)
+exit=2
+## retry after config fix, TS Version 7.0.2
+$ npx tsc -b
+npx tsc -b exit=0
+$ npx vite build
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-Xa2FMG9O.css    4.61 kB │ gzip:  1.56 kB
+dist/assets/index-DGlnWVd2.js   276.40 kB │ gzip: 86.94 kB
+
+✓ built in 111ms
+npx vite build exit=0
+$ npx vitest run
+
+ RUN  v5.1.2 /tmp/probe/fe/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:10:19
+   Duration  514ms (environment 64%, import 15%, tests 11%, transform 10%, worker 1%)
+
+npx vitest run exit=0
+
+added 3 packages, removed 1 package, changed 1 package, and audited 240 packages in 836ms
+
+61 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+## TS Version 6.0.3
+$ npx tsc -b
+npx tsc -b exit=0
+$ npx vite build
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-Xa2FMG9O.css    4.61 kB │ gzip:  1.56 kB
+dist/assets/index-DGlnWVd2.js   276.40 kB │ gzip: 86.94 kB
+
+✓ built in 103ms
+npx vite build exit=0
+$ npx vitest run
+
+ RUN  v5.1.2 /tmp/probe/fe/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:10:23
+   Duration  507ms (environment 64%, import 15%, tests 11%, transform 9%, worker 1%)
+
+npx vitest run exit=0
+$ npx eslint .
+npx eslint . exit=0
+$ npm audit --omit=dev
+found 0 vulnerabilities
+npm audit --omit=dev exit=0
+$ npm ls --all --omit=dev --parseable
+/tmp/probe/fe/web
+/tmp/probe/fe/web/node_modules/i18next
+/tmp/probe/fe/web/node_modules/react-dom
+/tmp/probe/fe/web/node_modules/react-i18next
+/tmp/probe/fe/web/node_modules/react
+/tmp/probe/fe/web/node_modules/typescript
+/tmp/probe/fe/web/node_modules/scheduler
+/tmp/probe/fe/web/node_modules/@types/react
+/tmp/probe/fe/web/node_modules/html-parse-stringify
+/tmp/probe/fe/web/node_modules/csstype
+npm ls --all --omit=dev --parseable exit=0

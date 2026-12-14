@@ -8,99 +8,72 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | Pending first DEV session; initial document prepared 2026-12-14 |
+| Last updated (UTC) | 2026-12-14T11:15:57Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | None assigned; WP-001 — Repository bootstrap and architecture validation is proposed |
-| Current state (BACKLOG.md) | WP-001 — Proposed |
-| Authorised discovery / implementation scope | None recorded |
-| Repository branch / revision | Not inspected |
-| Working-tree status | Unknown |
-| Last implementation / tested revision | None |
-| Current objective | Reconcile repository state and prepare for PO-authorised WP-001 discovery and architecture validation |
-| Review status | No implementation handoff or PO review recorded |
+| Primary work package | WP-001 — Repository bootstrap and architecture validation |
+| Current state (BACKLOG.md) | Proposed (discovery authorised by COORD-20261214-PO-001). Implementation gated. DEV has not moved the package to In Progress. |
+| Authorised scope | Discovery only: repository/toolchain inspection, upstream research, draft ADRs and proposal, disposable synthetic probes |
+| Repository branch / base | `claude/project-thread-phgq1p` from `main` 666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1 (SHA-256 object format). Changes are delivered as a pull request for PO review, not pushed to `main`. |
+| Working-tree status at session start | Clean clone of `origin/main`; no uncommitted changes. |
+| Last implementation / tested revision | None. No product code exists. Probe evidence is tied to the base revision above. |
+| Current objective | PO review of the DEC-027 proposal and draft ADRs |
+| Review status | Discovery deliverables submitted; no PO review recorded |
 | Release readiness | Not assessed; no release accepted |
 
-## Authoritative records
+## Completed this session (with evidence)
 
-- [AGENTS.md](../../AGENTS.md) — mandatory engineering rules, authority and escalation.
-- [VISION.md](../VISION.md) and [REQUIREMENTS.md](../REQUIREMENTS.md) — product direction, scope and requirements.
-- [ROADMAP.md](../ROADMAP.md) and [BACKLOG.md](../BACKLOG.md) — release sequence, dependencies and work package state.
-- [ACCEPTANCE_CRITERIA.md](../ACCEPTANCE_CRITERIA.md) and [DEFINITION_OF_DONE.md](../DEFINITION_OF_DONE.md) — required verification and completion standards.
-- [DECISION_LOG.md](../DECISION_LOG.md) and [RISK_REGISTER.md](../RISK_REGISTER.md) — approvals, open decisions, risks and mitigation evidence.
-- [AGENT_COORDINATION.md](../AGENT_COORDINATION.md) — shared assignments, decision requests, blockers, handoffs and responses.
-- [PRODUCT_OWNER.md](PRODUCT_OWNER.md) — PO-owned current state, not an independent source of approval.
-
-## Completed since last handoff
-
-None. This is the initial DEV snapshot. Governance documents have been prepared as planning artifacts; their presence, content and revision in the actual Git repository have not been verified. No DEV session, code change, technical proposal, test execution or implementation handoff is recorded.
+- Read AGENTS.md, all `project/` governance files and both status files. Inspected git history, branches, remotes and the working tree. Found no application, ADRs, CI, Compose, dependency manifests or tests.
+- Checked the development environment: a disposable cloud container (Ubuntu 24.04.5, 4 vCPU, 15 GiB) with Docker Engine 29.9.3, Compose v5.7.1, Python 3.13.18/3.12.3, uv 0.11.32, Node 22.23.5 and npm 10.9.9. Inspected the human owner's local checkout `D:\Dev\AEGIS` read-only; findings are in COORD-20261214-DEV-002.
+- Ran bounded synthetic probes: Django/DRF/OpenAPI/PostgreSQL 18, Celery/Valkey (authentication, idempotency, crash redelivery, broker restart and loss, Beat), Caddy non-root TLS, frontend toolchain, licence inventories, pip-audit and npm audit. Evidence: [docs/architecture/wp-001-evidence/](../../docs/architecture/wp-001-evidence/README.md).
+- Wrote [WP-001 discovery proposal](../../docs/architecture/WP-001-discovery-proposal.md), [trust-boundary map](../../docs/architecture/trust-boundaries.md), draft [ADR-001](../../docs/adr/ADR-001-modular-monolith.md) and draft [ADR-003](../../docs/adr/ADR-003-backend-django-drf.md).
+- Acknowledged COORD-20261214-PO-001. Submitted COORD-20261214-DEV-001 (decision request) and COORD-20261214-DEV-002 (reconciliation findings).
 
 ## Coordination queue
 
-| Direction | Pending coordination IDs | State |
+| Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | None recorded | Verify shared queue at first session |
-| Outgoing (DEV → PO) | None recorded | No requests dispatched |
-
-Use the shared coordination document to acknowledge actual assignments and submit decision requests, review requests, blockers and risk escalations. Acknowledgement does not constitute approval. Do not invent coordination IDs or treat this snapshot as authorisation.
+| Incoming (PO → DEV) | COORD-20261214-PO-001 | Acknowledged; deliverables submitted |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-001, COORD-20261214-DEV-002 | Open; awaiting PO |
 
 ## Required approvals and decisions
 
-| Reference | Outstanding action | Authority / gate |
+| Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-001 | Confirm bounded discovery assignment and scope; implementation requires PO readiness approval and applicable decision gates | PO |
-| DEC-026 / ADR-026 | Exact AGPL SPDX licence variant; AGPL-3.0 family confirmed, AGPL-3.0-only recommended | Human project owner via PO |
-| DEC-027 | Evaluate supported dependency versions, compatibility, licensing, lockfiles and deployment trade-offs | DEV proposes; PO reviews before affected work |
-| ADR-001 / ADR-003 / ADR-005 / ADR-006 | Evaluate modular monolith, Django/DRF, PostgreSQL and Celery/Valkey baseline against technical evidence | DEV proposes; PO reviews |
-| ADR-004 | Validate frontend baseline and build integration where relevant to WP-001 | DEV proposes; PO reviews |
-| ADR-019 / ADR-028 | Review container privilege restrictions and future HA readiness | DEV proposes; PO reviews; confirmed constraints remain binding |
-
-This is a preparatory queue, not a decision register. Check current DECISION_LOG.md and applicable roadmap gates before any affected implementation. Document consequential proposals and alternatives; routine reversible decisions within approved scope remain DEV responsibilities.
+| DEC-027 (D-01 to D-13) | Disposition of each proposal item | PO; PO decides whether human confirmation is needed for production dependencies |
+| ADR-001, ADR-003 | Accept, reject or request revision | PO |
+| ADR-004 / ADR-005 / ADR-006 | Screening only; adoption at WP-003 / WP-002 / WP-008 | PO |
+| WP-001 readiness | Move implementation scope to Ready after decisions | PO |
 
 ## Verification summary
 
 | Area | Status | Evidence |
 |---|---|---|
-| Repository inspection and governance reconciliation | NOT RUN | None |
-| Local tooling and development environment validation | NOT RUN | None |
-| Architecture compatibility and dependency licence checks | NOT RUN | None |
-| CI baseline / build / application startup | NOT RUN | None |
-| Unit, integration, end-to-end and security tests | NOT RUN | None |
-| Performance and recovery tests | NOT RUN | None |
-| WP-001 acceptance criteria and applicable DoD checks | NOT RUN | None |
-| PO acceptance | None recorded | No reviewed revision |
-
-For actual verification, record the work package, requirement/AC/DoD identifiers, command or procedure, tested revision, environment, UTC execution time, result and evidence location. Distinguish PASS, FAIL, NOT RUN, BLOCKED, SKIPPED, NOT APPLICABLE and PARTIAL as defined in the governing documents. Do not equate successful compilation with functional correctness or self-accept work.
+| Repository inspection and governance reconciliation | PASS (inspection done) | This file; COORD-20261214-DEV-002 |
+| Backend compatibility (Python 3.14/3.13, Django 6.1.4, DRF, drf-spectacular, psycopg, PostgreSQL 18.7) | PASS | `logs/evidence-py314.log`, `logs/evidence-py313.log` |
+| Celery 5.7 / Valkey 9.2 behaviour | PASS with documented latency and broker-loss limits | `logs/evidence-celery.log`, `logs/beat.out` |
+| Caddy non-root TLS proxy | PASS | `logs/evidence-proxy.log` |
+| Frontend toolchain (TS 6.0.3) | PASS; ESLint FAIL on TS 7.0.2 (informative) | `logs/evidence-fe.log` |
+| Licence inventory (Python and npm sets) | PASS at metadata level | `logs/licences-*.txt` |
+| Vulnerability audit of probe sets | PASS (pip-audit, npm audit) | `logs/evidence-fe.log`; proposal section 3.4 |
+| ARM64 runtime, image SBOM/licence scan, Node 26 build, Playwright, CI run, IPv6, migration rollback, backup/restore | NOT RUN / BLOCKED | Proposal section 2 |
+| Unit, integration, end-to-end and security tests of AEGIS | NOT APPLICABLE (no product code) | — |
+| WP-001 acceptance criteria | AC 1: evidence submitted, PO review pending. AC 2 and AC 3: NOT RUN (need PO decisions and implementation) | — |
+| PO acceptance | None recorded | — |
 
 ## Risks and blockers
 
-| Item | Current state | Next treatment |
+| Item | State | Next treatment |
 |---|---|---|
-| Authorised work | No assignment recorded | PO to authorise bounded discovery or assign eligible Ready scope |
-| Repository and tooling | Unknown | Inspect actual state without overwriting existing changes; report concrete issues |
-| Licence variant | Open human decision (DEC-026) | PO obtains confirmation if unresolved; avoid affected licence commitments |
-| Architecture and dependency compatibility | Unverified | Prepare evidence-based technical proposals after authorisation |
-| Initial risk catalogue | Inherent ratings and mitigations not verified | Review relevant risks, propose controls and report evidence to PO |
-| Independent security review | Availability unknown | Escalate through PO when required; do not simulate independent review |
+| WP-001 implementation | Blocked on PO decisions (DEC-027, ADR-001/003) | PO review of COORD-20261214-DEV-001 |
+| Proposed new risks | Not yet registered | PO registers from proposal section 9 |
+| Independent security review | Not available to DEV | PO escalates at high-risk gates (RSK-034) |
+| Local checkout drift on the human owner's machine | Observed, untouched | Human owner reconciles (COORD-20261214-DEV-002) |
 
-No runtime failure, vulnerability or verified technical blocker has been established. Absence of an assignment is an authorisation boundary, not evidence of a technical failure. Register newly discovered risks and communicate actual blockers in the authoritative records.
+## Next action
 
-## Next actions (proposed, not dispatched)
-
-| Order | Action | Responsible role |
-|---|---|---|
-| 1 | Read AGENTS.md and applicable project records; inspect actual Git state and open coordination messages without discarding changes. | DEV |
-| 2 | Reconcile status with BACKLOG.md and confirm explicit PO authorisation; if absent, request bounded scope via coordination. | DEV / PO |
-| 3 | Resolve or escalate the exact licence variant and other applicable decision prerequisites. | PO / Human; DEV supplies technical input |
-| 4 | Within authorised discovery, inspect runtime, Docker/Compose and development tooling; evaluate the proposed stack, compatibility, licensing and CI approach. | DEV |
-| 5 | Draft decision proposals with alternatives, trade-offs, risks, evidence and validation plans; submit to PO. | DEV |
-| 6 | Review proposals, record decisions and authorise eligible WP-001 implementation. | PO |
-| 7 | Implement approved WP-001 scope, execute applicable acceptance and DoD checks and submit revision-specific handoff. | DEV |
-| 8 | Review and accept or request changes; proceed to WP-002 only after its prerequisites and assignment are satisfied. | PO / DEV |
-
-**Immediate next action:** Inspect the repository and shared coordination queue at the first DEV session; verify authorised scope before starting implementation. No work package is assigned by this file.
+**PO:** review COORD-20261214-DEV-001 and the proposal, record dispositions in DECISION_LOG.md, and set WP-001 implementation Ready or request changes.
+**DEV:** after PO decisions, implement the approved WP-001 scope (repository skeleton, lockfiles, CI with an evidenced failure path, licence metadata) and submit a revision-specific handoff. No WP-002 work before WP-001 acceptance.
 
 ## Snapshot maintenance
 
-At each session start, reconcile this snapshot with actual repository state and shared records. At meaningful transitions and before ending a session, update the UTC timestamp, branch/revision, working-tree state, assigned scope, completed work, pending coordination IDs, decision prerequisites, verification summary, blockers and next action. Use actual timestamps and evidence references. Keep significant handoffs, decisions and risks in their authoritative documents; do not copy their entire histories here.
-
-Never modify the PO status file, fabricate acknowledgements or approvals, mark own work Accepted, or imply that another agent is working asynchronously. Protect credentials, tokens, sensitive forensic payloads and unnecessary personal data in all evidence. Preserve unrelated user changes. Record the exact implementation revision and outstanding limitations at handoff; PO acceptance is revision-specific and distinct from release publication or production-change authorisation.
+At each session start, reconcile this snapshot with the repository and shared records. Update timestamps, branch/revision, scope, completed work, coordination IDs, verification and next action at meaningful transitions. Never modify the PO status file, fabricate acknowledgements or approvals, or mark own work Accepted.

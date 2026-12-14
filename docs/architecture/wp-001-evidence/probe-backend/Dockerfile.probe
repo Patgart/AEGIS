@@ -1,0 +1,11 @@
+ARG PY=3.14
+FROM python:${PY}-slim
+ARG WHEELS
+WORKDIR /app
+COPY requirements.lock.probe .
+COPY ${WHEELS}/ /wheels/
+RUN pip install --no-cache-dir --no-index --find-links /wheels --require-hashes -r requirements.lock.probe && rm -rf /wheels
+COPY manage.py ./
+COPY probeproj ./probeproj
+RUN useradd -r -u 10001 app
+USER 10001

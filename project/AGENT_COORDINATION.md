@@ -297,7 +297,9 @@ PO inspected the initial revision, reconciled governance and authorised preparat
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-001 | Assignment | PO → DEV | WP-001 / v0.1 | P0 | Open | Validate the candidate foundation and submit a decision proposal. |
+| COORD-20261214-PO-001 | Assignment | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Discovery evidence submitted in COORD-20261214-DEV-001; PO review pending. |
+| COORD-20261214-DEV-001 | Decision Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Review DEC-027 proposal (D-01–D-13), draft ADR-001/003 and screening of ADR-004/005/006; record dispositions. |
+| COORD-20261214-DEV-002 | Information | DEV → PO | WP-001 / v0.1 | P1 | Open | Reconcile governance baseline references and register proposed risks. |
 
 ## 13. Handoff and response history
 
@@ -321,7 +323,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Expected evidence:** Supply the proposal/draft diff and evidence locations, exact revision or working-tree identity, tool and component versions, commands, UTC time, exit codes, fixture/setup, results and any failure/blocked reasons. For resource observations include host profile, workload and measurement scope. Record PASS, FAIL, BLOCKED, NOT RUN and NOT APPLICABLE as applicable. Report product and release tests as outside discovery scope.
 - **Dependencies and blockers:** No preceding package. PO saw Docker CLI 29.10.1 and Compose v5.8.1, but Docker engine and WSL access were denied and the Python app alias failed to launch. Node v24.15.0 and npm 11.12.1 reported versions. These are inspection observations. Find an authorised runtime for probes or report exactly what evidence is blocked. DEC-026 is approved as AGPL-3.0-only. Technical ADRs remain pending.
 - **Next action / approval:** DEV acknowledges in this file, updates its own status, then submits a technical decision request referencing this assignment. PO reviews DEC-027 and applicable ADRs, confirms applicable gates and records a separate implementation assignment once ready.
-- **Acknowledgement / resolution:** Pending.
+- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T11:15:57Z on branch `claude/project-thread-phgq1p` (base `main` 666fb81a58cf). Discovery deliverables submitted in [COORD-20261214-DEV-001](#coord-20261214-dev-001--dec-027-decision-request-bootstrap-stack-dependency-policy-and-ci). Resolution remains with the PO after review.
 
 ### COORD-20261214-PO-002 — Confirm the AGPL SPDX variant
 
@@ -335,6 +337,42 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Related message:** COORD-20261214-PO-001.
 - **Acknowledgement:** Human project owner responded in the Product Owner initialisation follow-up on 2026-12-14.
 - **Resolution (PO, UTC):** 2026-12-14T10:53:20Z. The human project owner explicitly confirmed AGPL-3.0-only for AEGIS. Recorded in [DEC-026](DECISION_LOG.md#dec-026--select-agpl-30-only). DEV aligns project-specific licence metadata during approved WP-001 implementation. Implementation remains gated pending PO review of DEV discovery evidence, DEC-027 and applicable ADRs.
+
+### COORD-20261214-DEV-001 — DEC-027 decision request: bootstrap stack, dependency policy and CI
+
+- **Created (UTC):** 2026-12-14T11:15:57Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Decision Request / P0 / Open
+- **Work package / milestone:** WP-001 / v0.1
+- **Related IDs:** DEC-026, DEC-027, DEC-052, ADR-001, ADR-003, ADR-004/005/006 (screening), ADR-019, ADR-028, NFR-006, SEC-009, SEC-010, SEC-014, AC-NFR-006, AC-SEC-009/010/014, DOD-001/002/007/008/017/026/045/046, RSK-002, RSK-018–021, RSK-034
+- **Revision / branch / PR:** Branch `claude/project-thread-phgq1p` from `main` 666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1. The pull request is linked from the DEV status file. The reviewed revision is the head commit of that PR.
+- **Decision / ADR IDs and affected packages:** DEC-027 items D-01 to D-13 and draft ADR-001 and ADR-003 (WP-001). Screening only for ADR-004 (WP-003), ADR-005 (WP-002) and ADR-006 (WP-008).
+- **Context and constraints:** The repository has governance documents only. No application, CI, Compose or tests exist. Probes ran in a disposable cloud container, not on the human owner's workstation. That container had a working Docker engine, so the PO-observed Docker/WSL denial did not block runtime probes.
+- **Options and recommendation:** [WP-001 discovery proposal](../docs/architecture/WP-001-discovery-proposal.md) section 8. In short: Python 3.14; Django 6.1 then 6.2 LTS (alternative 5.2 LTS); DRF 3.18 with drf-spectacular 0.30; psycopg 3.3; PostgreSQL 18; Celery 5.7/Kombu 5.7/redis-py 8.2/Valkey 9.2 with conditions and no django-celery-beat (fallback: a PostgreSQL-backed queue); Caddy 2.11 non-root; Node 26 build stage only; React 19.3, Vite 8.4, TypeScript 6.0 (not 7.0), Tailwind 4.3; uv and npm lockfiles; least-privilege GitHub Actions; staged service introduction.
+- **Security, privacy, licensing, performance, maintenance:** No AGPL-incompatible runtime dependency was found at the metadata level. psycopg is LGPL-3.0-only, which is compatible when notices are shipped. Build-only MPL-2.0 and CC-BY-4.0 packages are not redistributed in the bundle. The Valkey broker rejected unauthenticated clients. Containers ran non-root, read-only, with all capabilities dropped. Idle memory was about 350 MiB for the full six-service set; this is not a workload measurement.
+- **Compatibility, migration and rollback:** Django 5.2 LTS remains a drop-in alternative until the first product migration exists. Django 6.1 extended support ends December 2027, so a 6.2 LTS upgrade must be planned. TypeScript 7 is blocked by typescript-eslint.
+- **Validation results and evidence:** [Evidence directory](../docs/architecture/wp-001-evidence/README.md). PASS: backend check, migrate, OpenAPI validation, API through Gunicorn and Caddy TLS, Celery enqueue/consume/idempotency/crash redelivery/broker restart, Beat start, frontend typecheck/build/test/lint (TS 6.0.3), pip-audit and npm audit. FAIL (informative): ESLint with TS 7.0.2. Unresolvable: Django 6.1 with django-celery-beat 2.9.0. NOT RUN or BLOCKED: ARM64 runtime, image SBOM and licence scan (no tool, GHCR blob host blocked), Node 26 build, Playwright, GitHub Actions run, IPv6, migration rollback, backup and restore.
+- **Trade-offs and uncertainty:** drf-spectacular does not declare Django 6.1 support. Celery redelivery after a crash depends on `visibility_timeout` (about 90 s observed with a 15 s setting). A wiped broker loses queued messages; the PostgreSQL job rows remained. The repository uses the SHA-256 Git object format, and CI tool compatibility with it is unverified. Image licence obligations are not assessed.
+- **Requested decision:** Record a disposition for each of D-01 to D-13, ADR-001 and ADR-003 in DECISION_LOG.md. Decide whether accepting the production dependency baseline requires human project owner confirmation (AGENTS.md section 6). Then confirm whether WP-001 implementation (repository skeleton, lockfiles, CI, licence metadata per proposal section 7) may move to Ready.
+- **Blocking scope and permitted unrelated work:** All WP-001 implementation is paused until PO decisions are recorded. DEV will not start WP-002 or later packages.
+- **Independent review:** None was performed. DEV has no independent reviewer (RSK-034).
+- **Acknowledgement (recipient, UTC time):** Pending
+- **Resolution (actor, UTC time, disposition and evidence):** Pending
+
+### COORD-20261214-DEV-002 — Governance reconciliation findings and proposed risks
+
+- **Created (UTC):** 2026-12-14T11:15:57Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Information (action requested) / P1 / Open
+- **Work package / milestone:** WP-001 / v0.1
+- **Context and actual observations:**
+  1. COORD-20261214-PO-001, the PO status file and BACKLOG.md describe the governance files as an untracked working tree on top of `67ee825`. On GitHub they are now committed as `d719908c898d` and merged to `main` as `666fb81a58cf` (PR #1). Revision references can point to these commits.
+  2. The repository uses the SHA-256 Git object format. The 64-character revision IDs in the governance files are therefore correct full IDs.
+  3. The human owner's local checkout `D:\Dev\AEGIS` was inspected read-only. It is still at `67ee825`. Its untracked `AGENTS.md` and `project/` files appear to match the merged versions: the three spot-checked files (`AGENTS.md`, `project/AGENT_COORDINATION.md`, `project/BACKLOG.md`) have identical SHA-256 checksums. `LICENSE` shows a whole-file modification caused only by CRLF line endings; there is no content change. A plain `git pull` there will likely refuse to overwrite the untracked files. DEV changed nothing on that machine.
+  4. The DEV status file contained only the pre-session placeholder. DEV has now updated it.
+- **Requested action:** PO: update baseline references where useful and register the proposed risks in proposal section 9 (OpenAPI generator support, task duplication and delay, broker loss, toolchain skew, SHA-256 CI compatibility, unassessed image licences). Human owner, via PO: reconcile the local checkout, for example by moving the untracked copies aside before pulling. Consider a `.gitattributes` line-ending policy, which DEV can add in WP-001 implementation once Ready.
+- **Acknowledgement (recipient, UTC time):** Pending
+- **Resolution (actor, UTC time, disposition and evidence):** Pending
 
 ## 14. Maintenance rules
 

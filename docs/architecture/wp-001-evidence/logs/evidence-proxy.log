@@ -1,0 +1,57 @@
+2026-12-14T11:11:03Z
+Unable to find image 'alpine:3' locally
+3: Pulling from library/alpine
+916b0eb93fde: Pulling fs layer
+468952b8c753: Download complete
+06dcde07a92d: Download complete
+916b0eb93fde: Download complete
+916b0eb93fde: Pull complete
+Digest: sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+Status: Downloaded newer image for alpine:3
+Unable to find image 'busybox:latest' locally
+latest: Pulling from library/busybox
+37bb94b0940b: Pulling fs layer
+37bb94b0940b: Download complete
+46500c34ad0c: Download complete
+37bb94b0940b: Pull complete
+Digest: sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+Status: Downloaded newer image for busybox:latest
+proxy-1  | {"level":"error","ts":1797246668.0660815,"logger":"pki.ca.local","msg":"failed to install root certificate","error":"failed to execute tee: exit status 1","certificate_file":"storage:pki/authorities/local/root.crt"}
+proxy-1  | {"level":"info","ts":1797246668.0661623,"msg":"autosaved config (load with --resume flag)","file":"/config/caddy/autosave.json"}
+proxy-1  | {"level":"info","ts":1797246668.066172,"msg":"serving initial configuration"}
+ aegisprobe-proxy-1 Copying aegisprobe-proxy-1:/data/caddy/pki/authorities/local/root.crt to /tmp/probe/caddy-root.crt
+ aegisprobe-proxy-1 Copied aegisprobe-proxy-1:/data/caddy/pki/authorities/local/root.crt to /tmp/probe/caddy-root.crt
+HTTP/1.1 200 Connection Established
+
+curl exit=0
+uid=10002 gid=10002 groups=10002
+aegisprobe-app-1 
+aegisprobe-broker-1 6379/tcp
+aegisprobe-db-1 5432/tcp
+aegisprobe-proxy-1 80/tcp, 2019/tcp, 443/udp, 127.0.0.1:8443->443/tcp
+aegisprobe-worker-1 
+HTTP/2 200 
+allow: GET, HEAD, OPTIONS
+alt-svc: h3=":443"; ma=2592000
+content-type: application/json
+cross-origin-opener-policy: same-origin
+date: Mon, 14 Dec 2026 11:11:26 GMT
+referrer-policy: same-origin
+vary: Accept
+via: 1.1 Caddy
+x-content-type-options: nosniff
+content-length: 15
+
+{"status":"ok"}curl exit=0
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+untrusted-CA curl exit=60 (expected non-zero)
+aegisprobe-proxy-1 15.51MiB / 15.71GiB
+aegisprobe-app-1 134.1MiB / 15.71GiB
+aegisprobe-worker-1 141.6MiB / 15.71GiB
+aegisprobe-broker-1 6.164MiB / 15.71GiB
+aegisprobe-db-1 51.76MiB / 15.71GiB
