@@ -7,23 +7,22 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T11:56:31Z |
+| Last updated (UTC) | 2026-12-14T13:33:54Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Ready for bounded bootstrap implementation |
-| Latest reviewed handoff | [PR #2](https://github.com/Patgart/AEGIS/pull/2), corrected discovery at `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. Coordination-only head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589`. |
-| Local checkout at inspection | `main` and cached `origin/main` at `67ee825daf79`, with untracked governance files. Docker daemon access was denied during review. |
-| Last reviewed implementation revision | None. PR #2 contains discovery and disposable probes. |
+| Primary work package | WP-001 — Changes Requested after implementation review |
+| Latest reviewed handoff | [PR #3](https://github.com/Patgart/AEGIS/pull/3), candidate `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b` |
+| Local checkout at inspection | `main` and cached `origin/main` at `67ee825daf79`, with untracked governance files. GitHub candidate inspected through the connector. |
 | Release readiness | No accepted package or release candidate. |
 
 ## Review outcome
 
-F-001–F-005 are closed as discovery findings. PO independently checked the revision chain, three replay-input digests, lock consistency, exact checkout implementation and rendered Compose configuration. DEV replay logs were inspected. PO runtime replay and actual Actions execution were not run.
+PO inspected the implementation diff, checked exact-head GitHub Actions results, verified the intentional red run and independently checked CI permissions/pins, the Django version, AGPL metadata and test coverage statically. Local Python, Git Bash and Docker runtime checks were unavailable. F-007 is resolved. F-006 remains open through F-008, a fail-open Docker inventory preflight.
 
-ADR-003 and DEC-027 are approved for bootstrap. F-006 requires safe replay isolation and F-007 corrects the summary of the observed probe. No risk was closed or accepted.
+DEC-026, DEC-027, ADR-001 and ADR-003 retain their accepted scopes. No risk was closed or accepted.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-004](../AGENT_COORDINATION.md#coord-20261214-po-004--wp-001-discovery-re-review-and-bootstrap-assignment), carries out only WP-001 bootstrap and submits exact-revision evidence. PO reviews the CI and acceptance evidence. WP-002 remains gated on WP-001 acceptance.
+DEV acknowledges [COORD-20261214-PO-005](../AGENT_COORDINATION.md#coord-20261214-po-005--wp-001-implementation-review-and-correction), corrects the preflight and submits safe regression evidence plus exact-revision CI. PO re-reviews before accepting WP-001. PRs #2 and #3 remain open and WP-002 stays gated.
 
 ## Snapshot maintenance
 

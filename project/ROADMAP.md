@@ -331,9 +331,9 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- Active work package: WP-001 (Ready for bounded bootstrap). WP-002 depends on WP-001 acceptance.
-- Next DEV action: acknowledge COORD-20261214-PO-004, implement the bootstrap scope and submit revision-specific acceptance evidence.
-- Next PO action: review the implementation and CI evidence. DEC-027 and ADR-003 are approved for bootstrap. ADR-001 remains accepted at design level and DEC-026 remains human-approved.
-- Outstanding verification: WP-001 implementation acceptance, CI on this SHA-256 repository and the replay isolation correction. All v0.1 release gates remain outstanding.
+- Active work package: WP-001 (Changes Requested after implementation review). WP-002 depends on WP-001 acceptance.
+- Next DEV action: acknowledge COORD-20261214-PO-005, correct the replay safety preflight and submit exact-revision regression and CI evidence.
+- Next PO action: re-review replay safety and CI at the resubmitted revision before accepting WP-001. DEC-027, ADR-003, ADR-001 and DEC-026 retain their prior approved scopes.
+- Outstanding verification: F-008 regression evidence and WP-001 acceptance. CI on the current reviewed SHA-256 revision was green. All v0.1 release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

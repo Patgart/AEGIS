@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### WP-001 bootstrap implementation review — 2026-12-14
+
+- Reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`, based on `1b511aea84b45904b4b7f1d21930a384edc9dfe260ee982ecda0f60c809d3700`. Decision: **Changes Requested**. Bootstrap architecture approvals remain in their accepted scope. The next revision must close F-008 and the related F-006 acceptance gate.
+- D-10 repository CI evidence is verified for this revision, including a green push run and pull-request runs, and the intentional red test on its own earlier revision. D-12 AGPL-3.0-only metadata is present. Neither result grants package acceptance.
+- PR #3 remains a review vehicle and PR #2 stays open as a discovery record. After acceptance, use a separately reviewed candidate targeting `main` that contains the accepted final tree without preserving the intentional failure commit in mainline history. Recheck the exact integration diff and passing CI before a separately authorised merge.
+- No new production dependency, security exception, or architectural change is approved. D-03/D-08 (WP-003), D-04/05/07 (WP-002) and D-06 (WP-008/015) remain deferred. See [COORD-20261214-PO-005](AGENT_COORDINATION.md#coord-20261214-po-005--wp-001-implementation-review-and-correction).
+
 ### DEC-027 — WP-001 readiness decision
 
 - **Status:** Accepted for bounded WP-001 implementation by PO on 2026-12-14. Reviewed candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`, based on replay input `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. [PR #2](https://github.com/Patgart/AEGIS/pull/2) head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589` adds coordination and DEV status only.

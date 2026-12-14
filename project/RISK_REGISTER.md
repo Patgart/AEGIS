@@ -194,6 +194,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-001 bootstrap implementation review — 2026-12-14
+
+PO reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-016, RSK-036 | F-006 guards now cover deliberate opt-in and known occupied resources. F-008 records a fail-open path when Docker inventory fails. Require refusal before side effects on inventory errors and evidence of isolated project ownership before teardown. No unintended deletion was observed during review. |
+| RSK-018, RSK-021, RSK-020 | Exact-head GitHub Actions passed and the intentional red run failed as expected. The scaffold's licence metadata matches DEC-026. Runtime lock SBOM and raw audit logs are bootstrap evidence. Image contents, graph completeness where required, default-branch controls and release signing still have their owning gates. |
+| RSK-034 | No independent expert review occurred. Python, Git Bash and Docker runtime checks could not run in the PO Windows session. The PO verified existing hosted runs and the implementation statically. Retain the later expert review gates. |
+
 ### WP-001 corrected discovery review — 2026-12-14
 
 PO reviewed corrected candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. The three lock digests match DEV's replay logs and both backend runs used the documented tuple. No catalogue risk was closed or re-rated.

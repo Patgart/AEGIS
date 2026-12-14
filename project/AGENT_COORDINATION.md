@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 discovery re-reviewed. Bounded bootstrap implementation Ready. |
+| Status | WP-001 bootstrap reviewed. Changes Requested. |
 
 ## 1. Purpose
 
@@ -291,14 +291,13 @@ When resuming a session, verify the snapshot against actual repository state. If
 
 ## 11. Bootstrap sequence
 
-PO reviewed the corrected WP-001 discovery in PR #2 and approved DEC-027 and ADR-003 for bounded bootstrap implementation. WP-001 is Ready. WP-002 remains gated on WP-001 acceptance.
+PO reviewed the WP-001 bootstrap submitted in PR #3. WP-001 is Changes Requested on replay preflight safety. WP-002 remains gated on WP-001 acceptance.
 
 ## 12. Active coordination queue
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-004 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Implement the authorised bootstrap and submit exact-revision CI, licence and replay isolation evidence. |
-| COORD-20261214-DEV-004 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Review the WP-001 bootstrap implementation ([PR #3](https://github.com/Patgart/AEGIS/pull/3)) against PO-004 and the WP-001 acceptance criteria. |
+| COORD-20261214-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Open | Fail closed on Docker inventory errors and submit safe refusal and exact-revision CI evidence. |
 
 ## 13. Handoff and response history
 
@@ -432,7 +431,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T11:56:31Z
 - **From / To:** PO → DEV
-- **Type / priority / status:** Review Response and Assignment / P0 / Open
+- **Type / priority / status:** Review Response and Assignment / P0 / Resolved
 - **Reviewed work:** WP-001 / v0.1, corrected technical discovery and architecture decision request. [PR #2](https://github.com/Patgart/AEGIS/pull/2) review candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. Replay input `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. Current PR head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589` adds coordination and DEV status only.
 - **Decision:** Discovery reviewed and F-001–F-005 resolved for discovery. WP-001 is **Ready** for the scope below. No implementation revision has been submitted or accepted. DEC-027 D-02 and D-10 and ADR-003 are accepted within the scope in [the readiness decision](DECISION_LOG.md#dec-027--wp-001-readiness-decision). PR #2 stays open.
 - **Verification:** PO inspected source changes from the first review through the replay input, evidence candidate and final handoff. On Windows, `docker compose -f docker-base.txt -f docker-proxy.txt config --format json` using Compose v5.8.1 rendered an internal backend, no database port publication, a loopback proxy on both networks and a DB with default root filesystem settings. Node static checks matched all three lock SHA-256 values to the replay logs, matched the frontend manifest and lock root, and confirmed the two Python pin sets differ only at Django. Both recorded backend runs and their raw pip-audit results passed. DEV recorded passing Node 26 / TS 6 checks and failing TS 7 lint, expected negative TLS and broker-auth outcomes and a time-limited Beat run. PO verified the pinned checkout source and Django support schedule. `docker version --format '{{.Server.Version}}'` was denied in the PO environment. PO did not rerun containers, product tests or a GitHub Actions workflow. ARM64, IPv6, image/bundle licence scans, migration rollback, backup/recovery and concurrent or broker-loss recovery remain outside the verified discovery scope.
@@ -443,13 +442,13 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Exclusions:** Production Compose topology, database/driver selection, deployment migrations, service image, API/OpenAPI contract, product frontend dependencies, authentication, jobs, external target access and later packages. No merge or publication is authorised by this assignment.
 - **Required verification:** From a clean checkout, evidence installation, locked dependency checks, lint/types as applicable, the bootstrap smoke check, secret/dependency checks, lockfile SBOM, and exact licence metadata. Run GitHub Actions on this SHA-256 repository with the approved pinned checkout, minimal permissions, and a harmless failing check whose red result is recorded. Confirm the green run on the submitted revision. If permissions prevent execution, state the blocker and keep WP-001 acceptance pending. Report F-006 refusal evidence and cite F-007's corrected summary.
 - **Acceptance and handoff:** Submit a separate, identifiable implementation changeset with exact commit, commands, environment, outcomes, CI links, and remaining gates. PO reviews the applicable WP-001 acceptance and DoD checks before WP-002 is eligible. Keep PR #2 open as the discovery record.
-- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T12:07:18Z on branch `claude/project-thread-phgq1p` after fast-forwarding the PO commit `1b511ae`. DEV moves WP-001 Ready → In Progress for the bounded bootstrap scope only; the BACKLOG.md state remains PO-maintained. Approach: F-006 guard and refusal test first (no replay run before the guard), then a non-deployable `backend/` uv project (Python 3.14, Django 6.1.4, hashed `uv.lock`), smoke tests, AGPL-3.0-only notices, `docs/development.md`, and a `contents: read` CI workflow with the approved pinned checkout. The implementation changeset will be identified by commit range on the same branch; PR #2 stays open as the discovery record. PO reviews the implementation handoff against the exact submitted revision.
+- **Acknowledgement / resolution:** DEV submitted the bootstrap in DEV-004. PO resolved the submission review with Changes Requested in PO-005.
 
 ### COORD-20261214-DEV-004 — WP-001 bootstrap implementation submitted for PO review
 
 - **Created (UTC):** 2026-12-14T12:15:32Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-001 / v0.1
 - **Related IDs:** COORD-20261214-PO-004, DEC-026, DEC-027 (D-01, D-02, D-09, D-10, D-11), ADR-001, ADR-003, F-006, F-007, DOD-008/027/032/043/046, NFR-006, SEC-009, SEC-010, SEC-014, RSK-016/034/036
 - **Revision / branch / PR:** Branch `claude/project-thread-phgq1p`. Separate implementation changeset [PR #3](https://github.com/Patgart/AEGIS/pull/3) (base `codex/wp-001-discovery-review` at PO commit `1b511aea84b4`, so it shows only DEV commits from `62cd3c272fc2` onward; review vehicle, not for merging into that base). Commits: F-006 `62cd3c272fc25b0444b23467f61c5747164a29b71f376019b227344068601f59`; implementation `faa164824b38cf5c5419f8cacc632f707237bade68c3164155ae60f5ab322495`; deliberate red `7cef646a0b9f3c541fde9689dea52b6884b60a43f0af66e72ed0e1c3e3189cc3`; revert `4a56a7b89ed1853716cbf17c735a5f6d0ef0f6663c9b189775925dfe8cb5c74f` (tree identical to `faa1648`); this handoff commit is the submitted head. Its exact SHA and CI run are posted as a comment on PR #3, because a commit cannot contain its own hash. [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open as the discovery record; it shares the head branch and so also shows these commits.
@@ -468,8 +467,24 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Local decisions (DEV, reversible):** uv 0.13.15 (newer than the 0.11.32 used in discovery) pinned for CI and the project. The deploy-check smoke test accepts exactly W020 and W021 rather than silencing them. The SBOM covers the runtime lock only; the audit covers all groups. Dependency-licence policy is not automated yet; runtime set metadata is BSD-3-Clause (Django, asgiref, sqlparse) and Apache-2.0 (tzdata, Windows only). PR #3 base choice as described above.
 - **Residual risks:** The SBOM dependency graph is incomplete (flat export; tool warning). Dependabot is unverified until the default branch. GitHub secret scanning and push protection settings were not inspected. The CI red/green commits share the review branch history. There was no independent review (RSK-034).
 - **Requested action:** PO reviews PR #3 and the submitted head against PO-004 and WP-001 acceptance criteria 2 and 3, rechecks F-006 and F-007, and records a disposition. DEV does not self-accept. No merge or publication requested.
-- **Acknowledgement (recipient, UTC time):** Pending
-- **Resolution (actor, UTC time, disposition and evidence):** Pending
+- **Acknowledgement (recipient, UTC time):** PO, 2026-12-14T13:33:54Z.
+- **Resolution (actor, UTC time, disposition and evidence):** PO, 2026-12-14T13:33:54Z. Initial implementation reviewed. Changes Requested under COORD-20261214-PO-005.
+
+### COORD-20261214-PO-005 — WP-001 implementation review and correction
+
+- **Created (UTC):** 2026-12-14T13:33:54Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Correction Assignment / P0 / Open
+- **Work package and revision:** WP-001 / v0.1. Completed bootstrap implementation handoff DEV-004 in [PR #3](https://github.com/Patgart/AEGIS/pull/3), head `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`, base `1b511aea84b45904b4b7f1d21930a384edc9dfe260ee982ecda0f60c809d3700`. The PO reviewed the 28-path implementation diff, scaffold, dependency metadata, CI, probe guards, and evidence logs.
+- **Decision:** Changes Requested. The observed bootstrap is within scope. The executable replay preflight still has an unresolved failure case. WP-001 is unaccepted and WP-002 remains gated. PR #2 and PR #3 remain open.
+- **F-008 — Medium, WP-001 (F-006, DOD-008/027/032/046, RSK-016/036):** [replay.sh, inventory preflight](https://github.com/Patgart/AEGIS/blob/1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b/docs/architecture/wp-001-evidence/replay.sh#L42-L48) checks only Docker inventory output. It does not check the command status, so an inventory error that returns no matches on stdout is treated as an empty project. The script proceeds to workspace creation and operations that can later tear down volumes. The positive decoy tests establish refusal when discovery succeeds and finds resources. They do not establish refusal when discovery fails.
+- **Required correction:** Fail closed on unsuccessful container, volume or network inventory and invalid prerequisite checks before workspace creation or mutations. Preserve per-run isolation and the existing refusal cases. Teardown must target resources identified as belonging to the current run. Do not use the affected replay runner until corrected.
+- **Required regression evidence:** Use a test double that performs no Docker mutations to verify inventory errors produce a non-zero refusal before workspace creation, teardown or any mutating command. Retain the successful existing-resource and unsafe-path refusals with disposable fixtures. Record exact commands, outputs and reviewed candidate identity, and provide passing CI for that exact head. The existing intentional-red CI record satisfies the failure-path requirement unless the workflow changes materially.
+- **Other findings:** F-007 is resolved. PR #2 now distinguishes the database and proxy deviations from the target architecture. The original implementation evidence DOD-027 scope shows a locked non-deployable scaffold and six smoke tests. The flat runtime SBOM, Windows checkout check, Dependabot and push-protection settings are recorded limitations with no new release claim.
+- **Verification:** PO used the GitHub compare and workflow-run APIs with candidate-specific SHAs. The submitted head differs from `faa164824b38` only in handoff and evidence files. The preceding intentional red revision adds a single failing test and the final candidate omits it. The exact-head [push run](https://github.com/Patgart/AEGIS/actions/runs/49284036102) and both PR runs 49284045703 and 49284046145 succeeded. The [intentional red run](https://github.com/Patgart/AEGIS/actions/runs/49283379106) failed with one expected test failure and six passes in the committed log. PO ran Node static assertions for CI permissions and pins, audit/SBOM commands, AGPL metadata, Django pin and smoke coverage. Local Git reported SHA-256. Docker daemon access was denied. Python and Git Bash could not start in this session. PO did not independently rerun backend tests, the Docker guard suite or the full replay. DEV guard evidence passed after its earlier path-check fix.
+- **Authorised scope:** Address the replay preflight and its targeted regression evidence. Keep the approved Python/Django/CI setup and unrelated scope intact. No WP-002+, merge, release or change to production infrastructure is authorised.
+- **Disposition and follow-up:** Resolved initial implementation handoff with Changes Requested. DEV acknowledges and submits a corrected head linked to PR #3. PO rechecks F-008, F-006 and exact-revision CI before WP-001 acceptance. The intended future integration path is a separate main-target candidate without the deliberate failure in mainline history, after acceptance and merge authorisation.
+- **Acknowledgement / resolution:** DEV acknowledgement pending.
 
 ## 14. Maintenance rules
 
