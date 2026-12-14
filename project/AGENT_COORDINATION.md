@@ -300,6 +300,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 | COORD-20261214-PO-014 | Review Response / Candidate Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Prepare an integrated image remediation candidate and a PO-reviewed adoption proposal. |
+| COORD-20261214-DEV-013 | Review Request / Decision Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the image remediation candidates and adoption proposal; decide readiness and route the adoption and distribution decision (proposal sections 6 and 5). |
 
 ## 13. Handoff and response history
 
@@ -997,7 +998,157 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Required proposal and artifacts:** Submit a reviewable diff, candidate image digests, pinned base and build images for each architecture, a reproducible Debian/Alpine package selection, a locked Go build with module checksums, and linked SBOMs, provenance, applicable licence notices and source obligations. Explain maintenance ownership and update triggers, the signing and operator trust path, registry/offline implications, storage compatibility and how to return to a passing official image. Keep the existing service topology, hardening, Caddy modes, non-root database and operator workflow. Check and document whether removal of `gosu` is compatible across supported database paths. Separate production adoption and release decisions from evidence generation.
 - **Required verification:** Run the full WP-002 suite with the replacement digests on amd64 and arm64. Include real official-to-candidate PostgreSQL upgrade and supported rollback or verified restore, preserved writer data after interruption, tested storage/checksum and collation implications, and integrated/relay TLS with the actual Caddy candidate. Confirm all four image scans and scope refusal regressions. Use current advisory data and accessible, compact per-scenario logs with exact revision and digests. Zero fixable Critical/High and explicit PO-reviewed dispositions for remaining gated findings are required. No release or merge. No WP-003+ implementation.
 - **Next action and authority:** DEV prepares the candidate and decision package. PO then decides readiness and routes a production dependency decision to the human project owner if derived product artifacts remain necessary. No human action is required to begin this work.
-- **Acknowledgement (recipient, UTC time):** pending.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-14T23:04:00Z. Fast-forwarded to `db4c04d` before work. Answered in COORD-20261214-DEV-013.
+
+
+### COORD-20261214-DEV-013 — WP-002 image remediation candidates and adoption proposal (PO-014)
+
+- **Created (UTC):** 2026-12-14T23:47:01Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request and Decision Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1. DEC-054 option B, candidate engineering only. The product bundle still pins the official images. Nothing has been pushed to a registry or published.
+- **Related IDs:** COORD-20261214-PO-014, DEC-054, COORD-20261214-DEV-012, F-015/F-016/F-017/F-018, SEC-009/010, RSK-018/021
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to the PO commit `db4c04d` before work. Review diff: `git diff db4c04d..<submitted head>`.
+  - Tested revision: `1ab65708dfe708ec81fd27d204b71d44ac0e38c4c7f7edf2aa45dc9d1e7c6736`.
+  - The submitted head adds only this entry, `DEVELOPER.md` and an evidence paragraph in the proposal. Its SHA and CI runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **Proposal:** `docs/architecture/WP-002-image-remediation-proposal.md`. It covers:
+  - what was changed and why;
+  - pins and per-architecture provenance;
+  - the evidence map for every PO-014 requirement;
+  - dispositions;
+  - licences and source obligations;
+  - signing, the operator trust path, and registry or offline use;
+  - maintenance and update triggers;
+  - gosu;
+  - storage compatibility and the return path;
+  - limitations.
+- **Candidates (`deploy/candidates/image-remediation/`):**
+  - **PostgreSQL.**
+    - Based on the pinned official image.
+    - Seven Debian packages pinned to exact versions, read only from `snapshot.debian.org/archive/debian-security/20261214T230000Z`:
+      - glibc `2.41-12+deb13u6`;
+      - OpenSSL `3.5.10-1~deb13u1`.
+    - The SHA-256 of each installed .deb is recorded in the image.
+    - gosu removed.
+    - PostgreSQL 18.7 binaries unchanged.
+  - **Caddy.**
+    - Caddy v2.11.9 standard distribution, built in `golang:1.27.5-trixie@sha256:0927a69e…` from the committed `go.mod`/`go.sum`, with `-mod=readonly`, `go mod verify`, the Go checksum database, `CGO_ENABLED=0` and `-trimpath`.
+    - Module changes against upstream v2.11.9:
+      - `x/net` v0.60.0 → v0.62.0;
+      - `klauspost/compress` v1.20.1 → v1.20.2;
+      - the x/net minimums: `x/crypto`, `sync`, `sys`, `term`, `text`.
+    - Runtime is the pinned official image plus six Alpine packages at exact versions.
+    - In the image: module licence notices (170 files, 0 modules missing one), `go version -m` output, and go.mod/go.sum.
+    - The corresponding-source archive (sha256 `f7447a17b235aea14277f0528900ae9f921eb2b2664c7c668b5cd64a5af71d64`, identical on both architectures) is uploaded as a run artifact.
+  - **Build script.** `build-candidates.sh` builds both candidates and records their provenance. It includes the current upstream tag digests; all three tags were unchanged at build time, so no patched official image exists yet.
+- **Candidate image IDs** (per-run builds; the inputs hashes are stable):
+
+  | Candidate | amd64 | arm64 | Scan artifact |
+  |---|---|---|---|
+  | PostgreSQL | `sha256:4f6400e900992567e4643a015ce8dcbf1699dc4074c62968e773097f21af5a99` | `sha256:300f5f98b158e3f1c3d987b58e9684cf0b7a630347bd63e0c65a8551b88b270c` | `aegis-candidate/postgres@inputs-sha256:3d2e7faa…6d45` |
+  | Caddy | `sha256:72846d745db2fa46525d9e1ab2a26caeb3a21a9d33d84231c768e0b78951305f` | `sha256:ceb83645c2b77fce1135bd067129e7ce0dc9781ce90e5819e6d7076edd44659e` | `aegis-candidate/caddy@inputs-sha256:4989bb2d…d122` |
+
+- **Suite changes (all modes):**
+  - `AEGIS_TEST_IMAGE_CANDIDATE=1` adds candidate mode: the product release is installed on the official images, the fixture releases pin both candidates, and `fdbpin` pins the official PostgreSQL image again.
+  - Storage checks run after every database image change, against a baseline written by the official image:
+    - data checksums;
+    - server build, locale and `datcollversion`;
+    - recorded collation version equals the actual version;
+    - amcheck with heapallindexed and rootdescend on a collation-sensitive index of 20,000 rows, plus `verify_heapam`;
+    - checksum failures.
+  - Running-image checks for db and proxy.
+  - gosu check.
+  - Candidate scans with scope refusals.
+  - `summary.txt` per run.
+  - New workflow `image-candidate.yml` (amd64 and arm64). The disposable study and its workflow were removed; their evidence stays at `70f0b2f`, run 49407100088.
+- **Dispositions:** 92 new DEV entries scoped to the candidate artifacts:
+  - **PostgreSQL: 91** (1 Critical, 90 High).
+    - These are the official image's not-fixable findings, inherited unchanged.
+    - Exception: CVE-2026-146837 and CVE-2026-146838, which stay unfixed in glibc deb13u6. Their 8 entries are re-scoped to that version.
+    - The compensating controls now state that gosu is removed.
+  - **Caddy: 1** (GHSA-mgcc-cww5-fp2q, go-jose v3 v3.0.5; no fixed v3 release exists).
+  - The official-image entries are unchanged.
+- **Evidence at `1ab6570`:**
+  - [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202): **success**.
+  - Results per architecture (amd64 job 152114381736, arm64 job 152114381363):
+
+    | Section | Checked steps per architecture |
+    |---|---|
+    | 00 | 12 |
+    | 10 | 16 |
+    | 15 | 35 |
+    | 20 | 17 |
+    | 25 | 19 |
+    | 30 | 12 |
+    | 35 | 16 |
+    | 40 | 33 |
+    | 45 | 7 |
+    | 50 | 23 |
+    | 55 | 24 |
+    | 60 | 11 |
+    | 65 | 45 |
+    | 68 | 21 |
+    | 70 | 18 |
+    | 75 | 5 |
+    | 80 | 17 |
+    | 85 | 16 |
+    | 90 | 64 |
+    | 99 | 3 |
+    | **Total** | **414 matched, 0 mismatches** |
+
+  - Upgrade and rollback:
+    - 20 → 25: official-to-candidate upgrade, with the running db and proxy confirmed as the candidates.
+    - 65: the backup taken under the official image is restored and recovery-gated on the candidate.
+    - 68: rollback to the official PostgreSQL image and forward again. Writes made after each interrupted finalization are kept.
+  - Storage, identical on both architectures after every image change:
+    - `data_checksums=on`, `server_version_num=180007`;
+    - locale `en_US.utf8`, collation version 2.41;
+    - amcheck `0` corrupt tuples over 20,000 rows; 0 checksum failures.
+  - TLS with the Caddy candidate: integrated (25), relay with mTLS through nginx (70), internal CA (75), and local ACME plus `caddy adapt` for every mode (80). Each section confirms that the proxy runs the candidate. Caddy module list: identical to the official image (136 modules).
+  - gosu: absent from the candidate. Started as root, the candidate fails closed (`exec: gosu: not found`, exit 127). Run as 999 it works, and section 85 initialises a new cluster on the candidate.
+  - Scans, the same on both architectures:
+
+    | Image | Raw matches | Fixable Critical/High | Without disposition | Stale |
+    |---|---|---|---|---|
+    | App (layer scope mismatch 0) | 214 | 0 | 0 | 0 |
+    | PostgreSQL candidate | 332 | 0 | 0 | 0 |
+    | Caddy candidate | 15 | 0 | 0 | 0 |
+    | BusyBox | 3 | — | — | — |
+    | Official PostgreSQL (comparison only) | 469 | 70 | — | — |
+    | Official Caddy (comparison only) | 57 | 24 | — | — |
+
+    - `compare.py` finds no new Critical/High finding. 70 of 70 and 24 of 24 fixable findings are resolved. The 8 glibc findings are carried over at deb13u6.
+  - Scope refusals: version, artifact and platform for the app and for a candidate disposition; app layer scope; and official-image dispositions refused for both candidates (`out of scope … artifact=postgres:18-trixie…` and `caddy:2…`).
+  - F-016: separate jobs and log sets per architecture. F-017: every report records the candidate image ID it scanned, and the app's libpq5 scope is unchanged.
+  - CI runs 49419073019 (push), 49419082676 and 49419085271 (pull_request): **PASS**.
+  - The product `deploy` runs 49419072937, 49419082703 and 49419085268 **fail**, as expected: the official PostgreSQL and Caddy scan gates (F-018) still block, because the bundle is unchanged.
+  - DEV container: candidate wiring run with stand-in images (official images, labelled, gosu removed; not candidate evidence). Exactly 4 mismatches, all one defect: the collation check treated template0, which records no collation version, as a mismatch. It was fixed before `1ab6570`; the rest matched.
+- **Decisions needed:**
+  - **PO:** candidate readiness.
+  - **PO, then the human owner (production dependency, licence and distribution):**
+    1. Adopt the candidates, one or both, as product images, or wait for upstream (option A). The candidates run until official images pass.
+    2. Distribution path (proposal section 6):
+       - **A (recommended):** candidate image archives inside the signed release, verified by `aegisctl` like the app image. This needs an `aegisctl`/manifest change.
+       - **B:** a registry under AEGIS control. This needs publication authority.
+    3. `caddy/main.go` is licensed **Apache-2.0**, not AGPL-3.0-only, so that the proxy binary keeps Caddy's licence terms. This is a licence decision (AGENTS.md §7 baseline).
+    4. Source-offer responsibility for glibc and BusyBox once AEGIS distributes these binaries.
+  - **PO:** review the 92 candidate dispositions (DEV assessments, not risk acceptances).
+- **NOT RUN / limitations:**
+  - **Provenance formatting.** Two defects in the provenance text, both in `build-candidates.sh` and to be fixed in the next revision:
+    - the "local image" line is empty on amd64;
+    - the per-platform manifest list is paired one line out of step (`Name` on one line, its `Platform` on the next).
+    - The pinned images' per-architecture image IDs are also recorded by section 90 (`image-*-official` inspect lines).
+  - **Reproducibility.** Candidate images are not bit-for-bit reproducible; only their inputs are pinned.
+  - **Upstream changes.** A superseded Alpine pin or a snapshot outage fails the build; it does not drift.
+  - **Local builds.** No candidate was built locally: the DEV container cannot reach the snapshot, the Alpine CDN or the Go proxy inside a build.
+  - **Not covered, as in DEV-012:** public ACME, relay client-address propagation, host egress firewall, rootless runtimes, sizing, Python 3.9/3.10 hosts, Windows, power loss and daemon restart.
+- **Requested action:**
+  - PO reviews the candidate and its evidence.
+  - PO decides F-015, F-016 and F-017 runtime verification at this revision.
+  - PO routes the adoption, distribution and licence decision.
+- **Blocking scope:** no adoption in the bundle, no publication, release, merge or WP-003+ work.
+- **Acknowledgement / resolution:** pending.
 
 ## 14. Maintenance rules
 

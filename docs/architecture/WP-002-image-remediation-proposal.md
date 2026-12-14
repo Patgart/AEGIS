@@ -102,6 +102,15 @@ architecture is a separate job and gets its own result.
 | gosu removal compatibility | 10 and 85 (see section 8). |
 | Compact per-scenario logs | One log per section, plus `summary.txt` with the ok, mismatch and info counts per section. |
 
+**Evidence at `1ab6570`.** [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202)
+passed on both architectures:
+
+- amd64 job 152114381736 and arm64 job 152114381363 each matched all 414 checked steps.
+- Both candidate scans had 0 fixable and 0 undisposed findings.
+- Storage settings were identical after every database image change, amcheck was clean, and there
+  were 0 checksum failures.
+- The full results, with candidate image IDs, are in COORD-20261214-DEV-013.
+
 **F-015.** Section 68 repeats the database-pin finalization with the real replacement image:
 finalization runs from the candidate to the official image, then back to the candidate. Data is
 verified on both sides of the rollback.
