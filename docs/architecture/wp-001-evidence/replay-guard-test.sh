@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# F-006 guard test (COORD-20261214-PO-004). Proves that replay.sh refuses unsafe runs
+# F-006 guard test (COORD-20261214-PO-004; prerequisites per PO-005). Proves that replay.sh refuses unsafe runs
 # BEFORE it creates or removes any Docker resource or file. Does not run the probes.
 # Usage: replay-guard-test.sh <evidence-dir> <empty-work-dir-outside-checkout>
 # Creates only a labelled decoy volume + stopped container with a unique name, and removes
@@ -23,6 +23,12 @@ CID=$(docker create --label "com.docker.compose.project=$DECOY" --name "${DECOY}
       || docker create --label "com.docker.compose.project=$DECOY" --name "${DECOY}-c" --network none python:3.14-slim true)
 echo "decoy volume=$VOL container=${CID:0:12}"
 mkdir -p "$W/nonempty" && echo keep > "$W/nonempty/sentinel"
+# The F-008 prerequisite check needs NODE26_BIN. Every case here refuses before Node is used, so
+# non-executing stubs suffice when no real Node 26 directory is supplied.
+if [ -z "${NODE26_BIN:-}" ]; then
+  mkdir -p "$W/node-stub"; for t in node npm; do printf '#!/bin/sh\nexit 99\n' > "$W/node-stub/$t"; chmod +x "$W/node-stub/$t"; done
+  export NODE26_BIN="$W/node-stub"
+fi
 
 expect_refusal no-disposable-flag "AEGIS_PROBE_DISPOSABLE=1" -- "$EV" "$W/s1" "$W/l1"
 expect_refusal existing-project-resources "existing container" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PROJECT="$DECOY" -- "$EV" "$W/s2" "$W/l2"
@@ -41,7 +47,7 @@ docker volume inspect "$VOL2" >/dev/null 2>&1 && echo "PASS volume-only decoy su
 docker volume inspect "$VOL" >/dev/null 2>&1 && echo "PASS decoy volume survived" || { echo "FAIL decoy volume gone"; fail=1; }
 docker container inspect "$CID" >/dev/null 2>&1 && echo "PASS decoy container survived" || { echo "FAIL decoy container gone"; fail=1; }
 [ -f "$W/nonempty/sentinel" ] && echo "PASS sentinel file survived" || { echo "FAIL sentinel gone"; fail=1; }
-left=$(ls "$W" | grep -v -e '^nonempty$' -e '^link$' || true)
+left=$(find "$W" -mindepth 1 -maxdepth 1 ! -name nonempty ! -name link ! -name node-stub -printf '%f ')
 [ -z "$left" ] && echo "PASS no scratch/log dirs created" || { echo "FAIL created: $left"; fail=1; }
 [ ! -e "$EV/scratch" ] && echo "PASS nothing created in checkout" || { echo "FAIL checkout scratch created"; fail=1; }
 

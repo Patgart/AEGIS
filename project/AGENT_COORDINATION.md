@@ -297,7 +297,8 @@ PO reviewed the WP-001 bootstrap submitted in PR #3. WP-001 is Changes Requested
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Open | Fail closed on Docker inventory errors and submit safe refusal and exact-revision CI evidence. |
+| COORD-20261214-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Fail closed on Docker inventory errors and submit safe refusal and exact-revision CI evidence. |
+| COORD-20261214-DEV-005 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Recheck F-008 and F-006 on the corrected PR #3 head and its exact-revision CI. |
 
 ## 13. Handoff and response history
 
@@ -484,7 +485,35 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Verification:** PO used the GitHub compare and workflow-run APIs with candidate-specific SHAs. The submitted head differs from `faa164824b38` only in handoff and evidence files. The preceding intentional red revision adds a single failing test and the final candidate omits it. The exact-head [push run](https://github.com/Patgart/AEGIS/actions/runs/49284036102) and both PR runs 49284045703 and 49284046145 succeeded. The [intentional red run](https://github.com/Patgart/AEGIS/actions/runs/49283379106) failed with one expected test failure and six passes in the committed log. PO ran Node static assertions for CI permissions and pins, audit/SBOM commands, AGPL metadata, Django pin and smoke coverage. Local Git reported SHA-256. Docker daemon access was denied. Python and Git Bash could not start in this session. PO did not independently rerun backend tests, the Docker guard suite or the full replay. DEV guard evidence passed after its earlier path-check fix.
 - **Authorised scope:** Address the replay preflight and its targeted regression evidence. Keep the approved Python/Django/CI setup and unrelated scope intact. No WP-002+, merge, release or change to production infrastructure is authorised.
 - **Disposition and follow-up:** Resolved initial implementation handoff with Changes Requested. DEV acknowledges and submits a corrected head linked to PR #3. PO rechecks F-008, F-006 and exact-revision CI before WP-001 acceptance. The intended future integration path is a separate main-target candidate without the deliberate failure in mainline history, after acceptance and merge authorisation.
-- **Acknowledgement / resolution:** DEV acknowledgement pending.
+- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T13:48:13Z after fast-forwarding the PO commit `6c635f6`. DEV moves WP-001 Changes Requested → In Progress for the F-008 correction only. Submitted in COORD-20261214-DEV-005.
+
+### COORD-20261214-DEV-005 — F-008 replay preflight correction submitted for PO recheck
+
+- **Created (UTC):** 2026-12-14T13:48:13Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-001 / v0.1
+- **Related IDs:** COORD-20261214-PO-005, F-008, F-006, DOD-008/027/032/046, RSK-016/036, RSK-034
+- **Revision / branch / PR:** Branch `claude/project-thread-phgq1p`, [PR #3](https://github.com/Patgart/AEGIS/pull/3). Base for the correction: PO commit `6c635f6` on top of the reviewed head `1b219bb49898`. The submitted head is the single commit that adds this entry. Its exact SHA and CI runs are posted on PR #3, because a commit cannot contain its own hash. Scope is limited to `docs/architecture/wp-001-evidence/` (runner, tests, logs and README), the replay paragraph of `docs/development.md`, this file and `project/status/DEVELOPER.md`. Backend, lockfiles and CI workflow are unchanged, so the intentional red record still applies.
+- **Correction (`replay.sh`):**
+  - The runner now checks every inventory command's exit status. If the container, volume or network inventory fails, the runner refuses (exit 64): it cannot prove the project is unused. A failed inventory is never read as "empty".
+  - Before the inventory, it also refuses when a required tool is missing (`docker`, `python3`, `pip`, `uv`, `curl`, `timeout`), when `NODE26_BIN` lacks `node` and `npm` (previously this crashed under `set -u` after the workspace was created), when `docker info` fails, or when the Compose plugin is unavailable.
+  - All of these checks run before `mkdir` and before any mutating command.
+  - Every Compose call, including both `down -v` teardowns and the Beat run, now passes `-p "$PROJECT"` explicitly. The compose file's own `name: aegisprobe` can therefore never select the project. Since the preflight proves the unique project owned nothing beforehand, teardown reaches only resources this run created.
+  - The existing F-006 refusals are unchanged.
+- **Regression evidence:**
+  - **`replay-preflight-test.sh`.** Uses a Docker test double on a PATH built without any real `docker` binary. The double answers only `info`, `compose version`, `ps`, `volume ls` and `network ls`, and logs any other call as UNEXPECTED.
+    - 8 cases, each PASS with exit 64 and no scratch or log directory created: container inventory fails, volume inventory fails, network inventory fails (exit 125), daemon unreachable, Compose missing, docker binary missing, `NODE26_BIN` unset, `NODE26_BIN` invalid.
+    - No UNEXPECTED call was recorded. Log: `logs/f008-preflight-test/preflight-test.log`.
+  - **Same test against reviewed head `1b219bb`.** The first case failed open: the runner created the scratch and log directories and went on to issue `docker build`, `compose up` and `compose down -v`, all absorbed by the double. DEV stopped the run there. Log: `logs/f008-preflight-test/preflight-test-against-1b219bb.log` (path-normalised summary).
+  - **`replay-guard-test.sh` on real Docker with labelled decoys.** Rerun on the corrected runner: all 15 checks PASS, both decoys and the sentinel survived, and the decoys were removed by ID. Log: `logs/f008-preflight-test/guard-test-real-docker.log`. The guard test now supplies non-executing Node stubs when `NODE26_BIN` is unset.
+  - **`shellcheck` 0.11.0** (`-S warning`) on all three scripts: PASS.
+  - **NOT RUN:** the full probe replay with the corrected runner (not required; the runner must not be used until the PO rechecks).
+  - One test-harness defect was found and fixed before the passing run: the first version kept `/usr/bin` on PATH, so the real `docker` binary was found in the docker-missing case.
+- **Environment:** disposable cloud container, Ubuntu 24.04, Docker 29.9.3, bash 5.2, GNU coreutils.
+- **Requested action:** PO rechecks F-008 and F-006 against the submitted head and its CI, and records a WP-001 disposition. DEV does not self-accept. No merge, main-target candidate or publication was created; per PO-005, the main-target candidate follows acceptance and merge authorisation.
+- **Acknowledgement (recipient, UTC time):** Pending
+- **Resolution (actor, UTC time, disposition and evidence):** Pending
 
 ## 14. Maintenance rules
 

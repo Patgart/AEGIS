@@ -6,8 +6,10 @@
 # (directory containing node/npm/npx), network access to PyPI and the npm registry.
 # Synthetic data only. Containers get no route to the internet (internal network).
 #
-# Safety (F-006, COORD-20261214-PO-004): run only on a disposable Docker host. The runner
+# Safety (F-006/F-008, COORD-20261214-PO-004/PO-005): run only on a disposable Docker host. The runner
 #  - refuses to start unless AEGIS_PROBE_DISPOSABLE=1 is set;
+#  - refuses if a required tool is missing, the Docker daemon or Compose plugin is unreachable,
+#    or any Docker inventory command fails (failure is never read as "no resources");
 #  - uses a unique Compose project per run (aegisprobe-<epoch>-<pid>-<random>, or
 #    AEGIS_PROBE_PROJECT if given) and only ever tears down that project;
 #  - refuses if any container, volume or network already carries that project label;
@@ -40,11 +42,28 @@ LOGS=$(check_out_dir "$3") || exit 64
 [ "$SCR" != "$LOGS" ] || refuse "scratch and log dirs must differ"
 PROJECT=${AEGIS_PROBE_PROJECT:-aegisprobe-$(date +%s)-$$-$RANDOM}
 [[ "$PROJECT" =~ ^aegisprobe-[a-z0-9-]+$ ]] || refuse "project name must match ^aegisprobe-[a-z0-9-]+$"
+# Prerequisites (F-008): every tool the run needs must be present and working before anything
+# is created. A failed check refuses; it never falls through to the run.
+for tool in docker python3 pip uv curl timeout; do
+  command -v "$tool" >/dev/null 2>&1 || refuse "required tool not found: $tool"
+done
+[ -n "${NODE26_BIN:-}" ] && [ -x "$NODE26_BIN/node" ] && [ -x "$NODE26_BIN/npm" ] \
+  || refuse "NODE26_BIN must name a directory containing node and npm"
+docker info --format '{{.ServerVersion}}' >/dev/null 2>&1 || refuse "Docker daemon not reachable (docker info failed)"
+docker compose version >/dev/null 2>&1 || refuse "docker compose plugin not available"
+# Inventory (F-006/F-008): the run's Compose project must not own any container, volume or
+# network yet. An inventory command that fails is treated as "unknown", never as "empty".
 for kind in container volume network; do
   if [ "$kind" = container ]; then found=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")
   else found=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$PROJECT"); fi
+  rc=$?
+  [ "$rc" -eq 0 ] || refuse "docker $kind inventory failed (exit $rc); cannot prove project $PROJECT is unused"
   [ -z "$found" ] || refuse "existing $kind(s) already use Compose project $PROJECT: $(echo $found | tr '\n' ' ')"
 done
+# From here on, everything labelled with $PROJECT was created by this run. Every Compose call
+# passes -p "$PROJECT" explicitly, so teardown (down -v) can only reach this run's resources;
+# the compose file's own "name: aegisprobe" is never used.
+compose(){ docker compose -p "$PROJECT" "$@"; }
 mkdir -p "$SCR" "$LOGS"
 export COMPOSE_PROJECT_NAME=$PROJECT
 echo "Compose project for this run: $PROJECT"
@@ -70,7 +89,7 @@ ST="$SCR/stack"; rm -rf "$ST"; mkdir -p "$ST"
 cp "$EV/probe-stack/compose.probe.yaml.txt" "$ST/compose.yaml"
 cp "$EV/probe-stack/compose.proxy.probe.yaml.txt" "$ST/compose.proxy.yaml"
 cp "$EV/probe-stack/Caddyfile" "$ST/Caddyfile"
-dc(){ docker compose -f "$ST/compose.yaml" "$@"; }
+dc(){ compose -f "$ST/compose.yaml" "$@"; }
 
 for V in django61:requirements.lock.probe django52:requirements-django52.lock.probe; do
   TAG=${V%%:*}; LOCK=${V#*:}; export PROBE_TAG=$TAG
@@ -141,26 +160,26 @@ step dc run --rm -T "${E[@]}" app python report.py t5
 note "T6 Beat with a 5 s probe schedule, worker running, 22 s window"
 export PROBE_BEAT=1
 step dc up -d --wait --force-recreate worker
-step timeout 22 docker compose -f "$ST/compose.yaml" run --rm -T app celery -A probeproj beat --schedule /tmp/celerybeat-schedule --loglevel INFO
+step timeout 22 docker compose -p "$PROJECT" -f "$ST/compose.yaml" run --rm -T app celery -A probeproj beat --schedule /tmp/celerybeat-schedule --loglevel INFO
 sleep 3
 step dc run --rm -T "${E[@]}" app python report.py beat-tick
 unset PROBE_BEAT
 note "T7 idle memory snapshot (descriptive only)"
 step docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
 note "Effective rendered topology"
-step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" config
+step compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" config
 
 # ---------- Caddy TLS front ----------
 section 30-proxy
 for v in caddydata:/data caddyconfig:/config; do docker volume create --label "com.docker.compose.project=$PROJECT" "${PROJECT}_${v%%:*}" >/dev/null; docker run --rm -v "${PROJECT}_$v" busybox chown -R 10002:10002 "${v#*:}"; done
-step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" up -d --wait app proxy
+step compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" up -d --wait app proxy
 sleep 4
-step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" cp proxy:/data/caddy/pki/authorities/local/root.crt "$SCR/caddy-root.crt"
+step compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" cp proxy:/data/caddy/pki/authorities/local/root.crt "$SCR/caddy-root.crt"
 step curl -sS --noproxy '*' --cacert "$SCR/caddy-root.crt" --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/api/v1/ping -D -
 note "Negative check: system trust store only (expected exit 60)"
 step curl -sS --noproxy '*' --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/ -o /dev/null
-step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" exec -T proxy id
-step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" down -v
+step compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" exec -T proxy id
+step compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" down -v
 
 # ---------- Frontend on Node 26 ----------
 section 40-frontend
