@@ -127,7 +127,7 @@ note "Psycopg variant: $VARIANT"
 DB_IMAGE=postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 BUSYBOX_IMAGE=busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
 for i in "$DB_IMAGE" "$CADDY_IMAGE" "$BASE_IMAGE" "$BUSYBOX_IMAGE" "$NGINX_IMAGE" "$SYFT_IMAGE" "$GRYPE_IMAGE"; do
-  step docker pull -q "$i"
+  step bash -c "docker image inspect '$i' >/dev/null 2>&1 && echo 'present locally' || docker pull -q '$i'"
   step docker image inspect "$i" --format '{{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}'
 done
 
