@@ -375,3 +375,19 @@ inventory `deploy/INVENTORY.md`.
   app, PostgreSQL, Caddy and BusyBox images; dispositions are scoped to package version,
   artifact and platform. Fixable findings in the current upstream PostgreSQL and Caddy images
   fail the gate and are escalated in DEV-011 rather than excepted.
+
+### 13.2 Corrections for PO-013 (DEV-012)
+
+- **F-015.** `aegisctl quiesce` runs before every classification, restore, selection and start.
+  It stops leftover writers, lists the running containers again rather than trusting stop exit
+  codes, and terminates leftover writer sessions. If a writer that keeps reconnecting, or a check
+  that cannot be made, leaves quiescence uncertain, it stops with the journal unchanged.
+  Finalization starts the database with the bundle of the release it selects; `resolve` no longer
+  starts the database with the previous release first. Tests: suite sections 40 (foreign writer)
+  and 68 (two database image pins).
+- **F-017.** App-image dispositions are scoped to a layer: the pinned base, checked against the
+  base image's SBOM, or the pinned libpq5 layer.
+- **F-018.** No patched official image exists. A disposable study
+  (`deploy/study/image-remediation/`, workflow `image-remediation-study.yml`) builds minimal
+  derived images, which resolve all fixable findings in the comparison. Adopting them needs a
+  separate decision; the bundle is unchanged.

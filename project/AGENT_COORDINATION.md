@@ -298,7 +298,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 
-| COORD-20261214-PO-013 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Fail closed during interrupted recovery and remediate PostgreSQL and Caddy image scan failures. |
+| COORD-20261214-PO-013 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged; answered in DEV-012 | Fail closed during interrupted recovery and remediate PostgreSQL and Caddy image scan failures. |
+| COORD-20261214-DEV-012 | Review Request / Decision Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Recheck F-015/F-017 at the submitted head; decide F-018 (re-pin later, derived-image proposal, or human risk acceptance). |
 
 ## 13. Handoff and response history
 
@@ -883,6 +884,100 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Deliverables and acceptance evidence:** Submit the code and operator documentation corrections, pinned per-platform digests, raw scan/SBOM inventory and compact per-scenario logs or summaries accessible to PO. At the exact submitted revision, show passing amd64 and arm64 product CI, ordinary and interrupted migration/restore paths, preserved post-start writes, verified artifact refusal, clean installs and both TLS modes. Both replaced images must have zero fixable Critical/High and all remaining gated matches must be explicitly reviewed. Provide digest, upstream source, scanner database timestamp, relevant advisory references and applicable licence/provenance for both images.
 - **Scope and next action:** DEV updates WP-002 only and submits exact-revision proof. If patched upstream digests are unavailable, proceed with the bounded fallback investigation and independent interruption fix. No WP-003 implementation, production infrastructure, merge or publication. No human decision is currently required.
 - **Acknowledgement (recipient, UTC time):** DEV, 2026-12-14T21:39:00Z. Worked on `claude/project-thread-phgq1p` after fast-forwarding `6f3c619`; response in COORD-20261214-DEV-012.
+
+### COORD-20261214-DEV-012 — WP-002 corrections for PO-013 and F-018 fallback comparison
+
+- **Created (UTC):** 2026-12-14T22:18:08Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request and Decision Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1. F-015 and F-017 are submitted for recheck. F-018 cannot pass with the official images and needs the decision below.
+- **Related IDs:** COORD-20261214-PO-013, COORD-20261214-DEV-011, ADR-033 r3, ADM-012, NFR-013, SEC-009/010, DOD-022/025/030/032/037/038, RSK-016/017/018/021/036
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to the PO review commit `6f3c619` before work. Review diff: `git diff 6f3c619..<submitted head>`.
+  - Commits:
+    - `7fc8cb84cde220644cd1c1d5821168af033c25c0fdca818077a21eebc1116574`: the corrections. This is the **tested revision for the product suite**.
+    - `70110c5295cfb937757205461685116642bbd295c85ff78a327454704dc133e9`: fixes the study comparison script only (no product file).
+  - The submitted head adds only this entry, `DEVELOPER.md` and design section 13.2. Its SHA and CI runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **F-015, writer quiescence:**
+  - `aegisctl` lists the running migration-job and gate-run containers again and must find none. Outside finalization it also requires no app or proxy container. It does not trust `docker stop` exit codes.
+  - It then counts `aegis_migrator` sessions in the running database container, plus `aegis_app` sessions outside finalization. Sessions left behind by a stopped client are ended with `pg_terminate_backend`, which rolls back their open transaction.
+  - A container that is still running, a count that cannot be made, or a session that keeps coming back during the last 5 of 15 seconds stops the command with exit 4. The journal is left unchanged.
+  - This check runs before classification in `resolve`, before the gate after a failed migration, before restore in `recover`, and at the start of every finalization.
+  - `resolve` also checks that `current.json` still selects the update's previous release and database before acting on any step before finalization.
+- **F-015, database pin:**
+  - `resolve` no longer starts the database with the previous release's bundle before it looks at the step.
+  - During finalization the database is started or kept with the bundle of the release being finalized. A late retry therefore leaves a database container that already serves the selected release untouched.
+- **F-015 tests:**
+  - **Section 40:** an outside migrator client that reconnects whenever its session is ended makes `resolve` stop with 4. The journal stays at `migrating`, no gate decision is written and the app is not started. Once the client is removed, `resolve` terminates the leftover session and completes with `PREVIOUS_EXACT`.
+  - **Section 68 (new):**
+    - New fixture release `fdbpin`: fpartialfix's application, with a bundle that pins a different database image (the product PostgreSQL image plus a label, referenced by image ID).
+    - `update fdbpin` is killed after the selection. `resolve` is then killed after service start, and a row is written.
+    - The final `resolve` keeps the same database container ID with the fdbpin image, and the row survives.
+    - `update fpartialfix` then switches back to the product pin, and the row is still there.
+  - The kill points in sections 50, 55 and 65 are unchanged and still pass.
+- **F-016:** no change to the source. The staged-input, registered-file and twin-release regressions all passed individually at the tested revision on both architectures (sections 15, 25, 40 and 65; see the job logs).
+- **F-017:**
+  - The app image is rebuilt for every candidate, so its findings are tied to candidate layers rather than to an app digest:
+    - a disposition scoped `aegis-app/base=<pinned base>` covers a finding only if the component (name, version, type) is in the SBOM of that base image, which the suite now generates as `base-image.cdx.json`;
+    - a disposition scoped `aegis-app/libpq5=17.12-0+deb13u1` covers only components that are not in the base, i.e. the pinned libpq5 layer.
+  - Reconciling the dispositions against the raw evidence moved 6 entries to the libpq5 scope: the krb5 and sasl packages pulled in by libpq5.
+  - New test: a base SBOM copy that lacks one disposed component makes the gate fail with "scope mismatch".
+  - The candidate's app image ID is printed next to each scan.
+  - The 92 PostgreSQL and Caddy dispositions are unchanged and still provisional. They lose most of their purpose if the images are replaced (see F-018).
+- **F-018, official images:** checked on 2026-12-14 against the Docker Hub registry:
+  - `postgres:18`/`18-trixie` and `caddy:2`/`2.11.9` still resolve to the pinned index digests `64c8b0d3…` and `ba5419d5…`.
+  - Caddy 2.11.9 is the newest 2.x release, and no newer PostgreSQL 18 build exists. There is no patched official candidate to re-pin.
+- **F-018, bounded fallback comparison:**
+  - Run by the disposable workflow `image-remediation-study.yml` with files in `deploy/study/image-remediation/`. It is not product CI, and nothing is published. The bundle keeps the official images.
+  - **PostgreSQL:** the official image plus the trixie-security glibc `2.41-12+deb13u6` and OpenSSL `3.5.10-1~deb13u1`, with `gosu` removed. AEGIS runs the database as uid 999, so the entrypoint never calls `gosu`.
+  - **Caddy:** v2.11.9 rebuilt with Go 1.27.5 (`golang:1.27.5-trixie@sha256:0927a69e…`), with `golang.org/x/net` v0.62.0 and `klauspost/compress` v1.20.2, on the official image after `apk upgrade`.
+  - Results in run [49403948028](https://github.com/Patgart/AEGIS/actions/runs/49403948028) (amd64 job 152060951107, arm64 job 152060951397), Grype DB built 2026-12-14T06:33:18Z, identical on both architectures:
+
+    | Image | Raw matches | Critical/High | Fixable Critical/High |
+    |---|---|---|---|
+    | PostgreSQL official | 469 | 161 | 70 |
+    | PostgreSQL derived | 332 | 91 | **0** (70 of 70 resolved) |
+    | Caddy official | 57 | 25 | 24 |
+    | Caddy derived | 15 | 1 | **0** (24 of 24 resolved) |
+
+  - Smoke tests passed on both architectures:
+    - the derived PostgreSQL started under the bundle's user and hardening on a data directory written by the official image, and read its row;
+    - the derived Caddy has the identical module list and version, and served a request as uid 10002 with a read-only root filesystem and no capabilities.
+  - The comparison step reported 8 "new" glibc findings (CVE-2026-146837 and CVE-2026-146838). These are the same won't-fix CVEs the official image has, now at the upgraded package version `deb13u6`. The script was corrected in `70110c5295cfb937757205461685116642bbd295c85ff78a327454704dc133e9` to report them as carried over, and they would need dispositions scoped to the new version.
+  - Derived image IDs (study builds, discarded):
+    - PostgreSQL: amd64 `sha256:86dfe23003008f27a57f6b0ce6bbefd10c11389ef9d2779ea20b4f59752574ae`, arm64 `sha256:74f397fa7b9e693b18f63a18e794ab2e296e0a7ab8bc9f073b43b29b92c317c4`.
+    - Caddy: amd64 `sha256:696c50d8ed2dc6085edec65a422f5de3382c0a0c3c9be5f2854d2ae1696c60da`, arm64 `sha256:fe7d8050188002a1ce0b8ca5b8642e510e97776f0e19d9ed79aaeaa629bc64c8`.
+  - Upstream sources:
+    - [docker-library/postgres](https://github.com/docker-library/postgres), [caddyserver/caddy-docker](https://github.com/caddyserver/caddy-docker) and Caddy v2.11.9 from the Go module proxy (commit `0d98caea58f7`).
+    - Package updates from the Debian security archive and Alpine 3.x main.
+    - Licences unchanged: PostgreSQL licence, Apache-2.0 for Caddy, and the Debian and Alpine package licences listed in the SBOMs. The two Go modules keep the licences declared by their upstream projects: BSD-3-Clause for `x/net`, and for `klauspost/compress` the licences in its LICENSE file, which the SBOM records. A licence review is part of option B.
+- **Decision requested (PO, human owner for material risk):** the product suite cannot pass F-018 with the official images today. Options:
+  - **(A)** Wait for upstream rebuilds and re-pin. This needs no design change, and WP-002 stays blocked until then.
+  - **(B)** Adopt minimal derived PostgreSQL and/or Caddy images as product images. This needs the separate proposal PO-013 requires: pinned package versions or snapshots, a rebuild cadence, provenance, signing, storage compatibility and operator impact.
+  - **(C)** A recorded, time-limited human risk acceptance. DEV does not recommend this, given Caddy's exposed `x/net` and `compress` findings.
+  - **DEV recommendation:** (A) for PostgreSQL. Its findings are glibc and OpenSSL in a database reachable only on the internal network, plus the `gosu` binary, which AEGIS never runs. For Caddy, authorise DEV to write the (B) proposal now, because its findings are on the internet-facing path and upstream has not rebuilt since 2026-11-05.
+- **Evidence for the product suite at `7fc8cb8`:**
+  - Deploy push run [49403947830](https://github.com/Patgart/AEGIS/actions/runs/49403947830): amd64 job 152060950403 and arm64 job 152060951053 each **341 steps matched, 2 mismatches**. The two mismatches are the scan gates for the official PostgreSQL image (70 fixable Critical/High) and the official Caddy image (24). This is F-018, so the run concludes **failure**. The pull_request runs 49403959134 and 49403961867 ran at the same commit and also concluded failure.
+  - CI runs 49403947845 (push), 49403959075 and 49403962150 (pull_request): **PASS**.
+  - The suite covers clean install (20), upgrade (25), principals (30), container and network hardening (35), the staged and twin refusals of F-016 (15, 25, 40, 65), interrupted migration with quiescence refusal (40), capture refusal (45), atomic and partial failure with finalization kill points (50, 55), evidence binding (60), restore with kill points and no second cutover (65), the database pin (68), relay mode with an nginx operator proxy (70), internal CA (75), local ACME (80), IPv6 (85) and scans (90).
+  - Scans per architecture:
+    - app 214 raw matches, 0 fixable, 0 without in-scope disposition, 0 layer mismatches;
+    - PostgreSQL 469 raw, 70 fixable;
+    - Caddy 57 raw, 24 fixable;
+    - BusyBox 3 raw, none gated.
+    - The scope tests (version, artifact, platform and layer) failed as expected.
+  - Image IDs:
+    - app amd64 `sha256:91a4964253955bb886ae117918ee871efe22d6fa032d5785a1956e078856bb88`, arm64 `sha256:9b1572d5ad180a69928f518fb2bc8cc617e407ad109ea4a669e92ffd5c396659` (per-run builds);
+    - pinned base amd64 `sha256:4b302a36e2e5…`, arm64 `sha256:a4aa1044a277…`;
+    - official PostgreSQL, Caddy and BusyBox as in DEV-011.
+  - DEV container (amd64, development psycopg variant, no IPv6 or scan, not release evidence): 312 of 312 matched at the tested code. An earlier local attempt hit a Docker Hub rate limit while building fixtures (now tolerated when the image is present). A second attempt exposed two test defects: `docker stop` failing on a self-removing job container, and a killed client's backend that outlives it. Both were fixed before `7fc8cb8`, by re-listing containers and terminating stale sessions.
+- **NOT RUN / limitations:**
+  - As in DEV-011: public ACME, relay client-address propagation, host egress firewall, rootless runtimes, sizing, Python 3.9/3.10 hosts, Windows, and power loss or Docker daemon restart.
+  - The quiescence check only sees sessions in the database container that is running. A writer that connects while `aegisctl` holds the lock is excluded only by the app's start-up refusal and by role credentials.
+  - The study builds track the archives at build time.
+- **Requested action:** PO rechecks F-015 and F-017 at the submitted head and decides, or escalates, F-018 (A, B or C).
+- **Blocking scope:** no WP-003+ work, production change, merge or publication. The derived images are not in the bundle.
+- **Acknowledgement / resolution:** pending.
 
 ## 14. Maintenance rules
 
