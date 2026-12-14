@@ -4,6 +4,7 @@
 Exit status: 0 the named release may start (or cut over), 3 restore required, 4 stop.
 """
 
+import json
 import sys
 from typing import Any
 
@@ -23,11 +24,21 @@ class Command(BaseCommand):
             required=True,
             help="digest of the record as stored by the installer on the host",
         )
+        parser.add_argument(
+            "--selected",
+            required=True,
+            help="JSON: the installer's verified previous and target release artifacts",
+        )
 
     def handle(self, *args: Any, **options: Any) -> None:
         raw = sys.stdin.buffer.read()
         decision = evaluate(
-            options["mode"], raw, options["record_sha256"], state.live_state(), state.artifact()
+            options["mode"],
+            raw,
+            options["record_sha256"],
+            state.live_state(),
+            state.artifact(),
+            json.loads(options["selected"]),
         )
         self.stdout.write(state.dumps(decision.as_dict()))
         sys.exit(decision.exit_code)

@@ -11,9 +11,14 @@ still compatible with it, or stops and requires a verified restore.
 
 ## 1. Before an update
 
-1. Copy the new release directory to the host and run `aegisctl release-add <dir>`. The release
-   signature, platform, image digest and bundle digest are verified; an untrusted signer or any
-   change after signing is refused (exit 5).
+1. Copy the new release directory to the host and run `aegisctl release-add <dir>`. aegisctl
+   first copies the four release files into a root-only staging directory under
+   `AEGIS_HOME/releases`, then verifies only those copies: the signature over the exact manifest
+   bytes it parses, the platform, the bundle digest, the image archive digest and the image's
+   content digests, which the signed manifest lists. Only then is the staged archive loaded.
+   An untrusted signer or any change after signing is refused (exit 5); a change to your source
+   directory after staging has no effect. Every later command re-verifies the registered
+   manifest and bundle and uses the image only under one of its signed digests.
 2. Make sure `AEGIS_HOME/evidence` has room for one full `pg_dump` of the database.
 3. Expect downtime: the app is stopped for the whole update.
 
@@ -28,7 +33,7 @@ journal `state/journal.json` is written atomically.
 | `stopping-writers` | Re-verify both releases, stop the app and any leftover one-off containers. If any database session of `aegis_app` or `aegis_migrator` is still active, restart the previous release, write `state/refused-<update-id>.json` and refuse (exit 5). Capture never runs with a live writer. |
 | `capturing` | Insert an update marker into `aegis_ops.update_marker` (a unique index allows only one open marker, so a second concurrent update is refused by the database too). Read the schema, data and privilege state with the previous image. Write `backup.dump` (`pg_dump -Fc`, 0600). Write the update record `record.json` and its digest `record.sha256` (0400, created exclusively) and store the same digest with the marker. |
 | `migrating` | Run the migration job of the target image as `aegis_migrator`. It takes an advisory lock, refuses migration files that differ from the image's signed manifest or from what was applied before, and records an integrity hash after each migration. |
-| success | Close the marker as `completed`, switch `state/current.json`, start the target release, archive the journal into the evidence directory. Exit 0. |
+| `finalizing` | Success: the journal records the intended end state (outcome, release, database) before anything changes; then the marker is closed as `completed`, `state/current.json` switched, the target release started and the journal archived into the evidence directory. Exit 0. |
 | `gate` | On failure, the release gate of the previous image compares the live database with the record (see 3). |
 
 The update record binds: installation ID, database name and OID, update ID, previous and target
@@ -40,10 +45,17 @@ and table-of-contents digest, and the captured schema, data and privilege finger
 
 | Gate decision | Meaning | aegisctl |
 |---|---|---|
-| `PREVIOUS_EXACT` | The database is unchanged (an atomic migration rolled back). | Close marker `previous-allowed`, restart previous release, exit 2. |
+| `PREVIOUS_EXACT` | The database is unchanged (an atomic migration rolled back). | Journal `finalizing`; close marker `previous-allowed`, restart previous release, exit 2. |
 | `PREVIOUS_COMPATIBLE` | Only migrations the previous release's manifest declares expand-safe were applied; data, other tables and privileges are unchanged. | As above, exit 2. A later corrected release resumes from there; the migration job refuses if an applied migration file was edited. |
 | `RESTORE_REQUIRED` | Anything else: a non-atomic migration ran, a migration not declared expand-safe was applied, tables, data or grants changed. | Journal `restore-required`, nothing started, exit 3. Run `aegisctl recover`. |
 | `STOP_UNVERIFIED` | The evidence cannot be trusted or does not match: missing, edited or foreign record, record digest not equal to the installer's or the marker's, wrong database or installation, record of a closed update, writers not stopped, artifacts not matching. | Journal `stopped`, nothing started, exit 4. Investigate; no automatic path. |
+
+Before any gate, restore, start or cutover, aegisctl re-verifies both registered releases and
+compares them with the record: release name, signed image ID, local image ID and signed manifest
+digest. A different artifact, even one validly signed with the same release name and the same
+migration files, stops the command (exit 4) without changing the journal; restore the recorded
+release registration and run the command again. The gate repeats the same comparison and
+records it in its decision.
 
 ## 4. Recovery (`aegisctl recover`)
 
@@ -58,8 +70,13 @@ Allowed only after `restore-required` (or a refused recovery attempt). It:
 4. runs the recovery gate with the previous image: applied migrations and their integrity
    hashes, table shapes, data fingerprints and privileges (database, schemas, relations,
    default privileges) must equal the record;
-5. only on `RESTORED_VERIFIED`: close the marker as `restored`, switch `current.json` to the new
-   database, start the previous release, exit 0. Otherwise journal `recovery-refused`, exit 4.
+5. only on `RESTORED_VERIFIED`: journal `finalizing`, close the marker as `restored` in the new
+   database, switch `current.json` to it, start the previous release, exit 0. Otherwise journal
+   `recovery-refused`, exit 4.
+
+Before restoring, `recover` checks that `current.json` still selects the failed database and
+stops the app and proxy. Each attempt uses a new database name (`aegis_r<id>`, then
+`aegis_r<id>_1`, ...); interrupted or refused attempts are never reused or selected.
 
 The failed database is not dropped. Drop it manually once you no longer need it for analysis.
 
@@ -70,8 +87,20 @@ and `recover` refuses. `resolve` removes leftover one-off containers, then:
 
 - interrupted before the migration job started (`stopping-writers`, `capturing`): close the
   marker as `aborted` and restart the previous release (exit 2);
-- interrupted during or after the migration: run the gate as in section 3;
-- `restore-required` or `stopped`: refuse; use `recover` or investigate.
+- interrupted while or after the migration job ran (`captured`, `migrating`): the target image
+  checks, read only, whether all its migrations are applied with matching integrity. If they
+  are, the update is finalized as completed (exit 0); otherwise the gate runs as in section 3;
+- interrupted during the gate: the gate runs again;
+- interrupted during finalization (`finalizing`): finalization is repeated. Each step checks
+  the state it would produce: a marker already closed with the intended outcome is kept, the
+  selection is rewritten only if it differs, `docker compose up` leaves running services
+  running, and the journal is archived. There is no second restore or cutover, and writes made
+  after the services started are kept;
+- interrupted after the journal was marked closed: it is archived (exit as the outcome);
+- interrupted during a restore (`restoring`, `recovery-gate`): the attempt's database is
+  recorded as abandoned and never selected; the update returns to `restore-required` (exit 3)
+  and `recover` restores again into a fresh database;
+- `restore-required`, `stopped` or `recovery-refused`: refuse; use `recover` or investigate.
 
 Bypassing `aegisctl` does not help: with an open marker or a pending migration the app's
 start-up check refuses to serve, and the readiness endpoint reports `maintenance`.

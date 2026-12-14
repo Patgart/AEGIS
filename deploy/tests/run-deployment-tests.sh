@@ -51,6 +51,21 @@ expect_in_log(){ # expect_in_log <pattern>: the current section log must contain
   grep -qE -- "$1" "$LOG" && echo "found: $1" || { echo "missing: $1"; return 1; }; }
 # aegisctl as the operator runs it: the copy extracted from the verified release bundle.
 ctl(){ python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"; }
+# ctlf <kill|stop>:<point> <args...>: aegisctl with a crash-test fault (SIGKILL exits 137)
+ctlf(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"; }
+ctl2(){ python3 "$WORK/bootstrap/aegisctl" --home "$WORK/home-twin" "$@"; }
+marker_of(){ psql_q "select coalesce(outcome, '<open>') from aegis_ops.update_marker where update_id = '$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["update_id"])' "$H/state/journal.json" 2>/dev/null || echo none)'" "${1:-$(cur db)}"; }
+# paused_add <source> <action>: release-add paused right after staging its copies; <action> runs; resume
+paused_add(){ local src=$1 action=$2 pid rc
+  AEGIS_TEST_FAULT=stop:staged python3 "$WORK/bootstrap/aegisctl" --home "$H" release-add "$src" & pid=$!
+  for _ in $(seq 1 200); do [ "$(ps -o stat= -p "$pid" 2>/dev/null | cut -c1)" = T ] && break; sleep 0.1; done
+  echo "release-add paused after staging: state $(ps -o stat= -p "$pid")"
+  "$action"; kill -CONT "$pid"; wait "$pid"; rc=$?; return "$rc"; }
+tamper_staged(){ local d; d=$(ls -d "$H"/releases/.add.*); echo "tampering staged copy $d/image.tar"; printf 'x' >> "$d/image.tar"; }
+tamper_source(){ echo "tampering source $SCR/rel-src/image.tar after staging"; printf 'x' >> "$SCR/rel-src/image.tar"; }
+# swap_release <release> <registered-dir>: replace a registered release directory (operator error or tampering)
+swap_release(){ mv "$H/releases/$1" "$SCR/$1.registered"; cp -a "$2" "$H/releases/$1"; echo "swapped $1"; }
+unswap_release(){ rm -rf "$H/releases/$1"; mv "$SCR/$1.registered" "$H/releases/$1"; echo "restored $1"; }
 image_of(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$H/releases/$1/local.json"; }
 # DC <home> <project> <release> <db> <compose args...>: compose with the same inputs aegisctl uses
 DC(){ local home=$1 proj=$2 rel=$3 db=$4; shift 4
@@ -67,8 +82,14 @@ https_get(){ # https_get <ca> <path> [curl args]: through the published proxy po
   local ca=$1 p=$2; shift 2
   curl -sS --fail-with-body --noproxy '*' --cacert "$ca" --resolve "aegis.test:$PORT:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORT$p"; }
 manage_rt(){ local rel=$1 db=$2; shift 2; D "$rel" "$db" run --rm -T --no-deps app python /app/manage.py "$@"; }
-gate_raw(){ # gate_raw <mode> <release-image> <db> <record-file> <digest>
-  D "$2" "$3" run --rm -T --no-deps app python /app/manage.py release_gate --mode "$1" --record-sha256 "$5" < "$4"; }
+gate_raw(){ # gate_raw <mode> <release-image> <db> <record-file> <digest>: the selected artifacts are the recorded ones
+  local sel; sel=$(python3 -c 'import json,sys
+try:
+    r = json.load(open(sys.argv[1]))
+    print(json.dumps({k: {f: r[k][f] for f in ("release", "signed_image_id", "image_id", "release_sha256")} for k in ("previous", "target")}))
+except Exception:
+    print("{}")' "$4")
+  D "$2" "$3" run --rm -T --no-deps app python /app/manage.py release_gate --mode "$1" --record-sha256 "$5" --selected "$sel" < "$4"; }
 evidence_of(){ ls -td "$H"/evidence/*/ | sed -n "${1}p" | sed 's:/$::'; }  # 1 = newest update
 journal_step(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["step"])' "$H/state/journal.json" 2>/dev/null; }
 SPOOF=(-H 'X-Forwarded-For: 203.0.113.66' -H 'X-Forwarded-Proto: http' -H 'X-Forwarded-Host: evil.test'
@@ -209,8 +230,22 @@ cp -r "$REL/f1" "$SCR/rel-ns"; rm "$SCR/rel-ns/release.json.sig"
 ssh-keygen -q -Y sign -f "$SCR/release-key" -n file "$SCR/rel-ns/release.json"
 step "=5" ctl release-add "$SCR/rel-ns"
 step bash -c "ls '$H/releases' | wc -l"
+note "F-016: release-add verifies and loads only its own staged copies"
+note "Refused: the staged copy changed after staging (paused at the staging point); nothing is loaded"
+step "=5" paused_add "$REL/f1" tamper_staged; step expect_in_log "image archive does not match the signed digest"
+step bash -c "r=\$(sed -n '/tampering staged copy/,/REFUSED/p' '$LOG'); echo \"\$r\"; case \"\$r\" in *'loading it'*) exit 1 ;; esac; echo 'refused before docker load'"
+step bash -c "! ls -d '$H'/releases/.add.* 2>/dev/null && ! test -e '$H/releases/f1' && echo 'no staging left, f1 not registered'"
+note "Accepted: changing the source directory after staging has no effect (the staged, verified bytes are loaded)"
+cp -r "$REL/f2" "$SCR/rel-src"
+step paused_add "$SCR/rel-src" tamper_source
+step python3 -c "import json,sys;m=json.load(open('$REL/f2/release.json'));l=json.load(open('$H/releases/f2/local.json'))['image_id'];print(l, m['image']['ids']);sys.exit(0 if l in m['image']['ids'] else 1)"
+step stat -c '%n %U mode=%a' "$H/releases" "$H/releases/f2/release.json" "$H/releases/f2/bundle.tar"
 note "Accepted: every genuine signed release"
-for r in "$PRODUCT" f1 f2 ffail fpartial fpartialfix fpartialbad fnonatomic fslow; do step ctl release-add "$REL/$r"; done
+for r in "$PRODUCT" f1 ffail fpartial fpartialfix fpartialbad fnonatomic fslow; do step ctl release-add "$REL/$r"; done
+note "Twin releases (same names and migrations, other images) registered in a separate test home only"
+step ctl2 init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --project "${PROJECT}twin"
+for r in f2 fpartialfix; do step ctl2 release-add "$REL/$r-twin"; done
+step python3 -c "import json;[print(r, json.load(open('$REL/'+r+'/release.json'))['image']['id']) for r in ('f2','f2-twin','fpartialfix','fpartialfix-twin')]"
 note "Refused: installing or updating to a release that is not registered"
 step "=5" ctl install not-a-release
 
@@ -228,7 +263,8 @@ step ctl install "$PRODUCT"
 step ctl status
 step https_get "$SCR/server-ca.pem" /readyz -D -
 note "Negative: system trust store only (expected curl exit 60)"
-step "=60" curl -sS --noproxy '*' --resolve "aegis.test:$PORT:127.0.0.1" "https://aegis.test:$PORT/readyz" -o /dev/null
+# Retried only on a transport reset (curl 35), which is not a trust decision.
+step "=60" bash -c "for i in 1 2 3; do curl -sS --noproxy '*' --resolve 'aegis.test:$PORT:127.0.0.1' 'https://aegis.test:$PORT/readyz' -o /dev/null; rc=\$?; [ \$rc -ne 35 ] && exit \$rc; sleep 1; done; exit \$rc"
 step psql_q "select installation_id is not null, created_at is not null from aegis_ops.installation"
 step psql_q "select app || '.' || name from aegis.django_migrations order by 1"
 step "=5" ctl install "$PRODUCT"
@@ -236,6 +272,14 @@ step "=5" ctl install "$PRODUCT"
 section 25-upgrade
 note "Upgrades: stop writers, capture the bound record and verified backup, migrate first, cut over"
 step ctl update f1
+note "F-016: a registered release whose stored manifest or bundle changed is refused before use"
+cp -p "$H/releases/f2/release.json" "$SCR/f2-release.json"; sed -i 's/"release": "f2"/"release": "f2" /' "$H/releases/f2/release.json"
+step "=5" ctl update f2; step expect_in_log "not from a trusted signer"
+cp -p "$SCR/f2-release.json" "$H/releases/f2/release.json"
+cp -p "$H/releases/f2/bundle.tar" "$SCR/f2-bundle.tar"; printf 'x' >> "$H/releases/f2/bundle.tar"
+step "=5" ctl update f2; step expect_in_log "deployment bundle does not match the signed digest"
+cp -p "$SCR/f2-bundle.tar" "$H/releases/f2/bundle.tar"
+step ctl status
 step ctl update f2
 step https_get "$SCR/server-ca.pem" /items
 step psql_q "select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity order by 1"
@@ -302,8 +346,14 @@ step '!0' D f2 aegis up -d --no-deps --wait --wait-timeout 25 app
 step bash -c "docker logs '$PROJECT-app-1' 2>&1 | grep -m1 'refusing to serve'"
 step '!0' https_get "$SCR/server-ca.pem" /readyz
 step D f2 aegis stop app
-note "Resolve: stop the leftover job, run the release gate on the recorded evidence, apply its decision"
+note "F-016: the previous release f2 replaced by a validly signed twin is refused before the gate runs"
+step swap_release f2 "$WORK/home-twin/releases/f2"
+step "=4" ctl resolve; step expect_in_log "is not the artifact recorded for this update"
+step journal_step
+step unswap_release f2
+note "Resolve: stop the leftover job, check the target did not finish, run the release gate on the recorded evidence"
 step "=2" ctl resolve
+step expect_in_log '"complete": false'
 step expect_in_log '"decision": "PREVIOUS_EXACT"'
 step psql_q "select to_regclass('aegis.fx_slow_t') is null as slow_table_absent, (select count(*) from aegis.django_migrations where app = 'fx_slow') as recorded"
 step psql_q "select outcome from aegis_ops.update_marker order by created_at desc limit 1"
@@ -320,8 +370,27 @@ step https_get "$SCR/server-ca.pem" /readyz
 step docker rm -f "$PROJECT-holder"
 
 section 50-atomic-failure
-step "=2" ctl update ffail
+note "F-015: the allow decision's finalization is interrupted at every point and resumed by resolve"
+step "=137" ctlf kill:finalize-before-marker update ffail
 step expect_in_log '"decision": "PREVIOUS_EXACT"'
+step journal_step; step marker_of
+step "=5" ctl update fpartial; step expect_in_log "is open at step 'finalizing'"
+step "=137" ctlf kill:finalize-after-marker resolve
+step marker_of
+step "=137" ctlf kill:finalize-after-select resolve
+step ctl status
+step "=137" ctlf kill:finalize-after-start resolve
+step https_get "$SCR/server-ca.pem" /readyz
+note "A write accepted after the services started must survive the remaining finalization"
+step psql_q "insert into aegis.fx_core_item (name) values ('written-after-start-50') returning id"
+step "=137" ctlf kill:journal-closed resolve
+step journal_step
+step "=2" ctl resolve
+step expect_in_log "was already finalized"
+step ctl status
+step psql_q "select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-50'"
+step psql_q "select outcome, count(*) from aegis_ops.update_marker group by 1 order by 1"
+step bash -c "cat '$(evidence_of 1)/journal.json'"
 step psql_q "select to_regclass('aegis.fx_fail_partial') is null as partial_table_absent, (select count(*) from aegis.fx_core_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'fx_fail') as recorded"
 step https_get "$SCR/server-ca.pem" /items
 step bash -c "ls '$(evidence_of 1)'"
@@ -336,7 +405,20 @@ step "=2" ctl update fpartialbad
 step expect_in_log "refusing to migrate: applied migrations without a matching integrity record"
 step expect_in_log '"decision": "PREVIOUS_EXACT"'
 note "Resume: corrected release with a byte-identical applied migration applies only the failed one"
-step ctl update fpartialfix
+note "F-015: interrupted right after the migration job succeeded, and at each finalization point"
+step "=137" ctlf kill:migrated update fpartialfix
+step journal_step; step marker_of
+step "=137" ctlf kill:finalize-before-marker resolve
+step expect_in_log "the migration job had completed"
+step "=137" ctlf kill:finalize-after-select resolve
+step marker_of
+step "=137" ctlf kill:finalize-after-start resolve
+step https_get "$SCR/server-ca.pem" /readyz
+step psql_q "insert into aegis.fx_core_item (name) values ('written-after-start-55') returning id"
+step ctl resolve
+step ctl status
+step psql_q "select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-55'"
+step psql_q "select outcome from aegis_ops.update_marker order by created_at desc limit 1"
 step psql_q "select count(*) as backfilled_rows from aegis.fx_partial_event"
 step psql_q "select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity where app = 'fx_partial' order by 1"
 step https_get "$SCR/server-ca.pem" /readyz
@@ -380,12 +462,30 @@ cp -p "$EVN/backup.dump" "$SCR/dump.orig"; printf 'corrupt' | dd of="$EVN/backup
 step "=4" ctl recover; step expect_in_log "REFUSED: backup file does not match the recorded digest"
 step psql_q "select count(*) as restored_databases from pg_database where datname like 'aegis_r%'" aegis
 cp -p "$SCR/dump.orig" "$EVN/backup.dump"
-note "Recover: verified backup into a new database, attestation, recovery gate before cutover"
-step ctl recover
-step expect_in_log '"decision": "RESTORED_VERIFIED"'
+note "F-016: the previous release replaced by a validly signed twin: recover refuses before restoring"
+step swap_release fpartialfix "$WORK/home-twin/releases/fpartialfix"
+step "=4" ctl recover; step expect_in_log "is not the artifact recorded for this update"
+step psql_q "select count(*) as restored_databases from pg_database where datname like 'aegis_r%'" aegis
+step unswap_release fpartialfix
+note "F-015: a restore interrupted before its gate is abandoned, never selected; recover restores afresh"
+step "=137" ctlf kill:restored recover
+step journal_step
+step "=3" ctl resolve; step expect_in_log "abandoned"
 step ctl status
+note "Recover: verified backup into a new database, attestation, recovery gate before cutover (interrupted after the marker)"
+step "=137" ctlf kill:finalize-after-marker recover
+step expect_in_log '"decision": "RESTORED_VERIFIED"'
+step "=5" ctl recover; step expect_in_log "recover needs an update"
+step "=137" ctlf kill:finalize-after-start resolve
 NEWDB=$(cur db); note "restored database: $NEWDB"
 step https_get "$SCR/server-ca.pem" /items
+step psql_q "insert into aegis.fx_core_item (name) values ('written-after-start-65') returning id" "$NEWDB"
+step ctl resolve
+step ctl status
+step bash -c "[ \"\$(python3 -c 'import json;print(json.load(open(\"$H/state/current.json\"))[\"db\"])')\" = '$NEWDB' ] && echo 'no second cutover'"
+step psql_q "select datname from pg_database where datname like 'aegis_r%' order by 1" aegis
+step psql_q "select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-65'" "$NEWDB"
+step psql_q "delete from aegis.fx_core_item where name = 'written-after-start-65'" "$NEWDB"
 step psql_q "select update_id, outcome from aegis_ops.update_marker order by created_at desc limit 1" "$NEWDB"
 note "Roles, grants and schema of the restored database equal the original's"
 for q in "select pg_get_userbyid(datdba), datacl from pg_database where datname = current_database()" \

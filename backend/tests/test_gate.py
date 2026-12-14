@@ -38,6 +38,8 @@ def record(**over: Any) -> dict[str, Any]:
         "previous": {
             "release": "r1",
             "image_id": "sha256:" + "a" * 64,
+            "signed_image_id": "sha256:" + "a" * 64,
+            "release_sha256": "1" * 64,
             "migrations": {"app.0001": H["m1"]},
             "expand_safe": [],
             "non_atomic": [],
@@ -45,6 +47,8 @@ def record(**over: Any) -> dict[str, Any]:
         "target": {
             "release": "r2",
             "image_id": "sha256:" + "b" * 64,
+            "signed_image_id": "sha256:" + "b" * 64,
+            "release_sha256": "2" * 64,
             "migrations": {"app.0001": H["m1"], "app.0002": H["m2"]},
             "expand_safe": ["app.0002"],
             "non_atomic": [],
@@ -99,14 +103,25 @@ def artifact(release: str = "r2", migrations: dict[str, str] | None = None) -> d
     }
 
 
-def run_update(rec: dict[str, Any] | None = None, lv: Any = None, art: Any = None) -> gate.Decision:
-    raw, digest = encode(rec or record())
+def selected(rec: dict[str, Any]) -> dict[str, Any]:
+    return {
+        role: {k: rec[role][k] for k in ("release", *gate.ARTIFACT_FIELDS)}
+        for role in ("previous", "target")
+    }
+
+
+def run_update(
+    rec: dict[str, Any] | None = None, lv: Any = None, art: Any = None, sel: Any = None
+) -> gate.Decision:
+    rec = rec or record()
+    raw, digest = encode(rec)
     return gate.evaluate(
         "update",
         raw,
         digest,
         lv(digest) if callable(lv) else (lv or live(digest)),
         art or artifact(),
+        sel(rec) if callable(sel) else (sel or selected(rec)),
     )
 
 
@@ -308,7 +323,12 @@ def test_attested_restore_is_verified_for_cutover() -> None:
     rec = record()
     raw, digest = encode(rec)
     d = gate.evaluate(
-        "recovery", raw, digest, _recovery_live(digest, rec), artifact("r1", {"app.0001": H["m1"]})
+        "recovery",
+        raw,
+        digest,
+        _recovery_live(digest, rec),
+        artifact("r1", {"app.0001": H["m1"]}),
+        selected(rec),
     )
     assert d.decision == gate.RESTORED_VERIFIED and d.exit_code == 0, d.as_dict()
     assert d.info["database"] == "aegis_r1"
@@ -319,20 +339,58 @@ def test_recovery_refusals() -> None:
     raw, digest = encode(rec)
     prev = artifact("r1", {"app.0001": H["m1"]})
     same = live(digest)
-    _stop(gate.evaluate("recovery", raw, digest, same, prev), "newly restored database")
+    _stop(
+        gate.evaluate("recovery", raw, digest, same, prev, selected(rec)), "newly restored database"
+    )
     unattested = _recovery_live(digest, rec)
     unattested["identity"]["recovery"] = []
-    _stop(gate.evaluate("recovery", raw, digest, unattested, prev), "no recovery attestation")
     _stop(
-        gate.evaluate("recovery", raw, digest, _recovery_live(digest, rec), artifact()),
+        gate.evaluate("recovery", raw, digest, unattested, prev, selected(rec)),
+        "no recovery attestation",
+    )
+    _stop(
+        gate.evaluate(
+            "recovery", raw, digest, _recovery_live(digest, rec), artifact(), selected(rec)
+        ),
         "record expects previous release",
     )
     changed = _recovery_live(digest, rec, data={**DATA, "app_item": {"rows": 2, "md5": "x"}})
-    _stop(gate.evaluate("recovery", raw, digest, changed, prev), "data differs")
+    _stop(gate.evaluate("recovery", raw, digest, changed, prev, selected(rec)), "data differs")
     acl = _recovery_live(digest, rec, acl={**ACL, "relation:aegis.app_item": "r x {}"})
-    _stop(gate.evaluate("recovery", raw, digest, acl, prev), "privileges differ")
+    _stop(gate.evaluate("recovery", raw, digest, acl, prev, selected(rec)), "privileges differ")
     dbacl = _recovery_live(digest, rec, acl={**ACL, "database:": "aegis_bootstrap {=Tc/x}"})
-    _stop(gate.evaluate("recovery", raw, digest, dbacl, prev), "database ownership")
+    _stop(gate.evaluate("recovery", raw, digest, dbacl, prev, selected(rec)), "database ownership")
+
+
+@pytest.mark.parametrize("field", ["release", *gate.ARTIFACT_FIELDS])
+@pytest.mark.parametrize("role", ["previous", "target"])
+def test_selected_artifacts_must_be_the_recorded_ones(role: str, field: str) -> None:
+    """F-016: same release name and migrations, but another signed image or manifest."""
+
+    def swapped(rec: dict[str, Any]) -> dict[str, Any]:
+        sel = selected(rec)
+        sel[role][field] = "sha256:" + "e" * 64 if field != "release_sha256" else "e" * 64
+        return sel
+
+    _stop(run_update(sel=swapped), f"selected {role} release")
+    rec = record()
+    raw, digest = encode(rec)
+    _stop(
+        gate.evaluate(
+            "recovery",
+            raw,
+            digest,
+            _recovery_live(digest, rec),
+            artifact("r1", {"app.0001": H["m1"]}),
+            swapped(rec),
+        ),
+        f"selected {role} release",
+    )
+
+
+def test_missing_selected_artifacts_stop() -> None:
+    raw, digest = encode(record())
+    _stop(gate.evaluate("update", raw, digest, live(digest), artifact()), "no selected release")
 
 
 def test_unknown_mode_is_rejected() -> None:

@@ -20,4 +20,10 @@ for r in f1 f2 ffail fpartial fpartialfix fpartialbad fnonatomic fslow; do
     -t "aegis-fixture:$r-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
   bash "$HERE/../release/build-release.sh" "aegis-fixture:$r-${BASE_ID:7:12}" "$OUT/$r" "$KEY" $DEV
 done
+# Twins (F-016): validly signed, same release name and migrations, different image identity.
+for r in f2 fpartialfix; do
+  docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" --build-arg "FIXTURE_RELEASE=$r" \
+    --build-arg FIXTURE_VARIANT=twin -t "aegis-fixture:$r-twin-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
+  bash "$HERE/../release/build-release.sh" "aegis-fixture:$r-twin-${BASE_ID:7:12}" "$OUT/$r-twin" "$KEY" $DEV
+done
 echo "$REL" > "$OUT/PRODUCT_RELEASE"

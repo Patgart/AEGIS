@@ -27,6 +27,7 @@ from aegis.ops.state import META_TABLES
 
 RECORD_FORMAT = "aegis-update-record/1"
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
+ARTIFACT_FIELDS = ("signed_image_id", "image_id", "release_sha256")
 
 PREVIOUS_EXACT = "PREVIOUS_EXACT"
 PREVIOUS_COMPATIBLE = "PREVIOUS_COMPATIBLE"
@@ -50,9 +51,13 @@ _REQUIRED = (
     ("database", "schema"),
     ("previous", "release"),
     ("previous", "image_id"),
+    ("previous", "signed_image_id"),
+    ("previous", "release_sha256"),
     ("previous", "migrations"),
     ("target", "release"),
     ("target", "image_id"),
+    ("target", "signed_image_id"),
+    ("target", "release_sha256"),
     ("target", "migrations"),
     ("target", "expand_safe"),
     ("target", "non_atomic"),
@@ -194,9 +199,32 @@ def _binding(
     return bad
 
 
+def _selected_artifacts(rec: dict[str, Any], selected: dict[str, Any]) -> list[str]:
+    """The installer's currently verified releases must be the exact recorded artifacts."""
+    bad: list[str] = []
+    for role in ("previous", "target"):
+        chosen = selected.get(role) or {}
+        if chosen.get("release") != rec[role]["release"]:
+            bad.append(
+                f"selected {role} release {chosen.get('release')} is not the recorded "
+                f"{rec[role]['release']}"
+            )
+        for key in ARTIFACT_FIELDS:
+            if chosen.get(key) != rec[role][key]:
+                bad.append(f"selected {role} release artifact differs from the record ({key})")
+    return bad
+
+
 def evaluate(
-    mode: str, raw: bytes, host_sha256: str, live: dict[str, Any], art: dict[str, Any]
+    mode: str,
+    raw: bytes,
+    host_sha256: str,
+    live: dict[str, Any],
+    art: dict[str, Any],
+    selected: dict[str, Any] | None = None,
 ) -> Decision:
+    """``selected``: the installer's verified previous and target artifacts (release, signed and
+    local image id, signed manifest digest). Required; ``None`` stops."""
     if mode not in ("update", "recovery"):
         raise ValueError(mode)
     rec, problems = parse_record(raw, host_sha256)
@@ -206,6 +234,10 @@ def evaluate(
         )
     digest = hashlib.sha256(raw).hexdigest()
     bad = _binding(mode, rec, digest, live, art)
+    if selected is None:
+        bad.append("no selected release artifacts supplied")
+    else:
+        bad += _selected_artifacts(rec, selected)
     if bad:
         return Decision(mode, STOP_UNVERIFIED, bad, {"action": "start no release; investigate"})
 

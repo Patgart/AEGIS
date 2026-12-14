@@ -1,9 +1,13 @@
 # WP-002 pinned artifact, licence and provenance inventory
 
-Scope: everything the v0.1 deployment pulls, builds or runs (COORD-20261214-PO-011). The
-per-architecture package-level SBOM of the app image (CycloneDX, Syft) and the Grype scan are
-produced by the `deploy` workflow in every run (`app-image.cdx.json`, `app-image.syft.txt`,
-`grype.json` in the run's `deploy-logs-<runner>` artifact and printed in the job log).
+Scope: everything the v0.1 deployment pulls, builds or runs (COORD-20261214-PO-011, PO-012).
+The `deploy` workflow produces, in every run and for each architecture, a package-level SBOM
+(CycloneDX and table, Syft) and a raw Grype report for every deployed image: the AEGIS app image
+(`app-image.*`) and the pinned PostgreSQL, Caddy and BusyBox images (`image-db.*`,
+`image-proxy.*`, `image-proxy-init.*`), each scanned by its pinned digest. They are in the run's
+`deploy-logs-<runner>` artifact and printed in the job log. Vulnerability dispositions are scoped
+to vulnerability, package, package version, artifact and platform
+(`deploy/security/vulnerability-dispositions.json`).
 Licence identifiers below are the upstream projects' declared licences; the SBOM lists the
 licence metadata of every installed Debian and Python package.
 

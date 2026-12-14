@@ -93,8 +93,11 @@ sudo ./aegisctl --home /opt/aegis status
 ```
 
 A release directory contains `release.json`, `release.json.sig`, `image.tar` and `bundle.tar`.
-`release-add` refuses (exit 5) a release whose signature is missing, made with another key or
-namespace, or whose manifest, image archive or bundle archive changed after signing. A release
+`release-add` copies these files into a root-only staging directory and verifies and loads only
+the copies. It refuses (exit 5) a release whose signature is missing, made with another key or
+namespace, or whose manifest, image archive, image digests or bundle archive changed after
+signing. The signed manifest lists the image's content digests; aegisctl only ever runs the
+image under one of them. A release
 built with `--development` (psycopg binary wheels instead of Debian's system libpq) is labelled
 `"development": true` and must not be installed outside a test host.
 
@@ -141,6 +144,7 @@ not match the release's files.
 | Django secret key, database credentials | `AEGIS_HOME/secrets/` | Installer (`aegisctl init`) | Generated on the host, never printed or logged. PostgreSQL receives SCRAM verifiers for the migrator and runtime roles, not the passwords. |
 | TLS certificate and key, ACME root, relay client CA | `AEGIS_HOME/certs/` | Operator | Caddy-managed ACME and internal-CA keys live in the `caddydata` volume. |
 | Relay client key | The `<out-dir>` of `relay-credentials` | Operator (operator proxy host) | Move it to the operator proxy and delete the local copy. |
+| Registered releases (`release.json`, signature, bundle; the image is in Docker) | `AEGIS_HOME/releases/<release>/` (0700) | Installer (`aegisctl release-add`) | Re-verified before every use. Do not edit or replace; a replaced release is refused during an open update. |
 | Update backup (`backup.dump`) and update record | `AEGIS_HOME/evidence/<update-id>/` (0700; files 0600/0400) | Installer (`aegisctl`) | Contains all database contents. Protect and retain them like the database; they are not encrypted at rest. `aegisctl` never deletes them. |
 | Database volume | Docker volume `<project>_dbdata` | Operator | Regular backups beyond the per-update dump are WP-009 scope. |
 
