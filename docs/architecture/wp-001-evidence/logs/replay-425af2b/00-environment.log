@@ -1,0 +1,36 @@
+### 00-environment — started 2026-12-14T11:33:01Z
+--- [2026-12-14T11:33:01Z] $ git -C /tmp/replay/checkout/docs/architecture/wp-001-evidence rev-parse HEAD
+425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ git -C /tmp/replay/checkout/docs/architecture/wp-001-evidence status --porcelain
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ uname -a
+Linux vm 6.18.44-fc-v1607 #1 SMP PREEMPT_DYNAMIC @0 x86_64 x86_64 x86_64 GNU/Linux
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ docker version --format {{.Server.Version}} / client {{.Client.Version}}
+29.9.3 / client 29.9.3
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ docker compose version
+Docker Compose version v5.7.1
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ python3 -V
+Python 3.13.18
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ uv --version
+uv 0.11.32 (x86_64-unknown-linux-gnu)
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ /tmp/node26/node-v26.15.0-linux-x64/bin/node -v
+v26.15.0
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ docker image inspect python:3.14-slim --format {{.RepoTags}} {{index .RepoDigests 0}}
+[python:3.14-slim] python@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ docker image inspect postgres:18 --format {{.RepoTags}} {{index .RepoDigests 0}}
+[postgres:18] postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ docker image inspect valkey/valkey:9 --format {{.RepoTags}} {{index .RepoDigests 0}}
+[valkey/valkey:9] valkey/valkey@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ docker image inspect caddy:2 --format {{.RepoTags}} {{index .RepoDigests 0}}
+[caddy:2] caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+--- exit=0

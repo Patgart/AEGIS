@@ -1,258 +1,294 @@
-# WP-001 — Discovery proposal for DEC-027 (bootstrap stack, dependency/licence policy and CI baseline)
+# WP-001 — Discovery proposal for DEC-027 (bootstrap stack, dependency/licence policy and CI)
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** — awaiting PO review. Nothing in this document is approved. |
+| Status | **Proposed, revision 2.** This revision corrects findings F-001 to F-005 from [COORD-20261214-PO-003](../../project/AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment). Decisions the PO has already recorded in [DEC-027](../../project/DECISION_LOG.md#dec-027--wp-001-discovery-review) are referenced here; this document does not restate them as approvals. |
 | Author | Developer (DEV) |
 | Date (UTC) | 2026-12-14 |
-| Assignment | [COORD-20261214-PO-001](../../project/AGENT_COORDINATION.md#coord-20261214-po-001--wp-001-architecture-discovery) |
-| Decision request | [COORD-20261214-DEV-001](../../project/AGENT_COORDINATION.md#coord-20261214-dev-001--dec-027-decision-request-bootstrap-stack-dependency-policy-and-ci) |
-| Repository base | `main` at `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1` |
-| Evidence | [wp-001-evidence/](wp-001-evidence/README.md) |
-| Related | DEC-026, DEC-027, DEC-052, ADR-001, ADR-003 (drafts in `docs/adr/`), ADR-004/005/006 screening, ADR-019, ADR-028, NFR-006, SEC-009, SEC-010, SEC-014, RSK-002, RSK-018–021, RSK-034 |
+| Revision history | r1 was reviewed by the PO at `e9df9fdd33f5` ([PR #2](https://github.com/Patgart/AEGIS/pull/2)). For r2, the replay inputs are at `425af2b24a48`. [COORD-20261214-DEV-003](../../project/AGENT_COORDINATION.md#coord-20261214-dev-003--wp-001-discovery-corrections-resubmitted-for-po-re-review) names the PR head that contains this document and the replay logs. |
+| Evidence | [wp-001-evidence/](wp-001-evidence/README.md). **Primary:** `logs/replay-425af2b/`, a replay from a clean checkout. **Historical:** `logs/initial-e9df9fd/`, from the first session. Where the replay covers the same check, it supersedes the historical log. |
+| Related | DEC-026, DEC-027, DEC-033, DEC-052, ADR-001 (accepted at design level), ADR-003 (Proposed), ADR-004/005/006 screening, ADR-019, ADR-028, NFR-006, NFR-010, SEC-009, SEC-010, SEC-014, RSK-002, RSK-018–021, RSK-024, RSK-034 |
 
 ## 1. Summary
 
-The candidate baseline from VISION.md section 7 is technically viable on currently supported upstream versions. Every probed combination built, migrated, served an API, generated a valid OpenAPI document and executed background jobs in a hardened, non-root container topology. Three findings change the "take the latest of everything" answer:
+The candidate baseline builds and runs on upstream versions that are currently supported. A replay from a clean checkout at `425af2b24a48` covered the following:
 
-1. **`django-celery-beat` 2.9.0 does not allow Django 6.1** (`Django<6.1`). The recommended path is Django 6.1 without `django-celery-beat`, keeping dynamic schedules in AEGIS's own PostgreSQL tables (decided at WP-015). The alternative is Django 5.2 LTS with `django-celery-beat`.
-2. **TypeScript 7.0 is not supported by `typescript-eslint` 8.75** (peer range `<6.1.0`; ESLint aborts with an explicit "does not support TS 7.0" error). `tsc`, Vite and Vitest work on 7.0.2. Recommend TypeScript 6.0.x until `typescript-eslint` supports 7.x.
-3. **Celery redelivery after a worker crash is bounded by the Redis-transport `visibility_timeout`**, not immediate. With a 15 s timeout, killed tasks were redelivered about 90 s after the crash. A wiped broker loses queued messages, which remained visible only as `queued` rows in PostgreSQL. This confirms DEC-052: durable job state must live in PostgreSQL with reconciliation, and tasks must be idempotent.
+- It reproduced the backend, broker, proxy and frontend probes.
+- It ran both Django candidates on the same Python 3.14 and DRF tuple.
+- It recorded the raw `pip-audit` output.
 
-Each recommendation below is independently decidable (D-01 to D-13 in section 8).
+Four findings shape the recommendation:
 
-## 2. Method and limits
+1. **`django-celery-beat` 2.9.0 does not allow Django 6.1** (`Django<6.1`). The PO has already excluded it from the 6.1 tuple (DEC-027 D-06).
+2. **TypeScript 7.0.2 builds and passes the test, but `typescript-eslint` refuses it.** TypeScript 6.0.3 passes all four checks on Node 26.15.0 (DEC-027 D-08).
+3. **Celery ran the killed tasks a second time after a delay.** With `acks_late` and a 15 s `visibility_timeout`, the two tasks killed mid-run were redelivered 92 s after the kill and ran again. When the broker was wiped, the jobs survived only as PostgreSQL rows. These are observations of the probe, not a durable job design. DEC-033 owns that design at WP-008/015.
+4. **The psycopg binary wheel bundles 14 shared libraries.** The psycopg documentation describes the binary wheel as convenient and calls a local build (`psycopg[c]`) the preferred approach for production. Each bundled library has its own update and notice obligations. Production packaging is decided at WP-002 (DEC-027 D-04).
 
-- Upstream versions, support windows and licence metadata were read on 2026-12-14 from PyPI JSON, the npm registry and the official project pages listed in section 10.
-- Runtime probes ran in a disposable cloud container (section "Environment" in the evidence README). Probes used synthetic data only, an internal Docker network and no external targets.
-- **Not representative:** the host is a 4 vCPU / 15 GiB cloud VM with cgroup v1. Memory figures are idle snapshots, not workload measurements. The 2–4 GB and 1,000-domain targets remain unverified.
-- **Not run / blocked:** ARM64 runtime (only ARM64 wheel availability was checked), container image SBOM and OS-package licence scan (no Syft/Trivy available; GHCR blob storage blocked), Node 26 build (the frontend probe ran on host Node 22.23.5), Playwright, GitHub Actions execution, IPv6, migration rollback, backup/restore. These belong to the owning work packages listed in section 7.
+## 2. Method, environment and limits
+
+- **Runner.** The probes ran in a disposable cloud container for this DEV session: Ubuntu 24.04.5 LTS x86_64, 4 vCPU, 15 GiB RAM, cgroup v1.
+  - Containers: Docker Engine 29.9.3, with the daemon started inside the container, and Compose v5.7.1.
+  - Host tools: Python 3.13.18 and uv 0.11.32 for locking and auditing.
+  - Node: the official Node 26.15.0 Linux x64 tarball. Its SHA-256 checksum was checked against `SHASUMS256.txt`. The GPG signature on that file was not verified.
+  - Probe containers have no route to the internet.
+- **Clean replay.** The branch `claude/project-thread-phgq1p` was cloned at `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. [`replay.sh`](wp-001-evidence/replay.sh) then ran into a separate scratch directory between 2026-12-14T11:33:01Z and 11:39:10Z. Each step records its UTC start time, the exact command and its exit code. The console summary is in `logs/replay-425af2b/console.txt`.
+- **Pinned inputs.** Images are pinned by digest in Compose and in the probe Dockerfile. Python requirements are hash-locked, and npm uses `package-lock.json`. Lock checksums:
+  - Django 6.1: `dbbf06fb…a5be5`
+  - Django 5.2: `3acb0b8c…115e`
+  - npm: `cebe932d…b139`
+  
+  The full values are in the logs.
+- **Not representative.** Memory figures are idle readings on this VM, not workload measurements. The 2–4 GB and 1,000-domain targets remain unverified.
+- **Not run or blocked:**
+  - ARM64 runtime (only wheel availability was checked)
+  - Image SBOM and OS-package licence scan (no scanner was available, and the session's network policy blocked GHCR blob storage)
+  - Playwright
+  - A GitHub Actions run (section 6.2)
+  - IPv6
+  - Migration rollback
+  - Backup and restore
+  - Tests for concurrent duplicate execution
+  - Reconciliation after broker loss
 
 ## 3. Candidate version, support and licence matrix
 
-Support dates come from the official sources in section 10. "Probe" refers to the evidence logs.
+Licences come from package metadata, which is a screening-level check (section 4). Support dates come from the sources in section 10.
 
-### 3.1 Backend runtime
+### 3.1 Backend runtime (bootstrap scope)
 
-| Component | Recommended | Support / EOL (upstream) | Licence | Probe result | Alternative |
-|---|---|---|---|---|---|
-| Python | **3.14.x** (image `python:3.14-slim`, Debian 13) | Bugfix now; EOL 2030-10 | PSF-2.0 | PASS: build, check, migrate, OpenAPI, Celery (`evidence-py314.log`, `evidence-celery.log`) | 3.13.x (security-only since Oct 2026, EOL 2029-10): PASS for check/migrate/OpenAPI (`evidence-py313.log`) |
-| Django | **6.1.x** now; upgrade to **6.2 LTS** after its April 2027 release | 6.1: mainstream to Apr 2027, extended to Dec 2027. 6.2 LTS: extended to Apr 2030 | BSD-3-Clause | PASS (6.1.4) | 5.2 LTS (5.2.20, extended to Apr 2028). Resolves with the same stack plus `django-celery-beat` (`alt-django52-resolution.txt`). Later 5.2 → 6.2 hop crosses three feature releases of deprecations. |
-| Django REST Framework | **3.18.x** | Declares Django 5.2, 6.0, 6.1 | BSD-3-Clause | PASS (3.18.3) | — |
-| OpenAPI generation | **drf-spectacular 0.30.x** | Classifiers stop at Django 6.0; Django 6.1 not declared | BSD-3-Clause | PASS: `spectacular --validate --fail-on-warn` exit 0 on 6.1.4 | Hand-maintained OpenAPI with contract tests (higher maintenance); re-check before WP-003 adoption |
-| PostgreSQL driver | **psycopg 3.3.x** (`[binary]` wheels) | Python ≥3.10 | **LGPL-3.0-only**; binary wheel bundles libpq and its TLS libraries | PASS (3.3.10) | `psycopg[c]` built against the base image's libpq (adds compiler stage, system-library notices instead of bundled ones) |
-| WSGI server | **Gunicorn 27.x** | Python ≥3.10 | MIT | PASS behind Caddy | Uvicorn/ASGI only when an async requirement is demonstrated |
-| Task queue | **Celery 5.7.0 + Kombu 5.7.0** (Celery pins Kombu exactly) | Python 3.10–3.14 | BSD-3-Clause | PASS: enqueue/consume, idempotent re-delivery, crash redelivery, broker restart | See 3.2 |
-| Broker client | **redis-py 8.2.x** (Kombu requires `>=6.4,<9`) | — | MIT | PASS against Valkey 9.2.2 | `valkey` client 6.2 is not what Kombu's `redis` transport imports; not proposed |
-| Scheduler | **Celery Beat with the default `PersistentScheduler`** (fixed ticks only) | — | BSD-3-Clause | PASS: starts on read-only root FS with schedule file on tmpfs (`beat.out`) | `django-celery-beat` 2.9.0 — **incompatible with Django 6.1** (uv resolution failure recorded in section 5.3) |
-
-### 3.2 Services and images
-
-| Component | Recommended | Support / EOL | Licence | Probe result | Alternative |
-|---|---|---|---|---|---|
-| Database | **PostgreSQL 18.x** (`postgres:18`) | EOL 2030-11-14 | PostgreSQL Licence | PASS (18.7). Note: the 18 image uses `/var/lib/postgresql` as its volume root. | 17.x (EOL 2029-11). 19.0 was released 2026-11-19; defer until a later minor and a migration test. |
-| Broker | **Valkey 9.2.x** (`valkey/valkey:9`) | Active upstream; 9.2.2 in the official image. No formal EOL table found in this session | BSD-3-Clause | PASS: auth enforced, AOF persistence kept 20 queued messages across a restart | Redis 8 (licence terms not re-verified in this session; DEV understanding is an RSALv2/SSPLv1/AGPLv3 choice, to be confirmed before it is considered). **Broker-less PostgreSQL-backed queue** (removes one mandatory service; not probed; needs its own durability and locking design). |
-| Reverse proxy | **Caddy 2.11.x** (`caddy:2`) | Active | Apache-2.0 | PASS: non-root UID 10002, `cap_drop: ALL`, read-only root, `admin off`, internal TLS, HTTP/2; untrusted CA correctly rejected by curl (exit 60) | nginx (manual certificate lifecycle). Existing operator proxy (ADM-016, WP-002). |
-| Application base image | **`python:3.14-slim`** pinned by digest | Debian 13 | Debian packages: mixed (GPL, LGPL, MIT …) | Image builds offline with `pip --require-hashes --no-index`; runs as UID 10001 | Distroless/Chainguard images (smaller attack surface, more build complexity; vendor terms to review) |
-| Frontend build stage | **Node 26 LTS** (`node:26-slim`), build stage only | LTS line (v26.15.0 on 2026-12-07) | MIT | **NOT RUN** on 26. Probe ran on host Node 22.23.5. | Node 24 LTS (maintenance; v24.24.0) |
-
-### 3.3 Frontend toolchain (adoption gate WP-003)
-
-| Component | Recommended | Licence | Probe result | Note |
+| Component | Candidate | Upstream support | Licence (metadata) | Replay result |
 |---|---|---|---|---|
-| React / react-dom | 19.3.x | MIT | PASS: build and component test | — |
-| Vite / @vitejs/plugin-react | 8.4.x / 6.3.x | MIT | PASS | Requires Node `^20.19 \|\| >=22.12` |
-| TypeScript | **6.0.x** | Apache-2.0 | PASS on 6.0.3 for `tsc -b`, build, test, ESLint | 7.0.2: `tsc`, build and test PASS; **ESLint FAIL** (typescript-eslint unsupported) |
-| Tailwind CSS (+ `@tailwindcss/vite`) | 4.3.x | MIT | PASS; class-based dark variant compiled | Uses lightningcss (MPL-2.0) at build time only |
-| shadcn/ui | CLI 4.24.x; components copied into the repo | MIT | **NOT RUN** | Components become first-party source; their Radix UI dependencies need the same licence review at WP-003 |
-| i18next / react-i18next | 27.2.x / 18.0.x | MIT | PASS: translated text rendered; markup in interpolated values stayed text (no element created) | Keep `escapeValue: false` only because React escapes output; never combine with `dangerouslySetInnerHTML` |
-| Vitest / jsdom / Testing Library | 5.1.x / 31.x / 16.3.x | MIT | PASS (1 test) | — |
-| ESLint / typescript-eslint | 10.17.x / 8.75.x | MIT | PASS with TS 6.0.3 | — |
-| Playwright | 1.66.x | Apache-2.0 | **NOT RUN** | Adopt with the first end-to-end workflow |
+| Python | 3.14.11 (`python:3.14-slim@sha256:03d49e06…`, Debian 13) | Bugfix; EOL 2030-10 | PSF-2.0 | PASS. **DEC-027 D-01: accepted by the PO.** |
+| Django | 6.1.4 **or** 5.2.20 (see section 6.1) | 6.1: extended support to Dec 2027. 5.2 LTS: extended support to Apr 2028. 6.2 LTS (planned for Apr 2027): to Apr 2030 | BSD-3-Clause | PASS for both, on an identical tuple |
+| Django REST Framework | 3.18.3 | Declares support for Django 5.2, 6.0 and 6.1 | BSD-3-Clause | PASS |
+| drf-spectacular | 0.30.0 | Classifiers stop at Django 6.0 | BSD-3-Clause | PASS for schema generation on both Django lines. Adoption is deferred to WP-003 (D-03). |
+| psycopg | 3.3.10 binary wheel in the probe | — | LGPL-3.0-only, plus the bundled libraries in section 4.2 | PASS. Production packaging is deferred to WP-002 (D-04). |
+| Gunicorn | 27.0.1 | — | MIT | PASS |
+| Celery / Kombu / redis-py | 5.7.0 / 5.7.0 / 8.2.0 | Celery pins Kombu exactly; Kombu requires `redis>=6.4,<9` | BSD-3-Clause / BSD-3-Clause / MIT | PASS for the observations in section 5.2. Adoption is deferred to WP-008 (D-06). |
 
-### 3.4 Development and supply-chain tooling (not shipped)
+The full transitive set has 33 distributions. A `diff` of the two locks shows that the sets are identical for both Django candidates except for `django` itself.
 
-| Tool | Version seen | Licence | Use | Probe |
-|---|---|---|---|---|
-| uv | 0.11.32 | MIT OR Apache-2.0 | Python locking with hashes, virtualenvs | PASS (`uv pip compile --generate-hashes`) |
-| pip | bundled in base image | MIT | Hash-checked offline install inside the image | PASS (`--require-hashes --no-index`) |
-| pytest / pytest-django | 9.2.0 / 4.14.0 | MIT / BSD-3-Clause | Backend tests | NOT RUN |
-| Ruff / mypy / django-stubs | 0.17.7 / 2.4.1 / 6.1.3 | MIT | Lint, format, types | NOT RUN |
-| pip-audit | 2.10.1 | Apache-2.0 | Python vulnerability audit | PASS: "No known vulnerabilities found" for the locked probe set (PyPI advisory source) |
-| npm audit | npm 10.9.9 | — | JS vulnerability audit | PASS: 0 vulnerabilities (`--omit=dev`) |
-| cyclonedx-bom (Python) / @cyclonedx/cyclonedx-npm | 9.0.2 / — | Apache-2.0 | Lockfile SBOMs | NOT RUN |
+### 3.2 Services, images and build stage
 
-## 4. Licence assessment (SEC-010, AC-SEC-010)
+| Component | Candidate (digest) | Upstream support | Licence | Replay result | Owning decision |
+|---|---|---|---|---|---|
+| PostgreSQL | 18.7 (`postgres:18@sha256:64c8b0d3…`) | EOL 2030-11-14 | PostgreSQL Licence | PASS (migrate). The probe database container was **not** hardened (section 5.1). | WP-002 (D-05) |
+| Valkey | 9.2.2 (`valkey/valkey:9@sha256:1789cb99…`) | No formal EOL table found | BSD-3-Clause (upstream `COPYING`) | PASS for authentication, restart and Beat transport | WP-008 (D-06) |
+| Caddy | 2.11.9 (`caddy:2@sha256:ba5419d5…`) | Actively maintained | Apache-2.0 | PASS for TLS and non-root operation | WP-002 (D-07) |
+| Node (build stage only) | 26.15.0, official tarball | LTS line | MIT | PASS for install, typecheck, build, test and lint | WP-003 (D-08) |
 
-Project licence: **AGPL-3.0-only** (DEC-026). Findings from the probe inventories (`logs/licences-py.txt`, `logs/licences-npm.txt`):
+### 3.3 Frontend toolchain (adoption at WP-003)
 
-| Scope | Result |
-|---|---|
-| Python runtime set (33 distributions) | All permissive (BSD, MIT, Apache-2.0, PSF-2.0, ISC-style) except **psycopg / psycopg-binary: LGPL-3.0-only**. LGPLv3 code may be combined with AGPLv3 code. Obligations when distributing images: ship the LGPL text and notices, keep psycopg replaceable (it is a separately installed package; satisfied by normal Python packaging). The binary wheel bundles libpq and TLS libraries whose notices must also be shipped. Three packages (`prompt_toolkit`, `sqlparse`, `wcwidth`) declare licences only via classifiers; record the licence file in the SBOM. |
-| Frontend runtime bundle | 9 packages from `npm ls --omit=dev`; React, i18next and their dependencies are MIT. TypeScript and `@types/react` appear only as optional peer metadata and are not bundled. The built JavaScript must carry third-party notices (MIT requires the copyright notice to accompany copies). |
-| Frontend build-only (230 packages) | MIT, ISC, Apache-2.0, BSD, BlueOak-1.0.0, 0BSD, **MPL-2.0** (`lightningcss`, used by Tailwind at build time; not redistributed in the bundle) and **CC-BY-4.0** (browser compatibility data, build-time). No obligation arises unless these files are redistributed; offline build packages (WP-068) would redistribute them and need notices. |
-| Container images | **NOT RUN.** Debian and Alpine base images contain GPL/LGPL packages. Distributing AEGIS images creates source-availability and notice obligations for those packages. Requires an image SBOM and licence report at WP-002, before any image is published. |
-| Datasets and feeds | Not applicable to bootstrap. Remain gated by DEC-045/049. |
+The committed `package-lock.json` resolves these versions:
 
-No AGPL-incompatible runtime dependency was found in the probed sets. This is a metadata-level screen, not legal advice; the PO decides whether human or expert review is needed (RSK-021).
+- React 19.3.1
+- Vite 8.4.3 with @vitejs/plugin-react 6.3.1
+- TypeScript 6.0.3
+- Tailwind CSS 4.3.5 with `@tailwindcss/vite`
+- i18next 27.2.12 and react-i18next 18.0.3
+- Vitest 5.1.2 and jsdom 31.3.0
+- ESLint 10.17.0, with typescript-eslint at the locked version
 
-## 5. Compatibility and behaviour results
+shadcn/ui and Playwright: **NOT RUN.**
 
-All commands, timestamps and exit codes are in `logs/`.
+### 3.4 Supply-chain tooling results
 
-### 5.1 Backend (Python 3.14.11, Django 6.1.4, DRF 3.18.3, Celery 5.7.0, Kombu 5.7.0, redis-py 8.2.0, psycopg 3.3.10, drf-spectacular 0.30.0)
-
-| Check | Result |
-|---|---|
-| `manage.py check` | PASS (exit 0) |
-| `manage.py check --deploy` | Exit 0 with 4 expected warnings (W002 X-Frame-Options, W003 CSRF middleware, W004 HSTS, W008 SSL redirect). The probe settings are deliberately minimal; the product baseline must clear these in WP-003/WP-004. |
-| `migrate` against PostgreSQL 18.7 | PASS |
-| `makemigrations --check --dry-run` | PASS (no drift) |
-| `spectacular --validate --fail-on-warn` | PASS (OpenAPI 3.0.3) |
-| HTTP API via Gunicorn | PASS: `GET /api/v1/ping` → `{"status":"ok"}` |
-| Process identity | App UID 10001, broker UID 999; all hardened services ran with read-only root, `cap_drop: ALL`, `no-new-privileges` |
-| Egress from the internal network | Blocked as intended (`getaddrinfo` failure). Consequence: services that must reach the internet (worker checks, collectors, ACME) need an explicit egress network. |
-| ARM64 | Wheel availability only: all 33 packages have `manylinux` aarch64 wheels for cp313 and cp314. Runtime NOT RUN. |
-
-### 5.2 Celery and Valkey
-
-| Test | Setup | Result |
+| Check | Result | Evidence |
 |---|---|---|
-| Unauthenticated broker access | Valkey `protected-mode yes`, no password | Clients on the network were **denied**. Production must use authentication; the probe then set a password. Unauthenticated `PING` afterwards → `NOAUTH`. |
-| T1 enqueue/consume | 50 jobs | PASS: 50 `done`, 1 attempt each |
-| T2 duplicate delivery | Same 50 keys enqueued again | PASS: 50 `already-done`, no second execution (row lock + state check) |
-| T3 worker crash | `acks_late`, `reject_on_worker_lost`, prefetch 1, `visibility_timeout=15`, task 25 s, `SIGKILL` at ~8 s | PASS with latency: 2 unacked messages remained, redelivered ~90 s after the kill, completed with `attempts=2`. With Kombu's default visibility timeout (1 h) redelivery would take about an hour; long tasks exceeding the timeout would run twice. |
-| T4 broker restart | AOF on, 20 queued messages, worker stopped | PASS: 20 messages present after restart, all processed |
-| T5 broker data loss | `FLUSHALL` with 10 queued jobs | Messages lost; 10 PostgreSQL rows stayed `queued`. Demonstrates the need for a database-owned job record and a reconciliation sweep. |
-| T6 Beat | Default scheduler, schedule file on tmpfs | PASS: starts on read-only root |
-| Idle memory | No load | app 108–134 MiB (2 Gunicorn workers), worker 142 MiB (concurrency 2), PostgreSQL 52–57 MiB, Valkey 5–6 MiB, Caddy 16 MiB. **About 350 MiB total idle.** Not a workload measurement. |
+| `pip-audit 2.10.1 --require-hashes -s pypi` on the Django 6.1 lock | "No known vulnerabilities found", exit 0 | `logs/replay-425af2b/11-pip-audit-django61.log` |
+| The same check on the Django 5.2 lock | "No known vulnerabilities found", exit 0 | `11-pip-audit-django52.log` |
+| `npm audit --omit=dev` | "found 0 vulnerabilities", exit 0 | `40-frontend.log` |
+| Advisory source scope | pip-audit used only the PyPI advisory service; OSV was not queried. Packages inside the images were not audited. | — |
 
-### 5.3 Resolution conflicts
+## 4. Licence and redistribution screening (SEC-010; F-004)
 
-```
-django==6.1.4 + django-celery-beat==2.9.0
-  → No solution: django-celery-beat>=2.9.0 depends on django>=2.2,<6.1
-django>=5.2,<5.3 + django-celery-beat==2.9.0
-  → django==5.2.20, django-celery-beat==2.9.0 (resolves)
-typescript@7.0.2 + typescript-eslint@8.75.0
-  → npm ERESOLVE peer warning (typescript ">=4.8.4 <6.1.0"); eslint exits 2
-```
+### 4.1 What was screened
 
-## 6. Recommendations with rationale
+| Scope | Method | What it does **not** establish |
+|---|---|---|
+| The 33 Python distributions in the locks | `License-Expression`, `License` and classifiers from installed metadata (`logs/initial-e9df9fd/licences-py.txt`) | Each package's licence files, bundled native libraries, data files |
+| npm packages | The `license` field of each `package.json` across `node_modules`, split by `npm ls --omit=dev` (`licences-npm.txt`) | **This is not a bundle inventory.** `npm ls` lists the installed runtime packages, not the modules that end up in the built JavaScript or the notices those modules require. |
+| psycopg binary wheel | Wheel file listing and version strings (section 4.2) | The licence and source offer for each bundled library |
+| Container images | **NOT RUN** | Debian and Alpine package licences, source obligations |
 
-### 6.1 Django 6.1 now, 6.2 LTS next (D-02)
+At screening level, every declared runtime licence is permissive except psycopg, which is LGPL-3.0-only. The frontend toolchain also contains build-only packages under MPL-2.0 (`lightningcss`) and CC-BY-4.0 (browser compatibility data). No licence declaration incompatible with the AGPL was found. This screening is not a legal opinion.
 
-v0.1 work will extend into 2027. Starting on 6.1 makes the move to 6.2 LTS (supported to April 2030) a single feature-release hop, versus three from 5.2. The cost is losing `django-celery-beat`, which AEGIS does not need: VISION requires adaptive, per-domain, versioned schedules that are business data, and DEC-052 requires durable job state independent of the broker. Those belong in AEGIS-owned tables, with Beat emitting a fixed "dispatch due jobs" tick. **Reversal:** if the PO prefers 5.2 LTS, the same lock resolves today; only the later upgrade path changes. **Hard deadline:** 6.1 extended support ends December 2027; the 6.2 upgrade must be planned before then.
+### 4.2 psycopg binary wheel contents
 
-### 6.2 Celery/Valkey retained, with conditions for WP-008/015 (D-06)
+The wheel `psycopg_binary-3.3.10-cp314-…x86_64.whl` contains two extension modules. It also vendors 14 libraries in `psycopg_binary.libs/`:
 
-The combination works. It is not, by itself, a durable job system. Proposed conditions for adoption at WP-008: authenticated broker on a private network with AOF; `acks_late` + `reject_on_worker_lost` + prefetch 1; a `visibility_timeout` longer than the longest task's hard time limit; every task idempotent against a PostgreSQL job row; a reconciliation sweep that re-enqueues jobs stuck in `queued`/`running` beyond a bound. The simplest alternative is a PostgreSQL-backed queue with no broker at all; it removes one service and the "broker vs database" split-brain, at the cost of building or adopting less mature queue semantics. I recommend keeping Celery/Valkey because it is the approved baseline and passed every probe, and recording the PostgreSQL queue as the fallback if WP-008 reliability tests fail.
+- libpq 5.18 (the PostgreSQL 18 client library)
+- OpenSSL 3.5.10 (`libssl`, `libcrypto`)
+- MIT Kerberos 1.22.2 (`libkrb5`, `libk5crypto`, `libkrb5support`, `libgssapi_krb5`)
+- Two builds of `libcom_err`
+- OpenLDAP (`libldap`, `liblber`)
+- Cyrus SASL (`libsasl2`)
+- `libcrypt` and `libkeyutils`
 
-### 6.3 TypeScript 6.0 (D-08)
+The aarch64 wheel bundles the same set. The wheel's `licenses/` directory contains only psycopg's own `LICENSE.txt`.
 
-TypeScript 7 is the native compiler and builds faster, but linting is a mandatory CI check. Stay on 6.0.x, pin exactly, and re-evaluate when `typescript-eslint` supports 7.x.
+Consequences:
 
-### 6.4 Staged service introduction (D-13)
+- **Patch ownership.** With the binary wheel, fixes to OpenSSL, libpq and Kerberos reach AEGIS only when psycopg publishes a new wheel, so AEGIS would have to track those releases. With `psycopg[c]`, the same fixes arrive through base-image updates (Debian security updates). The psycopg documentation calls this local build the preferred approach for production.
+- **Redistribution.** An AEGIS image that includes the binary wheel redistributes those libraries. The image must then ship their notices, and source offers for the LGPL-licensed ones. The licence of each bundled library has not yet been identified.
+- **Proposed resolution at WP-002.** Compare `psycopg[c]` built against Debian 13 `libpq` with the binary wheel on four criteria: image size, build complexity, update path and notice burden. Then pick one. DEV leans towards `psycopg[c]` for production images because of the update path. The binary wheel remains acceptable for developer tooling.
 
-| Option | Services at WP-002 | Pros | Cons |
+### 4.3 Where the remaining reviews happen
+
+| Item | Package | Required evidence |
+|---|---|---|
+| Driver packaging choice and notices for bundled libraries | WP-002 | The comparison in section 4.2; a licence list for each bundled or system library |
+| Image SBOM, OS-package licences and source obligations | WP-002, before any image is distributed | An SBOM and licence report for each image digest |
+| Frontend bundle inventory and third-party notices | WP-003 | A module-level bundle inventory and a generated notices file |
+| Offline packages that redistribute build tooling (MPL-2.0, CC-BY-4.0) | WP-068 | Notices included in the package |
+
+## 5. Replay results
+
+All results in this section come from `logs/replay-425af2b/` and are tied to commit `425af2b24a48`. Each step in the logs has a timestamp and an exit code.
+
+### 5.1 Backend: Django 6.1 and 5.2 LTS on the same tuple
+
+The tuple: Python 3.14.11, DRF 3.18.3, Celery 5.7.0, Kombu 5.7.0, redis-py 8.2.0, psycopg 3.3.10, drf-spectacular 0.30.0 and PostgreSQL 18.7.
+
+| Step | Django 6.1.4 | Django 5.2.20 |
+|---|---|---|
+| Offline image build with hash checking | exit 0 (image `sha256:88b7c88a…`) | exit 0 (image `sha256:88100744…`) |
+| `check` | No issues, exit 0 | No issues, exit 0 |
+| `check --deploy` | exit 0 with 4 warnings (W002, W003, W004, W008) | The same 4 warnings |
+| `migrate` | exit 0 | exit 0 |
+| `makemigrations --check --dry-run` | exit 0 | exit 0 |
+| `spectacular --validate --fail-on-warn` | exit 0 | exit 0 |
+| `GET /api/v1/ping` through Gunicorn | `{"status":"ok"}` | `{"status":"ok"}` |
+| `pip-audit` | No known vulnerabilities | No known vulnerabilities |
+
+The deploy warnings come from the minimal probe settings. They say nothing about the product baseline.
+
+**Container hardening as rendered.** This is the output of `docker compose config`, recorded in `20-celery.log`:
+
+- The app, worker and broker ran with a read-only root filesystem, `cap_drop: [ALL]` and `no-new-privileges`.
+- The app and worker ran as UID 10001 (the image default). The broker ran as UID 999.
+- **The database ran with image defaults:** a root entrypoint, a writable root filesystem and no capabilities dropped.
+
+The probe therefore makes no hardening claim for PostgreSQL. WP-002 must design and test that hardening.
+
+### 5.2 Celery and Valkey observations (F-002, claims narrowed)
+
+| ID | What was done | What was observed | What it does **not** show |
 |---|---|---|---|
-| A. Full six-service baseline at WP-002 | proxy, app, worker, scheduler, db, broker | Topology fixed early; fewer later compose changes | Services with no consumer until WP-008; more to secure and document early (RSK-019) |
-| **B. Staged (recommended)** | WP-002: proxy, app, db, one-shot migrate. WP-008: add worker, scheduler, broker | Each service introduced with its first real consumer and its tests; smaller first deployable slice | One topology change at WP-008; upgrade path must handle service addition |
+| Auth | Sent an unauthenticated `PING` inside the broker container, and ran `redis.Redis(host='broker').ping()` from the backend network | `NOAUTH Authentication required.` and a client `AuthenticationError` with exit 1 | ACL design or how secrets are delivered |
+| T1 | Enqueued 50 jobs with 2 worker processes | 50 rows `done`, 1 attempt each | Throughput |
+| T2 | Enqueued the same 50 keys again **after** they had completed | The 50 rows stayed at 1 attempt; the tasks returned `already-done` | Exclusion of **concurrent** duplicates. The row lock is released before the work runs. |
+| T3 | Settings: `acks_late`, `reject_on_worker_lost`, prefetch 1, `visibility_timeout=15`. Two 25 s tasks. The worker was killed with SIGKILL at 11:34:43Z. | The worker was ready again at 11:34:46Z. The unacked count was still 2 at +30 s and +60 s. The tasks were **received again at 11:36:15Z**, 92 s after the kill. They finished at 11:36:40Z, and the rows show `done` with `attempts=2`. | An upper bound on redelivery delay, behaviour with the 1 h default timeout, or duplicate side effects |
+| T4 | Queued 20 messages with the worker stopped, then restarted the broker (AOF on) | The queue length was 20 before and after the restart. All 20 jobs were `done` after the worker started. | A crash during an AOF fsync window |
+| T5 | Queued 10 jobs, then ran `FLUSHALL` on the broker | The messages were gone. The 10 rows stayed `queued` with 0 attempts. | Any recovery: the probe has no reconciliation |
+| T6 | Ran Beat with the default scheduler, the schedule file on tmpfs, a 5 s schedule and a 22 s window | 4 "Sending due task" log lines; the tick row shows `attempts=4` | Scheduler failover or handling of missed ticks |
+| T7 | Took an idle memory snapshot | Worker 152 MiB, PostgreSQL 43 MiB, Valkey 5 MiB | Behaviour under load |
 
-Option B matches DEC-052 ("justify introducing each service in its owning package").
+Owning work: under DEC-033, WP-008/015 must define and test atomic job claims, bounded retries, the relationship between task timeouts and `visibility_timeout`, assertions about duplicate effects, and reconciliation after broker loss.
 
-## 7. Repository, tooling and CI proposal (D-09 to D-12)
+### 5.3 Proxy
 
-### 7.1 Layout
+A TLS request through Caddy 2.11.9 returned HTTP/2 200. Caddy ran as non-root UID 10002, with a read-only root filesystem, `cap_drop: ALL`, the admin endpoint off and an internal CA. A request that trusted only the system certificate store failed with curl exit 60, as expected.
 
-```
-backend/          pyproject.toml, uv.lock, src/aegis/ (Django project; modules as Django apps), tests/
-frontend/         package.json, package-lock.json, src/, tests/
-deploy/           compose.yaml, Caddyfile, Dockerfile (WP-002)
-docs/             adr/, architecture/, installation/, administration/, security/, api/
-project/          governance (PO-owned)
-.github/workflows/
-```
+**Probe deviation:** the overlay attached the proxy to both the `edge` and `backend` networks. The target design attaches it to `edge` only (trust-boundary map, section 3).
 
-One multi-stage Dockerfile builds the frontend in a Node stage and copies only compiled assets into the Python image (no production Node service; DEC-052). How the app serves compiled assets (WhiteNoise vs proxy file server) is decided at WP-003.
+### 5.4 Frontend on Node 26.15.0 and npm 11.21.3
 
-### 7.2 Locking and dependency policy
-
-- Python: `pyproject.toml` with exact top-level pins, `uv.lock` committed. Images install from `uv export --format requirements-txt` with hashes using plain `pip --require-hashes --no-index` from a prepared wheelhouse, so the runtime image needs no uv and the same path supports offline builds (probe-proven).
-- JavaScript: exact versions (`save-exact`), `package-lock.json` committed, `npm ci` only.
-- Images: pin by digest in Compose/Dockerfiles; record tag and digest together.
-- Updates: automated update PRs (Renovate or Dependabot; Dependabot is built into GitHub and needs no extra service), grouped, never auto-merged.
-- New runtime dependencies require a licence and maintenance check in the PR description; major or mandatory ones need a PO decision (AGENTS.md section 6).
-
-### 7.3 Canonical commands (proposed; **not implemented yet**)
-
-| Purpose | Command |
-|---|---|
-| Backend setup | `cd backend && uv sync --locked` |
-| Backend lint/format/types | `uv run ruff check . && uv run ruff format --check . && uv run mypy` |
-| Backend tests | `uv run pytest` (with a disposable PostgreSQL) |
-| Frontend setup | `cd frontend && npm ci` |
-| Frontend checks | `npm run lint && npm run typecheck && npm test && npm run build` |
-| Audits | `uv run pip-audit` (or against the exported lock), `npm audit --omit=dev` |
-
-### 7.4 CI baseline (GitHub Actions)
-
-- Workflow-level `permissions: contents: read`; elevate per job only where needed.
-- Third-party actions pinned to full commit SHAs; no `pull_request_target`; no secrets for pull-request jobs.
-- Jobs: backend lint/types/tests (PostgreSQL service container), frontend lint/types/tests/build, lockfile consistency (`uv lock --check`, `npm ci`), dependency audit, secret scan (GitHub secret scanning/push protection where available, plus `gitleaks` in CI — MIT), licence report.
-- **Evidenced failure path:** demonstrate a red run with an intentionally failing check on a throw-away branch and record the run link.
-- **When later controls apply:** lockfile SBOMs (CycloneDX) from WP-001 once lockfiles exist; image vulnerability scan and image SBOM at WP-002 when the first image is built; signing and signature verification at WP-010 or first public distribution (DEC-050).
-- **Open check:** this repository uses Git's SHA-256 object format. Verify that `actions/checkout` and every CI tool handle it before relying on CI evidence. Not verified here.
-
-### 7.5 Licence metadata (DEC-026 follow-up, after readiness)
-
-Add `license = "AGPL-3.0-only"` to `backend/pyproject.toml`, `"license": "AGPL-3.0-only"` to `frontend/package.json`, a licence section in README, and SPDX headers if the PO wants per-file headers. The root `LICENSE` already contains the AGPLv3 text.
-
-## 8. Decision items for the PO
-
-| ID | Decision | Recommendation | Main alternative | Gate |
-|---|---|---|---|---|
-| D-01 | Python runtime | 3.14.x | 3.13.x | WP-001 |
-| D-02 | Django line | 6.1.x → 6.2 LTS by Dec 2027 | 5.2 LTS | WP-001 (ADR-003) |
-| D-03 | API/OpenAPI | DRF 3.18 + drf-spectacular 0.30, re-check 6.1 support before WP-003 | Hand-maintained OpenAPI | WP-003 |
-| D-04 | PostgreSQL driver | psycopg 3.3 binary wheels, LGPL notices shipped | psycopg C build on system libpq | WP-002 |
-| D-05 | Database | PostgreSQL 18.x | 17.x | WP-002 (ADR-005) |
-| D-06 | Jobs | Celery 5.7/Kombu 5.7/redis-py 8.2/Valkey 9.2 with the section 6.2 conditions; no django-celery-beat | PostgreSQL-backed queue; Redis 8 | WP-008 (ADR-006) |
-| D-07 | Reverse proxy | Caddy 2.11, non-root, admin off | nginx; operator proxy | WP-002 |
-| D-08 | Frontend toolchain | Node 26 build-only, React 19.3, Vite 8.4, TS 6.0, Tailwind 4.3, Vitest 5.1, i18next 27 | Node 24; TS 7 without type-aware lint | WP-003 (ADR-004) |
-| D-09 | Locking | uv + uv.lock + hashed export; npm lockfile + `npm ci`; digest-pinned images | pip-tools | WP-001 |
-| D-10 | CI | Section 7.4 | — | WP-001 |
-| D-11 | Repository layout and commands | Sections 7.1, 7.3 | Single Python package with embedded frontend | WP-001 |
-| D-12 | Licence metadata | Section 7.5 | — | WP-001 |
-| D-13 | Service introduction | Staged (Option B) | Full six services at WP-002 | WP-002/008 |
-| ADR-001 | Modular monolith | Accept draft | See ADR | WP-001 |
-| ADR-003 | Django/DRF backend | Accept draft | See ADR | WP-001 |
-
-AGENTS.md section 6 reserves "production dependencies" changes to the human project owner after PO recommendation. The PO should decide whether accepting this baseline needs human confirmation.
-
-## 9. Risks observed (for PO registration)
-
-| Proposed risk | Evidence | Suggested treatment |
+| Step | TypeScript 6.0.3 | TypeScript 7.0.2 variant |
 |---|---|---|
-| OpenAPI generator does not declare Django 6.1 support | drf-spectacular 0.30.0 classifiers | Contract tests on the generated schema; re-check before WP-003 |
-| Duplicate or delayed task execution after crashes | T3 | Idempotent tasks, DB job rows, timeout > hard time limit, reconciliation (DEC-033) |
-| Broker loss drops queued work silently | T5 | DB-owned job state, reconciliation, health signal for stuck jobs |
-| Toolchain version skew (TS 7 vs typescript-eslint) | Section 5.3 | Exact pins, grouped updates, CI lint gate |
-| SHA-256 Git object format with CI tooling | `git rev-parse --show-object-format` → `sha256` | Verify in the first CI run |
-| Image licence obligations unassessed | Section 4 | Image SBOM and licence report at WP-002 before publishing |
-| Local working copy drift (human owner's machine) | See coordination message DEV-001 | Owner reconciles local checkout |
+| `npm ci` | exit 0, 0 vulnerabilities | — |
+| `tsc -b` | exit 0 | exit 0 |
+| `vite build` | exit 0 | exit 0 |
+| `vitest run` | 1 passed | 1 passed |
+| `eslint .` | exit 0 | **exit 2**: "typescript-eslint does not support TS 7.0" |
+| `npm audit --omit=dev` | 0 vulnerabilities | — |
+
+## 6. Recommendations that need a PO decision
+
+### 6.1 D-02: Django line (revised)
+
+Both lines passed every step identically on the same tuple. The decision therefore rests on support horizon, upgrade effort and fit with the ecosystem:
+
+| Factor | Django 6.1 | Django 5.2 LTS |
+|---|---|---|
+| End of security support | Dec 2027 | Apr 2028 |
+| Path to 6.2 LTS (supported to Apr 2030) | One feature-release upgrade | Three feature-release upgrades (deprecations in 6.0, 6.1 and 6.2) |
+| `django-celery-beat` 2.9.0 | Cannot be installed | Can be installed |
+| Evidence | Clean replay | Clean replay |
+
+**Support and upgrade plan, whichever line is chosen:**
+
+1. Pin the chosen patch release exactly. Apply patch releases through the dependency update policy (D-09), with CI as the gate.
+2. Once 6.2 LTS is published upstream (planned for April 2027), open an upgrade work package. That package reruns this replay, the product test suite and the deprecation-warning check (`python -Wd`) against 6.2.
+3. Finish the upgrade before security support for the current line ends: December 2027 for 6.1, or April 2028 for 5.2.
+4. From 2028, Django moves to annual releases numbered by year (YYYY), each with 3 years of support. Revisit the upgrade cadence then.
+
+**DEV recommendation:** Django 6.1. The upgrade to 6.2 is smaller, and AEGIS does not need `django-celery-beat`, which D-06 already excludes. Choose 5.2 LTS instead if the PO values four more months of support headroom more than the smaller upgrade.
+
+Once product migrations exist, neither choice can be reversed except by upgrading forward. As DEC-027 requires, the 6.2 upgrade remains a proposal until 6.2 is actually released.
+
+### 6.2 D-10: CI checkout and runner
+
+- **Checkout candidate:** `actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803` (tag v6.1.0, commit date 2026-07-16), with `persist-credentials: false`.
+  - The SHA-256 fix ("Fix checkout init for SHA-256 repositories", actions/checkout#2439) first shipped in v6.0.3. It is an ancestor of the candidate commit; this was checked with `git merge-base --is-ancestor` on a clone of the upstream repository.
+  - The fix runs `git init --object-format=sha256` when a 64-character SHA is supplied, or when the repository's hash-algorithm API reports `sha256`.
+  - `persist-credentials` defaults to `true` in the action's `action.yml`, so the workflow must set it to `false` explicitly.
+- **Runner:** a GitHub-hosted `ubuntu-24.04` runner. The repository is public.
+- **Blocker:** this session could not read the repository's Actions settings. The request was refused with "Access to this GitHub Actions path is not permitted through this proxy" (HTTP 403). A workflow run also counts as WP-001 implementation, which is not yet authorised. Until the first run, the Git version on the hosted runner and its SHA-256 support remain unverified. The evidenced failure path remains an item for the implementation review.
+
+## 7. Repository, tooling and CI baseline
+
+The PO approved D-09 (locking policy), D-10 (CI policy), D-11 (layout and command categories) and D-13 (staged services) in DEC-027. The substance of r1 sections 7.1–7.4 is unchanged in r2:
+
+- **Layout:** `backend/`, `frontend/`, `deploy/`, `docs/`, `project/`, `.github/workflows/`.
+- **Locking:** uv, with a hashed export for images; `npm ci` with the lockfile; images pinned by digest.
+- **Commands:**
+  - Backend: `uv sync --locked`, `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`.
+  - Frontend: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+- **CI:**
+  - `permissions: contents: read`
+  - Actions pinned by SHA
+  - No `pull_request_target`
+  - A dependency audit and a secret scan
+  - SBOMs generated from the lockfiles
+  - An evidenced failure path
+
+None of these commands exists in the repository yet.
+
+## 8. Decision status
+
+| ID | PO disposition (DEC-027) | What changed in r2 |
+|---|---|---|
+| D-01 | Accepted (Python 3.14) | — |
+| D-02 | Revision requested | Section 6.1: both lines replayed on the same tuple; support and upgrade plan |
+| D-03 | Deferred to WP-003 | The OpenAPI generator was replayed on both lines; its support gap remains a WP-003 check |
+| D-04 | Deferred to WP-002 | Section 4.2: inventory of bundled libraries and patch ownership |
+| D-05, D-07 | Leading candidates, deferred to WP-002 | PostgreSQL hardening is explicitly marked as not evidenced |
+| D-06 | Design screening, deferred to WP-008/015 | Section 5.2: claims narrowed |
+| D-08 | TypeScript 6.0 as candidate, deferred to WP-003 | Replayed on Node 26.15.0 |
+| D-09, D-11, D-13 | Approved | — |
+| D-10 | Approved with conditions | Section 6.2: checkout candidate and runner blocker |
+| D-12 | Apply once implementation is authorised | — |
+| ADR-003 | Proposed | Revised: boundaries between bootstrap scope and later packages |
+
+## 9. Risk notes for the PO
+
+The PO registered the r1 risk notes in RISK_REGISTER.md on 2026-12-14. Two notes are new in r2:
+
+- The psycopg binary wheel vendors OpenSSL and Kerberos, so how quickly patches arrive depends on psycopg releases (section 4.2).
+- The PostgreSQL probe container ran with image-default privileges, so its hardening has not been evidenced (section 5.1).
 
 ## 10. Sources (retrieved 2026-12-14)
 
-- Django download/support table: <https://www.djangoproject.com/download/>
-- Django annual release cycle announcement: <https://djangoproject.com/weblog/2026/aug/10/annual-release-cycle>
-- Python version status: <https://devguide.python.org/versions/>
-- PostgreSQL versioning policy: <https://www.postgresql.org/support/versioning>
-- PostgreSQL backup documentation (DEC-052 reference): <https://www.postgresql.org/docs/current/backup.html>
+- Django support table: <https://www.djangoproject.com/download/>
+- Django annual release cycle: <https://djangoproject.com/weblog/2026/aug/10/annual-release-cycle>
+- Python versions: <https://devguide.python.org/versions/>
+- PostgreSQL versioning: <https://www.postgresql.org/support/versioning>
 - Node.js releases: <https://nodejs.org/en/about/releases/>
-- Celery Redis transport documentation (DEC-052 reference): <https://docs.celeryq.dev/en/stable/getting-started/backends-and-brokers/redis.html>
-- Celery 5.7.0 release summary: <https://newreleases.io/project/pypi/celery/release/5.7.0> (secondary source; the Celery changelog is authoritative)
-- Valkey 9.1 announcement: <https://www.linuxfoundation.org/press/valkey-enhances-efficiency-security-and-modular-performance-with-9.1-release-and-new-ecosystem-integrations>
-- Valkey licence (BSD-3-Clause): <https://raw.githubusercontent.com/valkey-io/valkey/unstable/COPYING>
-- Caddy licence (Apache-2.0): <https://raw.githubusercontent.com/caddyserver/caddy/master/LICENSE>; image label `org.opencontainers.image.licenses=Apache-2.0`
-- Package metadata: `https://pypi.org/pypi/<name>/json` and `npm view <name>` (versions, licences, `requires_python`, `engines`, peer dependencies) as captured in the evidence logs.
+- Node 26.15.0 tarball and checksums: <https://nodejs.org/dist/v26.15.0/>
+- Psycopg 3 installation (binary versus local build, production preference): <https://www.psycopg.org/psycopg3/docs/basic/install.html>
+- actions/checkout SHA-256 init: <https://github.com/actions/checkout/blob/main/src/git-command-manager.ts> and PR <https://github.com/actions/checkout/pull/2439>. The v6.1.0 `CHANGELOG.md` and `action.yml` were read from a clone of `https://github.com/actions/checkout` at `d23441a48e51`.
+- Celery Redis transport: <https://docs.celeryq.dev/en/stable/getting-started/backends-and-brokers/redis.html>
+- Valkey licence: <https://raw.githubusercontent.com/valkey-io/valkey/unstable/COPYING>
+- Caddy licence: <https://raw.githubusercontent.com/caddyserver/caddy/master/LICENSE>
+- Package metadata: `https://pypi.org/pypi/<name>/json` and `npm view <name>`

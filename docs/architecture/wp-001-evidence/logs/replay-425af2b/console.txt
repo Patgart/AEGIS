@@ -1,0 +1,140 @@
+### 00-environment — started 2026-12-14T11:33:01Z
+[2026-12-14T11:33:01Z] exit=0 :: git -C /tmp/replay/checkout/docs/architecture/wp-001-evidence rev-parse HEAD
+[2026-12-14T11:33:01Z] exit=0 :: git -C /tmp/replay/checkout/docs/architecture/wp-001-evidence status --porcelain
+[2026-12-14T11:33:01Z] exit=0 :: uname -a
+[2026-12-14T11:33:01Z] exit=0 :: docker version --format {{.Server.Version}} / client {{.Client.Version}}
+[2026-12-14T11:33:01Z] exit=0 :: docker compose version
+[2026-12-14T11:33:01Z] exit=0 :: python3 -V
+[2026-12-14T11:33:01Z] exit=0 :: uv --version
+[2026-12-14T11:33:01Z] exit=0 :: /tmp/node26/node-v26.15.0-linux-x64/bin/node -v
+[2026-12-14T11:33:01Z] exit=0 :: docker image inspect python:3.14-slim --format {{.RepoTags}} {{index .RepoDigests 0}}
+[2026-12-14T11:33:01Z] exit=0 :: docker image inspect postgres:18 --format {{.RepoTags}} {{index .RepoDigests 0}}
+[2026-12-14T11:33:01Z] exit=0 :: docker image inspect valkey/valkey:9 --format {{.RepoTags}} {{index .RepoDigests 0}}
+[2026-12-14T11:33:01Z] exit=0 :: docker image inspect caddy:2 --format {{.RepoTags}} {{index .RepoDigests 0}}
+### 10-backend-django61 — started 2026-12-14T11:33:01Z
+[2026-12-14T11:33:01Z] exit=0 :: sha256sum /tmp/replay/scratch/backend/requirements.lock.probe
+[2026-12-14T11:33:01Z] exit=0 :: pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --python-version 3.14 --require-hashes -r /tmp/replay/scratch/backend/requirements.lock.probe -d /tmp/replay/scratch/backend/wheels-django61
+[2026-12-14T11:33:04Z] exit=0 :: docker build -f /tmp/replay/scratch/backend/Dockerfile.probe -t aegis-probe-py:django61 --build-arg WHEELS=wheels-django61 --build-arg LOCK=requirements.lock.probe /tmp/replay/scratch/backend
+[2026-12-14T11:33:16Z] exit=0 :: docker image inspect aegis-probe-py:django61 --format {{.Id}}
+[2026-12-14T11:33:16Z] exit=0 :: dc down -v
+[2026-12-14T11:33:16Z] exit=0 :: dc up -d --wait db broker
+[2026-12-14T11:33:22Z] exit=0 :: dc run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+[2026-12-14T11:33:23Z] exit=0 :: dc run --rm -T app python manage.py check
+[2026-12-14T11:33:24Z] exit=0 :: dc run --rm -T app python manage.py check --deploy
+[2026-12-14T11:33:25Z] exit=0 :: dc run --rm -T app python manage.py migrate --noinput
+[2026-12-14T11:33:26Z] exit=0 :: dc run --rm -T app python manage.py makemigrations --check --dry-run
+[2026-12-14T11:33:27Z] exit=0 :: dc run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+[2026-12-14T11:33:28Z] exit=0 :: dc up -d --wait app
+[2026-12-14T11:33:32Z] exit=0 :: dc exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+[2026-12-14T11:33:32Z] exit=0 :: dc down -v
+### 11-pip-audit-django61 — started 2026-12-14T11:33:34Z
+[2026-12-14T11:33:35Z] exit=0 :: /tmp/replay/scratch/auditenv/bin/pip-audit --version
+[2026-12-14T11:33:36Z] exit=0 :: /tmp/replay/scratch/auditenv/bin/pip-audit --require-hashes --disable-pip -s pypi -r /tmp/replay/scratch/backend/requirements.lock.probe
+### 10-backend-django52 — started 2026-12-14T11:33:37Z
+[2026-12-14T11:33:37Z] exit=0 :: sha256sum /tmp/replay/scratch/backend/requirements-django52.lock.probe
+[2026-12-14T11:33:37Z] exit=0 :: pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --python-version 3.14 --require-hashes -r /tmp/replay/scratch/backend/requirements-django52.lock.probe -d /tmp/replay/scratch/backend/wheels-django52
+[2026-12-14T11:33:39Z] exit=0 :: docker build -f /tmp/replay/scratch/backend/Dockerfile.probe -t aegis-probe-py:django52 --build-arg WHEELS=wheels-django52 --build-arg LOCK=requirements-django52.lock.probe /tmp/replay/scratch/backend
+[2026-12-14T11:33:49Z] exit=0 :: docker image inspect aegis-probe-py:django52 --format {{.Id}}
+[2026-12-14T11:33:49Z] exit=0 :: dc down -v
+[2026-12-14T11:33:49Z] exit=0 :: dc up -d --wait db broker
+[2026-12-14T11:33:52Z] exit=0 :: dc run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+[2026-12-14T11:33:53Z] exit=0 :: dc run --rm -T app python manage.py check
+[2026-12-14T11:33:54Z] exit=0 :: dc run --rm -T app python manage.py check --deploy
+[2026-12-14T11:33:55Z] exit=0 :: dc run --rm -T app python manage.py migrate --noinput
+[2026-12-14T11:33:56Z] exit=0 :: dc run --rm -T app python manage.py makemigrations --check --dry-run
+[2026-12-14T11:33:57Z] exit=0 :: dc run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+[2026-12-14T11:33:59Z] exit=0 :: dc up -d --wait app
+[2026-12-14T11:34:02Z] exit=0 :: dc exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+[2026-12-14T11:34:03Z] exit=0 :: dc down -v
+### 11-pip-audit-django52 — started 2026-12-14T11:34:04Z
+[2026-12-14T11:34:04Z] exit=0 :: /tmp/replay/scratch/auditenv/bin/pip-audit --version
+[2026-12-14T11:34:05Z] exit=0 :: /tmp/replay/scratch/auditenv/bin/pip-audit --require-hashes --disable-pip -s pypi -r /tmp/replay/scratch/backend/requirements-django52.lock.probe
+### 20-celery — started 2026-12-14T11:34:05Z
+[2026-12-14T11:34:05Z] exit=0 :: dc down -v
+[2026-12-14T11:34:05Z] exit=0 :: dc up -d --wait db broker
+[2026-12-14T11:34:08Z] exit=0 :: dc run --rm -T app python manage.py migrate --noinput
+# Broker auth: unauthenticated PING inside the broker container and from the backend network
+[2026-12-14T11:34:10Z] exit=0 :: dc exec -T broker valkey-cli ping
+[2026-12-14T11:34:10Z] exit=1 :: dc run --rm --no-deps -T app python -c import redis;print(redis.Redis(host='broker').ping())
+[2026-12-14T11:34:14Z] exit=0 :: dc up -d --wait worker
+# T1 sequential enqueue/consume of 50 jobs
+[2026-12-14T11:34:14Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+[2026-12-14T11:34:24Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t1
+# T2 sequential re-delivery of the same 50 keys after completion (not a concurrency test)
+[2026-12-14T11:34:25Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+[2026-12-14T11:34:34Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t1
+# T3 SIGKILL worker mid-task: acks_late, reject_on_worker_lost, prefetch 1, visibility_timeout=15s, task sleep 25s
+[2026-12-14T11:34:35Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t3 2 25
+[2026-12-14T11:34:42Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:34:43Z] exit=0 :: dc kill -s SIGKILL worker
+[2026-12-14T11:34:44Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+[2026-12-14T11:34:44Z] exit=0 :: dc up -d worker
+# T3 poll at +30s after restart
+[2026-12-14T11:35:14Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:35:15Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+# T3 poll at +60s after restart
+[2026-12-14T11:35:45Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:35:46Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+# T3 poll at +90s after restart
+[2026-12-14T11:36:16Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:36:17Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+# T3 poll at +120s after restart
+[2026-12-14T11:36:47Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:36:48Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+# T3 poll at +150s after restart
+[2026-12-14T11:37:18Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:37:19Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+# T3 poll at +180s after restart
+[2026-12-14T11:37:49Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+[2026-12-14T11:37:51Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+[2026-12-14T11:37:51Z] exit=0 :: dc logs -t --no-log-prefix worker
+# T4 broker restart with 20 queued messages (AOF), worker stopped
+[2026-12-14T11:37:51Z] exit=0 :: dc stop worker
+[2026-12-14T11:37:53Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t4 20 0
+[2026-12-14T11:37:54Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass llen celery
+[2026-12-14T11:37:54Z] exit=0 :: dc restart broker
+[2026-12-14T11:37:57Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass llen celery
+[2026-12-14T11:37:58Z] exit=0 :: dc up -d --wait worker
+[2026-12-14T11:38:06Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t4
+# T5 broker data loss (FLUSHALL) with 10 queued jobs; no reconciliation exists in the probe
+[2026-12-14T11:38:07Z] exit=0 :: dc stop worker
+[2026-12-14T11:38:09Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t5 10 0
+[2026-12-14T11:38:10Z] exit=0 :: dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass flushall
+[2026-12-14T11:38:10Z] exit=0 :: dc up -d --wait worker
+[2026-12-14T11:38:17Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t5
+# T6 Beat with a 5 s probe schedule, worker running, 22 s window
+[2026-12-14T11:38:18Z] exit=0 :: dc up -d --wait --force-recreate worker
+[2026-12-14T11:38:21Z] exit=124 :: timeout 22 docker compose -f /tmp/replay/scratch/stack/compose.yaml run --rm -T app celery -A probeproj beat --schedule /tmp/celerybeat-schedule --loglevel INFO
+[2026-12-14T11:38:46Z] exit=0 :: dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py beat-tick
+# T7 idle memory snapshot (descriptive only)
+[2026-12-14T11:38:46Z] exit=0 :: docker stats --no-stream --format {{.Name}} {{.MemUsage}}
+# Effective rendered topology
+[2026-12-14T11:38:49Z] exit=0 :: docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml config
+### 30-proxy — started 2026-12-14T11:38:49Z
+[2026-12-14T11:38:49Z] exit=0 :: docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml up -d --wait app proxy
+[2026-12-14T11:38:55Z] exit=0 :: docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml cp proxy:/data/caddy/pki/authorities/local/root.crt /tmp/replay/scratch/caddy-root.crt
+[2026-12-14T11:38:55Z] exit=0 :: curl -sS --noproxy * --cacert /tmp/replay/scratch/caddy-root.crt --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/api/v1/ping -D -
+# Negative check: system trust store only (expected exit 60)
+[2026-12-14T11:38:55Z] exit=60 :: curl -sS --noproxy * --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/ -o /dev/null
+[2026-12-14T11:38:55Z] exit=0 :: docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml exec -T proxy id
+[2026-12-14T11:38:55Z] exit=0 :: docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml down -v
+### 40-frontend — started 2026-12-14T11:38:58Z
+[2026-12-14T11:38:58Z] exit=0 :: node -v
+[2026-12-14T11:38:58Z] exit=0 :: npm -v
+[2026-12-14T11:38:58Z] exit=0 :: sha256sum package-lock.json
+[2026-12-14T11:38:58Z] exit=0 :: npm ci --no-fund
+[2026-12-14T11:39:02Z] exit=0 :: npx tsc -v
+[2026-12-14T11:39:02Z] exit=0 :: npx tsc -b
+[2026-12-14T11:39:04Z] exit=0 :: npx vite build
+[2026-12-14T11:39:04Z] exit=0 :: npx vitest run
+[2026-12-14T11:39:05Z] exit=0 :: npx eslint .
+[2026-12-14T11:39:06Z] exit=0 :: npm audit --omit=dev
+[2026-12-14T11:39:06Z] exit=0 :: npm ls --all --omit=dev
+# Variant: TypeScript 7.0.2 (expected: tsc/build/test pass, typescript-eslint refuses)
+[2026-12-14T11:39:07Z] exit=0 :: npm i -D -E typescript@7.0.2 --no-audit --no-fund
+[2026-12-14T11:39:08Z] exit=0 :: npx tsc -v
+[2026-12-14T11:39:08Z] exit=0 :: npx tsc -b
+[2026-12-14T11:39:08Z] exit=0 :: npx vite build
+[2026-12-14T11:39:09Z] exit=0 :: npx vitest run
+[2026-12-14T11:39:10Z] exit=2 :: npx eslint .
+### replay finished 2026-12-14T11:39:10Z

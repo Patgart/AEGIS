@@ -6,11 +6,11 @@
 
 | Item | Value |
 |---|---|
-| Run time (UTC) | 2026-12-14T10:59Z – 11:12Z |
+| Run time (UTC) | Initial session 2026-12-14T10:59Z–11:12Z; clean replay 11:33:01Z–11:39:10Z |
 | Host | Ephemeral cloud container supplied for this DEV session: Ubuntu 24.04.5 LTS, x86_64, 4 vCPU, 15 GiB RAM, cgroup v1. Not the human owner's workstation. |
-| Repository base | `main` at `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1` (SHA-256 object format) |
+| Repository | Initial session base `main` 666fb81a58cf; replay checkout `425af2b24a48` (SHA-256 object format) |
 | Docker | Engine 29.9.3 (daemon started inside the disposable container), Compose v5.7.1, buildx 0.39.0 |
-| Host toolchain | git 2.43.0, Python 3.13.18 / 3.12.3, uv 0.11.32, pip 24.0, Node 22.23.5, npm 10.9.9, psql 16.15 |
+| Host toolchain | git 2.43.0, Python 3.13.18, uv 0.11.32, pip 24.0; Node 26.15.0 / npm 11.21.3 (official tarball) for the replay; Node 22.23.5 was used only in the initial session |
 | Network | Egress via an allow-listing proxy. PyPI, npm and Docker Hub reachable. GHCR blob storage (`pkg-containers.githubusercontent.com`) and `releases.astral.sh` refused. |
 
 Image digests (index digests as reported by `docker image inspect`):
@@ -28,24 +28,23 @@ Image digests (index digests as reported by `docker image inspect`):
 
 | Path | Purpose |
 |---|---|
-| `probe-backend/` | Minimal Django/DRF/drf-spectacular/Celery project with one durable job model, one API view and an idempotent task. `requirements.lock.probe` is a `uv pip compile --generate-hashes` lock for Python 3.14. |
-| `probe-stack/` | Compose topology used for the runtime probes (internal backend network, hardened containers) and the Caddy TLS overlay. |
-| `probe-frontend/` | Vite/React/TypeScript/Tailwind/i18next/Vitest probe sources (scaffolded with `create-vite`, then upgraded to the candidate versions). |
-| `logs/` | Raw command output with exit codes, licence inventories and the Django 5.2 alternative resolution. |
+| `replay.sh` | Deterministic runner. Replays every probe from a clean checkout into a scratch directory and logs UTC time, command and exit code per step. |
+| `probe-backend/` | Minimal Django/DRF/drf-spectacular/Celery project (one durable job model, one API view, an idempotent task, a Beat tick task). `requirements.lock.probe` (Django 6.1.4) and `requirements-django52.lock.probe` (Django 5.2.20) are `uv pip compile --generate-hashes` locks for Python 3.14 that differ only in `django`. `Dockerfile.probe` builds from a digest-pinned base, offline, with `pip --require-hashes --no-index`. |
+| `probe-stack/` | Compose topology (digest-pinned images, internal backend network, hardened app/worker/broker; database deliberately left at image defaults) and the Caddy TLS overlay. Rename the `.probe.yaml.txt` files to use them. |
+| `probe-frontend/` | Complete Vite/React/TypeScript/Tailwind/i18next/Vitest/ESLint probe: `package.json.probe`, `package-lock.json.probe`, `index.html`, `src/main.tsx`, TS configs and `eslint.config.js`. |
+| `logs/replay-425af2b/` | **Primary evidence.** Clean-checkout replay of commit `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961` on 2026-12-14T11:33:01Z–11:39:10Z. |
+| `logs/initial-e9df9fd/` | First-session logs reviewed by the PO at `e9df9fdd33f5`. Kept for history; superseded where the replay repeats a check. The licence inventories here are the screening inputs cited in the proposal section 4.1. |
 
 ## Reproduce
 
 ```sh
-# backend image (offline, hash-checked install from a pre-downloaded wheelhouse)
-cd probe-backend
-cp requirements.lock.probe requirements.txt   # only inside a scratch copy
-pip download --no-deps --only-binary=:all: --platform manylinux_2_28_x86_64 \
-  --platform manylinux_2_17_x86_64 --python-version 3.14 --require-hashes \
-  -r requirements.lock.probe -d wheels-3.14-x86_64
-docker build -f Dockerfile.probe -t aegis-probe-py:3.14 --build-arg PY=3.14 --build-arg WHEELS=wheels-3.14-x86_64 .
-# runtime stack
-cd ../probe-stack && cp compose.probe.yaml.txt compose.yaml && cp compose.proxy.probe.yaml.txt compose.proxy.yaml
-docker compose up -d --wait
+git clone --branch claude/project-thread-phgq1p https://github.com/Patgart/AEGIS checkout
+git -C checkout checkout 425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961
+# needs: docker engine + compose, python3/pip, uv, network to PyPI and npm,
+# and the official Node 26.15.0 linux-x64 tarball (verify against SHASUMS256.txt)
+NODE26_BIN=/path/to/node-v26.15.0-linux-x64/bin \
+  ./checkout/docs/architecture/wp-001-evidence/replay.sh \
+  checkout/docs/architecture/wp-001-evidence scratch logs
 ```
 
-The exact command sequences and exit codes are in `logs/evidence-*.log`. The results are summarised and interpreted in [WP-001 discovery proposal](../WP-001-discovery-proposal.md).
+The runner pulls nothing by tag at run time if the digest-pinned images are already present; otherwise Compose pulls the pinned digests. Results are interpreted in the [WP-001 discovery proposal](../WP-001-discovery-proposal.md) section 5.
