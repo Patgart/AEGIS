@@ -28,7 +28,9 @@ Image digests (index digests as reported by `docker image inspect`):
 
 | Path | Purpose |
 |---|---|
-| `replay.sh` | Deterministic runner. Replays every probe from a clean checkout into a scratch directory and logs UTC time, command and exit code per step. |
+| `replay.sh` | Deterministic runner. Replays every probe from a clean checkout into a scratch directory and logs UTC time, command and exit code per step. Since F-006 it requires `AEGIS_PROBE_DISPOSABLE=1`, uses a unique Compose project per run and refuses existing project resources and unsafe scratch/log paths before touching anything. |
+| `replay-guard-test.sh` | F-006 guard test. Creates labelled decoy resources and proves `replay.sh` refuses (exit 64) before creating or removing anything. Does not run the probes. |
+| `logs/f006-guard-test/` | Guard-test output: `guard-test.log` (all checks PASS) and `guard-test-first-run-FAIL.log` (first run, which caught a `//root` path-join defect in the `$HOME` check, fixed before the passing run). |
 | `probe-backend/` | Minimal Django/DRF/drf-spectacular/Celery project (one durable job model, one API view, an idempotent task, a Beat tick task). `requirements.lock.probe` (Django 6.1.4) and `requirements-django52.lock.probe` (Django 5.2.20) are `uv pip compile --generate-hashes` locks for Python 3.14 that differ only in `django`. `Dockerfile.probe` builds from a digest-pinned base, offline, with `pip --require-hashes --no-index`. |
 | `probe-stack/` | Compose topology (digest-pinned images, internal backend network, hardened app/worker/broker; database deliberately left at image defaults) and the Caddy TLS overlay. Rename the `.probe.yaml.txt` files to use them. |
 | `probe-frontend/` | Complete Vite/React/TypeScript/Tailwind/i18next/Vitest/ESLint probe: `package.json.probe`, `package-lock.json.probe`, `index.html`, `src/main.tsx`, TS configs and `eslint.config.js`. |
@@ -40,11 +42,16 @@ Image digests (index digests as reported by `docker image inspect`):
 ```sh
 git clone --branch claude/project-thread-phgq1p https://github.com/Patgart/AEGIS checkout
 git -C checkout checkout 425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961
+# The 425af2b runner predates the F-006 guard: run it only on a throwaway Docker host,
+# or use the guarded runner from the WP-001 bootstrap revision instead:
+#   AEGIS_PROBE_DISPOSABLE=1 NODE26_BIN=... replay.sh <evidence-dir> <new-scratch-dir> <new-log-dir>
+# Scratch and log dirs must be new or empty and outside the checkout.
 # needs: docker engine + compose, python3/pip, uv, network to PyPI and npm,
 # and the official Node 26.15.0 linux-x64 tarball (verify against SHASUMS256.txt)
-NODE26_BIN=/path/to/node-v26.15.0-linux-x64/bin \
+AEGIS_PROBE_DISPOSABLE=1 NODE26_BIN=/path/to/node-v26.15.0-linux-x64/bin \
   ./checkout/docs/architecture/wp-001-evidence/replay.sh \
-  checkout/docs/architecture/wp-001-evidence scratch logs
+  checkout/docs/architecture/wp-001-evidence /tmp/aegis-scratch /tmp/aegis-logs
+# Guard test (no probes run): replay-guard-test.sh <evidence-dir> <empty-dir-outside-checkout>
 ```
 
 The runner pulls nothing by tag at run time if the digest-pinned images are already present; otherwise Compose pulls the pinned digests. Results are interpreted in the [WP-001 discovery proposal](../WP-001-discovery-proposal.md) section 5.

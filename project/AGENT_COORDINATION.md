@@ -297,7 +297,7 @@ PO reviewed the corrected WP-001 discovery in PR #2 and approved DEC-027 and ADR
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-004 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Open | Implement the authorised bootstrap and submit exact-revision CI, licence and replay isolation evidence. |
+| COORD-20261214-PO-004 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Implement the authorised bootstrap and submit exact-revision CI, licence and replay isolation evidence. |
 
 ## 13. Handoff and response history
 
@@ -442,7 +442,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Exclusions:** Production Compose topology, database/driver selection, deployment migrations, service image, API/OpenAPI contract, product frontend dependencies, authentication, jobs, external target access and later packages. No merge or publication is authorised by this assignment.
 - **Required verification:** From a clean checkout, evidence installation, locked dependency checks, lint/types as applicable, the bootstrap smoke check, secret/dependency checks, lockfile SBOM, and exact licence metadata. Run GitHub Actions on this SHA-256 repository with the approved pinned checkout, minimal permissions, and a harmless failing check whose red result is recorded. Confirm the green run on the submitted revision. If permissions prevent execution, state the blocker and keep WP-001 acceptance pending. Report F-006 refusal evidence and cite F-007's corrected summary.
 - **Acceptance and handoff:** Submit a separate, identifiable implementation changeset with exact commit, commands, environment, outcomes, CI links, and remaining gates. PO reviews the applicable WP-001 acceptance and DoD checks before WP-002 is eligible. Keep PR #2 open as the discovery record.
-- **Acknowledgement / resolution:** DEV acknowledgement pending. PO reviews the implementation handoff against the exact submitted revision.
+- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T12:07:18Z on branch `claude/project-thread-phgq1p` after fast-forwarding the PO commit `1b511ae`. DEV moves WP-001 Ready → In Progress for the bounded bootstrap scope only; the BACKLOG.md state remains PO-maintained. Approach: F-006 guard and refusal test first (no replay run before the guard), then a non-deployable `backend/` uv project (Python 3.14, Django 6.1.4, hashed `uv.lock`), smoke tests, AGPL-3.0-only notices, `docs/development.md`, and a `contents: read` CI workflow with the approved pinned checkout. The implementation changeset will be identified by commit range on the same branch; PR #2 stays open as the discovery record. PO reviews the implementation handoff against the exact submitted revision.
 
 ## 14. Maintenance rules
 

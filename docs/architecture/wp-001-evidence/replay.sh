@@ -1,14 +1,53 @@
 #!/usr/bin/env bash
 # DISPOSABLE WP-001 DISCOVERY PROBE RUNNER - not product tooling.
 # Replays the discovery probes from a clean checkout into a scratch directory.
-# Usage: replay.sh <evidence-dir-in-clean-checkout> <scratch-dir> <log-dir>
+# Usage: AEGIS_PROBE_DISPOSABLE=1 replay.sh <evidence-dir-in-clean-checkout> <scratch-dir> <log-dir>
 # Requires: docker (engine + compose), python3 with pip, uv, a Node 26 binary in $NODE26_BIN
 # (directory containing node/npm/npx), network access to PyPI and the npm registry.
 # Synthetic data only. Containers get no route to the internet (internal network).
+#
+# Safety (F-006, COORD-20261214-PO-004): run only on a disposable Docker host. The runner
+#  - refuses to start unless AEGIS_PROBE_DISPOSABLE=1 is set;
+#  - uses a unique Compose project per run (aegisprobe-<epoch>-<pid>-<random>, or
+#    AEGIS_PROBE_PROJECT if given) and only ever tears down that project;
+#  - refuses if any container, volume or network already carries that project label;
+#  - refuses scratch/log paths that exist and are non-empty, are symlinks, are "/" or $HOME,
+#    or lie inside the checkout.
+# All refusals happen before any Docker resource is created or removed.
 set -u
-EV=$(cd "$1" && pwd); SCR=$2; LOGS=$3
-mkdir -p "$SCR" "$LOGS"; SCR=$(cd "$SCR" && pwd); LOGS=$(cd "$LOGS" && pwd)
-export COMPOSE_PROJECT_NAME=aegisprobe
+refuse(){ echo "REFUSED: $*" >&2; exit 64; }
+[ "$#" -eq 3 ] || refuse "usage: AEGIS_PROBE_DISPOSABLE=1 $0 <evidence-dir> <scratch-dir> <log-dir>"
+[ "${AEGIS_PROBE_DISPOSABLE:-}" = "1" ] || refuse "set AEGIS_PROBE_DISPOSABLE=1 to confirm this Docker host is disposable"
+[ -d "$1" ] || refuse "evidence dir not found: $1"
+EV=$(cd "$1" && pwd -P)
+REPO_ROOT=$(git -C "$EV" rev-parse --show-toplevel 2>/dev/null) || refuse "evidence dir is not inside a git checkout"
+check_out_dir(){
+  local d=$1 abs parent
+  [ -L "$d" ] && refuse "$d is a symlink"
+  parent=$(dirname -- "$d"); [ -d "$parent" ] || refuse "parent of $d does not exist"
+  parent=$(cd "$parent" && pwd -P); abs="${parent%/}/$(basename -- "$d")"
+  local home; home=$(cd "$HOME" 2>/dev/null && pwd -P || printf '%s' "$HOME")
+  case "$abs" in /|/.|/..|"$home"|"$HOME") refuse "unsafe path $abs";; esac
+  case "$abs/" in "$REPO_ROOT"/*) refuse "$abs is inside the checkout $REPO_ROOT";; esac
+  if [ -e "$abs" ]; then
+    [ -d "$abs" ] || refuse "$abs exists and is not a directory"
+    [ -z "$(ls -A "$abs")" ] || refuse "$abs exists and is not empty"
+  fi
+  printf '%s' "$abs"
+}
+SCR=$(check_out_dir "$2") || exit 64
+LOGS=$(check_out_dir "$3") || exit 64
+[ "$SCR" != "$LOGS" ] || refuse "scratch and log dirs must differ"
+PROJECT=${AEGIS_PROBE_PROJECT:-aegisprobe-$(date +%s)-$$-$RANDOM}
+[[ "$PROJECT" =~ ^aegisprobe-[a-z0-9-]+$ ]] || refuse "project name must match ^aegisprobe-[a-z0-9-]+$"
+for kind in container volume network; do
+  if [ "$kind" = container ]; then found=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")
+  else found=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$PROJECT"); fi
+  [ -z "$found" ] || refuse "existing $kind(s) already use Compose project $PROJECT: $(echo $found | tr '\n' ' ')"
+done
+mkdir -p "$SCR" "$LOGS"
+export COMPOSE_PROJECT_NAME=$PROJECT
+echo "Compose project for this run: $PROJECT"
 LOG=/dev/null
 section(){ LOG="$LOGS/$1.log"; : > "$LOG"; echo "### $1 — started $(date -u +%FT%TZ)" | tee -a "$LOG"; }
 step(){ local t; t=$(date -u +%FT%TZ); echo "--- [$t] \$ $*" >> "$LOG"; "$@" >> "$LOG" 2>&1; local rc=$?; echo "--- exit=$rc" >> "$LOG"; echo "[$t] exit=$rc :: $*"; return 0; }
@@ -42,7 +81,6 @@ for V in django61:requirements.lock.probe django52:requirements-django52.lock.pr
        -r "$BK/$LOCK" -d "$BK/wheels-$TAG"
   step docker build -f "$BK/Dockerfile.probe" -t "aegis-probe-py:$TAG" --build-arg WHEELS="wheels-$TAG" --build-arg LOCK="$LOCK" "$BK"
   step docker image inspect "aegis-probe-py:$TAG" --format '{{.Id}}'
-  step dc down -v
   step dc up -d --wait db broker
   step dc run --rm --no-deps -T app python -c "import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)"
   step dc run --rm -T app python manage.py check
@@ -65,7 +103,6 @@ export PROBE_TAG=django61
 section 20-celery
 E=(-e DJANGO_SETTINGS_MODULE=probeproj.settings -v "$BK/enqueue.py:/app/enqueue.py:ro" -v "$BK/report.py:/app/report.py:ro")
 VK=(dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass)
-step dc down -v
 step dc up -d --wait db broker
 step dc run --rm -T app python manage.py migrate --noinput
 note "Broker auth: unauthenticated PING inside the broker container and from the backend network"
@@ -115,7 +152,7 @@ step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" config
 
 # ---------- Caddy TLS front ----------
 section 30-proxy
-for v in caddydata:/data caddyconfig:/config; do docker volume create "aegisprobe_${v%%:*}" >/dev/null; docker run --rm -v "aegisprobe_$v" busybox chown -R 10002:10002 "${v#*:}"; done
+for v in caddydata:/data caddyconfig:/config; do docker volume create --label "com.docker.compose.project=$PROJECT" "${PROJECT}_${v%%:*}" >/dev/null; docker run --rm -v "${PROJECT}_$v" busybox chown -R 10002:10002 "${v#*:}"; done
 step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" up -d --wait app proxy
 sleep 4
 step docker compose -f "$ST/compose.yaml" -f "$ST/compose.proxy.yaml" cp proxy:/data/caddy/pki/authorities/local/root.crt "$SCR/caddy-root.crt"
