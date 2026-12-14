@@ -1,0 +1,195 @@
+# AEGIS — Project Risk Register
+
+| Field | Value |
+|---|---|
+| Version | 1.0 |
+| Baseline date | 2026-12-14 |
+| Accountable owner | Product Owner (PO) |
+| Technical mitigation owner | Developer (DEV), unless stated otherwise |
+| Status | PO reviewed bootstrap priorities; no controls verified |
+| Location | `project/RISK_REGISTER.md` |
+
+## 1. Purpose and governance
+
+This register tracks risks to the delivery, security, correctness, privacy, licensing and operation of AEGIS itself. It is not the product's runtime findings inventory or customer risk-acceptance database. It complements [VISION.md](VISION.md), [REQUIREMENTS.md](REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md), [BACKLOG.md](BACKLOG.md), [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md), [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md), [DECISION_LOG.md](DECISION_LOG.md) and [AGENTS.md](../AGENTS.md).
+
+The PO owns prioritisation, review, escalation and the register. DEV identifies threats, proposes controls, implements approved mitigations and supplies revision-specific evidence. The human project owner retains authority over material risk acceptance, scope, licensing and production dependencies. No agent may simulate approval or independent review. An accepted risk is not authorisation to perform production changes or waive mandatory security controls.
+
+The initial ratings are qualitative planning hypotheses, not observed vulnerabilities or measured probabilities. All entries start Open; residual ratings are unassessed until controls are verified. Preserve historical RSK-001–022 identifiers from the consolidated specification. Additional entries address risks that deserve separate tracking. WP references use the current 74-package backlog, not the earlier illustrative numbering.
+
+## 2. Assessment methodology
+
+Rate likelihood over the affected implementation/release or supported operating lifecycle; document the horizon when reassessing. Consider existing *verified* controls only when assessing current or residual risk. Impact is the highest credible effect across confidentiality, integrity, availability, privacy, compliance, delivery and maintainability. Do not average away serious consequences.
+
+| Score | Likelihood | Impact |
+|---|---|---|
+| 1 | Rare; exceptional conditions | Negligible; local inconvenience |
+| 2 | Unlikely; plausible but uncommon | Minor; bounded rework or disruption |
+| 3 | Possible; realistic conditions | Moderate; significant rework or limited exposure |
+| 4 | Likely; expected without controls | Major; substantial loss, security exposure or release delay |
+| 5 | Almost certain; recurring without controls | Severe; compromise, irrecoverable loss or major production impact |
+
+Risk score = likelihood × impact. The PO confirmed these thresholds for bootstrap triage on 2026-12-14. Inherent likelihood remains provisional until design evidence is reviewed.
+
+| Likelihood \\ Impact | 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|
+| 5 | 5 M | 10 H | 15 H | 20 C | 25 C |
+| 4 | 4 L | 8 M | 12 H | 16 H | 20 C |
+| 3 | 3 L | 6 M | 9 M | 12 H | 15 H |
+| 2 | 2 L | 4 L | 6 M | 8 M | 10 H |
+| 1 | 1 L | 2 L | 3 L | 4 L | 5 M |
+
+L = Low (1–4); M = Medium (5–9); H = High (10–16); C = Critical (17–25). The numerical ranking does not override release-blocking obligations. A credible severe security scenario, mandatory control failure, unauthorised activity, legal blocker or missing required independent review can block release regardless of score. Document overrides and rationale; never lower a score to bypass a gate.
+
+| Level | Treatment and escalation |
+|---|---|
+| Critical | Notify PO and human owner promptly; block affected unsafe work/release; investigate and verify treatment before proceeding. |
+| High | Assign treatment and gate before affected functionality is enabled; PO reviews; escalate material residual risk to human owner. |
+| Medium | Schedule mitigation and review at affected work package and milestone gate. |
+| Low | Monitor; record rationale and reassess on relevant changes. |
+
+## 3. Initial risk catalogue
+
+Each row states a cause/event/consequence, proposed inherent rating (L×I), treatment, verification gate and linked decision where relevant. These are minimum anchors, not exclusive ownership or permission to defer safeguards. DEV must address applicable controls before exposing the affected feature. All rows: status Open; residual Not assessed; evidence Not run. PO is accountable for every row; the Owner column identifies the treatment lead.
+
+| ID | Risk scenario | L×I / level | Owner | Planned treatment | Gate and required evidence |
+|---|---|---|---|---|---|
+| RSK-001 | Scope growth delays usable releases and increases maintenance | 4×4 = 16 High | PO | Strict milestone scope, dependency admission and explicit deferrals; split oversized work | WP-001, WP-074; approved backlog and scope reconciliation |
+| RSK-002 | Single DEV capacity or interruption stalls delivery and creates knowledge concentration | 4×4 = 16 High | PO | One primary package, small vertical slices, reproducible setup and persistent handoffs | WP-001, WP-010; handoff and clean setup exercise |
+| RSK-003 | Report and snapshot growth exhausts database or storage | 4×4 = 16 High | DEV | Batch ingestion, retention, aggregation, capacity alerts; partition only with evidence | WP-020, WP-026, WP-070; DEC-040; ingestion and storage benchmarks |
+| RSK-004 | Incorrect protocol checks produce misleading findings or recommendations | 4×4 = 16 High | DEV | Versioned standards-based checks, applicability and reference fixtures; review standards before implementation | WP-013, WP-018, WP-031, WP-038; DEC-037/042; positive and negative fixtures |
+| RSK-005 | Weak takeover fingerprints generate false claims of exploitability | 3×4 = 12 High | DEV | Evidence and confidence thresholds; distinguish potential exposure; never claim resources | WP-043; controlled dangling and benign fixtures |
+| RSK-006 | Hostile report or archive compromises parser or exhausts resources | 4×5 = 20 Critical | DEV | Safe XML/archive processing, bounded extraction, quarantine, restricted execution | WP-020, WP-030; SEC-004; SC-08 adversarial fixtures |
+| RSK-007 | SSRF, DNS rebinding or redirect escapes authorised scope and reaches sensitive infrastructure | 4×5 = 20 Critical | DEV | Central egress policy; validate resolved IPv4/IPv6 and redirects at connection time; deny sensitive targets, scoped internal exceptions | WP-007, WP-014, WP-041; DEC-032/044; SEC-005/013; SC-12 |
+| RSK-008 | Credentials or encryption keys are stolen or leaked | 4×5 = 20 Critical | DEV | Authenticated encryption, key outside DB, least privilege, redaction and rotation | WP-006, WP-009; DEC-031; SEC-001/003; SC-22 |
+| RSK-009 | Scoped user accesses other domain groups via API, search, aggregation, jobs or exports | 4×5 = 20 Critical | DEV | Backend resource policy applied across all paths and negative matrix tests | WP-005, WP-024, WP-052; DEC-030; SEC-006; SC-02 |
+| RSK-010 | Provider limits, outages or API changes cause stale monitoring and alert noise | 4×3 = 12 High | DEV | Rate limits, caching, backoff, capability reporting and freshness indicators | WP-007, WP-021, WP-045, WP-056; SC-15 |
+| RSK-011 | External data licensing or provider terms prevent redistribution or lawful use | 3×4 = 12 High | PO | Review terms, attribution, data provenance and optional providers before bundling | WP-045; DEC-045; SEC-010; licence inventory |
+| RSK-012 | RUF data exposes message contents or personal data | 4×5 = 20 Critical | DEV | Opt-in, minimal extraction, encryption, restricted access, short retention and redacted exports | WP-030; DEC-041; SEC-002/012; SC-13 |
+| RSK-013 | Scores hide unknown, stale or critical weaknesses or treat risk acceptance as remediation | 4×4 = 16 High | DEV | Versioned formula, coverage thresholds, confidence and critical indicators; separate residual risk | WP-023, WP-049; DEC-038/046; SC-11 |
+| RSK-014 | Compliance mapping is mistaken for certification or legal compliance | 3×4 = 12 High | PO | Versioned evidence mappings, limitations and expert review where needed | WP-065, WP-066; DEC-049; SC-20 |
+| RSK-015 | Public MTA-STS hosting outage or incorrect policy disrupts mail delivery | 3×5 = 15 High | DEV | Independent static host, atomic publication, valid TLS, last-good policy, verified rollback | WP-032, WP-033; DEC-043; SEC-011; SC-14 |
+| RSK-016 | Schema migration fails or image rollback leaves incompatible database | 4×5 = 20 Critical | DEV | Controlled migration, compatibility tests, pre-update backup and full recovery procedure | WP-002, WP-009, WP-068, WP-072; DEC-028/050; SC-17 |
+| RSK-017 | Backups are inconsistent, corrupt, inaccessible or missing encryption material | 4×5 = 20 Critical | DEV | Consistent database/file snapshots, encrypted archives, protected recovery keys, restore exercises | WP-009, WP-067, WP-072; DEC-034; SC-16 |
+| RSK-018 | Compromised dependency, CI identity or release artifact compromises installations | 4×5 = 20 Critical | DEV | Lockfiles, least-privilege CI, SBOM, scanning, trusted signing and verification before distribution | WP-001, WP-010, WP-068; DEC-050; SEC-009; SC-17 |
+| RSK-019 | Unnecessary services and configuration undermine simple deployment | 4×4 = 16 High | PO | Require evidence and ADR for dependencies; retain default single-host Compose profile | WP-001, WP-002, WP-010; DEC-027; clean installation |
+| RSK-020 | PO/DEV divergent assumptions or conflicting documents create incompatible implementation | 4×4 = 16 High | PO | Authoritative sources, persistent decisions, one active package and revision-specific review | WP-001, WP-074; traceability and handoff review |
+| RSK-021 | AGPL-incompatible dependency or bundled material blocks release | 3×4 = 12 High | PO | Confirm SPDX variant, review dependency and dataset obligations; provide required source and notices | WP-001, WP-010, WP-074; DEC-026; SEC-010 |
+| RSK-022 | Restricted-network installation silently loses dependent capabilities or cannot start | 4×3 = 12 High | DEV | Offline bundles, local authentication, resolver/proxy/CA configuration and explicit unavailable states | WP-007, WP-068; SC-18 |
+| RSK-023 | Secure enrolment race, session theft or identity-provider error grants administrative access | 3×5 = 15 High | DEV | One-time bootstrap, secure sessions, MFA/recovery, identity mapping and negative tests | WP-004, WP-055; DEC-029/048; SEC-007; SC-01/02 |
+| RSK-024 | Broker loss or retry duplicates observations, jobs, notifications or statistics | 4×4 = 16 High | DEV | Durable job state, reconciliation, idempotency and transactional writes | WP-008, WP-015, WP-020; DEC-033; SC-07/09 |
+| RSK-025 | Report spoofing, ambiguous report identity or overlapping intervals distort DMARC analytics | 4×4 = 16 High | DEV | Provenance, bounded validation, deduplication and conflict handling; reports are not proof of sender legitimacy | WP-020, WP-022; DEC-037; SC-07 |
+| RSK-026 | DNS timeout, incomplete enumeration or wrong resolver perspective creates false changes or false assurance | 4×4 = 16 High | DEV | Distinguish NXDOMAIN, NODATA, errors and stale state; tag view/source and coverage; do not resolve findings on error | WP-016, WP-017, WP-037; DEC-035/036; SC-04/05 |
+| RSK-027 | Scheduler concurrency, regex evaluation or active checks overload system or monitored infrastructure | 4×4 = 16 High | DEV | Bound queues, timeouts, rate limits, jitter, quotas and kill switch; safe declarative checks | WP-014, WP-015, WP-041, WP-051; DEC-044/047; SEC-008 |
+| RSK-028 | Retention deletes evidence prematurely or leaves sensitive copies in exports and backups | 3×5 = 15 High | DEV | Category-specific expiry, dependency-aware deletion, backup lifecycle and documented exceptions | WP-025, WP-067; DEC-039; SC-25 |
+| RSK-029 | Integration credentials allow accidental production writes or excessive access | 3×5 = 15 High | DEV | Read-only provider roles, least privilege, explicit capability checks; no dynamic DNS updates | WP-007, WP-056, WP-060, WP-061; DEC-048; permission review and denied write tests |
+| RSK-030 | Incorrect asset identity or group policy precedence applies checks to the wrong targets | 3×4 = 12 High | DEV | Canonical IDs, explicit DNS views, versioned effective policy and primary-group precedence review | WP-011, WP-014; DEC-035; conflict fixtures |
+| RSK-031 | Approval bypass or expired exceptions silently suppress material findings | 3×5 = 15 High | DEV | Server-side approval enforcement, separation of duties where configured, expiry and recurrence | WP-048, WP-049; DEC-046; SC-10/11 |
+| RSK-032 | Report renderer, evidence attachment or custom integration provides additional injection/egress path | 3×5 = 15 High | DEV | Sanitisation, content limits, central destination policy, restricted renderer and no arbitrary executable plugins | WP-024, WP-051, WP-061, WP-064; SEC-004/005/007; malicious fixtures |
+| RSK-033 | Alert storms or failed notification channels hide important changes | 4×3 = 12 High | DEV | Deduplication, routing, bounded retries, delivery status and digest controls | WP-024, WP-053, WP-062; SC-25 |
+| RSK-034 | Lack of independent expert review leaves security-critical defects unchallenged | 3×5 = 15 High | PO | Identify high-risk review needs early; obtain qualified review or escalate; block required gate if unavailable | WP-001, WP-071; SEC-014; actual review evidence |
+| RSK-035 | 1,000-domain sizing or small-memory target fails under representative workloads | 4×4 = 16 High | DEV | Benchmark early, define fixtures and hardware, tune bottlenecks before adding dependencies | WP-026, WP-070; DEC-040/051; measured workload results |
+| RSK-036 | Public service or update helper expands trust boundary into core or host | 3×5 = 15 High | DEV | No unrestricted Docker socket; isolate MTA-STS, use host-side verified updates and scoped publication | WP-002, WP-033, WP-068; DEC-043/050; SC-14/17 |
+| RSK-037 | Audit history is incomplete, mutable or contains secrets | 3×4 = 12 High | DEV | Attributable append-oriented events, scoped access, redaction and documented retention | WP-006, WP-025; SC-22; audit coverage tests |
+| RSK-038 | Unverified provider permissions or unavailable integration test environments lead to unsupported claims | 4×3 = 12 High | PO | Separate fixture from live verification; record blockers, supported versions and required human authorisation | WP-021, WP-055, WP-056, WP-063; DEC-048; connector evidence matrix |
+| RSK-039 | Domain or sender discovery leaks internal namespaces or sensitive query data to external services | 3×5 = 15 High | DEV | Separate internal/public views, opt-in enrichment, destination allowlists and data minimisation | WP-007, WP-037, WP-045; DEC-032/045; network capture using synthetic names |
+| RSK-040 | Platform failure unexpectedly affects production mail or DNS via configuration or deployment coupling | 2×5 = 10 High | DEV | Maintain out-of-path core, no automatic changes; isolate optional MTA-STS dependency and test core shutdown | WP-010, WP-026, WP-033; SC-19; topology and shutdown verification |
+
+## 4. Review priorities and release blockers
+
+The eight initially Critical risks are RSK-006, RSK-007, RSK-008, RSK-009, RSK-012, RSK-016, RSK-017 and RSK-018. The remaining 32 are High under the conservative inherent-risk assumptions. This is not a finding that AEGIS currently contains 40 vulnerabilities; the inspected repository contains no product implementation. Reassess likelihood as design and test evidence becomes available. Package dependencies and exposure gates determine implementation order.
+
+| Gate | Focus |
+|---|---|
+| WP-001 | Review risk methodology, licensing, dependency compatibility, team capacity and independent review needs. |
+| WP-010 | Verify secure bootstrap, scoped access, credentials, egress, recovery, release integrity and core independence. |
+| WP-026 | Verify ingestion safety, report deduplication, DNS correctness, job reliability, scope and initial performance. |
+| WP-036 | Verify forensic privacy, transport assessment correctness and isolated MTA-STS publication/recovery. |
+| WP-044 | Verify DNS views, active discovery limits, certificate and takeover evidence. |
+| WP-054 | Verify intelligence provenance, custom checks, approvals, baselines, scoring and notification reliability. |
+| WP-063 | Verify enterprise identity, least-privilege connectors and actual integration support. |
+| WP-069 | Verify reporting isolation, compliance claims, advanced backup, offline operation and signed updates. |
+| WP-073 | Verify representative workload, security regression, independent review where required, recovery and migration. |
+| WP-074 | Reconcile every open risk, exception and requirement against the release candidate revision. |
+
+Do not wait for a milestone gate to mitigate a risk that affects earlier functionality. A gate must not pass with unresolved release-blocking risks, failed mandatory tests, missing required approvals or unverified required independent review. An unavailable test environment must be recorded as Blocked or Not Run, not Passed. Follow the acceptance criteria and Definition of Done for evidence semantics.
+
+## 5. Risk lifecycle and treatment
+
+| State | Meaning |
+|---|---|
+| Open | Identified; treatment not yet verified. |
+| Treating | Approved mitigation is being implemented or tested. |
+| Monitoring | Controls verified; residual exposure remains under review. |
+| Accepted | Specific residual risk explicitly accepted by the appropriate authority with conditions and expiry. |
+| Closed | Exposure eliminated or risk no longer applicable, with evidence and PO decision. |
+| Reopened | Assumptions, controls, dependencies or scope changed; reassessment required. |
+
+Treatment options are avoid, mitigate, transfer/share where justified, or accept residual exposure. Transfer does not remove accountability. DEV records mitigation evidence; PO reviews and scores residual exposure using the same methodology. Record both inherent and residual scores; never overwrite the initial assessment without history. Material residual exposure requires human owner approval after PO recommendation. Non-material acceptance must remain within delegated authority and documented limits. Mandatory requirements cannot be silently waived; changes require the applicable decision and scope governance.
+
+Acceptance must specify the affected revision/scope, remaining exposure, compensating controls, approving authority, review or expiration date, and conditions for reopening. No indefinite acceptance by default. Link an actual exception record in DECISION_LOG.md where applicable. Expiry returns the risk to review; no automatic renewal. A control test failure or new vulnerability invalidates affected evidence and may reopen the risk.
+
+## 6. Review cadence and escalation
+
+- DEV checks relevant risks before starting a package, reports material changes or blockers promptly, and includes risk evidence in the handoff.
+- PO reviews risks when marking a package Ready, reviewing implementation, and at every milestone release gate. Review the full register before each stable release; during active development review open high/critical risks at least weekly when the agents are active.
+- Trigger immediate reassessment on new security issues, failed tests, dependency changes, changes to external interfaces, data handling, threat intelligence terms, infrastructure topology, or production dependency assumptions.
+- For a suspected real incident, stop the affected unsafe activity, preserve evidence without exposing secrets, notify the human owner and follow authorised incident procedures. Do not autonomously access or modify production systems.
+- If independent security or legal expertise is necessary but unavailable, record the blocker and escalate. PO review is not a substitute for specialist review where required.
+
+This cadence is a proposed operating rule, not an automated reminder or scheduled task.
+
+## 7. Persistent assessment record template
+
+Add a dated record when a risk changes. Do not duplicate the catalogue with conflicting current-state records: update the catalogue status summary or link the latest assessment from its row, retaining previous assessments in history.
+
+```markdown
+### RSK-NNN — Short title
+- Identified / last reviewed (UTC):
+- Identified by:
+- Accountable owner: PO
+- Treatment owner:
+- Category and affected assets/features:
+- Cause / event / consequence:
+- Affected milestone, WP, requirement, ADR or DEC IDs:
+- Assessment horizon and assumptions:
+- Inherent likelihood / impact / score / level:
+- Existing verified controls and evidence:
+- Treatment decision and planned actions:
+- Due gate / review date:
+- Implementation revision:
+- Verification method and evidence (PASS / FAIL / NOT RUN / BLOCKED / SKIPPED / NOT APPLICABLE / PARTIAL):
+- Residual likelihood / impact / score / level (or Not assessed):
+- Status:
+- PO review decision / date / revision:
+- Human approval or exception reference (if required):
+- Acceptance conditions / expiry / reopening triggers:
+- Remaining blockers and next action:
+```
+
+## 8. Initial status and next actions
+
+| Metric | Baseline |
+|---|---:|
+| Risk entries | 40 |
+| Critical inherent risks | 8 |
+| High inherent risks | 32 |
+| Open risks | 40 |
+| Verified mitigations | 0 |
+| Residual assessments | 0 |
+| Accepted exceptions | 0 |
+
+### Bootstrap triage — 2026-12-14
+
+PO reviewed the catalogue against 67ee825daf79 and the existing governance drafts. All 40 risks remain open. No control effectiveness or residual rating can be established from the inspected repository. The provisional inherent ratings and owners remain suitable for initial prioritisation.
+
+| Risk | Current assessment and next evidence |
+|---|---|
+| RSK-002, RSK-019, RSK-020 | There is no established application or runtime baseline. Limit the single DEV to WP-001 discovery. Require reproducible setup, an explicit dependency rationale and a durable handoff. Docker daemon and WSL access were denied in the PO session. Validate on an authorised runner or report blocked probes. |
+| RSK-018, RSK-021 | No CI, dependency inventory, image set or exact project SPDX declaration exists. The human owner accepted DEC-026 (AGPL-3.0-only). Review the DEC-027 licence and supply-chain proposal before affected bootstrap work and verify licence metadata alignment before WP-001 acceptance. Assess signing trust at DEC-050. |
+| RSK-007, RSK-008, RSK-009 | Egress, secret protection and scope isolation remain design obligations. Map trust boundaries now and require evidence at the affected v0.1 gates before adding consumers. |
+| RSK-016, RSK-017, RSK-040 | Single-host deployment needs controlled migrations, a clean restore with protected key material and proof the core is outside the mail/DNS traffic path. Verify at the WP-002, WP-009 and WP-010 gates. |
+| RSK-006, RSK-012 | Establish safe ingestion and sensitive-data boundaries before exposing report intake. WP-020 and WP-030 remain the respective detailed review gates. |
+| RSK-034 | Independent expert availability is unknown. PO will identify mandatory specialist review when reviewing high-risk designs. Escalate any unavailable required review to the human owner and hold the affected gate. |
+
+The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
