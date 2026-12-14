@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | WP-001 accepted; WP-002 ready for implementation |
+| Status | WP-001 accepted; WP-002 implementation changes requested |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/BACKLOG.md` |
@@ -40,7 +40,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
-| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Ready (implementation assigned) |
+| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Changes Requested (implementation review) |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready. [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment) authorises bounded implementation.
+- **Status:** Changes Requested. [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction) assigns F-015 through F-017.
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -158,10 +158,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve deployment and migration ADR; verify clean install, private ports and failure recovery.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
-- **Implementation reference:** Pending.
-- **Verification evidence:** [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). Product implementation and candidate-specific verification are pending.
-- **Review decision and revision:** Discovery reviewed at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. F-011 and F-014 closed for design. Implementation acceptance pending.
-- **Remaining risks / blockers:** Verify the product maintenance lock and artifact-bound recovery, both proxy modes, platform matrix and candidate image findings per [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment). RSK-016/017/018/021/036 remain open.
+- **Implementation reference:** [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`.
+- **Verification evidence:** [deploy run 49365098539](https://github.com/Patgart/AEGIS/actions/runs/49365098539) passed on both architectures. Both proxy modes and IPv6 are evidenced. Recovery finalization and scan scope require correction. See [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction).
+- **Review decision and revision:** Changes Requested at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`. No implementation acceptance.
+- **Remaining risks / blockers:** F-015 interrupted finalization, F-016 artifact verification and recovery binding, F-017 runtime scan coverage and disposition matching. RSK-016/017/018/021/036 remain open.
 
 ### WP-003 — Application shell, API and internationalisation
 

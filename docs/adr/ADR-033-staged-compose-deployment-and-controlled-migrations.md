@@ -61,6 +61,8 @@ Implement the probe assertions as the WP-002 deployment test suite in CI on amd6
 
 Approve the staged topology, proxy trust boundary and r3 recovery contract. The implementation must serialize the complete host-side maintenance operation, enforce writer shutdown before capture, protect the record and its independently stored digest from application writes, and bind the actual pinned previous and target image digests. The probe uses one image for simulated releases. Verify restore and privileges before cutover on the actual deployment. See [COORD-20261214-PO-011](../../project/AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment).
 
+At the first implementation review (`1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`), product deployment CI was approved within WP-002. F-015 and F-016 require proof of restart-safe finalization and continuous binding of the exact signed artifacts across release registration, failure decisions and recovery. No change to this ADR's accepted design. See [COORD-20261214-PO-012](../../project/AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### WP-002 implementation review — 2026-12-14
+
+- **Disposition:** Changes Requested for [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`. See [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction). The approved design and Gunicorn approval remain in force.
+- **Approved (PO):** `deploy.yml` replaces the discovery workflow as disposable regression CI. It uses pinned actions, read-only permissions, hosted two-architecture runners and synthetic test keys. It has no production signing or publication authority.
+- **Returned for correction:** WP-002 runtime scan evidence and the DEV applicability request. The 64 app-image High rows reconcile to raw evidence at this revision. The gate does not enforce version or artifact scope and the other deployable images have no scan evidence. No risk exception granted.
+- **Outstanding:** Restart-safe finalization and verified artifact continuity as implementation evidence under ADR-033 / DEC-028. DEC-028 shared schema and API remain with WP-003. Full-instance recovery remains with DEC-034/WP-009. Production signing trust and release policy remain with DEC-050/WP-010.
+
 ### WP-002 r3 design approval — 2026-12-14
 
 - **Disposition:** Discovery reviewed. [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). WP-002 is Ready for implementation under [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment). F-011 and F-014 closed at design level.

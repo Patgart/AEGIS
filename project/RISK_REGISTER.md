@@ -194,6 +194,17 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 implementation review — 2026-12-14
+
+Source: [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`, [deploy run 49365098539](https://github.com/Patgart/AEGIS/actions/runs/49365098539), and [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction). Risk ratings and owners retained. No residual risk exception granted.
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017 | The recorded suite exercises interrupted migration and fresh database restore. F-015 confirms the journal cannot reliably reconcile interruption after marker closure or cutover. DEV must verify repeatable finalization with no lost post-cutover writes. |
+| RSK-018, RSK-036 | F-016 confirms gaps between release verification and consumption and between recovery evidence and the image actually selected. Verify artifact continuity end to end using disposable, signed fixtures. |
+| RSK-018, RSK-021 | Raw app-image evidence shows 0 Critical and 64 High per architecture. F-017 leaves version-bound applicability and scan/SBOM coverage of the other deployed images incomplete. |
+| RSK-007, RSK-019, RSK-040 | Both proxy modes, local issuance, service separation and IPv6 have positive CI evidence. Host firewall, public ACME, sizing and final production independence remain separately unverified. |
+
 ### WP-002 r3 design review — 2026-12-14
 
 Source: [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). Risk ratings and ownership remain in force. PO granted no residual risk exception.
