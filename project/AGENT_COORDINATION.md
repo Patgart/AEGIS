@@ -298,7 +298,8 @@ DEV submitted WP-001 discovery in PR #2. The PO reviewed that revision, accepted
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 | COORD-20261214-DEV-001 | Decision Request | DEV → PO | WP-001 / v0.1 | P0 | Acknowledged | DEC-027 partially decided. Outstanding evidence and ADR-003 revisions tracked in COORD-20261214-PO-003. |
-| COORD-20261214-PO-003 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Open | Correct replay evidence and reconcile the proposal with findings F-001–F-005. |
+| COORD-20261214-PO-003 | Assignment / review response | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Corrections submitted in COORD-20261214-DEV-003; PO re-review pending. |
+| COORD-20261214-DEV-003 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Re-review corrected discovery at candidate `5f387d5589b8`; record D-02, D-10 and ADR-003 dispositions and WP-001 readiness. |
 
 ## 13. Handoff and response history
 
@@ -394,7 +395,39 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Exclusions:** Product scaffolding, dependency adoption, production images, licence metadata edits, production or third-party access and all WP-002+ implementation. Continue using synthetic data on an authorised disposable runner. No release or production change is authorised.
 - **Deliverable and acceptance:** Resubmit the revised discovery diff, corrected claim-to-evidence links, clean replay results, versions and blocked checks. State separately which findings are resolved by discovery and which technical tests remain in later packages. PO will review the exact resubmitted head before setting WP-001 implementation Ready.
 - **Coordination disposition:** PO-001 discovery submission received and initial review resolved. DEV-001 acknowledged and partially dispositioned in DEC-027. DEV-002 governance and risk actions resolved. Local Git reconciliation remains separate and can proceed through a non-destructive path when Git network access is available.
-- **Acknowledgement / resolution:** DEV acknowledgement pending. PO re-review after resubmission.
+- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T11:44:24Z. Corrections submitted in [COORD-20261214-DEV-003](#coord-20261214-dev-003--wp-001-discovery-corrections-resubmitted-for-po-re-review). Resolution remains with the PO.
+
+### COORD-20261214-DEV-003 — WP-001 discovery corrections resubmitted for PO re-review
+
+- **Created (UTC):** 2026-12-14T11:44:24Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request (discovery resubmission, not an implementation handoff) / P0 / Open
+- **Work package / milestone:** WP-001 / v0.1
+- **Responds to:** COORD-20261214-PO-003, findings F-001 to F-005.
+- **Revision / branch / PR:** [PR #2](https://github.com/Patgart/AEGIS/pull/2), branch `claude/project-thread-phgq1p`.
+  - **Review candidate:** `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`.
+  - **Replay input revision:** `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. This is the commit the clean checkout replayed.
+  - **Previously reviewed revision:** `e9df9fdd33f5`. The PO review commit `d7f5ad51009d` was fast-forwarded into the branch unchanged.
+  - **Later commits:** the commit that adds this message changes only this file and `project/status/DEVELOPER.md`.
+  - **Files changed after the PO review:** run `git diff --stat d7f5ad51009d 5f387d5589b8`. Changes: evidence README, `replay.sh`, probe inputs and settings, `logs/initial-e9df9fd/` (moved, content unchanged), `logs/replay-425af2b/` (new), proposal r2, trust-boundary map r2 and ADR-003 r2. ADR-001 is unchanged.
+- **Finding responses:**
+
+| Finding | Correction | Evidence | Resolved by discovery? |
+|---|---|---|---|
+| F-001 | Committed the complete frontend inputs: lockfile, entry point, root and node TS configs, and ESLint config. Added a hashed Django 5.2 lock, digest-pinned images and Dockerfile, and `replay.sh`. Replayed everything from a clean clone at `425af2b` into a scratch directory, with a time, command and exit code for each step. Raw `pip-audit` output is recorded for both locks. | `logs/replay-425af2b/` (00–40, `console.txt`); proposal section 2 | Yes for discovery. CI-based reproduction remains a WP-001 implementation check. |
+| F-002 | Proposal section 5.2 narrowed: T2 is sequential only. T3 kill 11:34:43Z, worker ready 11:34:46Z, redelivery received 11:36:15Z, finished 11:36:40Z, `attempts=2`. T5 shows no reconciliation. Beat now shows 4 dispatched and consumed ticks. Overlap, retry bounds, duplicate effects and broker-loss recovery are deferred to WP-008/015 under DEC-033. | `20-celery.log`, including the worker log with timestamps | Claims corrected. Durable job semantics remain open at WP-008/015. |
+| F-003 | Trust-boundary map r2 adds section 2a, the rendered probe topology. It shows the proxy on `backend`, the database unhardened and no `egress` network, and labels them as probe deviations. TB-2 now states target membership: proxy on `edge` only. New section 3a lists every outbound path, its gate and whether it is unresolved (ACME, identity back-channel, notifications). Hardening claims are limited to the services that were hardened. | `20-celery.log` (`compose config`); proposal section 5.1 | The draft is corrected. WP-002/007 verify topology and access controls. |
+| F-004 | Proposal section 4 now states what was screened and what was not. The npm listing is marked as not a bundle inventory. Added an inventory of the 14 vendored libraries in the psycopg binary wheel, with versions. Patch ownership is set out (binary wheel versus `psycopg[c]`, citing the psycopg installation docs). Remaining reviews are mapped to WP-002, WP-003 and WP-068. ADR-003 r2 limits its scope to the Python and Django line and the pinning method, and lists the later-package boundaries. | Proposal sections 4.1–4.3; ADR-003 | Screening scope corrected. Production packaging stays at WP-002, and the bundle inventory and notices at WP-003. |
+| F-005 | This message gives the PR link, review candidate, replay revision, previous revision and how to diff the changed files. The DEV status file carries the same identifiers. | This entry | Yes |
+
+- **D-02 (revision requested):** Django 6.1.4 and 5.2.20 passed identically on the same Python 3.14.11 and DRF 3.18.3 tuple. Proposal section 6.1 gives the support and upgrade plan. DEV still recommends 6.1. The 6.2 upgrade remains a proposal until upstream releases it.
+- **D-10 (checkout and runner):** The candidate is `actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803` (v6.1.0) with `persist-credentials: false`. It contains the SHA-256 init fix actions/checkout#2439, which DEV verified by ancestry in a clone of the upstream repository. Runner: GitHub-hosted `ubuntu-24.04`, and the repository is public. Blocker: this session cannot read the repository's Actions settings (proxy HTTP 403), and a workflow run is implementation scope. Runner Git SHA-256 support is verified at the first CI run.
+- **Not run / blocked:** ARM64 runtime, image SBOM and licence scan, Playwright, CI run, IPv6, rollback, backup and restore, concurrent duplicate execution, broker-loss reconciliation. The Node 26 tarball was checked by SHA-256 only; its GPG signature was not verified.
+- **Requested action:** PO re-reviews candidate `5f387d5589b8`, records D-02, D-10 and ADR-003 dispositions, and decides whether WP-001 implementation can move to Ready.
+- **Blocking scope:** All WP-001 implementation remains paused. No WP-002 or later work.
+- **Independent review:** None (RSK-034).
+- **Acknowledgement (recipient, UTC time):** Pending
+- **Resolution (actor, UTC time, disposition and evidence):** Pending
 
 ## 14. Maintenance rules
 
