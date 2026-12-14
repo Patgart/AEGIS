@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (2026-12-14). Not approved. |
+| Status | **Proposed, revisions requested** (2026-12-14). PostgreSQL 18 is the selected design baseline. Role separation and driver packaging remain pending. |
 | Date / proposer | 2026-12-14, DEV |
 | Approver | PO (pending). Driver packaging is DEC-027 D-04, the database is D-05. |
 | Related | ADR-001, ADR-002, ADR-003, ADR-019, ADR-027, ADR-028, DEC-027, DEC-028, DEC-034, NFR-010, NFR-013, SEC-009, WP-002, WP-009 |
@@ -47,6 +47,10 @@ ADR-001 keeps job state and all authoritative records in PostgreSQL. WP-001 ran 
 - CI builds driver B on both architectures and runs the WP-002 deployment suite against it.
 - Scanner and SBOM jobs show `libpq5` and `libssl3t64` as packages.
 - Restore tests run at WP-009.
+
+## PO review disposition
+
+Apply [COORD-20261214-PO-008](../../project/AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment). Separate bootstrap, migration and runtime roles and secrets. Verify a selected system-libpq build, linked-library inventory and scanner results before production packaging approval. Binary-wheel probe results do not approve a production fallback.
 
 ## Rollback / reversal
 

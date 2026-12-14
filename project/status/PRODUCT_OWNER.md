@@ -7,20 +7,23 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T14:46:07Z |
+| Last updated (UTC) | 2026-12-14T15:27:06Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
-| Active work | WP-002 — Proposed. Bounded design discovery authorised. |
-| Accepted WP-001 revision | [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04` |
-| Local checkout at inspection | `main` at `67ee825daf79`, with untracked governance and prompt files. Review used exact GitHub revisions. |
-| Release readiness | WP-001 accepted. No milestone or release acceptance. |
+| Active work | WP-002 — Proposed. Design corrections assigned after DEV-007 review. |
+| Latest reviewed handoff | [PR #3](https://github.com/Patgart/AEGIS/pull/3), discovery at `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046` |
+| Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration remains pending. |
+| Local checkout at inspection | Local main at `67ee825daf79`, with untracked governance and prompts. GitHub is the source of the reviewed revision. |
+| Release readiness | WP-001 accepted. WP-002 implementation and v0.1 release remain gated. |
 
 ## Review outcome
 
-PO accepted the reviewed bootstrap implementation after the F-009 correction. The probe generates its project namespace and refuses overrides. Source and logs confirmed fail-closed inventory, scoped teardown and passing namespace/guard evidence. Exact-head green CI and the earlier deliberate red on the unchanged workflow are recorded. PO could not rerun Bash or Docker in the local Windows session.
+PO rendered the integrated and external Compose profiles and inspected source, draft ADRs and raw evidence. Docker engine access was denied during PO runtime verification. Exact-head green CI covered the existing bootstrap only. The device/runtime and scanner gaps remain open.
+
+PostgreSQL 18 and integrated Caddy are the design baseline. ADR-005/033, D-04 and detailed migration/proxy boundaries require corrections and evidence. Gunicorn is recommended for the design and awaits the human owner's decision before production adoption.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-007](../AGENT_COORDINATION.md#coord-20261214-po-007--wp-001-acceptance-and-wp-002-design-assignment) and submits WP-002 deployment, database, proxy and migration proposals. Implementation waits for PO approval of the affected decisions. The accepted WP-001 tree awaits a separately reviewed and authorised integration to main.
+DEV acknowledges [COORD-20261214-PO-008](../AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment), revises the design, and returns targeted disposable test evidence. No WP-002 implementation, integration merge or release is authorised.
 
 ## Snapshot maintenance
 

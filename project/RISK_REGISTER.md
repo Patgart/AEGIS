@@ -194,6 +194,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 deployment discovery review — 2026-12-14
+
+Reviewed proposal and disposable probes at `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-008, RSK-016, RSK-017 | Network isolation and non-root containers were demonstrated, but the probe shared the database bootstrap role with app and migrator. Require separate roles and secrets. One transactional failure rolled back. Review partial upgrade, compatibility checks and recovery from non-atomic failures before relying on image rollback. |
+| RSK-007, RSK-019, RSK-036, RSK-040 | Integrated mode renders private backend and edge networks. Existing-proxy mode adds a non-internal network and trusts forwarded proto from a host-only listener. Require an enforceable egress and trusted-proxy boundary. Verify both modes with a real proxy fixture. Limit the optional proxy initializer to one-shot volume ownership only. |
+| RSK-018, RSK-021, RSK-034 | Syft produced a candidate inventory with known binary-wheel blind spots. The scanner failed to load its advisory database, system libpq was not built, and the final-stage copy includes build inputs. Require a minimal image, working scan, package provenance, applicable notices and evidence by supported target. |
+
 ### WP-001 acceptance risk review — 2026-12-14
 
 The PO accepted WP-001 at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. No catalogue risk was closed or re-rated.

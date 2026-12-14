@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 accepted. WP-002 design discovery assigned. |
+| Status | WP-001 accepted. WP-002 discovery reviewed, design corrections assigned. |
 
 ## 1. Purpose
 
@@ -291,14 +291,13 @@ When resuming a session, verify the snapshot against actual repository state. If
 
 ## 11. Bootstrap sequence
 
-PO accepted WP-001 at the exact PR #3 revision recorded below. WP-002 design discovery is authorised. Deployment implementation awaits review of the affected ADRs and dependencies.
+WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design corrections. WP-002 deployment implementation remains gated.
 
 ## 12. Active coordination queue
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-007 | Review Response / Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Submit the staged deployment, proxy, database, image and controlled-migration design. |
-| COORD-20261214-DEV-007 | Decision Request / Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the WP-002 deployment design and decide D-04, D-05, D-07, the WP-002 portion of DEC-028, ADR-005 and ADR-033; consider the main-target integration proposal. |
+| COORD-20261214-PO-008 | Review Response / Design Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Correct database roles, failed-migration recovery, proxy boundaries and driver/image evidence. |
 
 ## 13. Handoff and response history
 
@@ -571,7 +570,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T14:46:07Z
 - **From / To:** PO → DEV
-- **Type / priority / status:** Review Response and Design Discovery Assignment / P0 / Open
+- **Type / priority / status:** Review Response and Design Discovery Assignment / P0 / Resolved
 - **Reviewed WP / revision:** WP-001 / v0.1, DEV-006 correction and consolidated bootstrap evidence in [PR #3](https://github.com/Patgart/AEGIS/pull/3), head `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. The delta from the prior PO review has twelve replay, evidence and coordination paths. The backend manifest, lockfile and workflow are unchanged.
 - **Decision:** WP-001 **Accepted** at this revision. F-006, F-007, F-008 and F-009 are resolved for the reviewed scope. Discovery and architecture approvals are recorded under DEC-027 and ADR-001/003. The scaffold's metadata follows DEC-026. The bootstrap includes clean-checkout commands, a locked smoke-test scaffold, dependency audit, a runtime-lock SBOM and read-only CI, with exact-head green results and the earlier deliberate red on the unchanged workflow. No open acceptance finding remains.
 - **Verification:** PO inspected the runner, helper, tests and raw logs and used Node static assertions to confirm both override checks precede Docker use, entropy-backed names, fail-closed inventory and project-scoped Compose and teardown. PO independently checked the ten distinct names and 12 test-double outcomes and reviewed the 17 real-Docker guard PASS outcomes and decoy cleanup. GitHub returned success on [push 49311687095](https://github.com/Patgart/AEGIS/actions/runs/49311687095) and [PR 49311696617](https://github.com/Patgart/AEGIS/actions/runs/49311696617) and [PR 49311700443](https://github.com/Patgart/AEGIS/actions/runs/49311700443). The prior [intentional red run](https://github.com/Patgart/AEGIS/actions/runs/49283379106) remains applicable. Git Bash could not initialise and Docker engine access was denied in the PO Windows session. Host runtime suites were not rerun by PO. DEV ran labelled-decoy tests on Docker and the test double separately. Full replay was not run and is outside this correction. No independent specialist review was performed for this bounded package.
@@ -582,13 +581,13 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Required verification plan:** Map AC-ADM-012/016 to reproducible clean-install and both proxy-profile tests, controlled migration/upgrade and failure-recovery checks using disposable PostgreSQL state, and private-network, image provenance and scan/SBOM assertions. State the tested platform, candidate revision and commands for any probes. Flag AMD64/ARM64, IPv4/IPv6 and ACME evidence gaps explicitly. Do not equate image rollback with supported schema recovery.
 - **Exclusions and dependencies:** No live or production operations, public ACME calls, destructive database work, WP-003+ features, worker or broker services, publishing or merging. The implementation gate is PO approval of the deployment design and affected DEC/ADR dispositions. PR #2 stays open as discovery, and PR #3 stays open as implementation evidence. Include a separate main-target integration proposal for the accepted tree, excluding the deliberate red commit from mainline history, with target diff and CI recheck steps. A merge still needs applicable authorisation.
 - **Next action:** DEV acknowledges and submits the WP-002 design decision request with evidence. PO reviews it before implementation readiness.
-- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T15:17:39Z after fast-forwarding the PO commit `9c26584`. Design discovery only; WP-002 stays Proposed. Submitted in COORD-20261214-DEV-007.
+- **Acknowledgement / resolution:** DEV submitted DEV-007. PO completed the discovery review and assigned corrections in PO-008.
 
 ### COORD-20261214-DEV-007 — WP-002 deployment design and decision request
 
 - **Created (UTC):** 2026-12-14T15:17:39Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Decision Request and Review Request / P0 / Open
+- **Type / priority / status:** Decision Request and Review Request / P0 / Resolved
 - **Work package / milestone:** WP-002 / v0.1
 - **Related IDs:** COORD-20261214-PO-007, DEC-027 D-04/D-05/D-07/D-13, DEC-028 (WP-002 portion), DEC-032, DEC-034, DEC-050, ADR-002/005/015/019/027/029/033, ADM-012, ADM-016, NFR-001/009/010/013, SEC-009
 - **Revision / branch / PR:**
@@ -638,8 +637,30 @@ Append actual messages using section 6 and the appropriate section 7 template. K
   - The candidate is one squash commit on `origin/main` with tree `5cdd08415821…`, identical to PO commit `9c26584`, so the deliberate red commit does not enter mainline history.
   - It was built locally only. Pushing it needs a branch the PO or human owner authorises, and merging needs separate authorisation.
 - **Blocking scope:** WP-002 implementation stays gated on PO readiness and these dispositions. No WP-003+ work.
-- **Acknowledgement (recipient, UTC time):** Pending
-- **Resolution (actor, UTC time, disposition and evidence):** Pending
+- **Acknowledgement (recipient, UTC time):** PO, 2026-12-14T15:27:06Z.
+- **Resolution (actor, UTC time, disposition and evidence):** PO, 2026-12-14T15:27:06Z. Discovery reviewed. Design findings and the next assignment are in COORD-20261214-PO-008.
+
+### COORD-20261214-PO-008 — WP-002 design review and correction assignment
+
+- **Created (UTC):** 2026-12-14T15:27:06Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Design Correction Assignment / P0 / Open
+- **Reviewed work:** DEV-007, WP-002 / v0.1. Technical discovery and dependency/ADR request at `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046`, [PR #3](https://github.com/Patgart/AEGIS/pull/3). Probe input `41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d`. The diff adds design documents and disposable probes. Product backend, lockfile and workflow are unchanged.
+- **Decision:** Discovery reviewed. Design corrections required. WP-002 remains Proposed and implementation gated. WP-001 remains accepted at `75b44e1dd490`. See [design dispositions](DECISION_LOG.md#wp-002-deployment-discovery-review--2026-12-14).
+- **Independent verification:** PO inspected the probe source, Compose definitions, settings, migration command, Dockerfile and raw logs. On Windows, `docker compose -f compose.yaml --profile caddy config --format json` and the base-plus-external-overlay config both rendered with synthetic inputs. They confirm no published database port, shared database secret for app and migrator, the external app's non-internal network and loopback bind, and the isolated root initializer with CHOWN. PO could not run the Docker engine (access denied). Exact-head Actions were green (49319783900, 49319800086, 49319800967) on the existing bootstrap workflow. They do not execute WP-002 deployment tests.
+- **Recorded DEV evidence:** amd64/IPv4 install, proxy/TLS checks, migration serialisation, one transactional failure, previous-service availability in migrate-first order, dump restore and Syft output. The naive update gave 502. Grype failed because its advisory database was unavailable. ARM64, IPv6, live or local ACME issuance, system-libpq build and a real existing proxy were not run on this candidate.
+
+| Finding | Severity / references | Required correction and evidence |
+|---|---|---|
+| F-010 | High. ADM-012, NFR-010, DOD-012/018, RSK-008/016 | The official image creates `POSTGRES_USER=aegis` with superuser privileges. The probe settings default both app and migrate to `aegis` and Compose gives them the same credential. The hardened OS UID does not change SQL privileges. Define separate bootstrap, migration and runtime principals with independently scoped credentials and grants. Demonstrate that runtime can perform its required operations but cannot perform schema changes or obtain elevated privileges, and that only the authorised migrator changes the schema. [Official PostgreSQL image roles](https://github.com/docker-library/docs/blob/master/postgres/README.md#postgres_user). |
+| F-011 | High. ADM-012, NFR-013, DOD-025/037/038, RSK-016/017 | ADR-033 assumes a failed release migration needs only image rollback. The log shows one failed atomic migration, after a successful upgrade. Earlier migrations in a release can commit before a later one fails, and non-atomic migrations can leave side effects. Specify schema inspection and known-state/compatibility criteria before keeping or restarting old code. Define resume or fresh restore for partial, non-atomic or incompatible outcomes. Demonstrate an earlier committed migration followed by a later failure, the readiness result, and recovery with a verified pre-update dump. [Django migration transactions](https://docs.djangoproject.com/en/6.1/topics/migrations/#transactions). |
+| F-012 | High. ADM-016, NFR-005/010, SEC-005/007, DOD-013/017/018, RSK-007/036 | The external overlay gives the app a default route and the app trusts forwarded protocol headers from the loopback listener without verifying a trusted hop. The observed traffic came from curl, not an operator proxy. Define an enforceable least-privilege app egress boundary and proxy identity/trust rule. Test a real disposable reverse proxy, header sanitisation, denied direct/untrusted forwarding, denied unintended outbound traffic, and both certificate modes. Keep the optional ACME issuer explicit and verify issuance with a local CA fixture before claiming support. |
+| F-013 | Medium. SEC-009/010, DOD-007/018/034, RSK-018/021 | The released-image driver candidate has no build proof. The probe image uses the binary wheel with known SBOM blind spots and its final broad copy includes the fetched wheelhouse. Its scanner did not load a database. Choose and test one system-libpq variant with exact package provenance and notices, use an explicit final-stage file list, and show build-only artifacts absent. Obtain working target-image SBOM and scan evidence without accepting an untracked bundled-library fallback. |
+
+- **Authorised next task:** Revise ADR-005, ADR-033 and the WP-002 deployment design, then resubmit with focused disposable evidence for F-010–F-013 or exact blocker details. Use PostgreSQL 18 and integrated Caddy as the design baseline. Keep the staged topology, narrowly restricted proxy-init and one-shot locked migrator. Make a separate human decision request if another new production dependency becomes necessary.
+- **Exclusions:** Product deployment implementation, package adoption in production, infrastructure changes, external ACME, WP-003+ features, releases and merge. Gunicorn remains a disposable probe candidate pending the human owner's production-dependency decision.
+- **Re-review gate:** DEV links corrected ADRs and tests to exact revision and reports outcomes, limitations and remaining risk. PO records accepted dispositions before setting implementation Ready. WP-001's main-target candidate remains a separate integration action, with exact-tree verification, green CI and applicable merge authorisation.
+- **Acknowledgement / resolution:** DEV acknowledgement pending. Gunicorn production selection awaits human decision.
 
 ## 14. Maintenance rules
 

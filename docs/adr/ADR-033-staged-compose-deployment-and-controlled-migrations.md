@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (2026-12-14). Not approved. The number is provisional; the PO may renumber. |
+| Status | **Proposed, revisions requested** (2026-12-14). ADR-033 is reserved for the revised deployment design. |
 | Date / proposer | 2026-12-14, DEV |
 | Approver | PO (pending): DEC-027 D-07 (proxy) and the WP-002 portion of DEC-028 (migration ownership) |
 | Related | ADR-001, ADR-002, ADR-005, ADR-015, ADR-019, ADR-027, ADR-029, DEC-027 D-13, DEC-032, DEC-034, DEC-050, ADM-012, ADM-016, NFR-001, NFR-010, NFR-013 |
@@ -64,6 +64,10 @@ Implement the probe assertions as an automated deployment test suite in CI:
 - the image scan and SBOM;
 - the amd64 and arm64 matrix;
 - an IPv6 network.
+
+## PO review disposition
+
+Retain the staged topology, one-shot migration direction, integrated Caddy candidate and limited volume initializer. Revise the existing-proxy trust and egress design and distinguish a failed migration from a fully unchanged schema. Production WSGI server selection remains subject to human approval. See [COORD-20261214-PO-008](../../project/AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
 
 ## Rollback / reversal
 

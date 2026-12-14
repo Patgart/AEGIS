@@ -71,7 +71,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
 | ADR-003 | Python 3.14 and Django 6.1 for bootstrap with hash-locked dependencies | Accepted for WP-001. DRF/OpenAPI adoption at WP-003. | WP-001 |
 | ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
-| ADR-005 | PostgreSQL authoritative database | Proposed | WP-002 |
+| ADR-005 | PostgreSQL authoritative database | Proposed revision. PostgreSQL 18 selected at design level. Role model and production driver remain pending. | WP-002 |
 | ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
 | ADR-007 | Unified asset inventory and typed relationships | Proposed | WP-011 |
 | ADR-008 | Shared assessment engine and versioned check contract | Proposed | WP-013 |
@@ -195,6 +195,18 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### WP-002 deployment discovery review — 2026-12-14
+
+- **Disposition:** Discovery reviewed, design corrections required against `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046` ([PR #3](https://github.com/Patgart/AEGIS/pull/3)). Probe inputs were `41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d`. WP-002 stays Proposed and implementation remains gated. The design commit contains no product implementation.
+- **D-05:** Select PostgreSQL 18 from the official Debian-based image at design level. Keep the private network, digest pinning, SCRAM and data checksums. The amd64 probe supports this direction. Adoption requires the separated role model, selected digest verification and target-platform evidence. ADR-005 remains Proposed pending revisions.
+- **D-04:** Prefer system libpq managed by Debian for the production proposal. Prove a single selected Psycopg variant, its actual linked libraries, patch and licence inventory, and target-platform builds. The binary-wheel probe demonstrates compatibility. It does not authorise a production fallback with bundled libraries missing from the package SBOM. [Psycopg installation options](https://www.psycopg.org/psycopg3/docs/basic/install.html).
+- **D-07/D-13:** Select Caddy as the integrated candidate and retain the existing-proxy requirement and staged service sequence. The proposed existing-proxy trust and network design is returned for revision. ACME must name the operator's chosen issuer and pass local issuance and trust tests before claiming support. Reserve ADR-033 for the revised deployment proposal.
+- **Proxy initialisation:** Permit the design to retain the separate, one-shot `proxy-init` on dedicated Caddy volumes only, with `CAP_CHOWN`, no network, no host bind/sensitive mount, no Docker socket and no recursive changes. Keep an operator-prepared ownership path for hosts where the init model cannot be used. This is a narrow design choice within NFR-010, not approval of the deployment.
+- **DEC-028 (WP-002 portion):** Accept the one-shot migrator, advisory-lock direction and host-managed migrate-first sequence as principles. Require separate database roles, precise partial-progress recovery and verification before approval of the detailed design. Preserve the WP-003 API contract gate and WP-009 full recovery gate. [Django migration transactions](https://docs.djangoproject.com/en/6.1/topics/migrations/#transactions).
+- **New production dependency:** Gunicorn 27.0.1 is the recommended WSGI server for this stack, based on the probe and its operationally simple fit. Treat it as a new production dependency requiring human project-owner approval under AGENTS.md §6. Disposable evaluation can proceed while approval is pending.
+- **WP-001 integration:** Prefer a single main-target squash candidate containing precisely the accepted bootstrap tree plus its acceptance records (`9c265841a03d`). Keep intentional CI failure history and WP-002 probe changes outside that candidate. The DEV's local-only candidate and exact-tree equivalence must be verified on a named branch, with passing main-target CI, before an authorised merge. No integration or merge was authorised by this review.
+- **Disposition record:** [COORD-20261214-PO-008](AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
 
 ### WP-001 implementation acceptance — 2026-12-14
 

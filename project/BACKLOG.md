@@ -40,7 +40,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
-| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Proposed (design discovery assigned) |
+| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Proposed (design corrections assigned) |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
@@ -146,8 +146,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Proposed. Design discovery authorised in [COORD-20261214-PO-007](AGENT_COORDINATION.md#coord-20261214-po-007--wp-001-acceptance-and-wp-002-design-assignment).
-- **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Implement after PO readiness and approval of the deployment, migration and dependency decisions. Base discovery on the accepted revision while main integration is pending.
+- **Status:** Proposed. Discovery reviewed against `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046`. [Design corrections assigned](AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
+- **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Continue design corrections on the accepted baseline. Implementation requires PO readiness, corrected ADR-005/033, the WP-002 portion of DEC-028 and human approval of any new production dependency (Gunicorn proposal).
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
   - ADM-016: Support integrated or existing reverse proxy, custom HTTPS certificates and optional ACME.
