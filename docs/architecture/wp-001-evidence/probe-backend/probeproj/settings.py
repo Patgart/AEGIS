@@ -17,3 +17,7 @@ CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": int(os.environ.get("VIS_TIMEOUT", "3600"))}
 CELERY_TASK_IGNORE_RESULT = True
+TIME_ZONE = "UTC"  # log timestamps in UTC (Django's default is America/Chicago)
+CELERY_TIMEZONE = "UTC"
+if os.environ.get("PROBE_BEAT") == "1":
+    CELERY_BEAT_SCHEDULE = {"probe-tick": {"task": "probeproj.probeapp.tasks.tick", "schedule": 5.0}}

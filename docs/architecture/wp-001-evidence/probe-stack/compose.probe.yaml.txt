@@ -6,13 +6,14 @@ x-hardening: &hardening
   security_opt: ["no-new-privileges:true"]
 x-app: &app
   <<: *hardening
-  image: aegis-probe-py:${PY:-3.14}
+  image: aegis-probe-py:${PROBE_TAG:-django61}
   environment: &appenv
     PROBE_SECRET_KEY: probe-only-not-a-secret-0123456789abcdefghijklmnopqrstuvwxyz
     PGHOST: db
     PGPASSWORD: probe-only-password
     BROKER_URL: redis://:probe-only-broker-pass@broker:6379/0
     VIS_TIMEOUT: "${VIS_TIMEOUT:-3600}"
+    PROBE_BEAT: "${PROBE_BEAT:-0}"
   tmpfs: ["/tmp"]
   networks: [backend]
   depends_on:
@@ -20,14 +21,14 @@ x-app: &app
     broker: {condition: service_healthy}
 services:
   db:
-    image: postgres:18
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     environment: {POSTGRES_USER: probe, POSTGRES_PASSWORD: probe-only-password, POSTGRES_DB: probe}
     networks: [backend]
     volumes: [dbdata:/var/lib/postgresql]
     healthcheck: {test: ["CMD", "pg_isready", "-U", "probe"], interval: 2s, retries: 30}
   broker:
     <<: *hardening
-    image: valkey/valkey:9
+    image: valkey/valkey:9@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
     user: "999:999"
     command: ["valkey-server", "--appendonly", "yes", "--protected-mode", "yes", "--requirepass", "probe-only-broker-pass", "--bind", "0.0.0.0", "--enable-protected-configs", "no", "--enable-debug-command", "no"]
     networks: [backend]
