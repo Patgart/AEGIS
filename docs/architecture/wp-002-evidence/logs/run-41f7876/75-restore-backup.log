@@ -1,0 +1,13 @@
+### 75-restore-backup — started 2026-12-14T15:13:50Z
+# Restore the pre-update backup into a scratch database and compare (mechanics only; product recovery is WP-009)
+--- [2026-12-14T15:13:50Z] $ C exec -T db createdb -U aegis aegis_restore
+--- exit=0
+pg_restore exit=0
+--- [2026-12-14T15:13:51Z] $ C exec -T db psql -U aegis -d aegis_restore -Atc select string_agg(name, ',' order by id) from probecore_item
+synthetic-0,synthetic-1,synthetic-2
+--- exit=0
+--- [2026-12-14T15:13:51Z] $ C exec -T db psql -U aegis -d aegis_restore -Atc select to_regclass('public.probeupgrade_tag') is null as release2_table_absent
+t
+--- exit=0
+--- [2026-12-14T15:13:51Z] $ C exec -T db dropdb -U aegis aegis_restore
+--- exit=0

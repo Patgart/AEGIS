@@ -1,0 +1,99 @@
+### 86-acme-configuration-only — started 2026-12-14T15:14:09Z
+# ACME is configuration-only here: adapt the Caddyfile offline (no network) and show the issuers
+--- [2026-12-14T15:14:09Z] $ docker run --rm --network none -e AEGIS_SITE=aegis.example -e AEGIS_TLS=admin@aegis.example -v /tmp/wp2final-scratch/stack/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 caddy adapt --config /etc/caddy/Caddyfile --pretty
+{
+	"admin": {
+		"disabled": true
+	},
+	"apps": {
+		"http": {
+			"servers": {
+				"srv0": {
+					"listen": [
+						":8443"
+					],
+					"routes": [
+						{
+							"match": [
+								{
+									"host": [
+										"aegis.example"
+									]
+								}
+							],
+							"handle": [
+								{
+									"handler": "subroute",
+									"routes": [
+										{
+											"handle": [
+												{
+													"handler": "headers",
+													"response": {
+														"deferred": true,
+														"delete": [
+															"Server"
+														],
+														"set": {
+															"Strict-Transport-Security": [
+																"max-age=31536000"
+															]
+														}
+													}
+												},
+												{
+													"handler": "reverse_proxy",
+													"headers": {
+														"request": {
+															"set": {
+																"X-Forwarded-Proto": [
+																	"https"
+																]
+															}
+														}
+													},
+													"upstreams": [
+														{
+															"dial": "app:8000"
+														}
+													]
+												}
+											]
+										}
+									]
+								}
+							],
+							"terminal": true
+						}
+					],
+					"automatic_https": {
+						"disable_redirects": true
+					}
+				}
+			}
+		},
+		"tls": {
+			"automation": {
+				"policies": [
+					{
+						"subjects": [
+							"aegis.example"
+						],
+						"issuers": [
+							{
+								"email": "admin@aegis.example",
+								"module": "acme"
+							},
+							{
+								"ca": "https://acme.zerossl.com/v2/DV90",
+								"email": "admin@aegis.example",
+								"module": "acme"
+							}
+						]
+					}
+				]
+			}
+		}
+	}
+}
+--- exit=0

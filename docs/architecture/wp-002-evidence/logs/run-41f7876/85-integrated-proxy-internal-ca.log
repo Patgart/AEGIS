@@ -1,0 +1,72 @@
+### 85-integrated-proxy-internal-ca — started 2026-12-14T15:13:57Z
+--- [2026-12-14T15:13:57Z] $ CX down
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Removed 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_backend Removing 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_published Removing 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_edge Removing 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_backend Removed 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_edge Removed 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_published Removed 
+--- exit=0
+--- [2026-12-14T15:13:59Z] $ C --profile caddy up -d --wait
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_backend Creating 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_edge Creating 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Creating 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_backend Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Creating 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_edge Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Creating 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Creating 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Creating 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+--- exit=0
+--- [2026-12-14T15:14:09Z] $ C --profile caddy cp proxy:/data/caddy/pki/authorities/local/root.crt /tmp/wp2final-scratch/caddy-root.crt
+ aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Copying aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1:/data/caddy/pki/authorities/local/root.crt to /tmp/wp2final-scratch/caddy-root.crt
+ aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Copied aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1:/data/caddy/pki/authorities/local/root.crt to /tmp/wp2final-scratch/caddy-root.crt
+--- exit=0
+--- [2026-12-14T15:14:09Z] $ ready --cacert /tmp/wp2final-scratch/caddy-root.crt --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0

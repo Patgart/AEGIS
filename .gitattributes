@@ -7,3 +7,4 @@
 *.gz binary
 # Raw historical evidence is preserved byte for byte (COORD-20261214-PO-004).
 docs/architecture/wp-001-evidence/logs/** -text
+docs/architecture/wp-002-evidence/logs/** -text

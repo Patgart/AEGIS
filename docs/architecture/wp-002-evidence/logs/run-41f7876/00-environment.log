@@ -1,0 +1,30 @@
+### 00-environment — started 2026-12-14T15:13:07Z
+--- [2026-12-14T15:13:07Z] $ git -C /tmp/wp2clean/docs/architecture/wp-002-evidence rev-parse HEAD
+41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ git -C /tmp/wp2clean/docs/architecture/wp-002-evidence status --porcelain
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ uname -a
+Linux vm 6.18.44-fc-v1607 #1 SMP PREEMPT_DYNAMIC @0 x86_64 x86_64 x86_64 GNU/Linux
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ docker version --format {{.Server.Version}} / client {{.Client.Version}}
+29.9.3 / client 29.9.3
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ docker compose version
+Docker Compose version v5.7.1
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ openssl version
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ docker image inspect postgres:18-trixie --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[postgres:18 postgres:18-trixie] postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 linux/amd64
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ docker image inspect caddy:2 --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[caddy:2] caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 linux/amd64
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ docker image inspect python:3.14-slim-trixie --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[python:3.14-slim python:3.14-slim-trixie] python@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e linux/amd64
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ docker image inspect busybox:1.37 --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[busybox:1.37] busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec linux/amd64
+--- exit=0

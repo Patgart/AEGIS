@@ -297,7 +297,8 @@ PO accepted WP-001 at the exact PR #3 revision recorded below. WP-002 design dis
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-007 | Review Response / Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Submit the staged deployment, proxy, database, image and controlled-migration design. |
+| COORD-20261214-PO-007 | Review Response / Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Submit the staged deployment, proxy, database, image and controlled-migration design. |
+| COORD-20261214-DEV-007 | Decision Request / Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the WP-002 deployment design and decide D-04, D-05, D-07, the WP-002 portion of DEC-028, ADR-005 and ADR-033; consider the main-target integration proposal. |
 
 ## 13. Handoff and response history
 
@@ -581,7 +582,64 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Required verification plan:** Map AC-ADM-012/016 to reproducible clean-install and both proxy-profile tests, controlled migration/upgrade and failure-recovery checks using disposable PostgreSQL state, and private-network, image provenance and scan/SBOM assertions. State the tested platform, candidate revision and commands for any probes. Flag AMD64/ARM64, IPv4/IPv6 and ACME evidence gaps explicitly. Do not equate image rollback with supported schema recovery.
 - **Exclusions and dependencies:** No live or production operations, public ACME calls, destructive database work, WP-003+ features, worker or broker services, publishing or merging. The implementation gate is PO approval of the deployment design and affected DEC/ADR dispositions. PR #2 stays open as discovery, and PR #3 stays open as implementation evidence. Include a separate main-target integration proposal for the accepted tree, excluding the deliberate red commit from mainline history, with target diff and CI recheck steps. A merge still needs applicable authorisation.
 - **Next action:** DEV acknowledges and submits the WP-002 design decision request with evidence. PO reviews it before implementation readiness.
-- **Acknowledgement / resolution:** DEV acknowledgement pending.
+- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T15:17:39Z after fast-forwarding the PO commit `9c26584`. Design discovery only; WP-002 stays Proposed. Submitted in COORD-20261214-DEV-007.
+
+### COORD-20261214-DEV-007 — WP-002 deployment design and decision request
+
+- **Created (UTC):** 2026-12-14T15:17:39Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Decision Request and Review Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1
+- **Related IDs:** COORD-20261214-PO-007, DEC-027 D-04/D-05/D-07/D-13, DEC-028 (WP-002 portion), DEC-032, DEC-034, DEC-050, ADR-002/005/015/019/027/029/033, ADM-012, ADM-016, NFR-001/009/010/013, SEC-009
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, based on PO commit `9c26584`.
+  - Probe inputs are at `41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d`.
+  - The design, ADRs, logs and this entry are in the next commit, whose SHA and CI runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - No product code changed. `backend/`, the lockfile and the workflow are unchanged.
+- **Deliverables:**
+  - [WP-002 deployment design](../docs/architecture/WP-002-deployment-design.md);
+  - draft [ADR-005](../docs/adr/ADR-005-postgresql-authoritative-database.md) (PostgreSQL and driver packaging);
+  - draft [ADR-033](../docs/adr/ADR-033-staged-compose-deployment-and-controlled-migrations.md) (deployment, proxy modes, controlled migrations; provisional number);
+  - [probe evidence](../docs/architecture/wp-002-evidence/README.md).
+- **Proposal summary:**
+  - **Services:** four (`db`, one-shot `migrate`, `app` on gunicorn, optional Caddy `proxy`) plus the one-shot `proxy-init`.
+  - **Hardening:** all non-root except `proxy-init` (`CAP_CHOWN` only, no network). Every service has a read-only root, `cap_drop ALL` and no-new-privileges, with no socket.
+  - **Networks:** `backend` and `edge` are internal; only the proxy is on `ingress`.
+  - **Proxy and TLS:** integrated Caddy with a custom certificate, internal CA or explicit-issuer ACME, or an existing proxy reaching a loopback app port.
+  - **Database:** PostgreSQL 18.7 hardened.
+  - **Driver:** the recommendation is psycopg with Debian `libpq5` for released images, keeping the probe-proven binary wheel as the fallback.
+  - **Migrations:** advisory-lock migration job, readiness gated on pending migrations, and a migrate-first host-side update order.
+  - **Recovery boundary:** a failed migration means returning to the previous image; an applied but harmful migration means restoring the pre-update dump; image rollback is never schema rollback.
+- **Evidence:** one clean-checkout probe run at `41f7876` (amd64, IPv4, Docker 29.9.3). Results are tabled in the evidence README.
+  - **PASS:**
+    - clean install;
+    - custom-certificate and internal-CA TLS, with a negative trust check;
+    - privilege and network assertions for 5 of 5 services;
+    - concurrent migrations;
+    - upgrade 1→2;
+    - failed-migration rollback, with migrate-first keeping 200;
+    - dump restore;
+    - existing-proxy header and Host checks;
+    - Syft SBOM;
+    - teardown.
+  - **Findings:** a plain `compose up` of a failing release gave 502. The existing-proxy mode gives the app egress. Bundled psycopg libraries are invisible to the SBOM. The ACME default includes a ZeroSSL fallback. Compose file secrets ignore uid and mode.
+  - **BLOCKED:** the vulnerability scan (Grype database host refused).
+  - **NOT RUN:** ARM64, IPv6, ACME issuance, the Debian-libpq driver build, a real operator proxy, rootless runtimes and sizing.
+  - Three defects were found in development runs and fixed before the recorded run; they are listed in the evidence README.
+- **Decisions requested:**
+  1. D-05: PostgreSQL 18 official image, hardened as described.
+  2. D-04: Debian `libpq5` for releases, with the binary wheel as fallback.
+  3. D-07: Caddy as the integrated proxy, plus the existing-proxy mode.
+  4. DEC-028 (WP-002 portion): migration ownership by the `migrate` job, the advisory lock, expand/contract, and the migrate-first update order.
+  5. gunicorn 27.0.1 as a new production dependency (MIT).
+  6. ADR-005 and ADR-033 dispositions.
+  7. Whether `proxy-init` (root with `CAP_CHOWN` only) is acceptable, or an operator pre-step should replace it.
+- **Main-target integration proposal:** [design section 12](../docs/architecture/WP-002-deployment-design.md#12-main-target-integration-proposal-for-the-accepted-wp-001-tree).
+  - The candidate is one squash commit on `origin/main` with tree `5cdd08415821…`, identical to PO commit `9c26584`, so the deliberate red commit does not enter mainline history.
+  - It was built locally only. Pushing it needs a branch the PO or human owner authorises, and merging needs separate authorisation.
+- **Blocking scope:** WP-002 implementation stays gated on PO readiness and these dispositions. No WP-003+ work.
+- **Acknowledgement (recipient, UTC time):** Pending
+- **Resolution (actor, UTC time, disposition and evidence):** Pending
 
 ## 14. Maintenance rules
 

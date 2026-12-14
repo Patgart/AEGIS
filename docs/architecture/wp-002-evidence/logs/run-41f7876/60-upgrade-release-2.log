@@ -1,0 +1,54 @@
+### 60-upgrade-release-2 — started 2026-12-14T15:13:28Z
+# Pre-update backup (host-side, administrator-initiated)
+pg_dump exit=0
+--- [2026-12-14T15:13:28Z] $ sha256sum /tmp/wp2final-scratch/backup-release1.dump
+fd14c92c72910d2d3286bbd18788d8e2be6ff8b180edb5e8dd6ed77947dd5cf5  /tmp/wp2final-scratch/backup-release1.dump
+--- exit=0
+--- [2026-12-14T15:13:28Z] $ C --profile caddy up -d --wait
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Running 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Running 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Recreate 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Recreated 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Recreate 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Recreated 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+--- exit=0
+--- [2026-12-14T15:13:34Z] $ C logs migrate
+migrate-1  | migration lock acquired
+migrate-1  | Operations to perform:
+migrate-1  |   Apply all migrations: probecore, probeupgrade
+migrate-1  | Running migrations:
+migrate-1  |   Applying probeupgrade.0001_initial... OK
+migrate-1  | migration lock released
+--- exit=0
+--- [2026-12-14T15:13:35Z] $ ready --cacert /tmp/wp2final-scratch/certs/ca.pem --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0
+--- [2026-12-14T15:13:35Z] $ psql_q select label from probeupgrade_tag order by id
+SYNTHETIC-0
+SYNTHETIC-1
+SYNTHETIC-2
+--- exit=0

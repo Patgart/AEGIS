@@ -1,0 +1,39 @@
+### 50-serialised-migrations — started 2026-12-14T15:13:20Z
+# Two migration jobs started together; the second must wait for the advisory lock
+--- [2026-12-14T15:13:28Z] $ cat /tmp/wp2final-scratch/mig-a.txt /tmp/wp2final-scratch/mig-b.txt
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Running 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-run-4ec05047adf9 Creating 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-run-4ec05047adf9 Created 
+migration lock acquired
+Operations to perform:
+  Apply all migrations: probecore
+Running migrations:
+  No migrations to apply.
+  Your models in app(s): 'probecore' have changes that are not yet reflected in a migration, and so won't be applied.
+  Run 'manage.py makemigrations' to make new migrations, and then re-run 'manage.py migrate' to apply them.
+migration lock released
+exit=0
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Running 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-run-69c82cd105f4 Creating 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-run-69c82cd105f4 Created 
+migration lock held by another job; waiting
+migration lock held by another job; waiting
+migration lock held by another job; waiting
+migration lock held by another job; waiting
+migration lock held by another job; waiting
+migration lock acquired
+Operations to perform:
+  Apply all migrations: probecore
+Running migrations:
+  No migrations to apply.
+  Your models in app(s): 'probecore' have changes that are not yet reflected in a migration, and so won't be applied.
+  Run 'manage.py makemigrations' to make new migrations, and then re-run 'manage.py migrate' to apply them.
+migration lock released
+exit=0
+--- exit=0
+--- [2026-12-14T15:13:28Z] $ psql_q select app, name, count(*) from django_migrations group by app, name having count(*) > 1
+--- exit=0
