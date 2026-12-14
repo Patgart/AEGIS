@@ -69,10 +69,12 @@ jobs:
         run: uv run pytest
 
       - name: Deployment tooling lint and format (aegisctl targets the host's Python 3.9+)
+        # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
+        working-directory: deploy
         run: |
-          deploy_py=(../deploy/bundle/aegisctl ../deploy/security ../deploy/tests/fixtures/app)
-          uv run ruff check --config ../deploy/ruff.toml "${deploy_py[@]}"
-          uv run ruff format --config ../deploy/ruff.toml --check "${deploy_py[@]}"
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/fixtures/app)
+          uv run --project ../backend ruff check "${deploy_py[@]}"
+          uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
       - name: Deployment shell scripts (runner-provided ShellCheck)
         run: |

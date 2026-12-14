@@ -64,7 +64,8 @@ def _databases() -> dict[str, dict[str, object]]:
             "USER": user,
             "PASSWORD": password,
             "CONN_MAX_AGE": 0,
-            "OPTIONS": {"connect_timeout": 5, "application_name": "aegis"},
+            # No Kerberos: libpq never attempts GSSAPI encryption (it would otherwise try it first).
+            "OPTIONS": {"connect_timeout": 5, "application_name": "aegis", "gssencmode": "disable"},
         }
     }
 

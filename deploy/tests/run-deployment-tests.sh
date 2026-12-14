@@ -91,11 +91,12 @@ PY
 }
 egress_checks_db(){ # the database image has no Python: shell checks
   step D "$(cur release)" "$(cur db)" exec -T db sh -c "cat /proc/net/route; ! awk 'NR>1 && \$2==\"00000000\"' /proc/net/route | grep -q ."
+  step D "$(cur release)" "$(cur db)" exec -T db sh -c "[ ! -e /proc/net/ipv6_route ] || { cat /proc/net/ipv6_route; ! awk '\$1==\"00000000000000000000000000000000\" && \$2==\"00\" && \$10!=\"lo\"' /proc/net/ipv6_route | grep -q .; }"
   step '!0' D "$(cur release)" "$(cur db)" exec -T db getent hosts pypi.org
   step '!0' D "$(cur release)" "$(cur db)" exec -T db timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443'
 }
 egress_checks(){ # egress_checks <service>: no default route (v4/v6), no external DNS, no outbound TCP
-  step D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import sys;r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];r6=[l.split()[0] for l in open('/proc/net/ipv6_route').read().splitlines()] if __import__('os').path.exists('/proc/net/ipv6_route') else [];d4='00000000' in r;d6='0'*32 in r6;print('$1 default route v4',d4,'v6',d6);sys.exit(1 if d4 or d6 else 0)"
+  step D "$(cur release)" "$(cur db)" exec -T "$1" python3 - "$1" < "$HERE/route-check.py"
   step '!0' D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import socket;socket.getaddrinfo('pypi.org',443)"
   step '!0' D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import socket;socket.create_connection(('1.1.1.1',443),timeout=5)"
   step '!0' D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)"
@@ -491,7 +492,7 @@ step docker inspect "$PROJECT6-app-1" --format '{{range $k, $v := .NetworkSettin
 note "The app reaches the database over IPv6 on the internal network"
 step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;a=[i[4][0] for i in socket.getaddrinfo('db',5432,socket.AF_INET6)];print(a);s=socket.create_connection((a[0],5432),timeout=5);print('connected over IPv6')"
 note "No IPv6 egress from the app"
-step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import sys;r6=[l.split()[0] for l in open('/proc/net/ipv6_route').read().splitlines()];d='0'*32 in r6;print('default v6 route',d);sys.exit(1 if d else 0)"
+step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 - app < "$HERE/route-check.py"
 step '!0' DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)"
 step inspect_containers "$PROJECT6"
 step DC "$H6" "$PROJECT6" f1 aegis down -v
