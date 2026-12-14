@@ -1,0 +1,223 @@
+# AEGIS — Decision Log
+
+| Field | Value |
+|---|---|
+| Version | 1.0 |
+| Initial baseline date | 2026-12-14 |
+| Owner | Product Owner (PO) |
+| Technical contributor | Developer (DEV) |
+| Status | Discovery authorised; technical approvals pending |
+
+## 1. Purpose and authority
+
+This register records product decisions, architecture proposals, trade-offs, exceptions and outstanding approval gates. It complements [VISION.md](VISION.md), [REQUIREMENTS.md](REQUIREMENTS.md), [ROADMAP.md](ROADMAP.md), [BACKLOG.md](BACKLOG.md), [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md), [DEFINITION_OF_DONE.md](DEFINITION_OF_DONE.md) and [AGENTS.md](../AGENTS.md). Detailed technical ADRs belong in `docs/adr/`; this register indexes their status and consequences. Do not duplicate competing sources of truth.
+
+The initial entries distinguish explicit human requirements from assistant-authored engineering recommendations. Historical entries identify their original baseline status. The PO bootstrap review and its approval are recorded in DEC-052. Historical ADR identifiers from the consolidated specification are preserved; their presence here does not imply that individual ADR files exist.
+
+## 2. Decision lifecycle
+
+| Status | Meaning |
+|---|---|
+| Confirmed | Explicit human product requirement recorded during discovery; not implementation acceptance. |
+| Proposed | Candidate decision awaiting review, evidence or authority. |
+| Accepted | Explicitly approved by the appropriate authority against an identifiable revision. |
+| Rejected | Reviewed and declined with rationale. |
+| Superseded | Replaced by a linked later decision; historical record retained. |
+| Deferred | Decision postponed with an owner, deadline and stated impact. |
+
+DEV may make routine reversible choices within approved contracts. PO approval is required for consequential architecture, shared schema, public API, security design and mandatory dependency decisions. Material scope, licensing, production dependency and risk changes require human project owner approval after PO recommendation. Destructive actions, production access, external publication and infrastructure changes require applicable human authorisation. An accepted ADR is not authorisation to execute such actions.
+
+A proposal must include alternatives, security and maintenance consequences, evidence, validation and recovery considerations. Silence, CI success or a draft ADR is not approval. Material revisions require renewed review. Do not mark a work package Ready if a prerequisite decision is unresolved, except for explicitly approved investigation or decision-preparation work.
+
+## 3. Confirmed product decisions
+
+Source: requirements engineering interviews 1–3 and subsequent explicit team adjustment, as consolidated in VISION.md and REQUIREMENTS.md. The baseline date above is the register creation date, not an asserted timestamp for each historical approval.
+
+| ID | Decision | Rationale / consequence | Status |
+|---|---|---|---|
+| DEC-001 | Self-hosted open-source email and DNS security posture management | Local data control and centralised monitoring; no mandatory SaaS. | Confirmed |
+| DEC-002 | Homelab, SMB, enterprise, public sector and critical infrastructure audience | Progressive disclosure and scalable workers; avoid enterprise-only prerequisites. | Confirmed |
+| DEC-003 | Monitoring, detection, reporting and configuration assistance; no automatic infrastructure remediation | Keep core outside production mail and DNS paths. | Confirmed |
+| DEC-004 | Docker Compose, internal-first hybrid connectivity | Simple default deployment with optional public component. | Confirmed |
+| DEC-005 | Single organisation with domain groups; no MSP multi-tenancy | Scoped access within one organisation. | Confirmed |
+| DEC-006 | Target 1,000 managed domains and balanced small-installation resource use | Benchmark representative workloads; capacity is not yet demonstrated. | Confirmed |
+| DEC-007 | AGPL-3.0 licensing | Network copyleft; exact SPDX variant requires confirmation. | Confirmed |
+| DEC-008 | Balanced email and DNS MVP followed by phased releases | Deliver useful vertical slices before full scope. | Confirmed |
+| DEC-009 | No AI functionality | Deterministic assessments and reporting. | Confirmed |
+| DEC-010 | Read-only email/DNS infrastructure collection and manual configuration application | No RFC 2136 write operation or automatic remediation. | Confirmed |
+| DEC-011 | Optional isolated MTA-STS host with export and administrator-initiated publishing | Explicit exception to production-independence principle; last policy remains served. | Confirmed |
+| DEC-012 | Local MFA, OIDC/Entra ID, LDAP and SAML; granular RBAC | Preserve local emergency access and scoped evidence access. | Confirmed |
+| DEC-013 | Adaptive scheduling, versioned policies and baselines | Configurable intervals, inheritance and safe limits. | Confirmed |
+| DEC-014 | Deterministic scoring, separate coverage/freshness/confidence and residual risk | Accepted risks do not erase technical weaknesses. | Confirmed |
+| DEC-015 | Category-specific retention and limited original report preservation | Minimise sensitive data; exact defaults subject to validation. | Confirmed |
+| DEC-016 | Declarative custom checks only | No arbitrary user-supplied executable scripts. | Confirmed |
+| DEC-017 | Explicit active scope, kill switch, rate limits and no takeover exploitation | Discovery never grants active authorisation. | Confirmed |
+| DEC-018 | Versioned public REST API; English-first i18n; light/dark themes | Maintainable interfaces and accessible administration. | Confirmed |
+| DEC-019 | Configurable approval workflows | Four-eyes controls where enabled; usable single-admin deployments. | Confirmed |
+| DEC-020 | Signed releases, SBOM, offline packages and controlled host-side updates | No unattended privileged application updater. | Confirmed |
+| DEC-021 | Single-instance default, future HA readiness | No mandatory HA cluster or external database/broker deployment profile. | Confirmed |
+| DEC-022 | One PO and one DEV | DEV owns full-stack implementation; PO reviews and accepts; escalate independent review needs. | Confirmed |
+| DEC-023 | Guided setup, health, diagnostics, backup and restore | Routine administration through UI/API; host operations documented separately. | Confirmed |
+| DEC-024 | In-app, email, Teams, Syslog and scheduled digests | Discord, Slack and generic outgoing webhooks outside confirmed scope. | Confirmed |
+| DEC-025 | Versioned BSI, ISO 27001 and NIS2 evidence mappings | No claim of certification; distribution rights require review. | Confirmed |
+
+## 4. Architecture decision register
+
+Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares the detailed ADR and evidence; PO records acceptance where authorised. Confirmed rows capture product constraints; their implementation still requires review. Work package references use the current 74-package BACKLOG.md, not the earlier illustrative numbering.
+
+| ADR | Topic and baseline | Status | Gate / affected WP |
+|---|---|---|---|
+| ADR-001 | Modular monolith with scalable workers | Proposed | WP-001 |
+| ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
+| ADR-003 | Python/Django/DRF backend; pin supported versions | Proposed | WP-001 |
+| ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
+| ADR-005 | PostgreSQL authoritative database | Proposed | WP-002 |
+| ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
+| ADR-007 | Unified asset inventory and typed relationships | Proposed | WP-011 |
+| ADR-008 | Shared assessment engine and versioned check contract | Proposed | WP-013 |
+| ADR-009 | Central findings lifecycle and stable deduplication | Confirmed | WP-017 |
+| ADR-010 | Deterministic scoring and explicit coverage | Confirmed | WP-023 |
+| ADR-011 | Single organisation | Confirmed | WP-005 |
+| ADR-012 | Read-only infrastructure integrations | Confirmed | WP-007 |
+| ADR-013 | Declarative custom checks | Confirmed | WP-051 |
+| ADR-014 | Versioned REST API | Confirmed | WP-003 |
+| ADR-015 | Internal-first deployment | Confirmed | WP-002 |
+| ADR-016 | Isolated optional MTA-STS host | Confirmed | WP-033 |
+| ADR-017 | Authenticated application-level credential encryption | Proposed | WP-006 |
+| ADR-018 | Scoped RBAC and custom roles | Confirmed | WP-005 |
+| ADR-019 | No unrestricted Docker socket access (AGENTS.md and NFR-010) | Confirmed constraint. Deployment design pending | WP-002 |
+| ADR-020 | No mandatory commercial services | Confirmed | WP-001 |
+| ADR-021 | No AI functionality | Confirmed | WP-001 |
+| ADR-022 | Category-specific retention | Confirmed | WP-025 |
+| ADR-023 | Transactional outbox and idempotent event processing | Proposed | WP-015 |
+| ADR-024 | Protected file storage for raw reports and evidence | Proposed | WP-009 |
+| ADR-025 | English-first internationalisation | Confirmed | WP-003 |
+| ADR-026 | AGPL-3.0-only (DEC-026) | Accepted by human project owner | WP-001 |
+| ADR-027 | AMD64 and ARM64 releases | Confirmed | WP-002, WP-068 |
+| ADR-028 | Future HA readiness | Confirmed | WP-001 |
+| ADR-029 | Host-side controlled updates | Confirmed | WP-068 |
+| ADR-030 | Primary policy group to resolve inheritance ambiguity | Proposed | WP-014 |
+| ADR-031 | Explicit active assessment scope enforcement | Confirmed | WP-014 |
+| ADR-032 | Phased release strategy | Confirmed | WP-001 |
+
+## 5. Outstanding engineering decisions and gates
+
+These entries are Proposed and block affected implementation until resolved, not necessarily unrelated work. DEV owns proposal preparation; PO approves unless human authority is indicated. The listed evidence is the minimum expected for a decision, not a claim of completed validation.
+
+| ID | Decision required / recommended direction | Required evidence | Before | Authority |
+|---|---|---|---|---|
+| DEC-027 | Supported versions, lockfiles, Caddy, candidate six-service baseline and bootstrap CI | Bounded compatibility probes, licence inventory, resource trade-offs, trust boundaries and dependency alternatives | WP-001 readiness for affected scope. Confirm deployment design at WP-002 | PO |
+| DEC-028 | Shared schema, migration ownership and API contracts | Entity constraints, migration and rollback tests, OpenAPI review | WP-002/003 | PO |
+| DEC-029 | UI sessions, API tokens, enrolment and MFA recovery | Threat model; CSRF, revocation, bootstrap and recovery tests | WP-004 | PO |
+| DEC-030 | Resource-scoped permissions and aggregation/export filtering | Permission matrix and negative isolation fixtures | WP-005 | PO |
+| DEC-031 | Encryption key bootstrap, rotation and recovery | Key lifecycle ADR, rotation and restore exercises; no secrets in repository | WP-006 | PO |
+| DEC-032 | Egress control, resolver trust and proxy behaviour | Destination policy, SSRF/rebinding tests, explicit internal allowlists | WP-007; expand WP-014 | PO |
+| DEC-033 | Durable jobs, retries, scheduling and broker compatibility | Interruption/replay tests, reconciliation and idempotency design | WP-008/015 | PO |
+| DEC-034 | Database/file backup consistency and key recovery | Fresh-instance restore, failure handling and protected key procedure | WP-009 | PO |
+| DEC-035 | Asset identity, DNS view semantics and policy precedence | Canonicalisation and conflicting-group fixtures | WP-011/014 | PO |
+| DEC-036 | Check versions, evidence schema and finding fingerprints | Stable identity and recurrence/resolution fixtures | WP-013/017 | PO |
+| DEC-037 | Protocol standards and RUA parser/deduplication contract | Current standards review, malicious and duplicate report fixtures | WP-018/020 | PO |
+| DEC-038 | Scoring weights, caps, applicability and confidence thresholds | Versioned formula with reproducible unknown/stale/critical cases | WP-023 | PO |
+| DEC-039 | Retention defaults and deletion propagation | Data inventory, expiry tests and backup treatment; privacy review | WP-025 | PO |
+| DEC-040 | Representative workload and initial benchmark limits | Fixtures, hardware profile, measurements and threshold rationale | WP-026 | PO |
+| DEC-041 | RUF privacy and TLS-RPT processing | Opt-in privacy design, access/retention and malformed payload tests | WP-030 | PO |
+| DEC-042 | DNSSEC validation trust model, including early DANE prerequisite | Trust-chain, bogus/insecure/indeterminate fixtures | WP-031; expand WP-038 | PO |
+| DEC-043 | MTA-STS publication transport and recovery | Isolation, authentication, atomic publication and last-policy tests | WP-033 | PO |
+| DEC-044 | Active discovery scope and quotas | Kill-switch, redirect, IPv6 and per-target scope tests | WP-041 | PO |
+| DEC-045 | Intelligence sources and dataset redistribution | Provider terms, licence and privacy review, backoff and confidence design | WP-045 | PO |
+| DEC-046 | Approval workflows, risk and residual scoring | Separation-of-duties tests, expiry and technical-score invariance | WP-048/049 | PO |
+| DEC-047 | Declarative check language and evaluation bounds | Schema, safe parsing and regex/resource exhaustion tests | WP-051 | PO |
+| DEC-048 | Enterprise identity and provider interfaces/permissions | Supported interface matrix, scoped credentials, test environments | WP-055–061 | PO |
+| DEC-049 | Compliance catalogue distribution rights and mapping accuracy | Source/version/licence inventory; expert review where necessary | WP-065 | PO |
+| DEC-050 | Release signing trust, offline packaging and update recovery | Verification trust model and signed artifact tests; establish before first public distribution, expand WP-068 | WP-010 or first distribution, whichever earlier | PO |
+| DEC-051 | Final workload, RPO/RTO, security and accessibility thresholds | PO-approved benchmark plan and reproducible evidence | WP-070–072 | PO |
+
+## 6. Scope exclusions and alternatives
+
+These are scope boundaries or engineering recommendations, not fictional rejected ADRs. Revisit only through the appropriate decision authority.
+
+| Alternative | Disposition | Rationale |
+|---|---|---|
+| SMTP gateway, protective DNS resolver or authoritative DNS server | Out of scope | Production availability and enforcement are not product objectives. |
+| Automatic DNS changes or exploitation/resource claiming | Out of scope | Manual change control and authorised monitoring only. |
+| Multi-tenant MSP architecture | Out of scope | Single organisation confirmed. |
+| AI-based assessment or summaries | Out of scope | Deterministic evidence-based functionality. |
+| Kubernetes, Kafka, Elasticsearch, separate graph or time-series database | Not selected for initial baseline | Additional maintenance burden without demonstrated need; reassess against benchmark evidence. |
+| Mandatory distributed HA or external database/broker profiles | Not selected | Single-host default; future readiness only. |
+| Arbitrary executable check scripts | Out of scope | Declarative extensions with bounded evaluation. |
+| Two-developer governance | Superseded by DEC-022 | Human explicitly selected one PO and one DEV; no fictional peer reviewer. |
+
+## 7. Decision record template
+
+```markdown
+### DEC-NNN — Title
+- Status: Proposed / Accepted / Rejected / Superseded / Deferred
+- Date and proposer:
+- Decision authority:
+- Related ADR / requirement / work package / risk IDs:
+- Context and constraints:
+- Options considered (including no change):
+- Proposed or chosen approach:
+- Rationale and trade-offs:
+- Security, privacy, licensing and operational consequences:
+- Migration, rollback and recovery considerations:
+- Validation plan and evidence links:
+- Affected documents and implementation revision:
+- Approval decision, date, approver and reviewed revision:
+- Conditions, owner and review deadline:
+- Supersedes / superseded by:
+```
+
+For technical choices, create `docs/adr/ADR-NNN-short-title.md` using the same fields and reference it from this register. Use relative links once files exist. Never fabricate a commit hash, approver or evidence link.
+
+## 8. Exception and deferral template
+
+```markdown
+### EXC-NNN — Exception title
+- Status and decision reference:
+- Affected requirements, AC/DOD/REL IDs and work packages:
+- Reason and alternatives considered:
+- Risk and impact:
+- Compensating controls:
+- Responsible owner:
+- Expiry / review date and closure criteria:
+- Evidence and revision:
+- Approving authority and approval date:
+```
+
+No exceptions or deferred requirements are approved in this initial register. An exception cannot turn an unexecuted or failed test into a pass, waive a mandatory release blocker, or bypass legal/security/production authorisation obligations. Material risk or scope changes require human approval. Track risks in `RISK_REGISTER.md` once created; retain expired or revoked exceptions for audit.
+
+## 9. Maintenance and handoff
+
+1. DEV records a proposal before consequential implementation, links affected IDs, and updates its status/handoff file.
+2. PO reviews actual evidence, records acceptance, rejection or requested changes against the revision, and escalates where necessary.
+3. PO reconciles REQUIREMENTS, ROADMAP, BACKLOG and acceptance criteria when decisions affect them; DEV updates technical documents and tests.
+4. Reassess accepted decisions when dependencies, standards, threats or workload assumptions materially change. Preserve prior entries and link replacements; never reuse IDs.
+5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
+
+## 10. Bootstrap decisions and reconciliation
+
+### DEC-026 — Select AGPL-3.0-only
+
+- **Status:** Accepted on 2026-12-14 by the human project owner in the Product Owner initialisation follow-up. The owner explicitly confirmed AGPL-3.0-only for AEGIS. This resolves the exact variant under DEC-007 and ADR-026.
+- **Scope:** AEGIS uses version 3 of the GNU Affero General Public License only. Apply this choice to project-specific notices, SPDX metadata and the DEC-027 dependency licence assessment. Review external dataset and dependency obligations separately.
+- **Evidence:** [COORD-20261214-PO-002](AGENT_COORDINATION.md#coord-20261214-po-002--confirm-the-agpl-spdx-variant). Baseline 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4 plus this governance revision.
+- **Follow-up:** DEV aligns project-specific metadata within approved WP-001 implementation. PO reviews the metadata before WP-001 acceptance. WP-001 implementation remains gated pending DEV discovery evidence and PO review of DEC-027 and applicable ADRs.
+
+### DEC-052 — Authorise WP-001 architecture discovery
+
+- **Status:** Accepted by PO on 2026-12-14 against repository baseline 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4 and the governance working-tree changes documented in COORD-20261214-PO-001.
+- **Decision:** Prioritise WP-001 and authorise repository/toolchain inspection, draft technical proposals and disposable compatibility probes in an authorised environment. The parent package remains Proposed pending implementation readiness. DEV submits evidence before the PO reviews consequential choices.
+- **Product constraints:** Apply the existing single-organisation, single-host Compose, out-of-path core, minimal mandatory service and read-only integration requirements. Apply NFR-010 and ADR-019 throughout. Future HA readiness means documenting extension points and failure modes while retaining a single-host default.
+- **Application and persistence:** Django/DRF and compiled React/TypeScript/Vite are coherent candidates for a modular monolith. Validate supported runtime and framework combinations, clean reproducible builds and the shared app/worker image. Keep the production frontend free of a separate Node.js service. Retain PostgreSQL as the candidate authoritative store and assess migration and backup implications before adding datastore services.
+- **Workers and scheduling:** Validate the exact Celery, Kombu, client, Valkey and Beat combination. The proposal must explain acknowledgement/redelivery, restart and durable state ownership. Keep durable job and result records independent of the broker. Full reliability evidence belongs to WP-008/015. [Celery transport documentation](https://docs.celeryq.dev/en/stable/getting-started/backends-and-brokers/redis.html).
+- **Containers and resources:** Evaluate Caddy and the existing-proxy path, private database/broker networks, least privilege and one migration runner. Compare the candidate topology with a smaller first deployable slice and justify introducing each service in its owning package. Record CPU/RAM observations with test conditions if measured. The 2–4 GB and 1,000-domain targets remain unverified.
+- **Updates and recovery:** Describe a host-initiated update with controlled migrations and a rollback/recovery path. Align database, files, configuration and recoverable key material. Choose and test the backup design in WP-009. Establish signing trust at WP-010 or before public distribution, whichever occurs first. [PostgreSQL backup documentation](https://www.postgresql.org/docs/current/backup.html).
+- **Open gates:** The human project owner resolved DEC-026 on 2026-12-14. The root LICENSE contains the AGPLv3 text, including an appendix example. Project-specific metadata alignment is a WP-001 implementation deliverable. DEC-027 and technical ADRs remain pending evidence. Screen ADR-004/005/006 now for compatibility implications and review their detailed adoption at WP-003/002/008. DEC-028 through DEC-034 gate their affected contracts and designs in backlog order.
+- **Follow-up:** DEV returns the proposal and evidence in a decision request. PO records explicit dispositions and authorises eligible implementation. No residual risk exception or distribution authorisation was granted.
+
+### Governance reconciliation — 2026-12-14
+
+- Aligned the roadmap's DEC-032 egress gate to WP-007 and its DEC-042 DNSSEC gate to the WP-031 DANE prerequisite. Retained broader DNSSEC validation at WP-038.
+- Aligned the early signing trust gate with DEC-050 and the WP-010 core outage verification with NFR-005 and RSK-040. Marked the unrestricted Docker socket prohibition as confirmed while retaining WP-002 design review.
+- Confirmed the 227 requirement/acceptance IDs and the 186 direct requirement-to-package milestone assignments through static document checks. No change to requirement definitions or milestone allocations was needed.
