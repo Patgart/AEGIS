@@ -4,11 +4,13 @@
 
 Usage: compare.py <official prefix> <derived prefix>   (reads <prefix>.grype.json, <prefix>.cdx.json)
 
-Prints raw match counts, fixable Critical/High per image, the Critical/High keys
-(id, package, version) of the derived image that the official image does not have, and the SBOM
-component changes. Exit 1 if the derived image has a fixable Critical/High match or a
-Critical/High key the official image lacks; otherwise 0. This is study evidence only: it does not
-replace the product scan gate (deploy/security/check-scan.py) and approves nothing.
+Prints raw match counts, fixable Critical/High per image, the Critical/High findings of the
+derived image that the official image does not have (by vulnerability and package), the findings
+carried over at an upgraded package version (they need a disposition scoped to the new version),
+and the SBOM component changes. Exit 1 if the derived image has a fixable Critical/High match or a
+Critical/High finding for a vulnerability and package the official image lacks; otherwise 0.
+This is study evidence only: it does not replace the product scan gate
+(deploy/security/check-scan.py) and approves nothing.
 """
 
 import collections
@@ -65,9 +67,12 @@ def main() -> int:
     dg, df = summary("derived", ds)
     for key in sorted(df):
         print("derived FIXABLE:", *key)
-    new = sorted(dg - og)
+    official_pairs = {k[:2] for k in og}
+    new = sorted(k for k in dg if k[:2] not in official_pairs)
     for key in new:
         print("derived NEW Critical/High:", *key)
+    for key in sorted(k for k in dg - og if k[:2] in official_pairs):
+        print("derived carried over at another package version:", *key)
     print(f"official fixable Critical/High resolved in derived: {len({k[:3] for k in of} - dg)} of {len(of)}")
     oc_, dc_ = components(oc.get("components", [])), components(dc.get("components", []))
     for k in sorted(set(oc_) | set(dc_)):
