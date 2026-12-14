@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# Package and sign an AEGIS release for one platform (ADR-033):
+#   release.json      signed manifest: release, image id and archive digest, bundle digest,
+#                     the image's migration artifact
+#   release.json.sig  SSH signature (ssh-keygen -Y sign, namespace "aegis-release")
+#   image.tar         docker save of the application image
+#   bundle.tar        the deployment bundle (compose files, database init, Caddy, aegisctl)
+# Usage: build-release.sh <image> <new-out-dir> <signing-key> [--development]
+# Images built with the development psycopg-binary implementation are refused unless
+# --development is given; such releases are marked "development" and are test artifacts only.
+set -euo pipefail
+[ "$#" -ge 3 ] || { echo "usage: $0 <image> <new-out-dir> <signing-key> [--development]" >&2; exit 64; }
+IMAGE=$1 OUT=$2 KEY=$3 DEV=${4:-}
+HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+BUNDLE="$HERE/../bundle"
+[ ! -e "$OUT" ] || { echo "output dir must not exist: $OUT" >&2; exit 64; }
+ID=$(docker image inspect "$IMAGE" --format '{{.Id}}')
+IMPL=$(docker image inspect "$IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^AEGIS_PSYCOPG_IMPL=//p')
+DEVELOPMENT=false
+if [ "$IMPL" != system ]; then
+  [ "$DEV" = --development ] || { echo "refusing: image uses psycopg implementation '$IMPL', not system libpq" >&2; exit 1; }
+  DEVELOPMENT=true
+fi
+PLATFORM=$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}')
+mkdir -p "$OUT"
+docker save -o "$OUT/image.tar" "$ID"
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$BUNDLE" -cf "$OUT/bundle.tar" \
+  compose.yaml compose.ipv6.yaml aegisctl db-init caddy
+ARTIFACT=$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  -e "AEGIS_SECRET_KEY=$(head -c 48 /dev/urandom | base64 | tr -d '\n/+=')" "$ID" \
+  python /app/manage.py schema_state --artifact)
+python3 - "$OUT" "$ID" "$PLATFORM" "$DEVELOPMENT" "$ARTIFACT" <<'PY'
+import hashlib, json, sys
+out, image_id, platform, development, artifact = sys.argv[1:]
+art = json.loads(artifact)
+sha = lambda p: hashlib.sha256(open(f"{out}/{p}", "rb").read()).hexdigest()
+manifest = {"format": "aegis-release/1", "release": art["release"], "development": development == "true",
+            "image": {"archive": "image.tar", "sha256": sha("image.tar"), "id": image_id, "platform": platform},
+            "bundle": {"archive": "bundle.tar", "sha256": sha("bundle.tar")}, "artifact": art}
+open(f"{out}/release.json", "w").write(json.dumps(manifest, indent=1, sort_keys=True) + "\n")
+print(f"release {art['release']} image {image_id} platform {platform}")
+PY
+ssh-keygen -q -Y sign -f "$KEY" -n aegis-release "$OUT/release.json"
+ls -l "$OUT"

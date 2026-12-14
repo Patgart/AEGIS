@@ -1,0 +1,522 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# AEGIS WP-002 deployment regression suite (ADR-033). Builds the product image, signs it and
+# the synthetic fixture releases with a per-run test key, and drives aegisctl exactly as an
+# operator would: install, upgrades, failed updates, serialization, interruption, refusal of
+# bad evidence, verified restore, both proxy modes, all certificate sources, IPv6, SBOM and scan.
+#
+# Usage: AEGIS_TEST_DISPOSABLE=1 run-deployment-tests.sh <new-work-dir> <new-log-dir>
+#   AEGIS_TEST_PSYCOPG=system|binary  image variant (default system; binary only for development
+#                                     hosts without the Debian archive; not release evidence)
+#   AEGIS_TEST_IPV6=1|0               dual-stack installation section (default 1)
+#   AEGIS_TEST_SCAN=1|0               SBOM and vulnerability scan section (default 1)
+# Requires a DISPOSABLE Docker host (root), docker compose, python3 with pip, uv, openssl, curl,
+# ssh-keygen. Synthetic data, keys and CAs only; the only external endpoints are the pinned image
+# registries, PyPI, the Debian archive (system variant) and the Grype database (scan).
+# Every step has an expected exit status (=N, !0 or ~ informational); mismatches are collected
+# in <log-dir>/expectations.txt and make the run exit 1.
+set -u
+HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+REPO=$(cd "$HERE/../.." && pwd -P)
+refuse(){ echo "REFUSED: $*" >&2; exit 64; }
+[ "$#" -eq 2 ] || refuse "usage: AEGIS_TEST_DISPOSABLE=1 $0 <new-work-dir> <new-log-dir>"
+[ "${AEGIS_TEST_DISPOSABLE:-}" = 1 ] || refuse "set AEGIS_TEST_DISPOSABLE=1 to confirm this Docker host is disposable"
+[ "$(id -u)" = 0 ] || refuse "run as root (aegisctl sets secret file ownership)"
+VARIANT=${AEGIS_TEST_PSYCOPG:-system}; case "$VARIANT" in system|binary) ;; *) refuse "AEGIS_TEST_PSYCOPG must be system or binary" ;; esac
+for t in docker python3 openssl curl ssh-keygen uv timeout; do command -v "$t" >/dev/null 2>&1 || refuse "required tool not found: $t"; done
+docker info >/dev/null 2>&1 || refuse "Docker daemon not reachable"
+for d in "$1" "$2"; do [ ! -e "$d" ] || refuse "$d must not exist"; case "$(realpath -m "$d")" in "$REPO"|"$REPO"/*) refuse "$d must be outside the checkout" ;; esac; done
+mkdir -p "$1" "$2"; WORK=$(cd "$1" && pwd -P); LOGS=$(cd "$2" && pwd -P)
+RUN_ID=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
+PROJECT="aegistest$RUN_ID"; PROJECT6="aegistest6$RUN_ID"
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ] || refuse "project $PROJECT already exists"
+echo "Compose projects for this run: $PROJECT $PROJECT6"
+
+NGINX_IMAGE=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+CADDY_IMAGE=caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+SYFT_IMAGE=anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+GRYPE_IMAGE=anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+H="$WORK/home"; REL="$WORK/releases"; SCR="$WORK/scratch"; PORT=8443; OPORT=9443; PORT6=8444
+APP_TAG="aegis-app-test:$RUN_ID"; OPERATOR="$PROJECT-operator-proxy"; ACMECA="$PROJECT-acme-ca"
+mkdir -p "$SCR"
+LOG=/dev/null
+section(){ LOG="$LOGS/$1.log"; : > "$LOG"; echo "### $1 — started $(date -u +%FT%TZ)" | tee -a "$LOG"; }
+step(){ local want="=0" t rc v; case "$1" in =*|'!0'|'~') want=$1; shift ;; esac
+  t=$(date -u +%FT%TZ); echo "--- [$t] \$ $*" >> "$LOG"; "$@" >> "$LOG" 2>&1; rc=$?
+  case "$want" in '~') v=info ;; '!0') [ "$rc" -ne 0 ] && v=ok || v=MISMATCH ;; *) [ "$rc" -eq "${want#=}" ] && v=ok || v=MISMATCH ;; esac
+  echo "--- exit=$rc expected=$want $v" >> "$LOG"; echo "[$t] exit=$rc expected=$want $v :: $*"
+  [ "$v" != MISMATCH ] || echo "$(basename "$LOG" .log): exit=$rc expected=$want :: $*" >> "$LOGS/expectations.txt"; return 0; }
+note(){ echo "# $*" | tee -a "$LOG"; }
+expect_in_log(){ # expect_in_log <pattern>: the current section log must contain the pattern
+  grep -qE -- "$1" "$LOG" && echo "found: $1" || { echo "missing: $1"; return 1; }; }
+# aegisctl as the operator runs it: the copy extracted from the verified release bundle.
+ctl(){ python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"; }
+image_of(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$H/releases/$1/local.json"; }
+# DC <home> <project> <release> <db> <compose args...>: compose with the same inputs aegisctl uses
+DC(){ local home=$1 proj=$2 rel=$3 db=$4; shift 4
+  local files=(-f "$home/releases/$rel/bundle/compose.yaml")
+  grep -q '^AEGIS_IPV6=1' "$home/config/aegis.env" && files+=(-f "$home/releases/$rel/bundle/compose.ipv6.yaml")
+  local cfg=(); mapfile -t cfg < <(grep -E '^AEGIS_[A-Z0-9_]+=' "$home/config/aegis.env")
+  env "${cfg[@]}" AEGIS_HOME="$home" AEGIS_BUNDLE="$home/releases/$rel/bundle" \
+    AEGIS_APP_IMAGE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$home/releases/$rel/local.json")" \
+    AEGIS_DB_NAME="$db" docker compose -p "$proj" --project-directory "$home" "${files[@]}" "$@"; }
+D(){ DC "$H" "$PROJECT" "$@"; }
+cur(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$H/state/current.json" "$1"; }
+psql_q(){ docker exec -i "$PROJECT-db-1" psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "${2:-$(cur db)}" -Atc "$1"; }
+https_get(){ # https_get <ca> <path> [curl args]: through the published proxy port
+  local ca=$1 p=$2; shift 2
+  curl -sS --fail-with-body --noproxy '*' --cacert "$ca" --resolve "aegis.test:$PORT:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORT$p"; }
+manage_rt(){ local rel=$1 db=$2; shift 2; D "$rel" "$db" run --rm -T --no-deps app python /app/manage.py "$@"; }
+gate_raw(){ # gate_raw <mode> <release-image> <db> <record-file> <digest>
+  D "$2" "$3" run --rm -T --no-deps app python /app/manage.py release_gate --mode "$1" --record-sha256 "$5" < "$4"; }
+evidence_of(){ ls -td "$H"/evidence/*/ | sed -n "${1}p" | sed 's:/$::'; }  # 1 = newest update
+journal_step(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["step"])' "$H/state/journal.json" 2>/dev/null; }
+SPOOF=(-H 'X-Forwarded-For: 203.0.113.66' -H 'X-Forwarded-Proto: http' -H 'X-Forwarded-Host: evil.test'
+       -H 'Forwarded: for=203.0.113.66;proto=http;host=evil.test' -H 'X-Real-IP: 203.0.113.66' -H 'X-Forwarded-Port: 80')
+check_whoami(){ python3 - "$1" <<'PY'
+import json, sys
+raw = open(sys.argv[1]).read().rsplit(" http=", 1)
+status, body = raw[1].strip(), json.loads(raw[0])
+h = body["headers"]; bad = []
+if status != "200": bad.append("status " + status)
+if body["secure_request"] is not True: bad.append("request not secure")
+if body["host"].split(":")[0] != "aegis.test": bad.append("host " + body["host"])
+if h["HTTP_X_FORWARDED_PROTO"] != "https": bad.append("X-Forwarded-Proto %r" % h["HTTP_X_FORWARDED_PROTO"])
+if "203.0.113.66" in (h["HTTP_X_FORWARDED_FOR"] or ""): bad.append("client X-Forwarded-For passed through")
+if (h["HTTP_X_FORWARDED_HOST"] or "aegis.test").split(":")[0] != "aegis.test": bad.append("X-Forwarded-Host %r" % h["HTTP_X_FORWARDED_HOST"])
+for k in ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_X_FORWARDED_PORT"):
+    if h[k] is not None: bad.append(k + " passed through")
+print(json.dumps(body)); print("PASS header sanitisation" if not bad else "FAIL " + "; ".join(bad)); sys.exit(1 if bad else 0)
+PY
+}
+egress_checks_db(){ # the database image has no Python: shell checks
+  step D "$(cur release)" "$(cur db)" exec -T db sh -c "cat /proc/net/route; ! awk 'NR>1 && \$2==\"00000000\"' /proc/net/route | grep -q ."
+  step '!0' D "$(cur release)" "$(cur db)" exec -T db getent hosts pypi.org
+  step '!0' D "$(cur release)" "$(cur db)" exec -T db timeout 5 bash -c 'exec 3<>/dev/tcp/1.1.1.1/443'
+}
+egress_checks(){ # egress_checks <service>: no default route (v4/v6), no external DNS, no outbound TCP
+  step D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import sys;r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];r6=[l.split()[0] for l in open('/proc/net/ipv6_route').read().splitlines()] if __import__('os').path.exists('/proc/net/ipv6_route') else [];d4='00000000' in r;d6='0'*32 in r6;print('$1 default route v4',d4,'v6',d6);sys.exit(1 if d4 or d6 else 0)"
+  step '!0' D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import socket;socket.getaddrinfo('pypi.org',443)"
+  step '!0' D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import socket;socket.create_connection(('1.1.1.1',443),timeout=5)"
+  step '!0' D "$(cur release)" "$(cur db)" exec -T "$1" python3 -c "import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)"
+}
+set_config(){ # set_config KEY VALUE (operator edits the settings file)
+  python3 - "$H/config/aegis.env" "$1" "$2" <<'PY'
+import sys
+path, key, value = sys.argv[1:]
+lines = [l for l in open(path).read().splitlines() if not l.startswith(key + "=")]
+if value != "-":
+    lines.append(f"{key}={value}")
+open(path, "w").write("\n".join(lines) + "\n")
+PY
+}
+inspect_containers(){ # inspect_containers <project>: hardening of every container of the project
+  python3 - "$1" <<'PY'
+import json, subprocess, sys
+proj = sys.argv[1]
+ids = subprocess.run(["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={proj}"], capture_output=True, text=True, check=True).stdout.split()
+data = json.loads(subprocess.run(["docker", "inspect", *ids], capture_output=True, text=True, check=True).stdout)
+fail = 0
+for c in sorted(data, key=lambda c: c["Config"]["Labels"].get("com.docker.compose.service", "")):
+    svc = c["Config"]["Labels"].get("com.docker.compose.service")
+    if c["Config"]["Labels"].get("com.docker.compose.oneoff") == "True":
+        continue
+    hc = c["HostConfig"]
+    mounts = [m.get("Source", "") + "->" + m["Destination"] for m in c["Mounts"]]
+    ports = {k: v for k, v in (c["NetworkSettings"]["Ports"] or {}).items() if v}
+    row = dict(service=svc, state=c["State"]["Status"], user=c["Config"]["User"] or "<image default>", privileged=hc["Privileged"],
+               readonly_rootfs=hc["ReadonlyRootfs"], cap_drop=hc["CapDrop"], cap_add=hc["CapAdd"], security_opt=hc["SecurityOpt"],
+               sysctls=hc.get("Sysctls"), published=ports, networks=sorted((c["NetworkSettings"]["Networks"] or {}).keys()),
+               docker_sock=any("docker.sock" in m for m in mounts), mounts=mounts)
+    print(json.dumps(row))
+    bad = []
+    if hc["Privileged"]: bad.append("privileged")
+    if not hc["ReadonlyRootfs"]: bad.append("writable rootfs")
+    if hc["CapDrop"] != ["ALL"]: bad.append("cap_drop")
+    if (hc["CapAdd"] or []) and (svc != "proxy-init" or (hc["CapAdd"] or []) not in (["CHOWN"], ["CAP_CHOWN"])): bad.append("cap_add")
+    if "no-new-privileges:true" not in (hc["SecurityOpt"] or []): bad.append("no-new-privileges")
+    if row["docker_sock"]: bad.append("docker socket")
+    if svc != "proxy-init" and row["user"] in ("", "<image default>", "0", "0:0", "root"): bad.append("root user")
+    if svc != "proxy" and ports: bad.append("published port")
+    if hc.get("PidMode") == "host" or hc.get("NetworkMode") == "host" or hc.get("IpcMode") == "host": bad.append("host namespace")
+    print(("PASS " if not bad else "FAIL ") + svc + (": " + ", ".join(bad) if bad else ""))
+    fail |= bool(bad)
+sys.exit(fail)
+PY
+}
+
+section 00-environment
+step git -C "$REPO" rev-parse HEAD
+step '~' git -C "$REPO" status --porcelain
+step uname -a
+step docker version --format '{{.Server.Version}} / client {{.Client.Version}} / {{.Server.Os}}/{{.Server.Arch}}'
+step docker info --format 'storage={{.Driver}} {{.DriverStatus}} ipv6-iptables={{.SecurityOptions}}'
+step docker compose version
+step openssl version
+step ssh -V
+step python3 --version
+note "Psycopg variant: $VARIANT"
+for i in "$NGINX_IMAGE" "$CADDY_IMAGE" "$SYFT_IMAGE" "$GRYPE_IMAGE"; do
+  step bash -c "docker image inspect '$i' >/dev/null 2>&1 && echo 'present locally' || docker pull -q '$i'"
+done
+
+section 10-build
+step bash "$REPO/deploy/release/build-image.sh" "$SCR/context" "$APP_TAG" "$VARIANT"
+docker image inspect "$APP_TAG" >/dev/null 2>&1 || { echo "ABORT: product image was not built" | tee -a "$LOG"; echo "10-build: image build failed" >> "$LOGS/expectations.txt"; exit 1; }
+step docker image inspect "$APP_TAG" --format 'id={{.Id}} user={{.Config.User}} size={{.Size}} platform={{.Os}}/{{.Architecture}} labels={{json .Config.Labels}}'
+step docker run --rm --network none "$APP_TAG" python -c "import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)"
+LIBPQ_WANT="=0"; [ "$VARIANT" = system ] || LIBPQ_WANT='!0'
+note "System libpq: Debian package, linked libraries and notice file (release builds only)"
+step "$LIBPQ_WANT" docker run --rm --network none "$APP_TAG" sh -c 'dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && apt-mark showhold && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright'
+step "$LIBPQ_WANT" docker run --rm --network none "$APP_TAG" python -c "import importlib.util,sys;sys.exit(1 if importlib.util.find_spec('psycopg_binary') else 0)"
+note "Explicit final-stage file list: no build inputs or package installers in the image"
+step docker run --rm --network none "$APP_TAG" sh -c 'ls -AR /app | head -40; found=$(find / -xdev \( -name "*.whl" -o -name "requirements*.lock" -o -name Dockerfile -o -name libpq5.version -o -path /build -o -path "/opt/venv/bin/pip*" -o -path "/usr/local/bin/pip*" -o -path "/usr/local/lib/python3*/site-packages/pip" -o -path "/usr/local/lib/python3*/ensurepip" \) -print 2>/dev/null); if [ -n "$found" ]; then echo "FAIL build artifacts present:"; echo "$found"; exit 1; fi; echo "PASS no wheels, lock files, Dockerfile or pip in the image"'
+note "Per-run synthetic release key, an untrusted key, and the trusted-signers file"
+step ssh-keygen -q -t ed25519 -N '' -C aegis-test-release -f "$SCR/release-key"
+step ssh-keygen -q -t ed25519 -N '' -C untrusted -f "$SCR/untrusted-key"
+echo "aegis-release $(cut -d' ' -f1,2 "$SCR/release-key.pub")" > "$SCR/allowed_signers"
+DEVFLAG=(); [ "$VARIANT" = system ] || DEVFLAG=(--development)
+step bash "$HERE/build-fixture-releases.sh" "$APP_TAG" "$REL" "$SCR/release-key" "${DEVFLAG[@]}"
+PRODUCT=$(cat "$REL/PRODUCT_RELEASE" 2>/dev/null || echo missing)
+note "Product release: $PRODUCT"
+step bash -c "for r in '$REL'/*/release.json; do python3 -c 'import json,sys;m=json.load(open(sys.argv[1]));print(m[\"release\"],m[\"image\"][\"id\"],m[\"image\"][\"platform\"],m[\"image\"][\"sha256\"][:16],\"development\" if m[\"development\"] else \"\")' \"\$r\"; done"
+
+section 15-release-verification
+note "Bootstrap: the operator verifies the signed manifest and the bundle digest, then extracts aegisctl"
+step ssh-keygen -Y verify -f "$SCR/allowed_signers" -I aegis-release -n aegis-release -s "$REL/$PRODUCT/release.json.sig" < "$REL/$PRODUCT/release.json"
+mkdir -p "$WORK/bootstrap"
+step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release.json'));d=hashlib.sha256(open('$REL/$PRODUCT/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)"
+step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap" aegisctl
+note "Initialise: integrated proxy with an operator-supplied certificate (synthetic CA)"
+step ctl init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECT"
+step stat -c '%n uid=%u mode=%a' "$H/secrets/aegis_secret_key" "$H/secrets/db_bootstrap_password" "$H/secrets/db_migrator_password" "$H/secrets/db_app_password" "$H/secrets/db_migrator_verifier" "$H/secrets/db_app_verifier" "$H/state" "$H/evidence" "$H/config/aegis.env"
+note "Refused: a release signed by an untrusted key"
+cp -r "$REL/f1" "$SCR/rel-untrusted"; rm "$SCR/rel-untrusted/release.json.sig"
+ssh-keygen -q -Y sign -f "$SCR/untrusted-key" -n aegis-release "$SCR/rel-untrusted/release.json"
+step "=5" ctl release-add "$SCR/rel-untrusted"; step expect_in_log "not from a trusted signer"
+note "Refused: manifest edited after signing (different image id)"
+cp -r "$REL/f1" "$SCR/rel-edited"; sed -i 's/"release": "f1"/"release": "f1x"/' "$SCR/rel-edited/release.json"
+step "=5" ctl release-add "$SCR/rel-edited"
+note "Refused: a correctly signed manifest with an altered image archive"
+cp -r "$REL/f1" "$SCR/rel-image"; printf 'x' >> "$SCR/rel-image/image.tar"
+step "=5" ctl release-add "$SCR/rel-image"; step expect_in_log "image archive does not match the signed digest"
+note "Refused: altered deployment bundle"
+cp -r "$REL/f1" "$SCR/rel-bundle"; printf 'x' >> "$SCR/rel-bundle/bundle.tar"
+step "=5" ctl release-add "$SCR/rel-bundle"; step expect_in_log "deployment bundle does not match the signed digest"
+note "Refused: signature made for another namespace"
+cp -r "$REL/f1" "$SCR/rel-ns"; rm "$SCR/rel-ns/release.json.sig"
+ssh-keygen -q -Y sign -f "$SCR/release-key" -n file "$SCR/rel-ns/release.json"
+step "=5" ctl release-add "$SCR/rel-ns"
+step bash -c "ls '$H/releases' | wc -l"
+note "Accepted: every genuine signed release"
+for r in "$PRODUCT" f1 f2 ffail fpartial fpartialfix fpartialbad fnonatomic fslow; do step ctl release-add "$REL/$r"; done
+note "Refused: installing or updating to a release that is not registered"
+step "=5" ctl install not-a-release
+
+section 20-install
+note "Synthetic server CA and certificate for aegis.test (operator-supplied certificate source)"
+newca(){ step openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj "/CN=$1" -keyout "$2.key" -out "$2.pem"; }
+leaf(){ step openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$1" -keyout "$3.key" -out "$3.csr"
+  printf '%s\n' "$4" > "$3.ext"; step openssl x509 -req -in "$3.csr" -CA "$2.pem" -CAkey "$2.key" -CAcreateserial -days 2 -extfile "$3.ext" -out "$3.pem"; }
+newca "AEGIS test synthetic server CA" "$SCR/server-ca"
+leaf aegis.test "$SCR/server-ca" "$SCR/server" $'subjectAltName=DNS:aegis.test\nextendedKeyUsage=serverAuth'
+note "Refused: install without the configured certificate source"
+step "=5" ctl install "$PRODUCT"; step expect_in_log "certificate source incomplete"
+cp "$SCR/server.pem" "$H/certs/cert.pem"; cp "$SCR/server.key" "$H/certs/key.pem"; chown 10002:10002 "$H/certs/key.pem"; chmod 0400 "$H/certs/key.pem"
+step ctl install "$PRODUCT"
+step ctl status
+step https_get "$SCR/server-ca.pem" /readyz -D -
+note "Negative: system trust store only (expected curl exit 60)"
+step "=60" curl -sS --noproxy '*' --resolve "aegis.test:$PORT:127.0.0.1" "https://aegis.test:$PORT/readyz" -o /dev/null
+step psql_q "select installation_id is not null, created_at is not null from aegis_ops.installation"
+step psql_q "select app || '.' || name from aegis.django_migrations order by 1"
+step "=5" ctl install "$PRODUCT"
+
+section 25-upgrade
+note "Upgrades: stop writers, capture the bound record and verified backup, migrate first, cut over"
+step ctl update f1
+step ctl update f2
+step https_get "$SCR/server-ca.pem" /items
+step psql_q "select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity order by 1"
+step psql_q "select update_id, outcome, record_sha256 is not null from aegis_ops.update_marker order by created_at"
+EV=$(evidence_of 1)
+step ls -l "$EV"
+step python3 -c "import json;r=json.load(open('$EV/record.json'));print(json.dumps({k:r[k] for k in ('update_id','installation_id','database','consistency','backup')},indent=1));print('previous',r['previous']['release'],r['previous']['image_id'],'target',r['target']['release'],r['target']['image_id'])"
+step bash -c "[ \"\$(sha256sum < '$EV/record.json' | cut -d' ' -f1)\" = \"\$(cat '$EV/record.sha256')\" ] && echo 'host digest matches' && [ \"\$(cat '$EV/record.sha256')\" = \"\$(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d aegis -Atc \"select record_sha256 from aegis_ops.update_marker where update_id = '\$(basename '$EV')'\")\" ] && echo 'database digest matches'"
+note "Integrated mode: client-supplied forwarding headers are replaced or removed by Caddy"
+https_get "$SCR/server-ca.pem" /whoami "${SPOOF[@]}" > "$SCR/whoami-integrated.txt" 2>&1
+step check_whoami "$SCR/whoami-integrated.txt"
+
+section 30-database-principals
+step psql_q "select rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolinherit, (select count(*) from pg_auth_members m where m.member = r.oid) as memberships, rolconfig from pg_roles r where rolname like 'aegis%' order by 1"
+step psql_q "select datname, pg_get_userbyid(datdba), datacl from pg_database where datname like 'aegis%'"
+step psql_q "select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis', 'aegis_ops', 'public') order by 1"
+step psql_q "select line_number, type, database, user_name, address, auth_method from pg_hba_file_rules order by line_number"
+note "Each service holds only its own database credential"
+step D f2 aegis exec -T app ls /run/secrets
+step D f2 aegis --profile jobs run --rm -T --no-deps migrate ls /run/secrets
+step D f2 aegis exec -T db ls /run/secrets
+note "Runtime and migration principals: privilege matrices"
+step manage_rt f2 aegis role_check --as app --table fx_core_item
+step D f2 aegis --profile jobs run --rm -T --no-deps migrate python /app/manage.py role_check --as migrator --table fx_core_item
+note "Only the migration job changes the schema: the runtime role cannot migrate"
+step '!0' manage_rt ffail aegis migrate --noinput
+step psql_q "select count(*) as fx_fail_applied from aegis.django_migrations where app = 'fx_fail'"
+note "The bootstrap superuser cannot log in over the network, even with its password"
+step D f2 aegis run --rm -T --no-deps -v "$H/secrets/db_bootstrap_password:/tmp/bp:ro" --user 999:999 app python -c "import psycopg
+try:
+    psycopg.connect(host='db', dbname='aegis', user='aegis_bootstrap', password=open('/tmp/bp').read().strip(), connect_timeout=5)
+    print('FAIL bootstrap superuser login over TCP succeeded'); raise SystemExit(1)
+except psycopg.OperationalError as e:
+    print('PASS refused:', str(e).strip().splitlines()[-1])"
+
+section 35-containers-and-network
+step inspect_containers "$PROJECT"
+for n in backend edge ingress; do step docker network inspect "${PROJECT}_$n" --format "$n internal={{.Internal}} ipv6={{.EnableIPv6}}"; done
+note "App and database egress boundary"
+egress_checks app
+egress_checks_db
+step D f2 aegis port proxy 443
+step '!0' bash -c "docker port '$PROJECT-db-1' | grep ."
+step '!0' bash -c "docker port '$PROJECT-app-1' | grep ."
+step '!0' timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/5432"
+
+section 40-serialization-and-interruption
+note "A slow update is interrupted (aegisctl killed while the migration job runs)"
+ctl update fslow > "$SCR/fslow.out" 2>&1 & UPD=$!
+for _ in $(seq 1 60); do [ "$(journal_step)" = migrating ] && break; sleep 1; done
+step journal_step
+note "Concurrent operations are refused while the update holds the lock"
+step "=5" ctl update ffail; step expect_in_log "another aegisctl operation is running"
+step "=5" ctl start
+note "A second open update marker is refused by the database"
+step '!0' psql_q "insert into aegis_ops.update_marker (update_id) values (gen_random_uuid())"
+step pkill -9 -f "bootstrap/aegisctl --home $H update fslow"; wait "$UPD" 2>/dev/null
+step cat "$SCR/fslow.out"
+step ctl status
+note "After the interruption: every normal command refuses, and a plain compose start of the app is refused by the app itself"
+step "=5" ctl update ffail; step expect_in_log "is open at step 'migrating'"
+step "=5" ctl start
+step '!0' D f2 aegis up -d --no-deps --wait --wait-timeout 25 app
+step bash -c "docker logs '$PROJECT-app-1' 2>&1 | grep -m1 'refusing to serve'"
+step '!0' https_get "$SCR/server-ca.pem" /readyz
+step D f2 aegis stop app
+note "Resolve: stop the leftover job, run the release gate on the recorded evidence, apply its decision"
+step "=2" ctl resolve
+step expect_in_log '"decision": "PREVIOUS_EXACT"'
+step psql_q "select to_regclass('aegis.fx_slow_t') is null as slow_table_absent, (select count(*) from aegis.django_migrations where app = 'fx_slow') as recorded"
+step psql_q "select outcome from aegis_ops.update_marker order by created_at desc limit 1"
+step https_get "$SCR/server-ca.pem" /items
+
+section 45-capture-refusal
+note "An application database session that survives stopping the writers makes capture refuse"
+step D f2 aegis run -d --no-deps --name "$PROJECT-holder" app python -c "import django,time;django.setup();from django.db import connection;connection.ensure_connection();print('holding');time.sleep(600)"
+for _ in $(seq 1 30); do [ "$(psql_q "select count(*) from pg_stat_activity where usename = 'aegis_app'" aegis)" -ge 1 ] && break; sleep 1; done
+step "=5" ctl update ffail; step expect_in_log "application sessions are still connected"
+step ctl status
+step psql_q "select count(*) as open_markers from aegis_ops.update_marker where outcome is null"
+step https_get "$SCR/server-ca.pem" /readyz
+step docker rm -f "$PROJECT-holder"
+
+section 50-atomic-failure
+step "=2" ctl update ffail
+step expect_in_log '"decision": "PREVIOUS_EXACT"'
+step psql_q "select to_regclass('aegis.fx_fail_partial') is null as partial_table_absent, (select count(*) from aegis.fx_core_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'fx_fail') as recorded"
+step https_get "$SCR/server-ca.pem" /items
+step bash -c "ls '$(evidence_of 1)'"
+
+section 55-partial-and-resume
+step "=2" ctl update fpartial
+step expect_in_log '"decision": "PREVIOUS_COMPATIBLE"'
+step psql_q "select app || '.' || name from aegis.django_migrations where app = 'fx_partial' order by 1"
+step https_get "$SCR/server-ca.pem" /items
+note "Refused resume: a corrected release whose already-applied migration file was edited"
+step "=2" ctl update fpartialbad
+step expect_in_log "refusing to migrate: applied migrations without a matching integrity record"
+step expect_in_log '"decision": "PREVIOUS_EXACT"'
+note "Resume: corrected release with a byte-identical applied migration applies only the failed one"
+step ctl update fpartialfix
+step psql_q "select count(*) as backfilled_rows from aegis.fx_partial_event"
+step psql_q "select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity where app = 'fx_partial' order by 1"
+step https_get "$SCR/server-ca.pem" /readyz
+
+section 60-evidence-binding
+note "The gate refuses evidence that is missing, altered, closed, for another artifact or the wrong mode (live database)"
+EVF=$(evidence_of 1); EVP=$(evidence_of 3)
+: > "$SCR/empty.json"
+step "=4" gate_raw update fpartialfix aegis "$SCR/empty.json" "$(sha256sum < "$SCR/empty.json" | cut -d' ' -f1)"
+sed 's/"writers_stopped": true/"writers_stopped": true /' "$EVF/record.json" > "$SCR/tampered.json"
+step "=4" gate_raw update fpartialfix aegis "$SCR/tampered.json" "$(cat "$EVF/record.sha256")"
+step expect_in_log "does not match the installer's digest"
+note "Record of a completed (closed) update"
+step "=4" gate_raw update fpartialfix aegis "$EVF/record.json" "$(cat "$EVF/record.sha256")"
+step expect_in_log "already closed"
+note "Stale record of an earlier update"
+step "=4" gate_raw update fpartial aegis "$EVP/record.json" "$(cat "$EVP/record.sha256")"
+step expect_in_log "stale or foreign record"
+note "Record for release fpartialfix presented with the fpartialbad image"
+step "=4" gate_raw update fpartialbad aegis "$EVF/record.json" "$(cat "$EVF/record.sha256")"
+step expect_in_log "differ from the recorded target artifact"
+note "Recovery mode against the updated (not restored) database"
+step "=4" gate_raw recovery f2 aegis "$EVF/record.json" "$(cat "$EVF/record.sha256")"
+step expect_in_log "newly restored database"
+
+section 65-non-atomic-failure-and-recovery
+step "=3" ctl update fnonatomic
+step expect_in_log '"decision": "RESTORE_REQUIRED"'
+step psql_q "select column_name from information_schema.columns where table_schema = 'aegis' and table_name = 'fx_core_item' order by 1"
+note "Restore required: the app stays stopped; start and a plain compose start are refused"
+step "=5" ctl start
+step '!0' D fpartialfix aegis up -d --no-deps --wait --wait-timeout 25 app
+step D fpartialfix aegis stop app
+EVN=$(evidence_of 1)
+note "Refused: altered update record (host evidence)"
+cp -p "$EVN/record.json" "$SCR/record.orig"; chmod u+w "$EVN/record.json"; sed -i 's/"runtime_sessions": 0/"runtime_sessions": 0 /' "$EVN/record.json"
+step "=4" ctl recover; step expect_in_log "does not match its stored digests"
+cp -p "$SCR/record.orig" "$EVN/record.json"
+note "Refused: corrupted backup; no database is created"
+cp -p "$EVN/backup.dump" "$SCR/dump.orig"; printf 'corrupt' | dd of="$EVN/backup.dump" bs=1 seek=200 conv=notrunc 2>/dev/null
+step "=4" ctl recover; step expect_in_log "REFUSED: backup file does not match the recorded digest"
+step psql_q "select count(*) as restored_databases from pg_database where datname like 'aegis_r%'" aegis
+cp -p "$SCR/dump.orig" "$EVN/backup.dump"
+note "Recover: verified backup into a new database, attestation, recovery gate before cutover"
+step ctl recover
+step expect_in_log '"decision": "RESTORED_VERIFIED"'
+step ctl status
+NEWDB=$(cur db); note "restored database: $NEWDB"
+step https_get "$SCR/server-ca.pem" /items
+step psql_q "select update_id, outcome from aegis_ops.update_marker order by created_at desc limit 1" "$NEWDB"
+note "Roles, grants and schema of the restored database equal the original's"
+for q in "select pg_get_userbyid(datdba), datacl from pg_database where datname = current_database()" \
+         "select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis','aegis_ops','public') order by 1" \
+         "select n.nspname, c.relname, c.relkind, pg_get_userbyid(c.relowner), c.relacl from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('aegis','aegis_ops') and c.relkind in ('r','S') and c.relname not like 'fx_nonatomic%' order by 1, 2"; do
+  step bash -c "diff <(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d aegis -Atc \"$q\") <(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d '$NEWDB' -Atc \"$q\") && echo identical"
+done
+step manage_rt fpartialfix "$NEWDB" role_check --as app --table fx_core_item
+step psql_q "select count(*) as failed_database_kept from pg_database where datname = 'aegis'" "$NEWDB"
+note "The recovery gate refuses a restored database whose data no longer equals the recovery point"
+step psql_q "update aegis.fx_core_item set name = name || '-x' where id = 1" "$NEWDB"
+step "=4" gate_raw recovery fpartialfix "$NEWDB" "$EVN/record.json" "$(cat "$EVN/record.sha256")"
+step expect_in_log "data differs from the recovery point"
+step psql_q "update aegis.fx_core_item set name = left(name, -2) where id = 1" "$NEWDB"
+step gate_raw recovery fpartialfix "$NEWDB" "$EVN/record.json" "$(cat "$EVN/record.sha256")"
+
+section 70-relay-mode
+note "Relay: installer-generated operator-proxy client CA; the operator's proxy is the public endpoint"
+step ctl relay-credentials "$SCR/operator-credentials" --days 2
+newca "Rogue client CA" "$SCR/rogue-ca"
+leaf operator-proxy "$SCR/rogue-ca" "$SCR/rogue" 'extendedKeyUsage=clientAuth'
+set_config AEGIS_PROXY_MODE relay
+step ctl start
+FIX="$SCR/operator-fixture"; mkdir -p "$FIX"
+cp "$SCR/server.pem" "$FIX/cert.pem"; cp "$SCR/server.key" "$FIX/key.pem"; cp "$SCR/server-ca.pem" "$FIX/ca.pem"
+cp "$SCR/operator-credentials/client.pem" "$FIX/operator-client.pem"; cp "$SCR/operator-credentials/client.key" "$FIX/operator-client.key"
+sed "s/RELAY_PORT/$PORT/; s/127.0.0.1:9443/127.0.0.1:$OPORT/" "$HERE/fixtures/operator-proxy/nginx.conf" > "$FIX/nginx.conf"
+chown -R 101:101 "$FIX"; chmod 0400 "$FIX"/*.key "$FIX/key.pem"
+step docker run -d --name "$OPERATOR" --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+     --tmpfs /tmp:uid=101,gid=101 -v "$FIX:/fixture:ro" --entrypoint nginx "$NGINX_IMAGE" -c /fixture/nginx.conf -g 'daemon off;'
+sleep 2
+note "Through the operator proxy (TLS on 127.0.0.1:$OPORT) with spoofed forwarding headers"
+curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$OPORT:127.0.0.1" -o - -w ' http=%{http_code}\n' \
+     "${SPOOF[@]}" "https://aegis.test:$OPORT/whoami" > "$SCR/whoami-relay.txt" 2>&1
+step check_whoami "$SCR/whoami-relay.txt"
+note "Denied in the TLS handshake: no client certificate, or one from an untrusted CA"
+step '!0' https_get "$SCR/server-ca.pem" /readyz
+step '!0' https_get "$SCR/server-ca.pem" /readyz --cert "$SCR/rogue.pem" --key "$SCR/rogue.key"
+note "Even the trusted client cannot inject forwarding headers, and a foreign Host is rejected"
+https_get "$SCR/server-ca.pem" /whoami --cert "$FIX/operator-client.pem" --key "$FIX/operator-client.key" "${SPOOF[@]}" > "$SCR/whoami-trusted.txt" 2>&1
+step check_whoami "$SCR/whoami-trusted.txt"
+step "=22" https_get "$SCR/server-ca.pem" /readyz --cert "$FIX/operator-client.pem" --key "$FIX/operator-client.key" -H 'Host: evil.test'
+egress_checks app
+step docker rm -f "$OPERATOR"
+note "Refused configuration: relay mode with another certificate source"
+set_config AEGIS_TLS_MODE internal
+step "=5" ctl start
+set_config AEGIS_TLS_MODE files
+
+section 75-internal-ca
+set_config AEGIS_PROXY_MODE integrated; set_config AEGIS_TLS_MODE internal
+step ctl start
+for _ in $(seq 1 20); do docker exec "$PROJECT-proxy-1" cat /data/caddy/pki/authorities/local/root.crt > "$SCR/caddy-root.pem" 2>/dev/null && [ -s "$SCR/caddy-root.pem" ] && break; sleep 1; done
+step openssl x509 -in "$SCR/caddy-root.pem" -noout -subject
+step https_get "$SCR/caddy-root.pem" /readyz
+step '!0' https_get "$SCR/server-ca.pem" /readyz
+
+section 80-acme-local-ca
+note "Each mode names exactly one certificate source (offline caddy adapt of the shipped configuration)"
+for mode in files internal acme acme-private; do
+  docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=integrated -e AEGIS_TLS_MODE=$mode \
+    -e AEGIS_ACME_DIRECTORY=https://acme.test:9000/acme/local/directory -e AEGIS_ACME_EMAIL=ops@aegis.test \
+    -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$CADDY_IMAGE" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-$mode.json" 2>"$SCR/adapt-$mode.err"
+  step python3 -c "import json,sys;d=json.load(open('$SCR/adapt-$mode.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('$mode','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)"
+done
+note "Refused configuration: ACME without an explicit directory"
+set_config AEGIS_TLS_MODE acme
+step "=5" ctl start
+note "Local ACME CA fixture on the ingress network (no public CA)"
+step docker run -d --name "$ACMECA" --network "${PROJECT}_ingress" --network-alias acme.test --read-only --cap-drop ALL \
+     --security-opt no-new-privileges:true --user 10003:10003 --tmpfs /data:uid=10003,gid=10003,mode=0700 --tmpfs /config:uid=10003,gid=10003,mode=0700 \
+     -v "$HERE/fixtures/acme-ca:/etc/acme-fixture:ro" "$CADDY_IMAGE" caddy run --config /etc/acme-fixture/Caddyfile --adapter caddyfile
+for _ in $(seq 1 30); do docker exec "$ACMECA" cat /data/caddy/pki/authorities/local/root.crt > "$SCR/acme-root.pem" 2>/dev/null && [ -s "$SCR/acme-root.pem" ] && break; sleep 1; done
+step openssl x509 -in "$SCR/acme-root.pem" -noout -subject -fingerprint -sha256
+cp "$SCR/acme-root.pem" "$H/certs/acme-root.pem"; chmod 0444 "$H/certs/acme-root.pem"
+set_config AEGIS_TLS_MODE acme-private; set_config AEGIS_ACME_DIRECTORY https://acme.test:9000/acme/local/directory; set_config AEGIS_ACME_EMAIL ops@aegis.test
+step ctl start
+ok=0; for _ in $(seq 1 60); do https_get "$SCR/acme-root.pem" /readyz >/dev/null 2>&1 && { ok=1; break; }; sleep 2; done
+note "ACME issuance observed: $ok"
+step https_get "$SCR/acme-root.pem" /readyz
+step bash -c "openssl s_client -connect 127.0.0.1:$PORT -servername aegis.test -CAfile '$SCR/acme-root.pem' -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName -dates"
+note "No fallback: the served certificate is not from Caddy's internal CA or the operator CA"
+step '!0' https_get "$SCR/caddy-root.pem" /readyz
+step '!0' https_get "$SCR/server-ca.pem" /readyz
+step bash -c "docker logs '$PROJECT-proxy-1' 2>&1 | grep -iE 'obtain|certificate obtained|acme' | cut -c1-400 | tail -12"
+step docker rm -f "$ACMECA"
+set_config AEGIS_TLS_MODE files; set_config AEGIS_ACME_DIRECTORY -; set_config AEGIS_ACME_EMAIL -
+step ctl start
+step https_get "$SCR/server-ca.pem" /readyz
+
+if [ "${AEGIS_TEST_IPV6:-1}" = 1 ]; then
+section 85-ipv6
+note "A second, dual-stack installation: IPv6 subnets on all networks, HTTPS published on ::1"
+H6="$WORK/home6"
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT6" --ipv6 --https-bind6 ::1 --project "$PROJECT6"
+cp "$SCR/server.pem" "$H6/certs/cert.pem"; cp "$SCR/server.key" "$H6/certs/key.pem"; chown 10002:10002 "$H6/certs/key.pem"; chmod 0400 "$H6/certs/key.pem"
+sed -i "s/^AEGIS_IPV6=1/AEGIS_IPV6=1\nAEGIS_IPV6_BACKEND=fd00:ae91:${RUN_ID:0:4}:1::\/64\nAEGIS_IPV6_EDGE=fd00:ae91:${RUN_ID:0:4}:2::\/64\nAEGIS_IPV6_INGRESS=fd00:ae91:${RUN_ID:0:4}:3::\/64/" "$H6/config/aegis.env"
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" release-add "$REL/f1"
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" install f1
+for n in backend edge ingress; do step docker network inspect "${PROJECT6}_$n" --format "$n internal={{.Internal}} ipv6={{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}"; done
+step curl -sS --fail-with-body --noproxy '*' -6 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:[::1]" -w ' http=%{http_code}\n' "https://aegis.test:$PORT6/items"
+step curl -sS --fail-with-body --noproxy '*' -4 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORT6/readyz"
+step docker inspect "$PROJECT6-app-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{$v.GlobalIPv6Address}}; {{end}}'
+note "The app reaches the database over IPv6 on the internal network"
+step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;a=[i[4][0] for i in socket.getaddrinfo('db',5432,socket.AF_INET6)];print(a);s=socket.create_connection((a[0],5432),timeout=5);print('connected over IPv6')"
+note "No IPv6 egress from the app"
+step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import sys;r6=[l.split()[0] for l in open('/proc/net/ipv6_route').read().splitlines()];d='0'*32 in r6;print('default v6 route',d);sys.exit(1 if d else 0)"
+step '!0' DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)"
+step inspect_containers "$PROJECT6"
+step DC "$H6" "$PROJECT6" f1 aegis down -v
+fi
+
+if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
+section 90-sbom-and-scan
+docker save "$APP_TAG" -o "$SCR/app-image.tar"; echo "docker save exit=$?" | tee -a "$LOG"
+step docker run --rm --network none -v "$SCR:/work" "$SYFT_IMAGE" \
+     docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+cp "$SCR/app-image.cdx.json" "$SCR/app-image.syft.txt" "$LOGS/" 2>/dev/null
+step sha256sum "$LOGS/app-image.cdx.json"
+step python3 -c "import json;d=json.load(open('$SCR/app-image.cdx.json'));c=d['components'];print(len(c),'components');[print(x.get('type'),x.get('name'),x.get('version'),x.get('purl','')[:90],[l.get('license',{}).get('id') or l.get('license',{}).get('name') or l.get('expression') for l in x.get('licenses',[])]) for x in c if x.get('name') in ('psycopg','psycopg-binary','django','gunicorn','asgiref','sqlparse','libpq5','libssl3t64','python')]"
+step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" sbom:/work/app-image.cdx.json -o json --file /work/grype.json
+cp "$SCR/grype.json" "$LOGS/grype.json" 2>/dev/null
+note "Scan gate (SEC-009 policy): no fixable Critical/High; every Critical/High has a disposition"
+step python3 "$REPO/deploy/security/check-scan.py" "$SCR/grype.json" "$REPO/deploy/security/vulnerability-dispositions.json" "$VARIANT"
+fi
+
+section 99-teardown
+step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder"
+step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
+step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
+step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
+step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
+echo "done: logs in $LOGS"
+if [ -s "$LOGS/expectations.txt" ]; then echo "EXPECTATION MISMATCHES:"; cat "$LOGS/expectations.txt"; exit 1; fi
+echo "all checked steps matched their expected exit status"

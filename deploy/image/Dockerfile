@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# AEGIS application image (WP-002, ADR-005, ADR-033). Built by deploy/release/build-image.sh
+# from a staged context: the backend source, a hash-locked requirements file exported from
+# backend/uv.lock, and the wheels it names (downloaded and hash-checked on the build host).
+#   PSYCOPG_IMPL=system (release builds): pure-Python psycopg loading Debian libpq5 at an exact
+#     version from the base image's signed Debian archive (APT verifies the signed InRelease).
+#   PSYCOPG_IMPL=binary: development builds without access to the Debian archive only. Refused
+#     by the release build script; never a release artifact.
+ARG BASE=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+ARG PSYCOPG_IMPL=system
+
+FROM ${BASE} AS build
+ARG PSYCOPG_IMPL
+COPY requirements.lock /build/requirements.lock
+COPY wheels/ /build/wheels/
+COPY binary-wheels/ /build/binary-wheels/
+RUN set -eu; python -m venv /opt/venv; \
+    /opt/venv/bin/pip install --no-cache-dir --no-index --require-hashes --no-deps \
+      --find-links /build/wheels -r /build/requirements.lock; \
+    if [ "$PSYCOPG_IMPL" = binary ]; then \
+      /opt/venv/bin/pip install --no-cache-dir --no-index --no-deps /build/binary-wheels/*.whl; fi; \
+    /opt/venv/bin/pip uninstall -y pip; \
+    find /opt/venv -name '__pycache__' -prune -exec rm -rf {} +
+
+FROM ${BASE} AS runtime-system
+ARG LIBPQ5_VERSION
+RUN set -eu; [ -n "${LIBPQ5_VERSION:-}" ] || { echo "LIBPQ5_VERSION is required" >&2; exit 1; }; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends "libpq5=${LIBPQ5_VERSION}"; \
+    apt-mark hold libpq5 >/dev/null; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+
+FROM ${BASE} AS runtime-binary
+
+FROM runtime-${PSYCOPG_IMPL}
+ARG PSYCOPG_IMPL
+ARG AEGIS_REVISION=unknown
+ARG AEGIS_RELEASE=unknown
+# The application runs from /opt/venv; the base image's own pip and its bundled ensurepip wheel
+# are unused at runtime and are removed (fewer components to scan and patch).
+RUN python -m pip uninstall -y -q pip && rm -rf /usr/local/lib/python3*/ensurepip
+RUN groupadd --system --gid 10001 aegis \
+ && useradd --system --uid 10001 --gid aegis --no-create-home --shell /usr/sbin/nologin aegis
+COPY --from=build /opt/venv /opt/venv
+# Explicit file list: application code and the entry point only. Build inputs (wheels, lock
+# files, Dockerfile) stay in the build stage and context; the deployment tests check this.
+COPY --chown=root:root manage.py /app/manage.py
+COPY --chown=root:root src/aegis/ /app/src/aegis/
+COPY --chown=root:root --chmod=0555 aegis-serve /app/bin/aegis-serve
+WORKDIR /app
+ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src DJANGO_SETTINGS_MODULE=aegis.settings AEGIS_PSYCOPG_IMPL=${PSYCOPG_IMPL}
+LABEL org.opencontainers.image.title="AEGIS" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      org.opencontainers.image.revision="${AEGIS_REVISION}" \
+      org.opencontainers.image.version="${AEGIS_RELEASE}"
+USER 10001:10001
+EXPOSE 8000
+STOPSIGNAL SIGTERM
+CMD ["/app/bin/aegis-serve"]

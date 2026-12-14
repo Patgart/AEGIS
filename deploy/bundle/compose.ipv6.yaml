@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Dual-stack overlay, enabled by aegisctl when AEGIS_IPV6=1. Every network gets an IPv6
+# unique-local subnet (internal networks stay internal) and the proxy also publishes on an
+# IPv6 address. Requires a Docker engine with IPv6 support (ip6tables enabled, the default
+# since Docker 27).
+services:
+  proxy:
+    ports:
+      - "[${AEGIS_HTTPS_BIND6:-::1}]:${AEGIS_HTTPS_PORT:-443}:443"
+
+networks:
+  backend:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${AEGIS_IPV6_BACKEND:-fd00:ae91:5:1::/64}
+  edge:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${AEGIS_IPV6_EDGE:-fd00:ae91:5:2::/64}
+  ingress:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: ${AEGIS_IPV6_INGRESS:-fd00:ae91:5:3::/64}

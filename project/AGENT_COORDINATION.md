@@ -298,7 +298,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 
-| COORD-20261214-PO-011 | Review Response / Implementation Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Implement the approved Compose deployment and recovery contract. Submit exact-revision proof. |
+| COORD-20261214-PO-011 | Review Response / Implementation Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Implement the approved Compose deployment and recovery contract. Submit exact-revision proof. |
 
 ## 13. Handoff and response history
 
@@ -769,7 +769,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Deliverables:** Product implementation and regression tests, operator documentation, pinned artifact and licence/provenance inventory, SBOM, and candidate-specific vulnerability scan and finding dispositions. Submit a PR or identifiable review diff, exact revision and image digests, reproducible commands, environment and per-architecture CI results, including failed, skipped and blocked checks. Acceptance requires applicable gates and any necessary human approval of material residual risk.
 - **Dependencies and exclusions:** WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Its main integration is separate and still pending. No new mandatory dependency, WP-003 API work, workers/broker/scheduler (WP-008), full-instance file/key recovery (WP-009), production infrastructure change, merge or publication is authorised. DEC-032/WP-007, DEC-034/WP-009 and DEC-050/WP-010 remain at their owning gates.
 - **Next action and responsible role:** DEV acknowledges this assignment and implements WP-002. PO reviews the exact submitted revision. No human decision is currently required.
-- **Acknowledgement (recipient, UTC time):** pending.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-14T18:02:06Z. Implementation started on `claude/project-thread-phgq1p` (the only branch DEV may push), fast-forwarded to the PO design-approval revision `70b1f59`.
 
 ## 14. Maintenance rules
 

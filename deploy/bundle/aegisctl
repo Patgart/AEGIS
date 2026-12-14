@@ -1,0 +1,1088 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""aegisctl: host-side installer, updater and recovery tool for AEGIS v0.1 (ADR-033 r3).
+
+Run as root (or an administrator in the docker group who owns AEGIS_HOME) on the Docker host.
+Standard library only (Python 3.9+). Host tools: docker with the compose plugin, ssh-keygen
+(OpenSSH 8.1+, release signature verification) and openssl (relay credentials only).
+
+Every mutating command holds an exclusive lock on AEGIS_HOME/state/lock for its whole run, so
+the complete host-side maintenance operation (stop writers, capture, back up, migrate, gate,
+restore, verify, cut over) is serialized. An update writes a journal before each step; while a
+journal exists every command except `status`, `resolve` and `recover` refuses, and the app
+itself refuses to start while the update's marker is open in the database.
+
+Exit status: 0 success; 1 error; 2 update failed and the previous release was restarted after an
+allow decision; 3 restore required (run `aegisctl recover`); 4 stopped, evidence not usable
+(investigate; no release started); 5 refused (a precondition failed, nothing changed); 64 usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import datetime as dt
+import errno
+import fcntl
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+RELEASE_FORMAT = "aegis-release/1"
+RECORD_FORMAT = "aegis-update-record/1"
+SIGNATURE_NAMESPACE = "aegis-release"
+SIGNER_IDENTITY = "aegis-release"
+RELEASE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
+DB_NAME = re.compile(r"^aegis[a-z0-9_]{0,40}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+IMAGE_ID = re.compile(r"^sha256:[0-9a-f]{64}$")
+CONFIG_KEYS = {
+    "AEGIS_PROJECT",
+    "AEGIS_SITE",
+    "AEGIS_PROXY_MODE",
+    "AEGIS_TLS_MODE",
+    "AEGIS_HTTPS_BIND",
+    "AEGIS_HTTPS_PORT",
+    "AEGIS_IPV6",
+    "AEGIS_HTTPS_BIND6",
+    "AEGIS_ACME_DIRECTORY",
+    "AEGIS_ACME_EMAIL",
+    "AEGIS_IPV6_BACKEND",
+    "AEGIS_IPV6_EDGE",
+    "AEGIS_IPV6_INGRESS",
+}
+TLS_MODES = {"files", "internal", "acme", "acme-private"}
+WAIT_TIMEOUT = "180"
+RUNTIME_UID, DB_UID, PROXY_UID = 10001, 999, 10002
+
+
+class Refused(Exception):
+    """A precondition failed before anything changed."""
+
+    code = 5
+
+
+class Stop(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def log(msg: str) -> None:
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    print(f"[aegisctl {stamp}] {msg}", flush=True)
+
+
+_LITERAL = re.compile(r"[0-9A-Za-z_-]{1,64}")
+
+
+def lit(value: str) -> str:
+    """Quote a SQL literal that aegisctl generated itself (UUID, hex digest, outcome, database name).
+
+    Anything outside a conservative identifier alphabet is refused rather than escaped."""
+    if not _LITERAL.fullmatch(value):
+        raise RuntimeError(f"refusing unexpected SQL literal {value!r}")
+    return f"'{value}'"
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_atomic(path: Path, data: bytes, mode: int = 0o600) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        os.fchmod(fd, mode)
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+    dfd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+
+
+def write_new(path: Path, data: bytes, mode: int = 0o600) -> None:
+    """Create a file that must not exist yet (evidence is never overwritten)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def run(
+    cmd: list[str],
+    *,
+    data: bytes | None = None,
+    capture: bool = False,
+    check: bool = True,
+    env: dict[str, str] | None = None,
+    stdout: Any = None,
+) -> subprocess.CompletedProcess[bytes]:
+    result = subprocess.run(
+        cmd,
+        input=data,
+        env=env,
+        check=False,
+        stdout=stdout if stdout is not None else (subprocess.PIPE if capture else None),
+        stderr=subprocess.PIPE if capture else None,
+    )
+    if check and result.returncode != 0:
+        detail = (result.stderr or b"").decode(errors="replace").strip()[-2000:]
+        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(cmd[:6])} ... {detail}")
+    return result
+
+
+class Install:
+    def __init__(self, home: Path) -> None:
+        self.home = home.resolve()
+        self.config_file = self.home / "config" / "aegis.env"
+        self.signers = self.home / "config" / "allowed_signers"
+        self.secrets = self.home / "secrets"
+        self.certs = self.home / "certs"
+        self.releases = self.home / "releases"
+        self.state = self.home / "state"
+        self.evidence = self.home / "evidence"
+        self.journal_file = self.state / "journal.json"
+        self.current_file = self.state / "current.json"
+
+    # --- configuration and state -------------------------------------------------------
+    def config(self) -> dict[str, str]:
+        if not self.config_file.is_file():
+            raise Refused(f"not initialised: {self.config_file} missing (run aegisctl init)")
+        cfg: dict[str, str] = {}
+        for n, line in enumerate(self.config_file.read_text("utf-8").splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, value = line.partition("=")
+            if not sep or key not in CONFIG_KEYS:
+                raise Refused(f"{self.config_file}:{n}: unknown or malformed setting")
+            cfg[key] = value.strip()
+        return self.validate(cfg)
+
+    def validate(self, cfg: dict[str, str]) -> dict[str, str]:
+        cfg.setdefault("AEGIS_PROJECT", "aegis")
+        cfg.setdefault("AEGIS_HTTPS_BIND", "0.0.0.0")
+        cfg.setdefault("AEGIS_HTTPS_PORT", "443")
+        cfg.setdefault("AEGIS_IPV6", "0")
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", cfg["AEGIS_PROJECT"]):
+            raise Refused("AEGIS_PROJECT must be a lower-case Compose project name")
+        site = cfg.get("AEGIS_SITE", "")
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", site) or site.startswith((".", "-")):
+            raise Refused("AEGIS_SITE must be the public host name")
+        mode = cfg.get("AEGIS_PROXY_MODE")
+        tls = cfg.get("AEGIS_TLS_MODE")
+        if mode not in ("integrated", "relay"):
+            raise Refused("AEGIS_PROXY_MODE must be integrated or relay")
+        if tls not in TLS_MODES:
+            raise Refused(f"AEGIS_TLS_MODE must name exactly one certificate source: {sorted(TLS_MODES)}")
+        if mode == "relay" and tls != "files":
+            raise Refused("relay mode uses the operator-supplied server certificate (AEGIS_TLS_MODE=files)")
+        if tls.startswith("acme"):
+            directory, email = cfg.get("AEGIS_ACME_DIRECTORY", ""), cfg.get("AEGIS_ACME_EMAIL", "")
+            if not directory.startswith("https://") or "@" not in email:
+                raise Refused("ACME needs an explicit https directory URL and an account email")
+        elif cfg.get("AEGIS_ACME_DIRECTORY") or cfg.get("AEGIS_ACME_EMAIL"):
+            raise Refused("ACME settings are only allowed with AEGIS_TLS_MODE=acme or acme-private")
+        if cfg["AEGIS_IPV6"] not in ("0", "1"):
+            raise Refused("AEGIS_IPV6 must be 0 or 1")
+        if not cfg["AEGIS_HTTPS_PORT"].isdigit() or not 0 < int(cfg["AEGIS_HTTPS_PORT"]) < 65536:
+            raise Refused("AEGIS_HTTPS_PORT must be a TCP port")
+        return cfg
+
+    def check_certificate_source(self, cfg: dict[str, str]) -> None:
+        need: list[str] = []
+        if cfg["AEGIS_TLS_MODE"] == "files":
+            need += ["cert.pem", "key.pem"]
+        if cfg["AEGIS_TLS_MODE"] == "acme-private":
+            need.append("acme-root.pem")
+        if cfg["AEGIS_PROXY_MODE"] == "relay":
+            need.append("operator-client-ca.pem")
+        missing = [n for n in need if not (self.certs / n).is_file()]
+        if missing:
+            raise Refused(f"certificate source incomplete, missing in {self.certs}: {missing}")
+
+    def current(self) -> dict[str, str] | None:
+        if not self.current_file.is_file():
+            return None
+        data: dict[str, str] = json.loads(self.current_file.read_text("utf-8"))
+        return data
+
+    def set_current(self, release: str, db: str) -> None:
+        write_atomic(self.current_file, json.dumps({"release": release, "db": db}, indent=1).encode())
+
+    def journal(self) -> dict[str, Any] | None:
+        if not self.journal_file.is_file():
+            return None
+        data: dict[str, Any] = json.loads(self.journal_file.read_text("utf-8"))
+        return data
+
+    def set_journal(self, journal: dict[str, Any], step: str) -> None:
+        journal["step"] = step
+        journal.setdefault("steps", []).append([step, dt.datetime.now(dt.timezone.utc).isoformat()])
+        write_atomic(self.journal_file, json.dumps(journal, indent=1, sort_keys=True).encode())
+        log(f"update {journal['update_id']}: {step}")
+
+    def close_journal(self, journal: dict[str, Any], outcome: str) -> None:
+        journal["outcome"] = outcome
+        self.set_journal(journal, "closed")
+        dest = self.evidence / journal["update_id"] / "journal.json"
+        shutil.copy2(self.journal_file, dest)
+        self.journal_file.unlink()
+
+    @contextlib.contextmanager
+    def locked(self) -> Iterator[None]:
+        self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(self.state / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno in (errno.EAGAIN, errno.EACCES):
+                    raise Refused("another aegisctl operation is running on this installation") from exc
+                raise
+            yield
+        finally:
+            os.close(fd)
+
+    def refuse_if_open_update(self) -> None:
+        journal = self.journal()
+        if journal is not None:
+            raise Refused(
+                f"update {journal['update_id']} is open at step '{journal['step']}'; "
+                "run `aegisctl resolve` (or `aegisctl recover` if a restore is required)"
+            )
+
+    # --- releases ----------------------------------------------------------------------
+    def release_dir(self, release: str) -> Path:
+        if not RELEASE_NAME.match(release):
+            raise Refused(f"invalid release name {release!r}")
+        return self.releases / release
+
+    def verify_signature(self, manifest: Path, signature: Path) -> None:
+        if not self.signers.is_file():
+            raise Refused(f"no trusted release signers configured ({self.signers})")
+        with manifest.open("rb") as f:
+            result = subprocess.run(
+                [
+                    "ssh-keygen",
+                    "-Y",
+                    "verify",
+                    "-f",
+                    str(self.signers),
+                    "-I",
+                    SIGNER_IDENTITY,
+                    "-n",
+                    SIGNATURE_NAMESPACE,
+                    "-s",
+                    str(signature),
+                ],
+                stdin=f,
+                capture_output=True,
+                check=False,
+            )
+        if result.returncode != 0:
+            raise Refused(
+                "release signature is invalid or not from a trusted signer: "
+                + result.stderr.decode(errors="replace").strip()[-300:]
+            )
+
+    def read_signed_manifest(self, directory: Path) -> dict[str, Any]:
+        manifest, signature = directory / "release.json", directory / "release.json.sig"
+        if not manifest.is_file() or not signature.is_file():
+            raise Refused(f"{directory}: release.json and release.json.sig are required")
+        self.verify_signature(manifest, signature)
+        try:
+            rel: dict[str, Any] = json.loads(manifest.read_bytes())
+            fields = (
+                rel["format"],
+                rel["release"],
+                rel["image"]["id"],
+                rel["image"]["sha256"],
+                rel["image"]["platform"],
+                rel["bundle"]["sha256"],
+                rel["artifact"]["migrations"],
+            )
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Refused(f"release manifest incomplete: {exc}") from exc
+        if fields[0] != RELEASE_FORMAT or not RELEASE_NAME.match(fields[1]) or not IMAGE_ID.match(fields[2]):
+            raise Refused("release manifest has an unknown format, release name or image id")
+        if not HEX64.match(fields[3]) or not HEX64.match(fields[5]):
+            raise Refused("release manifest digests are malformed")
+        rel["manifest_sha256"] = sha256_file(manifest)
+        return rel
+
+    def docker_platform(self) -> str:
+        out = run(["docker", "info", "--format", "{{.OSType}}/{{.Architecture}}"], capture=True).stdout
+        osname, _, arch = out.decode().strip().partition("/")
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(arch, arch)
+        return f"{osname}/{arch}"
+
+    def image_present(self, image_id: str) -> bool:
+        result = run(["docker", "image", "inspect", "--format", "{{.Id}}", image_id], capture=True, check=False)
+        return result.returncode == 0 and result.stdout.decode().strip() == image_id
+
+    @staticmethod
+    def archive_image_ids(archive: Path) -> list[str]:
+        """Content-addressed ids under which an engine can know the archived image.
+
+        The classic image store names an image by its config digest (docker save's
+        manifest.json), the containerd image store by its OCI index or manifest digest
+        (index.json). The archive itself is authenticated by the signed SHA-256, so every digest
+        read from it is authentic.
+        """
+        ids: list[str] = []
+        with tarfile.open(archive) as tar:
+            names = set(tar.getnames())
+            for name in ("index.json", "manifest.json"):
+                if name not in names:
+                    continue
+                member = tar.extractfile(name)
+                if member is None:
+                    continue
+                data = json.load(member)
+                if name == "index.json":
+                    ids += [m["digest"] for m in data.get("manifests", [])]
+                else:
+                    if len(data) != 1:
+                        raise Refused("image archive must contain exactly one image")
+                    ids.append("sha256:" + data[0]["Config"].rsplit("/", 1)[-1].removesuffix(".json"))
+        ids = [i for i in ids if IMAGE_ID.match(i)]
+        if not ids:
+            raise Refused("image archive has no usable image digest")
+        return ids
+
+    def extract_bundle(self, archive: Path, dest: Path) -> None:
+        tmp = Path(tempfile.mkdtemp(dir=dest.parent, prefix=".bundle."))
+        with tarfile.open(archive) as tar:
+            tar.extractall(tmp, filter="data")
+        for required in ("compose.yaml", "aegisctl", "db-init/10-aegis-roles.sh", "caddy/Caddyfile"):
+            if not (tmp / required).is_file():
+                shutil.rmtree(tmp)
+                raise Refused(f"release bundle lacks {required}")
+        if dest.exists():
+            shutil.rmtree(dest)
+        os.replace(tmp, dest)
+        os.chmod(dest, 0o755)  # noqa: S103 - bundle directory: root-owned, read-only content
+
+    def verify_release(self, release: str, source: Path | None = None) -> dict[str, Any]:
+        """Verify signature, platform, archives and image identity.
+
+        With ``source`` (release-add) the image archive is checked against the signed digest and
+        loaded, and the local image id is resolved from the archive's own digests. Later calls
+        re-verify the signature and bundle and require that same local image to be present.
+        """
+        directory = self.release_dir(release) if source is None else source
+        rel = self.read_signed_manifest(directory)
+        if rel["release"] != release:
+            raise Refused(f"signed manifest names release {rel['release']}, expected {release}")
+        if rel["image"]["platform"] != self.docker_platform():
+            raise Refused(f"release is for {rel['image']['platform']}, this host runs {self.docker_platform()}")
+        if sha256_file(directory / "bundle.tar") != rel["bundle"]["sha256"]:
+            raise Refused("deployment bundle does not match the signed digest")
+        if source is not None:
+            image_archive = directory / "image.tar"
+            if sha256_file(image_archive) != rel["image"]["sha256"]:
+                raise Refused("image archive does not match the signed digest")
+            candidates = self.archive_image_ids(image_archive)
+            if rel["image"]["id"] not in candidates:
+                raise Refused("image archive does not contain the signed image id")
+            run(["docker", "load", "-q", "-i", str(image_archive)], capture=True)
+            local = next((i for i in [rel["image"]["id"], *candidates] if self.image_present(i)), None)
+            if local is None:
+                raise Refused("the loaded image is not present under any of its archive digests")
+        else:
+            local = json.loads((directory / "local.json").read_text("utf-8"))["image_id"]
+            if not self.image_present(local):
+                raise Refused(f"image {local} of release {release} is not present; add the release again")
+        rel["image"]["local_id"] = local
+        if rel.get("development"):
+            log(f"WARNING: release {release} is a development build (test artifact)")
+        return rel
+
+    def release(self, release: str) -> dict[str, Any]:
+        """A registered release, re-verified now (signature, bundle digest, image id)."""
+        rel = self.verify_release(release)
+        self.extract_bundle(self.release_dir(release) / "bundle.tar", self.release_dir(release) / "bundle")
+        return rel
+
+    # --- compose and database helpers --------------------------------------------------
+    def compose_cmd(self, release: str, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
+        cfg = self.config()
+        bundle = self.release_dir(release) / "bundle"
+        files = ["-f", str(bundle / "compose.yaml")]
+        if cfg["AEGIS_IPV6"] == "1":
+            files += ["-f", str(bundle / "compose.ipv6.yaml")]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "AEGIS_", "DOCKER_DEFAULT"))}
+        env.update(cfg)
+        env.update(
+            {"AEGIS_HOME": str(self.home), "AEGIS_BUNDLE": str(bundle), "AEGIS_APP_IMAGE": image, "AEGIS_DB_NAME": db}
+        )
+        cmd = ["docker", "compose", "-p", cfg["AEGIS_PROJECT"], "--project-directory", str(self.home), *files, *args]
+        return cmd, env
+
+    def compose(
+        self,
+        release: str,
+        image: str,
+        db: str,
+        *args: str,
+        data: bytes | None = None,
+        capture: bool = False,
+        check: bool = True,
+        stdout: Any = None,
+    ) -> subprocess.CompletedProcess[bytes]:
+        cmd, env = self.compose_cmd(release, image, db, *args)
+        return run(cmd, data=data, capture=capture, check=check, env=env, stdout=stdout)
+
+    def psql(self, ctx: tuple[str, str, str], db: str, sql: str, check: bool = True) -> str:
+        result = self.compose(
+            *ctx,
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-X",
+            "-q",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            "aegis_bootstrap",
+            "-d",
+            db,
+            "-Atc",
+            sql,
+            capture=True,
+            check=check,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.decode(errors="replace").strip())
+        return result.stdout.decode().strip()
+
+    def manage(
+        self, ctx: tuple[str, str, str], *args: str, data: bytes | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[bytes]:
+        """A one-off container of the app service (runtime principal), no dependencies."""
+        return self.compose(
+            *ctx,
+            "run",
+            "--rm",
+            "-T",
+            "--no-deps",
+            "app",
+            "python",
+            "/app/manage.py",
+            *args,
+            data=data,
+            capture=True,
+            check=check,
+        )
+
+    def wait_db(self, ctx: tuple[str, str, str]) -> None:
+        self.compose(*ctx, "up", "-d", "--wait", "--wait-timeout", WAIT_TIMEOUT, "db")
+
+    def start_services(self, ctx: tuple[str, str, str]) -> None:
+        self.compose(*ctx, "up", "-d", "--wait", "--wait-timeout", WAIT_TIMEOUT, "db", "app", "proxy-init", "proxy")
+
+    def stop_writers(self, ctx: tuple[str, str, str]) -> None:
+        self.compose(*ctx, "stop", "app")
+
+    def kill_jobs(self, ctx: tuple[str, str, str]) -> None:
+        """Stop any leftover one-off containers (an interrupted migration job or gate run)."""
+        project = self.config()["AEGIS_PROJECT"]
+        for service in ("migrate", "app"):
+            ids = (
+                run(
+                    [
+                        "docker",
+                        "ps",
+                        "-q",
+                        "--filter",
+                        f"label=com.docker.compose.project={project}",
+                        "--filter",
+                        f"label=com.docker.compose.service={service}",
+                        "--filter",
+                        "label=com.docker.compose.oneoff=True",
+                    ],
+                    capture=True,
+                )
+                .stdout.decode()
+                .split()
+            )
+            for cid in ids:
+                log(f"stopping leftover {service} job container {cid[:12]}")
+                run(["docker", "stop", "-t", "10", cid], capture=True, check=False)
+                run(["docker", "rm", "-f", cid], capture=True, check=False)
+
+    def runtime_sessions(self, ctx: tuple[str, str, str], db: str) -> int:
+        return int(
+            self.psql(ctx, db, "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('aegis_app', 'aegis_migrator')")
+        )
+
+    def close_marker(self, ctx: tuple[str, str, str], db: str, update_id: str, outcome: str) -> None:
+        rows = self.psql(
+            ctx,
+            db,
+            f"UPDATE aegis_ops.update_marker SET outcome = {lit(outcome)}, closed_at = now() "  # noqa: S608
+            f"WHERE update_id = {lit(str(uuid.UUID(update_id)))} AND outcome IS NULL RETURNING 1",
+        )
+        if rows != "1":
+            raise RuntimeError(f"update marker {update_id} was not open in {db}")
+
+    # --- secrets and credentials -------------------------------------------------------
+    def generate_secrets(self) -> None:
+        def scram(password: str, iterations: int = 4096) -> str:
+            salt = os.urandom(16)
+            salted = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+            client = hmac.new(salted, b"Client Key", "sha256").digest()
+            server = hmac.new(salted, b"Server Key", "sha256").digest()
+            b64 = lambda x: base64.b64encode(x).decode()  # noqa: E731
+            return f"SCRAM-SHA-256${iterations}:{b64(salt)}${b64(hashlib.sha256(client).digest())}:{b64(server)}"
+
+        self.secrets.mkdir(mode=0o700, exist_ok=True)
+        values: dict[str, tuple[str, int]] = {
+            "aegis_secret_key": (secrets.token_urlsafe(64), RUNTIME_UID),
+            "db_bootstrap_password": (secrets.token_urlsafe(32), DB_UID),
+        }
+        for role in ("migrator", "app"):
+            password = secrets.token_urlsafe(32)
+            values[f"db_{role}_password"] = (password, RUNTIME_UID)
+            values[f"db_{role}_verifier"] = (scram(password), DB_UID)
+        for name, (value, uid) in values.items():
+            path = self.secrets / name
+            write_new(path, (value + "\n").encode(), 0o400)
+            os.chown(path, uid, uid)
+
+
+# --- commands -----------------------------------------------------------------------------
+def cmd_init(inst: Install, args: argparse.Namespace) -> int:
+    if inst.config_file.exists() or inst.secrets.exists():
+        raise Refused(f"{inst.home} is already initialised")
+    for d in (inst.home, inst.home / "config", inst.certs, inst.releases):
+        d.mkdir(mode=0o755, parents=True, exist_ok=True)
+    for d in (inst.state, inst.evidence):
+        d.mkdir(mode=0o700, exist_ok=True)
+    cfg = {
+        "AEGIS_PROJECT": args.project,
+        "AEGIS_SITE": args.site,
+        "AEGIS_PROXY_MODE": args.proxy_mode,
+        "AEGIS_TLS_MODE": args.tls_mode,
+        "AEGIS_HTTPS_BIND": args.https_bind,
+        "AEGIS_HTTPS_PORT": str(args.https_port),
+        "AEGIS_IPV6": "1" if args.ipv6 else "0",
+    }
+    if args.https_bind6:
+        cfg["AEGIS_HTTPS_BIND6"] = args.https_bind6
+    if args.acme_directory or args.acme_email:
+        cfg.update({"AEGIS_ACME_DIRECTORY": args.acme_directory or "", "AEGIS_ACME_EMAIL": args.acme_email or ""})
+    inst.validate(dict(cfg))
+    text = "# AEGIS installation settings (aegisctl). One certificate source; see the operator guide.\n"
+    text += "".join(f"{k}={v}\n" for k, v in cfg.items())
+    write_new(inst.config_file, text.encode(), 0o600)
+    shutil.copyfile(args.trusted_signers, inst.signers)
+    os.chmod(inst.signers, 0o644)
+    inst.generate_secrets()
+    log(f"initialised {inst.home}; add the certificate source to {inst.certs}, then `release-add` and `install`")
+    return 0
+
+
+def cmd_relay_credentials(inst: Install, args: argparse.Namespace) -> int:
+    """Generate the operator-proxy client CA and one client certificate (relay mode)."""
+    out = Path(args.out).resolve()
+    if out.exists():
+        raise Refused(f"{out} must not exist")
+    out.mkdir(mode=0o700, parents=True)
+    ca_key, ca = out / "operator-client-ca.key", out / "operator-client-ca.pem"
+    key, csr, crt, ext = out / "client.key", out / "client.csr", out / "client.pem", out / "client.ext"
+    ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+    run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            *ec,
+            "-days",
+            str(args.days),
+            "-subj",
+            "/CN=AEGIS operator-proxy client CA",
+            "-keyout",
+            str(ca_key),
+            "-out",
+            str(ca),
+            "-addext",
+            "basicConstraints=critical,CA:TRUE,pathlen:0",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
+        ],
+        capture=True,
+    )
+    run(["openssl", "req", *ec, "-subj", "/CN=operator-proxy", "-keyout", str(key), "-out", str(csr)], capture=True)
+    ext.write_text("extendedKeyUsage=clientAuth\nkeyUsage=critical,digitalSignature\n")
+    run(
+        [
+            "openssl",
+            "x509",
+            "-req",
+            "-in",
+            str(csr),
+            "-CA",
+            str(ca),
+            "-CAkey",
+            str(ca_key),
+            "-CAcreateserial",
+            "-days",
+            str(args.days),
+            "-extfile",
+            str(ext),
+            "-out",
+            str(crt),
+        ],
+        capture=True,
+    )
+    for p in (csr, ext, out / "operator-client-ca.srl"):
+        p.unlink(missing_ok=True)
+    for p in out.iterdir():
+        os.chmod(p, 0o600 if p.suffix == ".key" else 0o644)
+    inst.certs.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ca, inst.certs / "operator-client-ca.pem")
+    os.chmod(inst.certs / "operator-client-ca.pem", 0o444)
+    log(
+        f"relay client credentials in {out}; keep operator-client-ca.key offline, give client.pem/client.key "
+        "to the operator proxy"
+    )
+    return 0
+
+
+def cmd_release_add(inst: Install, args: argparse.Namespace) -> int:
+    source = Path(args.directory).resolve()
+    with inst.locked():
+        rel = inst.read_signed_manifest(source)
+        dest = inst.release_dir(rel["release"])
+        if dest.exists():
+            raise Refused(f"release {rel['release']} is already registered")
+        rel_checked = inst.verify_release(rel["release"], source)
+        tmp = Path(tempfile.mkdtemp(dir=inst.releases, prefix=".add."))
+        for name in ("release.json", "release.json.sig", "bundle.tar"):
+            shutil.copy2(source / name, tmp / name)
+        local = rel_checked["image"]["local_id"]
+        write_new(tmp / "local.json", json.dumps({"image_id": local}).encode(), 0o644)
+        inst.extract_bundle(tmp / "bundle.tar", tmp / "bundle")
+        # The image's own artifact (migration files and manifest) must equal the signed one.
+        cmd = [
+            "docker",
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "-e",
+            "AEGIS_SECRET_KEY=" + secrets.token_urlsafe(64),
+            local,
+            "python",
+            "/app/manage.py",
+            "schema_state",
+            "--artifact",
+        ]
+        artifact = json.loads(run(cmd, capture=True).stdout)
+        if artifact != rel["artifact"] or artifact["release"] != rel["release"]:
+            shutil.rmtree(tmp)
+            raise Refused("the image's migration artifact differs from the signed release manifest")
+        os.replace(tmp, dest)
+        log(f"release {rel['release']} verified: signature, image {local[:19]}, bundle, artifact")
+    return 0
+
+
+def cmd_install(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        inst.refuse_if_open_update()
+        if inst.current() is not None:
+            raise Refused("already installed; use `aegisctl update`")
+        cfg = inst.config()
+        inst.check_certificate_source(cfg)
+        rel = inst.release(args.release)
+        ctx = (args.release, rel["image"]["local_id"], "aegis")
+        inst.wait_db(ctx)
+        log("database ready; running the locked migration job")
+        inst.compose(*ctx, "--profile", "jobs", "run", "--rm", "-T", "migrate")
+        inst.set_current(args.release, "aegis")
+        inst.start_services(ctx)
+        log(f"installed release {args.release}")
+    return 0
+
+
+def cmd_start(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        inst.refuse_if_open_update()
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        cfg = inst.config()
+        inst.check_certificate_source(cfg)
+        rel = inst.release(cur["release"])
+        inst.start_services((cur["release"], rel["image"]["local_id"], cur["db"]))
+    return 0
+
+
+def cmd_stop(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        rel = inst.verify_release(cur["release"])
+        inst.compose(cur["release"], rel["image"]["local_id"], cur["db"], "stop", "proxy", "app")
+        if args.all:
+            inst.compose(cur["release"], rel["image"]["local_id"], cur["db"], "stop", "db")
+    return 0
+
+
+def cmd_status(inst: Install, args: argparse.Namespace) -> int:
+    print(json.dumps({"home": str(inst.home), "current": inst.current(), "journal": inst.journal()}, indent=1))
+    return 0
+
+
+def _capture(inst: Install, journal: dict[str, Any], prev: dict[str, Any], tgt: dict[str, Any]) -> None:
+    """Insert the marker, read the state with the previous image, back up, write the record."""
+    uid, db = journal["update_id"], journal["db"]
+    pctx = (prev["release"], prev["image"]["local_id"], db)
+    evidence = inst.evidence / uid
+    evidence.mkdir(mode=0o700)
+    inst.psql(pctx, db, f"INSERT INTO aegis_ops.update_marker (update_id) VALUES ({lit(str(uuid.UUID(uid)))})")  # noqa: S608
+    inst.set_journal(journal, "capturing")
+    state = json.loads(inst.manage(pctx, "schema_state").stdout)
+    ident = state["identity"]
+    if ident["database"] != db or (ident["update"] or {}).get("update_id") != uid:
+        raise RuntimeError("state was not read from the marked database")
+    with (evidence / "backup.dump").open("xb") as f:
+        os.fchmod(f.fileno(), 0o600)
+        inst.compose(*pctx, "exec", "-T", "db", "pg_dump", "-U", "aegis_bootstrap", "-d", db, "-Fc", stdout=f)
+    dump = evidence / "backup.dump"
+    toc = toc_digest(inst, pctx, dump)
+    record = {
+        "format": RECORD_FORMAT,
+        "update_id": uid,
+        "installation_id": ident["installation_id"],
+        "database": {"name": ident["database"], "oid": ident["database_oid"], "schema": ident["schema"]},
+        "previous": {
+            **prev["artifact"],
+            "release": prev["release"],
+            "image_id": prev["image"]["local_id"],
+            "signed_image_id": prev["image"]["id"],
+            "release_sha256": prev["manifest_sha256"],
+        },
+        "target": {
+            **tgt["artifact"],
+            "release": tgt["release"],
+            "image_id": tgt["image"]["local_id"],
+            "signed_image_id": tgt["image"]["id"],
+            "release_sha256": tgt["manifest_sha256"],
+        },
+        "state": {k: state[k] for k in ("applied", "integrity", "tables", "data", "acl")},
+        "consistency": {"writers_stopped": True, "runtime_sessions": journal["runtime_sessions"]},
+        "backup": {"file": "backup.dump", "bytes": dump.stat().st_size, "sha256": sha256_file(dump), "toc_sha256": toc},
+    }
+    raw = json.dumps(record, indent=1, sort_keys=True).encode()
+    digest = hashlib.sha256(raw).hexdigest()
+    write_new(evidence / "record.json", raw, 0o400)
+    write_new(evidence / "record.sha256", (digest + "\n").encode(), 0o400)
+    rows = inst.psql(
+        pctx,
+        db,
+        f"UPDATE aegis_ops.update_marker SET record_sha256 = {lit(digest)} "  # noqa: S608
+        f"WHERE update_id = {lit(str(uuid.UUID(uid)))} AND outcome IS NULL "
+        "AND record_sha256 IS NULL RETURNING 1",
+    )
+    if rows != "1":
+        raise RuntimeError("could not bind the record digest to the update marker")
+    journal["record_sha256"] = digest
+    inst.set_journal(journal, "captured")
+
+
+def toc_digest(inst: Install, ctx: tuple[str, str, str], dump: Path) -> str:
+    with dump.open("rb") as f:
+        out = inst.compose(*ctx, "exec", "-T", "db", "pg_restore", "-l", data=f.read(), capture=True).stdout
+    lines = [ln for ln in out.decode().splitlines() if not ln.startswith(";")]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _evidence(inst: Install, journal: dict[str, Any]) -> tuple[bytes, str]:
+    ev = inst.evidence / journal["update_id"]
+    raw = (ev / "record.json").read_bytes()
+    host_digest = (ev / "record.sha256").read_text().strip()
+    if hashlib.sha256(raw).hexdigest() != host_digest or host_digest != journal.get("record_sha256"):
+        raise Stop(4, "update record does not match its stored digests")
+    return raw, host_digest
+
+
+def _gate_after_failure(inst: Install, journal: dict[str, Any]) -> int:
+    prev = inst.release(journal["previous"])
+    tgt = inst.release(journal["target"])
+    db = journal["db"]
+    pctx = (journal["previous"], prev["image"]["local_id"], db)
+    tctx = (journal["target"], tgt["image"]["local_id"], db)
+    inst.set_journal(journal, "gate")
+    try:
+        raw, digest = _evidence(inst, journal)
+    except (OSError, Stop) as exc:
+        inst.set_journal(journal, "stopped")
+        raise Stop(4, f"STOP_UNVERIFIED: {exc}") from exc
+    result = inst.manage(tctx, "release_gate", "--mode", "update", "--record-sha256", digest, data=raw, check=False)
+    sys.stdout.write(result.stdout.decode())
+    write_new(inst.evidence / journal["update_id"] / f"gate-update-{len(journal['steps'])}.json", result.stdout, 0o400)
+    if result.returncode == 0:
+        inst.close_marker(pctx, db, journal["update_id"], "previous-allowed")
+        inst.start_services(pctx)
+        inst.close_journal(journal, "previous-allowed")
+        log(f"previous release {journal['previous']} restarted after an allow decision")
+        return 2
+    if result.returncode == 3:
+        inst.set_journal(journal, "restore-required")
+        log("restore required: all releases stay stopped; run `aegisctl recover`")
+        return 3
+    inst.set_journal(journal, "stopped")
+    log("evidence not usable: no release started; investigate")
+    return 4
+
+
+def cmd_update(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        inst.refuse_if_open_update()
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        if args.release == cur["release"]:
+            raise Refused(f"release {args.release} is already running")
+        inst.check_certificate_source(inst.config())
+        prev = inst.release(cur["release"])
+        tgt = inst.release(args.release)
+        db = cur["db"]
+        pctx = (cur["release"], prev["image"]["local_id"], db)
+        journal: dict[str, Any] = {
+            "update_id": str(uuid.uuid4()),
+            "previous": cur["release"],
+            "target": args.release,
+            "db": db,
+        }
+        inst.set_journal(journal, "stopping-writers")
+        inst.stop_writers(pctx)
+        sessions = inst.runtime_sessions(pctx, db)
+        journal["runtime_sessions"] = sessions
+        if sessions != 0:
+            log(f"refusing capture: {sessions} application database session(s) still active")
+            inst.start_services(pctx)
+            journal["refused"] = "active runtime sessions"
+            write_atomic(inst.state / f"refused-{journal['update_id']}.json", json.dumps(journal).encode())
+            inst.journal_file.unlink()
+            raise Refused("capture refused: application sessions are still connected; previous release restarted")
+        try:
+            _capture(inst, journal, prev, tgt)
+        except Exception:
+            log("capture failed; the migration job was not started. Run `aegisctl resolve`.")
+            raise
+        inst.set_journal(journal, "migrating")
+        tctx = (args.release, tgt["image"]["local_id"], db)
+        migrated = inst.compose(*tctx, "--profile", "jobs", "run", "--rm", "-T", "migrate", check=False).returncode
+        if migrated == 0:
+            inst.set_journal(journal, "migrated")
+            inst.close_marker(tctx, db, journal["update_id"], "completed")
+            inst.set_current(args.release, db)
+            inst.start_services(tctx)
+            inst.close_journal(journal, "completed")
+            log(f"updated {cur['release']} -> {args.release}")
+            return 0
+        log(f"migration job failed (exit {migrated}); running the release gate")
+        return _gate_after_failure(inst, journal)
+
+
+def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
+    """Finish an interrupted update through the same gate (or abort it if nothing migrated)."""
+    with inst.locked():
+        journal = inst.journal()
+        if journal is None:
+            raise Refused("no open update")
+        prev = inst.release(journal["previous"])
+        pctx = (journal["previous"], prev["image"]["local_id"], journal["db"])
+        inst.kill_jobs(pctx)
+        inst.wait_db(pctx)
+        step = journal["step"]
+        if step in ("restore-required", "stopped"):
+            raise Refused(f"update is at '{step}': use `aegisctl recover` or investigate")
+        if step in ("stopping-writers", "capturing"):
+            # The journal is written before the migration job starts, so no migration ran.
+            marker = inst.psql(
+                pctx,
+                journal["db"],
+                "SELECT outcome IS NULL FROM aegis_ops.update_marker "  # noqa: S608
+                f"WHERE update_id = {lit(str(uuid.UUID(journal['update_id'])))}",
+            )
+            if marker == "t":
+                inst.close_marker(pctx, journal["db"], journal["update_id"], "aborted")
+            inst.start_services(pctx)
+            inst.close_journal(journal, "aborted")
+            log(f"update aborted before migration; previous release {journal['previous']} restarted")
+            return 2
+        return _gate_after_failure(inst, journal)
+
+
+def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
+    """Restore the verified pre-update backup into a new database; gate it before cutover."""
+    with inst.locked():
+        journal = inst.journal()
+        if journal is None or journal["step"] not in ("restore-required", "recovery-refused"):
+            raise Refused("recover needs an update whose gate decided RESTORE_REQUIRED")
+        prev = inst.release(journal["previous"])
+        uid = journal["update_id"]
+        old_db = journal["db"]
+        new_db = args.database or f"aegis_r{uid.replace('-', '')[:8]}"
+        if not DB_NAME.match(new_db) or new_db == old_db:
+            raise Refused(f"invalid new database name {new_db!r}")
+        pctx = (journal["previous"], prev["image"]["local_id"], old_db)
+        raw, digest = _evidence(inst, journal)
+        record = json.loads(raw)
+        dump = inst.evidence / uid / record["backup"]["file"]
+        if dump.stat().st_size != record["backup"]["bytes"] or sha256_file(dump) != record["backup"]["sha256"]:
+            raise Stop(4, "REFUSED: backup file does not match the recorded digest")
+        if toc_digest(inst, pctx, dump) != record["backup"]["toc_sha256"]:
+            raise Stop(4, "REFUSED: backup catalogue does not match the record")
+        inst.kill_jobs(pctx)
+        inst.wait_db(pctx)
+        exists = f"SELECT count(*) FROM pg_database WHERE datname = {lit(new_db)}"  # noqa: S608
+        if inst.psql(pctx, "aegis", exists) != "0":
+            raise Refused(f"database {new_db} already exists")
+        inst.set_journal(journal, "restoring")
+        for sql in (
+            f'CREATE DATABASE "{new_db}"',
+            f'REVOKE ALL ON DATABASE "{new_db}" FROM PUBLIC',
+            f'GRANT CONNECT ON DATABASE "{new_db}" TO aegis_migrator, aegis_app',
+        ):
+            inst.psql(pctx, "aegis", sql)
+        inst.psql(pctx, new_db, "REVOKE ALL ON SCHEMA public FROM PUBLIC")
+        with dump.open("rb") as f:
+            inst.compose(
+                *pctx,
+                "exec",
+                "-T",
+                "db",
+                "pg_restore",
+                "-U",
+                "aegis_bootstrap",
+                "-d",
+                new_db,
+                "--exit-on-error",
+                data=f.read(),
+            )
+        inst.psql(
+            pctx,
+            new_db,
+            "INSERT INTO aegis_ops.recovery (update_id, dump_sha256, record_sha256) VALUES "  # noqa: S608
+            f"({lit(str(uuid.UUID(uid)))}, {lit(record['backup']['sha256'])}, {lit(digest)})",
+        )
+        inst.set_journal(journal, "recovery-gate")
+        rctx = (journal["previous"], prev["image"]["local_id"], new_db)
+        result = inst.manage(
+            rctx, "release_gate", "--mode", "recovery", "--record-sha256", digest, data=raw, check=False
+        )
+        sys.stdout.write(result.stdout.decode())
+        write_new(inst.evidence / uid / f"gate-recovery-{new_db}.json", result.stdout, 0o400)
+        if result.returncode != 0:
+            journal.setdefault("refused_databases", []).append(new_db)
+            inst.set_journal(journal, "recovery-refused")
+            log(f"recovery gate refused {new_db}; it is kept for analysis and nothing was started")
+            return 4
+        inst.close_marker(rctx, new_db, uid, "restored")
+        inst.set_current(journal["previous"], new_db)
+        inst.start_services(rctx)
+        journal["restored_db"] = new_db
+        inst.close_journal(journal, "restored")
+        log(f"cut over to {new_db}; previous release {journal['previous']} running. {old_db} kept for analysis.")
+        return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="aegisctl", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--home", default=os.environ.get("AEGIS_HOME", "/opt/aegis"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("init", help="create the installation directory, settings and secrets")
+    p.add_argument("--site", required=True)
+    p.add_argument("--proxy-mode", choices=["integrated", "relay"], required=True)
+    p.add_argument("--tls-mode", choices=sorted(TLS_MODES), required=True)
+    p.add_argument("--trusted-signers", required=True, help="allowed_signers file with the release key")
+    p.add_argument("--https-bind", default="0.0.0.0")
+    p.add_argument("--https-port", type=int, default=443)
+    p.add_argument("--ipv6", action="store_true")
+    p.add_argument("--https-bind6")
+    p.add_argument("--acme-directory")
+    p.add_argument("--acme-email")
+    p.add_argument("--project", default="aegis")
+    p = sub.add_parser("relay-credentials", help="generate the operator-proxy client CA and certificate")
+    p.add_argument("out")
+    p.add_argument("--days", type=int, default=825)
+    p = sub.add_parser("release-add", help="verify and register a signed release directory")
+    p.add_argument("directory")
+    p = sub.add_parser("install", help="first installation of a registered release")
+    p.add_argument("release")
+    p = sub.add_parser("update", help="serialized update to a registered release")
+    p.add_argument("release")
+    sub.add_parser("resolve", help="finish an interrupted update")
+    p = sub.add_parser("recover", help="restore the pre-update backup into a new database")
+    p.add_argument("--database")
+    sub.add_parser("start", help="start the current release")
+    p = sub.add_parser("stop", help="stop proxy and app (with --all also the database)")
+    p.add_argument("--all", action="store_true")
+    sub.add_parser("status", help="show the current release and any open update")
+    args = parser.parse_args(argv)
+    inst = Install(Path(args.home))
+    commands = {
+        "init": cmd_init,
+        "relay-credentials": cmd_relay_credentials,
+        "release-add": cmd_release_add,
+        "install": cmd_install,
+        "update": cmd_update,
+        "resolve": cmd_resolve,
+        "recover": cmd_recover,
+        "start": cmd_start,
+        "stop": cmd_stop,
+        "status": cmd_status,
+    }
+    os.umask(0o022)
+    try:
+        return commands[args.command](inst, args)
+    except Refused as exc:
+        log(f"REFUSED: {exc}")
+        return exc.code
+    except Stop as exc:
+        log(str(exc))
+        return exc.code
+    except RuntimeError as exc:
+        log(f"ERROR: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

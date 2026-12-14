@@ -68,6 +68,17 @@ jobs:
       - name: Bootstrap smoke tests
         run: uv run pytest
 
+      - name: Deployment tooling lint and format (aegisctl targets the host's Python 3.9+)
+        run: |
+          deploy_py=(../deploy/bundle/aegisctl ../deploy/security ../deploy/tests/fixtures/app)
+          uv run ruff check --config ../deploy/ruff.toml "${deploy_py[@]}"
+          uv run ruff format --config ../deploy/ruff.toml --check "${deploy_py[@]}"
+
+      - name: Deployment shell scripts (runner-provided ShellCheck)
+        run: |
+          shellcheck --version | head -2
+          shellcheck -S warning ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
+
       - name: Export hashed locks
         run: |
           mkdir -p ../ci-output
