@@ -359,3 +359,19 @@ new database and leaves the failed one in place.
 Operator documentation: `docs/installation/deployment.md`,
 `docs/administration/updates-and-recovery.md`, `docs/security/deployment-controls.md`;
 inventory `deploy/INVENTORY.md`.
+
+### 13.1 Corrections for PO-012 (DEV-011)
+
+- **F-015.** Finalization is a journaled, idempotent sequence (marker → selection → service
+  start → journal close) recorded in the journal before it acts; `resolve` reconciles every
+  journal step and `recover` refuses once the selection has moved away from the update's
+  previous release/database. Each recovery attempt uses a new database name. Interruption
+  tests: suite sections 50, 55 and 65.
+- **F-016.** `release-add` verifies root-only staged copies and loads/extracts only those
+  bytes; manifests carry the signed image ids. `update`, `resolve`, `recover` and the gate
+  (`--selected`) bind both roles to the artifacts recorded for the update. Tests: sections 15,
+  25, 40 and 65 (staged tamper, registered-file tamper, same-name twin releases).
+- **F-017.** Section 90 produces an SBOM and scan per image digest and architecture for the
+  app, PostgreSQL, Caddy and BusyBox images; dispositions are scoped to package version,
+  artifact and platform. Fixable findings in the current upstream PostgreSQL and Caddy images
+  fail the gate and are escalated in DEV-011 rather than excepted.
