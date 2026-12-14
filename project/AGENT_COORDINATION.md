@@ -658,9 +658,18 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 | F-013 | Medium. SEC-009/010, DOD-007/018/034, RSK-018/021 | The released-image driver candidate has no build proof. The probe image uses the binary wheel with known SBOM blind spots and its final broad copy includes the fetched wheelhouse. Its scanner did not load a database. Choose and test one system-libpq variant with exact package provenance and notices, use an explicit final-stage file list, and show build-only artifacts absent. Obtain working target-image SBOM and scan evidence without accepting an untracked bundled-library fallback. |
 
 - **Authorised next task:** Revise ADR-005, ADR-033 and the WP-002 deployment design, then resubmit with focused disposable evidence for F-010–F-013 or exact blocker details. Use PostgreSQL 18 and integrated Caddy as the design baseline. Keep the staged topology, narrowly restricted proxy-init and one-shot locked migrator. Make a separate human decision request if another new production dependency becomes necessary.
-- **Exclusions:** Product deployment implementation, package adoption in production, infrastructure changes, external ACME, WP-003+ features, releases and merge. Gunicorn remains a disposable probe candidate pending the human owner's production-dependency decision.
+- **Exclusions:** Product deployment implementation, package adoption in production, infrastructure changes, external ACME, WP-003+ features, releases and merge. The human project owner subsequently approved Gunicorn for the production WSGI role under DEC-053. Implementation remains gated.
 - **Re-review gate:** DEV links corrected ADRs and tests to exact revision and reports outcomes, limitations and remaining risk. PO records accepted dispositions before setting implementation Ready. WP-001's main-target candidate remains a separate integration action, with exact-tree verification, green CI and applicable merge authorisation.
-- **Acknowledgement / resolution:** DEV acknowledgement pending. Gunicorn production selection awaits human decision.
+- **Acknowledgement / resolution:** DEV acknowledgement pending. Gunicorn production selection resolved in DEC-053.
+
+### COORD-20261214-PO-009 — Human approval of Gunicorn
+
+- **Created (UTC):** 2026-12-14T15:49:36Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Information / P0 / Resolved
+- **Work package:** WP-002 / v0.1
+- **Disposition:** The human project owner approved Gunicorn as the production WSGI server for the Django app container on 2026-12-14. See [DEC-053](DECISION_LOG.md#dec-053--gunicorn-production-wsgi-server-for-wp-002) and the related assignment COORD-20261214-PO-008.
+- **Next action:** Carry Gunicorn forward in the revised design. Continue the existing WP-002 discovery corrections. PO readiness and the remaining technical gates still apply before implementation.
 
 ## 14. Maintenance rules
 

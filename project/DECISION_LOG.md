@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-053 — Gunicorn production WSGI server for WP-002
+
+- **Status:** Accepted by the human project owner on 2026-12-14. The owner explicitly approved Gunicorn in this chat in response to the PO recommendation. Authority is AGENTS.md §6.
+- **Scope:** Use Gunicorn as the production WSGI server inside the WP-002 Django app container. Gunicorn 27.0.1 (MIT) was the version evaluated at discovery revision `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046`. Record and verify the actual pinned version and licence in the implementation evidence.
+- **Remaining gates:** WP-002 implementation still awaits the corrected database roles, migration recovery, proxy boundaries, and driver/image evidence under [COORD-20261214-PO-008](AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment). This decision does not extend to other new production dependencies, acceptance, merging or publication.
+
 ### WP-002 deployment discovery review — 2026-12-14
 
 - **Disposition:** Discovery reviewed, design corrections required against `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046` ([PR #3](https://github.com/Patgart/AEGIS/pull/3)). Probe inputs were `41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d`. WP-002 stays Proposed and implementation remains gated. The design commit contains no product implementation.
@@ -204,7 +210,7 @@ No exceptions or deferred requirements are approved in this initial register. An
 - **D-07/D-13:** Select Caddy as the integrated candidate and retain the existing-proxy requirement and staged service sequence. The proposed existing-proxy trust and network design is returned for revision. ACME must name the operator's chosen issuer and pass local issuance and trust tests before claiming support. Reserve ADR-033 for the revised deployment proposal.
 - **Proxy initialisation:** Permit the design to retain the separate, one-shot `proxy-init` on dedicated Caddy volumes only, with `CAP_CHOWN`, no network, no host bind/sensitive mount, no Docker socket and no recursive changes. Keep an operator-prepared ownership path for hosts where the init model cannot be used. This is a narrow design choice within NFR-010, not approval of the deployment.
 - **DEC-028 (WP-002 portion):** Accept the one-shot migrator, advisory-lock direction and host-managed migrate-first sequence as principles. Require separate database roles, precise partial-progress recovery and verification before approval of the detailed design. Preserve the WP-003 API contract gate and WP-009 full recovery gate. [Django migration transactions](https://docs.djangoproject.com/en/6.1/topics/migrations/#transactions).
-- **New production dependency:** Gunicorn 27.0.1 is the recommended WSGI server for this stack, based on the probe and its operationally simple fit. Treat it as a new production dependency requiring human project-owner approval under AGENTS.md §6. Disposable evaluation can proceed while approval is pending.
+- **New production dependency:** Gunicorn 27.0.1 is the recommended WSGI server for this stack, based on the probe and its operationally simple fit. The human project owner subsequently approved this production dependency in DEC-053.
 - **WP-001 integration:** Prefer a single main-target squash candidate containing precisely the accepted bootstrap tree plus its acceptance records (`9c265841a03d`). Keep intentional CI failure history and WP-002 probe changes outside that candidate. The DEV's local-only candidate and exact-tree equivalence must be verified on a named branch, with passing main-target CI, before an authorised merge. No integration or merge was authorised by this review.
 - **Disposition record:** [COORD-20261214-PO-008](AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
 

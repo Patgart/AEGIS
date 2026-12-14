@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T15:27:06Z |
+| Last updated (UTC) | 2026-12-14T15:49:36Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
 | Active work | WP-002 — Proposed. Design corrections assigned after DEV-007 review. |
 | Latest reviewed handoff | [PR #3](https://github.com/Patgart/AEGIS/pull/3), discovery at `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046` |
@@ -19,7 +19,7 @@
 
 PO rendered the integrated and external Compose profiles and inspected source, draft ADRs and raw evidence. Docker engine access was denied during PO runtime verification. Exact-head green CI covered the existing bootstrap only. The device/runtime and scanner gaps remain open.
 
-PostgreSQL 18 and integrated Caddy are the design baseline. ADR-005/033, D-04 and detailed migration/proxy boundaries require corrections and evidence. Gunicorn is recommended for the design and awaits the human owner's decision before production adoption.
+PostgreSQL 18 and integrated Caddy are the design baseline. ADR-005/033, D-04 and detailed migration/proxy boundaries require corrections and evidence. The human project owner approved Gunicorn as the production WSGI server (DEC-053). WP-002 implementation still awaits the outstanding design corrections.
 
 ## Next action
 

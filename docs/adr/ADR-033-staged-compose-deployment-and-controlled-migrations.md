@@ -67,7 +67,7 @@ Implement the probe assertions as an automated deployment test suite in CI:
 
 ## PO review disposition
 
-Retain the staged topology, one-shot migration direction, integrated Caddy candidate and limited volume initializer. Revise the existing-proxy trust and egress design and distinguish a failed migration from a fully unchanged schema. Production WSGI server selection remains subject to human approval. See [COORD-20261214-PO-008](../../project/AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
+Retain the staged topology, one-shot migration direction, integrated Caddy candidate and limited volume initializer. Revise the existing-proxy trust and egress design and distinguish a failed migration from a fully unchanged schema. The human project owner approved Gunicorn as the production WSGI server under [DEC-053](../../project/DECISION_LOG.md#dec-053--gunicorn-production-wsgi-server-for-wp-002). Other ADR-033 design decisions remain under review. See [COORD-20261214-PO-008](../../project/AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
 
 ## Rollback / reversal
 
