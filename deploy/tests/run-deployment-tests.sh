@@ -500,16 +500,42 @@ fi
 
 if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
 section 90-sbom-and-scan
-docker save "$APP_TAG" -o "$SCR/app-image.tar"; echo "docker save exit=$?" | tee -a "$LOG"
-step docker run --rm --network none -v "$SCR:/work" "$SYFT_IMAGE" \
-     docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
-cp "$SCR/app-image.cdx.json" "$SCR/app-image.syft.txt" "$LOGS/" 2>/dev/null
-step sha256sum "$LOGS/app-image.cdx.json"
-step python3 -c "import json;d=json.load(open('$SCR/app-image.cdx.json'));c=d['components'];print(len(c),'components');[print(x.get('type'),x.get('name'),x.get('version'),x.get('purl','')[:90],[l.get('license',{}).get('id') or l.get('license',{}).get('name') or l.get('expression') for l in x.get('licenses',[])]) for x in c if x.get('name') in ('psycopg','psycopg-binary','django','gunicorn','asgiref','sqlparse','libpq5','libssl3t64','python')]"
-step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" sbom:/work/app-image.cdx.json -o json --file /work/grype.json
-cp "$SCR/grype.json" "$LOGS/grype.json" 2>/dev/null
-note "Scan gate (SEC-009 policy): no fixable Critical/High; every Critical/High has a disposition"
-step python3 "$REPO/deploy/security/check-scan.py" "$SCR/grype.json" "$REPO/deploy/security/vulnerability-dispositions.json" "$VARIANT"
+note "Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox"
+PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
+APP_ARTIFACT="aegis-app/base=$(sed -n 's/^ARG BASE=//p' "$REPO/deploy/image/Dockerfile")"
+DISP="$REPO/deploy/security/vulnerability-dispositions.json"
+scan_image(){ # scan_image <label> <image> <artifact>: SBOM, raw scan, scoped gate
+  local label=$1 image=$2 artifact=$3
+  note "$label: $artifact on $PLATFORM"
+  step docker image inspect "$image" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}"
+  step docker save -o "$SCR/$label.tar" "$image"
+  step docker run --rm --network none -v "$SCR:/work" "$SYFT_IMAGE" \
+       "docker-archive:/work/$label.tar" -o "cyclonedx-json=/work/$label.cdx.json" -o "syft-table=/work/$label.syft.txt"
+  step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json"
+  cp "$SCR/$label.cdx.json" "$SCR/$label.syft.txt" "$SCR/$label.grype.json" "$LOGS/" 2>/dev/null
+  step sha256sum "$LOGS/$label.cdx.json" "$LOGS/$label.grype.json"
+  step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report')" "$SCR/$label.grype.json"
+  step python3 "$REPO/deploy/security/check-scan.py" "$SCR/$label.grype.json" "$DISP" "$artifact" "$PLATFORM" "$VARIANT"
+}
+scan_image app-image "$APP_TAG" "$APP_ARTIFACT"
+for svc in db proxy proxy-init; do
+  ref=$(python3 -c "import re,sys;t=open(sys.argv[1]).read();s=t[t.index('  '+sys.argv[2]+':\n'):];print(re.search(r'image: (\S+@sha256:[0-9a-f]{64})',s).group(1))" "$REPO/deploy/bundle/compose.yaml" "$svc")
+  scan_image "image-${svc}" "$ref" "$ref"
+done
+note "Scope enforcement: a disposition for another package version, artifact or platform does not pass"
+python3 - "$DISP" "$SCR/disp-version.json" "$SCR/disp-artifact.json" "$SCR/disp-platform.json" <<'PY'
+import json, sys
+src, *outs = sys.argv[1:]
+for out, field, value in zip(outs, ("version", "artifact", "platforms"), ("0:0-other", "aegis-app/base=other@sha256:" + "0" * 64, ["linux/other"])):
+    d = json.load(open(src))
+    app = [e for e in d["dispositions"] if e["artifact"].startswith("aegis-app/")]
+    app[0][field] = value
+    json.dump(d, open(out, "w"))
+PY
+for v in version artifact platform; do
+  step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.json" "$SCR/disp-$v.json" "$APP_ARTIFACT" "$PLATFORM" system
+  step expect_in_log "without in-scope disposition: 1;"
+done
 fi
 
 section 99-teardown
