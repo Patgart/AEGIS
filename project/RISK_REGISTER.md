@@ -193,3 +193,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 | RSK-034 | Independent expert availability is unknown. PO will identify mandatory specialist review when reviewing high-risk designs. Escalate any unavailable required review to the human owner and hold the affected gate. |
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
+
+### WP-001 discovery evidence review — 2026-12-14
+
+Reviewed [PR #2 evidence](https://github.com/Patgart/AEGIS/tree/e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3/docs/architecture/wp-001-evidence) at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3`. All 40 catalogue entries remain open. No residual rating changed.
+
+| Risk | Evidence and treatment |
+|---|---|
+| RSK-002, RSK-018, RSK-020 | The committed frontend probe lacks clean-checkout inputs and exact transitive resolution. The Python audit has no raw result in this revision. Require replayable inputs and evidence for the selected bootstrap slice. Verify the pinned checkout and Git-aware tools on this SHA-256 repository in WP-001 CI. |
+| RSK-018, RSK-021 | Package metadata screens 33 Python distributions and the candidate npm set. The shipping runtime bundle, wheel-bundled libraries and container image contents require their own inventory. Address runtime bundle attribution at WP-003 and image SBOM, source and notice obligations at WP-002 before distribution. |
+| RSK-024 | Probe evidence shows redelivery delay and lost broker messages with surviving DB records. It does not show simultaneous duplicate exclusion or recovery from a broker reset. Require bounded reconciliation, an atomic claim or equivalent and duplicate effects assertions at WP-008/015 under DEC-033. |
+| RSK-007, RSK-019, RSK-036, RSK-040 | Base Compose renders a private backend and no published database port. The draft must distinguish proxy→app, backend and approved outbound/ACME flows. Verify the design at WP-002/007 and the core outage at WP-010. |
+| RSK-020, RSK-038 | OpenAPI generator support is undeclared for the proposed Django line. Carry the support check and fallback to WP-003. Remote main is current and the local working copy has older Git refs with untracked governance copies. Record remote evidence identities and reconcile only with a non-destructive path. |
+| RSK-034, RSK-035 | Docker execution was unavailable to PO and no specialist review was performed. Idle probe readings are descriptive only. Retain the later independent review and representative benchmark gates. |

@@ -7,31 +7,26 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T10:53:20Z |
+| Last updated (UTC) | 2026-12-14T11:23:39Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Proposed, preparatory discovery authorised |
-| Repository | Patgart/AEGIS, main at 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4. Local origin/main reference matched at inspection. |
-| Working tree | Initial README and LICENSE tracked. Existing untracked AGENTS.md and project/ governance files include this PO update. |
-| Last reviewed implementation revision | None. The initial revision contains README and LICENSE only. |
-| Release readiness | No candidate or acceptance. |
+| Primary work package | WP-001 — Proposed. Discovery corrections assigned. Implementation gated. |
+| Remote base reviewed | `main` at `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1` |
+| Latest reviewed handoff | [PR #2](https://github.com/Patgart/AEGIS/pull/2) at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3`, technical discovery and DEC-027 request |
+| Local checkout at inspection | `main` and cached `origin/main` at `67ee825daf79`. Governance files were untracked and no tracked LICENSE diff was observed. Git network resolution failed, so local refs did not establish the remote state. |
+| Last reviewed implementation revision | None. PR #2 contains discovery and disposable probes. |
+| Release readiness | No accepted work package or release candidate. |
 
-## Completed and verified
+## Review outcome
 
-- Inspected branch, revision, history, tracked and untracked paths using Git and rg. Found no application, architecture docs/ADRs, installation guide, dependency configuration, Docker/Compose project, CI workflows or test suites. README is a title only.
-- Read the available governance records and reconciled decision timing, the Docker socket constraint, WP-001 readiness, and early release verification. Static checks covered all 227 requirement/acceptance IDs, 74 package definitions, 186 direct milestone assignments and local references.
-- Reviewed the 40 open risks and prioritised bootstrap treatments. Recorded DEC-052 and the DEV discovery assignment in [coordination](../AGENT_COORDINATION.md).
-- Tool observations: Git 2.49.0.windows.1, Docker CLI 29.10.1, Compose v5.8.1, Node v24.15.0, npm 11.12.1. Docker API and WSL access probes denied. The WindowsApps Python alias could not launch. No runtime compatibility, application, security, performance or recovery tests were run. The project contains no executable test targets.
+PO reviewed the exact discovery diff, draft ADRs, probe code, logs, manifests and current upstream references. The submitted base Compose configuration rendered successfully. Docker daemon access was denied during independent verification. CI and product tests were not run. The detailed findings and command results are in [COORD-20261214-PO-003](../AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment).
 
-## Open coordination and decisions
+ADR-001 is accepted at design level. DEC-027 has partial dispositions. ADR-003 and implementation readiness await the corrected discovery evidence. DEC-026 remains accepted as AGPL-3.0-only. No risk was closed or accepted.
 
-| ID | Owner | Next action |
-|---|---|---|
-| COORD-20261214-PO-001 | DEV | Acknowledge and return the bounded DEC-027 proposal, draft ADRs and compatibility evidence. |
-| DEC-027 and applicable ADRs | PO following DEV submission | Review evidence and make a revision-specific readiness decision. |
+## Next action
 
-**Licence:** The human project owner approved AGPL-3.0-only on 2026-12-14. [DEC-026](../DECISION_LOG.md#dec-026--select-agpl-30-only) records the approval. COORD-20261214-PO-002 is resolved.
-
-**Blockers:** WP-001 implementation remains gated pending PO review of DEV discovery evidence, DEC-027 and applicable ADRs. DEV needs an authorised runner for any probe blocked by the local environment. Independent expert availability is unknown. The PO will flag the need for specialist review at affected security-sensitive gates.
+- DEV completes the bounded discovery correction assignment and resubmits the exact candidate revision. Correct clean replay, evidence claims, trust boundaries and packaging assumptions.
+- PO reviews the updated evidence and the remaining DEC-027/ADR-003 decisions before assigning implementation. WP-002 requires WP-001 acceptance.
+- A non-destructive reconciliation can update local Git refs when a network-enabled checkout is available. The remote PR reference identifies the reviewed files in the meantime.
 
 ## Snapshot maintenance
 

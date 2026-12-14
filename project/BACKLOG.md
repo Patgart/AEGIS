@@ -39,7 +39,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
-| WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Proposed (discovery authorised) |
+| WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Proposed (discovery corrections assigned) |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Proposed |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
@@ -123,8 +123,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-006, SEC-009, SEC-010, SEC-014
 - **Owner:** DEV (PO owns governance, readiness and acceptance)
 - **Priority:** P0
-- **Status:** Proposed. Preparatory discovery authorised by COORD-20261214-PO-001. Implementation is gated.
-- **Dependencies:** No upstream WP. Discovery needs repository and source access. Runtime probes require an authorised disposable environment. DEC-026 is accepted. Implementation readiness requires PO review of DEV discovery evidence, approval of DEC-027 and applicable approved ADRs.
+- **Status:** Proposed. Discovery reviewed against PR #2. Follow-up discovery assigned by COORD-20261214-PO-003. Implementation is gated.
+- **Dependencies:** No upstream WP. Discovery needs repository and source access. Runtime probes require an authorised disposable environment. DEC-026 is accepted. Implementation readiness requires PO disposition of the corrected DEC-027 evidence and ADR-003.
 - **In scope:**
   - Discovery checkpoint. Validate the candidate foundation stack and prepare repository, CI, dependency and licence proposals for PO review.
   - After readiness approval. Establish approved repository conventions, reproducible tooling, dependency policy and initial CI controls. PO maintains governance files. DEV owns technical documentation.
@@ -133,11 +133,11 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Discovery evidence identifies candidate supported versions, compatibility and source/licence obligations for the proposed bootstrap scope, including relevant transitive packages and images. It records versions tested, results, unknowns, alternatives and phase-specific review gates.
   - [ ] PO records DEC-027 and applicable ADR dispositions against the reviewed proposal. The repository licence metadata matches the human owner's accepted DEC-026 decision.
   - [ ] After readiness approval, a clean checkout runs documented bootstrap checks. CI runs its approved checks with minimum permissions and an evidenced failure path. Handoff identifies where dependency/image scans, SBOM and release signing apply as artifacts become available.
-- **Required approvals / ADRs:** [Decision log](DECISION_LOG.md) DEC-026, DEC-027 and DEC-052. Resolve ADR-001/003 for affected foundation work. Screen ADR-004/005/006 during discovery with adoption gates at WP-003/002/008 respectively. ADR-019 and ADR-028 describe binding product constraints. Deployment validation belongs to WP-002.
-- **Implementation reference:** Pending readiness. See [discovery assignment](AGENT_COORDINATION.md#coord-20261214-po-001--wp-001-architecture-discovery).
-- **Verification evidence:** PO checked governance traceability. DEV compatibility probes, CI and implementation evidence pending.
-- **Review decision and revision:** Discovery authorised against baseline 67ee825daf79 and this governance working-tree update. Implementation acceptance pending.
-- **Remaining risks / blockers:** RSK-002, RSK-018–021 and RSK-034. Candidate stack/CI approvals and review of DEV discovery evidence gate implementation. DEV applies accepted DEC-026 during approved implementation. Docker daemon access was denied during PO inspection. DEV to identify an authorised runner or report affected checks as blocked.
+- **Required approvals / ADRs:** [Decision log](DECISION_LOG.md) DEC-026, DEC-027 and DEC-052. ADR-001 is accepted at design level. ADR-003 remains Proposed pending corrected evidence. Screen ADR-004/005/006 during discovery with adoption gates at WP-003/002/008 respectively. ADR-019 and ADR-028 describe binding product constraints. Deployment validation belongs to WP-002.
+- **Implementation reference:** Pending readiness. See [correction assignment](AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment).
+- **Verification evidence:** DEV submitted disposable probes in [PR #2](https://github.com/Patgart/AEGIS/pull/2). PO checked the exact diff, sources, logs and base Compose configuration. Clean-room reproduction and remaining decision evidence are assigned for correction. Product implementation and CI evidence are pending.
+- **Review decision and revision:** Discovery reviewed, corrections required against `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3`. No implementation revision submitted.
+- **Remaining risks / blockers:** RSK-002, RSK-018–021 and RSK-034. Corrected replay evidence, DEC-027 and ADR-003 gate implementation. DEV applies accepted DEC-026 during approved implementation. Docker daemon access was denied during PO inspection. DEV to identify an authorised runner or report affected checks as blocked.
 
 ### WP-002 — Container deployment and controlled migrations
 

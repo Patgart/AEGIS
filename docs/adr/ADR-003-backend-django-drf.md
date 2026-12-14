@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (draft for PO review; not accepted) |
+| Status | **Proposed** (revisions requested on 2026-12-14) |
 | Date / proposer | 2026-12-14, DEV |
-| Approver | PO (pending). AGENTS.md section 6 lists production dependencies under human authority after PO recommendation; PO to decide whether that applies. |
+| Approver | PO disposition pending corrected discovery evidence. See [DEC-027](../../project/DECISION_LOG.md#dec-027--wp-001-discovery-review). |
 | Related | DEC-026, DEC-027, DEC-052, NFR-006, SEC-009, SEC-010, ADR-001, ADR-014, WP-001, WP-003 |
 | Evidence | [WP-001 discovery proposal](../architecture/WP-001-discovery-proposal.md) sections 3–5; [probe logs](../architecture/wp-001-evidence/logs/) |
 
@@ -34,6 +34,10 @@ Option A with: Django REST Framework 3.18.x, drf-spectacular 0.30.x for OpenAPI 
 ## Validation
 
 Done (probe): build on 3.14.11 and 3.13.18, `check`, `migrate` on PostgreSQL 18.7, no migration drift, OpenAPI validation, API request through Gunicorn and Caddy, `pip-audit` clean. To do after approval: real project skeleton in CI with tests, lint and types (WP-001 implementation), deploy checks clean (WP-003/004).
+
+## PO review disposition
+
+Python 3.14 is accepted as the bootstrap runtime line. The Django recommendation must be supported by clean, correctly scoped evidence and a concrete supported-version maintenance plan. Reconcile this draft's package list and validation claims with the reviewed bootstrap scope. DRF/OpenAPI adoption and production driver/image choices remain with WP-003 and WP-002 respectively. See [COORD-20261214-PO-003](../../project/AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment).
 
 ## Rollback / reversal
 

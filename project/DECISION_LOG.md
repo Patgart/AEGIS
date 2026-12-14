@@ -67,9 +67,9 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 
 | ADR | Topic and baseline | Status | Gate / affected WP |
 |---|---|---|---|
-| ADR-001 | Modular monolith with scalable workers | Proposed | WP-001 |
+| ADR-001 | Modular monolith with scalable workers | Accepted at design level against e9df9fdd33f5. See DEC-027 review. | WP-001 |
 | ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
-| ADR-003 | Python/Django/DRF backend; pin supported versions | Proposed | WP-001 |
+| ADR-003 | Python/Django/DRF backend. Exact adoption and pins pending | Proposed. Revision requested in DEC-027 review. | WP-001 |
 | ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
 | ADR-005 | PostgreSQL authoritative database | Proposed | WP-002 |
 | ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
@@ -196,6 +196,31 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### DEC-027 — WP-001 discovery review
+
+- **Disposition:** Discovery reviewed. Partial decisions below apply to the proposal at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3` ([PR #2](https://github.com/Patgart/AEGIS/pull/2), base `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1`). DEC-027 stays Proposed pending corrections. WP-001 implementation is gated.
+- **Authority:** PO approves architecture and engineering conventions within the existing product baseline. No material production-dependency change, extra mandatory service, public release, or risk exception was authorised. Revisit human authority if a later proposal changes the confirmed baseline.
+
+| Item | PO decision |
+|---|---|
+| D-01 | Accept Python 3.14 as the bootstrap runtime line. Validate the actual patch and build in the revision-specific lock and CI evidence. |
+| D-02 | Request revision. Compare Django 6.1 and 5.2 LTS on the same supported Python and DRF tuple, based on clean or accurately scoped evidence and a concrete support and upgrade plan. Keep the 6.2 upgrade as a proposal until upstream availability. |
+| D-03 | Defer generator and API contract adoption to WP-003. If the intended generator is used in bootstrap, document the support gap and provide a supported fallback or narrow its use to the discovery fixture. |
+| D-04 | Defer binary versus system libpq packaging to WP-002. Candidate metadata is sufficient for comparison. Document bundled libraries, their patch ownership, and how the distributed artifact satisfies source, notice and replacement obligations. |
+| D-05 | Retain PostgreSQL 18 as the leading candidate. WP-002 decides the image, storage/migration design and exact pins. |
+| D-06 | Retain Celery/Valkey for design screening. Defer broker, scheduler and transport settings to WP-008/015 under DEC-033. Exclude django-celery-beat from the Django 6.1 candidate tuple. |
+| D-07 | Retain Caddy as the leading candidate. Defer the exact image and both proxy paths to WP-002. |
+| D-08 | Keep TypeScript 6.0 as the candidate tested for linting. Do not select TypeScript 7 with the observed lint toolchain. Defer Node 26 and exact frontend toolchain adoption to WP-003, with a reproducible build against the intended Node version. |
+| D-09 | Approve the lockfile, hashed export and image digest policy. Actual lock/export verification and version selection remain tied to the owning package. |
+| D-10 | Approve least-privilege CI and phased audit/SBOM policy. Require SHA-256-capable pinned checkout with credential persistence disabled and an evidenced failure path at WP-001 implementation review. Discovery must identify the checkout candidate and a runner or report a concrete blocker. |
+| D-11 | Approve the proposed repository layout and command categories. Verify canonical commands in a clean checkout after implementation is authorised. |
+| D-12 | Apply the human-approved AGPL-3.0-only identifier to project notices and applicable package metadata once implementation is authorised. Actual metadata remains a WP-001 acceptance check. |
+| D-13 | Approve staged service introduction as architectural sequencing. WP-002 owns proxy/app/db and controlled migrations. WP-008 introduces worker/scheduler/broker with reliability checks. Detailed deployment design remains gated. |
+| ADR-001 | Accept the modular monolith, shared engines and one shared app/worker image as the design baseline. Job state remains authoritative in PostgreSQL. Protected files, configuration and key material retain their separate recovery requirements. |
+| ADR-003 | Keep Proposed pending the corrected version evidence and explicit bootstrap versus later-package dependency boundaries. |
+
+**Review evidence:** [Probe sources and logs](https://github.com/Patgart/AEGIS/tree/e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3/docs/architecture/wp-001-evidence), [Django support table](https://www.djangoproject.com/download/), [Psycopg 3 packaging](https://www.psycopg.org/psycopg3/docs/basic/install.html), [GitHub checkout implementation](https://github.com/actions/checkout/blob/main/src/git-command-manager.ts). Findings and verification are recorded in [the review response](AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment).
 
 ### DEC-026 — Select AGPL-3.0-only
 
