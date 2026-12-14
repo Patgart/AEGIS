@@ -75,7 +75,7 @@ Allowed only after `restore-required` (or a refused recovery attempt). It:
    `recovery-refused`, exit 4.
 
 Before restoring, `recover` checks that `current.json` still selects the failed database and
-stops the app and proxy. Each attempt uses a new database name (`aegis_r<id>`, then
+stops the app, proxy and any leftover job, with the same fail-closed quiescence check as `resolve`. Each attempt uses a new database name (`aegis_r<id>`, then
 `aegis_r<id>_1`, ...); interrupted or refused attempts are never reused or selected.
 
 The failed database is not dropped. Drop it manually once you no longer need it for analysis.
@@ -83,7 +83,27 @@ The failed database is not dropped. Drop it manually once you no longer need it 
 ## 5. Interrupted updates (`aegisctl resolve`)
 
 If `aegisctl` was interrupted, the journal remains and every mutating command except `resolve`
-and `recover` refuses. `resolve` removes leftover one-off containers, then:
+and `recover` refuses.
+
+**Writer quiescence (fail closed).** Before it classifies anything, restores, selects or starts a
+release, `aegisctl` stops leftover writers (an interrupted migration job, gate runs and, except
+during finalization, the app and proxy) and then proves that none remains: no such container is
+still running in the project, and the running database has no session of `aegis_migrator` (nor of
+`aegis_app`, except during finalization once the selected release may already run). Sessions left
+behind by a stopped container (PostgreSQL keeps a backend busy until its current statement ends)
+are terminated with `pg_terminate_backend`, which rolls back their open transaction; the gate then
+classifies what remains committed. If a container is still running, the sessions cannot be
+counted, or a writer session keeps coming back during the last 5 of 15 seconds (a client outside
+this installation's containers), the command stops with exit 4 and **leaves the journal as it
+was**. Find and stop that writer (`pg_stat_activity` shows its address), then run `aegisctl
+resolve` again.
+
+**Database pin.** Every step uses the Compose bundle of the release it is acting for: before
+finalization the update's previous release (whose selection `resolve` checks first), during
+finalization the release being finalized. A retry after the services started therefore never
+restarts the database container with another release's database image.
+
+`resolve` then continues by journal step:
 
 - interrupted before the migration job started (`stopping-writers`, `capturing`): close the
   marker as `aborted` and restart the previous release (exit 2);

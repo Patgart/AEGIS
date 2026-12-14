@@ -7,7 +7,11 @@ The `deploy` workflow produces, in every run and for each architecture, a packag
 `image-proxy.*`, `image-proxy-init.*`), each scanned by its pinned digest. They are in the run's
 `deploy-logs-<runner>` artifact and printed in the job log. Vulnerability dispositions are scoped
 to vulnerability, package, package version, artifact and platform
-(`deploy/security/vulnerability-dispositions.json`).
+(`deploy/security/vulnerability-dispositions.json`). The app image is rebuilt per candidate, so its
+dispositions are scoped either to the pinned base image (`aegis-app/base=<ref>`; the gate requires
+the component, by name, version and type, to be in the SBOM of that base, `base-image.cdx.json`)
+or to the pinned libpq5 layer (`aegis-app/libpq5=<version>`; the component must not be in the base).
+A disposition never covers another package version, artifact, platform or layer.
 Licence identifiers below are the upstream projects' declared licences; the SBOM lists the
 licence metadata of every installed Debian and Python package.
 

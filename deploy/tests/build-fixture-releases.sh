@@ -26,4 +26,19 @@ for r in f2 fpartialfix; do
     --build-arg FIXTURE_VARIANT=twin -t "aegis-fixture:$r-twin-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
   bash "$HERE/../release/build-release.sh" "aegis-fixture:$r-twin-${BASE_ID:7:12}" "$OUT/$r-twin" "$KEY" $DEV
 done
+# fdbpin (F-015): fpartialfix's application in a bundle whose database service pins a different
+# image (the product's PostgreSQL image plus a fixture label, referenced by image id). Built from a
+# scratch copy of the bundle and release tooling; the product bundle is not changed.
+DB_REF=$(sed -n '/^  db:/,/^  [a-z]/s/^    image: //p' "$HERE/../bundle/compose.yaml")
+docker image inspect "$DB_REF" >/dev/null 2>&1 || docker pull -q "$DB_REF" >/dev/null
+DBPIN_SRC=$(mktemp -d); cp -a "$HERE/../release" "$HERE/../bundle" "$DBPIN_SRC/"
+printf 'FROM %s\nLABEL org.aegis.test-fixture="db-pin"\n' "$DB_REF" > "$DBPIN_SRC/Dockerfile.db"
+DBPIN_ID=$(docker build -q -f "$DBPIN_SRC/Dockerfile.db" "$DBPIN_SRC")
+sed -i "s|^    image: $DB_REF\$|    image: $DBPIN_ID|" "$DBPIN_SRC/bundle/compose.yaml"
+grep -q "^    image: $DBPIN_ID\$" "$DBPIN_SRC/bundle/compose.yaml"
+docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" --build-arg FIXTURE_RELEASE=fdbpin \
+  -t "aegis-fixture:fdbpin-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
+bash "$DBPIN_SRC/release/build-release.sh" "aegis-fixture:fdbpin-${BASE_ID:7:12}" "$OUT/fdbpin" "$KEY" $DEV
+echo "$DBPIN_ID" > "$OUT/fdbpin/DB_IMAGE_ID"
+rm -rf "$DBPIN_SRC"
 echo "$REL" > "$OUT/PRODUCT_RELEASE"

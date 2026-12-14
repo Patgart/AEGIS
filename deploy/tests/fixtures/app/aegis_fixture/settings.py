@@ -15,6 +15,8 @@ _APPS = {
     "ffail": [*_R2, "fx_fail"],
     "fpartial": [*_R2, "fx_partial"],
     "fpartialfix": [*_R2, "fx_partial"],
+    # fpartialfix's apps and migrations, shipped with a bundle that pins another database image.
+    "fdbpin": [*_R2, "fx_partial"],
     "fpartialbad": [*_R2, "fx_partial"],
     "fnonatomic": [*_R2, "fx_nonatomic"],
     "fslow": [*_R2, "fx_slow"],
@@ -23,6 +25,7 @@ INSTALLED_APPS = [*_PRODUCT_APPS, *(f"aegis_fixture.{a}" for a in _APPS[RELEASE]
 # A corrected release ships corrected migration files under the same names.
 _CORRECTED = {
     "fpartialfix": "aegis_fixture.fx_partial.migrations_fixed",
+    "fdbpin": "aegis_fixture.fx_partial.migrations_fixed",
     # Corrected 0002, but the already-applied 0001 was edited: resume must be refused.
     "fpartialbad": "aegis_fixture.fx_partial.migrations_bad",
 }

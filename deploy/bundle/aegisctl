@@ -38,6 +38,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -68,6 +69,8 @@ CONFIG_KEYS = {
 }
 TLS_MODES = {"files", "internal", "acme", "acme-private"}
 WAIT_TIMEOUT = "180"
+QUIESCE_POLLS = 15  # seconds to wait for writer sessions to end after their containers stop
+QUIESCE_SETTLE = 5  # final polls without termination: a session still there then keeps coming back
 RUNTIME_UID, DB_UID, PROXY_UID = 10001, 999, 10002
 
 
@@ -537,32 +540,80 @@ class Install:
     def stop_writers(self, ctx: tuple[str, str, str]) -> None:
         self.compose(*ctx, "stop", "app")
 
-    def kill_jobs(self, ctx: tuple[str, str, str]) -> None:
-        """Stop any leftover one-off containers (an interrupted migration job or gate run)."""
-        project = self.config()["AEGIS_PROJECT"]
-        for service in ("migrate", "app"):
-            ids = (
-                run(
-                    [
-                        "docker",
-                        "ps",
-                        "-q",
-                        "--filter",
-                        f"label=com.docker.compose.project={project}",
-                        "--filter",
-                        f"label=com.docker.compose.service={service}",
-                        "--filter",
-                        "label=com.docker.compose.oneoff=True",
-                    ],
-                    capture=True,
-                )
-                .stdout.decode()
-                .split()
-            )
-            for cid in ids:
-                log(f"stopping leftover {service} job container {cid[:12]}")
-                run(["docker", "stop", "-t", "10", cid], capture=True, check=False)
+    def _containers(self, service: str, oneoff: bool | None) -> list[str]:
+        """IDs of running containers of a service in this project (one-off job runs or not)."""
+        cmd = ["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={self.config()['AEGIS_PROJECT']}"]
+        cmd += ["--filter", f"label=com.docker.compose.service={service}"]
+        if oneoff is not None:
+            cmd += ["--filter", f"label=com.docker.compose.oneoff={'True' if oneoff else 'False'}"]
+        result = run(cmd, capture=True, check=False)
+        if result.returncode != 0:
+            raise Stop(4, f"STOP_UNVERIFIED: cannot list {service} containers; the journal is kept")
+        return result.stdout.decode().split()
+
+    def _writer_containers(self, allow_app: bool) -> list[tuple[str, str]]:
+        found = [("migrate", c) for c in self._containers("migrate", None)]
+        found += [("app job", c) for c in self._containers("app", True)]
+        if not allow_app:
+            found += [("app", c) for c in self._containers("app", False)]
+            found += [("proxy", c) for c in self._containers("proxy", None)]
+        return found
+
+    def _db_writer_sessions(self, allow_app: bool, terminate: bool = False) -> int:
+        """Sessions of the migrator (and, unless allowed, the runtime role) in the running database
+        container, whichever release started it; with `terminate`, end them first. No running
+        database means no session."""
+        dbs = self._containers("db", False)
+        if not dbs:
+            return 0
+        roles = "'aegis_migrator'" if allow_app else "'aegis_migrator', 'aegis_app'"
+        where = f"usename IN ({roles}) AND pid <> pg_backend_pid()"
+        sql = (
+            f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE {where}"  # noqa: S608
+            if terminate
+            else f"SELECT count(*) FROM pg_stat_activity WHERE {where}"  # noqa: S608
+        )
+        cmd = ["docker", "exec", dbs[0], "psql", "-X", "-q", "-At", "-U", "aegis_bootstrap", "-d", "aegis", "-c", sql]
+        result = run(cmd, capture=True, check=False)
+        out = result.stdout.decode().strip()
+        if result.returncode != 0 or not out.isdigit():
+            raise Stop(4, "STOP_UNVERIFIED: cannot count database writer sessions; the journal is kept")
+        return int(out)
+
+    def quiesce(self, allow_app: bool = False) -> None:
+        """F-015: stop leftover writers (an interrupted migration job, gate runs and, unless
+        `allow_app`, the app and proxy) and prove that none remains before any classification,
+        restore, selection or start: no such container runs, and no writer session remains in
+        the database (sessions whose client is gone are terminated, which rolls back their open
+        transaction). A writer that cannot be stopped, a session that keeps coming back or a check
+        that cannot be made stops the command with the journal unchanged, so that `aegisctl
+        resolve` can be repeated after the operator has dealt with the writer."""
+        for what, cid in self._writer_containers(allow_app):
+            log(f"stopping leftover {what} container {cid[:12]}")
+            # A job run with --rm may remove itself while it is stopped: the result is checked
+            # below by listing the running containers again, not by these exit codes.
+            run(["docker", "stop", "-t", "30", cid], capture=True, check=False)
+            if what in ("migrate", "app job"):
                 run(["docker", "rm", "-f", cid], capture=True, check=False)
+        left = self._writer_containers(allow_app)
+        if left:
+            names = ", ".join(f"{w} {c[:12]}" for w, c in left)
+            raise Stop(4, f"STOP_UNVERIFIED: writer container(s) still running ({names}); the journal is kept")
+        sessions = 0
+        for poll in range(QUIESCE_POLLS):
+            sessions = self._db_writer_sessions(allow_app)
+            if sessions == 0:
+                return
+            if poll < QUIESCE_POLLS - QUIESCE_SETTLE:
+                ended = self._db_writer_sessions(allow_app, terminate=True)
+                log(f"terminated {ended} leftover database writer session(s)")
+            time.sleep(1)
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: {sessions} database writer session(s) keep reconnecting after their "
+            "containers stopped (a writer outside this installation's containers); the journal is "
+            "kept. Stop that writer, then run `aegisctl resolve` again",
+        )
 
     def runtime_sessions(self, ctx: tuple[str, str, str], db: str) -> int:
         return int(
@@ -939,6 +990,11 @@ def _finalize(inst: Install, journal: dict[str, Any]) -> int:
         rel = inst.release(release)
     ctx = (release, rel["image"]["local_id"], db)
     uid = str(uuid.UUID(journal["update_id"]))
+    # No migration job or gate run may remain; the app may already run if a previous attempt
+    # got past the start (it is then the selected release, and stays as it is).
+    inst.quiesce(allow_app=True)
+    # The database is started (or kept) with the bundle of the release being finalized, never
+    # with another release's database pin, so a late retry does not replace a serving database.
     inst.wait_db(ctx)
     fault("finalize-before-marker")
     marker = inst.psql(
@@ -1044,6 +1100,7 @@ def cmd_update(inst: Install, args: argparse.Namespace) -> int:
             fault("migrated")
             return _plan_finalize(inst, journal, "completed", args.release, db)
         log(f"migration job failed (exit {migrated}); running the release gate")
+        inst.quiesce()
         return _gate_after_failure(inst, journal)
 
 
@@ -1068,12 +1125,17 @@ def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
             return FINAL_CODES[journal["outcome"]]
         if step in ("restore-required", "stopped", "recovery-refused"):
             raise Refused(f"update is at '{step}': use `aegisctl recover` or investigate")
+        if step == "finalizing":
+            # Finalization works in the context of the release it selects (F-015).
+            return _finalize(inst, journal)
+        # Before finalization the selection is still the update's previous release and database.
+        cur = inst.current()
+        if cur != {"release": journal["previous"], "db": journal["db"]}:
+            raise Stop(4, f"STOP_UNVERIFIED: selected release/database {cur} does not match the open update")
+        inst.quiesce()
         prev = inst.release(journal["previous"])
         pctx = (journal["previous"], prev["image"]["local_id"], journal["db"])
-        inst.kill_jobs(pctx)
         inst.wait_db(pctx)
-        if step == "finalizing":
-            return _finalize(inst, journal)
         if step in ("stopping-writers", "capturing"):
             # The journal is written before the migration job starts, so no migration ran.
             return _plan_finalize(inst, journal, "aborted", journal["previous"], journal["db"])
@@ -1083,7 +1145,6 @@ def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
             attempt = journal.get("recovery_db")
             if attempt:
                 journal.setdefault("abandoned_databases", []).append(attempt)
-            inst.compose(*pctx, "stop", "proxy", "app")
             inst.set_journal(journal, "restore-required")
             log(f"interrupted restore into {attempt} abandoned (kept for analysis); run `aegisctl recover`")
             return 3
@@ -1122,8 +1183,7 @@ def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
             raise Stop(4, "REFUSED: backup file does not match the recorded digest")
         if toc_digest(inst, pctx, dump) != record["backup"]["toc_sha256"]:
             raise Stop(4, "REFUSED: backup catalogue does not match the record")
-        inst.kill_jobs(pctx)
-        inst.compose(*pctx, "stop", "proxy", "app")
+        inst.quiesce()
         inst.wait_db(pctx)
         exists = f"SELECT count(*) FROM pg_database WHERE datname = {lit(new_db)}"  # noqa: S608
         if inst.psql(pctx, "aegis", exists) != "0":

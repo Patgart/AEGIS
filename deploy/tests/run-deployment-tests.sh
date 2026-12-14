@@ -36,6 +36,7 @@ NGINX_IMAGE=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475
 CADDY_IMAGE=caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 SYFT_IMAGE=anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
 GRYPE_IMAGE=anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+DB_REF=$(sed -n '/^  db:/,/^  [a-z]/s/^    image: //p' "$REPO/deploy/bundle/compose.yaml")   # product database pin
 H="$WORK/home"; REL="$WORK/releases"; SCR="$WORK/scratch"; PORT=8443; OPORT=9443; PORT6=8444
 APP_TAG="aegis-app-test:$RUN_ID"; OPERATOR="$PROJECT-operator-proxy"; ACMECA="$PROJECT-acme-ca"
 mkdir -p "$SCR"
@@ -66,6 +67,12 @@ tamper_source(){ echo "tampering source $SCR/rel-src/image.tar after staging"; p
 # swap_release <release> <registered-dir>: replace a registered release directory (operator error or tampering)
 swap_release(){ mv "$H/releases/$1" "$SCR/$1.registered"; cp -a "$2" "$H/releases/$1"; echo "swapped $1"; }
 unswap_release(){ rm -rf "$H/releases/$1"; mv "$SCR/$1.registered" "$H/releases/$1"; echo "restored $1"; }
+# foreign_writer: a migrator client in a container that is not this installation's (aegisctl cannot
+# stop it) and reconnects when its session is ended: resolve must refuse while it runs (F-015)
+foreign_writer(){ docker run -d --name "$PROJECT-foreign-writer" --network "${PROJECT}_backend" --read-only \
+  --tmpfs /tmp --env-file <(printf 'PGPASSWORD=%s\n' "$(cat "$H/secrets/db_migrator_password")") "$DB_REF" \
+  sh -c "while :; do psql -X 'host=db dbname=$(cur db) user=aegis_migrator' -c 'select pg_sleep(900)'; sleep 0.2; done"; }
+db_container(){ docker inspect "$PROJECT-db-1" --format '{{.Id}} {{.Image}}'; }
 image_of(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$H/releases/$1/local.json"; }
 # DC <home> <project> <release> <db> <compose args...>: compose with the same inputs aegisctl uses
 DC(){ local home=$1 proj=$2 rel=$3 db=$4; shift 4
@@ -241,7 +248,7 @@ step paused_add "$SCR/rel-src" tamper_source
 step python3 -c "import json,sys;m=json.load(open('$REL/f2/release.json'));l=json.load(open('$H/releases/f2/local.json'))['image_id'];print(l, m['image']['ids']);sys.exit(0 if l in m['image']['ids'] else 1)"
 step stat -c '%n %U mode=%a' "$H/releases" "$H/releases/f2/release.json" "$H/releases/f2/bundle.tar"
 note "Accepted: every genuine signed release"
-for r in "$PRODUCT" f1 ffail fpartial fpartialfix fpartialbad fnonatomic fslow; do step ctl release-add "$REL/$r"; done
+for r in "$PRODUCT" f1 ffail fpartial fpartialfix fpartialbad fnonatomic fslow fdbpin; do step ctl release-add "$REL/$r"; done
 note "Twin releases (same names and migrations, other images) registered in a separate test home only"
 step ctl2 init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --project "${PROJECT}twin"
 for r in f2 fpartialfix; do step ctl2 release-add "$REL/$r-twin"; done
@@ -351,6 +358,15 @@ step swap_release f2 "$WORK/home-twin/releases/f2"
 step "=4" ctl resolve; step expect_in_log "is not the artifact recorded for this update"
 step journal_step
 step unswap_release f2
+note "F-015: a writer session that aegisctl cannot stop keeps resolve from classifying or starting; the journal is kept"
+step foreign_writer
+for _ in $(seq 1 30); do [ "$(psql_q "select count(*) from pg_stat_activity where usename = 'aegis_migrator' and query like '%pg_sleep(900)%' and pid <> pg_backend_pid()")" -ge 1 ] && break; sleep 1; done
+step "=4" ctl resolve; step expect_in_log "keep reconnecting after their containers stopped"
+step journal_step
+step bash -c "! ls '$(evidence_of 1)'/gate-update-* 2>/dev/null && echo 'no gate decision recorded'"
+step '!0' https_get "$SCR/server-ca.pem" /readyz
+note "Cleanup confirmed: the writer is gone; resolve completes"
+step docker rm -f "$PROJECT-foreign-writer"
 note "Resolve: stop the leftover job, check the target did not finish, run the release gate on the recorded evidence"
 step "=2" ctl resolve
 step expect_in_log '"complete": false'
@@ -502,6 +518,29 @@ step expect_in_log "data differs from the recovery point"
 step psql_q "update aegis.fx_core_item set name = left(name, -2) where id = 1" "$NEWDB"
 step gate_raw recovery fpartialfix "$NEWDB" "$EVN/record.json" "$(cat "$EVN/record.sha256")"
 
+section 68-database-pin-finalization
+note "F-015: update to a release whose bundle pins another database image; finalization interrupted after the selection and after the start"
+DBPIN=$(cat "$REL/fdbpin/DB_IMAGE_ID"); note "fdbpin database image: $DBPIN"
+step db_container
+step "=137" ctlf kill:finalize-after-select update fdbpin
+step journal_step; step db_container
+step "=137" ctlf kill:finalize-after-start resolve
+step https_get "$SCR/server-ca.pem" /readyz
+DBC=$(db_container); note "serving database container: $DBC"
+step psql_q "insert into aegis.fx_core_item (name) values ('written-after-start-68') returning id"
+note "A late retry must keep the database container that serves the selected release"
+step ctl resolve
+step bash -c "[ \"\$(docker inspect '$PROJECT-db-1' --format '{{.Id}} {{.Image}}')\" = '$DBC' ] && [ '${DBC#* }' = '$DBPIN' ] && echo 'same database container, fdbpin database image'"
+step ctl status
+step psql_q "select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-68'"
+step psql_q "select outcome from aegis_ops.update_marker order by created_at desc limit 1"
+note "Back to the product database pin; the data stays"
+step ctl update fpartialfix
+step db_container
+step bash -c "[ \"\$(docker inspect '$PROJECT-db-1' --format '{{.Image}}')\" = \"\$(docker image inspect '$DB_REF' --format '{{.Id}}')\" ] && echo 'product database image'"
+step psql_q "select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-68'"
+step psql_q "delete from aegis.fx_core_item where name = 'written-after-start-68'"
+
 section 70-relay-mode
 note "Relay: installer-generated operator-proxy client CA; the operator's proxy is the public endpoint"
 step ctl relay-credentials "$SCR/operator-credentials" --days 2
@@ -602,10 +641,11 @@ if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
 section 90-sbom-and-scan
 note "Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox"
 PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
-APP_ARTIFACT="aegis-app/base=$(sed -n 's/^ARG BASE=//p' "$REPO/deploy/image/Dockerfile")"
+BASE_REF=$(sed -n 's/^ARG BASE=//p' "$REPO/deploy/image/Dockerfile")
+APP_ARTIFACT="aegis-app/base=$BASE_REF;libpq5=$(cat "$REPO/deploy/image/libpq5.version")"
 DISP="$REPO/deploy/security/vulnerability-dispositions.json"
-scan_image(){ # scan_image <label> <image> <artifact>: SBOM, raw scan, scoped gate
-  local label=$1 image=$2 artifact=$3
+scan_image(){ # scan_image <label> <image> <artifact> [<base SBOM>]: SBOM, raw scan, scoped gate
+  local label=$1 image=$2 artifact=$3 base=${4:-}
   note "$label: $artifact on $PLATFORM"
   step docker image inspect "$image" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}"
   step docker save -o "$SCR/$label.tar" "$image"
@@ -615,9 +655,15 @@ scan_image(){ # scan_image <label> <image> <artifact>: SBOM, raw scan, scoped ga
   cp "$SCR/$label.cdx.json" "$SCR/$label.syft.txt" "$SCR/$label.grype.json" "$LOGS/" 2>/dev/null
   step sha256sum "$LOGS/$label.cdx.json" "$LOGS/$label.grype.json"
   step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report')" "$SCR/$label.grype.json"
-  step python3 "$REPO/deploy/security/check-scan.py" "$SCR/$label.grype.json" "$DISP" "$artifact" "$PLATFORM" "$VARIANT"
+  step python3 "$REPO/deploy/security/check-scan.py" "$SCR/$label.grype.json" "$DISP" "$artifact" "$PLATFORM" "$VARIANT" ${base:+"$base"}
 }
-scan_image app-image "$APP_TAG" "$APP_ARTIFACT"
+note "Pinned base image of the app (its SBOM decides which app components are inherited)"
+step docker pull -q "$BASE_REF"
+step docker image inspect "$BASE_REF" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}}"
+step docker save -o "$SCR/base-image.tar" "$BASE_REF"
+step docker run --rm --network none -v "$SCR:/work" "$SYFT_IMAGE" "docker-archive:/work/base-image.tar" -o "cyclonedx-json=/work/base-image.cdx.json"
+cp "$SCR/base-image.cdx.json" "$LOGS/" 2>/dev/null
+scan_image app-image "$APP_TAG" "$APP_ARTIFACT" "$SCR/base-image.cdx.json"
 for svc in db proxy proxy-init; do
   ref=$(python3 -c "import re,sys;t=open(sys.argv[1]).read();s=t[t.index('  '+sys.argv[2]+':\n'):];print(re.search(r'image: (\S+@sha256:[0-9a-f]{64})',s).group(1))" "$REPO/deploy/bundle/compose.yaml" "$svc")
   scan_image "image-${svc}" "$ref" "$ref"
@@ -633,9 +679,22 @@ for out, field, value in zip(outs, ("version", "artifact", "platforms"), ("0:0-o
     json.dump(d, open(out, "w"))
 PY
 for v in version artifact platform; do
-  step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.json" "$SCR/disp-$v.json" "$APP_ARTIFACT" "$PLATFORM" system
+  step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.json" "$SCR/disp-$v.json" "$APP_ARTIFACT" "$PLATFORM" system "$SCR/base-image.cdx.json"
   step expect_in_log "without in-scope disposition: 1;"
 done
+note "Layer scope: a base-scoped disposition does not cover a component the base image does not contain"
+python3 - "$SCR/base-image.cdx.json" "$SCR/app-image.grype.json" "$DISP" "$SCR/base-minus.cdx.json" <<'PY'
+import json, sys
+sbom, scan, disp = (json.load(open(p)) for p in sys.argv[1:4])
+out = sys.argv[4]
+based = {(d["id"], d["package"], d["version"]) for d in disp["dispositions"] if d["artifact"].startswith("aegis-app/base=")}
+hit = next(m["artifact"] for m in scan["matches"] if (m["vulnerability"]["id"], m["artifact"]["name"], m["artifact"]["version"]) in based)
+sbom["components"] = [c for c in sbom["components"] if (c.get("name"), c.get("version")) != (hit["name"], hit["version"])]
+json.dump(sbom, open(out, "w"))
+print("removed from the base SBOM copy:", hit["name"], hit["version"])
+PY
+step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" system "$SCR/base-minus.cdx.json"
+step expect_in_log "scope mismatch:"
 fi
 
 section 99-teardown
