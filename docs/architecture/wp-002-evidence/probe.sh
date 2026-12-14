@@ -44,17 +44,24 @@ export AEGIS_HTTPS_PORT=${AEGIS_HTTPS_PORT:-8443} AEGIS_DB_NAME=aegis AEGIS_PROX
 OPERATOR_PORT=9443
 LOG=/dev/null
 section(){ LOG="$LOGS/$1.log"; : > "$LOG"; echo "### $1 — started $(date -u +%FT%TZ)" | tee -a "$LOG"; }
-step(){ local t; t=$(date -u +%FT%TZ); echo "--- [$t] \$ $*" >> "$LOG"; "$@" >> "$LOG" 2>&1; local rc=$?; echo "--- exit=$rc" >> "$LOG"; echo "[$t] exit=$rc :: $*"; return 0; }
+# step [=N | !0 | ~] cmd...: run cmd, log it and compare its exit status with the expectation
+# (default =0; !0 = any failure; ~ = informational, not checked). Mismatches are collected in
+# $LOGS/expectations.txt and make the run exit 1.
+step(){ local want="=0" t rc v; case "$1" in =*|'!0'|'~') want=$1; shift ;; esac
+  t=$(date -u +%FT%TZ); echo "--- [$t] \$ $*" >> "$LOG"; "$@" >> "$LOG" 2>&1; rc=$?
+  case "$want" in '~') v=info ;; '!0') [ "$rc" -ne 0 ] && v=ok || v=MISMATCH ;; *) [ "$rc" -eq "${want#=}" ] && v=ok || v=MISMATCH ;; esac
+  echo "--- exit=$rc expected=$want $v" >> "$LOG"; echo "[$t] exit=$rc expected=$want $v :: $*"
+  [ "$v" != MISMATCH ] || echo "$(basename "$LOG" .log): exit=$rc expected=$want :: $*" >> "$LOGS/expectations.txt"; return 0; }
 note(){ echo "# $*" | tee -a "$LOG"; }
 C(){ docker compose -p "$PROJECT" --project-directory "$ST" -f "$ST/compose.yaml" "$@"; }
 CA(){ C -f "$ST/compose.acme-fixture.yaml" "$@"; }
 psql_q(){ C exec -T db psql -X -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "${2:-aegis}" -Atc "$1"; }
 https_get(){ # https_get <ca-file> <path> [curl args...]: request through the published proxy port
   local ca=$1 p=$2; shift 2
-  curl -sS --noproxy '*' --cacert "$ca" --resolve "aegis.test:$AEGIS_HTTPS_PORT:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$AEGIS_HTTPS_PORT$p"; }
+  curl -sS --fail-with-body --noproxy '*' --cacert "$ca" --resolve "aegis.test:$AEGIS_HTTPS_PORT:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$AEGIS_HTTPS_PORT$p"; }
 client_get(){ # client_get <release> <db> <path>: Django test client in a one-off app container
   C run --rm -T --no-deps -e PROBE_RELEASE="$1" -e AEGIS_DB_NAME="$2" -e DJANGO_SETTINGS_MODULE=deployprobe.settings app \
-    python -c "import django;django.setup();from django.test import Client;r=Client(HTTP_HOST='aegis.test').get('$3');print(r.status_code, r.content.decode())"; }
+    python -c "import django;django.setup();from django.test import Client;r=Client(HTTP_HOST='aegis.test').get('$3');print(r.status_code, r.content.decode());raise SystemExit(0 if r.status_code == 200 else 1)"; }
 app_manage(){ # app_manage <release> <db> <manage.py args...>: runtime role
   local rel=$1 db=$2; shift 2; C run --rm -T --no-deps -e PROBE_RELEASE="$rel" -e AEGIS_DB_NAME="$db" app python manage.py "$@"; }
 migrate_job(){ # migrate_job <release> <db>: the one-shot locked migration job (migrator role)
@@ -102,21 +109,27 @@ fresh_restore(){ # fresh_restore <record-name> <new-db>: verify the dump, restor
   psql_q "select 'items='||(select count(*) from aegis.probecore_item)||' tags='||coalesce((select count(*) from aegis.probeupgrade_tag),0)" "$db" > "$REC/$db.rows" 2>&1
   step python3 -c "import json,sys;a=json.load(open('$REC/$name.state.json'));b=json.load(open('$REC/$db.state.json'));ok=a['applied']==b['applied'] and a['tables']==b['tables'] and open('$REC/$name.rows').read()==open('$REC/$db.rows').read();print('restored state matches record' if ok else 'MISMATCH', b['database'], len(b['applied']), 'migrations', open('$REC/$db.rows').read().strip());sys.exit(0 if ok else 1)"
 }
+published(){ C port "$1" "$2" 2>/dev/null | grep -qE ':[1-9][0-9]*$'; }  # true if a host port is bound
 egress_checks(){ # egress_checks <service>: no default route, no external DNS, no outbound TCP
   step C exec -T "$1" python -c "r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('$1: default route present' if '00000000' in r else '$1: no default route');raise SystemExit(0 if '00000000' not in r else 1)"
-  step C exec -T "$1" python -c "import socket;socket.getaddrinfo('pypi.org',443)"
-  step C exec -T "$1" python -c "import socket;socket.create_connection(('1.1.1.1',443),timeout=5)"
+  step '!0' C exec -T "$1" python -c "import socket;socket.getaddrinfo('pypi.org',443)"
+  step '!0' C exec -T "$1" python -c "import socket;socket.create_connection(('1.1.1.1',443),timeout=5)"
 }
 
 section 00-environment
 step git -C "$EV" rev-parse HEAD
-step git -C "$EV" status --porcelain
+step '~' git -C "$EV" status --porcelain
 step uname -a
 step docker version --format '{{.Server.Version}} / client {{.Client.Version}}'
 step docker compose version
 step openssl version
 note "Psycopg variant: $VARIANT"
-for i in postgres:18-trixie caddy:2 python:3.14-slim-trixie busybox:1.37 nginx:1.29-alpine; do step docker image inspect "$i" --format '{{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}'; done
+DB_IMAGE=postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+BUSYBOX_IMAGE=busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+for i in "$DB_IMAGE" "$CADDY_IMAGE" "$BASE_IMAGE" "$BUSYBOX_IMAGE" "$NGINX_IMAGE" "$SYFT_IMAGE" "$GRYPE_IMAGE"; do
+  step docker pull -q "$i"
+  step docker image inspect "$i" --format '{{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}'
+done
 
 section 10-build
 cp -r "$EV/probe-stack" "$ST"
@@ -137,12 +150,14 @@ else
   note "Binary variant: offline debugging build only, not F-013 evidence"
   step docker build --network none --build-arg PSYCOPG_VARIANT=binary -t "$APP_IMAGE" "$CTX"
 fi
+docker image inspect "$APP_IMAGE" >/dev/null 2>&1 || { echo "ABORT: app image was not built; see $LOGS/10-build.log" | tee -a "$LOG"; echo "10-build: image build failed" >> "$LOGS/expectations.txt"; exit 1; }
 step docker image inspect "$APP_IMAGE" --format 'id={{.Id}} user={{.Config.User}} size={{.Size}} arch={{.Architecture}}'
 step docker run --rm --network none "$APP_IMAGE" python -c "import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)"
 note "Driver library: which libpq is loaded, its package, linked libraries and notice file"
 step docker run --rm --network none "$APP_IMAGE" python -c "import ctypes.util,psycopg;print('find_library:',ctypes.util.find_library('pq'));print('psycopg-binary present:', __import__('importlib.util').util.find_spec('psycopg_binary') is not None)"
-step docker run --rm --network none "$APP_IMAGE" sh -c 'dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && dpkg -L libpq5 | grep "\.so" && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright && grep -m3 -E "^(License|Copyright|Files)" /usr/share/doc/libpq5/copyright'
-step docker run --rm --network none "$APP_IMAGE" sh -c 'cat /usr/share/doc/libpq5/copyright'
+LIBPQ_WANT="=0"; [ "$VARIANT" = system ] || LIBPQ_WANT='!0'
+step "$LIBPQ_WANT" docker run --rm --network none "$APP_IMAGE" sh -c 'dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && dpkg -L libpq5 | grep "\.so" && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright && grep -m3 -E "^(License|Copyright|Files)" /usr/share/doc/libpq5/copyright'
+step "$LIBPQ_WANT" docker run --rm --network none "$APP_IMAGE" sh -c 'cat /usr/share/doc/libpq5/copyright'
 note "Packages added to the base image by the runtime stage"
 docker run --rm --network none "$BASE_IMAGE" dpkg-query -W -f '${Package} ${Version}\n' | sort > "$SCR/base.pkgs"
 docker run --rm --network none "$APP_IMAGE" dpkg-query -W -f '${Package} ${Version}\n' | sort > "$SCR/app.pkgs"
@@ -204,7 +219,7 @@ step C --profile caddy up -d --wait
 step C --profile caddy ps -a --format '{{.Service}} {{.State}} {{.ExitCode}} {{.Ports}}'
 step https_get "$CERTS/ca.pem" /readyz -D -
 note "Negative: system trust store only (expected curl exit 60)"
-step curl -sS --noproxy '*' --resolve "aegis.test:$AEGIS_HTTPS_PORT:127.0.0.1" "https://aegis.test:$AEGIS_HTTPS_PORT/readyz" -o /dev/null
+step "=60" curl -sS --noproxy '*' --resolve "aegis.test:$AEGIS_HTTPS_PORT:127.0.0.1" "https://aegis.test:$AEGIS_HTTPS_PORT/readyz" -o /dev/null
 note "Integrated mode: client-supplied forwarding headers are replaced or removed by Caddy"
 https_get "$CERTS/ca.pem" /whoami "${SPOOF[@]}" > "$SCR/whoami-integrated.txt" 2>&1
 step check_whoami "$SCR/whoami-integrated.txt"
@@ -228,7 +243,7 @@ step app_manage 1 aegis role_check --as app
 note "Migration principal privilege matrix (expected: schema changes in schema aegis only, no elevation)"
 step C run --rm -T --no-deps migrate python manage.py role_check --as migrator
 note "Only the migrator changes the schema: the runtime role cannot apply release 2's migration"
-step app_manage 2 aegis migrate --noinput
+step '!0' app_manage 2 aegis migrate --noinput
 step psql_q "select count(*) as release2_applied from aegis.django_migrations where app = 'probeupgrade'"
 note "The bootstrap superuser cannot log in over the network (pg_hba reject), even with its password"
 step C run --rm -T --no-deps -v "$SEC/db_bootstrap_password:/tmp/bp:ro" --user 999:999 app python -c "import psycopg
@@ -277,9 +292,9 @@ for n in backend edge ingress; do step docker network inspect "${PROJECT}_$n" --
 note "App egress boundary: no default route, no external name resolution, no outbound TCP"
 egress_checks app
 note "Database is not reachable from the host"
-step C port db 5432
-step C port app 8000
-step timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/5432"
+step '!0' published db 5432
+step '!0' published app 8000
+step '!0' timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/5432"
 
 section 50-serialised-migrations
 note "Two migration jobs started together; the second must wait for the advisory lock"
@@ -305,19 +320,19 @@ step app_manage 2 aegis role_check --as app
 section 70-failed-atomic-migration
 note "Known state of the last good release (2) and verified pre-update dump"
 known_state 2 aegis pre-fail
-step migrate_job fail aegis
+step '!0' migrate_job fail aegis
 note "Release-2 app was not touched and keeps serving"
 step https_get "$CERTS/ca.pem" /readyz
 step psql_q "select to_regclass('aegis.probefail_partial') is null as partial_table_absent, (select count(*) from aegis.probecore_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'probefail') as recorded"
 note "Failed-release readiness: not ready (pending migration)"
-step client_get fail aegis /readyz
+step '!0' client_get fail aegis /readyz
 note "Release gate (target release image, runtime role): expected PREVIOUS_EXACT"
 step bash -c "C(){ :; }; docker compose -p '$PROJECT' --project-directory '$ST' -f '$ST/compose.yaml' run --rm -T --no-deps -e PROBE_RELEASE=fail app python manage.py release_gate --after-failure < '$REC/pre-fail.state.json'"
 note "Contrast: a plain 'compose up' of the failing release recreates the app before the migration result is known"
 export PROBE_RELEASE=fail
-step C --profile caddy up -d
+step '!0' C --profile caddy up -d
 step C ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}'
-step https_get "$CERTS/ca.pem" /readyz
+step "=22" https_get "$CERTS/ca.pem" /readyz
 note "Recovery: return to release 2 (gate allowed it; nothing was applied)"
 export PROBE_RELEASE=2
 step C --profile caddy up -d --wait
@@ -330,13 +345,13 @@ section 71-partially-applied-release
 note "Known state and verified pre-update dump before release 'partial'"
 known_state 2 aegis pre-partial
 note "Migrate first: probepartial.0001 (expand) commits, probepartial.0002 fails"
-step migrate_job partial aegis
+step '!0' migrate_job partial aegis
 step psql_q "select app || '.' || name from aegis.django_migrations where app = 'probepartial' order by 1"
 step psql_q "select to_regclass('aegis.probepartial_event') is not null as expand_table_present, (select count(*) from aegis.probepartial_event) as backfilled_rows"
 note "Readiness: release 2 (still serving) is ready; the failed release is not (0002 pending)"
 step https_get "$CERTS/ca.pem" /readyz
 step https_get "$CERTS/ca.pem" /items
-step client_get partial aegis /readyz
+step '!0' client_get partial aegis /readyz
 note "Release gate: expected PREVIOUS_COMPATIBLE (only an expand-safe migration was applied)"
 step gate partial aegis pre-partial
 note "Recovery A, fresh restore: verified pre-update dump into a new database, verified, then switched"
@@ -357,14 +372,14 @@ note "Live database is now aegis_r1 (release 2). Known state and verified pre-up
 known_state 2 aegis_r1 pre-nonatomic
 note "Release declares a non-atomic migration: maintenance mode, stop the app before migrating"
 step C --profile caddy stop app proxy
-step migrate_job nonatomic aegis_r1
+step '!0' migrate_job nonatomic aegis_r1
 step psql_q "select count(*) as recorded from aegis.django_migrations where app = 'probenonatomic'" aegis_r1
 step psql_q "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'aegis' and table_name = 'probecore_item'" aegis_r1
 note "Migration records alone look clean: release 2's readiness check passes, but its read path fails"
 step client_get 2 aegis_r1 /readyz
-step client_get 2 aegis_r1 /items
+step '!0' client_get 2 aegis_r1 /items
 note "Release gate: expected RESTORE_REQUIRED (shape change and non-atomic side effects)"
-step gate nonatomic aegis_r1 pre-nonatomic
+step "=3" gate nonatomic aegis_r1 pre-nonatomic
 note "Fresh restore of the verified dump into aegis_r2, then restart release 2 on it"
 fresh_restore pre-nonatomic aegis_r2
 export AEGIS_DB_NAME=aegis_r2
@@ -388,16 +403,16 @@ curl -sS --noproxy '*' --cacert "$CERTS/ca.pem" --resolve "aegis.test:$OPERATOR_
 step check_whoami "$SCR/whoami-relay.txt"
 step curl -sS --noproxy '*' --cacert "$CERTS/ca.pem" --resolve "aegis.test:$OPERATOR_PORT:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$OPERATOR_PORT/readyz"
 note "Denied: direct connection to the relay without a client certificate"
-step https_get "$CERTS/ca.pem" /readyz
+step '!0' https_get "$CERTS/ca.pem" /readyz
 note "Denied: client certificate from an untrusted CA"
-step https_get "$CERTS/ca.pem" /readyz --cert "$SCR/rogue.pem" --key "$SCR/rogue.key"
+step '!0' https_get "$CERTS/ca.pem" /readyz --cert "$SCR/rogue.pem" --key "$SCR/rogue.key"
 note "Even the trusted client cannot inject forwarding headers"
 https_get "$CERTS/ca.pem" /whoami --cert "$SCR/opclient.pem" --key "$SCR/opclient.key" "${SPOOF[@]}" > "$SCR/whoami-trusted-direct.txt" 2>&1
 step check_whoami "$SCR/whoami-trusted-direct.txt"
 note "Trusted client with a foreign Host header"
-step https_get "$CERTS/ca.pem" /readyz --cert "$SCR/opclient.pem" --key "$SCR/opclient.key" -H 'Host: evil.test'
+step "=22" https_get "$CERTS/ca.pem" /readyz --cert "$SCR/opclient.pem" --key "$SCR/opclient.key" -H 'Host: evil.test'
 note "App stays unpublished and without egress in relay mode"
-step C port app 8000
+step '!0' published app 8000
 egress_checks app
 step docker rm -f "$OPERATOR_PROXY"
 
@@ -441,14 +456,17 @@ step python3 -c "import json;d=json.load(open('$SCR/app-image.cdx.json'));c=d['c
 cp "$SCR/app-image.syft.txt" "$LOGS/" 2>/dev/null
 note "Vulnerability scan (Grype; downloads its vulnerability database)"
 GRYPE_ENV=(); [ -f "$HOME/.ccr/ca-bundle.crt" ] && GRYPE_ENV=(-e HTTPS_PROXY -e https_proxy -e NO_PROXY -e no_proxy -e SSL_CERT_FILE=/ca.crt -v "$HOME/.ccr/ca-bundle.crt:/ca.crt:ro")
-step timeout 600 docker run --rm --network host "${GRYPE_ENV[@]}" -v "$SCR:/work" "$GRYPE_IMAGE" \
+GRYPE_WANT="=0"; [ "${#GRYPE_ENV[@]}" -eq 0 ] || GRYPE_WANT="~"  # DEV container: database host blocked
+step "$GRYPE_WANT" timeout 600 docker run --rm --network host "${GRYPE_ENV[@]}" -v "$SCR:/work" "$GRYPE_IMAGE" \
      sbom:/work/app-image.cdx.json -o json --file /work/grype.json
-step python3 -c "import json,collections;d=json.load(open('$SCR/grype.json'));m=d['matches'];db=d.get('descriptor',{}).get('db',{});print('db',json.dumps({k:db.get(k) for k in ('built','schemaVersion','status')}) if db else d.get('descriptor',{}).get('db'));print(len(m),'matches',dict(collections.Counter(x['vulnerability']['severity'] for x in m)));[print(x['vulnerability']['severity'],x['vulnerability']['id'],x['artifact']['name'],x['artifact']['version'],(x['vulnerability'].get('fix') or {}).get('state')) for x in sorted(m,key=lambda x:x['artifact']['name']) if x['vulnerability']['severity'] in ('Critical','High') or x['artifact']['name'] in ('libpq5','psycopg','django','gunicorn')]"
+step "$GRYPE_WANT" python3 -c "import json,collections;d=json.load(open('$SCR/grype.json'));m=d['matches'];db=d.get('descriptor',{}).get('db',{});print('db',json.dumps({k:db.get(k) for k in ('built','schemaVersion','status')}) if db else d.get('descriptor',{}).get('db'));print(len(m),'matches',dict(collections.Counter(x['vulnerability']['severity'] for x in m)));[print(x['vulnerability']['severity'],x['vulnerability']['id'],x['artifact']['name'],x['artifact']['version'],(x['vulnerability'].get('fix') or {}).get('state')) for x in sorted(m,key=lambda x:x['artifact']['name']) if x['vulnerability']['severity'] in ('Critical','High') or x['artifact']['name'] in ('libpq5','psycopg','django','gunicorn')]"
 
 section 99-teardown
-step docker rm -f "$OPERATOR_PROXY"
+step '~' docker rm -f "$OPERATOR_PROXY"
 step CA --profile caddy down -v --remove-orphans
 step docker image rm "$APP_IMAGE"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 echo "done: logs in $LOGS"
+if [ -s "$LOGS/expectations.txt" ]; then echo "EXPECTATION MISMATCHES:"; cat "$LOGS/expectations.txt"; exit 1; fi
+echo "all checked steps matched their expected exit status"
