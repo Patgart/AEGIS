@@ -25,4 +25,26 @@ def readyz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ready", "secure_request": request.is_secure()})
 
 
-urlpatterns = [path("livez", livez), path("readyz", readyz)]
+def items(request: HttpRequest) -> JsonResponse:
+    """A real read path of the previous release (uses probecore_item.name)."""
+    from probecore.models import Item
+
+    try:
+        names = list(Item.objects.order_by("id").values_list("name", flat=True))
+    except Exception as exc:  # noqa: BLE001
+        return JsonResponse({"status": "error", "reason": type(exc).__name__}, status=500)
+    return JsonResponse({"items": names})
+
+
+FORWARDING_HEADERS = ("HTTP_X_FORWARDED_FOR", "HTTP_X_FORWARDED_PROTO", "HTTP_X_FORWARDED_HOST",
+                      "HTTP_X_FORWARDED_PORT", "HTTP_FORWARDED", "HTTP_X_REAL_IP")
+
+
+def whoami(request: HttpRequest) -> JsonResponse:
+    """Probe only: what the app sees after the proxy chain (header sanitisation evidence)."""
+    seen = {k: request.META.get(k) for k in FORWARDING_HEADERS}
+    return JsonResponse({"remote_addr": request.META.get("REMOTE_ADDR"), "host": request.get_host(),
+                         "secure_request": request.is_secure(), "headers": seen})
+
+
+urlpatterns = [path("livez", livez), path("readyz", readyz), path("items", items), path("whoami", whoami)]

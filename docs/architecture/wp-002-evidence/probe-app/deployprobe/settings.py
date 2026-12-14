@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # DISPOSABLE WP-002 DEPLOYMENT PROBE - not product code. Synthetic data only.
-# PROBE_RELEASE simulates successive application releases inside one probe image:
-#   1 = baseline schema, 2 = additive upgrade, fail = release whose migration fails.
+# PROBE_RELEASE simulates successive application releases inside one probe image; the
+# releases and their migrations are listed in deployprobe/releases.py.
 import os
 from pathlib import Path
+
+from deployprobe.releases import RELEASES, apps_for
 
 
 def _secret(name: str) -> str:
@@ -17,11 +19,9 @@ SECRET_KEY = _secret("AEGIS_SECRET_KEY")
 DEBUG = False
 ALLOWED_HOSTS = [h for h in os.environ.get("AEGIS_ALLOWED_HOSTS", "").split(",") if h]
 RELEASE = os.environ.get("PROBE_RELEASE", "1")
-INSTALLED_APPS = ["probecore"]
-if RELEASE in ("2", "fail"):
-    INSTALLED_APPS.append("probeupgrade")
-if RELEASE == "fail":
-    INSTALLED_APPS.append("probefail")
+if RELEASE not in RELEASES:
+    raise RuntimeError(f"unknown PROBE_RELEASE {RELEASE!r}")
+INSTALLED_APPS = apps_for(RELEASE)
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -33,7 +33,9 @@ DATABASES = {
         "HOST": os.environ.get("AEGIS_DB_HOST", "db"),
         "PORT": os.environ.get("AEGIS_DB_PORT", "5432"),
         "NAME": os.environ.get("AEGIS_DB_NAME", "aegis"),
-        "USER": os.environ.get("AEGIS_DB_USER", "aegis"),
+        # No default: each service names its own database principal (F-010). The migration job
+        # runs as aegis_migrator and the web app as aegis_app; neither knows the other's secret.
+        "USER": os.environ["AEGIS_DB_USER"],
         "PASSWORD": _secret("AEGIS_DB_PASSWORD"),
         "CONN_MAX_AGE": 0,
         "OPTIONS": {"connect_timeout": 5},
@@ -41,8 +43,10 @@ DATABASES = {
 }
 USE_TZ = True
 TIME_ZONE = "UTC"
-# Behind a TLS-terminating proxy (integrated Caddy or an operator proxy). The proxy must
-# overwrite X-Forwarded-Proto; the app port is never published beyond loopback/edge.
+# The app is reachable only on the internal "edge" network, where the only peer is the AEGIS
+# Caddy proxy. Caddy discards client-supplied X-Forwarded-* values and sets X-Forwarded-Proto
+# itself, so trusting this header is limited to that one hop (F-012). The app port is never
+# published.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = False
 SESSION_COOKIE_SECURE = True

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # DISPOSABLE WP-002 DEPLOYMENT PROBE - candidate staged topology, not a release artifact.
-# Services: db (PostgreSQL), migrate (one-shot), app; proxy only with the "caddy" profile.
-# The project name is always given with -p by the runner; no top-level name on purpose.
+# Services: db (PostgreSQL), migrate (one-shot, locked), app; proxy-init and proxy (Caddy) with
+# the "caddy" profile. The project name is always given with -p by the runner.
 x-hardening: &hardening
   read_only: true
   cap_drop: [ALL]
@@ -10,7 +10,7 @@ x-hardening: &hardening
 
 x-app-env: &app-env
   AEGIS_SECRET_KEY_FILE: /run/secrets/aegis_secret_key
-  AEGIS_DB_PASSWORD_FILE: /run/secrets/db_password
+  AEGIS_DB_NAME: ${AEGIS_DB_NAME:-aegis}
   AEGIS_ALLOWED_HOSTS: ${AEGIS_ALLOWED_HOSTS:-aegis.test}
   PROBE_RELEASE: ${PROBE_RELEASE:-1}
 
@@ -20,22 +20,25 @@ services:
     <<: *hardening
     user: "999:999"
     environment:
-      POSTGRES_USER: aegis
+      # Bootstrap superuser: used by the image's first-run initialisation and by administrator
+      # operations through the container-local socket (backup, restore). Not a service login.
+      POSTGRES_USER: aegis_bootstrap
       POSTGRES_DB: aegis
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password_db
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
     # Compose file secrets are bind mounts that keep host ownership and mode, so each consumer
-    # gets its own copy owned by its UID with mode 0400 (prepared by the host-side installer).
-    secrets: [db_password_db]
+    # gets its own file owned by its UID with mode 0400 (prepared by the host-side installer).
+    secrets: [db_bootstrap_password, db_migrator_verifier, db_app_verifier]
     volumes:
       - dbdata:/var/lib/postgresql
+      - ./db-init:/docker-entrypoint-initdb.d:ro
     tmpfs:
       - /var/run/postgresql:uid=999,gid=999,mode=0700
       - /tmp:uid=999,gid=999,mode=1777
     shm_size: 128m
     networks: [backend]
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "aegis", "-d", "aegis", "-h", "127.0.0.1"]
+      test: ["CMD", "pg_isready", "-U", "aegis_bootstrap", "-d", "aegis"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -44,8 +47,12 @@ services:
     image: ${APP_IMAGE:?set APP_IMAGE}
     <<: *hardening
     command: ["python", "manage.py", "migrate_locked"]
-    environment: *app-env
-    secrets: [aegis_secret_key, db_password]
+    environment:
+      <<: *app-env
+      AEGIS_DB_USER: aegis_migrator
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_migrator_password
+      AEGIS_DB_RUNTIME_ROLE: aegis_app
+    secrets: [aegis_secret_key, db_migrator_password]
     networks: [backend]
     depends_on:
       db: {condition: service_healthy}
@@ -53,8 +60,11 @@ services:
   app:
     image: ${APP_IMAGE:?set APP_IMAGE}
     <<: *hardening
-    environment: *app-env
-    secrets: [aegis_secret_key, db_password]
+    environment:
+      <<: *app-env
+      AEGIS_DB_USER: aegis_app
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password
+    secrets: [aegis_secret_key, db_app_password]
     tmpfs: [/tmp]
     networks: [backend, edge]
     depends_on:
@@ -86,25 +96,34 @@ services:
     image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     <<: *hardening
     user: "10002:10002"
+    # Lets the unprivileged proxy bind 443 inside its own network namespace (no capability;
+    # a namespaced sysctl, not a host setting). ACME TLS-ALPN validation needs port 443.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "443"
     environment:
       AEGIS_SITE: ${AEGIS_SITE:-aegis.test}
-      AEGIS_TLS: ${AEGIS_TLS:-internal}
+      AEGIS_PROXY_MODE: ${AEGIS_PROXY_MODE:-integrated}
+      AEGIS_TLS_MODE: ${AEGIS_TLS_MODE:-internal}
+      AEGIS_ACME_DIRECTORY: ${AEGIS_ACME_DIRECTORY:-}
+      AEGIS_ACME_EMAIL: ${AEGIS_ACME_EMAIL:-}
     ports:
-      - "127.0.0.1:${AEGIS_HTTPS_PORT:-8443}:8443"
+      - "127.0.0.1:${AEGIS_HTTPS_PORT:-8443}:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - ${AEGIS_CERT_DIR:-./certs}:/certs:ro
       - caddydata:/data
       - caddyconfig:/config
-    networks: [edge, ingress]
+    networks:
+      edge: {}
+      ingress: {}
     depends_on:
       proxy-init: {condition: service_completed_successfully}
       app: {condition: service_healthy}
 
 networks:
-  # backend: app/migrate <-> db. edge: proxy <-> app. Both internal, so in integrated-proxy
-  # mode the app, migration job and database have no route off the host. Only the proxy joins
-  # ingress, which carries the published port and ACME traffic.
+  # backend: app/migrate <-> db. edge: proxy <-> app. Both internal: the app, migration job and
+  # database have no route off the host in every proxy mode (F-012). Only the proxy joins
+  # ingress, which carries the published port and, if selected, ACME traffic.
   backend:
     internal: true
   edge:
@@ -119,7 +138,13 @@ volumes:
 secrets:
   aegis_secret_key:
     file: ${SECRETS_DIR:?set SECRETS_DIR}/aegis_secret_key
-  db_password:
-    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_password
-  db_password_db:
-    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_password_db
+  db_bootstrap_password:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_bootstrap_password
+  db_migrator_verifier:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_migrator_verifier
+  db_app_verifier:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_app_verifier
+  db_migrator_password:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_migrator_password
+  db_app_password:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_app_password

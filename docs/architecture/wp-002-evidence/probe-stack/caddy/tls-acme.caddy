@@ -1,0 +1,8 @@
+# Optional ACME. The directory URL and account email are mandatory and name the only issuer.
+tls {
+	issuer acme {
+		dir {$AEGIS_ACME_DIRECTORY}
+		email {$AEGIS_ACME_EMAIL}
+		disable_http_challenge
+	}
+}

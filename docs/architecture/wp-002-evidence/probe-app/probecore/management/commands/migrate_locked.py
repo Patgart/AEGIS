@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Serialised migration: hold a PostgreSQL session advisory lock for the whole `migrate` run so
 # two migration jobs (a retried one-shot, a second host-side invocation) can never interleave.
+import os
 import time
 
 from django.core.management import call_command
@@ -33,6 +34,10 @@ class Command(BaseCommand):
                 if opts["hold_seconds"]:
                     time.sleep(opts["hold_seconds"])
                 call_command("migrate", interactive=False, verbosity=1)
+                # The runtime role gets DML on new tables through default privileges; the
+                # migration history is the migrator's alone (F-010).
+                cur.execute("REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON django_migrations FROM %s"
+                            % connection.ops.quote_name(os.environ.get("AEGIS_DB_RUNTIME_ROLE", "aegis_app")))
             finally:
                 cur.execute("SELECT pg_advisory_unlock(%s)", [LOCK_KEY])
                 self.stdout.write("migration lock released")
