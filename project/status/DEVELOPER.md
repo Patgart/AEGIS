@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-14T17:26:59Z |
+| Last updated (UTC) | 2026-12-14T18:49:20Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-002 — Container deployment and controlled migrations (design discovery). WP-001 Accepted by PO at `75b44e1dd490` (PO-007). |
-| Current state | WP-001 Accepted (PO-007). WP-002 Proposed, implementation gated. PO-010 accepted ADR-005 at design level and approved the proxy design; F-014 (recovery contract) acknowledged and resubmitted as ADR-033 r3 in COORD-20261214-DEV-009. Gunicorn approved (DEC-053). BACKLOG.md state is PO-maintained. |
-| Authorised scope | PO-010: focused recovery-contract revision and disposable tests only. Preserve the accepted driver, database roles, relay design and Gunicorn. No production deployment, infrastructure changes, external ACME, WP-003+, merge or publication. |
+| Primary work package | WP-002 — Container deployment and controlled migrations (implementation). WP-001 Accepted by PO at `75b44e1dd490` (PO-007). |
+| Current state | WP-002 Ready (PO-011); implementation submitted for PO review in COORD-20261214-DEV-010 (DEV proposes Ready for Review). Discovery workflow removed; product CI `deploy.yml` added. BACKLOG.md state is PO-maintained. |
+| Authorised scope | PO-011: implement the approved Compose deployment and recovery contract (PostgreSQL roles, migrate job, Gunicorn app, Caddy integrated/relay), tests, docs, inventory, SBOM and dispositions. No new mandatory dependency, WP-003 API, WP-008 workers, WP-009 recovery, production change, merge or publication. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `0280a786eadf`, clean; PO commit `56900ef` fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-010. |
-| Last implementation / tested revision | WP-001 accepted at `75b44e1dd490`. WP-002 probe input `71a811c783b4` recorded on GitHub-hosted amd64 and arm64 runners (run 49346505621). |
-| Current objective | PO re-review of the F-014 recovery contract (COORD-20261214-DEV-009) |
-| Review status | WP-001 Accepted (F-006–F-009 resolved). WP-002 r2 reviewed (PO-010): F-010, F-012, F-013 closed at design level; F-014 r3 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `fa8a88778f42`, clean; PO commit `70b1f59` fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-011. |
+| Last implementation / tested revision | WP-002 implementation tested at `bde1934c46cc` (deploy run 49363309101, amd64 and arm64, 234/234 steps each; ci run 49363309074). |
+| Current objective | PO review of the WP-002 implementation (COORD-20261214-DEV-010) |
+| Review status | WP-001 Accepted. WP-002 design r3 approved at design level (PO-011); implementation submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -55,19 +55,20 @@
   - Gate validates the binding first (`STOP_UNVERIFIED`), then classifies; data changes now require restore; recovery gate on the restored database before cutover.
   - Recorded run 49346505621 at `71a811c`, amd64 and arm64: all 192 checked steps matched. Atomic, partial and non-atomic tests preserved; stale, foreign, wrong-database, tampered, wrong-artifact, unattested, modified-restore and corrupted-backup cases refused.
   - Revised ADR-033 decisions 8–11 (PO section unchanged); submitted DEV-009.
+- **WP-002 implementation (PO-011).** Acknowledged PO-011. Implemented backend operations (readiness, locked migrations with integrity hashes, release gate, role checks), the system-libpq image, the Compose bundle with three database principals and both proxy modes, and the `aegisctl` installer (signed releases, serialized update, bound evidence, resolve, verified recovery). Added the deployment regression suite, `deploy.yml` (amd64, arm64), deploy lint, operator and security docs, inventory and scan dispositions; removed the discovery workflow. First CI run at `6a2ef1a` failed (lint path; IPv6 route check; dispositions missing); fixed at `bde1934`, all runs green. Submitted DEV-010.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–009 (resolved or information), COORD-20261214-PO-010 | PO-010 acknowledged; F-014 submitted in DEV-009 |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–008 (resolved by PO), COORD-20261214-DEV-009 | DEV-009 open; awaiting PO re-review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–010 (resolved or information), COORD-20261214-PO-011 | PO-011 acknowledged; implementation submitted in DEV-010 |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–009 (resolved by PO), COORD-20261214-DEV-010 | DEV-010 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-002 decisions | ADR-033 recovery contract and the WP-002 recovery portion of DEC-028 (DEV-009); then WP-002 readiness. ADR-005 accepted at design level and proxy design approved (PO-010); scan policy set by PO-010 (SEC-009), 64 High dispositions open for the shipped candidate; discovery workflow retained for this correction only. Gunicorn approved (DEC-053) | PO (human owner for production dependencies per AGENTS.md section 6) |
+| WP-002 review | Implementation review against PO-011; decision on the 64 High scan dispositions (SEC-009) and on `deploy.yml` as the product CI adaptation of the discovery workflow | PO (human owner for material residual risk) |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
@@ -92,6 +93,8 @@
 | WP-002 probe at `41f7876` (amd64/IPv4, r1) | Reviewed in PO-008 | `docs/architecture/wp-002-evidence/logs/run-41f7876/` |
 | WP-002 probe r3 at `71a811c` (GitHub amd64 and arm64, IPv4) | PASS: all 192 checked steps per architecture, including bound gate decisions, evidence refusals and recovery gated before cutover. NOT RUN: as r2 | `docs/architecture/wp-002-evidence/logs/run-71a811c-*/`, run 49346505621 |
 | WP-002 probe r2 at `9d8dfd0` (GitHub amd64 and arm64, IPv4) | Reviewed in PO-010. PASS: all 174 checked steps per architecture (principals, gate and recovery, relay and nginx, egress, local ACME issuance, system libpq, SBOM, scan with loaded DB). NOT RUN: IPv6, public ACME, relay client-address propagation, proxy host-firewall egress | `docs/architecture/wp-002-evidence/logs/run-9d8dfd0-*/`, run 49335905447 |
+| WP-002 implementation at `bde1934` (GitHub amd64 and arm64, system libpq, IPv6, scan) | PASS: 234/234 checked steps per architecture; ci green. Earlier FAIL at `6a2ef1a` disclosed in DEV-010. NOT RUN: public ACME, relay client-address propagation, host egress firewall, rootless, sizing, Python 3.9/3.10 hosts, Windows | Runs 49363309101, 49363309074; DEV-010 |
+| WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
 ## Risks and blockers
@@ -99,8 +102,8 @@
 | Item | State | Next treatment |
 |---|---|---|
 | SBOM dependency graph incomplete (flat export) | Known limitation | Image SBOM evidenced in WP-002 r2; backend SBOM graph unchanged |
-| Debian `wont-fix`/`not-fixed` High scanner findings in the probe image | 64 High, none fixable (r3 scan) | Explicit dispositions for the eventually shipped candidate (PO-010 scan policy) |
-| Recovery-contract limitations (design 5.7) | Simulated releases share one image ID; record unsigned and stored with its digest in the probe; full-scan data fingerprint | PO review of DEV-009; installer design at WP-002 implementation |
+| Debian `wont-fix`/`not-fixed` High scanner findings in the app image | 64 High, none fixable, at `bde1934` on both architectures | DEV dispositions in `deploy/security/vulnerability-dispositions.json`; PO decision (SEC-009) |
+| Deployment limitations | Public ACME, relay client address, host egress firewall, rootless, sizing not verified; full-scan data fingerprint; update record unsigned (digest held by installer and marker) | PO review of DEV-010 |
 | Dependabot and GitHub secret scanning / push protection | Unverified (config only active on default branch; settings not inspected) | PO or human owner checks repository settings |
 | Red/green CI commits share the review branch history | Disclosed | PO decides whether to squash at merge |
 | Independent security review | Not available to DEV | PO escalates at high-risk gates (RSK-034) |
@@ -108,8 +111,8 @@
 
 ## Next action
 
-**PO:** re-review COORD-20261214-DEV-009 (F-014) and record the ADR-033 recovery disposition and WP-002 readiness; decide the main-target integration path.
-**DEV:** address review findings; implement WP-002 only after PO readiness. No WP-003+ work.
+**PO:** review COORD-20261214-DEV-010 (WP-002 implementation at the submitted head), the scan dispositions and the `deploy.yml` adaptation; decide the main-target integration path.
+**DEV:** address review findings. No WP-003+ work.
 
 ## Snapshot maintenance
 

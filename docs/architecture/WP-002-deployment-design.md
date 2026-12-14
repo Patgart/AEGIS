@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**. r3 answers COORD-20261214-PO-010 (F-014, recovery contract). PO-010 approved the staged topology, the proxy design and ADR-005 at design level; the recovery contract (section 5) is resubmitted. Nothing here is implemented as product code. Gunicorn is approved (DEC-053). |
+| Status | r3 approved at design level by COORD-20261214-PO-011 (ADR-033 r3, WP-002 recovery portion of DEC-028). Implemented for PO review; see section 13. Gunicorn is approved (DEC-053). |
 | Work package | WP-002 / v0.1 (ADM-012, ADM-016; NFR-001/005/009/010/013, SEC-005/007/009/010) |
 | Base | WP-001 accepted at `75b44e1dd490` (PO-007). r1 reviewed at `0ac011c1d401` (PO-008); r2 reviewed at `0280a786eadf` (PO-010) |
 | Findings addressed | r3: F-014 bound recovery evidence (section 5). r2: F-010 database principals (section 4), F-011 partial and non-atomic releases (section 5), F-012 existing-proxy trust and egress (section 3), F-013 driver, image and scan evidence (section 6) |
@@ -327,3 +327,35 @@ Unchanged from r1 and still pending an authorised branch and merge authorisation
 - `origin/main` (`666fb81a58cf`) is an ancestor of the accepted branch; a fast-forward would carry the deliberate red commit `7cef646` and its revert.
 - Proposed candidate: one squash commit on `origin/main` whose tree equals PO commit `9c26584` (tree `5cdd08415821b4065f7345f22a3b7bf97463c56f87c11002fef6b1175eff6d59`; 99 files, +14,829/−119; no `test_ci_failure_path.py`). Built locally only.
 - Once authorised: push to a branch the PO names, open a PR into `main`, confirm `git diff 9c26584 <candidate>` is empty, require green CI, merge keeping the single commit. PR #2 and PR #3 then close as superseded records.
+
+## 13. Implementation (COORD-20261214-PO-011)
+
+PO-011 approved this design (r3) at design level and made WP-002 Ready. The implementation
+lives in product paths; the discovery probe under `wp-002-evidence/` stays as the historical
+design record and is no longer run in CI.
+
+| Design element | Implementation |
+|---|---|
+| Image, pure psycopg with Debian `libpq5` (section 6) | `deploy/image/`, `deploy/release/build-image.sh` |
+| Topology, proxy modes, certificate sources (section 3) | `deploy/bundle/compose.yaml`, `compose.ipv6.yaml`, `caddy/` |
+| Database principals (section 4) | `deploy/bundle/db-init/10-aegis-roles.sh`, `backend/src/aegis/settings.py`, `role_check` |
+| Migration lock, integrity hashes, readiness (5.1, 5.2) | `backend/src/aegis/ops/` (`migrate_locked`, `readiness`, `serve_check`) |
+| Update record, gate, recovery gate (5.3–5.5) | `backend/src/aegis/ops/gate.py`, `state.py`, `release_gate`, `schema_state`; installer `deploy/bundle/aegisctl` |
+| Signed releases (ADR-033 decision 9) | `deploy/release/build-release.sh`, `aegisctl release-add` |
+| Regression evidence | `deploy/tests/run-deployment-tests.sh` in `.github/workflows/deploy.yml` (amd64, arm64) |
+| Scan gate (6.3) | `deploy/security/check-scan.py`, `vulnerability-dispositions.json` |
+
+Main-target candidate and the discovery workflow: `.github/workflows/wp002-deployment-probe.yml`
+is deleted in the implementation revision and replaced by the product workflow `deploy.yml`, so
+any main-target candidate built from this branch does not contain the discovery workflow.
+
+Implementation-level departures from the probe, for PO review: the update record's digest is
+kept by the installer (`evidence/<id>/record.sha256`) and in the open update marker, and the
+gate checks the record against both before any decision; the marker table allows only one open update
+(unique partial index); `aegisctl` resolves image identity from the signed archive's own
+digests, so both the classic and the containerd image store are supported; recovery creates a
+new database and leaves the failed one in place.
+
+Operator documentation: `docs/installation/deployment.md`,
+`docs/administration/updates-and-recovery.md`, `docs/security/deployment-controls.md`;
+inventory `deploy/INVENTORY.md`.
