@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-001 bootstrap scaffold. Not deployable: no database, URLs, WSGI/ASGI entry point or
+# service image. It exists to exercise the repository's locked tooling and CI checks.
+[project]
+name = "aegis"
+version = "0.0.0"
+description = "AEGIS email and DNS security posture management (WP-001 bootstrap scaffold, not deployable)"
+license = "AGPL-3.0-only"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "django==6.1.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "pytest-django==4.14.0",
+    "ruff==0.17.7",
+    "mypy==2.4.1",
+    "django-stubs==6.1.3",
+    "pip-audit==2.10.1",
+    "cyclonedx-bom==9.0.2",
+]
+
+[tool.uv]
+package = false
+required-version = "==0.13.15"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+mypy_path = ["src", "."]
+files = ["src", "tests"]
+plugins = ["mypy_django_plugin.main"]
+
+[tool.django-stubs]
+django_settings_module = "tests.settings"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
