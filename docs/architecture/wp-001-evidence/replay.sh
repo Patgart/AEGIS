@@ -10,56 +10,35 @@
 #  - refuses to start unless AEGIS_PROBE_DISPOSABLE=1 is set;
 #  - refuses if a required tool is missing, the Docker daemon or Compose plugin is unreachable,
 #    or any Docker inventory command fails (failure is never read as "no resources");
-#  - uses a unique Compose project per run (aegisprobe-<epoch>-<pid>-<random>, or
-#    AEGIS_PROBE_PROJECT if given) and only ever tears down that project;
+#  - generates a non-reusable Compose project name per run (aegisprobe-<epoch>-<pid>-<64 random
+#    bits>); there is no way to choose it (AEGIS_PROBE_PROJECT and COMPOSE_PROJECT_NAME are
+#    refused), so two invocations never share a project (F-009);
+#  - passes -p "$PROJECT" to every Compose call and only ever tears down that project;
 #  - refuses if any container, volume or network already carries that project label;
 #  - refuses scratch/log paths that exist and are non-empty, are symlinks, are "/" or $HOME,
 #    or lie inside the checkout.
 # All refusals happen before any Docker resource is created or removed.
 set -u
-refuse(){ echo "REFUSED: $*" >&2; exit 64; }
+# Preflight checks live in replay-lib.sh so tests can exercise them (for example against an
+# occupied project name) without any way to choose the project of a real run (F-009).
+LIB="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/replay-lib.sh"
+# shellcheck source=replay-lib.sh
+. "$LIB" || { echo "REFUSED: cannot load $LIB" >&2; exit 64; }
 [ "$#" -eq 3 ] || refuse "usage: AEGIS_PROBE_DISPOSABLE=1 $0 <evidence-dir> <scratch-dir> <log-dir>"
 [ "${AEGIS_PROBE_DISPOSABLE:-}" = "1" ] || refuse "set AEGIS_PROBE_DISPOSABLE=1 to confirm this Docker host is disposable"
+[ -z "${AEGIS_PROBE_PROJECT+x}" ] \
+  || refuse "AEGIS_PROBE_PROJECT is not supported: each run generates its own non-reusable project name"
+[ -z "${COMPOSE_PROJECT_NAME+x}" ] \
+  || refuse "unset COMPOSE_PROJECT_NAME: each run generates its own non-reusable project name"
 [ -d "$1" ] || refuse "evidence dir not found: $1"
 EV=$(cd "$1" && pwd -P)
 REPO_ROOT=$(git -C "$EV" rev-parse --show-toplevel 2>/dev/null) || refuse "evidence dir is not inside a git checkout"
-check_out_dir(){
-  local d=$1 abs parent
-  [ -L "$d" ] && refuse "$d is a symlink"
-  parent=$(dirname -- "$d"); [ -d "$parent" ] || refuse "parent of $d does not exist"
-  parent=$(cd "$parent" && pwd -P); abs="${parent%/}/$(basename -- "$d")"
-  local home; home=$(cd "$HOME" 2>/dev/null && pwd -P || printf '%s' "$HOME")
-  case "$abs" in /|/.|/..|"$home"|"$HOME") refuse "unsafe path $abs";; esac
-  case "$abs/" in "$REPO_ROOT"/*) refuse "$abs is inside the checkout $REPO_ROOT";; esac
-  if [ -e "$abs" ]; then
-    [ -d "$abs" ] || refuse "$abs exists and is not a directory"
-    [ -z "$(ls -A "$abs")" ] || refuse "$abs exists and is not empty"
-  fi
-  printf '%s' "$abs"
-}
-SCR=$(check_out_dir "$2") || exit 64
-LOGS=$(check_out_dir "$3") || exit 64
+SCR=$(check_out_dir "$2" "$REPO_ROOT") || exit 64
+LOGS=$(check_out_dir "$3" "$REPO_ROOT") || exit 64
 [ "$SCR" != "$LOGS" ] || refuse "scratch and log dirs must differ"
-PROJECT=${AEGIS_PROBE_PROJECT:-aegisprobe-$(date +%s)-$$-$RANDOM}
-[[ "$PROJECT" =~ ^aegisprobe-[a-z0-9-]+$ ]] || refuse "project name must match ^aegisprobe-[a-z0-9-]+$"
-# Prerequisites (F-008): every tool the run needs must be present and working before anything
-# is created. A failed check refuses; it never falls through to the run.
-for tool in docker python3 pip uv curl timeout; do
-  command -v "$tool" >/dev/null 2>&1 || refuse "required tool not found: $tool"
-done
-[ -n "${NODE26_BIN:-}" ] && [ -x "$NODE26_BIN/node" ] && [ -x "$NODE26_BIN/npm" ] \
-  || refuse "NODE26_BIN must name a directory containing node and npm"
-docker info --format '{{.ServerVersion}}' >/dev/null 2>&1 || refuse "Docker daemon not reachable (docker info failed)"
-docker compose version >/dev/null 2>&1 || refuse "docker compose plugin not available"
-# Inventory (F-006/F-008): the run's Compose project must not own any container, volume or
-# network yet. An inventory command that fails is treated as "unknown", never as "empty".
-for kind in container volume network; do
-  if [ "$kind" = container ]; then found=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")
-  else found=$(docker "$kind" ls -q --filter "label=com.docker.compose.project=$PROJECT"); fi
-  rc=$?
-  [ "$rc" -eq 0 ] || refuse "docker $kind inventory failed (exit $rc); cannot prove project $PROJECT is unused"
-  [ -z "$found" ] || refuse "existing $kind(s) already use Compose project $PROJECT: $(echo $found | tr '\n' ' ')"
-done
+check_prerequisites
+PROJECT=$(new_project_name) || refuse "cannot generate a project name"
+check_project_unused "$PROJECT"
 # From here on, everything labelled with $PROJECT was created by this run. Every Compose call
 # passes -p "$PROJECT" explicitly, so teardown (down -v) can only reach this run's resources;
 # the compose file's own "name: aegisprobe" is never used.

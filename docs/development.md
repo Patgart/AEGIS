@@ -68,4 +68,4 @@ Update dependencies with `uv lock --upgrade-package <name>` and commit `pyprojec
 
 ## Discovery probe runner
 
-`docs/architecture/wp-001-evidence/replay.sh` is disposable discovery tooling, not product tooling. Since F-006 and F-008 it requires `AEGIS_PROBE_DISPOSABLE=1`, a unique Compose project per run and new scratch and log directories outside the checkout. It refuses to start when any prerequisite or Docker inventory check fails. See its [README](architecture/wp-001-evidence/README.md).
+`docs/architecture/wp-001-evidence/replay.sh` is disposable discovery tooling, not product tooling. Since F-006 and F-008 it requires `AEGIS_PROBE_DISPOSABLE=1`, a unique Compose project per run and new scratch and log directories outside the checkout. It refuses to start when any prerequisite or Docker inventory check fails. Each run generates its own non-reusable Compose project name, and the name cannot be chosen. Teardown (`down -v`) is scoped to that project only. The boundary is a disposable Docker host: the runner does not protect resources outside its own project from other users of the daemon. See its [README](architecture/wp-001-evidence/README.md).

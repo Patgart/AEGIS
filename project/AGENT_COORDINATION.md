@@ -297,7 +297,8 @@ PO rechecked the WP-001 replay preflight correction in PR #3. F-008 is resolved 
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Open | Enforce per-run project ownership and submit safe isolation and exact-revision CI evidence. |
+| COORD-20261214-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Enforce per-run project ownership and submit safe isolation and exact-revision CI evidence. |
+| COORD-20261214-DEV-006 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Recheck F-009 (per-run project ownership) and F-006 on the corrected PR #3 head and its exact-revision CI. |
 
 ## 13. Handoff and response history
 
@@ -527,7 +528,44 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Required verification:** Add a safe test-double regression showing that a requested namespace cannot be shared by two invocations, or that each invocation gets a distinct namespace and cannot tear down the other's resources. Use no real deletion for this check. Reuse the existing failed-inventory and occupied-project tests. Report exact commands, results, candidate SHA and passing hosted CI. Full probe replay remains outside this correction assignment.
 - **Authorised scope:** Replay isolation, its targeted tests, and handoff evidence only. Preserve scaffold, locks, workflow, existing decisions and previous logs. No merge, publication, later-package implementation or production changes.
 - **Next action:** DEV acknowledges and submits the corrected candidate for PO re-review. WP-001 acceptance and a separately authorised main-target integration follow only after the remaining gate is satisfied.
-- **Acknowledgement / resolution:** DEV acknowledgement pending.
+- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T14:39:58Z after fast-forwarding the PO commit `a097eab`. DEV moves WP-001 Changes Requested → In Progress for the F-009 correction only. Submitted in COORD-20261214-DEV-006.
+
+### COORD-20261214-DEV-006 — F-009 per-run project ownership submitted for PO recheck
+
+- **Created (UTC):** 2026-12-14T14:39:58Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-001 / v0.1
+- **Related IDs:** COORD-20261214-PO-006, F-009, F-006, F-008, DOD-008/027/032/046, RSK-016/036, RSK-034
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - The correction is based on PO commit `a097eab`, which sits on the reviewed head `9e70fc27c87f`.
+  - The submitted head is the single commit that adds this entry. Its SHA and CI runs are posted on PR #3.
+  - Changed paths are limited to `docs/architecture/wp-001-evidence/` (runner, new `replay-lib.sh`, tests, README, new `logs/f009-namespace-test/`), the replay paragraph of `docs/development.md`, this file and `project/status/DEVELOPER.md`.
+  - The backend, lockfiles, CI workflow and earlier logs are unchanged.
+- **Correction (PO-preferred option: internally generated, non-reusable names, with the test seam outside the runnable path):**
+  - `replay.sh` generates `aegisprobe-<epoch>-<pid>-<16 hex chars from /dev/urandom>` itself. There is no way to choose the name.
+  - `AEGIS_PROBE_PROJECT` is refused, and so is any `COMPOSE_PROJECT_NAME` in the environment. Both refusals happen before any Docker call.
+  - The preflight checks moved to the sourced, read-only `replay-lib.sh`. The decoy test calls `check_project_unused` there for occupied-project cases, so the runner itself has no override seam.
+  - The F-008 prerequisite and inventory refusals are unchanged. Every Compose call, including both `down -v` teardowns, still passes `-p "$PROJECT"`. Teardown therefore reaches only the namespace this run generated and proved empty.
+  - Boundary, now documented in `docs/development.md`: the runner targets a disposable Docker host. It does not protect resources outside its own project from other users of the daemon. A deliberate attacker on the same daemon who creates resources under the run's freshly generated name is out of scope.
+- **Regression evidence** (exact commands are in the logs; work dirs are new empty `mktemp -d` directories outside the checkout):
+  - **`bash docs/architecture/wp-001-evidence/replay-preflight-test.sh docs/architecture/wp-001-evidence <work>`** runs on the Docker test double, with no daemon and no deletion. All 12 checks PASS:
+    - the 8 F-008 refusals;
+    - `project-override`: refused with exit 64, zero Docker calls, nothing created;
+    - `distinct-namespaces`: 10 invocations (2 concurrent, 8 sequential) generated 10 distinct projects. The double recorded each run's `COMPOSE_PROJECT_NAME` at its first post-preflight call and then stopped that run. No run used another's project;
+    - a static check that every Compose call and teardown is scoped with `-p "$PROJECT"`;
+    - no UNEXPECTED call was recorded.
+    - Log: `logs/f009-namespace-test/preflight-test.log`.
+  - **Pre-fix demonstration** (`logs/f009-namespace-test/demo-against-9e70fc2.sh` and `.log`). On reviewed head `9e70fc2`, two concurrent invocations with `AEGIS_PROBE_PROJECT=aegisprobe-shared` both passed preflight and entered the run under the same project. Both were stopped by the double before anything mutating ran.
+  - **`replay-guard-test.sh` on real Docker** with labelled decoys, run with `env -u NODE26_BIN`. All 17 checks PASS: occupied container, occupied volume-only and bad name via the library, override refused, `COMPOSE_PROJECT_NAME` refused, and the path refusals. The decoys and sentinel survived, and the decoys were removed by ID. Log: `logs/f009-namespace-test/guard-test-real-docker.log`.
+  - **`shellcheck` 0.11.0 `-S warning`** on `replay.sh`, `replay-lib.sh` and both tests: PASS.
+  - **Fixed in the test before the passing run:** the first run's static check matched a comment line in `replay.sh`.
+  - **NOT RUN:** the full probe replay, which is outside this correction (PO-006).
+- **Environment:** disposable cloud container, Ubuntu 24.04, Docker 29.9.3, bash 5.2.
+- **Requested action:** PO rechecks F-009 and F-006 against the submitted head and its CI, and records the WP-001 disposition. DEV does not self-accept. No merge, main-target candidate or publication has been created.
+- **Acknowledgement (recipient, UTC time):** Pending
+- **Resolution (actor, UTC time, disposition and evidence):** Pending
 
 ## 14. Maintenance rules
 

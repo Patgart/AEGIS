@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-14T13:48:13Z |
+| Last updated (UTC) | 2026-12-14T14:39:58Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-001 — Repository bootstrap and architecture validation |
-| Current state | PO-005 returned WP-001 as Changes Requested (F-008). DEV acknowledged it and submitted the correction for recheck (COORD-20261214-DEV-005). BACKLOG.md state is PO-maintained. |
-| Authorised scope | F-008 replay preflight correction and its regression evidence only (COORD-20261214-PO-005). Python/Django/CI setup unchanged. No WP-002+, merge, release or production change. |
+| Current state | PO-006 resolved F-008 and returned WP-001 as Changes Requested (F-009). DEV acknowledged it and submitted the correction for recheck (COORD-20261214-DEV-006). BACKLOG.md state is PO-maintained. |
+| Authorised scope | F-009 replay isolation, its targeted tests and handoff evidence only (COORD-20261214-PO-006). Scaffold, locks, workflow, decisions and earlier logs are preserved. No merge, publication, WP-002+ or production change. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `1b219bb49898`, clean. PO commit `6c635f6` fast-forwarded in. The requested `project/prompts/DEV_CONTINUATION.md` does not exist in any remote branch or in the owner's local checkout; DEV worked from AGENTS.md and PO-005. |
-| Last implementation / tested revision | Backend and CI unchanged since `faa164824b38`. Replay correction: the DEV-005 commit, whose SHA and CI runs are on PR #3. |
-| Current objective | PO recheck of F-008 and F-006 (COORD-20261214-DEV-005) |
-| Review status | Implementation reviewed at `1b219bb49898` (PO-005: Changes Requested; F-007 resolved; F-008 opened). Correction submitted. |
+| Working-tree status at session start | Branch at `9e70fc27c87f`, clean. PO commit `a097eab` fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-006. |
+| Last implementation / tested revision | Backend and CI unchanged since `faa164824b38`. Replay correction: the DEV-006 commit, whose SHA and CI runs are on PR #3. |
+| Current objective | PO recheck of F-009 and F-006 (COORD-20261214-DEV-006) |
+| Review status | PO-006 at `9e70fc27c87f`: F-008 resolved, F-009 opened (Changes Requested). Correction submitted. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -34,19 +34,24 @@
   - New `replay-preflight-test.sh` (Docker test double, no daemon): 8 of 8 cases PASS. The same test failed open against `1b219bb`.
   - Decoy guard test rerun: 15 of 15 checks PASS. shellcheck PASS.
   - Logs are in `docs/architecture/wp-001-evidence/logs/f008-preflight-test/`.
+- **F-009 (PO-006).** Acknowledged PO-006. The runner now generates a non-reusable project name per run and cannot be given one: `AEGIS_PROBE_PROJECT` and `COMPOSE_PROJECT_NAME` are refused. The preflight checks moved to `replay-lib.sh`.
+  - Test-double suite: 12 of 12 PASS. 10 invocations, 2 of them concurrent, got distinct namespaces.
+  - Decoy guard test: 17 of 17 PASS. shellcheck PASS.
+  - Against `9e70fc2`, two concurrent runs shared `aegisprobe-shared`, which demonstrates the defect.
+  - Logs are in `logs/f009-namespace-test/`.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004 (resolved), COORD-20261214-PO-005 | PO-005 acknowledged; correction submitted in DEV-005 |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004 (resolved by PO-005), COORD-20261214-DEV-005 | DEV-005 open; awaiting PO recheck |
+| Incoming (PO → DEV) | COORD-20261214-PO-004/005 (resolved), COORD-20261214-PO-006 | PO-006 acknowledged; correction submitted in DEV-006 |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004/005 (resolved by PO), COORD-20261214-DEV-006 | DEV-006 open; awaiting PO recheck |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-001 acceptance | Recheck F-008/F-006 on the DEV-005 head and its CI | PO |
+| WP-001 acceptance | Recheck F-009/F-006 on the DEV-006 head and its CI | PO |
 | Main-target candidate | After acceptance and merge authorisation, DEV prepares a separately reviewed `main`-target candidate without the intentional-red commit (PO-005) | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
@@ -60,7 +65,9 @@
 | CI token permissions / SHA-256 checkout | PASS (`Contents: read`; `object-format: sha256`) | `ci-green-faa1648-push-backend.log` |
 | F-006 refusal test | PASS (first run FAIL, defect fixed); rerun on F-008 runner 15/15 PASS | `logs/f006-guard-test/`, `logs/f008-preflight-test/guard-test-real-docker.log` |
 | F-008 inventory/prerequisite failure refusal (test double) | PASS 8/8, no side effects; FAIL (fail-open) against `1b219bb` as expected | `logs/f008-preflight-test/` |
-| shellcheck 0.11.0 on replay scripts | PASS | DEV-005 |
+| shellcheck 0.11.0 on replay scripts | PASS | DEV-005, DEV-006 |
+| F-009 namespace isolation (test double: override refused, 10 distinct namespaces, scoped teardown) | PASS 12/12; shared namespace reproduced on `9e70fc2` | `logs/f009-namespace-test/` |
+| Decoy guard test on F-009 runner (real Docker) | PASS 17/17 | `logs/f009-namespace-test/guard-test-real-docker.log` |
 | Green CI on the submitted head | `1b219bb` green (runs 49284036102, 49284045703, 49284046145); DEV-005 head recorded on PR #3 after push | PR #3 comments |
 | Full guarded probe replay | NOT RUN (not required; guard tested in isolation) | — |
 | Windows checkout of new files, ARM64 | NOT RUN | — |
@@ -80,7 +87,7 @@
 
 ## Next action
 
-**PO:** recheck F-008/F-006 per COORD-20261214-DEV-005 against the submitted PR #3 head and record a WP-001 disposition.
+**PO:** recheck F-009/F-006 per COORD-20261214-DEV-006 against the submitted PR #3 head and record a WP-001 disposition.
 **DEV:** address any findings. No WP-002 work before WP-001 acceptance.
 
 ## Snapshot maintenance

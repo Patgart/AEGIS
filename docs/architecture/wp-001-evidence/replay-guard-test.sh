@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# F-006 guard test (COORD-20261214-PO-004; prerequisites per PO-005). Proves that replay.sh refuses unsafe runs
+# F-006 guard test (COORD-20261214-PO-004; prerequisites per PO-005; F-009 per PO-006). Proves that replay.sh refuses unsafe runs
 # BEFORE it creates or removes any Docker resource or file. Does not run the probes.
 # Usage: replay-guard-test.sh <evidence-dir> <empty-work-dir-outside-checkout>
 # Creates only a labelled decoy volume + stopped container with a unique name, and removes
@@ -10,6 +10,13 @@ EV=$(cd "$1" && pwd -P); W=$2
 [ -d "$W" ] && [ -z "$(ls -A "$W")" ] || { echo "work dir must exist and be empty"; exit 2; }
 W=$(cd "$W" && pwd -P)
 R="$EV/replay.sh"; fail=0
+# Occupied-project checks call the preflight library directly: since F-009 a real run cannot be
+# pointed at a chosen project name. The library only runs read-only inventory queries.
+expect_lib_refusal(){ # name, expected-substring, project
+  local out rc; out=$(bash -c '. "$1"; check_project_unused "$2"' _ "$EV/replay-lib.sh" "$3" 2>&1); rc=$?
+  if [ "$rc" -eq 64 ] && grep -q -- "$2" <<<"$out"; then echo "PASS $1 (exit=$rc): $out"
+  else echo "FAIL $1 (exit=$rc, wanted 64 + '$2'): $out"; fail=1; fi
+}
 DECOY="aegisprobe-guardtest-$(date +%s)-$$"
 expect_refusal(){ # name, expected-substring, env..., -- args...
   local name=$1 want=$2; shift 2; local envs=(); while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
@@ -31,10 +38,12 @@ if [ -z "${NODE26_BIN:-}" ]; then
 fi
 
 expect_refusal no-disposable-flag "AEGIS_PROBE_DISPOSABLE=1" -- "$EV" "$W/s1" "$W/l1"
-expect_refusal existing-project-resources "existing container" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PROJECT="$DECOY" -- "$EV" "$W/s2" "$W/l2"
+expect_lib_refusal existing-project-resources "existing container" "$DECOY"
 VDECOY="${DECOY}-vonly"; VOL2=$(docker volume create --label "com.docker.compose.project=$VDECOY" "${VDECOY}_data")
-expect_refusal existing-project-volume-only "existing volume" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PROJECT="$VDECOY" -- "$EV" "$W/s2b" "$W/l2b"
-expect_refusal bad-project-name "must match" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PROJECT="aegis_prod" -- "$EV" "$W/s3" "$W/l3"
+expect_lib_refusal existing-project-volume-only "existing volume" "$VDECOY"
+expect_lib_refusal bad-project-name "must match" "aegis_prod"
+expect_refusal project-override-refused "AEGIS_PROBE_PROJECT is not supported" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PROJECT="$DECOY" -- "$EV" "$W/s3" "$W/l3"
+expect_refusal compose-project-env-refused "unset COMPOSE_PROJECT_NAME" AEGIS_PROBE_DISPOSABLE=1 COMPOSE_PROJECT_NAME="$DECOY" -- "$EV" "$W/s3b" "$W/l3b"
 expect_refusal nonempty-scratch "not empty" AEGIS_PROBE_DISPOSABLE=1 -- "$EV" "$W/nonempty" "$W/l4"
 expect_refusal scratch-in-checkout "inside the checkout" AEGIS_PROBE_DISPOSABLE=1 -- "$EV" "$EV/scratch" "$W/l5"
 expect_refusal scratch-is-home "unsafe path" AEGIS_PROBE_DISPOSABLE=1 -- "$EV" "$HOME" "$W/l6"
