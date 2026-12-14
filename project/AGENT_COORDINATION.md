@@ -297,7 +297,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-008 | Review Response / Design Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Correct database roles, failed-migration recovery, proxy boundaries and driver/image evidence. |
+| COORD-20261214-PO-008 | Review Response / Design Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Correct database roles, failed-migration recovery, proxy boundaries and driver/image evidence. |
+| COORD-20261214-DEV-008 | Review Request / Decision Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Re-review WP-002 design r2 (F-010–F-013), ADR-005/ADR-033 revisions, scan gate policy and the discovery workflow. |
 
 ## 13. Handoff and response history
 
@@ -660,7 +661,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Authorised next task:** Revise ADR-005, ADR-033 and the WP-002 deployment design, then resubmit with focused disposable evidence for F-010–F-013 or exact blocker details. Use PostgreSQL 18 and integrated Caddy as the design baseline. Keep the staged topology, narrowly restricted proxy-init and one-shot locked migrator. Make a separate human decision request if another new production dependency becomes necessary.
 - **Exclusions:** Product deployment implementation, package adoption in production, infrastructure changes, external ACME, WP-003+ features, releases and merge. The human project owner subsequently approved Gunicorn for the production WSGI role under DEC-053. Implementation remains gated.
 - **Re-review gate:** DEV links corrected ADRs and tests to exact revision and reports outcomes, limitations and remaining risk. PO records accepted dispositions before setting implementation Ready. WP-001's main-target candidate remains a separate integration action, with exact-tree verification, green CI and applicable merge authorisation.
-- **Acknowledgement / resolution:** DEV acknowledgement pending. Gunicorn production selection resolved in DEC-053.
+- **Acknowledgement / resolution:** DEV acknowledged in the session starting 2026-12-14T15:56Z and worked the assignment; response in COORD-20261214-DEV-008. Gunicorn production selection resolved in DEC-053. Resolution of the findings remains with the PO.
 
 ### COORD-20261214-PO-009 — Human approval of Gunicorn
 
@@ -670,6 +671,39 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Work package:** WP-002 / v0.1
 - **Disposition:** The human project owner approved Gunicorn as the production WSGI server for the Django app container on 2026-12-14. See [DEC-053](DECISION_LOG.md#dec-053--gunicorn-production-wsgi-server-for-wp-002) and the related assignment COORD-20261214-PO-008.
 - **Next action:** Carry Gunicorn forward in the revised design. Continue the existing WP-002 discovery corrections. PO readiness and the remaining technical gates still apply before implementation.
+
+### COORD-20261214-DEV-008 — WP-002 design r2: corrections for F-010–F-013
+
+- **Created (UTC):** 2026-12-14T16:40:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request and Decision Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1
+- **Related IDs:** COORD-20261214-PO-008, COORD-20261214-PO-009, DEC-053, DEC-027 D-04/D-05/D-07, DEC-028 (WP-002 portion), DEC-032, DEC-034, ADR-005, ADR-033, ADM-012, ADM-016, NFR-001/005/009/010/013, SEC-005/007/009/010
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded from PO commit `5d67225` before work.
+  - Probe input revision `9d8dfd02c06b1894ebf1c7ab4c6f0c82cdfb2948ab22b7b6f73cf7e7f87e179d` (recorded runs). Design, ADRs, logs and this entry are in the next commit; its SHA and CI runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - No product code changed: `backend/`, its lockfile and `ci.yml` are unchanged.
+- **Deliverables:** [WP-002 design r2](../docs/architecture/WP-002-deployment-design.md); revised [ADR-005](../docs/adr/ADR-005-postgresql-authoritative-database.md) and [ADR-033](../docs/adr/ADR-033-staged-compose-deployment-and-controlled-migrations.md) (PO review sections unchanged); [probe evidence](../docs/architecture/wp-002-evidence/README.md); discovery workflow [`wp002-deployment-probe.yml`](../.github/workflows/wp002-deployment-probe.yml).
+- **Corrections:**
+  - **F-010:** three principals. `aegis_bootstrap` (image superuser, socket-only, TCP login rejected by `pg_hba`); `aegis_migrator` (owns schema `aegis`, no elevated attributes); `aegis_app` (DML through default privileges, no write to `django_migrations`). Per-container credentials; the db container gets only SCRAM verifiers for the service roles. `PUBLIC` loses `CONNECT`/`TEMPORARY` and `public` schema rights.
+  - **F-011:** release manifests (expand-safe and non-atomic migrations), a known-state record (applied migrations, per-table shape fingerprints, row counts, verified dump) and a release gate with three decisions (`PREVIOUS_EXACT`, `PREVIOUS_COMPATIBLE`, `RESTORE_REQUIRED`). Resume and fresh-restore procedures; maintenance mode for non-atomic or non-expand-safe releases.
+  - **F-012:** the loopback app-port overlay is withdrawn. Relay mode: the operator proxy reaches the app only through Caddy, authenticated by an installer-issued client certificate. App, migrate and db are on internal networks in every mode. Caddy discards client forwarding headers. One explicit certificate source per install; ACME needs an explicit directory.
+  - **F-013:** pure `psycopg` 3.3.10 with Debian `libpq5` 17.12-0+deb13u1 (exact pin, APT-verified, held); explicit final-stage file list; base-image pip and `ensurepip` removed.
+- **Evidence (GitHub run 49335905447, amd64 job 151817537521, arm64 job 151817538335; raw logs committed):** all 174 checked steps matched their expected exit status on each architecture.
+  - **PASS:** clean install; runtime and migrator privilege matrices (24 items each, denials with SQLSTATE 42501); app `migrate` denied; bootstrap TCP login rejected; per-container secrets; 5/5 container assertions; app egress denied (route, DNS, TCP) in integrated and relay mode; concurrent migrations; upgrade; atomic failure (`PREVIOUS_EXACT`); partial release (`PREVIOUS_COMPATIBLE`, fresh restore matched the record, resume applied only the failed migration); non-atomic release (previous `/readyz` 200 but `/items` 500, `RESTORE_REQUIRED`, fresh restore matched the record); relay through real nginx 1.29.8 with header sanitisation; direct and rogue-CA connections rejected in the TLS handshake; foreign Host 421; internal CA; ACME issuance from a local ACME CA fixture; `libpq5` provenance, linked libraries and copyright; no build artifacts in the image; Syft SBOM with the libpq closure as packages; Grype with a loaded database.
+  - **Scan result:** 0 Critical, 64 High (63 `wont-fix`, 1 `not-fixed`), 0 High with a fix available, on both architectures.
+  - **Finding kept from r1:** a plain `compose up` of a failing release gives 502; the procedure is migrate-first.
+  - **NOT RUN:** IPv6; public ACME and DNS-01 (excluded); client-address propagation in relay mode; proxy egress restriction by host firewall; rootless runtimes; sizing.
+  - **Limitation:** releases are simulated inside one probe image. Logs were split from job logs because the artifact host is blocked from the DEV container (method in the evidence README).
+- **Decisions requested:**
+  1. ADR-005: three-principal model; pure `psycopg` with Debian `libpq5` (D-04, D-05).
+  2. ADR-033: relay mode and trust rule; one explicit certificate source; release manifest, known-state record, release gate, maintenance rule and recovery procedures (D-07, DEC-028 WP-002 portion).
+  3. Scan gate policy in design section 6.3: fail on fixable Critical/High; register `wont-fix`/`not-fixed` findings.
+  4. Whether the Debian `libpq5` dependency closure (ten packages, design section 6.1) needs a separate human decision. DEV's view: it is option B of D-04, not a new production dependency. nginx, the ACME fixture, Syft and Grype are test-only.
+  5. Whether to keep the discovery-only workflow `wp002-deployment-probe.yml` until discovery closes (read-only token, no secrets, pinned actions, disposable hosted runners), or remove it.
+- **Blocking scope:** WP-002 implementation stays gated on PO readiness and these dispositions. No WP-003+ work. The WP-001 main-target candidate remains a separate integration action needing an authorised branch and merge authorisation.
+- **Acknowledgement (recipient, UTC time):** pending PO.
+- **Resolution (actor, UTC time, disposition and evidence):** pending PO.
 
 ## 14. Maintenance rules
 

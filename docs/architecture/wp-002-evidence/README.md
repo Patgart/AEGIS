@@ -1,52 +1,64 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # WP-002 deployment design probe (disposable)
 
-This is discovery evidence for COORD-20261214-PO-007. It is not product code and not a release artifact. All data, secrets and certificates are synthetic and generated per run.
+Discovery evidence for COORD-20261214-PO-007 and the corrections in COORD-20261214-PO-008. It is not product code and not a release artifact. All data, secrets, certificates and CAs are synthetic and generated per run. No public ACME CA is contacted.
 
 ## Contents
 
 | Path | Purpose |
 |---|---|
-| `probe.sh` | Runner. It reuses the WP-001 fail-closed preflight from `../wp-001-evidence/replay-lib.sh`: generated, unchoosable project name, refusal on failed inventory, per-run scratch. It removes only its own project and image tag |
-| `probe-app/` | Synthetic Django 6.1.4 project. `requirements.lock` is hash-locked for Python 3.14. The `Dockerfile` builds offline as non-root. `migrate_locked` is the advisory-lock migration command. `PROBE_RELEASE=1/2/fail` simulates successive releases |
-| `probe-stack/` | Candidate `compose.yaml`, `compose.external-proxy.yaml` and `Caddyfile` |
-| `logs/run-41f7876/` | Raw logs of the recorded run (sections 00–99), `console.txt` and the Syft package table |
+| `probe.sh` | Runner. Reuses the WP-001 fail-closed preflight from `../wp-001-evidence/replay-lib.sh` (generated project name, refusal on failed inventory, per-run scratch). Every step has an expected exit status (`=N`, `!0`, or `~` for informational); mismatches go to `expectations.txt` and the run exits 1. Teardown removes only this run's project, fixture container and image tag |
+| `probe-app/` | Synthetic Django 6.1.4 project. `requirements.lock`: pure `psycopg` (design variant); `requirements-binary.lock`: binary wheel for offline debugging in the DEV container only. `libpq5.version`: exact Debian `libpq5` pin. `Dockerfile`: `PSYCOPG_VARIANT=system` (default) or `binary`, explicit final-stage file list. `deployprobe/releases.py`: release manifests. Management commands `migrate_locked`, `role_check`, `schema_state`, `release_gate` |
+| `probe-stack/compose.yaml` | Candidate topology: `db`, `migrate`, `app`, `proxy-init`, `proxy` |
+| `probe-stack/db-init/` | First-run principal setup (F-010) |
+| `probe-stack/caddy/` | Caddyfile with `AEGIS_PROXY_MODE` (integrated, relay) and `AEGIS_TLS_MODE` (files, internal, acme, acme-private) snippets |
+| `probe-stack/compose.acme-fixture.yaml`, `acme-fixture/` | Test fixture: local ACME CA (Caddy `acme_server`) |
+| `probe-stack/operator-proxy/nginx.conf` | Test fixture: an operator's existing reverse proxy (nginx) for relay mode |
+| `logs/run-9d8dfd0-amd64/`, `logs/run-9d8dfd0-arm64/` | Raw logs of the recorded r2 runs (sections 00–99), `console.txt` and the Syft package table |
+| `logs/run-41f7876/` | Raw logs of the r1 run reviewed in PO-008 (kept for history) |
+| `../../../.github/workflows/wp002-deployment-probe.yml` | Discovery-only workflow that runs the probe on disposable GitHub-hosted runners |
 
-## Recorded run
+## Recorded r2 runs
 
-- **Revision:** `41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d`, from a fresh `git clone`.
-- **Date:** 2026-12-14, 15:12–15:14 UTC.
-- **Host:** disposable cloud container, Ubuntu 24.04, Docker 29.9.3, Compose v5, amd64, IPv4 only.
-- **Command:**
+- **Probe input revision:** `9d8dfd02c06b1894ebf1c7ab4c6f0c82cdfb2948ab22b7b6f73cf7e7f87e179d`.
+- **Where:** GitHub Actions run [49335905447](https://github.com/Patgart/AEGIS/actions/runs/49335905447), workflow `wp002-deployment-probe`, on 2026-12-14 16:31–16:36 UTC.
+  - amd64: job 151817537521, `ubuntu-24.04`, Docker 28.0.4, IPv4.
+  - arm64: job 151817538335, `ubuntu-24.04-arm`, Docker 28.0.4, IPv4.
+- **Why hosted runners:** the Debian archive (for `libpq5`) and the Grype database host are not reachable from the DEV container. The runners are discarded after each job.
+- **Command** (workflow step; the scratch and log directories must be new and outside the checkout):
 
 ```sh
-AEGIS_PROBE_DISPOSABLE=1 bash <clone>/docs/architecture/wp-002-evidence/probe.sh \
-  <clone>/docs/architecture/wp-002-evidence /tmp/wp2final-scratch /tmp/wp2final-logs
+sudo env "PATH=$PATH" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PSYCOPG=system \
+  bash docs/architecture/wp-002-evidence/probe.sh docs/architecture/wp-002-evidence \
+  "$RUNNER_TEMP/probe-scratch" "$RUNNER_TEMP/probe-logs"
 ```
 
-The scratch and log directories must be new and outside the checkout.
+- **Log extraction:** the artifact download host is blocked from the DEV container, so the committed files were split from the job logs (`gh api repos/Patgart/AEGIS/actions/jobs/<id>/logs`, "Print raw logs" groups) with timestamps and colour codes removed. Content is otherwise unchanged.
+- **Overall:** both consoles end with `all checked steps matched their expected exit status` (174 checked steps per architecture).
+  - In this run the workflow step lacked `pipefail`, so the job's green status alone did not prove the probe's exit status; the console line does. The workflow now sets `shell: bash` (`-eo pipefail`).
 
-| Section | Result |
-|---|---|
-| 10 build | PASS: offline hashed build, `user=10001:10001`, 305 MB; Python 3.14.11, Django 6.1.4, psycopg 3.3.10 binary (libpq 180007), gunicorn 27.0.1 |
-| 30 clean install, integrated Caddy, custom certificate | PASS: `/readyz` 200 over HTTPS with the synthetic CA, `secure_request: true`; without the CA curl exit 60 |
-| 40 privilege and network | PASS for all five services (non-root except one-shot `proxy-init` with `CAP_CHOWN`, read-only, `cap_drop ALL`, no-new-privileges, no socket, only `127.0.0.1:8443` published). `backend` and `edge` internal; app has no default route; external name lookup fails; DB port not published or reachable |
-| 50 concurrent migrations | PASS: second job waited for the lock, both exit 0, no duplicate migration rows |
-| 60 upgrade 1→2 | PASS: backup taken, migration applied, data migration ran, 200 |
-| 70 failed migration | PASS: migrate-first left the old app serving (200); full rollback (no partial table, 0 mutated rows, not recorded); failed-release process 503 with pending migration. **Finding:** a plain `compose up` of the failing release left the app `created` and the site at **502** until recovery; recovery to release 2 returned 200 |
-| 75 restore | PASS: release-1 dump restored into a scratch database with release-1 rows and no release-2 table |
-| 80 existing-proxy mode | PASS: 200 with `X-Forwarded-Proto` (`secure_request: true`), `false` without it, 400 for a foreign Host. **Finding:** app has a default route in this mode |
-| 85 internal CA | PASS: 200 with the extracted Caddy root |
-| 86 ACME | Configuration only: offline `caddy adapt` shows Let's Encrypt and ZeroSSL issuers. No issuance |
-| 90 SBOM / scan | SBOM PASS: Syft CycloneDX, 2,777 components; raw file SHA-256 `6fe8bbd245992f71a44e75715a98e19b9f803bbe0e78acf17d6c12d8e900a5b1`, not committed. The psycopg bundled libraries appear only as files. Scan **BLOCKED**: Grype database host refused by the environment proxy |
-| 99 teardown | PASS: no containers or volumes left for the project; image tag removed |
+| Section | amd64 | arm64 |
+|---|---|---|
+| 10 build (system libpq) | PASS: `libpq5 17.12-0+deb13u1` from `trixie`/`trixie-security`, `.deb` SHA-256 from the signed index; `impl=python libpq=170012`; no `psycopg_binary`; ten added Debian packages; no build artifacts or pip in the image; 179 MB, user 10001 | PASS, same; 215 MB |
+| 30 install, integrated, custom cert | PASS: 200 with the synthetic CA, curl exit 60 without; header sanitisation PASS | PASS |
+| 35 database principals | PASS: runtime 24/24 and migrator 24/24 matrix items; app `migrate` denied (42501); bootstrap TCP login rejected by `pg_hba`; per-container secrets | PASS |
+| 40 privilege and network | PASS 5/5 services; app no default route, DNS and TCP egress fail; db and app not published | PASS |
+| 50 concurrent migrations | PASS: second job waited, no duplicate rows | PASS |
+| 60 upgrade 1→2 | PASS: known state and dump recorded, migrate-first, 200; runtime matrix PASS on the new table | PASS |
+| 70 atomic failure | PASS: nothing applied; previous 200; failed release 503; gate `PREVIOUS_EXACT`; plain `up` 502 (expected, finding from r1); recovery 200 | PASS |
+| 71 partial release | PASS: `0001` committed, `0002` failed; previous 200 (`/readyz`, `/items`); failed release 503 pending `0002`; gate `PREVIOUS_COMPATIBLE`; fresh restore into `aegis_r1` matched record, switched, 200, gate `PREVIOUS_EXACT`; resume with corrected release applied only `0002` | PASS |
+| 72 non-atomic release | PASS: rename committed, not recorded; previous `/readyz` 200 but `/items` 500; gate `RESTORE_REQUIRED` (exit 3); fresh restore into `aegis_r2` matched record, 200, gate `PREVIOUS_EXACT` | PASS |
+| 80 relay with real nginx | PASS: via nginx 200 and sanitised headers; direct without client cert and with rogue CA cert: curl exit 56; trusted client cannot inject headers; foreign Host 421; app unpublished, no egress | PASS |
+| 85 internal CA | PASS | PASS |
+| 86 ACME | PASS: one issuer per mode in `caddy adapt`; certificate issued by the local ACME CA fixture (issuer `AEGIS probe ACME fixture CA - ECC Intermediate`, SAN `aegis.test`) and served with HTTPS 200 | PASS |
+| 90 SBOM and scan | Syft 2,800 components (libpq closure as Debian packages); Grype DB v6.1.10 built 2026-12-14T06:33Z: 214 matches, 0 Critical, 64 High (63 `wont-fix`, 1 `not-fixed`), 0 fixable High | 2,799 components; same scan totals |
+| 99 teardown | PASS: no containers or volumes left; image tag removed | PASS |
 
-## Issues found and fixed during development runs (before the recorded run)
+## Development runs (not recorded evidence)
 
-1. The app health check used Host `127.0.0.1`, which strict `ALLOWED_HOSTS` rejected. It now sends the first allowed host.
-2. `proxy-init` used `chown -R`, which failed on the second start because root without `CAP_DAC_OVERRIDE` cannot traverse Caddy's 0700 directories. It is now non-recursive.
-3. With `edge` as a normal bridge, the app had a default route and resolved external names. `edge` is now internal and the proxy has a separate `ingress` network.
+- Four local runs in the DEV container with `AEGIS_PROBE_PSYCOPG=binary` (Docker 29.9.3, amd64) while writing the probe. They found and fixed: a non-readable bootstrap secret in the `pg_hba` test (root without `CAP_DAC_OVERRIDE`), a Host check that ignored the port, `docker cp` not reading the fixture's tmpfs, the base image's own pip and `ensurepip` wheel, `~` tilde expansion in the expectation token, and Docker Hub rate limits on re-pulls.
+- One GitHub run at `18124a14bf28` showed the initial `libpq5` pin (`17.7-0+deb13u1`) was not in the archive; `apt-cache policy` gave `17.12-0+deb13u1`, which is now pinned. A run at `1eb4bbd554a5` passed all expectations on both architectures before the final input revision.
 
 ## Not run
 
-ARM64, IPv6, ACME issuance (Pebble image unavailable), vulnerability scan, the Debian-`libpq5` driver build (Debian mirrors unreachable), a real operator proxy (nginx/Traefik), rootless Docker/Podman, and performance sizing.
+IPv6, public ACME and DNS-01 (excluded), client-address propagation in relay mode, host-firewall restriction of proxy egress, rootless Docker/Podman, resource sizing.

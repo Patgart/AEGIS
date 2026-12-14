@@ -1,0 +1,63 @@
+### 40-privilege-and-network — started 2026-12-14T16:32:46Z
+--- [2026-12-14T16:32:46Z] $ C --profile caddy ps -aq
+a8c6c5c60590a6ab355ca1a0073c581cbdefc9111d7f744c144717a4ec5681bb
+7b365db81df76d60c9dfc5897f0faf4550af77732eb0cc0180f906150cb360b2
+330a0aa71a47d5e4a9e3ed42815e7751bc1845015a06e9f76cb40756471e5850
+fbe72678bcee16129d1eefdbca613017cb1d59ae9c2d20ac023752b051ee0c5d
+00eb81f83e32b6b74f3e060544a5b39018c474b5f1b1bcda53a10285fe8243f6
+--- exit=0 expected==0 ok
+{"service": "app", "state": "running", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegisprobe-1797265930-2287-0be9587653c420d4_backend", "aegisprobe-1797265930-2287-0be9587653c420d4_edge"], "docker_sock": false}
+PASS app
+{"service": "db", "state": "running", "user": "999:999", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegisprobe-1797265930-2287-0be9587653c420d4_backend"], "docker_sock": false}
+PASS db
+{"service": "migrate", "state": "exited", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegisprobe-1797265930-2287-0be9587653c420d4_backend"], "docker_sock": false}
+PASS migrate
+{"service": "proxy", "state": "running", "user": "10002:10002", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": {"net.ipv4.ip_unprivileged_port_start": "443"}, "published": {"443/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8443"}]}, "networks": ["aegisprobe-1797265930-2287-0be9587653c420d4_edge", "aegisprobe-1797265930-2287-0be9587653c420d4_ingress"], "docker_sock": false}
+PASS proxy
+{"service": "proxy-init", "state": "exited", "user": "0:0", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": ["CAP_CHOWN"], "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["none"], "docker_sock": false}
+PASS proxy-init
+--- exit=0
+--- [2026-12-14T16:32:46Z] $ docker network inspect aegisprobe-1797265930-2287-0be9587653c420d4_backend --format backend internal={{.Internal}}
+backend internal=true
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:46Z] $ docker network inspect aegisprobe-1797265930-2287-0be9587653c420d4_edge --format edge internal={{.Internal}}
+edge internal=true
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:46Z] $ docker network inspect aegisprobe-1797265930-2287-0be9587653c420d4_ingress --format ingress internal={{.Internal}}
+ingress internal=false
+--- exit=0 expected==0 ok
+# App egress boundary: no default route, no external name resolution, no outbound TCP
+--- [2026-12-14T16:32:46Z] $ C exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('app: default route present' if '00000000' in r else 'app: no default route');raise SystemExit(0 if '00000000' not in r else 1)
+app: no default route
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:46Z] $ C exec -T app python -c import socket;socket.getaddrinfo('pypi.org',443)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.getaddrinfo('pypi.org',443)
+                  ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 993, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+               ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+--- exit=1 expected=!0 ok
+--- [2026-12-14T16:32:46Z] $ C exec -T app python -c import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 878, in create_connection
+    raise exceptions[0]
+  File "/usr/local/lib/python3.14/socket.py", line 863, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+OSError: [Errno 101] Network is unreachable
+--- exit=1 expected=!0 ok
+# Database is not reachable from the host
+--- [2026-12-14T16:32:46Z] $ published db 5432
+--- exit=1 expected=!0 ok
+--- [2026-12-14T16:32:46Z] $ published app 8000
+--- exit=1 expected=!0 ok
+--- [2026-12-14T16:32:46Z] $ timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5432
+bash: connect: Connection refused
+bash: line 1: /dev/tcp/127.0.0.1/5432: Connection refused
+--- exit=1 expected=!0 ok

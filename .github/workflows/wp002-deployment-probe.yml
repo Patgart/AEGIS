@@ -19,6 +19,11 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # bash with -o pipefail, so the probe's own exit status fails the job through `| tee`.
+    shell: bash
+
 concurrency:
   group: wp002-probe-${{ github.ref }}
   cancel-in-progress: true
