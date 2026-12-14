@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# DISPOSABLE WP-002 DEPLOYMENT PROBE - candidate staged topology, not a release artifact.
+# Services: db (PostgreSQL), migrate (one-shot), app; proxy only with the "caddy" profile.
+# The project name is always given with -p by the runner; no top-level name on purpose.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: "no"
+
+x-app-env: &app-env
+  AEGIS_SECRET_KEY_FILE: /run/secrets/aegis_secret_key
+  AEGIS_DB_PASSWORD_FILE: /run/secrets/db_password
+  AEGIS_ALLOWED_HOSTS: ${AEGIS_ALLOWED_HOSTS:-aegis.test}
+  PROBE_RELEASE: ${PROBE_RELEASE:-1}
+
+services:
+  db:
+    image: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    <<: *hardening
+    user: "999:999"
+    environment:
+      POSTGRES_USER: aegis
+      POSTGRES_DB: aegis
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password_db
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    # Compose file secrets are bind mounts that keep host ownership and mode, so each consumer
+    # gets its own copy owned by its UID with mode 0400 (prepared by the host-side installer).
+    secrets: [db_password_db]
+    volumes:
+      - dbdata:/var/lib/postgresql
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0700
+      - /tmp:uid=999,gid=999,mode=1777
+    shm_size: 128m
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "aegis", "-d", "aegis", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    <<: *hardening
+    command: ["python", "manage.py", "migrate_locked"]
+    environment: *app-env
+    secrets: [aegis_secret_key, db_password]
+    networks: [backend]
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    image: ${APP_IMAGE:?set APP_IMAGE}
+    <<: *hardening
+    environment: *app-env
+    secrets: [aegis_secret_key, db_password]
+    tmpfs: [/tmp]
+    networks: [backend, edge]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    healthcheck:
+      # Readiness probe with the first allowed host, so Django's Host validation stays strict.
+      test: ["CMD", "python", "-c", "import os,sys,urllib.request as u; h=os.environ['AEGIS_ALLOWED_HOSTS'].split(',')[0]; sys.exit(0 if u.urlopen(u.Request('http://127.0.0.1:8000/readyz', headers={'Host': h}), timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  proxy-init:
+    # One-shot: give the non-root proxy its persistent volumes. Only CAP_CHOWN, no network.
+    profiles: [caddy]
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    <<: *hardening
+    user: "0:0"
+    cap_add: [CHOWN]
+    network_mode: none
+    # Not recursive: on later starts the volumes hold 0700 directories owned by 10002 that root
+    # cannot traverse without CAP_DAC_OVERRIDE (found by the probe). Caddy creates the rest.
+    command: ["chown", "10002:10002", "/data", "/config"]
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+
+  proxy:
+    profiles: [caddy]
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    <<: *hardening
+    user: "10002:10002"
+    environment:
+      AEGIS_SITE: ${AEGIS_SITE:-aegis.test}
+      AEGIS_TLS: ${AEGIS_TLS:-internal}
+    ports:
+      - "127.0.0.1:${AEGIS_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${AEGIS_CERT_DIR:-./certs}:/certs:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    networks: [edge, ingress]
+    depends_on:
+      proxy-init: {condition: service_completed_successfully}
+      app: {condition: service_healthy}
+
+networks:
+  # backend: app/migrate <-> db. edge: proxy <-> app. Both internal, so in integrated-proxy
+  # mode the app, migration job and database have no route off the host. Only the proxy joins
+  # ingress, which carries the published port and ACME traffic.
+  backend:
+    internal: true
+  edge:
+    internal: true
+  ingress: {}
+
+volumes:
+  dbdata: {}
+  caddydata: {}
+  caddyconfig: {}
+
+secrets:
+  aegis_secret_key:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/aegis_secret_key
+  db_password:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_password
+  db_password_db:
+    file: ${SECRETS_DIR:?set SECRETS_DIR}/db_password_db

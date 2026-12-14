@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Existing-proxy mode: no Caddy; the app is published on loopback only for an operator proxy
+# on the same host (which must terminate TLS and overwrite X-Forwarded-Proto).
+# Publishing a port requires a non-internal network, so in this mode the app joins
+# "published" and therefore has an outbound route. Egress control is WP-007 (DEC-032).
+services:
+  app:
+    networks: [backend, edge, published]
+    ports:
+      - "127.0.0.1:${AEGIS_HTTP_PORT:-18000}:8000"
+
+networks:
+  published: {}

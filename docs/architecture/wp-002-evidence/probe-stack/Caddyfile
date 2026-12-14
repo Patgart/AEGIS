@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# AEGIS_TLS selects the certificate source (substituted before parsing):
+#   internal                            Caddy's local CA (default, no outbound calls)
+#   /certs/cert.pem /certs/key.pem      operator-supplied certificate (custom CA or public)
+#   admin@example.org                   ACME with this account email (optional; outbound)
+{
+	admin off
+	auto_https disable_redirects
+}
+{$AEGIS_SITE}:8443 {
+	tls {$AEGIS_TLS}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-Proto https
+	}
+}
