@@ -3,11 +3,11 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**. Proxy design approved, recovery contract requires correction (F-014). |
-| Date / proposer | 2026-12-14, DEV (r1 at `0ac011c1d401`; r2 in DEV-008) |
+| Status | **Proposed**. Proxy design approved (PO-010). Recovery contract revised for F-014 in DEV-009, awaiting PO review. |
+| Date / proposer | 2026-12-14, DEV (r1 at `0ac011c1d401`; r2 at `0280a786eadf`, DEV-008; r3 in DEV-009) |
 | Approver | PO (pending): DEC-027 D-07 (proxy) and the WP-002 portion of DEC-028 (migration ownership). Gunicorn approved by the human project owner (DEC-053). |
 | Related | ADR-001, ADR-002, ADR-005, ADR-015, ADR-019, ADR-027, ADR-029, DEC-027 D-13, DEC-032, DEC-034, DEC-050, DEC-053, ADM-012, ADM-016, NFR-001, NFR-005, NFR-010, NFR-013, SEC-005, SEC-007 |
-| Evidence | [WP-002 design r2](../architecture/WP-002-deployment-design.md); [probe runner and recorded runs](../architecture/wp-002-evidence/README.md) |
+| Evidence | [WP-002 design r3](../architecture/WP-002-deployment-design.md); [probe runner and recorded runs](../architecture/wp-002-evidence/README.md) |
 
 ## Context
 
@@ -24,16 +24,21 @@ ADR-002 makes Docker Compose the primary deployment. ADR-019 forbids an unrestri
 5. **Trust rule:** the app trusts `X-Forwarded-Proto` only because its only peer on `edge` is Caddy. Caddy has no `trusted_proxies`, replaces client `X-Forwarded-For/-Proto/-Host` and removes `Forwarded`, `X-Real-IP` and `X-Forwarded-Port`.
 6. **Certificates:** exactly one source per install, selected by `AEGIS_TLS_MODE`: operator files, Caddy internal CA, or ACME with a mandatory directory URL and account email (one issuer, no implicit fallback).
 7. **Migrations:** only the `migrate` job applies them, as `aegis_migrator`, under a PostgreSQL advisory lock. `/readyz` reports pending migrations as not ready. Each release ships a manifest of its migrations, marking expand-safe and non-atomic ones.
-8. **Update procedure (host-side, administrator-initiated):**
-   1. record the known state (applied migrations, table-shape fingerprints, row counts) and take a verified `pg_dump -Fc`;
-   2. pull pinned and verified images;
-   3. if the release manifest lists non-atomic or non-expand-safe migrations, stop the app (maintenance mode);
-   4. `compose run --rm migrate`;
-   5. on success, `compose up -d --wait` and check readiness;
-   6. on failure, run the release gate and follow its decision: keep or restart the previous release (`PREVIOUS_EXACT`, `PREVIOUS_COMPATIBLE`), resume with a corrected release, or restore the verified dump into a new database, verify it against the record and switch (`RESTORE_REQUIRED`).
+8. **Maintenance invariant:** v0.1 has no zero-downtime update. The installer stops every application writer and confirms zero runtime database sessions before capturing the update record and the backup. Writers stay stopped until the migration job succeeds, the release gate allows the previous release, or the recovery gate allows cutover. The record and the dump therefore describe one consistent recovery point.
+9. **Installer-owned evidence:**
+   - schema `aegis_ops`, owned by the bootstrap role and only readable by the runtime role, holds the installation ID, one marker per update and recovery attestations;
+   - the migration job stores the SHA-256 of each applied migration file and refuses to run if an applied migration has none;
+   - the installer writes an update record (`aegis-update-record/1`) binding update ID, installation ID, database name, OID and schema, previous and target artifacts (release, migration file hashes, manifest lists, image), applied migrations with hashes, table shape and data fingerprints, the maintenance evidence and the backup's size, SHA-256 and catalogue digest. It keeps the record's own SHA-256 separately.
+10. **Update procedure (host-side, administrator-initiated):**
+    1. stop writers; insert the update marker; capture the record; take and hash `pg_dump -Fc`;
+    2. pull pinned and verified images;
+    3. `compose run --rm migrate`;
+    4. on success, `compose up -d --wait` and check readiness;
+    5. on failure, run the release gate in update mode from the target image. It first validates the record against the installer's digest and the live installation, database, latest update marker, artifacts and migration integrity; any missing, stale, wrong-target or unverifiable evidence is `STOP_UNVERIFIED`. Only then it classifies: `PREVIOUS_EXACT` or `PREVIOUS_COMPATIBLE` (the previous release may start; resume needs byte-identical applied migration files) or `RESTORE_REQUIRED`.
+    6. On `RESTORE_REQUIRED`: verify the dump against the record, restore it into a new database, check the catalogue, attest the restore, and run the gate in recovery mode from the previous image. Cut over and start the previous release only on `RESTORED_VERIFIED`.
 
-   A single `compose up` is not the update path.
-9. **Recovery boundary:** image rollback is never presented as schema rollback. A restore goes into a new database; the failed database is kept for analysis. Full recovery including files and keys is WP-009.
+    A single `compose up` is not the update path.
+11. **Recovery boundary:** image rollback is never presented as schema rollback. A restore goes into a new database; the failed database is kept for analysis. Without a valid record the only path is a manual, investigated restore. Full recovery including files and keys is WP-009.
 
 ## Consequences
 
@@ -42,14 +47,15 @@ ADR-002 makes Docker Compose the primary deployment. ADR-019 forbids an unrestri
   - Forwarding headers cannot be injected by clients, by an untrusted local process or, in relay mode, by any peer without the operator client certificate.
   - In relay mode the app does not see end-user client addresses until Caddy is configured to trust the authenticated relay peer (not yet tested).
 - **Operations:**
-  - The installer generates per-principal secrets, the operator-proxy client CA and certificate, and encodes the update procedure, the maintenance rule and the gate.
+  - The installer generates per-principal secrets, the operator-proxy client CA and certificate, and encodes the maintenance window, the update record, the gate and the gated restore.
+  - Every update is a maintenance window. A lost or altered record turns an automatic recovery into a manual one.
   - Operators of relay mode must configure a client certificate in their proxy.
   - Release engineering must maintain the migration manifest; the gate refuses to run if it differs from the migration graph.
-- **Complexity:** two one-shot services, three small management commands (locked migrate, schema state, release gate) and one database init script.
+- **Complexity:** two one-shot services, three small management commands (locked migrate, schema state, release gate), one installer-owned schema and one database init script. The data fingerprint is a full scan of the previous release's tables.
 
 ## Validation plan
 
-Implement the probe assertions as the WP-002 deployment test suite in CI on amd64 and arm64: clean install in both proxy modes; privilege, network and egress assertions; header sanitisation and relay denial cases with a real operator proxy; ACME issuance against a local ACME CA; concurrent migrations; atomic, partial and non-atomic failures with gate decisions, resume and verified fresh restore; SBOM and scan gate; and an IPv6 network test (not yet run).
+Implement the probe assertions as the WP-002 deployment test suite in CI on amd64 and arm64: clean install in both proxy modes; privilege, network and egress assertions; header sanitisation and relay denial cases with a real operator proxy; ACME issuance against a local ACME CA; concurrent migrations; atomic, partial and non-atomic failures with gate decisions, resume and fresh restore gated before cutover; refusal of missing, tampered, foreign, stale, wrong-database, wrong-artifact, unattested and modified evidence and of a corrupted backup; SBOM and scan gate; and an IPv6 network test (not yet run).
 
 ## PO review disposition
 

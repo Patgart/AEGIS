@@ -1,16 +1,18 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-# WP-002 deployment and controlled-migration design (r2)
+# WP-002 deployment and controlled-migration design (r3)
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**, resubmitted for PO review under COORD-20261214-PO-008. Nothing here is approved or implemented. Gunicorn is approved (DEC-053). |
+| Status | **Proposed**. r3 answers COORD-20261214-PO-010 (F-014, recovery contract). PO-010 approved the staged topology, the proxy design and ADR-005 at design level; the recovery contract (section 5) is resubmitted. Nothing here is implemented as product code. Gunicorn is approved (DEC-053). |
 | Work package | WP-002 / v0.1 (ADM-012, ADM-016; NFR-001/005/009/010/013, SEC-005/007/009/010) |
-| Base | WP-001 accepted at `75b44e1dd490` (PO-007). r1 reviewed at `0ac011c1d401` (PO-008) |
-| Findings addressed | F-010 database principals (section 4), F-011 partial and non-atomic releases (section 5), F-012 existing-proxy trust and egress (section 3), F-013 driver, image and scan evidence (section 6) |
+| Base | WP-001 accepted at `75b44e1dd490` (PO-007). r1 reviewed at `0ac011c1d401` (PO-008); r2 reviewed at `0280a786eadf` (PO-010) |
+| Findings addressed | r3: F-014 bound recovery evidence (section 5). r2: F-010 database principals (section 4), F-011 partial and non-atomic releases (section 5), F-012 existing-proxy trust and egress (section 3), F-013 driver, image and scan evidence (section 6) |
 | Decisions requested | ADR-005 (D-04 driver, D-05 database and principals); ADR-033 (D-07 proxy modes, WP-002 portion of DEC-028); the scan gate policy in section 6.3 |
 | Evidence | [wp-002-evidence/](wp-002-evidence/README.md): runner, inputs and raw logs of the recorded runs on GitHub-hosted amd64 and arm64 runners |
 
-Changes from r1: the existing-proxy overlay with a loopback app port is withdrawn and replaced by a relay mode (section 3.1). The database now has three principals (section 4). Failed updates are classified by a release gate against a recorded known state (section 5). The driver is pure `psycopg` with Debian `libpq5`; the image has an explicit file list; SBOM and scan ran (section 6).
+Changes in r3: section 5 only. The known-state record becomes an installer-owned update record bound to the installation, database, update, artifacts, migration integrity and backup. The gate validates that binding before any decision, and a restore must pass a gate on the restored database before cutover. Sections 2, 3, 4 and 6 are unchanged from r2.
+
+Changes from r1 (r2): the existing-proxy overlay with a loopback app port is withdrawn and replaced by a relay mode (section 3.1). The database now has three principals (section 4). Failed updates are classified by a release gate against a recorded known state (section 5). The driver is pure `psycopg` with Debian `libpq5`; the image has an explicit file list; SBOM and scan ran (section 6).
 
 ## 1. Recommendation in one paragraph
 
@@ -19,7 +21,7 @@ Ship the first deployable slice as Compose services on one host: `db` (PostgreSQ
 - **Integrated mode:** Caddy terminates public TLS (operator certificate, Caddy internal CA, or ACME with an explicitly named directory).
 - **Relay mode:** the operator's existing reverse proxy terminates public TLS and connects to Caddy with a client certificate issued by an installer-generated CA. Caddy rejects every other client in the TLS handshake.
 
-The app, the migration job and the database sit only on internal Docker networks in every mode, so they have no route off the host. Three database principals separate bootstrap, schema changes and runtime work. Updates run the new release's migration job first. If it fails, a release gate compares the database with the recorded known state of the last good release and decides whether the old release may keep running, whether a corrected release may resume, or whether the verified pre-update dump must be restored into a new database.
+The app, the migration job and the database sit only on internal Docker networks in every mode, so they have no route off the host. Three database principals separate bootstrap, schema changes and runtime work. Updates run the new release's migration job first. If it fails, a release gate first checks that the installer's update record belongs to this installation, database, update, artifacts and backup, then compares the database with it and decides whether the old release may keep running, whether a corrected release may resume, or whether the verified pre-update dump must be restored into a new database.
 
 ## 2. Candidate versions, digests and obligations
 
@@ -112,7 +114,7 @@ The ACME fixture is a second Caddy container with `acme_server`, reachable as `a
 - **Initialisation.** `db-init/10-aegis-roles.sh` (read-only mount at `/docker-entrypoint-initdb.d`) runs once. The database container receives only SCRAM-SHA-256 verifiers for the two service roles, never their passwords. The script validates the verifier format before use.
 - **Database and schema ACLs.** `REVOKE ALL ON DATABASE aegis FROM PUBLIC` (removes `CONNECT` and `TEMPORARY` for other roles) and `REVOKE ALL ON SCHEMA public FROM PUBLIC`.
 - **Client authentication.** `pg_hba.conf` is replaced by three lines: `local all all trust` (the socket directory is a private tmpfs inside the db container), `host all aegis_migrator,aegis_app samenet scram-sha-256`, and `host all all all reject`.
-- **Restore keeps the model.** `pg_dump -Fc` carries schema ownership, table ACLs and default privileges. The restore procedure creates the new database with the same database-level ACL before `pg_restore` (section 5.4).
+- **Restore keeps the model.** `pg_dump -Fc` carries schema ownership, table ACLs and default privileges. The restore procedure creates the new database with the same database-level ACL before `pg_restore` (section 5.5).
 
 **Probe results (both architectures).** The runtime role passed a 24-item privilege matrix:
 
@@ -128,45 +130,116 @@ The migrator passed its own matrix: schema changes in `aegis` allowed; everythin
 
 Only the `migrate` job applies migrations, under a PostgreSQL session advisory lock (two concurrent jobs serialised, no duplicate rows). `/readyz` returns 503 while any migration of the running release is pending.
 
-### 5.2 Release manifest and known-state record
+### 5.2 Maintenance invariant and consistent recovery point (F-014)
 
-- **Release manifest.** Every release ships the full list of migrations it knows, the subset of its new migrations that are **expand-safe** (the previous release keeps working when they are applied), and the subset that is **non-atomic** (`atomic = False`, `CREATE INDEX CONCURRENTLY`, or any operation that commits on its own). The gate refuses to run if the manifest differs from the release's migration graph.
-- **Known-state record.** Before each update, the installer records the live state with the runtime role: applied migrations and a SHA-256 shape fingerprint per table (columns with types and nullability, constraints, indexes). It takes `pg_dump -Fc`, its SHA-256 and row counts at the same time.
+v0.1 has **no zero-downtime update**. Every update runs in a maintenance window:
 
-### 5.3 Release gate
+1. The installer stops every application writer (the `app` service; at WP-008 also workers and the scheduler) and confirms that the runtime role has zero database sessions.
+2. Only then does it write the update marker, read the state and take the backup. Nothing writes to the database between those steps, so the recorded state and the dump describe the same recovery point.
+3. Writers stay stopped until either the migration job succeeds, or the release gate returns an allow decision, or the recovery gate allows cutover to a restored database.
 
-After a failed migration job, the installer runs `release_gate --after-failure` from the image of the release that failed, with the record on standard input. It needs only the runtime role.
+The installer must refuse to capture a record while any runtime session exists. The probe captures the session count into the record instead, and the gate refuses any record whose `consistency` block does not show writers stopped and zero sessions.
 
-| Condition found | Decision | Allowed next step |
-|---|---|---|
-| Nothing applied since the record, all recorded table shapes unchanged, no non-atomic migration attempted | `PREVIOUS_EXACT` (exit 0) | Keep or restart the previous release. Retry later with a corrected release |
-| Only migrations listed as expand-safe were applied, shapes unchanged | `PREVIOUS_COMPATIBLE` (exit 0) | Keep or restart the previous release. Resume with a corrected release that keeps the applied migrations unchanged, or restore |
-| A recorded migration missing, an unknown migration applied, a recorded table changed shape, a non-expand-safe migration applied, or a non-atomic migration attempted | `RESTORE_REQUIRED` (exit 3) | Stop the previous release. Restore the verified pre-update dump into a new database and switch to it |
+### 5.3 Installer-owned update record
 
-**Maintenance rule.** A release whose manifest lists any non-atomic migration, or any new migration that is not expand-safe, must be installed with the app stopped. Migrate-first alone cannot protect the running previous release from such a migration.
+**Release manifest (unchanged from r2).** Every release ships the full list of migrations it knows, the subset of its new migrations that are **expand-safe** (the previous release keeps working when they are applied), and the subset that is **non-atomic** (`atomic = False`, `CREATE INDEX CONCURRENTLY`, or any operation that commits on its own). The gate stops if the image's migration files differ from its manifest.
 
-### 5.4 Recovery procedures
+**Installer-owned objects in the database.** Schema `aegis_ops` is owned by `aegis_bootstrap`, with `PUBLIC` revoked. The runtime role may only read it; the migrator has no access. It holds:
 
-- **Resume.** A corrected release keeps the names and content of migrations that were already applied and fixes the failed one. Its migration job applies only what is pending.
-- **Fresh restore.** The failed database is kept for analysis and not overwritten:
-  1. verify the dump SHA-256 against the record and read its catalogue (`pg_restore -l`);
-  2. `CREATE DATABASE <new>`, revoke `PUBLIC`, grant `CONNECT` to the two service roles, revoke `PUBLIC` on schema `public`;
-  3. `pg_restore --exit-on-error` as `aegis_bootstrap`, keeping owners and ACLs;
-  4. verify the restored database against the record: same applied migrations, same table fingerprints, same row counts;
-  5. switch `AEGIS_DB_NAME` and start the previous release; check `/readyz` and a real read path;
-  6. run the gate against the restored database (expected `PREVIOUS_EXACT`).
+- `installation`: one row with a random `installation_id`, created at install time;
+- `update_marker`: one row per update attempt (`update_id`, time), inserted by the installer when capture starts;
+- `recovery`: attestations `(update_id, dump_sha256)` that the installer inserts into a database it has just restored from a verified backup.
+
+**Migration integrity.** The locked migration job keeps `aegis_migration_integrity(app, name, sha256)`. After applying each migration it stores the SHA-256 of that migration file from the image. Before applying anything, it refuses to continue if any applied migration has no integrity row. The runtime role cannot write this table or `django_migrations`.
+
+**The update record** (`aegis-update-record/1`) is written by the installer, mode 0600, never overwritten. The installer keeps its SHA-256 separately and passes it to the gate. It contains:
+
+| Field | Binds the record to |
+|---|---|
+| `update_id`, `installation_id` | this update attempt on this installation (the marker just inserted) |
+| `database.name`, `database.oid`, `database.schema` | the database being updated. The OID changes when a database is recreated with the same name |
+| `previous` / `target`: release, migration file SHA-256s, expand-safe and non-atomic lists, image ID | the two artifacts involved |
+| `state`: applied migrations with their integrity hashes, table shape fingerprints, data fingerprints (row count and an MD5 over the sorted rows of each table) | the recovery point |
+| `consistency`: writers stopped, runtime sessions | the maintenance invariant |
+| `backup`: file, size, SHA-256, SHA-256 of the `pg_restore -l` catalogue | the verified backup of that same recovery point |
+
+### 5.4 Release gate
+
+The gate runs with the runtime role, reads the record on standard input and takes the installer's digest as an argument. It works in two steps.
+
+**Step 1: evidence binding.** Any of the following is `STOP_UNVERIFIED` (exit 4: start no release, investigate):
+
+- no record, a record that does not match the installer's digest, or an unreadable, incomplete or unknown-format record;
+- a record not captured with writers stopped and zero runtime sessions, or without a backup digest;
+- a different `installation_id`;
+- a stale or foreign record: the newest update marker in the database is not the record's `update_id`;
+- a different schema;
+- the image is not the release the record names (target in update mode, previous in recovery mode), its migration files differ from its own manifest, or their SHA-256s differ from the recorded artifact;
+- update mode: the database name or OID differs from the record;
+- recovery mode: the database has the record's OID (it must be a new database), or carries no attestation for this `update_id` and backup digest;
+- migration integrity: an applied migration in the record whose hash is not the previous artifact's hash, or a live applied migration without an integrity row or with a hash that is neither the recorded previous hash (for migrations in the record) nor the target hash (for migrations applied since).
+
+**Step 2: classification**, only after step 1 passed.
+
+| Mode | Condition | Decision | Next step |
+|---|---|---|---|
+| update | Nothing applied since the record; shapes and data of recorded tables unchanged | `PREVIOUS_EXACT` (0) | The previous release may start. Retry later with a corrected release |
+| update | Only expand-safe target migrations applied; shapes and data unchanged | `PREVIOUS_COMPATIBLE` (0) | The previous release may start. Resume with a corrected release whose already-applied migration files are byte-identical |
+| update | A recorded migration missing, a recorded table changed shape or content, a non-expand-safe migration applied, or a non-atomic migration attempted | `RESTORE_REQUIRED` (3) | Keep all releases stopped. Restore into a new database and pass the recovery gate |
+| recovery | Applied migrations, integrity hashes, table shapes and data equal the record | `RESTORED_VERIFIED` (0) | Cut over to the restored database and start the previous release |
+| recovery | Anything differs | `STOP_UNVERIFIED` (4) | Do not cut over |
+
+Equal migration names are not enough: the integrity hashes must match the recorded artifacts. Equal shapes and row counts are not enough: the data fingerprint covers row content. "Changed content" excludes only `django_migrations` and the integrity table, which the migration job writes by design.
+
+### 5.5 Recovery procedures
+
+- **Resume.** A corrected release keeps the already-applied migration files byte-identical and fixes the failed one. The locked migration job checks the integrity rows before applying anything, so a release that changed an applied file is refused.
+- **Fresh restore, entirely before cutover.** The failed database is kept for analysis and not overwritten:
+  1. check the record against the installer's digest, then the dump's size and SHA-256 against the record. A mismatch stops here and no database is created;
+  2. refuse if the target database name already exists;
+  3. `CREATE DATABASE <new>`, revoke `PUBLIC`, grant `CONNECT` to the two service roles, revoke `PUBLIC` on schema `public`;
+  4. `pg_restore --exit-on-error` as `aegis_bootstrap`, keeping owners and ACLs; check the catalogue digest against the record;
+  5. insert the recovery attestation `(update_id, dump_sha256)` as `aegis_bootstrap`;
+  6. run the recovery gate with the **previous** release image against the new database;
+  7. only on `RESTORED_VERIFIED`: switch `AEGIS_DB_NAME`, start the previous release, check `/readyz` and a real read path.
 
 Image rollback is never presented as schema rollback. The full recovery procedure including files and key material is WP-009 (DEC-034).
 
-### 5.5 Probe results (both architectures)
+### 5.6 Probe results (both architectures)
 
-| Scenario | Database after the failed job | Readiness | Gate | Recovery shown |
-|---|---|---|---|---|
-| Atomic failure (`fail`: create table, rewrite rows, divide by zero) | Nothing applied, no partial table, 0 mutated rows | Previous release 200; failed release 503 with `probefail.0001_initial` pending | `PREVIOUS_EXACT` | Previous release kept serving. A plain `compose up` of the failing release gave HTTP 502 until release 2 was restored |
-| Partial release (`partial`: `0001` expand table committed, `0002` failed) | `probepartial.0001_event_table` recorded, table present, 0 backfilled rows | Previous release 200 on `/readyz` and `/items`; failed release 503 with `probepartial.0002_backfill` pending | `PREVIOUS_COMPATIBLE` | **Fresh restore** of the verified dump into `aegis_r1`: state matched the record (2 migrations, 3 items, 3 tags), switched, 200, gate `PREVIOUS_EXACT`. **Resume** on the retained database with the corrected release applied only `0002` (3 rows backfilled) and reached ready |
-| Non-atomic release (`nonatomic`: rename column, then fail; app stopped first) | Rename committed, migration **not recorded** | Previous release `/readyz` **200**, but `/items` **500** (`ProgrammingError`) | `RESTORE_REQUIRED`: `probecore_item` changed shape; non-atomic migration may have left side effects | **Fresh restore** into `aegis_r2`: matched the record, switched, `/readyz` and `/items` 200, gate `PREVIOUS_EXACT` |
+All decisions below come from the recorded runs listed in the [evidence README](wp-002-evidence/README.md); every case has an expected exit status that the runner checks.
 
-The non-atomic case shows why migration records alone are not a compatibility check: the previous release's readiness check passed on a schema it could not use.
+| Scenario | Database after the failed job | Gate (update mode) | Recovery shown |
+|---|---|---|---|
+| Atomic failure (`fail`) | Nothing applied, no partial table | `PREVIOUS_EXACT`. After one row was changed: `RESTORE_REQUIRED` (`changed content: probecore_item`). After reverting it: `PREVIOUS_EXACT` | Previous release restarted after the allow decision |
+| Partial release (`partial`: `0001` committed, `0002` failed) | `0001` applied with its integrity hash | `PREVIOUS_COMPATIBLE` | Fresh restore into `aegis_r1`: recovery gate `RESTORED_VERIFIED`, then cutover. Separately, resume on the retained database with `partialfix` (byte-identical `0001`, corrected `0002`) |
+| Non-atomic release (`nonatomic`: rename, then fail) | Rename committed, not recorded | `RESTORE_REQUIRED` (shape changed, non-atomic attempted) | Fresh restore into `aegis_r2`: `RESTORED_VERIFIED`, then cutover |
+
+Refusals (section 73 of the probe), each expected and observed as `STOP_UNVERIFIED` (exit 4) unless noted:
+
+| Case | Reason reported |
+|---|---|
+| No record | no update record supplied |
+| Record edited after capture | does not match the installer's digest |
+| Record from another installation | installation mismatch |
+| Record for `aegis_r1` presented against `aegis_r2` | wrong database (name and OID) |
+| Previous update's record on the same database | stale or foreign record (only this reason) |
+| Previous update's record on another database | stale record and wrong database |
+| `partial` record with the `partialfix` image | release, artifact and integrity mismatch |
+| Recovery gate on the updated database | same OID as the record, no attestation |
+| Restored database without attestation | no recovery attestation |
+| Attested restore with one modified row | data differs from the recovery point |
+| Corrupted backup file | restore refused before `CREATE DATABASE`; target database not created (non-zero exit, database count 0) |
+
+The non-atomic case still shows why migration records alone are not a compatibility check: the previous release's readiness check passed on a schema it could not use.
+
+### 5.7 Limitations of the probe evidence
+
+- **Simulated releases.** All releases run from one probe image selected by `PROBE_RELEASE`, so the recorded image IDs are equal. The artifact binding is shown through the migration file hashes and the release name. The real installer must also compare image digests.
+- **Record storage.** The probe keeps the record and its digest in the same scratch directory. The installer must keep the digest where the database principals and containers cannot write. The record is not signed.
+- **Data fingerprint cost.** It is a full scan of every table of the previous release. Acceptable for the v0.1 maintenance window; large evidence tables may need a different method at WP-005.
+- **Expand-safe and non-atomic lists** are still declared by release engineering. The gate trusts them, so migration review must check them.
+- **Migrator trust.** The migrator writes the integrity rows. A compromised migration job could forge them; the gate compares them with hashes of the image files.
 
 ## 6. Driver, image, SBOM and scan (F-013)
 
@@ -203,7 +276,7 @@ Pure `psycopg` 3.3.10 with Debian `libpq5` 17.12-0+deb13u1. One variant only; th
 | AC-NFR-001 clean install, no default password | Fresh install, generated per-principal secrets, `/readyz` 200 | PASS (amd64, arm64) |
 | AC-ADM-016 proxy modes, custom certs, optional ACME | Integrated: files and internal CA; relay through real nginx with mTLS; ACME issuance from the local ACME CA fixture | PASS; public ACME not run (excluded) |
 | AC-NFR-010 least privilege, private ports, no socket | `docker inspect` assertions for all services; internal networks; egress denial; three database principals with privilege matrices | PASS |
-| AC-ADM-012 / AC-NFR-013 controlled migration and recovery | Concurrent migrations, upgrade, atomic, partial and non-atomic failures, gate decisions, resume, verified fresh restore | PASS (synthetic releases in one probe image) |
+| AC-ADM-012 / AC-NFR-013 controlled migration and recovery | Concurrent migrations, upgrade, atomic, partial and non-atomic failures, bound gate decisions, resume, verified fresh restore gated before cutover; stale, foreign, wrong-database, tampered, wrong-artifact, unattested, modified and corrupted evidence refused | PASS (synthetic releases in one probe image; limitations in section 5.7) |
 | AC-SEC-009 pinning, SBOM, scan | Digests, hashed wheels, exact `libpq5`, SBOM, Grype with a loaded database | PASS for evidence; gate policy pending PO |
 | AC-NFR-009 AMD64/ARM64, IPv4/IPv6 | Full probe on `ubuntu-24.04` and `ubuntu-24.04-arm` | ARM64 PASS; **IPv6 NOT RUN** |
 
@@ -240,8 +313,10 @@ Pure `psycopg` 3.3.10 with Debian `libpq5` 17.12-0+deb13u1. One variant only; th
 |---|---|
 | Debian `wont-fix` / `not-fixed` High findings in the base image and libpq closure | 64 High, 0 fixable; tracked per gate policy |
 | Pinned `libpq5` version superseded by a security update | Build fails closed; release checklist bumps the pin |
-| Release manifest misdeclares a migration as expand-safe | Gate trusts the manifest; migration review must check it; shape fingerprint catches shape changes to existing tables |
-| Non-atomic migration installed without maintenance mode | Previous release can break while running; installer must enforce the rule from the manifest |
+| Release manifest misdeclares a migration as expand-safe | Gate trusts the manifest; migration review must check it; shape and data fingerprints catch changes to existing tables |
+| Update record or its digest lost or altered | Gate stops (`STOP_UNVERIFIED`); recovery then needs a manual, investigated restore. The installer must store the digest outside the reach of the containers |
+| Full-table data fingerprint is slow on large tables | Lengthens the maintenance window; revisit at WP-005 |
+| Update run without the maintenance window | The gate refuses records captured with runtime sessions or without writers stopped; the installer must also refuse to capture them |
 | Operator loses the relay client key | Relay rejects their proxy; installer documents re-issuing |
 | Naive `compose up` update | Still causes 502 on a failed migration; installer encodes migrate-first |
 

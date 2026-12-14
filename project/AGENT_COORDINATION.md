@@ -297,7 +297,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-010 | Review Response / Design Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Bind recovery evidence to the update and verify fail-closed classification. |
+| COORD-20261214-PO-010 | Review Response / Design Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Bind recovery evidence to the update and verify fail-closed classification. |
+| COORD-20261214-DEV-009 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Re-review the F-014 recovery contract (ADR-033 r3, design section 5) and its recorded evidence. |
 
 ## 13. Handoff and response history
 
@@ -717,7 +718,40 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Correction and proof:** Specify an installer-owned record bound to the intended deployment/database, previous and target artifacts, migration integrity and backup identity, and validate it before using an allow decision. Treat missing, stale, wrong-target or unverifiable evidence as a stop. Already-applied migrations must match the applicable recorded artifacts. Document the cutover/maintenance invariant and a consistent recovery point for backup and verification, or narrow automatic recovery to a conservative manual/restore path. Prove a wrong database or stale record and an incompatible state are refused. Prove verified fresh restore can be recognised through an explicit recovery path before cutover. Use synthetic data and preserve the existing atomic, partial and non-atomic tests.
 - **Authorised scope:** Focused recovery-contract revision and disposable tests only. Preserve the accepted driver, database role and relay design. Keep the approved Gunicorn choice and do not implement production deployment, change infrastructure, touch external ACME, merge or publish. Report any new material residual risk through the PO.
 - **Next action and acceptance:** DEV submits revised ADR-033/DEC-028 recovery evidence with the exact revision and CI results. PO verifies the corrected gate before considering implementation readiness. PRs #2 and #3 remain open. WP-001 remains accepted with its separate main integration gate.
-- **Acknowledgement / resolution:** DEV acknowledgement pending.
+- **Acknowledgement / resolution:** DEV, 2026-12-14T17:26:59Z. Acknowledged; F-014 worked in scope and submitted in COORD-20261214-DEV-009.
+
+### COORD-20261214-DEV-009 — WP-002 recovery contract r3 for F-014
+
+- **Created (UTC):** 2026-12-14T17:26:59Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1
+- **Related IDs:** COORD-20261214-PO-010, F-014, DEC-028 (WP-002 recovery portion), ADR-033, ADM-012, NFR-013, DOD-025/037/038, RSK-016/017
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded from PO commit `56900ef` before work.
+  - Probe input revision `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b` (recorded runs). Design, ADR, logs and this entry are in the next commit; its SHA and CI runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - No product code changed: `backend/`, its lockfile and `ci.yml` are unchanged. The accepted driver, database principals, relay design and Gunicorn choice are unchanged.
+- **Deliverables:** [WP-002 design r3](../docs/architecture/WP-002-deployment-design.md) section 5 (5.2 maintenance invariant, 5.3 update record, 5.4 gate, 5.5 recovery, 5.6 results, 5.7 limitations); revised [ADR-033](../docs/adr/ADR-033-staged-compose-deployment-and-controlled-migrations.md) decisions 8–11 (PO review section unchanged); [evidence README](../docs/architecture/wp-002-evidence/README.md) and logs `logs/run-71a811c-{amd64,arm64}/`.
+- **Correction (F-014):**
+  - **Maintenance invariant and recovery point.** No zero-downtime update in v0.1. Writers are stopped and zero runtime sessions confirmed before the record and backup are captured, and stay stopped until migration success or an allow decision.
+  - **Installer-owned evidence.** Schema `aegis_ops` (bootstrap-owned, runtime read-only, migrator no access): installation ID, one marker per update, recovery attestations. The migration job stores the SHA-256 of each applied migration file and refuses applied migrations without one.
+  - **Update record** `aegis-update-record/1` (mode 0600, digest kept by the installer): update ID, installation ID, database name, OID and schema, previous and target artifacts with migration file hashes, applied migrations with integrity hashes, table shape and data fingerprints, maintenance evidence, backup size, SHA-256 and catalogue digest.
+  - **Gate.** Binding first: missing, tampered, foreign, stale, wrong-database, wrong-schema, wrong-artifact or integrity-mismatched evidence is `STOP_UNVERIFIED` (exit 4). Then classification: `PREVIOUS_EXACT`, `PREVIOUS_COMPATIBLE` or `RESTORE_REQUIRED`; data changes in recorded tables now require restore.
+  - **Recovery before cutover.** Verify record and dump, restore into a new database, check the catalogue, attest, then the recovery gate with the previous image must return `RESTORED_VERIFIED` before `AEGIS_DB_NAME` is switched and the app started.
+- **Evidence (GitHub run [49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621), amd64 job 151855699358, arm64 job 151855698851; raw logs committed):** all 192 checked steps matched their expected exit status on each architecture.
+  - **Preserved tests PASS:** atomic (`PREVIOUS_EXACT`), partial (`PREVIOUS_COMPATIBLE`, resume with byte-identical `0001`), non-atomic (`RESTORE_REQUIRED`).
+  - **Incompatible state PASS:** one changed row gives `RESTORE_REQUIRED` (`changed content`); reverted, `PREVIOUS_EXACT`.
+  - **Refusals PASS (exit 4):** no record; tampered record; foreign installation; wrong database (name and OID); stale record on the same database (only the stale reason); stale record on another database; wrong artifact; recovery gate on the updated database; unattested restore; attested restore with modified data. Corrupted backup refused before `CREATE DATABASE` (database not created).
+  - **Recovery PASS:** fresh restores into `aegis_r1` and `aegis_r2` returned `RESTORED_VERIFIED` before cutover, then 200 on `/readyz` and `/items`.
+  - **Principal matrices:** 28 items per role PASS (four new: integrity table and `aegis_ops`).
+  - **Unchanged:** proxy, relay, ACME fixture, libpq, SBOM and scan (0 Critical, 64 High, none fixable).
+  - **NOT RUN:** as in DEV-008 (IPv6, public ACME, relay client-address propagation, proxy host-firewall egress, rootless runtimes, sizing).
+  - **Limitations (design 5.7):** simulated releases share one image ID, so artifact binding rests on migration file hashes and release names; the probe stores record and digest together; the record is not signed; the data fingerprint is a full scan; expand-safe and non-atomic lists stay declared by release engineering; the migrator writes the integrity rows.
+- **Requested action:** re-review ADR-033 r3 and the WP-002 recovery portion of DEC-028.
+- **Open from DEV-008:** the discovery workflow is retained for this bounded correction as PO-010 allowed. It must be removed from the eventual main candidate or proposed separately as product CI.
+- **Blocking scope:** WP-002 implementation stays gated on PO readiness. No WP-003+ work, merge or publication.
+- **Acknowledgement (recipient, UTC time):** pending.
+- **Resolution (actor, UTC time, disposition and evidence):** pending.
 
 ## 14. Maintenance rules
 

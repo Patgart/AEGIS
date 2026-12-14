@@ -1,0 +1,150 @@
+### 73-recovery-evidence-binding — started 2026-12-14T17:22:56Z
+# Live: release 2 on aegis_r2. Every case below must STOP (exit 4) or refuse before any cutover
+# Missing record
+--- [2026-12-14T17:22:56Z] $ gate update nonatomic aegis_r2 x /home/runner/work/_temp/probe-scratch/empty.json e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "no update record supplied"
+ ],
+ "release": "nonatomic"
+}
+
+--- exit=4 expected==4 ok
+# Record altered after capture (digest held by the installer no longer matches)
+--- [2026-12-14T17:22:57Z] $ gate update nonatomic aegis_r1 pre-nonatomic /home/runner/work/_temp/probe-scratch/tampered.json
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "update record does not match the installer's digest"
+ ],
+ "release": "nonatomic"
+}
+
+--- exit=4 expected==4 ok
+# Record from another installation (installation_id changed, digest recomputed)
+--- [2026-12-14T17:22:58Z] $ gate update nonatomic aegis_r1 pre-nonatomic /home/runner/work/_temp/probe-scratch/foreign.json a2c60e90d271b0bbab674a130b7284687b7ff9ea91b0bab3a2862c8b65a1695b
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "installation mismatch: database 2acfc853-886d-4b0d-add9-ceb44ac65493 record 02a46121-de25-45d3-9815-e99fbf9d6276"
+ ],
+ "release": "nonatomic"
+}
+
+--- exit=4 expected==4 ok
+# Wrong database: aegis_r1's record presented against aegis_r2 (same installation and update marker)
+--- [2026-12-14T17:22:59Z] $ gate update nonatomic aegis_r2 pre-nonatomic
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "wrong database: aegis_r2 (oid 16574), record aegis_r1 (oid 16495)"
+ ],
+ "release": "nonatomic"
+}
+
+--- exit=4 expected==4 ok
+# Stale record presented against another database (two reasons expected)
+--- [2026-12-14T17:23:00Z] $ gate update partial aegis_r1 pre-partial
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "stale or foreign record: current update 2ad492c6-858a-40c7-8a33-1731144ed2f8, record c92dded7-def0-4792-9c1e-588704b0dc6a",
+  "wrong database: aegis_r1 (oid 16495), record aegis (oid 16384)"
+ ],
+ "release": "partial"
+}
+
+--- exit=4 expected==4 ok
+# Artifact mismatch: record for release 'partial' checked by the image of release 'partialfix'
+--- [2026-12-14T17:23:01Z] $ gate update partialfix aegis pre-partial
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "this image is release partialfix, record expects target release partial",
+  "this image's migration files differ from the recorded target artifact",
+  "applied probepartial.0002_backfill does not match the recorded artifact"
+ ],
+ "release": "partialfix"
+}
+
+--- exit=4 expected==4 ok
+# Recovery mode against the updated database itself (not a fresh restore)
+--- [2026-12-14T17:23:02Z] $ gate recovery 2 aegis_r1 pre-nonatomic
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "recovery",
+ "reasons": [
+  "recovery must use a newly restored database, not the updated one",
+  "no recovery attestation for this update and verified backup"
+ ],
+ "release": "2"
+}
+
+--- exit=4 expected==4 ok
+# Recovery mode on a restore without the installer's attestation
+--- [2026-12-14T17:23:03Z] $ psql_q CREATE DATABASE aegis_rx
+CREATE DATABASE
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:03Z] $ psql_q GRANT CONNECT ON DATABASE aegis_rx TO aegis_app
+GRANT
+--- exit=0 expected==0 ok
+pg_restore exit=0
+--- [2026-12-14T17:23:03Z] $ gate recovery 2 aegis_rx pre-nonatomic
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "recovery",
+ "reasons": [
+  "no recovery attestation for this update and verified backup"
+ ],
+ "release": "2"
+}
+
+--- exit=4 expected==4 ok
+# Recovery mode on an attested restore whose data no longer matches the recovery point
+--- [2026-12-14T17:23:04Z] $ psql_q INSERT INTO aegis_ops.recovery (update_id, dump_sha256) SELECT update_id, 'a98eeff2f1f968618c815ad6c86871973d1874ed17a84e0bbfbbed5dd0cb5bae' FROM aegis_ops.update_marker ORDER BY created_at DESC LIMIT 1 aegis_rx
+INSERT 0 1
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:04Z] $ psql_q UPDATE aegis.probecore_item SET name = 'synthetic-9' WHERE name = 'synthetic-2' aegis_rx
+UPDATE 1
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:04Z] $ gate recovery 2 aegis_rx pre-nonatomic
+{
+ "action": "do not start any release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "recovery",
+ "reasons": [
+  "data differs from the recovery point: ['probecore_item']"
+ ],
+ "release": "2"
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-14T17:23:05Z] $ psql_q DROP DATABASE aegis_rx
+DROP DATABASE
+--- exit=0 expected==0 ok
+# Corrupted backup: the installer refuses before creating a database
+--- [2026-12-14T17:23:06Z] $ restore_to corrupt aegis_rc
+REFUSED: backup file does not match the recorded digest
+--- exit=1 expected=!0 ok
+--- [2026-12-14T17:23:06Z] $ psql_q select count(*) as aegis_rc_created from pg_database where datname = 'aegis_rc'
+0
+--- exit=0 expected==0 ok
+# Live service unaffected
+--- [2026-12-14T17:23:06Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok

@@ -1,24 +1,46 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # WP-002 deployment design probe (disposable)
 
-Discovery evidence for COORD-20261214-PO-007 and the corrections in COORD-20261214-PO-008. It is not product code and not a release artifact. All data, secrets, certificates and CAs are synthetic and generated per run. No public ACME CA is contacted.
+Discovery evidence for COORD-20261214-PO-007, the corrections in COORD-20261214-PO-008 and the recovery-contract correction in COORD-20261214-PO-010 (F-014). It is not product code and not a release artifact. All data, secrets, certificates and CAs are synthetic and generated per run. No public ACME CA is contacted.
 
 ## Contents
 
 | Path | Purpose |
 |---|---|
 | `probe.sh` | Runner. Reuses the WP-001 fail-closed preflight from `../wp-001-evidence/replay-lib.sh` (generated project name, refusal on failed inventory, per-run scratch). Every step has an expected exit status (`=N`, `!0`, or `~` for informational); mismatches go to `expectations.txt` and the run exits 1. Teardown removes only this run's project, fixture container and image tag |
-| `probe-app/` | Synthetic Django 6.1.4 project. `requirements.lock`: pure `psycopg` (design variant); `requirements-binary.lock`: binary wheel for offline debugging in the DEV container only. `libpq5.version`: exact Debian `libpq5` pin. `Dockerfile`: `PSYCOPG_VARIANT=system` (default) or `binary`, explicit final-stage file list. `deployprobe/releases.py`: release manifests. Management commands `migrate_locked`, `role_check`, `schema_state`, `release_gate` |
+| `probe-app/` | Synthetic Django 6.1.4 project. `requirements.lock`: pure `psycopg` (design variant); `requirements-binary.lock`: binary wheel for offline debugging in the DEV container only. `libpq5.version`: exact Debian `libpq5` pin. `Dockerfile`: `PSYCOPG_VARIANT=system` (default) or `binary`, explicit final-stage file list. `deployprobe/releases.py`: release manifests. Management commands `migrate_locked` (advisory lock, migration integrity hashes), `role_check`, `schema_state` (state, or `--artifact` for migration file hashes), `release_gate` (`--mode update|recovery`, bound to the installer's update record). `probepartial/migrations_fixed/`: the corrected `partialfix` release (byte-identical `0001`) |
 | `probe-stack/compose.yaml` | Candidate topology: `db`, `migrate`, `app`, `proxy-init`, `proxy` |
-| `probe-stack/db-init/` | First-run principal setup (F-010) |
+| `probe-stack/db-init/` | First-run principal setup (F-010) and the installer-owned `aegis_ops` schema (installation ID, update markers, recovery attestations; F-014) |
 | `probe-stack/caddy/` | Caddyfile with `AEGIS_PROXY_MODE` (integrated, relay) and `AEGIS_TLS_MODE` (files, internal, acme, acme-private) snippets |
 | `probe-stack/compose.acme-fixture.yaml`, `acme-fixture/` | Test fixture: local ACME CA (Caddy `acme_server`) |
 | `probe-stack/operator-proxy/nginx.conf` | Test fixture: an operator's existing reverse proxy (nginx) for relay mode |
-| `logs/run-9d8dfd0-amd64/`, `logs/run-9d8dfd0-arm64/` | Raw logs of the recorded r2 runs (sections 00–99), `console.txt` and the Syft package table |
+| `logs/run-71a811c-amd64/`, `logs/run-71a811c-arm64/` | Raw logs of the recorded r3 runs (sections 00–99 including 73), `console.txt` and the Syft package table |
+| `logs/run-9d8dfd0-amd64/`, `logs/run-9d8dfd0-arm64/` | Raw logs of the r2 runs reviewed in PO-010 (kept for history) |
 | `logs/run-41f7876/` | Raw logs of the r1 run reviewed in PO-008 (kept for history) |
 | `../../../.github/workflows/wp002-deployment-probe.yml` | Discovery-only workflow that runs the probe on disposable GitHub-hosted runners |
 
-## Recorded r2 runs
+## Recorded r3 runs (F-014)
+
+- **Probe input revision:** `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`.
+- **Where:** GitHub Actions run [49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621), workflow `wp002-deployment-probe`, on 2026-12-14 17:20–17:25 UTC, with `shell: bash` (pipefail).
+  - amd64: job 151855699358, `ubuntu-24.04`, Docker 28.0.4, IPv4.
+  - arm64: job 151855698851, `ubuntu-24.04-arm`, Docker 28.0.4, IPv4.
+- **Command and log extraction:** as for r2 below.
+- **Overall:** both consoles end with `all checked steps matched their expected exit status` (192 checked steps per architecture). Sections 00–50 and 80–99 gave the same results as r2 (same scan totals: 214 matches, 0 Critical, 64 High, none fixable), except that section 35 now checks 28 matrix items per role instead of 24: the runtime role cannot write the migration integrity table or the `aegis_ops` tables and can read `aegis_ops`; the migrator can write the integrity table and has no access to `aegis_ops`. 57 PASS, 0 FAIL on each architecture.
+
+Every update scenario first captures an update record with the app stopped: zero runtime sessions, a new update marker, the state read with the previous release, migration file hashes of both artifacts, `pg_dump -Fc` with its SHA-256 and catalogue digest.
+
+| Section | Gate decisions (same on amd64 and arm64) |
+|---|---|
+| 60 upgrade 1→2 | Record captured; migrate-first applies release 2 with integrity rows; 200; runtime matrix 28/28 PASS on the new table |
+| 70 atomic failure | `PREVIOUS_EXACT` (0). One row changed: `RESTORE_REQUIRED` (3), `changed content: ['probecore_item']`. Reverted: `PREVIOUS_EXACT` (0). The previous update's record on the same database: `STOP_UNVERIFIED` (4), only `stale or foreign record`. Release 2 restarted after the allow decision |
+| 71 partial release | `PREVIOUS_COMPATIBLE` (0). Fresh restore into `aegis_r1`: backup verified, restored, attested, recovery gate `RESTORED_VERIFIED` (0) **before** cutover, then 200. Resume of the retained database with `partialfix` applied only `0002` |
+| 72 non-atomic release | `RESTORE_REQUIRED` (3): shape changed, non-atomic attempted. Fresh restore into `aegis_r2`: `RESTORED_VERIFIED` (0) before cutover, then `/readyz` and `/items` 200 |
+| 73 evidence binding | All `STOP_UNVERIFIED` (4): empty record; tampered record (digest); foreign installation; `aegis_r1` record against `aegis_r2` (wrong database, name and OID); stale record on another database (stale plus wrong database); `partial` record with the `partialfix` image (release, artifact and integrity); recovery gate on the updated database (same OID, no attestation); unattested restore `aegis_rx`; attested restore with one modified row (data differs). Corrupted backup: `REFUSED: backup file does not match the recorded digest`, exit 1, `aegis_rc` not created (count 0). Live service still 200 |
+
+The r2 plain-`up` contrast (502 for a failing release) was removed from section 70; the r2 logs keep it.
+
+## Recorded r2 runs (reviewed in PO-010)
 
 - **Probe input revision:** `9d8dfd02c06b1894ebf1c7ab4c6f0c82cdfb2948ab22b7b6f73cf7e7f87e179d`.
 - **Where:** GitHub Actions run [49335905447](https://github.com/Patgart/AEGIS/actions/runs/49335905447), workflow `wp002-deployment-probe`, on 2026-12-14 16:31–16:36 UTC.
@@ -55,6 +77,8 @@ sudo env "PATH=$PATH" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PSYCOPG=system \
 | 99 teardown | PASS: no containers or volumes left; image tag removed | PASS |
 
 ## Development runs (not recorded evidence)
+
+- r3: local runs in the DEV container with `AEGIS_PROBE_PSYCOPG=binary` while writing the F-014 changes; the last one, before the push of the recorded revision, matched every expectation.
 
 - Four local runs in the DEV container with `AEGIS_PROBE_PSYCOPG=binary` (Docker 29.9.3, amd64) while writing the probe. They found and fixed: a non-readable bootstrap secret in the `pg_hba` test (root without `CAP_DAC_OVERRIDE`), a Host check that ignored the port, `docker cp` not reading the fixture's tmpfs, the base image's own pip and `ensurepip` wheel, `~` tilde expansion in the expectation token, and Docker Hub rate limits on re-pulls.
 - One GitHub run at `18124a14bf28` showed the initial `libpq5` pin (`17.7-0+deb13u1`) was not in the archive; `apt-cache policy` gave `17.12-0+deb13u1`, which is now pinned. A run at `1eb4bbd554a5` passed all expectations on both architectures before the final input revision.
