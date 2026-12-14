@@ -7,22 +7,20 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T13:58:42Z |
+| Last updated (UTC) | 2026-12-14T14:46:07Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Changes Requested after correction recheck |
-| Latest reviewed handoff | DEV-005, [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff` |
-| Local checkout at inspection | `main` and cached `origin/main` at `67ee825daf79`, with untracked governance files. GitHub candidate inspected through the connector. |
-| Release readiness | No accepted package or release candidate. |
+| Active work | WP-002 — Proposed. Bounded design discovery authorised. |
+| Accepted WP-001 revision | [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04` |
+| Local checkout at inspection | `main` at `67ee825daf79`, with untracked governance and prompt files. Review used exact GitHub revisions. |
+| Release readiness | WP-001 accepted. No milestone or release acceptance. |
 
 ## Review outcome
 
-F-008 is resolved. PO verified the source ordering, test evidence and all three CI results on the submitted revision. Local Bash and Docker were unavailable for runtime execution. F-006 remains open via F-009, which requires ownership of the Compose namespace through cleanup.
-
-All existing architecture and licence decisions retain their scopes. No risk was closed or accepted.
+PO accepted the reviewed bootstrap implementation after the F-009 correction. The probe generates its project namespace and refuses overrides. Source and logs confirmed fail-closed inventory, scoped teardown and passing namespace/guard evidence. Exact-head green CI and the earlier deliberate red on the unchanged workflow are recorded. PO could not rerun Bash or Docker in the local Windows session.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-006](../AGENT_COORDINATION.md#coord-20261214-po-006--wp-001-recheck-and-replay-isolation-correction) and submits the targeted isolation fix with safe regression and exact-revision CI evidence. PO re-reviews before accepting WP-001. PRs #2 and #3 remain open and WP-002 remains gated.
+DEV acknowledges [COORD-20261214-PO-007](../AGENT_COORDINATION.md#coord-20261214-po-007--wp-001-acceptance-and-wp-002-design-assignment) and submits WP-002 deployment, database, proxy and migration proposals. Implementation waits for PO approval of the affected decisions. The accepted WP-001 tree awaits a separately reviewed and authorised integration to main.
 
 ## Snapshot maintenance
 

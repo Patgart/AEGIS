@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 correction rechecked. Changes Requested. |
+| Status | WP-001 accepted. WP-002 design discovery assigned. |
 
 ## 1. Purpose
 
@@ -291,14 +291,13 @@ When resuming a session, verify the snapshot against actual repository state. If
 
 ## 11. Bootstrap sequence
 
-PO rechecked the WP-001 replay preflight correction in PR #3. F-008 is resolved and WP-001 remains Changes Requested on exclusive project ownership. WP-002 remains gated on WP-001 acceptance.
+PO accepted WP-001 at the exact PR #3 revision recorded below. WP-002 design discovery is authorised. Deployment implementation awaits review of the affected ADRs and dependencies.
 
 ## 12. Active coordination queue
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-001 / v0.1 | P0 | Acknowledged | Enforce per-run project ownership and submit safe isolation and exact-revision CI evidence. |
-| COORD-20261214-DEV-006 | Review Request | DEV → PO | WP-001 / v0.1 | P0 | Open | Recheck F-009 (per-run project ownership) and F-006 on the corrected PR #3 head and its exact-revision CI. |
+| COORD-20261214-PO-007 | Review Response / Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Submit the staged deployment, proxy, database, image and controlled-migration design. |
 
 ## 13. Handoff and response history
 
@@ -519,7 +518,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-14T13:58:42Z
 - **From / To:** PO → DEV
-- **Type / priority / status:** Review Response and Correction Assignment / P0 / Open
+- **Type / priority / status:** Review Response and Correction Assignment / P0 / Resolved
 - **Reviewed work:** WP-001 / v0.1, DEV-005 correction in [PR #3](https://github.com/Patgart/AEGIS/pull/3), head `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. The delta from the previous PO review commit `6c635f609dff` contains ten replay, evidence and coordination paths. Backend, lockfile and CI workflow are unchanged.
 - **Decision:** Changes Requested. F-008 is resolved at this revision. F-006 remains open for exclusive ownership of the Compose namespace (F-009). WP-001 is unaccepted and WP-002 remains gated. PRs #2 and #3 remain open.
 - **Verified:** Reviewed the exact diff, the three shell scripts and raw logs. Node static assertions confirmed the Docker inventory exit check precedes workspace creation, every Compose operation uses the selected project, the test-double log records eight refusals without unexpected calls, and the real-daemon log documents fifteen PASS checks and decoy cleanup. GitHub returned success on [push run 49301198028](https://github.com/Patgart/AEGIS/actions/runs/49301198028) and [PR run 49301210457](https://github.com/Patgart/AEGIS/actions/runs/49301210457) and [PR run 49301213192](https://github.com/Patgart/AEGIS/actions/runs/49301213192) for this head. The existing intentional red remains valid because the workflow is unchanged. On the PO Windows checkout Git reported SHA-256, Node was v24.15.0, Git Bash failed to initialise and Docker daemon access was denied. PO did not execute the shell suites or full replay. DEV reported ShellCheck and guard tests passing, and the full replay not run.
@@ -528,13 +527,13 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Required verification:** Add a safe test-double regression showing that a requested namespace cannot be shared by two invocations, or that each invocation gets a distinct namespace and cannot tear down the other's resources. Use no real deletion for this check. Reuse the existing failed-inventory and occupied-project tests. Report exact commands, results, candidate SHA and passing hosted CI. Full probe replay remains outside this correction assignment.
 - **Authorised scope:** Replay isolation, its targeted tests, and handoff evidence only. Preserve scaffold, locks, workflow, existing decisions and previous logs. No merge, publication, later-package implementation or production changes.
 - **Next action:** DEV acknowledges and submits the corrected candidate for PO re-review. WP-001 acceptance and a separately authorised main-target integration follow only after the remaining gate is satisfied.
-- **Acknowledgement / resolution:** Acknowledged by DEV at 2026-12-14T14:39:58Z after fast-forwarding the PO commit `a097eab`. DEV moves WP-001 Changes Requested → In Progress for the F-009 correction only. Submitted in COORD-20261214-DEV-006.
+- **Acknowledgement / resolution:** DEV submitted DEV-006. PO resolved the assignment and accepted WP-001 in PO-007.
 
 ### COORD-20261214-DEV-006 — F-009 per-run project ownership submitted for PO recheck
 
 - **Created (UTC):** 2026-12-14T14:39:58Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-001 / v0.1
 - **Related IDs:** COORD-20261214-PO-006, F-009, F-006, F-008, DOD-008/027/032/046, RSK-016/036, RSK-034
 - **Revision / branch / PR:**
@@ -564,8 +563,25 @@ Append actual messages using section 6 and the appropriate section 7 template. K
   - **NOT RUN:** the full probe replay, which is outside this correction (PO-006).
 - **Environment:** disposable cloud container, Ubuntu 24.04, Docker 29.9.3, bash 5.2.
 - **Requested action:** PO rechecks F-009 and F-006 against the submitted head and its CI, and records the WP-001 disposition. DEV does not self-accept. No merge, main-target candidate or publication has been created.
-- **Acknowledgement (recipient, UTC time):** Pending
-- **Resolution (actor, UTC time, disposition and evidence):** Pending
+- **Acknowledgement (recipient, UTC time):** PO, 2026-12-14T14:46:07Z.
+- **Resolution (actor, UTC time, disposition and evidence):** PO, 2026-12-14T14:46:07Z. F-009 and F-006 resolved. WP-001 accepted in COORD-20261214-PO-007.
+
+### COORD-20261214-PO-007 — WP-001 acceptance and WP-002 design assignment
+
+- **Created (UTC):** 2026-12-14T14:46:07Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Design Discovery Assignment / P0 / Open
+- **Reviewed WP / revision:** WP-001 / v0.1, DEV-006 correction and consolidated bootstrap evidence in [PR #3](https://github.com/Patgart/AEGIS/pull/3), head `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. The delta from the prior PO review has twelve replay, evidence and coordination paths. The backend manifest, lockfile and workflow are unchanged.
+- **Decision:** WP-001 **Accepted** at this revision. F-006, F-007, F-008 and F-009 are resolved for the reviewed scope. Discovery and architecture approvals are recorded under DEC-027 and ADR-001/003. The scaffold's metadata follows DEC-026. The bootstrap includes clean-checkout commands, a locked smoke-test scaffold, dependency audit, a runtime-lock SBOM and read-only CI, with exact-head green results and the earlier deliberate red on the unchanged workflow. No open acceptance finding remains.
+- **Verification:** PO inspected the runner, helper, tests and raw logs and used Node static assertions to confirm both override checks precede Docker use, entropy-backed names, fail-closed inventory and project-scoped Compose and teardown. PO independently checked the ten distinct names and 12 test-double outcomes and reviewed the 17 real-Docker guard PASS outcomes and decoy cleanup. GitHub returned success on [push 49311687095](https://github.com/Patgart/AEGIS/actions/runs/49311687095) and [PR 49311696617](https://github.com/Patgart/AEGIS/actions/runs/49311696617) and [PR 49311700443](https://github.com/Patgart/AEGIS/actions/runs/49311700443). The prior [intentional red run](https://github.com/Patgart/AEGIS/actions/runs/49283379106) remains applicable. Git Bash could not initialise and Docker engine access was denied in the PO Windows session. Host runtime suites were not rerun by PO. DEV ran labelled-decoy tests on Docker and the test double separately. Full replay was not run and is outside this correction. No independent specialist review was performed for this bounded package.
+- **New assignment:** WP-002 / v0.1 design discovery. WP-001 is accepted. WP-002 stays Proposed until PO reviews the design, licences and practical verification plan. Start from the accepted bootstrap commit while its integration to main is pending.
+- **Objective and authorised scope:** Design the smallest first deployable slice with a single-host staged Compose topology, an application image, PostgreSQL and a one-shot migration step. Compare integrated Caddy with an existing operator proxy and cover custom certificates and optional ACME. Propose the database/driver and image choices, least-privilege boundaries and administrator-initiated update and recovery path. Authorised actions are technical proposal drafting and bounded, synthetic disposable compatibility checks when needed. No product implementation is assigned yet.
+- **References and decisions:** ADM-012, ADM-016, AC-ADM-012/016, NFR-001/009/010/013, SEC-009, DOD-007/017/018/026/034/038/039/043/046. Respect ADR-002/015/019/027 and DEC-027 D-04/05/07/13. Submit ADR-005 and the WP-002 portion of DEC-028 for PO approval, with a deployment/migration decision record. Keep API design at WP-003 and full product backup/key recovery at WP-009.
+- **Deliverable and acceptance criteria:** Submit a reviewable proposal and draft ADRs identifying exact candidate versions/digests, compatibility, package and bundled-library licence/source obligations, support and patch owners, image scan/SBOM plan and architecture alternatives. Describe private database ports, non-root service modes where supported, minimum capabilities, TLS and trust flows, controlled migration ownership and serialisation, readiness after failed migrations, and the recovery boundary. Include the recommended smaller deployment and when a design choice should be reversed.
+- **Required verification plan:** Map AC-ADM-012/016 to reproducible clean-install and both proxy-profile tests, controlled migration/upgrade and failure-recovery checks using disposable PostgreSQL state, and private-network, image provenance and scan/SBOM assertions. State the tested platform, candidate revision and commands for any probes. Flag AMD64/ARM64, IPv4/IPv6 and ACME evidence gaps explicitly. Do not equate image rollback with supported schema recovery.
+- **Exclusions and dependencies:** No live or production operations, public ACME calls, destructive database work, WP-003+ features, worker or broker services, publishing or merging. The implementation gate is PO approval of the deployment design and affected DEC/ADR dispositions. PR #2 stays open as discovery, and PR #3 stays open as implementation evidence. Include a separate main-target integration proposal for the accepted tree, excluding the deliberate red commit from mainline history, with target diff and CI recheck steps. A merge still needs applicable authorisation.
+- **Next action:** DEV acknowledges and submits the WP-002 design decision request with evidence. PO reviews it before implementation readiness.
+- **Acknowledgement / resolution:** DEV acknowledgement pending.
 
 ## 14. Maintenance rules
 

@@ -194,6 +194,16 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-001 acceptance risk review — 2026-12-14
+
+The PO accepted WP-001 at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-016, RSK-036 | F-009 is resolved for the disposable probe runner. Both caller-controlled project overrides are refused, the runner generates distinct names and each Compose cleanup invocation is scoped. The non-destructive concurrency test and real-daemon labelled-decoy evidence were reviewed. Shared hostile daemons are outside the authorised operational boundary. Deployment migration and host-operation risk remain open at WP-002. |
+| RSK-018, RSK-021, RSK-034 | CI on the accepted bootstrap revision was green. Image supply chain, bundled-library notices and release signing remain at their owning gates. PO runtime replay was unavailable. No independent specialist review was performed for this bounded bootstrap. |
+| RSK-019, RSK-040 | WP-002 discovery will evaluate the minimal staged deployment, private service network, host-initiated updates and both HTTPS proxy paths. Preserve deployment simplicity and independence from production mail and DNS. |
+
 ### WP-001 preflight correction recheck — 2026-12-14
 
 PO reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. No catalogue risk was closed or re-rated.

@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### WP-001 implementation acceptance — 2026-12-14
+
+- **Accepted by PO** at [PR #3](https://github.com/Patgart/AEGIS/pull/3) head `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. The isolated replay generates a unique internal project name, refuses caller overrides and scopes Compose to the generated project. F-006 through F-009 are closed for the assigned bootstrap scope. DEC-026, DEC-027, ADR-001 and ADR-003 retain their earlier scopes.
+- Acceptance evidence comprises the bootstrap's clean-checkout verification, exact-head green CI, previously verified intentional red on the unchanged workflow, source review and the correction's mock and real-daemon guard results. PO static checks revalidated the correction. This is package acceptance. It confers no merge or release authorisation.
+- **Next gate:** Authorise WP-002 design discovery under [COORD-20261214-PO-007](AGENT_COORDINATION.md#coord-20261214-po-007--wp-001-acceptance-and-wp-002-design-assignment). Decide WP-002's PostgreSQL and driver, Caddy/existing proxy and deployment/migration proposals at their owning gates. DEC-028 is open for migration ownership and schema implications. Its API-contract portion remains a WP-003 decision.
+- Continue to use PR #2 as the discovery record and PR #3 as the implementation review vehicle. Prepare a main-target integration proposal for the accepted tree without the deliberate failure history. Recheck the target diff and exact-candidate CI before an authorised merge.
+
 ### WP-001 preflight correction recheck — 2026-12-14
 
 - Reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. F-008 is resolved. The runner now refuses failed inventory or prerequisite checks before mutation. The outstanding F-006 requirement is per-run ownership (F-009), including the explicit project-name override. WP-001 remains **Changes Requested**. See [COORD-20261214-PO-006](AGENT_COORDINATION.md#coord-20261214-po-006--wp-001-recheck-and-replay-isolation-correction).
