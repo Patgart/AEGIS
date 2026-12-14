@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-002 image remediation CANDIDATE suite (COORD-20261214-PO-014, DEC-054 option B).
+# Runs the full deployment regression suite in candidate mode on discarded hosted runners (amd64
+# and arm64): builds the pinned PostgreSQL and Caddy candidates (deploy/candidates/image-remediation),
+# installs the product release with the official images, upgrades to fixture releases that pin
+# the candidates, rolls the database back to the official image and forward again, and gates the
+# candidates' SBOM scans under their own dispositions. The product bundle keeps the official
+# images; adopting the candidates needs a separate PO decision.
+# - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
+# - Synthetic data, keys and CAs only. Nothing is pushed or published; candidate images exist
+#   only on the runner. The Caddy source archive and provenance are uploaded as run artifacts.
+name: image-candidate
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: image-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON_DOWNLOADS: never
+  UV_NO_PROGRESS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  candidate:
+    name: candidate suite (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (hash-locked)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/python" -m pip install --require-hashes --no-deps -r .github/ci-tools/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+
+      - name: Record runner
+        run: |
+          echo "HEAD: $(git rev-parse HEAD) ($(git rev-parse --show-object-format))"
+          uname -a
+          docker version --format '{{.Server.Version}} / client {{.Client.Version}}'
+          docker info --format 'storage driver {{.Driver}}'
+          docker compose version; docker buildx version
+          python3 --version; uv --version; openssl version; ssh -V 2>&1
+
+      - name: Run deployment suite in candidate mode
+        # Root is needed because aegisctl gives secret files their consumers' UIDs.
+        run: |
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
+            AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 AEGIS_TEST_IMAGE_CANDIDATE=1 \
+            bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
+            2>&1 | tee "$RUNNER_TEMP/console.txt"
+
+      - name: Print raw logs
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/deploy-logs/*; do
+            [ -f "$f" ] || continue
+            case "$f" in *.cdx.json|*.grype.json) continue ;; esac
+            echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
+          done
+
+      - name: Upload raw logs, provenance, SBOMs, scans and Caddy source
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-candidate-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/deploy-logs/
+            ${{ runner.temp }}/console.txt
+          retention-days: 30

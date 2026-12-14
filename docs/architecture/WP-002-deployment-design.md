@@ -387,7 +387,26 @@ inventory `deploy/INVENTORY.md`.
   and 68 (two database image pins).
 - **F-017.** App-image dispositions are scoped to a layer: the pinned base, checked against the
   base image's SBOM, or the pinned libpq5 layer.
-- **F-018.** No patched official image exists. A disposable study
-  (`deploy/study/image-remediation/`, workflow `image-remediation-study.yml`) builds minimal
-  derived images, which resolve all fixable findings in the comparison. Adopting them needs a
-  separate decision; the bundle is unchanged.
+- **F-018.** No patched official image exists. A disposable study (removed in DEV-013; evidence at
+  70f0b2f, run 49407100088) built minimal derived images, which resolve all fixable findings in
+  the comparison. Adopting them needs a separate decision; the bundle is unchanged.
+
+### 13.3 Image remediation candidate for PO-014 (DEV-013)
+
+DEC-054 approved option B for candidate engineering only. The candidates, their evidence and the
+adoption questions are in
+[WP-002-image-remediation-proposal.md](WP-002-image-remediation-proposal.md). In summary:
+
+- `deploy/candidates/image-remediation/` holds the PostgreSQL and Caddy candidates and their pinned
+  inputs. `build-candidates.sh` builds them and writes the provenance.
+- `AEGIS_TEST_IMAGE_CANDIDATE=1` runs the whole suite with the candidates (workflow
+  `image-candidate.yml`, amd64 and arm64):
+  - the product release is installed on the official images;
+  - fixture releases pin the candidates;
+  - `fdbpin` pins the official PostgreSQL image again (rollback).
+- New checks in every mode:
+  - storage checks: checksums, collation versions, amcheck;
+  - running-image checks for db and proxy;
+  - a per-section `summary.txt`.
+- The product bundle and the `deploy` workflow are unchanged. `deploy` stays red on the two
+  official-image gates until an adoption decision or an upstream fix.

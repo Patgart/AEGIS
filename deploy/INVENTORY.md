@@ -24,6 +24,15 @@ licence metadata of every installed Debian and Python package.
 | Caddy | `caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Docker Official Image | `proxy` |
 | BusyBox | `busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec` | GPL-2.0-only | Docker Official Image | `proxy-init` (`chown` only) |
 
+## Image remediation candidates (not shipped; PO-014, DEC-054)
+
+`deploy/candidates/image-remediation/` builds a PostgreSQL candidate and a Caddy candidate on top
+of the pinned official images above. Their pins, package versions, locked Go module graph,
+licence notices and source obligations are listed in
+`docs/architecture/WP-002-image-remediation-proposal.md`. The bundle does not reference them. Their
+dispositions are scoped to `aegis-candidate/<name>@inputs-sha256:<hash>` and never cover the
+official images, or the reverse.
+
 ## AEGIS app image contents
 
 | Component | Version | Licence | Source and pinning |

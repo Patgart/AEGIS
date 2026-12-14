@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""DISPOSABLE STUDY (PO-013 F-018): compare an official image with its derived build.
+"""Compare a pinned official image with its remediation candidate (PO-013 F-018 study, carried
+into the PO-014 candidate suite).
 
-Usage: compare.py <official prefix> <derived prefix>   (reads <prefix>.grype.json, <prefix>.cdx.json)
+Usage: compare.py <official prefix> <candidate prefix>   (reads <prefix>.grype.json, <prefix>.cdx.json)
 
 Prints raw match counts, fixable Critical/High per image, the Critical/High findings of the
 derived image that the official image does not have (by vulnerability and package), the findings
 carried over at an upgraded package version (they need a disposition scoped to the new version),
 and the SBOM component changes. Exit 1 if the derived image has a fixable Critical/High match or a
 Critical/High finding for a vulnerability and package the official image lacks; otherwise 0.
-This is study evidence only: it does not replace the product scan gate
-(deploy/security/check-scan.py) and approves nothing.
+This is comparison evidence only: it does not replace the scan gate
+(deploy/security/check-scan.py, which gates the candidate under its own dispositions) and
+approves nothing.
 """
 
 import collections

@@ -72,14 +72,14 @@ jobs:
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
         working-directory: deploy
         run: |
-          deploy_py=(bundle/aegisctl security tests/route-check.py tests/fixtures/app)
+          deploy_py=(bundle/aegisctl security candidates tests/route-check.py tests/fixtures/app)
           uv run --project ../backend ruff check "${deploy_py[@]}"
           uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
       - name: Deployment shell scripts (runner-provided ShellCheck)
         run: |
           shellcheck --version | head -2
-          shellcheck -S warning ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
+          shellcheck -S warning ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/candidates/image-remediation/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
 
       - name: Export hashed locks
         run: |
