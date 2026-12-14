@@ -5,6 +5,8 @@
 #   aegis_bootstrap  superuser created by the image; local socket only, never used by AEGIS code
 #   aegis_migrator   owns schema "aegis"; the only principal that may change the schema
 #   aegis_app        runtime: USAGE on the schema plus SELECT/INSERT/UPDATE/DELETE on tables
+#   aegis_ops        installer-owned schema: installation identity, update markers, recovery
+#                    attestations; written only by aegis_bootstrap, readable by aegis_app
 # The database container receives only SCRAM-SHA-256 verifiers for the two login roles, never
 # their passwords.
 set -euo pipefail
@@ -26,6 +28,18 @@ REVOKE ALL ON SCHEMA aegis FROM PUBLIC;
 GRANT USAGE ON SCHEMA aegis TO aegis_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE aegis_migrator IN SCHEMA aegis GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO aegis_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE aegis_migrator IN SCHEMA aegis GRANT USAGE, SELECT ON SEQUENCES TO aegis_app;
+-- Installer-owned records (F-014). Written only by the installer as aegis_bootstrap; the runtime
+-- role may read them so the release gate can check which installation and update it sees.
+CREATE SCHEMA aegis_ops AUTHORIZATION aegis_bootstrap;
+REVOKE ALL ON SCHEMA aegis_ops FROM PUBLIC;
+CREATE TABLE aegis_ops.installation (installation_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at timestamptz NOT NULL DEFAULT now(), singleton boolean NOT NULL DEFAULT true UNIQUE CHECK (singleton));
+INSERT INTO aegis_ops.installation DEFAULT VALUES;
+CREATE TABLE aegis_ops.update_marker (update_id uuid PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT clock_timestamp());
+CREATE TABLE aegis_ops.recovery (update_id uuid NOT NULL, dump_sha256 text NOT NULL,
+  restored_at timestamptz NOT NULL DEFAULT clock_timestamp());
+GRANT USAGE ON SCHEMA aegis_ops TO aegis_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA aegis_ops TO aegis_app;
 SQL
 # Client authentication: the bootstrap superuser only over the container-local socket (the socket
 # directory is a private tmpfs); the two service roles only with SCRAM from the database network.

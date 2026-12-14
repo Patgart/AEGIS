@@ -22,6 +22,8 @@ RELEASE = os.environ.get("PROBE_RELEASE", "1")
 if RELEASE not in RELEASES:
     raise RuntimeError(f"unknown PROBE_RELEASE {RELEASE!r}")
 INSTALLED_APPS = apps_for(RELEASE)
+# A corrected release ships corrected migration files; the probe keeps them in a second package.
+MIGRATION_MODULES = {"probepartial": "probepartial.migrations_fixed"} if RELEASE == "partialfix" else {}
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",

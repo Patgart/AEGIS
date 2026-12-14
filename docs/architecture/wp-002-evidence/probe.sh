@@ -85,29 +85,88 @@ for k in ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_X_FORWARDED_PORT"):
 print(json.dumps(body)); print("PASS header sanitisation" if not bad else "FAIL " + "; ".join(bad)); sys.exit(1 if bad else 0)
 PY
 }
-known_state(){ # known_state <release> <db> <name>: record schema state, row counts, dump and checksum
-  local rel=$1 db=$2 name=$3
-  app_manage "$rel" "$db" schema_state > "$REC/$name.state.json"; echo "schema_state exit=$?" | tee -a "$LOG"
-  psql_q "select 'items='||(select count(*) from aegis.probecore_item)||' tags='||coalesce((select count(*) from aegis.probeupgrade_tag),0)" "$db" > "$REC/$name.rows" 2>&1
+# --- Installer-side update record and recovery (F-014). The record is owned by the installer
+# (host file, mode 0600, digest kept beside it) and bound to installation, database, update,
+# previous and target artifacts, migration integrity and the verified backup.
+capture_update(){ # capture_update <previous-release> <target-release> <db> <name>
+  local prev=$1 tgt=$2 db=$3 name=$4 uid
+  note "Capture update record '$name' ($prev -> $tgt on $db): stop writers, mark, record state, back up"
+  step C --profile caddy stop app
+  step psql_q "select count(*) as runtime_sessions from pg_stat_activity where usename = 'aegis_app'" "$db"
+  psql_q "select count(*) from pg_stat_activity where usename = 'aegis_app'" "$db" > "$REC/$name.sessions" 2>&1
+  uid=$(python3 -c 'import uuid;print(uuid.uuid4())')
+  step psql_q "INSERT INTO aegis_ops.update_marker (update_id) VALUES ('$uid')" "$db"
+  app_manage "$prev" "$db" schema_state > "$REC/$name.state.json" 2>"$REC/$name.state.err"; echo "schema_state exit=$?" | tee -a "$LOG"
+  app_manage "$prev" "$db" schema_state --artifact > "$REC/$name.prev.json" 2>>"$REC/$name.state.err"
+  app_manage "$tgt" "$db" schema_state --artifact > "$REC/$name.tgt.json" 2>>"$REC/$name.state.err"
   C exec -T db pg_dump -U aegis_bootstrap -d "$db" -Fc > "$REC/$name.dump"; echo "pg_dump exit=$?" | tee -a "$LOG"
-  (cd "$REC" && sha256sum "$name.dump" > "$name.dump.sha256")
-  step cat "$REC/$name.state.json" "$REC/$name.rows" "$REC/$name.dump.sha256"
+  C exec -T db pg_restore -l < "$REC/$name.dump" | grep -v '^;' > "$REC/$name.toc"
+  step python3 - "$REC" "$name" "$uid" "$db" "$(docker image inspect "$APP_IMAGE" --format '{{.Id}}')" <<'PY'
+import hashlib, json, os, sys
+rec, name, uid, db, image = sys.argv[1:]
+p = lambda ext: os.path.join(rec, f"{name}.{ext}")
+st, prev, tgt = (json.load(open(p(x))) for x in ("state.json", "prev.json", "tgt.json"))
+dump = open(p("dump"), "rb").read()
+ident = st["identity"]
+assert ident["database"] == db and ident["update_id"] == uid, "state was not read from the marked database"
+record = {"format": "aegis-update-record/1", "update_id": uid, "installation_id": ident["installation_id"],
+          "database": {"name": ident["database"], "oid": ident["database_oid"], "schema": ident["schema"]},
+          "previous": {**prev, "image_id": image}, "target": {**tgt, "image_id": image},
+          "state": {k: st[k] for k in ("applied", "integrity", "tables", "data")},
+          "consistency": {"writers_stopped": True, "runtime_sessions": int(open(p("sessions")).read().strip())},
+          "backup": {"file": f"{name}.dump", "bytes": len(dump), "sha256": hashlib.sha256(dump).hexdigest(),
+                     "toc_sha256": hashlib.sha256(open(p("toc"), "rb").read()).hexdigest()}}
+raw = json.dumps(record, indent=1, sort_keys=True).encode()
+fd = os.open(p("record.json"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600); os.write(fd, raw); os.close(fd)
+open(p("record.sha256"), "w").write(hashlib.sha256(raw).hexdigest() + "\n")
+print(json.dumps({k: record[k] for k in ("update_id", "installation_id", "database", "consistency", "backup")}))
+print("previous", prev["release"], len(prev["migrations"]), "migrations; target", tgt["release"], len(tgt["migrations"]), "migrations")
+print("record sha256", hashlib.sha256(raw).hexdigest())
+PY
 }
-fresh_restore(){ # fresh_restore <record-name> <new-db>: verify the dump, restore into a new database, verify
-  local name=$1 db=$2
-  note "Verify the pre-update dump: checksum and readable archive catalogue"
-  step bash -c "cd '$REC' && sha256sum -c '$name.dump.sha256'"
-  step bash -c "C(){ :; }; docker compose -p '$PROJECT' --project-directory '$ST' -f '$ST/compose.yaml' exec -T db pg_restore -l < '$REC/$name.dump' | grep -cE 'TABLE DATA|SCHEMA - aegis|DEFAULT ACL'"
-  note "Restore into a new database (the failed database is kept for analysis, not overwritten)"
-  step psql_q "CREATE DATABASE $db"
-  step psql_q "REVOKE ALL ON DATABASE $db FROM PUBLIC"
-  step psql_q "GRANT CONNECT ON DATABASE $db TO aegis_migrator, aegis_app"
-  step psql_q "REVOKE ALL ON SCHEMA public FROM PUBLIC" "$db"
-  C exec -T db pg_restore -U aegis_bootstrap -d "$db" --exit-on-error < "$REC/$name.dump"; echo "pg_restore exit=$?" | tee -a "$LOG"
-  note "Verify the restored database against the known-state record (migrations, table shapes, rows)"
-  app_manage 2 "$db" schema_state > "$REC/$db.state.json"
-  psql_q "select 'items='||(select count(*) from aegis.probecore_item)||' tags='||coalesce((select count(*) from aegis.probeupgrade_tag),0)" "$db" > "$REC/$db.rows" 2>&1
-  step python3 -c "import json,sys;a=json.load(open('$REC/$name.state.json'));b=json.load(open('$REC/$db.state.json'));ok=a['applied']==b['applied'] and a['tables']==b['tables'] and open('$REC/$name.rows').read()==open('$REC/$db.rows').read();print('restored state matches record' if ok else 'MISMATCH', b['database'], len(b['applied']), 'migrations', open('$REC/$db.rows').read().strip());sys.exit(0 if ok else 1)"
+gate(){ # gate <update|recovery> <release> <db> <name> [record-file] [digest]: release gate
+  local rec=${5:-$REC/$4.record.json} sha=${6:-$(cat "$REC/$4.record.sha256" 2>/dev/null)}
+  docker compose -p "$PROJECT" --project-directory "$ST" -f "$ST/compose.yaml" run --rm -T --no-deps \
+    -e PROBE_RELEASE="$2" -e AEGIS_DB_NAME="$3" app python manage.py release_gate --mode "$1" --record-sha256 "${sha:-none}" < "$rec"; }
+verify_backup(){ # verify_backup <name>: dump digest and catalogue match the installer's record
+  python3 - "$REC" "$1" <<'PY'
+import hashlib, json, os, sys
+rec, name = sys.argv[1:]
+r = open(os.path.join(rec, f"{name}.record.json"), "rb").read()
+if hashlib.sha256(r).hexdigest() != open(os.path.join(rec, f"{name}.record.sha256")).read().strip():
+    sys.exit("REFUSED: update record digest mismatch")
+b = json.loads(r)["backup"]
+d = open(os.path.join(rec, b["file"]), "rb").read()
+if len(d) != b["bytes"] or hashlib.sha256(d).hexdigest() != b["sha256"]:
+    sys.exit("REFUSED: backup file does not match the recorded digest")
+print("backup verified", b["file"], b["sha256"])
+PY
+}
+restore_to(){ # restore_to <name> <new-db>: verified backup into a new database plus recovery attestation
+  local name=$1 db=$2 uid sha
+  verify_backup "$name" || return 1
+  [ -z "$(psql_q "select 1 from pg_database where datname = '$db'")" ] || { echo "REFUSED: $db exists"; return 1; }
+  psql_q "CREATE DATABASE $db" && psql_q "REVOKE ALL ON DATABASE $db FROM PUBLIC" &&
+  psql_q "GRANT CONNECT ON DATABASE $db TO aegis_migrator, aegis_app" && psql_q "REVOKE ALL ON SCHEMA public FROM PUBLIC" "$db" || return 1
+  C exec -T db pg_restore -U aegis_bootstrap -d "$db" --exit-on-error < "$REC/$name.dump" || return 1
+  [ "$(C exec -T db pg_restore -l < "$REC/$name.dump" | grep -v '^;' | sha256sum | cut -d' ' -f1)" = \
+    "$(python3 -c "import json;print(json.load(open('$REC/$name.record.json'))['backup']['toc_sha256'])")" ] || { echo "REFUSED: catalogue changed"; return 1; }
+  uid=$(python3 -c "import json;print(json.load(open('$REC/$name.record.json'))['update_id'])")
+  sha=$(python3 -c "import json;print(json.load(open('$REC/$name.record.json'))['backup']['sha256'])")
+  psql_q "INSERT INTO aegis_ops.recovery (update_id, dump_sha256) VALUES ('$uid', '$sha')" "$db"
+}
+last_rc(){ grep -o '^--- exit=[0-9]*' "$LOG" | tail -1 | cut -d= -f2; }
+fresh_restore(){ # fresh_restore <name> <new-db> <previous-release>: restore, recovery gate, then cutover
+  note "Fresh restore of '$1' into $2: verify backup, restore, attest, recovery gate BEFORE cutover"
+  step restore_to "$1" "$2"
+  step gate recovery "$3" "$2" "$1"
+  if [ "$(last_rc)" = 0 ]; then
+    note "Recovery gate allowed cutover to $2"
+    export AEGIS_DB_NAME=$2 PROBE_RELEASE=$3
+    step C --profile caddy up -d --wait
+  else
+    note "Recovery gate refused; no cutover"
+  fi
 }
 published(){ C port "$1" "$2" 2>/dev/null | grep -qE ':[1-9][0-9]*$'; }  # true if a host port is bound
 egress_checks(){ # egress_checks <service>: no default route, no external DNS, no outbound TCP
@@ -306,72 +365,62 @@ step cat "$SCR/mig-a.txt" "$SCR/mig-b.txt"
 step psql_q "select app, name, count(*) from aegis.django_migrations group by app, name having count(*) > 1"
 
 section 60-upgrade-release-2
-note "Pre-update known state and backup (host-side, administrator-initiated)"
-known_state 1 aegis pre-r2
-note "Migrate first, then replace the app only if the migration job succeeded"
+note "Every update: stop writers, record, back up; migrate first; start the target only on success"
+capture_update 1 2 aegis pre-r2
 step migrate_job 2 aegis
 export PROBE_RELEASE=2
 step C --profile caddy up -d --wait
 step https_get "$CERTS/ca.pem" /readyz
 step psql_q "select label from aegis.probeupgrade_tag order by id"
+step psql_q "select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity order by 1"
 note "The new table is covered by the runtime role's default privileges"
 step app_manage 2 aegis role_check --as app
 
 section 70-failed-atomic-migration
-note "Known state of the last good release (2) and verified pre-update dump"
-known_state 2 aegis pre-fail
+capture_update 2 fail aegis pre-fail
 step '!0' migrate_job fail aegis
-note "Release-2 app was not touched and keeps serving"
-step https_get "$CERTS/ca.pem" /readyz
 step psql_q "select to_regclass('aegis.probefail_partial') is null as partial_table_absent, (select count(*) from aegis.probecore_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'probefail') as recorded"
 note "Failed-release readiness: not ready (pending migration)"
 step '!0' client_get fail aegis /readyz
-note "Release gate (target release image, runtime role): expected PREVIOUS_EXACT"
-step bash -c "C(){ :; }; docker compose -p '$PROJECT' --project-directory '$ST' -f '$ST/compose.yaml' run --rm -T --no-deps -e PROBE_RELEASE=fail app python manage.py release_gate --after-failure < '$REC/pre-fail.state.json'"
-note "Contrast: a plain 'compose up' of the failing release recreates the app before the migration result is known"
-export PROBE_RELEASE=fail
-step '!0' C --profile caddy up -d
-step C ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}'
-step "=22" https_get "$CERTS/ca.pem" /readyz
-note "Recovery: return to release 2 (gate allowed it; nothing was applied)"
+note "Release gate (target image, runtime role): expected PREVIOUS_EXACT"
+step gate update fail aegis pre-fail
+note "Same-shape data divergence is detected: a row changed while writers were stopped -> RESTORE_REQUIRED"
+step psql_q "UPDATE aegis.probecore_item SET name = name || '-x' WHERE name = 'synthetic-1'"
+step "=3" gate update fail aegis pre-fail
+step psql_q "UPDATE aegis.probecore_item SET name = 'synthetic-1' WHERE name = 'synthetic-1-x'"
+step gate update fail aegis pre-fail
+note "Stale record on the same database: the previous update's record (pre-r2) is refused"
+step "=4" gate update 2 aegis pre-r2
+note "Gate allowed the previous release: start release 2"
 export PROBE_RELEASE=2
 step C --profile caddy up -d --wait
 step https_get "$CERTS/ca.pem" /readyz
 
-gate(){ # gate <release> <db> <record>
-  docker compose -p "$PROJECT" --project-directory "$ST" -f "$ST/compose.yaml" run --rm -T --no-deps -e PROBE_RELEASE="$1" -e AEGIS_DB_NAME="$2" app python manage.py release_gate --after-failure < "$REC/$3.state.json"; }
-
 section 71-partially-applied-release
-note "Known state and verified pre-update dump before release 'partial'"
-known_state 2 aegis pre-partial
-note "Migrate first: probepartial.0001 (expand) commits, probepartial.0002 fails"
+capture_update 2 partial aegis pre-partial
+note "probepartial.0001 (expand) commits, probepartial.0002 fails"
 step '!0' migrate_job partial aegis
 step psql_q "select app || '.' || name from aegis.django_migrations where app = 'probepartial' order by 1"
+step psql_q "select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity where app = 'probepartial'"
 step psql_q "select to_regclass('aegis.probepartial_event') is not null as expand_table_present, (select count(*) from aegis.probepartial_event) as backfilled_rows"
-note "Readiness: release 2 (still serving) is ready; the failed release is not (0002 pending)"
-step https_get "$CERTS/ca.pem" /readyz
-step https_get "$CERTS/ca.pem" /items
+note "Readiness: the failed release is not ready (0002 pending); the previous release would be (checked with writers still stopped)"
 step '!0' client_get partial aegis /readyz
-note "Release gate: expected PREVIOUS_COMPATIBLE (only an expand-safe migration was applied)"
-step gate partial aegis pre-partial
-note "Recovery A, fresh restore: verified pre-update dump into a new database, verified, then switched"
-fresh_restore pre-partial aegis_r1
-export AEGIS_DB_NAME=aegis_r1
-step C --profile caddy up -d --wait
-step C logs migrate
+step client_get 2 aegis /readyz
+step client_get 2 aegis /items
+note "Release gate: expected PREVIOUS_COMPATIBLE (only an expand-safe migration, recorded tables unchanged)"
+step gate update partial aegis pre-partial
+note "Recovery A, fresh restore of the verified backup into aegis_r1 (recovery gate before cutover)"
+fresh_restore pre-partial aegis_r1 2
 step https_get "$CERTS/ca.pem" /readyz
 step https_get "$CERTS/ca.pem" /items
-step gate 2 aegis_r1 pre-partial
-note "Recovery B, resume (on the retained partially migrated database): the corrected release applies only 0002"
+note "Recovery B, resume on the retained database: corrected release, 0001 file unchanged, applies only 0002"
 step migrate_job partialfix aegis
 step client_get partialfix aegis /readyz
 step psql_q "select (select count(*) from aegis.probepartial_event) as backfilled_rows"
 
 section 72-non-atomic-release
-note "Live database is now aegis_r1 (release 2). Known state and verified pre-update dump"
-known_state 2 aegis_r1 pre-nonatomic
-note "Release declares a non-atomic migration: maintenance mode, stop the app before migrating"
-step C --profile caddy stop app proxy
+note "Live database is aegis_r1 (release 2). Non-atomic release: writers stay stopped (maintenance rule)"
+capture_update 2 nonatomic aegis_r1 pre-nonatomic
 step '!0' migrate_job nonatomic aegis_r1
 step psql_q "select count(*) as recorded from aegis.django_migrations where app = 'probenonatomic'" aegis_r1
 step psql_q "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'aegis' and table_name = 'probecore_item'" aegis_r1
@@ -379,14 +428,49 @@ note "Migration records alone look clean: release 2's readiness check passes, bu
 step client_get 2 aegis_r1 /readyz
 step '!0' client_get 2 aegis_r1 /items
 note "Release gate: expected RESTORE_REQUIRED (shape change and non-atomic side effects)"
-step "=3" gate nonatomic aegis_r1 pre-nonatomic
-note "Fresh restore of the verified dump into aegis_r2, then restart release 2 on it"
-fresh_restore pre-nonatomic aegis_r2
-export AEGIS_DB_NAME=aegis_r2
-step C --profile caddy up -d --wait
+step "=3" gate update nonatomic aegis_r1 pre-nonatomic
+fresh_restore pre-nonatomic aegis_r2 2
 step https_get "$CERTS/ca.pem" /readyz
 step https_get "$CERTS/ca.pem" /items
-step gate 2 aegis_r2 pre-nonatomic
+
+section 73-recovery-evidence-binding
+note "Live: release 2 on aegis_r2. Every case below must STOP (exit 4) or refuse before any cutover"
+note "Missing record"
+: > "$SCR/empty.json"
+step "=4" gate update nonatomic aegis_r2 x "$SCR/empty.json" "$(sha256sum < "$SCR/empty.json" | cut -d' ' -f1)"
+note "Record altered after capture (digest held by the installer no longer matches)"
+sed 's/"runtime_sessions": 0/"runtime_sessions": 0 /' "$REC/pre-nonatomic.record.json" > "$SCR/tampered.json"
+step "=4" gate update nonatomic aegis_r1 pre-nonatomic "$SCR/tampered.json"
+note "Record from another installation (installation_id changed, digest recomputed)"
+python3 -c "import json,uuid;r=json.load(open('$REC/pre-nonatomic.record.json'));r['installation_id']=str(uuid.uuid4());open('$SCR/foreign.json','w').write(json.dumps(r,indent=1,sort_keys=True))"
+step "=4" gate update nonatomic aegis_r1 pre-nonatomic "$SCR/foreign.json" "$(sha256sum < "$SCR/foreign.json" | cut -d' ' -f1)"
+note "Wrong database: aegis_r1's record presented against aegis_r2 (same installation and update marker)"
+step "=4" gate update nonatomic aegis_r2 pre-nonatomic
+note "Stale record presented against another database (two reasons expected)"
+step "=4" gate update partial aegis_r1 pre-partial
+note "Artifact mismatch: record for release 'partial' checked by the image of release 'partialfix'"
+step "=4" gate update partialfix aegis pre-partial
+note "Recovery mode against the updated database itself (not a fresh restore)"
+step "=4" gate recovery 2 aegis_r1 pre-nonatomic
+note "Recovery mode on a restore without the installer's attestation"
+step psql_q "CREATE DATABASE aegis_rx"
+step psql_q "GRANT CONNECT ON DATABASE aegis_rx TO aegis_app"
+C exec -T db pg_restore -U aegis_bootstrap -d aegis_rx --exit-on-error < "$REC/pre-nonatomic.dump"; echo "pg_restore exit=$?" | tee -a "$LOG"
+step "=4" gate recovery 2 aegis_rx pre-nonatomic
+note "Recovery mode on an attested restore whose data no longer matches the recovery point"
+step psql_q "INSERT INTO aegis_ops.recovery (update_id, dump_sha256) SELECT update_id, '$(python3 -c "import json;print(json.load(open('$REC/pre-nonatomic.record.json'))['backup']['sha256'])")' FROM aegis_ops.update_marker ORDER BY created_at DESC LIMIT 1" aegis_rx
+step psql_q "UPDATE aegis.probecore_item SET name = 'synthetic-9' WHERE name = 'synthetic-2'" aegis_rx
+step "=4" gate recovery 2 aegis_rx pre-nonatomic
+step psql_q "DROP DATABASE aegis_rx"
+note "Corrupted backup: the installer refuses before creating a database"
+for f in record.json record.sha256; do cp "$REC/pre-nonatomic.$f" "$REC/corrupt.$f"; done
+cp "$REC/pre-nonatomic.dump" "$SCR/corrupt-copy.dump"; printf 'X' | dd of="$SCR/corrupt-copy.dump" bs=1 seek=200 conv=notrunc status=none
+cp "$REC/pre-nonatomic.dump" "$SCR/pre-nonatomic.dump.orig"; cp "$SCR/corrupt-copy.dump" "$REC/pre-nonatomic.dump"
+step '!0' restore_to corrupt aegis_rc
+cp "$SCR/pre-nonatomic.dump.orig" "$REC/pre-nonatomic.dump"
+step psql_q "select count(*) as aegis_rc_created from pg_database where datname = 'aegis_rc'"
+note "Live service unaffected"
+step https_get "$CERTS/ca.pem" /readyz
 
 section 80-existing-proxy-relay
 note "Relay mode: the operator's proxy is the public endpoint; Caddy admits only its client certificate"

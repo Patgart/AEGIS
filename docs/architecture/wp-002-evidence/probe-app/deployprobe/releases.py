@@ -13,8 +13,8 @@ RELEASES = {
     "2": {"migrations": R2, "expand_safe": ["probeupgrade.0001_initial"], "non_atomic": []},
     # 0001 of probefail is atomic and fails as a whole.
     "fail": {"migrations": R2 + ["probefail.0001_initial"], "expand_safe": [], "non_atomic": []},
-    # 0001 (expand: new table) commits, 0002 fails. "partialfix" ships a corrected 0002 under the
-    # same name, as a fixed release would, so the remaining migration can be resumed.
+    # 0001 (expand: new table) commits, 0002 fails. "partialfix" ships a corrected 0002 file under
+    # the same name and a byte-identical 0001, so the remaining migration can be resumed.
     "partial": {"migrations": R2 + PARTIAL, "expand_safe": [PARTIAL[0]], "non_atomic": []},
     "partialfix": {"migrations": R2 + PARTIAL, "expand_safe": [PARTIAL[0]], "non_atomic": []},
     # atomic = False: the incompatible rename survives the later failure.
