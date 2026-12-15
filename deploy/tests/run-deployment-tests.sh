@@ -828,7 +828,7 @@ for svc in db proxy proxy-init; do
   ref=$(python3 -c "import re,sys;t=open(sys.argv[1]).read();s=t[t.index('  '+sys.argv[2]+':\n'):];print(re.search(r'image: (\S+@sha256:[0-9a-f]{64})',s).group(1))" "$REPO/deploy/bundle/compose.yaml" "$svc")
   if [ "$CANDIDATE" = 1 ] && [ "$svc" != proxy-init ]; then
     GATE_WANT='~' scan_image "image-${svc}-official" "$ref" "$ref"
-    note "$svc candidate: the archive signed into the fixture releases is the one scanned"
+    note "$svc candidate: every fixture release signs the candidate image; the scan reads f1's signed archive"
     step python3 - "$REL" "$svc" "$([ "$svc" = db ] && echo "$CAND_DB_IMAGE" || echo "$CAND_PROXY_IMAGE")" <<'PY'
 import hashlib, json, pathlib, sys
 rel, role, cand = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -840,8 +840,12 @@ for m in sorted(rel.glob("*/release.json")):
     digest = hashlib.sha256((m.parent / e["archive"]).read_bytes()).hexdigest()
     assert e["id"] == cand and digest == e["sha256"], (m, e["id"], cand, digest)
     seen.add((e["id"], e["sha256"], e["platform"]))
-print(role, "signed archive identities across fixture releases:", sorted(seen))
-sys.exit(0 if len(seen) == 1 else 1)
+# docker save is not byte-reproducible, so each release has its own archive bytes; all of them
+# must carry the one candidate image (same id), each verified against its own signed digest.
+print(role, "candidate image in every fixture release:", sorted({i for i, _, _ in seen}), "platforms:", sorted({p for _, _, p in seen}))
+print(role, "archive digests (each equal to its signed digest):", sorted(d for _, d, _ in seen))
+print(role, "scanned archive: f1", json.load(open(rel / "f1/release.json"))["services"][role]["sha256"])
+sys.exit(0 if len({i for i, _, _ in seen}) == 1 and len({p for _, _, p in seen}) == 1 else 1)
 PY
     case $svc in db) scan_image image-db "archive:$REL/f1/images/db.tar" "$CAND_DB_ARTIFACT" ;; proxy) scan_image image-proxy "archive:$REL/f1/images/proxy.tar" "$CAND_PROXY_ARTIFACT" ;; esac
     note "$svc: the candidate has no Critical/High finding that the official image lacks (findings carried over at an upgraded version are listed)"
@@ -908,7 +912,6 @@ note "f1 is a format aegis-release/2 release; its signed service entries:"
 step python3 -c "import json;m=json.load(open('$REL/f1/release.json'));print(m['format'], m['image']['platform']);[print(r, e['archive'], e['platform'], e['id'], e['sha256'], e['ref']) for r, e in sorted(m['services'].items())]"
 note "Defective copies of f1 (hard links; re-signed with the test key where marked)"
 OTHER_ARCH=amd64; [ "$(docker version --format '{{.Server.Arch}}')" = amd64 ] && OTHER_ARCH=arm64
-step bash -c "printf 'FROM scratch\nLABEL org.aegis.test-fixture=wrong-platform\n' | docker build -q --platform linux/$OTHER_ARCH -t aegis-wrong-platform:$RUN_ID - && docker save -o '$SCR/wrong-platform.tar' aegis-wrong-platform:$RUN_ID"
 CRAFT=(python3 "$HERE/craft-release.py" "$REL/f1")
 step "${CRAFT[@]}" "$SCR/neg-missing" "$SCR/release-key" missing-archive db
 step "${CRAFT[@]}" "$SCR/neg-corrupt" "$SCR/release-key" corrupt-archive proxy-init
@@ -918,7 +921,7 @@ step "${CRAFT[@]}" "$SCR/neg-drop-role" "$SCR/release-key" drop-role proxy-init
 step "${CRAFT[@]}" "$SCR/neg-extra-role" "$SCR/release-key" extra-role cache
 step "${CRAFT[@]}" "$SCR/neg-bundle-var" "$SCR/release-key" bundle-var db AEGIS_PROXY_IMAGE
 step "${CRAFT[@]}" "$SCR/neg-signed-platform" "$SCR/release-key" signed-platform proxy "linux/$OTHER_ARCH"
-step "${CRAFT[@]}" "$SCR/neg-foreign-platform" "$SCR/release-key" foreign-archive proxy-init "$SCR/wrong-platform.tar"
+step "${CRAFT[@]}" "$SCR/neg-foreign-platform" "$SCR/release-key" foreign-platform proxy-init "linux/$OTHER_ARCH"
 note "Remove every deployment and every image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans

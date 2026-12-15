@@ -15,8 +15,10 @@ signed by the test key, so the refusal comes from the multi-image checks, not th
   drop-role <role>                    (re-signed) <role>'s entry removed
   extra-role <name>                   (re-signed) an additional role <name> (copy of db's entry)
   signed-platform <role> <os/arch>    (re-signed) <role>'s signed platform changed
-  foreign-archive <role> <tar>        (re-signed) images/<role>.tar replaced by <tar> with its own
-                                      digest and image ids; the signed platform stays the host's
+  foreign-platform <role> <os/arch>   (re-signed) images/<role>.tar rewritten so that its image
+                                      configuration names another platform (new config digest,
+                                      same layers), with its own digest and image ids; the signed
+                                      platform stays the host's
   bundle-var <role> <VAR>             (re-signed) the bundle's <role> service takes ${VAR}
 """
 
@@ -90,10 +92,31 @@ def main() -> int:
         services[args[0]] = dict(services["db"])
     elif mutation == "signed-platform":
         services[args[0]]["platform"] = args[1]
-    elif mutation == "foreign-archive":
+    elif mutation == "foreign-platform":
         target = out / f"images/{args[0]}.tar"
+        os_, arch = args[1].split("/", 1)
+        with tarfile.open(src_dir / f"images/{args[0]}.tar") as tar:
+            members = {m.name: (m, tar.extractfile(m).read() if m.isfile() else None) for m in tar.getmembers()}
+        manifest_json = json.loads(members["manifest.json"][1])
+        config_name = manifest_json[0]["Config"]
+        config = json.loads(members[config_name][1])
+        config.update(os=os_, architecture=arch)
+        config.pop("variant", None)
+        new_config = json.dumps(config).encode()
+        digest = hashlib.sha256(new_config).hexdigest()
+        new_name = f"blobs/sha256/{digest}"
+        manifest_json[0]["Config"] = new_name
+        manifest_json[0]["RepoTags"] = None
         target.unlink()
-        shutil.copyfile(args[1], target)
+        with tarfile.open(target, "w") as tar:
+            for name, (m, data) in members.items():
+                if name in ("index.json", config_name, "manifest.json"):
+                    continue  # the OCI index would still name the original image
+                tar.addfile(m, io.BytesIO(data) if data is not None else None)
+            for name, data in ((new_name, new_config), ("manifest.json", json.dumps(manifest_json).encode())):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
         ids = archive_ids(target)
         services[args[0]].update(sha256=sha(target), ids=ids, id=ids[0])
     elif mutation == "bundle-var":
