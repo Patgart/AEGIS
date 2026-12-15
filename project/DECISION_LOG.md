@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-055 — Signed archives for the WP-002 image remediation candidate
+
+- **PO decision, 2026-12-15 UTC:** Select signed release archives for the isolated integration candidate. The project keeps the single existing operator trust path and avoids a new mandatory project registry. Test all required offline images and preserve a documented update path for the existing manifest format. Registry distribution is deferred.
+- **Evidence:** [DEV-013 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7717843967) at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`. [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202) confirms 414 matched checks on each architecture in fixture mode. The bundle still uses the official images, and the proposed signed delivery mechanism is absent from both installer and release builder. F-019 and F-020 remain open.
+- **Authority and recommendation:** Seek human approval to use the two derived images as temporary product dependencies and take on maintenance and corresponding-source distribution responsibilities, with the separate upstream launcher retaining its Apache-2.0 terms. DEC-026 continues to apply to AEGIS code. Prepare complete source and notices alongside the candidate archives. Review exact product evidence and residual security applicability before acceptance. No risk exception, merge or publication.
+- **Next action:** [COORD-20261215-PO-001](AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment). DEC-050/WP-010 retains production signer trust and release policy.
+
 ### DEC-054 — WP-002 integrated image remediation candidate
 
 - **PO decision, 2026-12-14:** Approve option B for candidate engineering only, beginning with Caddy, with a patched official image preferred for either service whenever it passes. Keep the existing default bundle pending product adoption. Do not accept the scan failures or recommend a time-limited exception. Human authority for production dependency and material risk decisions remains as defined in AGENTS.md.

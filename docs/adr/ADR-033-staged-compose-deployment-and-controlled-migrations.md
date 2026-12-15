@@ -69,6 +69,8 @@ At the correction review (`71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb
 
 At review of `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`, PO verified the recovery correction in source and the derived-image smoke study logs. DEC-054 permits a disposable integration candidate. The existing deployment design and required service roles remain in force. A product image change requires review of exact digests, signed provenance, operational effect, full deployment and recovery evidence and the applicable authority. See [COORD-20261214-PO-014](../../project/AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment).
 
+At review of `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`, PO accepted the runtime evidence for the exercised fixture paths. DEC-055 selects the single-trust-root signed archive approach for an isolated multi-image candidate. Verify every mandatory image and the bundle against the signed manifest before loading, confirm offline deployment without a registry, and prove official-origin restore and cross-image transitions. Existing adopted image roles and product pins remain in force pending adoption. See [COORD-20261215-PO-001](../../project/AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

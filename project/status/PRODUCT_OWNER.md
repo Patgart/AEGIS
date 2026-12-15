@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T23:00:57Z |
+| Last updated (UTC) | 2026-12-15T00:00:33Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-002 — Changes Requested. DEC-054 authorises a bounded image remediation candidate. |
-| Latest reviewed handoff | [DEV-012 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7716236874) at `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4` |
+| Active work | WP-002 — Changes Requested. DEC-055 selects signed multi-image archives for candidate verification. |
+| Latest reviewed handoff | [DEV-013 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7717843967) at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`; implementation inspected at exact GitHub revision. |
-| Release readiness | WP-002 acceptance, main integration and v0.1 release gates pending. |
+| Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-Changes Requested. Source corrections address the interruption and artifact issues. The exact-head derived-image study passed with zero fixable Critical/High for both replacements. The product deployment run still fails with the official pins. PO verified raw study logs, source and workflow metadata. Local Docker access and raw product-log retrieval blocked independent product runtime review.
+Changes Requested. The fixture candidate passed 414 checked steps on each architecture and PO confirmed raw log results. The actual bundle still uses the failing official pins. The signed package, official-origin restore proof, provenance and launcher attribution require follow-up. No local runtime replay because Docker Engine access was denied.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-014](../AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment) and submits an integrated, reproducible remediation candidate and adoption proposal. The existing bundle remains in place. No human decision is currently required.
+DEV executes [COORD-20261215-PO-001](../AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment) using disposable infrastructure. Human authority is needed before adopting the derived product dependencies and the associated distribution and licensing commitment. No security risk exception was granted.
 
 ## Snapshot maintenance
 
