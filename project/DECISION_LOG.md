@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-056 — Current stable dependencies
+
+- **Authority and status (2026-12-15 UTC):** Human owner directed AEGIS to use the latest dependency versions. PO sets the release engineering policy: use the latest stable upstream release compatible with the supported deployment and approved architecture. Check current upstream versions and advisories for direct dependencies, locked transitive dependencies and deployed images when updating and preparing a candidate. Record upstream references, checked versions, exact tested versions and image digests.
+- **Verification:** Keep exact lockfiles and image digests. Apply the existing compatibility, security, licence, migration and recovery gates. Use a supported prior version when the latest candidate fails a gate or requires a separately approved architecture change. Record the reason, owner and next check or resolution trigger. The policy does not bypass SEC-009 or confer a production dependency decision.
+- **WP-002 application:** Check current stable PostgreSQL and Caddy upstream artifacts before selecting derived replacements, and check the candidate build and application dependencies. Prefer passing upstream images. Apply approved updates within WP-002 scope, and submit any material dependency or deployment change through the existing approval path. See [COORD-20261215-PO-002](AGENT_COORDINATION.md#coord-20261215-po-002--dependency-version-and-application-licence-direction).
+
 ### DEC-055 — Signed archives for the WP-002 image remediation candidate
 
 - **PO decision, 2026-12-15 UTC:** Select signed release archives for the isolated integration candidate. The project keeps the single existing operator trust path and avoids a new mandatory project registry. Test all required offline images and preserve a documented update path for the existing manifest format. Registry distribution is deferred.
@@ -317,6 +323,7 @@ Historical first-round disposition. See the readiness decision above for the cur
 
 - **Status:** Accepted on 2026-12-14 by the human project owner in the Product Owner initialisation follow-up. The owner explicitly confirmed AGPL-3.0-only for AEGIS. This resolves the exact variant under DEC-007 and ADR-026.
 - **Scope:** AEGIS uses version 3 of the GNU Affero General Public License only. Apply this choice to project-specific notices, SPDX metadata and the DEC-027 dependency licence assessment. Review external dataset and dependency obligations separately.
+- **PO reaffirmation (2026-12-15 UTC):** The human owner delegated the application licence choice and asked that AEGIS be open source. Retain `AGPL-3.0-only`, an OSI-approved network copyleft licence suited to self-hosted web software. Preserve upstream terms and attribution for separately licensed components, including the upstream Caddy launcher if used. The application licence choice carries no approval to adopt or distribute the derived images. See [COORD-20261215-PO-002](AGENT_COORDINATION.md#coord-20261215-po-002--dependency-version-and-application-licence-direction) and the [OSI licence record](https://opensource.org/license/agpl-3.0).
 - **Evidence:** [COORD-20261214-PO-002](AGENT_COORDINATION.md#coord-20261214-po-002--confirm-the-agpl-spdx-variant). Baseline 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4 plus this governance revision.
 - **Follow-up:** DEV aligns project-specific metadata within approved WP-001 implementation. PO reviews the metadata before WP-001 acceptance. WP-001 implementation remains gated pending DEV discovery evidence and PO review of DEC-027 and applicable ADRs.
 

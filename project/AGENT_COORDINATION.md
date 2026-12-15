@@ -1168,6 +1168,16 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Human authority:** Seek a decision on whether AEGIS may adopt and maintain the two derived images as temporary product dependencies when acceptance evidence is complete, distribute them through signed archives with corresponding source, and retain the upstream Caddy launcher under Apache-2.0. No request to approve a material security exception. DEV can complete this candidate assignment before the human decision.
 - **Acknowledgement (recipient, UTC time):** pending.
 
+### COORD-20261215-PO-002 — Dependency version and application licence direction
+
+- **Created (UTC):** 2026-12-15T07:00:02Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Decision Record / P0 / Resolved
+- **Work package:** WP-002. Continuation of COORD-20261215-PO-001, with project-wide dependency policy under DEC-056.
+- **Direction:** The human owner asked for the latest dependency versions and delegated the application licence choice on the condition that AEGIS remain open source. PO retains `AGPL-3.0-only` for AEGIS under DEC-026. Preserve upstream licences and notices for third-party components. The derived-image adoption and distribution decision under DEC-055 remains pending.
+- **DEV next action:** As part of the existing signed package assignment, check and record the latest stable PostgreSQL and Caddy releases and image digests, plus the versions relevant to the candidate build and application. Use the latest stable releases that pass compatibility and security gates, pin the exact tested artifacts and explain any retained older pin with its next review trigger. Include current upstream evidence with the next handoff.
+- **Acceptance and exclusions:** Continue the existing WP-002 assignment. WP-002 remains Changes Requested. The security, provenance, source, recovery and release gates still apply. No merge or publication was authorised.
+
 ## 14. Maintenance rules
 
 Review the active queue at session start/end and before release gates. Escalate expired decisions, unresolved material risks and stale review requests when identified; use event-driven reviews rather than assumed agent availability or arbitrary deadlines. Archive old resolved history only through an agreed repository procedure preserving references and auditability. Do not duplicate entire logs, reports or acceptance matrices here.
