@@ -57,8 +57,9 @@ step(){ local want="=0" t rc v; case "$1" in =*|'!0'|'~') want=$1; shift ;; esac
   echo "--- exit=$rc expected=$want $v" >> "$LOG"; echo "[$t] exit=$rc expected=$want $v :: $*"
   [ "$v" != MISMATCH ] || echo "$(basename "$LOG" .log): exit=$rc expected=$want :: $*" >> "$LOGS/expectations.txt"; return 0; }
 note(){ echo "# $*" | tee -a "$LOG"; }
-expect_in_log(){ # expect_in_log <pattern>: the current section log must contain the pattern
-  grep -qE -- "$1" "$LOG" && echo "found: $1" || { echo "missing: $1"; return 1; }; }
+expect_in_log(){ # expect_in_log <pattern>: the current section log must contain the pattern in command
+  # OUTPUT; the suite's own lines (step command lines, exit lines, earlier found/missing) never count
+  grep -vE -- '^(--- |found: |missing: )' "$LOG" | grep -qE -- "$1" && echo "found: $1" || { echo "missing: $1"; return 1; }; }
 # aegisctl as the operator runs it: the copy extracted from the verified release bundle.
 ctl(){ python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"; }
 # ctlf <kill|stop>:<point> <args...>: aegisctl with a crash-test fault (SIGKILL exits 137)
@@ -101,11 +102,17 @@ storage_verify(){ local r
   r=$(psql_q "select coalesce(sum(checksum_failures), 0) from pg_stat_database" postgres) || return 1
   echo "checksum failures: $r"; [ "$r" = 0 ]; }
 image_of(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$H/releases/$1/local.json"; }
+# local_service_env <local.json>: format aegis-release/2 service image variables (the verified local
+# ids release-add recorded; aegisctl itself re-verifies the signed release and never reads them)
+local_service_env(){ python3 -c 'import json,sys
+v = {"db": "AEGIS_DB_IMAGE", "proxy": "AEGIS_PROXY_IMAGE", "proxy-init": "AEGIS_PROXY_INIT_IMAGE"}
+for r, i in sorted(json.load(open(sys.argv[1])).get("services", {}).items()):
+    print(f"{v[r]}={i}")' "$1"; }
 # DC <home> <project> <release> <db> <compose args...>: compose with the same inputs aegisctl uses
 DC(){ local home=$1 proj=$2 rel=$3 db=$4; shift 4
   local files=(-f "$home/releases/$rel/bundle/compose.yaml")
   grep -q '^AEGIS_IPV6=1' "$home/config/aegis.env" && files+=(-f "$home/releases/$rel/bundle/compose.ipv6.yaml")
-  local cfg=(); mapfile -t cfg < <(grep -E '^AEGIS_[A-Z0-9_]+=' "$home/config/aegis.env")
+  local cfg=(); mapfile -t cfg < <(grep -E '^AEGIS_[A-Z0-9_]+=' "$home/config/aegis.env"; local_service_env "$home/releases/$rel/local.json")
   env "${cfg[@]}" AEGIS_HOME="$home" AEGIS_BUNDLE="$home/releases/$rel/bundle" \
     AEGIS_APP_IMAGE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$home/releases/$rel/local.json")" \
     AEGIS_DB_NAME="$db" docker compose -p "$proj" --project-directory "$home" "${files[@]}" "$@"; }
@@ -237,7 +244,11 @@ if [ "$CANDIDATE" = 1 ]; then
   note "Image remediation candidates (PO-014, DEC-054): pinned builds and provenance; not pushed or published"
   step bash "$CANDIDATES/build-candidates.sh" "$SCR/candidates"
   cp "$SCR/candidates/provenance.txt" "$LOGS/candidate-provenance.txt" 2>/dev/null
-  mkdir -p "$LOGS/artifacts"; cp "$SCR/candidates/caddy-candidate-source.tar.gz"* "$LOGS/artifacts/" 2>/dev/null
+  cp "$SCR/candidates/provenance.json" "$LOGS/candidate-provenance.json" 2>/dev/null
+  cp -r "$SCR/candidates/caddy-buildinfo" "$LOGS/" 2>/dev/null
+  mkdir -p "$LOGS/artifacts"; cp "$SCR/candidates/caddy-candidate-source.tar.gz"* "$SCR/candidates/source-verified.txt" "$LOGS/artifacts/" 2>/dev/null
+  step test -s "$SCR/candidates/provenance.json"
+  step cat "$SCR/candidates/source-verified.txt"
   [ -s "$SCR/candidates/candidates.env" ] || { echo "ABORT: candidates were not built" | tee -a "$LOG"; echo "10-build: candidate build failed" >> "$LOGS/expectations.txt"; exit 1; }
   # shellcheck disable=SC1091
   . "$SCR/candidates/candidates.env"
@@ -250,6 +261,15 @@ if [ "$CANDIDATE" = 1 ]; then
   step docker run --rm --network none --user 999:999 --entrypoint postgres "$CAND_DB_IMAGE" --version
 fi
 step "${CANDENV[@]}" bash "$HERE/build-fixture-releases.sh" "$APP_TAG" "$REL" "$SCR/release-key" "${DEVFLAG[@]}"
+if [ "$CANDIDATE" = 1 ]; then
+  note "Licence and corresponding-source inventory of every image the multi-image fixture releases carry (GPL/LGPL packages, runtimes)"
+  PI_REF=$(sed -n '/^  proxy-init:/,/^  [a-z]/s/^    image: //p' "$REPO/deploy/bundle/compose.yaml")
+  step python3 "$CANDIDATES/source-inventory.py" "$LOGS/source-inventory.json" "app=debian:$APP_TAG" "app=python:$APP_TAG:/usr/local/bin/python3" \
+    "db=debian:$CAND_DB_IMAGE" "proxy=alpine:$CAND_PROXY_IMAGE" "proxy=go:$CAND_PROXY_IMAGE:/usr/bin/caddy" "proxy-init=busybox:$PI_REF"
+  note "Default candidate behaviour: the Caddy candidate's default command serves what the official image serves; time zone data is embedded"
+  step bash -c "for i in '$(sed -n '/^  proxy:/,/^  [a-z]/s/^    image: //p' "$REPO/deploy/bundle/compose.yaml")' '$CAND_PROXY_IMAGE'; do c=\$(docker run -d --network none \$i); sleep 3; docker exec \$c wget -qO- http://127.0.0.1:80/ | sha256sum; docker inspect \$c --format '{{json .Config.Cmd}} {{json .Config.Entrypoint}} {{.Config.User}} {{.Config.WorkingDir}} {{json .Config.Env}}'; docker rm -f \$c >/dev/null; done | tee '$SCR/caddy-default.txt'; [ \"\$(sed -n 1p '$SCR/caddy-default.txt')\" = \"\$(sed -n 3p '$SCR/caddy-default.txt')\" ] && [ \"\$(sed -n 2p '$SCR/caddy-default.txt' | cut -d' ' -f1-4)\" = \"\$(sed -n 4p '$SCR/caddy-default.txt' | cut -d' ' -f1-4)\" ]"
+  step bash -c "for i in '$(sed -n '/^  proxy:/,/^  [a-z]/s/^    image: //p' "$REPO/deploy/bundle/compose.yaml")' '$CAND_PROXY_IMAGE'; do docker run --rm --network none --entrypoint sh \$i -c 'test ! -e /usr/share/zoneinfo/Europe/Berlin && grep -qa Europe/Berlin /usr/bin/caddy' && echo \"\$i: no system zone files; the zone database is embedded in /usr/bin/caddy\" || exit 1; done"
+fi
 PROXY_REF=$(sed -n '/^  proxy:/,/^  [a-z]/s/^    image: //p' "$REPO/deploy/bundle/compose.yaml")
 OFFICIAL_DB_ID=$(docker image inspect "$DB_REF" --format '{{.Id}}' 2>/dev/null)
 OFFICIAL_PROXY_ID=$(docker image inspect "$PROXY_REF" --format '{{.Id}}' 2>/dev/null)
@@ -290,7 +310,7 @@ step bash -c "ls '$H/releases' | wc -l"
 note "F-016: release-add verifies and loads only its own staged copies"
 note "Refused: the staged copy changed after staging (paused at the staging point); nothing is loaded"
 step "=5" paused_add "$REL/f1" tamper_staged; step expect_in_log "image archive does not match the signed digest"
-step bash -c "r=\$(sed -n '/^tampering staged copy/,/REFUSED/{p;/REFUSED/q;}' '$LOG'); echo \"\$r\"; case \"\$r\" in *'loading it'*) exit 1 ;; esac; echo 'refused before docker load'"
+step bash -c "r=\$(sed -n '/^tampering staged copy/,/REFUSED/{p;/REFUSED/q;}' '$LOG'); echo \"\$r\"; case \"\$r\" in *'loading them'*) exit 1 ;; esac; echo 'refused before docker load'"
 step bash -c "! ls -d '$H'/releases/.add.* 2>/dev/null && ! test -e '$H/releases/f1' && echo 'no staging left, f1 not registered'"
 note "Accepted: changing the source directory after staging has no effect (the staged, verified bytes are loaded)"
 cp -r "$REL/f2" "$SCR/rel-src"
@@ -335,7 +355,9 @@ step storage_verify
 section 25-upgrade
 note "Upgrades: stop writers, capture the bound record and verified backup, migrate first, cut over"
 [ "$CANDIDATE" = 1 ] && note "Candidate mode: f1 pins the PostgreSQL and Caddy candidates, so this is the official-to-candidate upgrade"
+CAPTURE_DB=$(db_container); note "database container before the update (the backup is captured under it): $CAPTURE_DB"
 step ctl update f1
+EVF1=$(evidence_of 1); note "product-to-f1 update evidence: $EVF1"
 step svc_image db "$FIX_DB_ID"; step svc_image proxy "$FIX_PROXY_ID"
 note "Storage after the database image change: same settings and collation versions; heap and indexes verified"
 step storage_compare "$SCR/storage-official.txt"
@@ -373,6 +395,11 @@ step D f2 aegis exec -T db ls /run/secrets
 note "Runtime and migration principals: privilege matrices"
 step manage_rt f2 aegis role_check --as app --table fx_core_item
 step D f2 aegis --profile jobs run --rm -T --no-deps migrate python /app/manage.py role_check --as migrator --table fx_core_item
+note "F-018 (CVE-2026-6653, libxml2): the server parses XML only for SQL that asks for it (xml type input, XML functions); AEGIS has no xml-typed column or XML-using routine, and its code issues no XML SQL, so stored or submitted data is never parsed as XML by PostgreSQL. Adding either fails this check and is the review trigger"
+step psql_q "select count(*) as xml_columns from information_schema.columns where table_schema in ('aegis', 'aegis_ops', 'public') and (data_type = 'xml' or udt_name = '_xml')"
+step bash -c "n=\$(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d aegis -Atc \"select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('aegis', 'aegis_ops', 'public') and (p.prosrc ~* '(xml|xpath)' or p.prorettype = 'xml'::regtype)\"); echo \"routines using XML: \$n\"; [ \"\$n\" = 0 ]"
+step bash -c "[ \"\$(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d aegis -Atc \"select count(*) from information_schema.columns where table_schema in ('aegis', 'aegis_ops', 'public') and (data_type = 'xml' or udt_name = '_xml')\")\" = 0 ] && echo 'no xml-typed column'"
+step bash -c "! grep -rniE \"\\bxml(parse|serialize|exists|table|agg|element|forest|_is_well_formed[a-z_]*)\\b|::xml\\b|\\bxpath(_exists)?\\(|query_to_xml|table_to_xml\" '$REPO/backend/src' && echo 'application code issues no XML SQL'"
 note "Only the migration job changes the schema: the runtime role cannot migrate"
 step '!0' manage_rt ffail aegis migrate --noinput
 step psql_q "select count(*) as fx_fail_applied from aegis.django_migrations where app = 'fx_fail'"
@@ -580,6 +607,39 @@ step expect_in_log "data differs from the recovery point"
 step psql_q "update aegis.fx_core_item set name = left(name, -2) where id = 1" "$NEWDB"
 step gate_raw recovery fpartialfix "$NEWDB" "$EVN/record.json" "$(cat "$EVN/record.sha256")"
 
+section 66-cross-image-restore
+# F-019: the backup captured by the product-to-f1 update was written by pg_dump in the PRODUCT
+# release's database container (official image in candidate mode); it is restored with the same
+# steps aegisctl's recover uses (new database, revoked PUBLIC access, pg_restore --exit-on-error,
+# recovery attestation) into the database container that runs now (the candidate in candidate
+# mode) and must pass the recovery gate (data, ACLs, migration integrity) under that image.
+XDB=zz_xrestore
+CAPTURE_IMG=${CAPTURE_DB#* }; RESTORE_DB=$(db_container); RESTORE_IMG=${RESTORE_DB#* }
+note "capture image: $CAPTURE_IMG; restore image: $RESTORE_IMG (product $OFFICIAL_DB_ID, fixtures $FIX_DB_ID)"
+step bash -c "[ '$CAPTURE_IMG' = '$OFFICIAL_DB_ID' ] && [ '$RESTORE_IMG' = '$FIX_DB_ID' ] && echo 'captured under the product database image, restored under the fixtures database image'"
+[ "$CANDIDATE" = 1 ] && step bash -c "[ '$CAPTURE_IMG' != '$RESTORE_IMG' ] && echo 'official-origin backup, candidate restore image'"
+step bash -c "docker exec '$PROJECT-db-1' postgres --version; python3 -c 'import json;r=json.load(open(\"$EVF1/record.json\"));print(\"record\", r[\"update_id\"], r[\"previous\"][\"release\"], \"->\", r[\"target\"][\"release\"], \"backup\", r[\"backup\"][\"sha256\"], r[\"backup\"][\"bytes\"])'"
+step bash -c "[ \"\$(sha256sum < '$EVF1/backup.dump' | cut -d' ' -f1)\" = \"\$(python3 -c 'import json;print(json.load(open(\"$EVF1/record.json\"))[\"backup\"][\"sha256\"])')\" ] && [ \"\$(sha256sum < '$EVF1/record.json' | cut -d' ' -f1)\" = \"\$(cat '$EVF1/record.sha256')\" ] && echo 'backup and record match their recorded digests'"
+xpsql(){ docker exec -i "$PROJECT-db-1" psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "$1" -Atc "$2"; }
+step xpsql postgres "create database $XDB"
+step xpsql postgres "revoke all on database $XDB from public; grant connect on database $XDB to aegis_migrator, aegis_app"
+step xpsql "$XDB" "revoke all on schema public from public"
+step bash -c "docker exec -i '$PROJECT-db-1' pg_restore -U aegis_bootstrap -d $XDB --exit-on-error < '$EVF1/backup.dump' && echo 'pg_restore completed under the restore image'"
+step xpsql "$XDB" "insert into aegis_ops.recovery (update_id, dump_sha256, record_sha256) values ('$(basename "$EVF1")', '$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["backup"]["sha256"])' "$EVF1/record.json")', '$(cat "$EVF1/record.sha256")')"
+note "Recovery gate from the product release's image against the restored database: RESTORED_VERIFIED"
+step gate_raw recovery "$PRODUCT" "$XDB" "$EVF1/record.json" "$(cat "$EVF1/record.sha256")"
+step expect_in_log '"decision": "RESTORED_VERIFIED"'
+note "Restored database: owner, database and schema ACLs, row counts as recorded, collation version and checksums"
+step xpsql "$XDB" "select pg_get_userbyid(datdba), datacl, datcollate, datctype, coalesce(datcollversion, '-'), coalesce(pg_database_collation_actual_version(oid), '-') from pg_database where datname = current_database()"
+step bash -c "r=\$(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d $XDB -Atc \"select count(*) from pg_database where datname = current_database() and datcollversion is distinct from pg_database_collation_actual_version(oid)\"); echo \"collation version mismatches: \$r\"; [ \"\$r\" = 0 ]"
+step xpsql "$XDB" "select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis','aegis_ops','public') order by 1"
+step xpsql "$XDB" "select current_setting('data_checksums'), current_setting('server_version'), (select coalesce(checksum_failures, 0) from pg_stat_database where datname = current_database())"
+step xpsql "$XDB" "select app || '.' || name from aegis.django_migrations order by 1"
+step DC "$H" "$PROJECT" "$PRODUCT" "$XDB" run --rm -T --no-deps app python /app/manage.py role_check --as app
+step xpsql postgres "drop database $XDB"
+step bash -c "[ \"\$(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d postgres -Atc \"select count(*) from pg_database where datname = '$XDB'\")\" = 0 ] && echo 'test database removed'"
+unset -f xpsql
+
 section 68-database-pin-finalization
 note "F-015: update to a release whose bundle pins another database image; finalization interrupted after the selection and after the start"
 DBPIN=$(cat "$REL/fdbpin/DB_IMAGE_ID"); note "fdbpin database image: $DBPIN"
@@ -659,6 +719,29 @@ for mode in files internal acme acme-private; do
     -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_IMAGE" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-$mode.json" 2>"$SCR/adapt-$mode.err"
   step python3 -c "import json,sys;d=json.load(open('$SCR/adapt-$mode.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('$mode','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)"
 done
+note "F-018 (GHSA-mgcc-cww5-fp2q): go-jose v3 parses client-supplied JWKs only in Caddy's ACME server (acme_server handler, smallstep acme/api); no shipped mode configures it"
+docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=relay -e AEGIS_TLS_MODE=files \
+  -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_IMAGE" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-relay-files.json" 2>"$SCR/adapt-relay.err"
+step python3 - "$SCR" <<'PY'
+import json, pathlib, sys
+def walk(node):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from walk(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from walk(v)
+bad = 0
+for f in sorted(pathlib.Path(sys.argv[1]).glob("adapt-*.json")):
+    d = json.loads(f.read_text())
+    handlers = sorted({n["handler"] for n in walk(d) if isinstance(n.get("handler"), str)})
+    acme_server = [n for n in walk(d) if n.get("handler") == "acme_server"]
+    print(f.name, "http handlers:", handlers, "pki:", sorted(d.get("apps", {}).get("pki", {}).get("certificate_authorities", {})))
+    bad += len(acme_server)
+print("acme_server handlers in shipped configurations:", bad)
+sys.exit(1 if bad else 0)
+PY
 note "Refused configuration: ACME without an explicit directory"
 set_config AEGIS_TLS_MODE acme
 step "=5" ctl start
@@ -720,8 +803,12 @@ DISP="$REPO/deploy/security/vulnerability-dispositions.json"
 scan_image(){ # scan_image <label> <image> <artifact> [<base SBOM>]: SBOM, raw scan, scoped gate (GATE_WANT)
   local label=$1 image=$2 artifact=$3 base=${4:-}
   note "$label: $artifact on $PLATFORM"
-  step docker image inspect "$image" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}"
-  step docker save -o "$SCR/$label.tar" "$image"
+  case "$image" in
+    archive:*) # the exact signed archive a release carries (DEC-055): scanned bytes = packed bytes
+      step cp "${image#archive:}" "$SCR/$label.tar"; step sha256sum "$SCR/$label.tar" ;;
+    *) step docker image inspect "$image" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}"
+       step docker save -o "$SCR/$label.tar" "$image" ;;
+  esac
   step docker run --rm --network none -v "$SCR:/work" "$SYFT_IMAGE" \
        "docker-archive:/work/$label.tar" -o "cyclonedx-json=/work/$label.cdx.json" -o "syft-table=/work/$label.syft.txt"
   step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json"
@@ -741,7 +828,22 @@ for svc in db proxy proxy-init; do
   ref=$(python3 -c "import re,sys;t=open(sys.argv[1]).read();s=t[t.index('  '+sys.argv[2]+':\n'):];print(re.search(r'image: (\S+@sha256:[0-9a-f]{64})',s).group(1))" "$REPO/deploy/bundle/compose.yaml" "$svc")
   if [ "$CANDIDATE" = 1 ] && [ "$svc" != proxy-init ]; then
     GATE_WANT='~' scan_image "image-${svc}-official" "$ref" "$ref"
-    case $svc in db) scan_image image-db "$CAND_DB_IMAGE" "$CAND_DB_ARTIFACT" ;; proxy) scan_image image-proxy "$CAND_PROXY_IMAGE" "$CAND_PROXY_ARTIFACT" ;; esac
+    note "$svc candidate: the archive signed into the fixture releases is the one scanned"
+    step python3 - "$REL" "$svc" "$([ "$svc" = db ] && echo "$CAND_DB_IMAGE" || echo "$CAND_PROXY_IMAGE")" <<'PY'
+import hashlib, json, pathlib, sys
+rel, role, cand = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+seen = set()
+for m in sorted(rel.glob("*/release.json")):
+    e = json.load(open(m)).get("services", {}).get(role)
+    if e is None or m.parent.name == "fdbpin" and role == "db":
+        continue
+    digest = hashlib.sha256((m.parent / e["archive"]).read_bytes()).hexdigest()
+    assert e["id"] == cand and digest == e["sha256"], (m, e["id"], cand, digest)
+    seen.add((e["id"], e["sha256"], e["platform"]))
+print(role, "signed archive identities across fixture releases:", sorted(seen))
+sys.exit(0 if len(seen) == 1 else 1)
+PY
+    case $svc in db) scan_image image-db "archive:$REL/f1/images/db.tar" "$CAND_DB_ARTIFACT" ;; proxy) scan_image image-proxy "archive:$REL/f1/images/proxy.tar" "$CAND_PROXY_ARTIFACT" ;; esac
     note "$svc: the candidate has no Critical/High finding that the official image lacks (findings carried over at an upgraded version are listed)"
     step python3 "$CANDIDATES/compare.py" "$SCR/image-${svc}-official" "$SCR/image-${svc}"
   else
@@ -792,6 +894,83 @@ print("removed from the base SBOM copy:", hit["name"], hit["version"])
 PY
 step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" system "$SCR/base-minus.cdx.json"
 step expect_in_log "scope mismatch:"
+fi
+
+if [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["format"])' "$REL/f1/release.json" 2>/dev/null)" = aegis-release/2 ]; then
+section 95-multi-image-release-offline
+# DEC-055: a signed aegis-release/2 release carries the application, PostgreSQL, Caddy and
+# proxy-init images as archives. On a host with NO images at all and no registry access, defective
+# copies are refused before anything is loaded; the genuine release is then added and installed.
+HO="$WORK/home-offline"; PROJECTO="${PROJECT}off"
+cto(){ python3 "$WORK/bootstrap-offline/aegisctl" --home "$HO" "$@"; }
+no_images(){ local n; n=$(docker images -aq | wc -l); echo "images on this host: $n"; [ "$n" = 0 ]; }
+note "f1 is a format aegis-release/2 release; its signed service entries:"
+step python3 -c "import json;m=json.load(open('$REL/f1/release.json'));print(m['format'], m['image']['platform']);[print(r, e['archive'], e['platform'], e['id'], e['sha256'], e['ref']) for r, e in sorted(m['services'].items())]"
+note "Defective copies of f1 (hard links; re-signed with the test key where marked)"
+OTHER_ARCH=amd64; [ "$(docker version --format '{{.Server.Arch}}')" = amd64 ] && OTHER_ARCH=arm64
+step bash -c "printf 'FROM scratch\nLABEL org.aegis.test-fixture=wrong-platform\n' | docker build -q --platform linux/$OTHER_ARCH -t aegis-wrong-platform:$RUN_ID - && docker save -o '$SCR/wrong-platform.tar' aegis-wrong-platform:$RUN_ID"
+CRAFT=(python3 "$HERE/craft-release.py" "$REL/f1")
+step "${CRAFT[@]}" "$SCR/neg-missing" "$SCR/release-key" missing-archive db
+step "${CRAFT[@]}" "$SCR/neg-corrupt" "$SCR/release-key" corrupt-archive proxy-init
+step "${CRAFT[@]}" "$SCR/neg-swapped" "$SCR/release-key" swap-archives db proxy
+step "${CRAFT[@]}" "$SCR/neg-archive-role" "$SCR/release-key" archive-role db proxy
+step "${CRAFT[@]}" "$SCR/neg-drop-role" "$SCR/release-key" drop-role proxy-init
+step "${CRAFT[@]}" "$SCR/neg-extra-role" "$SCR/release-key" extra-role cache
+step "${CRAFT[@]}" "$SCR/neg-bundle-var" "$SCR/release-key" bundle-var db AEGIS_PROXY_IMAGE
+step "${CRAFT[@]}" "$SCR/neg-signed-platform" "$SCR/release-key" signed-platform proxy "linux/$OTHER_ARCH"
+step "${CRAFT[@]}" "$SCR/neg-foreign-platform" "$SCR/release-key" foreign-archive proxy-init "$SCR/wrong-platform.tar"
+note "Remove every deployment and every image from this disposable host"
+step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
+step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
+step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder"
+step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
+step no_images
+note "No registry: Docker Hub names resolve to an unreachable address for the rest of this section"
+cp -p /etc/hosts "$SCR/hosts.orig"
+printf '%s\n' '# aegis-test: no registry' '127.0.0.9 registry-1.docker.io auth.docker.io index.docker.io docker.io production.cloudflare.docker.com' >> /etc/hosts
+PI_REF=$(sed -n '/^  proxy-init:/,/^  [a-z]/s/^    image: //p' "$REPO/deploy/bundle/compose.yaml")
+# The block only holds if the daemon resolves the registry itself (no daemon proxy), and a pull
+# must fail because the registry is unreachable, not for any other reason (e.g. rate limiting).
+blocked_pull(){ local out rc; out=$(timeout 120 docker pull "$PI_REF" 2>&1); rc=$?; echo "$out"
+  [ "$rc" -ne 0 ] && echo "$out" | grep -qE '127\.0\.0\.9|connection refused|no such host|dial tcp' && echo "pull failed: registry unreachable"; }
+step bash -c "p=\$(docker info --format '{{.HTTPProxy}}{{.HTTPSProxy}}'); echo \"daemon proxy: \${p:-none}\"; [ -z \"\$p\" ]"
+step blocked_pull
+step no_images
+note "Bootstrap from the f1 release: verify the signed manifest and bundle digest, extract aegisctl"
+step ssh-keygen -Y verify -f "$SCR/allowed_signers" -I aegis-release -n aegis-release -s "$REL/f1/release.json.sig" < "$REL/f1/release.json"
+mkdir -p "$WORK/bootstrap-offline"
+step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/f1/release.json'));d=hashlib.sha256(open('$REL/f1/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)"
+step tar -xf "$REL/f1/bundle.tar" -C "$WORK/bootstrap-offline" aegisctl
+step cto init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECTO"
+cp "$SCR/server.pem" "$HO/certs/cert.pem"; cp "$SCR/server.key" "$HO/certs/key.pem"; chown 10002:10002 "$HO/certs/key.pem"; chmod 0400 "$HO/certs/key.pem"
+note "Refused before loading: missing, corrupted, swapped, wrong-platform archives and wrong role bindings"
+neg(){ step "=5" cto release-add "$SCR/neg-$1"; step expect_in_log "$2"; step no_images
+  step bash -c "! ls -d '$HO'/releases/.add.* '$HO/releases/f1' 2>/dev/null && echo 'nothing staged or registered'"; }
+neg missing "images/db.tar is required"
+neg corrupt "proxy-init image archive does not match the signed digest"
+neg swapped "db image archive does not match the signed digest"
+neg archive-role "release manifest entry for service db is malformed"
+neg drop-role "release manifest service roles \['db', 'proxy'\] differ from the required"
+neg extra-role "release manifest service roles \['cache', 'db', 'proxy', 'proxy-init'\] differ"
+neg bundle-var "release bundle service db does not take the signed db image"
+neg signed-platform "service proxy image is for linux/$OTHER_ARCH, this host runs"
+neg foreign-platform "proxy-init image archive is for linux/$OTHER_ARCH, this host runs"
+step bash -c "[ \"\$(grep -vE '^(--- |found: |missing: )' '$LOG' | grep -c 'loading them')\" = 0 ] && echo 'no refused release reached docker load'"
+note "Accepted: the genuine release is verified as a whole, then all four archives are loaded"
+step cto release-add "$REL/f1"
+step expect_in_log "staged image archives verified \(app, db, proxy, proxy-init\); loading them"
+step python3 -c "import json;l=json.load(open('$HO/releases/f1/local.json'));m=json.load(open('$REL/f1/release.json'));print(l);import sys;sys.exit(0 if l['image_id'] in m['image']['ids'] and all(l['services'][r] in e['ids'] for r, e in m['services'].items()) else 1)"
+step bash -c "! test -e '$HO/releases/f1/images' && echo 'archives removed after loading'"
+step cto install f1
+step https_get "$SCR/server-ca.pem" /readyz
+step svc_image db "$FIX_DB_ID" "$PROJECTO"; step svc_image proxy "$FIX_PROXY_ID" "$PROJECTO"
+step bash -c "c=\$(docker ps -aq --filter 'label=com.docker.compose.project=$PROJECTO' --filter 'label=com.docker.compose.service=proxy-init'); [ -n \"\$c\" ] && docker inspect \$c --format '{{.Image}} {{.State.Status}} exit={{.State.ExitCode}}' && [ \"\$(docker inspect \$c --format '{{.Image}}')\" = \"\$(python3 -c 'import json;print(json.load(open(\"$HO/releases/f1/local.json\"))[\"services\"][\"proxy-init\"])')\" ]"
+step cto status
+step bash -c "docker images --format '{{.ID}} {{.Repository}}:{{.Tag}}' --no-trunc"
+step blocked_pull
+cp -p "$SCR/hosts.orig" /etc/hosts
+step DC "$HO" "$PROJECTO" f1 aegis --profile jobs down -v --remove-orphans
+unset -f cto no_images neg blocked_pull
 fi
 
 section 99-teardown

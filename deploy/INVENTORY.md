@@ -22,7 +22,7 @@ licence metadata of every installed Debian and Python package.
 | Python base | `python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e` | PSF-2.0 (CPython); Debian packages per SBOM | Docker Official Image | base of the AEGIS app image |
 | PostgreSQL | `postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328` | PostgreSQL | Docker Official Image | `db` |
 | Caddy | `caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Docker Official Image | `proxy` |
-| BusyBox | `busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec` | GPL-2.0-only | Docker Official Image | `proxy-init` (`chown` only) |
+| BusyBox | `busybox:1.37@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb` | GPL-2.0-only | Docker Official Image | `proxy-init` (`chown` only) |
 
 ## Image remediation candidates (not shipped; PO-014, DEC-054)
 
@@ -32,6 +32,20 @@ licence notices and source obligations are listed in
 `docs/architecture/WP-002-image-remediation-proposal.md`. The bundle does not reference them. Their
 dispositions are scoped to `aegis-candidate/<name>@inputs-sha256:<hash>` and never cover the
 official images, or the reverse.
+
+Current candidate pins (PO-001, DEC-056):
+- PostgreSQL candidate: official PostgreSQL 18.7 image, with glibc `2.41-12+deb13u6` and OpenSSL
+  `3.5.10-1~deb13u1` (Debian security snapshot `20261214T230000Z`), and gosu removed.
+- Caddy candidate: Caddy v2.11.9 from upstream's verbatim `cmd/caddy/main.go` (Apache-2.0), built
+  with Go 1.27.5. Module changes against the official binary: `golang.org/x/net` v0.65.0,
+  `klauspost/compress` v1.21.0, x/crypto v0.61.0, x/sync v0.25.0, x/sys v0.51.0, x/term v0.49.0
+  and x/text v0.45.0. Alpine packages: OpenSSL 3.5.10-r0, BusyBox 1.37.0-r32 and zlib 1.4-r0.
+- Corresponding source: `caddy-candidate-source.tar.gz` (module download cache, rebuilt offline
+  and byte-compared). Every GPL/LGPL package and runtime of a multi-image release is listed in
+  `source-inventory.json` by the candidate suite.
+
+Multi-image release candidates (`aegis-release/2`, DEC-055) carry these images as signed
+archives. They are built on disposable runners only and are not distributed.
 
 ## AEGIS app image contents
 

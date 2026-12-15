@@ -19,6 +19,19 @@ still compatible with it, or stops and requires a verified restore.
    An untrusted signer or any change after signing is refused (exit 5); a change to your source
    directory after staging has no effect. Every later command re-verifies the registered
    manifest and bundle and uses the image only under one of its signed digests.
+
+   **Multi-image releases (`aegis-release/2`, DEC-055; release candidates only, not yet a
+   product format).** Such a release also carries the database, proxy and proxy-init images as
+   `images/db.tar`, `images/proxy.tar` and `images/proxy-init.tar`, each listed in the signed
+   manifest with its archive digest, image digests and platform. The host needs no registry and
+   no preloaded images. `release-add` verifies the signature, the exact set of roles, that the
+   bundle's `db`, `proxy` and `proxy-init` services take only their own signed image, every
+   signed platform, and every archive (present, digest, image digests, and the platform in the
+   image's own configuration) **before it loads any image**. A missing, corrupted, swapped or
+   wrong-platform archive, or a wrong role binding, is refused with exit 5 and nothing is loaded
+   or registered. After loading, the archives are removed from the registered release; later
+   commands use each service image only under one of its signed digests. Updating between the
+   formats in either direction is a normal `aegisctl update`.
 2. Make sure `AEGIS_HOME/evidence` has room for one full `pg_dump` of the database.
 3. Expect downtime: the app is stopped for the whole update.
 

@@ -34,7 +34,7 @@ All digests were observed on 2026-12-14 and are multi-architecture indexes conta
 | libpq | Debian `libpq5` **17.12-0+deb13u1** (source `postgresql-17`), from the base image's Debian archive; `.deb` SHA-256 amd64 `b93ae6e0…53ec98`, arm64 `bd9032e8…c1c3bb` (from the APT-verified `Packages` index) | PostgreSQL Licence (`/usr/share/doc/libpq5/copyright`) | Debian security team, `trixie-security` |
 | Driver | `psycopg` **3.3.10, pure Python** (`pq.__impl__ = python`), loads `libpq.so.5` | LGPL-3.0-only | psycopg project |
 | Proxy | Caddy v2.11.9, `caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Caddy project; Docker Official Image |
-| Volume init | BusyBox 1.37, `busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec` | GPL-2.0 | Only `chown`, as an unmodified separate image |
+| Volume init | BusyBox 1.37, `busybox:1.37@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb` | GPL-2.0 | Only `chown`, as an unmodified separate image |
 | Django, gunicorn | 6.1.4, 27.0.1 (gunicorn approved, DEC-053) | BSD-3-Clause, MIT | Django project, gunicorn project |
 | asgiref, sqlparse | 3.13.0, 0.6.1 | BSD-3-Clause | Django project |
 
@@ -410,3 +410,31 @@ adoption questions are in
   - a per-section `summary.txt`.
 - The product bundle and the `deploy` workflow are unchanged. `deploy` stays red on the two
   official-image gates until an adoption decision or an upstream fix.
+### 13.4 Corrections for PO-001 and DEC-055/DEC-056 (DEV-014)
+
+Details and evidence are in
+[WP-002-image-remediation-proposal.md](WP-002-image-remediation-proposal.md) (sections 1.1, 3, 4,
+5 and 6). In summary:
+
+- **Release format `aegis-release/2` (DEC-055).** `build-release.sh --service` packs the db,
+  proxy and proxy-init images as signed archives. The bundle's three services take
+  `${AEGIS_DB_IMAGE}`, `${AEGIS_PROXY_IMAGE}` and `${AEGIS_PROXY_INIT_IMAGE}`, which `aegisctl`
+  sets to verified local IDs. `aegisctl` verifies every archive before loading any. Format 1 is
+  unchanged for the product, except that a format-1 bundle must now pin all three service
+  images by digest.
+- **Fixtures.** In candidate mode the fixture releases are format 2 and carry the candidates.
+  `fdbpin` is format 2 in both modes. A format-1 bundle cannot use a local image ID, and this
+  also tests updates between the formats in both directions.
+- **New suite sections.** 66: official-origin restore under the replacement image (F-019). 95:
+  offline host with no images and no registry, plus nine pre-load refusals (DEC-055).
+- **New checks.** 10: Caddy default behaviour and embedded zone data, and the source
+  inventory. 30: libxml2 reachability guard. 80: no `acme_server` in any shipped mode. 90: the
+  exact signed candidate archive is scanned.
+- **Fix.** `expect_in_log` no longer matches its own command line.
+- **Caddy candidate (F-020).** Built from upstream's verbatim entry point with upstream's build
+  settings, latest x/net and compress. Its build information is compared with the official
+  binary. Its corresponding source is rebuilt offline and byte-compared.
+- **Provenance.** `provenance.json` holds digest-joined identities and fails closed.
+- **DEC-056.** BusyBox re-pinned to the newest 1.37 build. PostgreSQL 19 is recorded as the
+  latest stable release; keeping 18 for now awaits a PO decision.
+
