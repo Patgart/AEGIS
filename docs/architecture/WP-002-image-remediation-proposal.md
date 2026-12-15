@@ -147,6 +147,14 @@ passed on both architectures:
   were 0 checksum failures.
 - The full results, with candidate image IDs, are in COORD-20261214-DEV-013.
 
+**Evidence at `c7f7b60` (DEV-014).** [image-candidate run 49497126736](https://github.com/Patgart/AEGIS/actions/runs/49497126736)
+passed on both architectures: amd64 job 152377883933 and arm64 job 152377884582 each matched all
+515 checked steps in 22 sections, including section 66 (capture image ≠ restore image,
+`RESTORED_VERIFIED`) and section 95 (0 images, registry unreachable, nine refusals, offline
+install). Candidate scans: PostgreSQL 341 raw matches, Caddy 12, BusyBox 3, app 216; 0 fixable,
+0 undisposed and 0 stale for every gated image. The product deploy run 49497126366 matched 405
+steps per architecture and failed only the two official-image gates.
+
 **Suite defect fixed in this revision.** `expect_in_log` matched its own command line in the
 section log (the pattern is logged before it runs), so every expectation step could pass by
 itself. It now ignores the suite's own lines (`--- `, `found: `, `missing: `). A full local
