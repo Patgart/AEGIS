@@ -9,8 +9,9 @@
 # A plain `docker compose up` is not the update path: the app's start-up check refuses to serve
 # while an update is open or a migration is pending.
 # Runtime images (DEC-057): db, proxy-init and proxy use official Docker Hub images, fully
-# qualified and pinned by digest; aegisctl pulls and checks exactly these references and refuses
-# any other image. `pull_policy: never` keeps Compose from fetching anything itself.
+# qualified and pinned by digest; aegisctl refuses any other image. A missing pin is pulled by
+# `docker compose pull --policy missing <service>` in aegisctl's preflight, before any change;
+# `pull_policy: never` keeps `up`/`run` from fetching anything during activation.
 x-hardening: &hardening
   read_only: true
   cap_drop: [ALL]

@@ -16,9 +16,11 @@ Release format aegis-release/1 (DEC-057): the signed release carries only the AE
 image (as an archive) and the deployment bundle (configuration and this tool). Third-party runtime
 images (PostgreSQL, Caddy, BusyBox) are not part of the release: the signed bundle pins each one
 as an official Docker Hub reference by digest, docker.io/library/<name>:<tag>@sha256:<digest>,
-and aegisctl pulls exactly that reference from the registry (Docker verifies the content against
-the digest). A bundle that names any other image, registry or repository, an unpinned reference,
-or a service that may pull on its own is refused; so is a release whose service image is absent
+and a missing pin is retrieved by Compose itself, `docker compose pull --policy missing` for the
+named runtime services of the verified bundle, as a preflight before anything changes (Docker
+verifies the content against the digest; `pull_policy: never` keeps `up` from pulling). A bundle
+that names any other image, registry or repository, an unpinned reference, or a service that may
+pull on its own is refused; so is a release whose service image is absent
 and cannot be pulled, before anything changes. Pulled images stay on the host, so a restart or
 recovery needs the registry only if an image was removed. Pre-staging images for hosts without
 registry access is outside the release (ADM-017, WP-068).
@@ -467,8 +469,9 @@ class Install:
 
         Every image line of every compose file in the bundle must be either the app image variable
         or the pin of one runtime role; each role has exactly one image line, which names its
-        official repository with a tag and a digest, and `pull_policy: never`, so Compose never
-        fetches an image that aegisctl did not pull and check. Anything else is refused.
+        official repository with a tag and a digest, and `pull_policy: never`, so starting a
+        service never fetches anything: a missing pin is retrieved only by the explicit Compose pull
+        preflight of `ensure_service_images` (F-021). Anything else is refused.
         """
         texts: dict[str, str] = {}
         with tarfile.open(fileobj=io.BytesIO(bundle)) as tar:
@@ -497,25 +500,43 @@ class Install:
                     raise Refused(f"release bundle {name} uses an image that is not an approved pin: {line}")
         return images
 
-    def ensure_service_images(self, rel: dict[str, Any]) -> None:
-        """DEC-057: every pinned runtime image is present for this host's platform, pulled from its
-        official repository by digest if needed; refused (nothing changed) if it cannot be."""
+    def ensure_service_images(self, rel: dict[str, Any], bundle: Path) -> None:
+        """DEC-057 / F-021: every pinned runtime image is present for this host's platform.
+
+        Missing pins are retrieved by Compose from the verified bundle's own configuration:
+        `docker compose pull --policy missing <services>` for exactly the runtime services whose
+        pinned image is absent (Compose pulls the digest-pinned reference of each named service; the
+        app image stays the verified local one and is never pulled). This is a preflight: callers
+        run it before anything is stopped, started, journaled or registered, so a failed pull leaves
+        the selected release, its containers and its database as they were. Each pin is then
+        inspected by its digest reference and its platform must be the host's; otherwise refused.
+        """
         host = self.docker_platform()
+        refs: dict[str, str] = rel["service_images"]
+
+        def inspect(ref: str) -> subprocess.CompletedProcess[bytes]:
+            fmt = "{{.Id}} {{.Os}}/{{.Architecture}}"
+            return run(["docker", "image", "inspect", "--format", fmt, ref], capture=True, check=False)
+
+        missing = [role for role, ref in refs.items() if inspect(ref).returncode != 0]
+        if missing:
+            for role in missing:
+                log(f"pulling the {role} image {refs[role]} through Compose (service {role})")
+            cmd, env = self.bundle_compose_cmd(
+                bundle, rel["image"]["local_id"], "aegis", "pull", "--quiet", "--policy", "missing", *missing
+            )
+            pulled = run(cmd, capture=True, check=False, env=env)
+            out = (pulled.stderr or b"").decode(errors="replace") + (pulled.stdout or b"").decode(errors="replace")
+            err = (out.strip().splitlines() or ["no output"])[-1]
+            for role in missing:
+                if inspect(refs[role]).returncode != 0:
+                    why = f"is not present and cannot be pulled through Compose: {err}"
+                    raise Refused(f"{role} image {refs[role]} {why}")
+            if pulled.returncode != 0:
+                raise Refused(f"the Compose pull of the runtime images failed: {err}")
         found: dict[str, dict[str, str]] = {}
-        for role, ref in rel["service_images"].items():
-            fmt = ["--format", "{{.Id}} {{.Os}}/{{.Architecture}}"]
-            got = run(["docker", "image", "inspect", *fmt, ref], capture=True, check=False)
-            if got.returncode != 0:
-                log(f"pulling the {role} image {ref}")
-                pulled = run(["docker", "pull", "-q", ref], capture=True, check=False)
-                if pulled.returncode != 0:
-                    out = (pulled.stderr or pulled.stdout).decode(errors="replace")
-                    err = out.strip().splitlines() or ["no output"]
-                    raise Refused(f"{role} image {ref} is not present and cannot be pulled: {err[-1]}")
-                got = run(["docker", "image", "inspect", *fmt, ref], capture=True, check=False)
-                if got.returncode != 0:
-                    raise Refused(f"{role} image {ref} is not available after the pull")
-            image_id, _, platform = got.stdout.decode().strip().partition(" ")
+        for role, ref in refs.items():
+            image_id, _, platform = inspect(ref).stdout.decode().strip().partition(" ")
             if platform != host:
                 raise Refused(f"{role} image {ref} is for {platform}, this host runs {host}")
             found[role] = {"ref": ref, "id": image_id}
@@ -578,14 +599,17 @@ class Install:
     def release(self, release: str) -> dict[str, Any]:
         """A registered release, re-verified now; the bundle is extracted from the verified bytes."""
         rel = self.verify_release(release)
-        self.ensure_service_images(rel)
-        self.extract_bundle(rel.pop("bundle_bytes"), self.release_dir(release) / "bundle")
+        bundle = self.release_dir(release) / "bundle"
+        self.extract_bundle(rel.pop("bundle_bytes"), bundle)
+        self.ensure_service_images(rel, bundle)  # F-021 preflight: before any change by the caller
         return rel
 
     # --- compose and database helpers --------------------------------------------------
     def compose_cmd(self, release: str, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
+        return self.bundle_compose_cmd(self.release_dir(release) / "bundle", image, db, *args)
+
+    def bundle_compose_cmd(self, bundle: Path, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
         cfg = self.config()
-        bundle = self.release_dir(release) / "bundle"
         files = ["-f", str(bundle / "compose.yaml")]
         if cfg["AEGIS_IPV6"] == "1":
             files += ["-f", str(bundle / "compose.ipv6.yaml")]
@@ -902,12 +926,13 @@ def cmd_release_add(inst: Install, args: argparse.Namespace) -> int:
                 raise Refused(f"release {name} is already registered")
             rel = inst.verify_release(name, staged=tmp)
             (tmp / "image.tar").unlink()
-            inst.ensure_service_images(rel)  # DEC-057: pulled by digest now, refused if unavailable
+            inst.extract_bundle(rel.pop("bundle_bytes"), tmp / "bundle")
+            # DEC-057 / F-021: missing pins are pulled through Compose now; refused if unavailable.
+            inst.ensure_service_images(rel, tmp / "bundle")
             local = rel["image"]["local_id"]
             # Informational only: aegisctl never trusts this file (F-016).
             info = {"image_id": local, "services": rel["service_local"]}
             write_new(tmp / "local.json", json.dumps(info).encode(), 0o644)
-            inst.extract_bundle(rel.pop("bundle_bytes"), tmp / "bundle")
             # The image's own artifact (migration files and manifest) must equal the signed one.
             cmd = [
                 "docker",

@@ -126,6 +126,28 @@ except Exception:
   D "$2" "$3" run --rm -T --no-deps app python /app/manage.py release_gate --mode "$1" --record-sha256 "$5" --selected "$sel" < "$4"; }
 evidence_of(){ ls -td "$H"/evidence/*/ | sed -n "${1}p" | sed 's:/$::'; }  # 1 = newest update
 journal_step(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["step"])' "$H/state/journal.json" 2>/dev/null; }
+# F-021 evidence: every docker invocation of a traced command is recorded through a PATH shim, so
+# the suite shows whether runtime images were pulled through Compose or by any other docker call.
+REAL_DOCKER=$(command -v docker); mkdir -p "$SCR/shim"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$SCR/docker-calls.log" "$REAL_DOCKER" > "$SCR/shim/docker"; chmod 755 "$SCR/shim/docker"
+traced(){ local rc; : > "$SCR/docker-calls.log"; PATH="$SCR/shim:$PATH" "$@"; rc=$?
+  echo "docker calls made:"; sed 's/^/  docker /' "$SCR/docker-calls.log"; return "$rc"; }
+compose_pulled(){ # compose_pulled <service...>: the traced command pulled exactly these services through Compose, nothing else
+  grep -E "^compose -p .* pull --quiet --policy missing $*\$" "$SCR/docker-calls.log" || { echo "no Compose pull of exactly: $*"; return 1; }
+  [ "$(grep -cE '(^| )pull( |$)' "$SCR/docker-calls.log")" = 1 ] || { echo "another pull call was made"; return 1; }
+  echo "runtime images pulled only through Compose: $*"; }
+no_pull(){ ! grep -E '(^| )pull( |$)' "$SCR/docker-calls.log" && echo "no pull call of any kind"; }
+# Registry block (DEC-057 tests): Docker Hub names resolve to an unreachable address. This holds only
+# if the daemon resolves the registry itself (no daemon proxy), and a pull must then fail because
+# the registry is unreachable, not for another reason (e.g. rate limiting). The daemon's Go resolver
+# re-reads /etc/hosts only after its 5-second cache expires, hence the waits.
+blocked_pull(){ local out rc; out=$(timeout 120 docker pull "docker.io/library/busybox:1.36" 2>&1); rc=$?; echo "$out"
+  [ "$rc" -ne 0 ] && echo "$out" | grep -qE '127\.0\.0\.9|connection refused|no such host|dial tcp' && echo "pull failed: registry unreachable"; }
+registry_block(){ local p; p=$(docker info --format '{{.HTTPProxy}}{{.HTTPSProxy}}'); echo "daemon proxy: ${p:-none}"; [ -z "$p" ] || return 1
+  cp -p /etc/hosts "$SCR/hosts.orig"
+  printf '%s\n' '# aegis-test: no registry' '127.0.0.9 registry-1.docker.io auth.docker.io index.docker.io docker.io production.cloudflare.docker.com' >> /etc/hosts
+  sleep 6; blocked_pull; }
+registry_unblock(){ cat "$SCR/hosts.orig" > /etc/hosts && rm "$SCR/hosts.orig" && sleep 6 && echo "registry reachable again"; }
 SPOOF=(-H 'X-Forwarded-For: 203.0.113.66' -H 'X-Forwarded-Proto: http' -H 'X-Forwarded-Host: evil.test'
        -H 'Forwarded: for=203.0.113.66;proto=http;host=evil.test' -H 'X-Real-IP: 203.0.113.66' -H 'X-Forwarded-Port: 80')
 check_whoami(){ python3 - "$1" <<'PY'
@@ -302,10 +324,12 @@ step stat -c '%n %U mode=%a' "$H/releases" "$H/releases/f2/release.json" "$H/rel
 note "DEC-057 refusals (validly re-signed copies of f1): runtime images must be official Docker Hub pins by digest"
 CRAFT=(python3 "$HERE/craft-release.py" "$REL/f1")
 DB_DIGEST=${DB_REF##*@}
-craft_neg(){ # craft_neg <name> <expected message> <mutation...>: refused, nothing registered or pulled
+craft_neg(){ # craft_neg <name> <expected message> <mutation...>: refused, nothing registered; PULLS=<services>:
+  # the refusal came from the Compose pull of exactly those services, else no pull was attempted at all
   local name=$1 want=$2; shift 2
   step "${CRAFT[@]}" "$SCR/neg-$name" "$SCR/release-key" "$@"
-  step "=5" ctl release-add "$SCR/neg-$name"; step expect_in_log "$want"
+  step "=5" traced ctl release-add "$SCR/neg-$name"; step expect_in_log "$want"
+  if [ -n "${PULLS:-}" ]; then step compose_pulled "$PULLS"; else step no_pull; fi
   step bash -c "! ls -d '$H'/releases/.add.* '$H/releases/f1' 2>/dev/null && echo 'nothing staged or registered'"; }
 craft_neg db-unpinned "service db image is not docker.io/library/postgres:<tag>@sha256:<digest>" service-ref db docker.io/library/postgres:18-trixie
 craft_neg db-short-name "service db image is not docker.io/library/postgres" service-ref db "postgres:18-trixie@$DB_DIGEST"
@@ -316,11 +340,14 @@ craft_neg extra-image "uses an image that is not an approved pin: docker.io/libr
 craft_neg pull-policy "service proxy-init lacks pull_policy: never" pull-policy proxy-init
 craft_neg multi-format "unknown format 'aegis-release/2'" format aegis-release/2
 craft_neg services "release manifest lists service images" services
-note "Refused: a correctly pinned official reference whose digest the registry does not have (pull fails; nothing registered)"
-craft_neg db-absent-digest "db image docker.io/library/postgres:18-trixie@sha256:0{63}1 is not present and cannot be pulled" service-ref db "docker.io/library/postgres:18-trixie@sha256:$(printf '0%.0s' $(seq 63))1"
+note "Refused (F-021): a correctly pinned official reference whose digest the registry does not have; Compose's pull fails, nothing registered"
+PULLS=db craft_neg db-absent-digest "db image docker.io/library/postgres:18-trixie@sha256:0{63}1 is not present and cannot be pulled through Compose" service-ref db "docker.io/library/postgres:18-trixie@sha256:$(printf '0%.0s' $(seq 63))1"
+note "Refused (F-021): a wrong digest, the official Caddy digest under the PostgreSQL repository; not found locally or in the registry"
+PULLS=db craft_neg db-wrong-digest "db image docker.io/library/postgres:18-trixie@${PROXY_REF##*@} is not present and cannot be pulled through Compose" service-ref db "docker.io/library/postgres:18-trixie@${PROXY_REF##*@}"
+step bash -c "! docker image inspect 'docker.io/library/postgres@${PROXY_REF##*@}' >/dev/null 2>&1 && echo 'no PostgreSQL image under that digest on the host'"
 step bash -c "! docker image inspect 'docker.io/library/postgres@sha256:$(printf '0%.0s' $(seq 63))1' >/dev/null 2>&1 && echo 'no such image on the host'"
-note "Accepted: every genuine signed release; release-add pulls each official runtime pin by digest"
-for r in "$PRODUCT" f1 ffail fpartial fpartialfix fpartialbad fnonatomic fslow fdbpin; do step ctl release-add "$REL/$r"; done
+note "Accepted: every genuine signed release; release-add has Compose pull each missing official runtime pin by digest"
+for r in "$PRODUCT" f1 ffail fpartial fpartialfix fpartialbad fnonatomic fslow fdbpin; do step traced ctl release-add "$REL/$r"; done
 step python3 - "$H/releases" "$DB_REF" "$PROXY_REF" "$PI_REF" <<'PY'
 import json, pathlib, sys
 home, db, proxy, pi = pathlib.Path(sys.argv[1]), *sys.argv[2:]
@@ -573,6 +600,17 @@ note "Restore required: the app stays stopped; start and a plain compose start a
 step "=5" ctl start
 step '!0' D fpartialfix aegis up -d --no-deps --wait --wait-timeout 25 app
 step D fpartialfix aegis stop app
+note "F-021: recover's preflight: a pinned runtime image is absent and the registry unreachable; refused before any restore"
+step bash -c "ids=\$(docker ps -aq --filter 'label=com.docker.compose.project=$PROJECT' --filter 'label=com.docker.compose.service=proxy-init'); [ -z \"\$ids\" ] || docker rm \$ids"
+step docker rmi "$PI_REF"
+step registry_block
+STATE65=$(cat "$H/state/current.json" "$H/state/journal.json")
+step "=5" traced ctl recover; step expect_in_log "proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose"
+step compose_pulled proxy-init
+step bash -c "[ \"\$(cat '$H/state/current.json' '$H/state/journal.json')\" = '$STATE65' ] && echo 'selected release, database and journal unchanged'"
+step journal_step
+step psql_q "select count(*) as restored_databases from pg_database where datname like 'aegis_r%'" aegis
+step registry_unblock
 EVN=$(evidence_of 1)
 note "Refused: altered update record (host evidence)"
 cp -p "$EVN/record.json" "$SCR/record.orig"; chmod u+w "$EVN/record.json"; sed -i 's/"runtime_sessions": 0/"runtime_sessions": 0 /' "$EVN/record.json"
@@ -835,6 +873,26 @@ step docker save -o "$SCR/base-image.tar" "$BASE_REF"
 step docker run --rm --network none -v "$SCR:/work" "$SYFT_IMAGE" "docker-archive:/work/base-image.tar" -o "cyclonedx-json=/work/base-image.cdx.json"
 cp "$SCR/base-image.cdx.json" "$LOGS/" 2>/dev/null
 scan_image app-image "$APP_TAG" "$APP_ARTIFACT" "$SCR/base-image.cdx.json"
+note "SQLite applicability (CVE-2026-119586 is in the sqlite3 shell's .recover): the shipping app image has the library, no sqlite3 shell"
+step docker image inspect "$APP_TAG" --format "app image id={{.Id}} platform={{.Os}}/{{.Architecture}}"
+step docker run --rm --network none --read-only --cap-drop ALL --entrypoint python "$APP_TAG" -I -c '
+import os, shutil, stat, subprocess
+pkgs = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version}\n"], capture_output=True, text=True, check=True).stdout
+print("installed SQLite packages:", [p for p in pkgs.splitlines() if "sqlite" in p.lower()])
+assert not any(p.split()[0] in ("sqlite3", "sqlite3-tools") for p in pkgs.splitlines()), "sqlite3 shell package installed"
+assert shutil.which("sqlite3") is None, "sqlite3 on PATH"
+found = []
+for top in ("/usr", "/bin", "/sbin", "/opt", "/app", "/usr/local"):
+    for root, dirs, files in os.walk(top):
+        for f in files:
+            p = os.path.join(root, f)
+            st = os.lstat(p)
+            if f.startswith("sqlite3") and stat.S_ISREG(st.st_mode) and st.st_mode & 0o111 and not f.endswith((".so", ".py")) and ".so." not in f:
+                found.append(p)
+print("executable sqlite3* files:", found)
+assert not found
+print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")'
+step bash -c "grep -i sqlite '$LOGS/app-image.syft.txt'"
 note "Runtime images: the official pins exactly as deployed (DEC-057); scanned and gated per architecture"
 scan_image image-db "$DB_REF" "$DB_REF"
 scan_image image-proxy "$PROXY_REF" "$PROXY_REF"
@@ -872,13 +930,27 @@ step expect_in_log "scope mismatch:"
 fi
 
 section 95-clean-host-official-images
-# DEC-057 on a clean host: every container and every image is removed; the product release is
-# added and installed from scratch, so aegisctl loads the signed app image and pulls each official
-# runtime pin by digest. Then, with the registry unreachable, a restart needs no registry while the
-# images are present, and a start whose pinned image is absent is refused with nothing changed.
-HC="$WORK/home-clean"; PROJECTC="${PROJECT}clean"
+# DEC-057 / F-021 on a clean host: every container and every image is removed; the product release
+# is added and installed from scratch, so aegisctl loads the signed app image and Compose pulls each
+# official runtime pin by digest (every docker call is traced). With the registry unreachable, a
+# restart needs no registry while the images are present; an update or a start whose pinned image is
+# absent is refused by the preflight with the selected release, its containers and database unchanged.
+HC="$WORK/home-clean"; PROJECTC="${PROJECT}clean"; FDB_REF=$(cat "$REL/fdbpin.db-ref")
 ctc(){ python3 "$WORK/bootstrap-clean/aegisctl" --home "$HC" "$@"; }
 image_count(){ local n; n=$(docker images -aq | sort -u | wc -l); echo "images on this host: $n"; [ "$n" = "$1" ]; }
+clean_state(){ cat "$HC/state/current.json"; echo; ls "$HC/state"
+  docker ps -a --filter "label=com.docker.compose.project=$PROJECTC" --format '{{.ID}} {{.Names}} {{.Image}} {{.State}}' | sort
+  docker exec -i "$PROJECTC-db-1" psql -X -U aegis_bootstrap -d aegis -Atc "select installation_id from aegis_ops.installation; select string_agg(datname, ',' order by datname) from pg_database"; }
+pin_digests(){ # the pinned index digest and this host's platform manifest digest of each reference
+  local r; for r in "$@"; do docker manifest inspect "${r%%:*}@${r##*@}" | python3 -c '
+import json, sys
+ref, host = sys.argv[1], sys.argv[2].split("/")
+idx = json.load(sys.stdin)
+mine = [m for m in idx.get("manifests", []) if [m["platform"]["os"], m["platform"]["architecture"]] == host]
+print(f"{ref}\n  index {ref.rsplit(\"@\", 1)[1]} ({len(idx.get(\"manifests\", []))} entries)")
+for m in mine:
+    print(f"  {m[\"platform\"][\"os\"]}/{m[\"platform\"][\"architecture\"]}{(\"/\" + m[\"platform\"][\"variant\"]) if m[\"platform\"].get(\"variant\") else \"\"} manifest {m[\"digest\"]}")
+sys.exit(0 if mine else 1)' "$r" "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
@@ -892,49 +964,58 @@ step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap-clean" aegisctl
 step ctc init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECTC"
 cp "$SCR/server.pem" "$HC/certs/cert.pem"; cp "$SCR/server.key" "$HC/certs/key.pem"; chown 10002:10002 "$HC/certs/key.pem"; chmod 0400 "$HC/certs/key.pem"
-note "release-add on the clean host: loads the signed app image, pulls the three official pins by digest"
-step ctc release-add "$REL/$PRODUCT"
-for r in db proxy proxy-init; do step expect_in_log "pulling the $r image docker.io/library/"; done
+note "release-add on the clean host: loads the signed app image; Compose pulls the three official pins by digest"
+step traced ctc release-add "$REL/$PRODUCT"
+for r in db proxy proxy-init; do step expect_in_log "pulling the $r image docker.io/library/.* through Compose"; done
+step compose_pulled db proxy proxy-init
 step image_count 4
 step bash -c "for r in '$DB_REF' '$PROXY_REF' '$PI_REF'; do d=\${r##*@}; n=\${r%%:*}; n=\${n#docker.io/library/}; docker image inspect \"\$r\" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}' | tee /dev/stderr | grep -q \"\\\"\$n@\$d\\\"\" || exit 1; done 2>&1; echo 'each runtime image is known by its pinned repository digest'"
+note "Tested official images: pinned index digest and this platform's manifest digest"
+step pin_digests "$DB_REF" "$PROXY_REF" "$PI_REF" "$FDB_REF"
 step bash -c "docker images --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}} {{.ID}}'"
-step ctc install "$PRODUCT"
+step traced ctc install "$PRODUCT"; step no_pull
 step https_get "$SCR/server-ca.pem" /readyz
 step svc_image db "$DB_ID" "$PROJECTC"; step svc_image proxy "$PROXY_ID" "$PROJECTC"
 step bash -c "c=\$(docker ps -aq --filter 'label=com.docker.compose.project=$PROJECTC' --filter 'label=com.docker.compose.service=proxy-init'); [ -n \"\$c\" ] && docker inspect \$c --format '{{.Image}} {{.State.Status}} exit={{.State.ExitCode}}' && [ \"\$(docker inspect \$c --format '{{.Image}}')\" = \"\$(docker image inspect '$PI_REF' --format '{{.Id}}')\" ]"
 CLEAN_INSTALL=$(docker exec -i "$PROJECTC-db-1" psql -X -U aegis_bootstrap -d aegis -Atc "select installation_id from aegis_ops.installation")
 note "installation on the clean host: $CLEAN_INSTALL"
+note "A second release whose PostgreSQL pin differs (fdbpin): release-add has Compose pull only that pin"
+step traced ctc release-add "$REL/fdbpin"; step compose_pulled db
+step docker image inspect "$FDB_REF" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}'
 note "Registry unreachable from here on: Docker Hub names resolve to an unreachable address"
-cp -p /etc/hosts "$SCR/hosts.orig"
-printf '%s\n' '# aegis-test: no registry' '127.0.0.9 registry-1.docker.io auth.docker.io index.docker.io docker.io production.cloudflare.docker.com' >> /etc/hosts
-# The block only holds if the daemon resolves the registry itself (no daemon proxy), and a pull
-# must fail because the registry is unreachable, not for any other reason (e.g. rate limiting).
-blocked_pull(){ local out rc; out=$(timeout 120 docker pull "docker.io/library/busybox:1.36" 2>&1); rc=$?; echo "$out"
-  [ "$rc" -ne 0 ] && echo "$out" | grep -qE '127\.0\.0\.9|connection refused|no such host|dial tcp' && echo "pull failed: registry unreachable"; }
-step bash -c "p=\$(docker info --format '{{.HTTPProxy}}{{.HTTPSProxy}}'); echo \"daemon proxy: \${p:-none}\"; [ -z \"\$p\" ]"
-step blocked_pull
-note "Restart without the registry: the pinned images are present, so stop and start need no pull"
-step ctc stop --all
-step ctc start
+step registry_block
+note "Restart without the registry: the pinned images are present, so stop and start pull nothing"
+step traced ctc stop --all
+step traced ctc start; step no_pull
 step https_get "$SCR/server-ca.pem" /readyz
-note "A pinned image is absent and cannot be pulled: start is refused before any container is created"
+note "Update preflight (F-021): the target's PostgreSQL pin is absent and cannot be pulled; refused before any change"
+step docker rmi "$FDB_REF"
+BEFORE=$(clean_state); echo "$BEFORE" | tee -a "$LOG"
+same_state(){ diff <(echo "$BEFORE") <(clean_state) && echo 'selected release, containers, installation and databases unchanged'; }
+step "=5" traced ctc update fdbpin
+step expect_in_log "db image docker.io/library/postgres:.*@${FDB_REF##*@} is not present and cannot be pulled through Compose"
+step compose_pulled db
+step same_state
+step bash -c "! test -e '$HC/state/journal.json' && echo 'no update journal'"
+step https_get "$SCR/server-ca.pem" /readyz
+note "A pinned image of the selected release is absent and cannot be pulled: start is refused before any container is created"
 step ctc stop --all
 step DC "$HC" "$PROJECTC" "$PRODUCT" aegis --profile jobs down --remove-orphans
 step docker rmi "$PI_REF"
-step "=5" ctc start; step expect_in_log "proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled"
+step "=5" traced ctc start; step expect_in_log "proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose"
+step compose_pulled proxy-init
 step bash -c "n=\$(docker ps -aq --filter 'label=com.docker.compose.project=$PROJECTC' | wc -l); echo \"containers of the project: \$n\"; [ \"\$n\" = 0 ]"
-step image_count 3
-note "Registry reachable again: start pulls the missing pin by digest; the data volume is unchanged"
-# Restored with a new modification time; the daemon's Go resolver re-reads /etc/hosts only after
-# its 5-second cache expires and the file's time or size changed.
-cat "$SCR/hosts.orig" > /etc/hosts; sleep 6
-step ctc start
-step expect_in_log "pulling the proxy-init image docker.io/library/busybox:"
+step bash -c "! docker image inspect '$PI_REF' >/dev/null 2>&1 && echo 'BusyBox pin absent'"
+note "Registry reachable again: start has Compose pull the missing pin by digest; the data volume is unchanged"
+step registry_unblock
+step traced ctc start
+step expect_in_log "pulling the proxy-init image docker.io/library/busybox:.* through Compose"
+step compose_pulled proxy-init
 step https_get "$SCR/server-ca.pem" /readyz
 step bash -c "[ \"\$(docker exec -i '$PROJECTC-db-1' psql -X -U aegis_bootstrap -d aegis -Atc 'select installation_id from aegis_ops.installation')\" = '$CLEAN_INSTALL' ] && echo 'same installation and database after the refused and the successful start'"
 step ctc status
 step DC "$HC" "$PROJECTC" "$PRODUCT" aegis --profile jobs down -v --remove-orphans
-unset -f ctc image_count blocked_pull
+unset -f ctc image_count clean_state pin_digests same_state
 
 fi  # STOP_AFTER
 
