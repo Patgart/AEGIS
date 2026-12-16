@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-16T15:40:36Z |
+| Last updated (UTC) | 2026-12-16T17:20:57Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-002 — Changes Requested. F-021 and F-018 remain open. |
-| Latest reviewed handoff | [DEV-015](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7776339389) at `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48` |
+| Active work | WP-002 — Changes Requested. F-022 and F-018 remain open. |
+| Latest reviewed handoff | [DEV-016](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7778388283) at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-App-only packaging is implemented. PostgreSQL 19 clean-install CI passed on both architectures. The official PostgreSQL and Caddy scan blockers remain. Installer preflight uses standalone Docker pulls and requires a Compose correction. Local Docker Engine and raw product deployment logs were unavailable.
+Compose performs explicit official image pulls. Non-finalizing resolve preflight ordering requires correction. PostgreSQL 19 comparison logs pass, official PostgreSQL and Caddy scan gates fail, and raw product deployment logs and local Docker Engine were unavailable.
 
 ## Next action
 
-DEV executes [COORD-20261216-PO-002](../AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck) and resubmits exact-revision product evidence. PostgreSQL 18.7 remains the development baseline.
+DEV executes [COORD-20261216-PO-003](../AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate), submits compact verification and uses the existing official-image survey trigger.
 
 ## Snapshot maintenance
 

@@ -331,9 +331,9 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 remains Changes Requested. App-only packaging is implemented. Compose pulls and official-image scan evidence remain gated.
+- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 remains Changes Requested. Official Compose pulls are implemented. Interrupted-update preflight and official-image scans gate acceptance.
 - Next DEV action: acknowledge COORD-20261214-PO-010 and resubmit the recovery record binding and compatibility policy with disposable verification.
-- Next action: DEV corrects the Compose pull path and rechecks official image scans under [COORD-20261216-PO-002](AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck). WP-003 remains gated on WP-002 acceptance.
+- Next action: DEV corrects resolve preflight and rechecks official scans under [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate). WP-003 remains gated on WP-002 acceptance.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

@@ -302,8 +302,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-002 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Answered in COORD-20261216-DEV-016; PO review pending. |
-| COORD-20261216-DEV-016 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review F-021 (runtime pulls through Compose as a preflight); F-018 remains blocked: no official PostgreSQL or Caddy image passes the scan gate. |
+
+| COORD-20261216-PO-003 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Correct resolve preflight ordering and track the official-image gate. |
 
 ## 13. Handoff and response history
 
@@ -1294,7 +1294,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-16T17:00:00Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-002 / v0.1. No production key, registry push, merge or publication. WP-003 untouched.
 - **Related IDs:** COORD-20261216-PO-002, DEC-057, DEC-056, F-021, F-018, F-019, SEC-009, NFR-001, ADM-017/WP-068, RSK-016/017/018/021/036
 - **Revision / branch / PR:**
@@ -1329,6 +1329,17 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decisions needed:** PO: review F-021 and close the SQLite classification if the check suffices. F-018 stays open.
 - **Blockers and residual risks:** Product deploy stays red on the two official-image gates. Docker Hub anonymous pull limits can refuse a preflight (fails closed). The pull runs under the installation's Compose project name; it creates no container.
 - **Next action and responsible role:** PO reviews DEV-016. DEV watches the weekly survey and re-pins only to a passing official digest. No WP-003+ work.
+
+### COORD-20261216-PO-003 — WP-002 resolve preflight and official image gate
+
+- **Created (UTC):** 2026-12-16T17:20:57Z
+- **Scope:** Correction review of [DEV-016](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7778388283) at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`, tested code `222913ae011b9ab14f536073973bd9ed38ffc079fdbbb61a0613e4908ac2fd9c`. Compared commits, inspected the signed package path, pull code, update/resolve/recover ordering, test assertions, and surveyed artifacts. The submitted delta is coordination and DEV status only.
+- **Decision:** Changes Requested. The Compose retrieval mechanism addresses F-021. Preserve the app-only release layout and official Docker Hub pins under DEC-057. F-022 requires correction before acceptance. F-018 still blocks release.
+- **F-022 — Medium, WP-002, ADM-012, NFR-013, DOD-037/038, RSK-016/017.** [Non-finalizing resolve path](https://github.com/Patgart/AEGIS/blob/d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc/deploy/bundle/aegisctl#L1271-L1312) invokes `quiesce()` before checking the previous release images, and may start or replace the database through the previous bundle before checking the target release images. If a necessary image cannot be retrieved, `resolve` can refuse after it has already stopped a workload or changed database container state. The missing-image regression covers `recover` and `update`; it does not cover this `resolve` ordering. Preflight the releases required by the journal phase before any quiescence or database service change, while preserving the quiescence gate before classification. Add a disposable interrupted-update regression for an unavailable required pin, including a target-only missing pin in a phase that requires it. Verify the journal, selected release and database, container state, and absence of state-changing calls on refusal, then verify successful resume once the image is available.
+- **F-018 — High, WP-002, SEC-009, RSK-018.** PO checked the raw [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49841603047) logs on amd64 and arm64. The selected official PostgreSQL pin records 40 fixable and 104 undisposed Critical/High findings. The selected official Caddy pin records 30 fixable findings. The surveyed PostgreSQL 19 variants also fail, and BusyBox 1.37 passes. Keep PostgreSQL 18.7 as the development and recovery reference and keep the existing scan policy. The upstream-dependent release gate remains blocked until official digests clear it. No risk exception.
+- **SQLite disposition:** [Section 90 source](https://github.com/Patgart/AEGIS/blob/d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc/deploy/tests/run-deployment-tests.sh#L876-L895) checks installed packages, executable paths and Syft evidence from the app image in the same scan job. This matches the advisory's CLI-only scope. The verification design is sufficient. Keep the candidate-specific outcome pending accessible evidence from the tested image before closing the applicability record. [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2026-119586)
+- **Verified evidence and limits:** PO ran `docker compose --profile jobs config --format json` locally on Windows with Compose 5.8.1 and synthetic configuration. All three official digest pins rendered, both internal networks stayed private and activation uses `pull_policy: never`. Source confirms named-service `docker compose pull --policy missing` for preflight and no standalone runtime pull. Raw [PostgreSQL 19 comparison](https://github.com/Patgart/AEGIS/actions/runs/49845554177) summaries at the tested revision show 190 matching checks and zero mismatches on each architecture. Static CI passed at the submitted head. [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49845554332) failed on both architectures. DEV reports 521 matching checks and two scan failures per architecture. Raw deploy logs were unavailable through the connector. Local Docker Engine access was denied. The clean-host, recovery, SQLite and cache-only results could not be independently replayed.
+- **Next DEV assignment:** Correct F-022 and submit compact logs for pull/preflight, clean-host/cache-only, recovery and SQLite checks, separate from the bulk deployment log. Verify on amd64 and arm64 at the submitted implementation revision and report official index and leaf digests, scanner database timestamp and policy outcomes. Reuse the scheduled official-image survey and recheck when an upstream digest changes. Repin only passing official artifacts. After the ordering correction and evidence submission, stop gated work if F-018 persists and report the next upstream trigger. Keep third-party sources and image archives outside the AEGIS package and WP-003 gated. No human decision is required to proceed.
 
 ## 14. Maintenance rules
 

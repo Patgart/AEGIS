@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-057 follow-up — Compose pull correction review (2026-12-16 UTC)
+
+- **Decision:** Changes Requested at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`. The official Compose pull mechanism addresses F-021. F-022 tracks remaining preflight ordering in interrupted-update resolution. F-018 remains a release blocker, with no exception. See [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
+- **Applicability:** SQLite CLI check addresses the prior evidence request in design. Keep the exact-image outcome open pending accessible results. The PostgreSQL 18 development decision and official-image release policy remain in force.
+
 ### DEC-057 follow-up — Official-image implementation review (2026-12-16 UTC)
 
 - **Decision:** WP-002 Changes Requested at `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`. The app-only packaging and removal of derived runtime images follow the approved direction. F-021 requires Compose to perform runtime pulls against validated, official digest references. F-018 remains a release blocker. See [COORD-20261216-PO-002](AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).

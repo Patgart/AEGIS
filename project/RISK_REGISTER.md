@@ -194,6 +194,15 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 resolve preflight review — 2026-12-16 UTC
+
+Source: [DEV-016](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7778388283), [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49841603047) and [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017, RSK-036 | Compose preflight is present. Non-finalizing resolve can quiesce or start database services before required images are confirmed. Correct ordering and test a missing image during an interrupted update. |
+| RSK-018, RSK-021 | The official PostgreSQL and Caddy pins still fail the scan gate on both architectures. Preserve digest-linked candidate evidence and the existing pass criteria. No risk ratings lowered. |
+
 ### WP-002 Compose pull review — 2026-12-16 UTC
 
 Source: [DEV-015](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7776339389), [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49830306744) and [COORD-20261216-PO-002](AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).

@@ -75,6 +75,8 @@ DEC-057 supersedes bundled third-party runtime archives. The signed AEGIS bundle
 
 The app-only release path was reviewed in `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`. DEC-057 requires Compose to pull verified official runtime images. Correct the installer pull entry point and verify that a missing or invalid required digest prevents activation while preserving the previous release and database. See [COORD-20261216-PO-002](../../project/AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).
 
+At review of `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`, the installer uses Compose to retrieve missing official image pins. Before any workload or database service change, resolve the images required for the specific update or recovery phase. Test missing-image refusal and preserve the release and database selection. See [COORD-20261216-PO-003](../../project/AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.
