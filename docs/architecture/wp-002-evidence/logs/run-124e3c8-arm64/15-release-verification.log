@@ -1,7 +1,7 @@
 ### 15-release-verification — started 2026-12-16T17:41:44Z
 # Bootstrap: the operator verifies the signed manifest and the bundle digest, then extracts aegisctl
 --- [2026-12-16T17:41:44Z] $ ssh-keygen -Y verify -f /home/runner/work/_temp/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s /home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/release.json.sig
-Good "aegis-release" signature for aegis-release with ED25519 key SHA256:Mt0saELWPwS9TErlMoPrv6HCWwt6DbCLSXW+5GYEsZ0
+Good "aegis-release" signature for aegis-release with ED25519 key SHA256:<disposable test key fingerprint>
 --- exit=0 expected==0 ok
 --- [2026-12-16T17:41:44Z] $ python3 -c import hashlib,json,sys;m=json.load(open('/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/release.json'));d=hashlib.sha256(open('/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)
 d0ca1b572b451ee12348e7a224a5243aef715d1cfb512edd92a291bea4bd2da2

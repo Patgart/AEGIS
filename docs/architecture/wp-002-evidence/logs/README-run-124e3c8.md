@@ -5,7 +5,7 @@ These logs are extracted from the GitHub Actions deploy run
 `124e3c89687848c78fd19928c0039dec05b782f9ede9c29e4ee203bb55bd17df` (COORD-20261216-DEV-017).
 They are the per-section logs that the suite writes and the workflow prints, with the runner
 timestamps removed. Throwaway keys passed to one-shot test containers are replaced with
-`<redacted>`.
+`<redacted>`, and the disposable test signing key fingerprint is omitted.
 
 | Directory | Job |
 |---|---|
