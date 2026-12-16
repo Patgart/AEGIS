@@ -925,7 +925,9 @@ step "=5" ctc start; step expect_in_log "proxy-init image docker.io/library/busy
 step bash -c "n=\$(docker ps -aq --filter 'label=com.docker.compose.project=$PROJECTC' | wc -l); echo \"containers of the project: \$n\"; [ \"\$n\" = 0 ]"
 step image_count 3
 note "Registry reachable again: start pulls the missing pin by digest; the data volume is unchanged"
-cp -p "$SCR/hosts.orig" /etc/hosts
+# Restored with a new modification time; the daemon's Go resolver re-reads /etc/hosts only after
+# its 5-second cache expires and the file's time or size changed.
+cat "$SCR/hosts.orig" > /etc/hosts; sleep 6
 step ctc start
 step expect_in_log "pulling the proxy-init image docker.io/library/busybox:"
 step https_get "$SCR/server-ca.pem" /readyz

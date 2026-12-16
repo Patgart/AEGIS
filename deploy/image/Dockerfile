@@ -24,10 +24,12 @@ RUN set -eu; python -m venv /opt/venv; \
 
 FROM ${BASE} AS runtime-system
 ARG LIBPQ5_VERSION
+# DEBIAN_UPDATES: space-separated package=version security updates (deploy/image/debian-updates.txt)
+ARG DEBIAN_UPDATES=
 RUN set -eu; [ -n "${LIBPQ5_VERSION:-}" ] || { echo "LIBPQ5_VERSION is required" >&2; exit 1; }; \
     apt-get update; \
-    apt-get install -y --no-install-recommends "libpq5=${LIBPQ5_VERSION}"; \
-    apt-mark hold libpq5 >/dev/null; \
+    apt-get install -y --no-install-recommends "libpq5=${LIBPQ5_VERSION}" ${DEBIAN_UPDATES}; \
+    apt-mark hold libpq5 $(echo "${DEBIAN_UPDATES}" | sed "s/=[^ ]*//g") >/dev/null; \
     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
 FROM ${BASE} AS runtime-binary

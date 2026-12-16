@@ -34,7 +34,8 @@ REL=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])
 ARGS=(--build-arg "PSYCOPG_IMPL=$IMPL" --build-arg "AEGIS_REVISION=$REV" --build-arg "AEGIS_RELEASE=$REL" -t "$TAG")
 if [ "$IMPL" = system ]; then
   LIBPQ5_VERSION=$(tr -d '[:space:]' < "$REPO/deploy/image/libpq5.version")
-  docker build "${ARGS[@]}" --build-arg "LIBPQ5_VERSION=$LIBPQ5_VERSION" "$CTX"
+  DEBIAN_UPDATES=$(grep -vE '^\s*(#|$)' "$REPO/deploy/image/debian-updates.txt" | tr '\n' ' ')
+  docker build "${ARGS[@]}" --build-arg "LIBPQ5_VERSION=$LIBPQ5_VERSION" --build-arg "DEBIAN_UPDATES=$DEBIAN_UPDATES" "$CTX"
 else
   echo "WARNING: development image (psycopg-binary); not a release artifact" >&2
   python3 -m pip download -q --no-deps --only-binary=:all: "${PLAT[@]}" --python-version 3.14 \
