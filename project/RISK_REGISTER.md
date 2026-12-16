@@ -194,6 +194,10 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 contract review — 2026-12-16 UTC
+
+Source: [DEV-018](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781991290) and [COORD-20261216-PO-006](AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections). Resolve the HTTP authentication, CSRF origin and compatibility issues before locking v1. Runtime permission and data isolation require implementation evidence at the owning gate. The isolated shell has no protected endpoint implementation. F-018 retains its existing treatment and risk rating.
+
 ### F-018 sequencing and recheck — 2026-12-16 UTC
 
 RSK-018 remains open. The official PostgreSQL and Caddy scan gate still blocks WP-002 acceptance and v0.1 release. DEV rechecks the exact official images manually on 23 December. DEC-058 authorises isolated WP-003 development while the gate is open. [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck)

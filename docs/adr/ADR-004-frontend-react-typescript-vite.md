@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (DEV, WP-003). Not accepted until the PO records a disposition. |
+| Status | **Accepted — frontend design and isolated shell scope.** PO, 2026-12-16 UTC, reviewed `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`. Product integration and package acceptance remain pending. |
 | Date / proposer | 2026-12-16, DEV |
 | Approver | PO |
 | Related | DEC-018, DEC-027 D-08, DEC-056, DEC-058, ADR-001, ADR-014, ADR-025, ADM-018, NFR-002/007/015/016, COORD-20261216-PO-005 |
@@ -13,7 +13,7 @@
 
 DEC-018 and ADR-025 require English-first internationalisation, light/dark appearance and consistent navigation. WP-001 screened React/TypeScript/Vite (DEC-027 D-08) and deferred the exact toolchain to WP-003. DEC-027 also requires that production carries no separate Node.js service. DEC-056 asks for the latest stable versions, or a recorded reason.
 
-## Decision (proposed)
+## Decision
 
 1. **Stack.** React 19.3.1 and TypeScript 6.0.3, built with Vite 8.4.4 on Node.js 26.15.0 LTS (build time only). i18next 27.2.13 with react-i18next 18.0.3 for translation. Tests use Vitest 5.1.2, jsdom 31.3.0 and Testing Library. Linting uses ESLint 10.17.0 with typescript-eslint 8.76.0 (strict type-checked rules).
 2. **Delivery.** `vite build` produces static files. In WP-003 integration, the application image copies them in and the same origin serves them; there is no Node.js at runtime. The isolated shell is not in the image or the release package yet, because integration depends on WP-002 (DEC-058).
@@ -38,6 +38,10 @@ DEC-018 and ADR-025 require English-first internationalisation, light/dark appea
 | @types/node | 26.6.12 (for Node 26) | 26.6.12 | Matches the Node major line |
 
 `npm audit`: 0 vulnerabilities (219 packages, 2026-12-16).
+
+## PO verification
+
+The pinned frontend stack and TypeScript exception are approved. Preserve the same-origin integration, CSP, routing fallback and release inventory checks for final acceptance. See [COORD-20261216-PO-006](../../project/AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections).
 
 ## Consequences
 

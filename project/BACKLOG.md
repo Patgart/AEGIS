@@ -41,7 +41,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Blocked (official-image scan gate) |
-| WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Ready (isolated development) |
+| WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Changes Requested (contract review) |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready for isolated development under DEC-058. [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck)
+- **Status:** Changes Requested. [COORD-20261216-PO-006](AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections) assigns API contract corrections.
 - **Dependencies:** WP-002 acceptance for integration and final acceptance. Isolated shell work and API design may proceed before that gate under DEC-058.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** Pending.
-- **Verification evidence:** Not executed.
-- **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** WP-002 release gate and PO approval of the shared API and authentication contracts.
+- **Implementation reference:** [DEV-018](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781991290) at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`.
+- **Verification evidence:** [tested CI](https://github.com/Patgart/AEGIS/actions/runs/49875340000) verified shell and contract tests. Runtime permission, browser replay by PO, and packaged integration remain outstanding.
+- **Review decision and revision:** Changes Requested at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`. ADR-004 accepted at design level. ADR-014 remains Proposed.
+- **Remaining risks / blockers:** F-023 authentication/CSRF contract, F-024 response evolution and retries, and WP-002 integration and acceptance.
 
 ### WP-004 — Secure enrolment and local identity
 

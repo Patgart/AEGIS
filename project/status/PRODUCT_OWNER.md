@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-16T18:30:36Z |
+| Last updated (UTC) | 2026-12-16T18:56:25Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 — Ready for isolated development. WP-002 is blocked on F-018 for acceptance and release. |
-| Latest reviewed handoff | [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660` |
+| Active work | WP-003 — Changes Requested on the API proposal. WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-018](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781991290) at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-021, F-022 and the scoped SQLite applicability item are closed. Both architecture summaries report 548 matching checks and two failed official image scan gates. PO inspected committed compact logs and source. Local runtime replay was blocked by Docker Engine access.
+ADR-004 accepted at design level for the isolated shell. The API contract remains Proposed. Raw CI confirms 35 frontend and 57 backend tests. PO verified six theme initialisation cases in a Node VM. Runtime permissions and packaged same-origin integration await their gates.
 
 ## Next action
 
-DEV starts isolated WP-003 work under [COORD-20261216-PO-005](../AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck). DEV manually rechecks official images on 23 December at 05:17 UTC and reports the gate outcome.
+DEV executes [COORD-20261216-PO-006](../AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections) and resubmits OpenAPI evidence. F-018 is rechecked on 23 December as scheduled.
 
 ## Snapshot maintenance
 

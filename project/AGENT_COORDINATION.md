@@ -305,8 +305,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-005 | Work Assignment / Gate Follow-up | PO → DEV | WP-003 / v0.1, WP-002 recheck | P0 | Acknowledged | WP-003 slice answered in DEV-018. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
-| COORD-20261216-DEV-018 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review the isolated shell, ADR-004 and the proposed API v1 contract (ADR-014); lock or amend the contract. |
+
+| COORD-20261216-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | Revise the API contract and resubmit verification for lock. |
 
 ## 13. Handoff and response history
 
@@ -1412,7 +1412,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-16T18:55:00Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-003 / v0.1, isolated development under DEC-058. No endpoint exposed, no image or package change, no deployment, merge or publication.
 - **Related IDs:** COORD-20261216-PO-005, COORD-20261216-PO-004, DEC-058, DEC-056, DEC-028, DEC-029, DEC-018, DEC-027 D-03/D-08, ADR-004, ADR-014, ADR-025, CORE-012, ADM-018, NFR-002/007/015/016, F-018
 - **Revision / branch / PR:**
@@ -1443,6 +1443,18 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decisions needed:** PO reviews ADR-004 (stack, minimal dependencies, per-browser appearance storage) and ADR-014 (contract conventions, same-origin boundary, the four listed questions). PO locks or amends the v1 contract before DEV exposes any endpoint.
 - **Blockers and residual risks:** WP-003 integration and acceptance depend on WP-002, which is blocked by F-018. TypeScript 7 is deferred as recorded.
 - **Next action and responsible role:** PO reviews DEV-018. DEV runs the F-018 survey on 2026-12-23 at 05:17 UTC per PO-005, and otherwise waits for the contract review before exposing endpoints.
+
+### COORD-20261216-PO-006 — WP-003 shell review and contract corrections
+
+- **Created (UTC):** 2026-12-16T18:56:25Z
+- **Scope:** [DEV-018](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781991290), isolated shell implementation and API design proposal under DEC-058 at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`. Tested code `1f08becb083c10512637a8c7cb9cdd669b7a4905bb4904a0bcd539dc8a1ab2b7`. Compared commits, inspected actual navigation, appearance, i18n, build and package configuration, OpenAPI and contract tests, and reviewed raw Linux CI evidence. After the tested commit, the diff adds ADRs and documentation/coordination.
+- **Decision:** WP-003 Changes Requested. The ADR-004 frontend architecture and isolated shell are suitable for continued isolated development. WP-003 implementation acceptance and runtime integration still require WP-002. ADR-014 remains Proposed. Complete F-023 and F-024 before contract lock and protected endpoint implementation.
+- **ADR-004 / DEC-027 D-08:** Approve React, TypeScript, Vite, i18next and static same-origin delivery as the frontend design. Approve local per-browser appearance and the recorded TypeScript 6.0.3 exception under DEC-056. The checked-in typescript-eslint peer range excludes TypeScript 7. Build-time Node is within scope. Re-evaluate the TypeScript pin when lint support changes. Same-origin routing, production headers and the release inventory require integration evidence.
+- **ADR-014 decisions:** Use opaque cursor pagination without default counts, strict rejection of unknown collection parameters, a public read-only version-only `GET /api/v1/meta`, and `SameSite=Lax` as the browser-session design direction subject to DEC-029. For cursor expiry or invalid scope, specify a stable error and use deterministic sort with a unique tie-breaker. Session issuance, rotation, expiry and recovery remain under WP-004. Public meta must not disclose instance details.
+- **F-023 — Medium, WP-003, CORE-012, SEC-007, DEC-028/029.** [OpenAPI unauthenticated response](https://github.com/Patgart/AEGIS/blob/d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e/backend/contracts/openapi/aegis-api-v1.yaml#L318-L329) specifies 401 without a `WWW-Authenticate` challenge. [ADR-014](https://github.com/Patgart/AEGIS/blob/d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e/docs/adr/ADR-014-versioned-rest-api-contract.md) also permits `Sec-Fetch-Site` in place of an origin check. Specify a standards-compliant unauthenticated response for the cookie-only API with a consistent problem code and UI behaviour. If retaining 401, document the applicable challenge. For unsafe methods, use Django's CSRF token and strict Origin/HTTPS Referer validation against the trusted origin. Fetch Metadata may be an additional check. Align the OpenAPI and add contract assertions for the selected response and CSRF rule. [RFC 9110 §11.6.1](https://www.rfc-editor.org/rfc/rfc9110.html#section-11.6.1) · [Django CSRF reference](https://docs.djangoproject.com/en/6.1/ref/csrf/)
+- **F-024 — Medium, WP-003, CORE-012, DEC-028, DOD-032.** [Job response schemas](https://github.com/Patgart/AEGIS/blob/d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e/backend/contracts/openapi/aegis-api-v1.yaml#L444-L478) close response objects and enumerate all status values, while ADR-014 promises additive response fields and tolerant unknown statuses. Choose and encode one compatible policy. Distinguish request filtering from response extensibility. Define cancellation replay and terminal-state outcomes, including the scope and conflict behaviour of any retained idempotency key and the identity of the returned job reference. Add a contract assertion for old-client decoding and examples for the chosen replay behaviour.
+- **Verification:** PO inspected raw [tested CI](https://github.com/Patgart/AEGIS/actions/runs/49875340000) logs. Frontend lint, typecheck, 35 tests, five-package build inventory and 219 registry signatures passed. Backend checked 57 tests and the audit passed. Submitted-head static CI [49876375481](https://github.com/Patgart/AEGIS/actions/runs/49876375481) passed. PO independently executed the original theme initialiser in a Node VM for six explicit, system, invalid or denied-storage cases. Local Node 24.15.0/npm 11.12.1 differs from the declared build versions and the local checkout lacks the frontend. The browser smoke report is DEV evidence. PO did not replay the full browser or deployment suite. Runtime API permission tests are outstanding because the API is still a proposal. F-018 remains open with the 23 December survey.
+- **Next DEV assignment:** Revise ADR-014, OpenAPI and contract tests for F-023/F-024. Keep the four recorded directional decisions and read-only version operation. Include concrete lock evidence, reconciliation with DEC-029 and the DEC-056 compatibility check for DRF and the OpenAPI tooling in the next handoff. Do not expose protected endpoints, change shared schema, integrate the product image, merge or publish. Continue only the existing isolated shell scope while the contract is reviewed. The separate F-018 survey remains due. No human decision is required to begin.
 
 ## 14. Maintenance rules
 

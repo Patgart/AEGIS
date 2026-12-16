@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-027 / DEC-028 follow-up — WP-003 shell and API review (2026-12-16 UTC)
+
+- **Decision:** Changes Requested at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`. Approve ADR-004 for frontend architecture and isolated shell scope, including the TypeScript pin exception. Product integration depends on WP-002.
+- **API direction:** Prefer cursor pagination without totals, strict collection parameters, version-only public meta and SameSite=Lax with Django's CSRF protection. ADR-014 and the v1 contract stay Proposed until HTTP/authentication and compatibility issues are corrected. Protected endpoints and shared schema changes remain gated. See [COORD-20261216-PO-006](AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections).
+
 ### DEC-058 — Continue development while F-018 is open
 
 - **Human direction (2026-12-16 UTC):** Continue project development now. Move the manual F-018 official PostgreSQL and Caddy image recheck to 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin).

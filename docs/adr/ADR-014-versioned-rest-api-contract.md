@@ -52,6 +52,10 @@ CORE-012 requires a public, documented, versioned REST API with pagination, filt
 - `/livez` and `/readyz` keep their WP-002 paths and are not versioned API endpoints.
 - If the PO prefers page-number pagination for small administrative lists, a separate `page`/`page_size` convention can coexist. This proposal keeps one convention for consistency.
 
+## PO disposition
+
+Keep the contract Proposed pending F-023 and F-024. Cursor pagination without default totals, version-only public metadata, strict query parameter validation and SameSite=Lax are approved directions. Revise response semantics, Django CSRF origin validation, additive response compatibility and cancellation retry behaviour. See [COORD-20261216-PO-006](../../project/AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections).
+
 ## Questions for the PO
 
 1. Cursor pagination with no default total count: accept?
