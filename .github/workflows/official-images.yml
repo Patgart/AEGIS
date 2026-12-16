@@ -60,7 +60,5 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: official-images-${{ matrix.runner }}
-          path: |
-            ${{ runner.temp }}/survey/
-            !${{ runner.temp }}/survey/db/
+          path: ${{ runner.temp }}/survey/
           retention-days: 30

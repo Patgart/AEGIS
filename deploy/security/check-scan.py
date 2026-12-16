@@ -4,7 +4,7 @@
 
 Usage: check-scan.py <grype.json> <dispositions.json> <artifact> <platform> <system|binary> [<base.cdx.json>]
 
-  artifact   the scanned image's pinned identity, e.g. "postgres:18-trixie@sha256:..." or,
+  artifact   the scanned image's pinned identity, e.g. "docker.io/library/postgres:18-trixie@sha256:..." or,
              for the AEGIS app image, "aegis-app@<pinned base image reference>"
   platform   e.g. linux/amd64
 

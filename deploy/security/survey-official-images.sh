@@ -13,7 +13,7 @@ HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 . "$HERE/scanners.env"
 [ "$#" -eq 2 ] || { echo "usage: $0 <candidate-list> <new-out-dir>" >&2; exit 64; }
 LIST=$(realpath "$1"); [ ! -e "$2" ] || { echo "$2 must not exist" >&2; exit 64; }
-mkdir -p "$2"; OUT=$(cd "$2" && pwd -P); mkdir -p "$OUT/db"
+mkdir -p "$2"; OUT=$(cd "$2" && pwd -P); DBDIR=$(mktemp -d)   # Grype database cache, outside the evidence
 PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
 DISP="$HERE/vulnerability-dispositions.json"
 docker pull -q "$SYFT_IMAGE" >/dev/null; docker pull -q "$GRYPE_IMAGE" >/dev/null
@@ -23,14 +23,14 @@ survey_one(){ local role=$1 tag=$2 label full digest ref gate
   full="docker.io/library/$tag"
   docker pull -q "$full" || return 1
   digest=$(docker image inspect "$full" --format '{{json .RepoDigests}}' | python3 -c 'import json,sys;print([d for d in json.load(sys.stdin) if d.startswith("docker.io/library/") or "/" not in d.split("@")[0]][0].split("@")[1])')
-  ref="$tag@$digest"
+  ref="docker.io/library/$tag@$digest"
   docker image inspect "$full" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} created={{.Created}} env={{json .Config.Env}}" | tee "$OUT/$label.image.txt"
   docker run --rm --network none --entrypoint "" "$full" sh -c 'postgres --version 2>/dev/null || caddy version 2>/dev/null || busybox 2>/dev/null | head -n 1' > "$OUT/$label.version.txt" 2>&1 || true
   docker save -o "$OUT/$label.tar" "$full" || return 1
   docker run --rm --network none -v "$OUT:/work" "$SYFT_IMAGE" "docker-archive:/work/$label.tar" \
     -o "cyclonedx-json=/work/$label.cdx.json" -o "syft-table=/work/$label.syft.txt" >/dev/null || return 1
   rm -f "$OUT/$label.tar"
-  docker run --rm -e GRYPE_DB_CACHE_DIR=/work/db -v "$OUT:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json" || return 1
+  docker run --rm -e GRYPE_DB_CACHE_DIR=/db -v "$DBDIR:/db" -v "$OUT:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json" || return 1
   gate=0
   python3 "$HERE/check-scan.py" "$OUT/$label.grype.json" "$DISP" "$ref" "$PLATFORM" system > "$OUT/$label.gate.txt" 2>&1 || gate=$?
   tail -n 1 "$OUT/$label.gate.txt"

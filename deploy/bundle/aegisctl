@@ -12,12 +12,16 @@ restore, verify, cut over) is serialized. An update writes a journal before each
 journal exists every command except `status`, `resolve` and `recover` refuses, and the app
 itself refuses to start while the update's marker is open in the database.
 
-Release formats: aegis-release/1 carries the app image as a signed archive; the bundle pins the
-other service images by registry digest. aegis-release/2 (DEC-055) also carries the database,
-proxy and proxy-init images as signed archives, so an installation needs no registry: release-add
-verifies every staged archive (digest, image digests, platform, service role) before it loads any
-of them, and the bundle takes each service image only from aegisctl's verified local id. An
-installation on either format can update to a release of the other.
+Release format aegis-release/1 (DEC-057): the signed release carries only the AEGIS application
+image (as an archive) and the deployment bundle (configuration and this tool). Third-party runtime
+images (PostgreSQL, Caddy, BusyBox) are not part of the release: the signed bundle pins each one
+as an official Docker Hub reference by digest, docker.io/library/<name>:<tag>@sha256:<digest>,
+and aegisctl pulls exactly that reference from the registry (Docker verifies the content against
+the digest). A bundle that names any other image, registry or repository, an unpinned reference,
+or a service that may pull on its own is refused; so is a release whose service image is absent
+and cannot be pulled, before anything changes. Pulled images stay on the host, so a restart or
+recovery needs the registry only if an image was removed. Pre-staging images for hosts without
+registry access is outside the release (ADM-017, WP-068).
 
 Exit status: 0 success; 1 error; 2 update failed and the previous release was restarted after an
 allow decision; 3 restore required (run `aegisctl recover`); 4 stopped, evidence not usable
@@ -51,11 +55,15 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-RELEASE_FORMAT = "aegis-release/1"  # app image archive; service images pulled by the bundle's digests
-RELEASE_FORMAT_MULTI = "aegis-release/2"  # every mandatory image carried as a signed archive (DEC-055)
-# Format 2: service role -> the compose variable through which aegisctl passes the role's verified
-# local image id. The bundle must reference exactly these roles, each only through its variable.
-SERVICE_ROLES = {"db": "AEGIS_DB_IMAGE", "proxy": "AEGIS_PROXY_IMAGE", "proxy-init": "AEGIS_PROXY_INIT_IMAGE"}
+RELEASE_FORMAT = "aegis-release/1"  # app image archive + bundle; runtime images pulled by digest
+# DEC-057: the only third-party runtime images a bundle may use, each from its official Docker Hub
+# repository, pinned by digest. The app services take the verified app image from aegisctl.
+SERVICE_IMAGES = {
+    "db": "docker.io/library/postgres",
+    "proxy": "docker.io/library/caddy",
+    "proxy-init": "docker.io/library/busybox",
+}
+APP_IMAGE_LINE = "${AEGIS_APP_IMAGE:?set by aegisctl}"
 RECORD_FORMAT = "aegis-update-record/1"
 SIGNATURE_NAMESPACE = "aegis-release"
 SIGNER_IDENTITY = "aegis-release"
@@ -195,8 +203,6 @@ class Install:
         self.evidence = self.home / "evidence"
         self.journal_file = self.state / "journal.json"
         self.current_file = self.state / "current.json"
-        # Format-2 releases verified in this run: compose variable -> verified local image id.
-        self.service_env: dict[str, dict[str, str]] = {}
 
     # --- configuration and state -------------------------------------------------------
     def config(self) -> dict[str, str]:
@@ -365,7 +371,7 @@ class Install:
             )
         except (ValueError, KeyError, TypeError) as exc:
             raise Refused(f"release manifest incomplete: {exc}") from exc
-        if fields[0] not in (RELEASE_FORMAT, RELEASE_FORMAT_MULTI):
+        if fields[0] != RELEASE_FORMAT:
             raise Refused(f"release manifest has an unknown format {fields[0]!r}")
         if not RELEASE_NAME.match(fields[1]) or not IMAGE_ID.match(fields[2]):
             raise Refused("release manifest has an invalid release name or image id")
@@ -376,36 +382,10 @@ class Install:
             raise Refused("release manifest lists no valid image digests")
         if fields[2] not in ids:
             raise Refused("release manifest image id is not among its signed image digests")
-        rel["services"] = self._signed_services(rel) if fields[0] == RELEASE_FORMAT_MULTI else {}
+        if "services" in rel:
+            raise Refused("release manifest lists service images; runtime images are pulled by the bundle's pins")
         rel["manifest_sha256"] = hashlib.sha256(data).hexdigest()
         return rel
-
-    @staticmethod
-    def _signed_services(rel: dict[str, Any]) -> dict[str, dict[str, Any]]:
-        """Format 2: one signed entry per mandatory service role, each bound to a fixed archive
-        path, its archive digest, its image digests and its platform (DEC-055)."""
-        services = rel.get("services")
-        if not isinstance(services, dict) or set(services) != set(SERVICE_ROLES):
-            got = sorted(services) if isinstance(services, dict) else services
-            raise Refused(f"release manifest service roles {got} differ from the required {sorted(SERVICE_ROLES)}")
-        for role, entry in services.items():
-            try:
-                archive, digest, image_id, ids, platform = (
-                    entry["archive"],
-                    entry["sha256"],
-                    entry["id"],
-                    entry["ids"],
-                    entry["platform"],
-                )
-            except (KeyError, TypeError) as exc:
-                raise Refused(f"release manifest entry for service {role} is incomplete: {exc}") from exc
-            if archive != f"images/{role}.tar" or not HEX64.match(str(digest)) or not IMAGE_ID.match(str(image_id)):
-                raise Refused(f"release manifest entry for service {role} is malformed")
-            if not isinstance(ids, list) or image_id not in ids or not all(IMAGE_ID.match(str(i)) for i in ids):
-                raise Refused(f"release manifest image digests for service {role} are malformed")
-            if not isinstance(platform, str):
-                raise Refused(f"release manifest platform for service {role} is malformed")
-        return services
 
     def docker_platform(self) -> str:
         out = run(["docker", "info", "--format", "{{.OSType}}/{{.Architecture}}"], capture=True).stdout
@@ -483,39 +463,63 @@ class Install:
 
     @staticmethod
     def bundle_service_images(bundle: bytes) -> dict[str, str]:
-        """The image reference each mandatory service uses in the bundle's compose.yaml."""
+        """DEC-057: the official, digest-pinned image of every runtime service in the bundle.
+
+        Every image line of every compose file in the bundle must be either the app image variable
+        or the pin of one runtime role; each role has exactly one image line, which names its
+        official repository with a tag and a digest, and `pull_policy: never`, so Compose never
+        fetches an image that aegisctl did not pull and check. Anything else is refused.
+        """
+        texts: dict[str, str] = {}
         with tarfile.open(fileobj=io.BytesIO(bundle)) as tar:
-            member = tar.extractfile("compose.yaml")
-            if member is None:
-                raise Refused("release bundle lacks compose.yaml")
-            text = member.read().decode()
+            for member in tar.getmembers():
+                if member.isfile() and re.fullmatch(r"compose[^/]*\.ya?ml", member.name):
+                    data = tar.extractfile(member)
+                    texts[member.name] = data.read().decode() if data else ""
+        if "compose.yaml" not in texts:
+            raise Refused("release bundle lacks compose.yaml")
         images: dict[str, str] = {}
-        for role in SERVICE_ROLES:
-            block = re.search(rf"(?ms)^  {re.escape(role)}:\n(.*?)(?=^  \S|^\S|\Z)", text)
-            found = re.findall(r"(?m)^    image: *(\$\{[^}\n]*\}|\S+) *$", block.group(1)) if block else []
+        for role, repo in SERVICE_IMAGES.items():
+            block = re.search(rf"(?ms)^  {re.escape(role)}:\n(.*?)(?=^  \S|^\S|\Z)", texts["compose.yaml"])
+            found = re.findall(r"(?m)^    image: *(\S.*?) *$", block.group(1)) if block else []
             if len(found) != 1:
                 raise Refused(f"release bundle does not define exactly one image for service {role}")
-            images[role] = found[0]
+            ref = found[0]
+            if not re.fullmatch(rf"{re.escape(repo)}:[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}}@sha256:[0-9a-f]{{64}}", ref):
+                raise Refused(f"release bundle service {role} image is not {repo}:<tag>@sha256:<digest>: {ref}")
+            if not re.search(r"(?m)^    pull_policy: never *$", block.group(1)):
+                raise Refused(f"release bundle service {role} lacks pull_policy: never")
+            images[role] = ref
+        allowed = {APP_IMAGE_LINE, *images.values()}
+        for name, text in texts.items():
+            for line in re.findall(r"(?m)^ +image: *(\S.*?) *$", text):
+                if line not in allowed:
+                    raise Refused(f"release bundle {name} uses an image that is not an approved pin: {line}")
         return images
 
-    def check_bundle_roles(self, rel: dict[str, Any], bundle: bytes) -> None:
-        """Format 1: every mandatory service is pinned by digest in the bundle. Format 2: every
-        mandatory service takes exactly its own role's verified image and nothing else does."""
-        images = self.bundle_service_images(bundle)
-        if not rel["services"]:
-            for role, ref in images.items():
-                if not re.fullmatch(r"[^\s@]+@sha256:[0-9a-f]{64}", ref):
-                    raise Refused(f"release bundle service {role} is not pinned by digest: {ref}")
-            return
-        for role, var in SERVICE_ROLES.items():
-            if not re.fullmatch(rf"\$\{{{var}:\?[^}}]*\}}", images[role]):
-                raise Refused(f"release bundle service {role} does not take the signed {role} image (${{{var}}})")
-        with tarfile.open(fileobj=io.BytesIO(bundle)) as tar:
-            member = tar.extractfile("compose.yaml")
-            text = member.read().decode() if member else ""
-        for role, var in SERVICE_ROLES.items():
-            if text.count("${" + var) != 1:
-                raise Refused(f"release bundle uses the {role} image variable outside service {role}")
+    def ensure_service_images(self, rel: dict[str, Any]) -> None:
+        """DEC-057: every pinned runtime image is present for this host's platform, pulled from its
+        official repository by digest if needed; refused (nothing changed) if it cannot be."""
+        host = self.docker_platform()
+        found: dict[str, dict[str, str]] = {}
+        for role, ref in rel["service_images"].items():
+            fmt = ["--format", "{{.Id}} {{.Os}}/{{.Architecture}}"]
+            got = run(["docker", "image", "inspect", *fmt, ref], capture=True, check=False)
+            if got.returncode != 0:
+                log(f"pulling the {role} image {ref}")
+                pulled = run(["docker", "pull", "-q", ref], capture=True, check=False)
+                if pulled.returncode != 0:
+                    out = (pulled.stderr or pulled.stdout).decode(errors="replace")
+                    err = out.strip().splitlines() or ["no output"]
+                    raise Refused(f"{role} image {ref} is not present and cannot be pulled: {err[-1]}")
+                got = run(["docker", "image", "inspect", *fmt, ref], capture=True, check=False)
+                if got.returncode != 0:
+                    raise Refused(f"{role} image {ref} is not available after the pull")
+            image_id, _, platform = got.stdout.decode().strip().partition(" ")
+            if platform != host:
+                raise Refused(f"{role} image {ref} is for {platform}, this host runs {host}")
+            found[role] = {"ref": ref, "id": image_id}
+        rel["service_local"] = found
 
     def extract_bundle(self, data: bytes, dest: Path) -> None:
         """Extract the bundle from the exact bytes whose digest was verified."""
@@ -549,39 +553,23 @@ class Install:
         bundle = (directory / "bundle.tar").read_bytes()
         if hashlib.sha256(bundle).hexdigest() != rel["bundle"]["sha256"]:
             raise Refused("deployment bundle does not match the signed digest")
-        self.check_bundle_roles(rel, bundle)
+        rel["service_images"] = self.bundle_service_images(bundle)
         host = self.docker_platform()
-        for role, entry in rel["services"].items():
-            if entry["platform"] != host:
-                raise Refused(f"service {role} image is for {entry['platform']}, this host runs {host}")
-        images = {"app": (rel["image"], "image.tar")} | {
-            role: (entry, entry["archive"]) for role, entry in rel["services"].items()
-        }
         if staged is not None:
-            # Every archive is verified before any image is loaded (DEC-055).
-            for role, (entry, name) in images.items():
-                archive = staged / name
-                if not archive.is_file():
-                    raise Refused(f"{name} ({role} image) is missing")
-                if sha256_file(archive) != entry["sha256"]:
-                    raise Refused(f"{role} image archive does not match the signed digest")
-                if self.archive_image_ids(archive) != sorted(set(entry["ids"])):
-                    raise Refused(f"{role} image archive digests differ from the signed {role} image digests")
-                if self.archive_platform(archive) != host:
-                    raise Refused(
-                        f"{role} image archive is for {self.archive_platform(archive)}, this host runs {host}"
-                    )
-            log(f"staged image archives verified ({', '.join(images)}); loading them")
-            for _entry, name in images.values():
-                run(["docker", "load", "-q", "-i", str(staged / name)], capture=True)
-        for role, (entry, _name) in images.items():
-            local = next((i for i in [entry["id"], *sorted(set(entry["ids"]))] if self.image_present(i)), None)
-            if local is None:
-                raise Refused(
-                    f"no {role} image with a signed digest of release {release} is present; add the release again"
-                )
-            entry["local_id"] = local
-        self.service_env[release] = {SERVICE_ROLES[r]: e["local_id"] for r, e in rel["services"].items()}
+            archive = staged / "image.tar"
+            if sha256_file(archive) != rel["image"]["sha256"]:
+                raise Refused("image archive does not match the signed digest")
+            if self.archive_image_ids(archive) != sorted(set(rel["image"]["ids"])):
+                raise Refused("image archive digests differ from the signed image digests")
+            if self.archive_platform(archive) != host:
+                raise Refused(f"image archive is for {self.archive_platform(archive)}, this host runs {host}")
+            log("staged app image archive verified; loading it")
+            run(["docker", "load", "-q", "-i", str(archive)], capture=True)
+        signed_ids = [rel["image"]["id"], *sorted(set(rel["image"]["ids"]))]
+        local = next((i for i in signed_ids if self.image_present(i)), None)
+        if local is None:
+            raise Refused(f"no image with a signed digest of release {release} is present; add the release again")
+        rel["image"]["local_id"] = local
         rel["bundle_bytes"] = bundle
         if rel.get("development"):
             log(f"WARNING: release {release} is a development build (test artifact)")
@@ -590,14 +578,13 @@ class Install:
     def release(self, release: str) -> dict[str, Any]:
         """A registered release, re-verified now; the bundle is extracted from the verified bytes."""
         rel = self.verify_release(release)
+        self.ensure_service_images(rel)
         self.extract_bundle(rel.pop("bundle_bytes"), self.release_dir(release) / "bundle")
         return rel
 
     # --- compose and database helpers --------------------------------------------------
     def compose_cmd(self, release: str, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
         cfg = self.config()
-        if release not in self.service_env:
-            self.verify_release(release)  # format 2: the verified local ids of the service images
         bundle = self.release_dir(release) / "bundle"
         files = ["-f", str(bundle / "compose.yaml")]
         if cfg["AEGIS_IPV6"] == "1":
@@ -607,7 +594,6 @@ class Install:
         env.update(
             {"AEGIS_HOME": str(self.home), "AEGIS_BUNDLE": str(bundle), "AEGIS_APP_IMAGE": image, "AEGIS_DB_NAME": db}
         )
-        env.update(self.service_env[release])
         cmd = ["docker", "compose", "-p", cfg["AEGIS_PROJECT"], "--project-directory", str(self.home), *files, *args]
         return cmd, env
 
@@ -904,28 +890,23 @@ def cmd_release_add(inst: Install, args: argparse.Namespace) -> int:
             def stage(name: str) -> None:
                 if not (source / name).is_file():
                     raise Refused(f"{source}: {name} is required")
-                (tmp / name).parent.mkdir(mode=0o700, exist_ok=True)
                 shutil.copyfile(source / name, tmp / name)
                 os.chmod(tmp / name, 0o400)
 
-            for name in ("release.json", "release.json.sig"):
-                stage(name)
-            signed = inst.read_signed_manifest(tmp)
-            for name in ("bundle.tar", "image.tar", *(e["archive"] for e in signed["services"].values())):
+            for name in ("release.json", "release.json.sig", "bundle.tar", "image.tar"):
                 stage(name)
             fault("staged")
-            name = signed["release"]
+            name = inst.read_signed_manifest(tmp)["release"]
             dest = inst.release_dir(name)
             if dest.exists():
                 raise Refused(f"release {name} is already registered")
             rel = inst.verify_release(name, staged=tmp)
             (tmp / "image.tar").unlink()
-            if (tmp / "images").exists():
-                shutil.rmtree(tmp / "images")
+            inst.ensure_service_images(rel)  # DEC-057: pulled by digest now, refused if unavailable
             local = rel["image"]["local_id"]
-            services = {r: e["local_id"] for r, e in rel["services"].items()}
             # Informational only: aegisctl never trusts this file (F-016).
-            write_new(tmp / "local.json", json.dumps({"image_id": local, "services": services}).encode(), 0o644)
+            info = {"image_id": local, "services": rel["service_local"]}
+            write_new(tmp / "local.json", json.dumps(info).encode(), 0o644)
             inst.extract_bundle(rel.pop("bundle_bytes"), tmp / "bundle")
             # The image's own artifact (migration files and manifest) must equal the signed one.
             cmd = [
@@ -955,6 +936,8 @@ def cmd_release_add(inst: Install, args: argparse.Namespace) -> int:
             if tmp.exists():
                 shutil.rmtree(tmp)
         log(f"release {name} verified from staged copies: signature, image {local[:19]}, bundle, artifact")
+        for role, entry in rel["service_local"].items():
+            log(f"  {role}: {entry['ref']} present as {entry['id'][:19]}")
     return 0
 
 

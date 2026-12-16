@@ -8,6 +8,9 @@
 #   proxy       Caddy 2, the only path to the app (integrated or relay mode)
 # A plain `docker compose up` is not the update path: the app's start-up check refuses to serve
 # while an update is open or a migration is pending.
+# Runtime images (DEC-057): db, proxy-init and proxy use official Docker Hub images, fully
+# qualified and pinned by digest; aegisctl pulls and checks exactly these references and refuses
+# any other image. `pull_policy: never` keeps Compose from fetching anything itself.
 x-hardening: &hardening
   read_only: true
   cap_drop: [ALL]
@@ -20,7 +23,8 @@ x-app-env: &app-env
 
 services:
   db:
-    image: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+    pull_policy: never
     <<: *hardening
     user: "999:999"
     restart: unless-stopped
@@ -85,7 +89,8 @@ services:
       retries: 20
 
   proxy-init:
-    image: busybox:1.37@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb
+    image: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    pull_policy: never
     <<: *hardening
     restart: "no"
     user: "0:0"
@@ -99,7 +104,8 @@ services:
       - caddyconfig:/config
 
   proxy:
-    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    image: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    pull_policy: never
     <<: *hardening
     restart: unless-stopped
     user: "10002:10002"
