@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-16T17:10:00Z |
+| Last updated (UTC) | 2026-12-16T18:45:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-002 — Container deployment and controlled migrations (implementation). WP-001 Accepted by PO at `75b44e1dd490` (PO-007). |
-| Current state | WP-002 Changes Requested (COORD-20261216-PO-002: F-021 Medium, F-018 High). F-021 answered in COORD-20261216-DEV-016: runtime images are pulled through Compose as a preflight. F-018 open: no official PostgreSQL or Caddy digest passes the scan gate; no exception. BACKLOG.md state is PO-maintained. |
-| Authorised scope | PO-002 2026-12-16 / DEC-057: Compose pulls of the validated official digest pins with preflight ordering, F-018 evidence refresh through the existing survey, SQLite applicability evidence; app-only signed package; DEC-056; within PO-011 the approved Compose deployment and recovery contract. No derived images, image archives, registry push, merge, publication or WP-003+. |
+| Current state | WP-002 Changes Requested (COORD-20261216-PO-003: F-022 Medium, F-018 High). F-022 answered in COORD-20261216-DEV-017. F-018 open: no official PostgreSQL or Caddy digest passes; gated work stopped until an upstream trigger. BACKLOG.md state is PO-maintained. |
+| Authorised scope | PO-003 2026-12-16: resolve preflight ordering (F-022), compact evidence, official-image tracking with the scheduled survey, re-pin only to passing official digests; DEC-057 app-only package with Compose pulls; DEC-056. No derived images, image archives, registry push, merge, publication or WP-003+. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch clean at `6157e89`; PO commit `876036b` (PO-002 2026-12-16) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-002. |
-| Last implementation / tested revision | `222913ae011b`. deploy run 49845554332: 521 steps matched per architecture, FAIL only the official PostgreSQL and Caddy scan gates (F-018). PostgreSQL 19 comparison 49845554177 and ci 49845554150 green. Survey 49841603047: digests and results unchanged. |
-| Current objective | PO review of DEV-016; F-018 remains open until an official digest passes the gate |
-| Review status | WP-001 Accepted. WP-002 design r3 approved at design level (PO-011); implementation Changes Requested (PO-012–014, PO-001/002 2026-12-15, PO-001/002 2026-12-16); DEV-016 submitted, not reviewed. |
+| Working-tree status at session start | Branch clean at `d3a0a0d`; PO commit `de7e452` (PO-003 2026-12-16) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-003. |
+| Last implementation / tested revision | `124e3c896878`. deploy run 49861986940: 548 steps matched per architecture (amd64 after one re-run for a Docker Hub rate limit), FAIL only the official PostgreSQL and Caddy scan gates (F-018). ci 49861986707 and PostgreSQL 19 comparison 49861986753 green. |
+| Current objective | PO review of DEV-017; wait for an official digest that passes the gate (next trigger: survey 2026-12-21 05:17 UTC) |
+| Review status | WP-001 Accepted. WP-002 design r3 approved at design level (PO-011); implementation Changes Requested (PO-012–014, PO-001/002 2026-12-15, PO-001/002/003 2026-12-16); DEV-017 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -79,19 +79,23 @@
   - `aegisctl` retrieves missing official pins with `docker compose pull --quiet --policy missing <services>` from the verified bundle, as a preflight before any change; no standalone `docker pull`; `pull_policy: never` still governs activation.
   - Suite: every docker call traced; Compose-pull refusals for absent and wrong digests (15); recover refused before any restore with a pin missing and no registry (65); clean-host Compose pulls, cache-only restart without pulls, update refused with containers, installation, databases and selection unchanged, start refused with no container (95); index and platform manifest digests recorded; SQLite shell absence checked on the shipping app image (90).
   - F-018 survey refreshed: unchanged. Submitted DEV-016.
+- **WP-002 resolve preflight (PO-003 2026-12-16, F-022).** Acknowledged PO-003.
+  - `resolve` checks the releases its journal phase needs (previous only, or both bound to the record) before quiescence or any database service change.
+  - Section 69: interrupted update at `migrating`; refusals for a missing target-only pin and a missing shared pin with only read-only calls and unchanged journal, selection and containers; resume after the registry returns.
+  - Compact evidence logs for both architectures in `docs/architecture/wp-002-evidence/logs/run-124e3c8-*`; scanner database timestamp recorded. Submitted DEV-017.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001 (resolved), COORD-20261216-PO-002 | PO-002 acknowledged; answered in DEV-016 |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015 (resolved by PO), COORD-20261216-DEV-016 | DEV-016 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001/002 (resolved), COORD-20261216-PO-003 | PO-003 acknowledged; answered in DEV-017 |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015/016 (resolved by PO), COORD-20261216-DEV-017 | DEV-017 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-002 recheck / F-018 | Review DEV-016 (F-021 Compose pull preflight; SQLite shell evidence for the provisional classification). F-018 stays open: no official PostgreSQL or Caddy digest passes. | PO; human owner for production dependency decisions |
+| WP-002 recheck / F-018 | Review DEV-017 (F-022; SQLite tested-image evidence). F-018 stays open: no official PostgreSQL or Caddy digest passes; gated work stopped until an upstream trigger. | PO; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
@@ -123,6 +127,7 @@
 | WP-002 signed multi-image candidate at `c7f7b60` (GitHub amd64 and arm64, candidate mode, system libpq, IPv6, scans) | PASS 515/515 per architecture: format-2 fixtures, official-origin restore under the candidate, offline install with 0 images and no registry, 9 pre-load refusals, exact-archive scans 0 fixable/0 undisposed/0 stale, Caddy build-info and offline source rebuild. Product deploy 405 matched, FAIL only the two official-image gates. At `5691acc` 5 candidate steps per architecture failed on two test-wiring defects, fixed in `c7f7b60` | Runs 49497126736, 49497126366, 49492683817; DEV-014 |
 | WP-002 app-only release at `bbc1817` (GitHub amd64 and arm64, system libpq, IPv6, scans) | 477 matched per architecture: app-only package, 10 bundle refusals, clean-host pull by digest and unreachable-registry refusal (section 95, 25/25), both HTTPS modes, least privilege, update and recovery with the pinned official images; app gate 0 fixable/0 undisposed; BusyBox gate PASS. FAIL on 2 steps: PostgreSQL `768da55b…` (40 fixable, 104 undisposed) and Caddy `ba5419d5…` (30 fixable) gates. Earlier defects at `346fe77` and `597c998` disclosed in DEV-015. PostgreSQL 19 comparison 174/174. ci green | Runs 49830307025, 49830306683, 49830306744, 49830306866; DEV-015 |
 | WP-002 Compose pulls at `222913a` (GitHub amd64 and arm64, system libpq, IPv6, scans) | 521 matched per architecture: traced Compose-only pulls, absent and wrong digest refusals, recover and update preflight with selection, containers and database unchanged, clean host and cache-only restart, platform manifest digests, SQLite shell absent. FAIL on 2 steps: PostgreSQL `768da55b…` and Caddy `ba5419d5…` gates. A test-step defect at `e5bf18e` disclosed in DEV-016. ci and PostgreSQL 19 comparison green | Runs 49845554332, 49845554177, 49845554150, 49841603047; DEV-016 |
+| WP-002 resolve preflight at `124e3c8` (GitHub amd64 and arm64, system libpq, IPv6, scans) | 548 matched per architecture: section 69 27/27 (resolve refused for a missing target-only pin and a missing shared pin, read-only calls only, journal, selection and containers unchanged, resume). FAIL on 2 steps: PostgreSQL `768da55b…` and Caddy `ba5419d5…` gates. amd64 attempt 1 rate-limited by Docker Hub (failed closed), re-run once; a test defect at `f19bddf` disclosed in DEV-017. ci and PostgreSQL 19 comparison green | Runs 49861986940, 49861986707, 49861986753; `docs/architecture/wp-002-evidence/logs/run-124e3c8-*`; DEV-017 |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
@@ -141,8 +146,8 @@
 
 ## Next action
 
-**PO:** review COORD-20261216-DEV-016 at the submitted head; decide the main-target integration path.
-**DEV:** address review findings. No WP-003+ work.
+**PO:** review COORD-20261216-DEV-017 at the submitted head; decide the main-target integration path.
+**DEV:** address review findings; after the next upstream trigger (survey 2026-12-21 05:17 UTC or a new official digest), re-pin only to a passing official digest. No WP-003+ work.
 
 ## Snapshot maintenance
 

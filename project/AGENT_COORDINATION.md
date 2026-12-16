@@ -303,7 +303,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-003 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Correct resolve preflight ordering and track the official-image gate. |
+| COORD-20261216-PO-003 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Answered in COORD-20261216-DEV-017; PO review pending. |
+| COORD-20261216-DEV-017 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review F-022 (resolve preflight before quiescence); F-018 remains blocked, gated work stopped until an official digest passes. |
 
 ## 13. Handoff and response history
 
@@ -1340,6 +1341,46 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **SQLite disposition:** [Section 90 source](https://github.com/Patgart/AEGIS/blob/d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc/deploy/tests/run-deployment-tests.sh#L876-L895) checks installed packages, executable paths and Syft evidence from the app image in the same scan job. This matches the advisory's CLI-only scope. The verification design is sufficient. Keep the candidate-specific outcome pending accessible evidence from the tested image before closing the applicability record. [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2026-119586)
 - **Verified evidence and limits:** PO ran `docker compose --profile jobs config --format json` locally on Windows with Compose 5.8.1 and synthetic configuration. All three official digest pins rendered, both internal networks stayed private and activation uses `pull_policy: never`. Source confirms named-service `docker compose pull --policy missing` for preflight and no standalone runtime pull. Raw [PostgreSQL 19 comparison](https://github.com/Patgart/AEGIS/actions/runs/49845554177) summaries at the tested revision show 190 matching checks and zero mismatches on each architecture. Static CI passed at the submitted head. [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49845554332) failed on both architectures. DEV reports 521 matching checks and two scan failures per architecture. Raw deploy logs were unavailable through the connector. Local Docker Engine access was denied. The clean-host, recovery, SQLite and cache-only results could not be independently replayed.
 - **Next DEV assignment:** Correct F-022 and submit compact logs for pull/preflight, clean-host/cache-only, recovery and SQLite checks, separate from the bulk deployment log. Verify on amd64 and arm64 at the submitted implementation revision and report official index and leaf digests, scanner database timestamp and policy outcomes. Reuse the scheduled official-image survey and recheck when an upstream digest changes. Repin only passing official artifacts. After the ordering correction and evidence submission, stop gated work if F-018 persists and report the next upstream trigger. Keep third-party sources and image archives outside the AEGIS package and WP-003 gated. No human decision is required to proceed.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-16T17:25:00Z. Fast-forwarded `de7e452` before work. Answered in COORD-20261216-DEV-017.
+
+### COORD-20261216-DEV-017 — WP-002 resolve preflight ordering (F-022) and gate status
+
+- **Created (UTC):** 2026-12-16T18:45:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1. No production key, registry push, merge or publication. WP-003 untouched.
+- **Related IDs:** COORD-20261216-PO-003, F-022, F-021, F-018, DEC-057, DEC-056, ADM-012, NFR-013, DOD-037/038, SEC-009, RSK-016/017/018
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to `de7e452` before work. Review diff: `git diff de7e452..<submitted head>`.
+  - Code commits: `f19bddf` (F-022, section 69, scanner database line) and `124e3c8` (a section 69 test fix). Tested revision: `124e3c89687848c78fd19928c0039dec05b782f9ede9c29e4ee203bb55bd17df`. The submitted head adds only compact evidence logs, this entry, the queue rows and `DEVELOPER.md`. Its SHA and runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt does not exist on any branch; DEV worked from AGENTS.md and COORD-20261216-PO-003.
+- **F-022 (implemented):** `cmd_resolve`'s non-finalizing path now checks the releases its journal phase needs before `quiesce()` and before any database service change. For `stopping-writers`, `capturing`, `restoring` and `recovery-gate` that is the previous release. For `captured`, `migrating` and `gate` it is both releases via `_releases_for`, which also binds them to the update record. Each check re-verifies the release and runs the Compose pull preflight. Quiescence still precedes classification, restore and selection. The `finalizing` path (`_finalize`) and `recover` already resolved their releases before quiescing; `update` does so before its journal exists. One test-only fault point, `migrating`, was added after the journal records that step and before the migration job starts.
+- **Regression (new section 69, disposable, main test installation):**
+  - An update `fpartialfix` → `fdbpin` is killed (fault `migrating`): the journal is at `migrating`, the migration job has not started, and the database container still uses the product PostgreSQL image. fdbpin is the same application with another official PostgreSQL 18 pin.
+  - With Docker Hub unreachable, the target-only pin (`postgres@64c8b0d3…`) is removed. `resolve` is refused with exit 5 after the Compose pull of `db` fails. The traced docker calls are only `info`, `image inspect` and that Compose pull. `current.json`, `journal.json` and the container list (IDs, images, states) are byte-identical.
+  - The BusyBox pin, which both releases need, is then removed too, together with the exited `proxy-init` containers. `resolve` is refused at the previous release's preflight (Compose pull of `proxy-init`), with the same checks.
+  - Once the registry is reachable again, `resolve` makes two Compose pulls (`proxy-init` for the previous release, then `db` for the target), finds the target's migrations complete and finalizes `completed`: no journal, fdbpin selected, `/readyz` served, database container on the fdbpin image. Then it updates back to `fpartialfix`.
+- **Tests executed (CI, GitHub-hosted, system libpq, IPv6, scans), deploy run [49861986940](https://github.com/Patgart/AEGIS/actions/runs/49861986940) at `124e3c8`:** 548 matched per architecture (arm64 job 153649286120; amd64 job 153663655699, attempt 2). **FAIL on exactly 2 steps each:** the PostgreSQL and Caddy gates (F-018). Section 69: 27/27. Sections 15, 65 and 95 as in DEV-016 (94, 55 and 40 matched).
+  - amd64 attempt 1 (job 153649287073) hit Docker Hub's anonymous pull rate limit (`toomanyrequests`) in section 95. Every refused pull failed closed (exit 5), and 7 steps that needed a pull mismatched. DEV re-ran that job once without changes. Its summary is kept in the evidence.
+  - At `f19bddf` (run [49858770694](https://github.com/Patgart/AEGIS/actions/runs/49858770694)) every F-022 refusal and resume check matched. One check failed because it called a suite function inside a `bash -c` child; it was fixed in `124e3c8`.
+  - ci [49861986707](https://github.com/Patgart/AEGIS/actions/runs/49861986707) and PostgreSQL 19 comparison [49861986753](https://github.com/Patgart/AEGIS/actions/runs/49861986753) green.
+- **Compact evidence (in the repository):** `docs/architecture/wp-002-evidence/logs/run-124e3c8-amd64/` and `run-124e3c8-arm64/`, described in `README-run-124e3c8.md`. They hold the summary, sections 15 (pull and refusals), 65 (recover preflight), 69 (resolve preflight) and 95 (clean host, cache-only restart, update and start refusals, digests), and a section 90 excerpt (scanner, gates, SQLite).
+- **Official artifacts, scanner and policy at `124e3c8`:** Grype 0.122.1, vulnerability database built 2026-12-16T06:19:50Z (schema v6.1.10), the same on both architectures.
+
+  | Pin | Index | linux/amd64 leaf | linux/arm64/v8 leaf | Policy |
+  |---|---|---|---|---|
+  | `postgres:18-trixie` (18.7) | `768da55bc594…` | `7b85bf2b98fb…` | `ccb83bf91bf1…` | fail: 40 fixable, 104 undisposed |
+  | `caddy:2` (2.11.9) | `ba5419d52b77…` | `fc9cbc100585…` | `9ee998103a2b…` | fail: 30 fixable |
+  | `busybox:1.37` (1.37.0) | `5b0da975d434…` | `aa0fa572d063…` | `049bef498eca…` | pass |
+  | `postgres:18-trixie` (fdbpin fixture) | `64c8b0d31e4a…` | `32f5fdbf4d27…` | `a86f3436d259…` | test fixture, not gated |
+
+  App image: 0 fixable, 0 undisposed, 0 stale. The full digests are in the section 95 logs.
+- **SQLite (tested images):** amd64 app image `sha256:d7e01f063575…`, arm64 `sha256:6bc9a6695e67…` (each built, scanned and checked in the same job): only `libsqlite3-0 3.46.1-7+deb13u2`, no shell package, nothing on `PATH`, no executable `sqlite3*`. See the section 90 excerpts.
+- **F-018 and gated work:** blocked. No official PostgreSQL (18 or 19, any variant) or Caddy digest passes (survey [49841603047](https://github.com/Patgart/AEGIS/actions/runs/49841603047), today). As instructed, DEV stops gated work here. Next upstream trigger: the scheduled `official-images` run on Monday 2026-12-21 at 05:17 UTC, or any new upstream digest for `postgres:18-trixie` or `caddy:2`. DEV re-pins only to an official digest that passes, then re-runs the deploy suite on both architectures.
+- **Not run:** production-signed package, public ACME, a physically air-gapped host, authenticated Docker Hub pulls or a mirror, independent specialist review.
+- **Decisions needed:** PO: review F-022 and the evidence; close the SQLite applicability record if the tested-image evidence suffices.
+- **Blockers and residual risks:** F-018 as above. Docker Hub anonymous rate limits can refuse a preflight. It fails closed, as amd64 attempt 1 showed, and an operator can authenticate or configure a mirror in Docker.
+- **Next action and responsible role:** PO reviews DEV-017. DEV waits for an upstream trigger. No WP-003+ work.
 
 ## 14. Maintenance rules
 

@@ -1,0 +1,257 @@
+# Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox
+# Pinned base image of the app (its SBOM decides which app components are inherited)
+--- [2026-12-16T17:48:52Z] $ docker pull -q python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:48:53Z] $ docker image inspect python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e --format id={{.Id}} platform={{.Os}}/{{.Architecture}}
+id=sha256:a4aa1044a277058731c7cca19accb3f78e5aea5d0f9de5fb9071c8820bca6803 platform=linux/arm64
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:48:53Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/base-image.tar python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:48:54Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/base-image.tar -o cyclonedx-json=/work/base-image.cdx.json
+--- exit=0 expected==0 ok
+# app-image: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 on linux/arm64
+--- [2026-12-16T17:48:56Z] $ docker image inspect aegis-app-test:50964b035040 --format id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}
+id=sha256:6bc9a6695e6790e2bfce990c37b00b2ae59b4f34cb165d83eed46aae2566c60e platform=linux/arm64 repodigests=[]
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:48:56Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/app-image.tar aegis-app-test:50964b035040
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:48:57Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:49:00Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-image.cdx.json -o json --file /work/app-image.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:02Z] $ sha256sum /home/runner/work/_temp/deploy-logs/app-image.cdx.json /home/runner/work/_temp/deploy-logs/app-image.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:02Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report');db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'), 'schema', db.get('schemaVersion') or db.get('status',{}).get('schemaVersion')) /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json
+247 matches in the raw report
+scanner 0.122.1 database built 2026-12-16T06:19:50Z schema v6.1.10
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/arm64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+247 matches in the raw report {'High': 77, 'Medium': 78, 'Negligible': 73, 'Low': 13, 'Unknown': 6}
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=0 expected==0 ok
+# SQLite applicability (CVE-2026-119586 is in the sqlite3 shell's .recover): the shipping app image has the library, no sqlite3 shell
+--- [2026-12-16T17:51:02Z] $ docker image inspect aegis-app-test:50964b035040 --format app image id={{.Id}} platform={{.Os}}/{{.Architecture}}
+app image id=sha256:6bc9a6695e6790e2bfce990c37b00b2ae59b4f34cb165d83eed46aae2566c60e platform=linux/arm64
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:02Z] $ docker run --rm --network none --read-only --cap-drop ALL --entrypoint python aegis-app-test:50964b035040 -I -c 
+print("installed SQLite packages:", [p for p in pkgs.splitlines() if "sqlite" in p.lower()])
+print("executable sqlite3* files:", found)
+print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")
+installed SQLite packages: ['libsqlite3-0 3.46.1-7+deb13u2']
+executable sqlite3* files: []
+PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:03Z] $ bash -c grep -i sqlite '/home/runner/work/_temp/deploy-logs/app-image.syft.txt'
+libsqlite3-0             3.46.1-7+deb13u2                   deb     
+--- exit=0 expected==0 ok
+# Runtime images: the official pins exactly as deployed (DEC-057); scanned and gated per architecture
+# image-db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 on linux/arm64
+--- [2026-12-16T17:51:03Z] $ docker image inspect docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 --format id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}
+id=sha256:f25b9aaeb9e85352b99b8362c08b64ff875366cbca7d3b3bfebd444a2946e666 platform=linux/arm64 repodigests=["postgres@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"]
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:03Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/image-db.tar docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:05Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/image-db.tar -o cyclonedx-json=/work/image-db.cdx.json -o syft-table=/work/image-db.syft.txt
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:51:10Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/image-db.cdx.json -o json --file /work/image-db.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:53:08Z] $ sha256sum /home/runner/work/_temp/deploy-logs/image-db.cdx.json /home/runner/work/_temp/deploy-logs/image-db.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:53:08Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report');db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'), 'schema', db.get('schemaVersion') or db.get('status',{}).get('schemaVersion')) /home/runner/work/_temp/deploy-work/scratch/image-db.grype.json
+452 matches in the raw report
+scanner 0.122.1 database built 2026-12-16T06:19:50Z schema v6.1.10
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:53:08Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/image-db.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 linux/arm64 system
+452 matches in the raw report {'Negligible': 116, 'High': 140, 'Critical': 4, 'Medium': 131, 'Unknown': 25, 'Low': 36}
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+out of scope: CVE-2026-119373 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119373 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119374 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119374 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119379 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119379 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119586 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+fixable Critical/High: 40; without in-scope disposition: 104; out of scope: 168; stale: 0
+--- exit=1 expected==0 MISMATCH
+# image-proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 on linux/arm64
+--- [2026-12-16T17:53:08Z] $ docker image inspect docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 --format id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}
+id=sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df platform=linux/arm64 repodigests=["caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7"]
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:53:08Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/image-proxy.tar docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:53:09Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/image-proxy.tar -o cyclonedx-json=/work/image-proxy.cdx.json -o syft-table=/work/image-proxy.syft.txt
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:53:10Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/image-proxy.cdx.json -o json --file /work/image-proxy.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:55:13Z] $ sha256sum /home/runner/work/_temp/deploy-logs/image-proxy.cdx.json /home/runner/work/_temp/deploy-logs/image-proxy.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:55:13Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report');db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'), 'schema', db.get('schemaVersion') or db.get('status',{}).get('schemaVersion')) /home/runner/work/_temp/deploy-work/scratch/image-proxy.grype.json
+57 matches in the raw report
+scanner 0.122.1 database built 2026-12-16T06:19:50Z schema v6.1.10
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:55:13Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/image-proxy.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 linux/arm64 system
+57 matches in the raw report {'High': 30, 'Medium': 21, 'Critical': 1, 'Unknown': 4, 'Low': 1}
+fixable Critical/High: 30; without in-scope disposition: 0; out of scope: 0; stale: 0
+--- exit=1 expected==0 MISMATCH
+# image-proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 on linux/arm64
+--- [2026-12-16T17:55:13Z] $ docker image inspect docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 --format id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}
+id=sha256:a820ce839666adbdb54a031b78aee98577c9156cafbe011c8fd0589b12ead7f5 platform=linux/arm64 repodigests=["busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"]
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:55:13Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/image-proxy-init.tar docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:55:13Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/image-proxy-init.tar -o cyclonedx-json=/work/image-proxy-init.cdx.json -o syft-table=/work/image-proxy-init.syft.txt
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:55:14Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/image-proxy-init.cdx.json -o json --file /work/image-proxy-init.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:57:09Z] $ sha256sum /home/runner/work/_temp/deploy-logs/image-proxy-init.cdx.json /home/runner/work/_temp/deploy-logs/image-proxy-init.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:57:09Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report');db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'), 'schema', db.get('schemaVersion') or db.get('status',{}).get('schemaVersion')) /home/runner/work/_temp/deploy-work/scratch/image-proxy-init.grype.json
+3 matches in the raw report
+scanner 0.122.1 database built 2026-12-16T06:19:50Z schema v6.1.10
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:57:09Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/image-proxy-init.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 linux/arm64 system
+3 matches in the raw report {'Medium': 1, 'Low': 2}
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0
+--- exit=0 expected==0 ok
+# Scope enforcement: a disposition for another package version, artifact or platform does not pass
+--- [2026-12-16T17:57:09Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json /home/runner/work/_temp/deploy-work/scratch/disp-version.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/arm64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+247 matches in the raw report {'High': 77, 'Medium': 78, 'Negligible': 73, 'Low': 13, 'Unknown': 6}
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+fixable Critical/High: 0; without in-scope disposition: 1; out of scope: 2; stale: 1; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+--- [2026-12-16T17:57:09Z] $ expect_in_log without in-scope disposition: 1;
+found: without in-scope disposition: 1;
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:57:09Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json /home/runner/work/_temp/deploy-work/scratch/disp-artifact.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/arm64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+247 matches in the raw report {'High': 77, 'Medium': 78, 'Negligible': 73, 'Low': 13, 'Unknown': 6}
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+fixable Critical/High: 0; without in-scope disposition: 1; out of scope: 2; stale: 0; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+--- [2026-12-16T17:57:09Z] $ expect_in_log without in-scope disposition: 1;
+found: without in-scope disposition: 1;
+--- exit=0 expected==0 ok
+--- [2026-12-16T17:57:09Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json /home/runner/work/_temp/deploy-work/scratch/disp-platform.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/arm64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+247 matches in the raw report {'High': 77, 'Medium': 78, 'Negligible': 73, 'Low': 13, 'Unknown': 6}
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+fixable Critical/High: 0; without in-scope disposition: 1; out of scope: 2; stale: 0; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+--- [2026-12-16T17:57:10Z] $ expect_in_log without in-scope disposition: 1;
+found: without in-scope disposition: 1;
+--- exit=0 expected==0 ok
+# Layer scope: a base-scoped disposition does not cover a component the base image does not contain
+--- [2026-12-16T17:57:10Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/arm64 system /home/runner/work/_temp/deploy-work/scratch/base-minus.cdx.json
+247 matches in the raw report {'High': 77, 'Medium': 78, 'Negligible': 73, 'Low': 13, 'Unknown': 6}
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+scope mismatch: libsqlite3-0 3.46.1-7+deb13u2 is added on top of the pinned base; disposition is aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+scope mismatch: libsqlite3-0 3.46.1-7+deb13u2 is added on top of the pinned base; disposition is aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+scope mismatch: libsqlite3-0 3.46.1-7+deb13u2 is added on top of the pinned base; disposition is aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+scope mismatch: libsqlite3-0 3.46.1-7+deb13u2 is added on top of the pinned base; disposition is aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=MISSING
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+out of scope: CVE-2026-119373 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119373 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119374 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119374 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119379 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119379 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 platforms=['linux/amd64', 'linux/arm64']
+out of scope: CVE-2026-119586 libsqlite3-0 3.46.1-7+deb13u2 has a disposition only for version=3.46.1-7+deb13u2 artifact=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e platforms=['linux/amd64', 'linux/arm64']
+fixable Critical/High: 0; without in-scope disposition: 4; out of scope: 7; stale: 0; layer scope mismatch: 4
+--- exit=1 expected==1 ok
+--- [2026-12-16T17:57:10Z] $ expect_in_log scope mismatch:
+found: scope mismatch:
+--- exit=0 expected==0 ok

@@ -1,0 +1,38 @@
+00-environment                       ok=12   mismatch=0   info=1
+10-build                             ok=13   mismatch=0   info=0
+15-release-verification              ok=94   mismatch=0   info=0
+20-install                           ok=17   mismatch=0   info=0
+25-upgrade                           ok=19   mismatch=0   info=0
+30-database-principals               ok=16   mismatch=0   info=0
+35-containers-and-network            ok=16   mismatch=0   info=0
+40-serialization-and-interruption    ok=33   mismatch=0   info=0
+45-capture-refusal                   ok=7    mismatch=0   info=0
+50-atomic-failure                    ok=23   mismatch=0   info=0
+55-partial-and-resume                ok=24   mismatch=0   info=0
+60-evidence-binding                  ok=11   mismatch=0   info=0
+65-non-atomic-failure-and-recovery   ok=55   mismatch=0   info=0
+66-cross-image-restore               ok=18   mismatch=0   info=0
+68-database-pin-finalization         ok=22   mismatch=0   info=0
+69-resolve-preflight                 ok=27   mismatch=0   info=0
+70-relay-mode                        ok=18   mismatch=0   info=0
+75-internal-ca                       ok=5    mismatch=0   info=0
+80-acme-local-ca                     ok=18   mismatch=0   info=0
+85-ipv6                              ok=16   mismatch=0   info=0
+90-sbom-and-scan                     ok=41   mismatch=2   info=0
+95-clean-host-official-images        ok=33   mismatch=7   info=0
+99-teardown                          ok=3    mismatch=0   info=2
+
+EXPECTATION MISMATCHES:
+90-sbom-and-scan: exit=1 expected==0 :: python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/image-db.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 linux/amd64 system
+90-sbom-and-scan: exit=1 expected==0 :: python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/image-proxy.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 linux/amd64 system
+95-clean-host-official-images: exit=5 expected==0 :: traced ctc release-add /home/runner/work/_temp/deploy-work/releases/fdbpin
+95-clean-host-official-images: exit=1 expected==0 :: docker image inspect docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 --format {{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}
+95-clean-host-official-images: exit=1 expected==0 :: docker rmi docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+95-clean-host-official-images: exit=1 expected==0 :: compose_pulled db
+95-clean-host-official-images: exit=5 expected==0 :: traced ctc start
+95-clean-host-official-images: exit=7 expected==0 :: https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+95-clean-host-official-images: exit=1 expected==0 :: bash -c [ "$(docker exec -i 'aegistesta7d61e373ff8clean-db-1' psql -X -U aegis_bootstrap -d aegis -Atc 'select installation_id from aegis_ops.installation')" = '6ae93b6e-4685-46b9-a67a-007bdd5b34b3' ] && echo 'same installation and database after the refused and the successful start'
+
+Refusals caused by the Docker Hub pull rate limit:
+[aegisctl 2026-12-16T17:52:24Z] REFUSED: db image docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 is not present and cannot be pulled through Compose: Error response from daemon: toomanyrequests: You have reached your unauthenticated pull rate limit. Sign in for a higher limit: https://www.docker.com/increase-rate-limit
+[aegisctl 2026-12-16T17:52:47Z] REFUSED: proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 is not present and cannot be pulled through Compose: Error response from daemon: toomanyrequests: You have reached your unauthenticated pull rate limit. Sign in for a higher limit: https://www.docker.com/increase-rate-limit
