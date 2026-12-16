@@ -22,12 +22,16 @@ still compatible with it, or stops and requires a verified restore.
 
    **Runtime images (DEC-057).** A release contains only the AEGIS application image and the
    deployment bundle. PostgreSQL, Caddy and BusyBox are the official Docker Hub images, pinned
-   in the signed bundle as `docker.io/library/<name>:<tag>@sha256:<digest>`. `release-add` pulls
-   each pin by digest if it is not already present. The host therefore needs access to Docker
+   in the signed bundle as `docker.io/library/<name>:<tag>@sha256:<digest>`. Before it changes
+   anything, `aegisctl` has Docker Compose pull each pin that is not present, using the verified
+   bundle's own configuration (`docker compose pull --policy missing <service>`); starting a
+   service never pulls (`pull_policy: never`). This preflight runs in `release-add`, `install`,
+   `start`, `update`, `resolve` and `recover`; if it fails, a running installation keeps its
+   selected release, containers and database. The host therefore needs access to Docker
    Hub (`registry-1.docker.io`, `auth.docker.io` and its blob storage) when you add a release or
    when a pinned image has been removed; a registry mirror configured in Docker works the same
-   way. If a pin cannot be pulled, or the bundle names any other image, the command is refused
-   (exit 5) and nothing changes. Starting and restarting need no registry while the images stay
+   way. If a pin cannot be pulled (registry unreachable, wrong or unknown digest), or the bundle
+   names any other image, the command is refused (exit 5) and nothing changes. Starting and restarting need no registry while the images stay
    on the host, so do not prune them. Hosts without registry access are not supported yet
    (ADM-017, planned for WP-068).
 2. Make sure `AEGIS_HOME/evidence` has room for one full `pg_dump` of the database.

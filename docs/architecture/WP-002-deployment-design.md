@@ -450,10 +450,18 @@ DEC-054. Sections 13.3 and 13.4 describe superseded work; the code was removed (
   `<repository>:<tag>@sha256:<index digest>`, each with `pull_policy: never`. `aegisctl` checks
   every image line of every compose file in the bundle: only the app variable and these three
   pins are allowed, each pin must be in its role's official repository with a digest.
-- **Pull and fail-closed behaviour.** `release-add`, `install`, `start`, `update`, `resolve` and
-  `recover` make sure each pinned image is present for the host platform, pulling it by digest
-  when it is missing. If the pull fails (registry unreachable, digest unknown) or the image is
-  for another platform, the command is refused with exit 5 before anything changes. Docker
+- **Pull and fail-closed behaviour (F-021, COORD-20261216-PO-002).** `release-add`, `install`,
+  `start`, `update`, `resolve` and `recover` first make sure each pinned image is present for the
+  host platform. Missing pins are retrieved by Compose itself from the verified bundle:
+  `docker compose -p <project> -f <bundle>/compose.yaml pull --quiet --policy missing <services>`
+  for exactly the runtime services whose image is absent. `--policy missing` overrides
+  `pull_policy: never` for that pull only, so `up` and `run` during activation never pull. The
+  app image stays the verified local image and is never pulled. aegisctl has no standalone
+  `docker pull`. This preflight runs before the caller stops, starts, journals or registers
+  anything: `update` checks the previous and target releases before its journal exists and
+  `recover` before any restore. If the pull fails (registry unreachable, wrong or unknown digest)
+  or the image is for another platform, the command is refused with exit 5 and the selected
+  release, containers and database are unchanged. Docker
   verifies pulled content against the digest. Present images are reused, so a restart needs no
   registry. Pre-staging images on hosts without registry access stays with ADM-017/WP-068,
   outside the AEGIS package.
@@ -461,19 +469,29 @@ DEC-054. Sections 13.3 and 13.4 describe superseded work; the code was removed (
   Docker Hub's blob storage when a release is added or an image is missing. Docker Hub's
   anonymous pull limits apply; an operator can log in to Docker Hub or use a registry mirror
   configured in Docker itself. A mirror is transparent to the digest check.
-- **Tests.** Section 15: the product release contains exactly the four files, one image and
-  configuration; nine validly re-signed copies are refused (unpinned, short name, other
-  registry, other repository, local image ID, extra image, missing `pull_policy`, format 2,
-  service entries) and so is an official reference with a digest the registry does not have.
-  Section 95: on a host with no images, `release-add` pulls the three pins by digest, `install`
-  serves; with Docker Hub unreachable, `stop`/`start` works, and `start` with a removed pin is
-  refused with no container created; once reachable again, `start` pulls it and the data is kept.
+- **Tests.** Every docker call of the commands under test is recorded through a PATH shim
+  (`traced`), so the logs show that pins were pulled by `docker compose ... pull --policy missing`
+  and by nothing else. Section 15: the product release contains exactly the four files, one image
+  and configuration; nine validly re-signed copies are refused with no pull attempted (unpinned,
+  short name, other registry, other repository, local image ID, extra image, missing
+  `pull_policy`, format 2, service entries); an official reference with a digest the registry
+  does not have and a wrong digest (Caddy's under the PostgreSQL repository) are refused after
+  the Compose pull fails. Section 65: with a pinned image removed and Docker Hub unreachable,
+  `recover` is refused before any restore with the journal and selection unchanged. Section 95:
+  on a host with no images, `release-add` has Compose pull the three pins, `install` and the
+  cache-only restart pull nothing; with Docker Hub unreachable, `update` to a release whose
+  PostgreSQL pin is absent is refused with the same containers, installation and databases and
+  no journal, and `start` with a removed pin is refused with no container created; once
+  reachable again, `start` has Compose pull it and the data is kept. Each tested pin's index
+  digest and this platform's manifest digest are recorded. Section 90 checks the shipping app
+  image for the SQLite shell (CVE-2026-119586 applicability).
   Section 68 updates between two official PostgreSQL 18 digests (`fdbpin`) and back.
 - **Image selection.** `deploy/security/survey-official-images.sh` (workflow `official-images`)
   resolves the listed official tags to their current digests on both architectures and records
   SBOM, raw scan and gate result per image. Results are in `deploy/INVENTORY.md`.
 - **PostgreSQL 19 comparison.** Workflow `postgres-major-comparison` runs suite sections 00-35
-  with the database pin replaced by `postgres:19-trixie` in the runner's checkout only.- **App image security update.** The Grype database of 2026-12-16 reports CVE-2026-150246 (shadow,
+  with the database pin replaced by `postgres:19-trixie` in the runner's checkout only.
+- **App image security update.** The Grype database of 2026-12-16 reports CVE-2026-150246 (shadow,
   fixable High) in the pinned Python base, which is still the current `python:3.14-slim-trixie`
   digest. Release builds install `login.defs` and `passwd` 1:4.17.5-0+deb13u1 from the base's
   signed Debian archive at exact versions and hold them (`deploy/image/debian-updates.txt`). The

@@ -942,15 +942,18 @@ clean_state(){ cat "$HC/state/current.json"; echo; ls "$HC/state"
   docker ps -a --filter "label=com.docker.compose.project=$PROJECTC" --format '{{.ID}} {{.Names}} {{.Image}} {{.State}}' | sort
   docker exec -i "$PROJECTC-db-1" psql -X -U aegis_bootstrap -d aegis -Atc "select installation_id from aegis_ops.installation; select string_agg(datname, ',' order by datname) from pg_database"; }
 pin_digests(){ # the pinned index digest and this host's platform manifest digest of each reference
-  local r; for r in "$@"; do docker manifest inspect "${r%%:*}@${r##*@}" | python3 -c '
+  local r host; host=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
+  for r in "$@"; do docker manifest inspect "${r%%:*}@${r##*@}" | python3 -c '
 import json, sys
 ref, host = sys.argv[1], sys.argv[2].split("/")
-idx = json.load(sys.stdin)
-mine = [m for m in idx.get("manifests", []) if [m["platform"]["os"], m["platform"]["architecture"]] == host]
-print(f"{ref}\n  index {ref.rsplit(\"@\", 1)[1]} ({len(idx.get(\"manifests\", []))} entries)")
+entries = json.load(sys.stdin).get("manifests", [])
+print(ref)
+print("  index", ref.rsplit("@", 1)[1], "with", len(entries), "entries")
+mine = [m for m in entries if [m["platform"]["os"], m["platform"]["architecture"]] == host]
 for m in mine:
-    print(f"  {m[\"platform\"][\"os\"]}/{m[\"platform\"][\"architecture\"]}{(\"/\" + m[\"platform\"][\"variant\"]) if m[\"platform\"].get(\"variant\") else \"\"} manifest {m[\"digest\"]}")
-sys.exit(0 if mine else 1)' "$r" "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" || return 1; done; }
+    p = m["platform"]
+    print("  platform", "/".join(x for x in (p["os"], p["architecture"], p.get("variant", "")) if x), "manifest", m["digest"])
+sys.exit(0 if mine else 1)' "$r" "$host" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans

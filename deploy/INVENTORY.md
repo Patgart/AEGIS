@@ -20,8 +20,9 @@ licence metadata of every installed Debian and Python package.
 
 The signed release contains only the AEGIS app image and the deployment bundle. The bundle pins
 each third-party runtime image as a fully qualified official Docker Hub reference by its
-multi-architecture index digest (amd64 and arm64); `aegisctl` pulls exactly that reference and
-refuses any other image. Digests observed and surveyed on 2026-12-16 (workflow `official-images`).
+multi-architecture index digest (amd64 and arm64); a missing pin is pulled by Docker Compose
+(`docker compose pull --policy missing <service>`, aegisctl preflight) and any other image is
+refused. Digests observed and surveyed on 2026-12-16 (workflow `official-images`).
 
 | Component | Reference | Licence | Provenance | Role |
 |---|---|---|---|---|
