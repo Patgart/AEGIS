@@ -196,13 +196,19 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-057 — Official runtime images through Docker Compose
+
+- **Human direction, 2026-12-16 UTC:** Keep third-party runtime software such as PostgreSQL outside the AEGIS release package and pull it through Docker Compose from its official repository. Apply this to PostgreSQL, Caddy, BusyBox and other separate runtime images. Use official Docker Hub references pinned to verified digests under DEC-056. Preserve AEGIS application signing and its AGPL-3.0-only licence.
+- **PO disposition:** Supersede DEC-055's bundled runtime image design. The derived-image adoption, distribution and Caddy launcher approval requests are closed because the shipping path uses upstream images. Existing third-party components embedded in the application retain their applicable obligations. Operator pre-staging outside the AEGIS archive is the offline direction for ADM-017/WP-068.
+- **Open gate:** WP-002 remains Changes Requested. Official-image scans and exact deployment evidence still gate acceptance. PostgreSQL 18.7 remains the development baseline while DEV compares stable 19.0 and supported official 18 digests. A major change needs separate migration/restore evidence. See [COORD-20261216-PO-001](AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment) and [PostgreSQL versioning policy](https://www.postgresql.org/support/versioning/).
+
 ### DEC-056 — Current stable dependencies
 
 - **Authority and status (2026-12-15 UTC):** Human owner directed AEGIS to use the latest dependency versions. PO sets the release engineering policy: use the latest stable upstream release compatible with the supported deployment and approved architecture. Check current upstream versions and advisories for direct dependencies, locked transitive dependencies and deployed images when updating and preparing a candidate. Record upstream references, checked versions, exact tested versions and image digests.
 - **Verification:** Keep exact lockfiles and image digests. Apply the existing compatibility, security, licence, migration and recovery gates. Use a supported prior version when the latest candidate fails a gate or requires a separately approved architecture change. Record the reason, owner and next check or resolution trigger. The policy does not bypass SEC-009 or confer a production dependency decision.
 - **WP-002 application:** Check current stable PostgreSQL and Caddy upstream artifacts before selecting derived replacements, and check the candidate build and application dependencies. Prefer passing upstream images. Apply approved updates within WP-002 scope, and submit any material dependency or deployment change through the existing approval path. See [COORD-20261215-PO-002](AGENT_COORDINATION.md#coord-20261215-po-002--dependency-version-and-application-licence-direction).
 
-### DEC-055 — Signed archives for the WP-002 image remediation candidate
+### DEC-055 — Signed archives for the WP-002 image remediation candidate (superseded by DEC-057)
 
 - **PO decision, 2026-12-15 UTC:** Select signed release archives for the isolated integration candidate. The project keeps the single existing operator trust path and avoids a new mandatory project registry. Test all required offline images and preserve a documented update path for the existing manifest format. Registry distribution is deferred.
 - **Evidence:** [DEV-013 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7717843967) at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`. [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202) confirms 414 matched checks on each architecture in fixture mode. The bundle still uses the official images, and the proposed signed delivery mechanism is absent from both installer and release builder. F-019 and F-020 remain open.

@@ -71,6 +71,8 @@ At review of `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`,
 
 At review of `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`, PO accepted the runtime evidence for the exercised fixture paths. DEC-055 selects the single-trust-root signed archive approach for an isolated multi-image candidate. Verify every mandatory image and the bundle against the signed manifest before loading, confirm offline deployment without a registry, and prove official-origin restore and cross-image transitions. Existing adopted image roles and product pins remain in force pending adoption. See [COORD-20261215-PO-001](../../project/AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment).
 
+DEC-057 supersedes bundled third-party runtime archives. The signed AEGIS bundle pins official PostgreSQL, Caddy and BusyBox images by digest for Compose pulls. Any offline pre-staging is operator-managed outside the AEGIS package and tracked under ADM-017/WP-068. Verify the selected official images, startup failure on unavailable dependencies and the update and restore paths before accepting WP-002. See [COORD-20261216-PO-001](../../project/AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

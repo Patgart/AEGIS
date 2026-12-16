@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. [COORD-20261215-PO-001](AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment) assigns signed multi-image integration and evidence corrections.
+- **Status:** Changes Requested. [COORD-20261216-PO-001](AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment) assigns the official-image shipping path and scan remediation.
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -158,10 +158,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve deployment and migration ADR; verify clean install, private ports and failure recovery.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
-- **Implementation reference:** [DEV-013 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7717843967) at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`.
-- **Verification evidence:** [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202) verified 414 matched checks per architecture in fixture mode. Default [product deploy run 49419072937](https://github.com/Patgart/AEGIS/actions/runs/49419072937) remains red. Exact product delivery and official-origin restore evidence are pending.
-- **Review decision and revision:** Changes Requested at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`. Fixture regression evidence accepted for the exercised F-015/F-016/F-017 cases. No implementation acceptance.
-- **Remaining risks / blockers:** F-018 official scan failures and unresolved candidate applicability. F-019 provenance and cross-image restore proof. F-020 Caddy launcher parity and attribution. DEC-055 signed package evidence and human authority for product adoption remain pending.
+- **Implementation reference:** [DEV-014](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7738377877) at `144b8d061ce64d0c71b3117fbfe17a25f5998be5d78c833154465abac0eb7efe`.
+- **Verification evidence:** [candidate CI](https://github.com/Patgart/AEGIS/actions/runs/49497126736) passed 515/515 checks per architecture for the superseded candidate; [default deployment CI](https://github.com/Patgart/AEGIS/actions/runs/49497126366) failed on both. Official-image product verification is pending.
+- **Review decision and revision:** Changes Requested at `144b8d061ce64d0c71b3117fbfe17a25f5998be5d78c833154465abac0eb7efe`. DEC-057 selects official runtime images through Compose.
+- **Remaining risks / blockers:** F-018 official PostgreSQL and Caddy scan failures and exact product delivery, update and recovery verification.
 
 ### WP-003 — Application shell, API and internationalisation
 

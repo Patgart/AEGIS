@@ -194,6 +194,15 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 official image review — 2026-12-16 UTC
+
+Source: [DEV-014](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7738377877), [candidate CI](https://github.com/Patgart/AEGIS/actions/runs/49497126736), [default deployment CI](https://github.com/Patgart/AEGIS/actions/runs/49497126366) and [COORD-20261216-PO-001](AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment).
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017 | Official-origin restore to the prototype replacement passed on both architectures. Repeat supported update and recovery against the approved official product pins. Reserve major-version transitions for explicit migration and recovery review. |
+| RSK-018, RSK-021, RSK-036 | Pull verified upstream runtime digests through Compose. The official PostgreSQL and Caddy scan failures are still release blockers. Test unavailable registry/artifact behavior and preserve image attribution, scan evidence and applicable notices for the app payload. No ratings lowered and no risk exception granted. |
+
 ### WP-002 integrated candidate review — 2026-12-15 UTC
 
 Source: [DEV-013 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7717843967) at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`, [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202) and [COORD-20261215-PO-001](AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment). Risk ratings, owners and release gates remain in force.
