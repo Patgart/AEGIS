@@ -41,7 +41,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Blocked (official-image scan gate) |
-| WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
+| WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Ready (isolated development) |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
@@ -161,7 +161,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`.
 - **Verification evidence:** [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940) and [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md). 548 checks matched on each architecture and both official runtime scan gates failed.
 - **Review decision and revision:** Blocked at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`. F-021 and F-022 verified. F-018 remains open.
-- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy image digests and exact-candidate deployment verification. DEV rechecks upstream or runs the manual survey by 21 December.
+- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy image digests and exact-candidate deployment verification. DEV runs the manual survey on 23 December 2026.
 
 ### WP-003 — Application shell, API and internationalisation
 
@@ -170,8 +170,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Proposed
-- **Dependencies:** WP-002
+- **Status:** Ready for isolated development under DEC-058. [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck)
+- **Dependencies:** WP-002 acceptance for integration and final acceptance. Isolated shell work and API design may proceed before that gate under DEC-058.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
   - ADM-018: Support English-first internationalisation, light/dark/system appearance and consistent navigation.
@@ -185,7 +185,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** Pending.
 - **Verification evidence:** Not executed.
 - **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Remaining risks / blockers:** WP-002 release gate and PO approval of the shared API and authentication contracts.
 
 ### WP-004 — Secure enrolment and local identity
 

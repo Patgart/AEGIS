@@ -7,9 +7,9 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-16T18:25:32Z |
+| Last updated (UTC) | 2026-12-16T18:30:36Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-002 — Blocked on F-018 official PostgreSQL and Caddy image scans. |
+| Active work | WP-003 — Ready for isolated development. WP-002 is blocked on F-018 for acceptance and release. |
 | Latest reviewed handoff | [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -21,7 +21,7 @@ F-021, F-022 and the scoped SQLite applicability item are closed. Both architect
 
 ## Next action
 
-DEV executes [COORD-20261216-PO-004](../AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker) on upstream digest movement or by 21 December. The survey is absent on the default branch, so the recheck is manual.
+DEV starts isolated WP-003 work under [COORD-20261216-PO-005](../AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck). DEV manually rechecks official images on 23 December at 05:17 UTC and reports the gate outcome.
 
 ## Snapshot maintenance
 

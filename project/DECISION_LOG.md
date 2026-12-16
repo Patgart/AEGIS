@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-058 — Continue development while F-018 is open
+
+- **Human direction (2026-12-16 UTC):** Continue project development now. Move the manual F-018 official PostgreSQL and Caddy image recheck to 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin).
+- **PO sequencing decision:** Authorise bounded WP-003 development independent of WP-002 production deployment. Keep WP-002 acceptance and v0.1 release gated on passing official image scans and exact-candidate verification. Keep DEC-057 and SEC-009 in force. No risk exception, merge or publication approval.
+- **Scope and evidence:** Implement the isolated application shell and prepare the API and same-origin design for PO review. WP-003 integration and final acceptance still depend on WP-002. See [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck).
+
 ### DEC-057 follow-up — Recovery verification and official image blocker (2026-12-16 UTC)
 
 - **Decision:** WP-002 Blocked at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`. F-021 and F-022 are verified for the exercised paths. Close the provisional SQLite item for the tested app images, which lack the affected shell. Official image findings F-018 still fail SEC-009. No exception granted.

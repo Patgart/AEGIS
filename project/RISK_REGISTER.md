@@ -194,6 +194,10 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### F-018 sequencing and recheck — 2026-12-16 UTC
+
+RSK-018 remains open. The official PostgreSQL and Caddy scan gate still blocks WP-002 acceptance and v0.1 release. DEV rechecks the exact official images manually on 23 December. DEC-058 authorises isolated WP-003 development while the gate is open. [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck)
+
 ### WP-002 recovery closure and external dependency gate — 2026-12-16 UTC
 
 Source: [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843), [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md) and [COORD-20261216-PO-004](AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).

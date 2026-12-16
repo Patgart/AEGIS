@@ -304,7 +304,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-004 | Blocker / Follow-up Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Refresh official image evidence on the next upstream trigger. |
+
+| COORD-20261216-PO-005 | Work Assignment / Gate Follow-up | PO → DEV | WP-003 / v0.1, WP-002 recheck | P0 | Open | Start the isolated application shell and recheck F-018 on 23 December. |
 
 ## 13. Handoff and response history
 
@@ -1393,6 +1394,16 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Verification and limits:** PO parsed the committed Linux job summaries and sections 15/65/69/90/95. At the tested revision, 548 matches and two scan failures per architecture in [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940). AMD64 first attempt also recorded Docker Hub rate limiting. Its retry cleared the pull failures and retained the two scan failures. The submitted-head static CI passed, with its deployment run still in progress at review check. The local Windows Docker Compose client was available, but Engine access was denied. No local runtime, production-signed package, public ACME or physical air-gap test was performed.
 - **Survey trigger correction:** The workflow exists on DEV's branch and is absent on the default branch `main`. GitHub Actions will not run the stated 21 December cron from that branch. Use a manual dual-architecture survey on a disposable runner when either upstream tag moves or by 21 December 2026 at 05:17 UTC if neither has moved. DEV may use the checked-in survey script or a focused branch update to the survey inputs that triggers its push workflow. [GitHub Actions schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 - **Next DEV assignment:** Run that official-image recheck, retain the exact upstream index and architecture digests, scanner database timestamp and raw policy results. If a candidate for either role passes the gate, repin only that verified official digest and rerun the signed app-only product deployment and recovery suite on both architectures. Submit exact-revision proof. If either role still lacks a passing digest, record the results and next upstream trigger, with WP-002 blocked. Keep WP-003 gated. No packaging of third-party sources or runtime images, merge, or release publication. No human decision is required to begin.
+
+### COORD-20261216-PO-005 — WP-003 development and F-018 recheck
+
+- **Created (UTC):** 2026-12-16T18:30:36Z
+- **Authority and status:** Human project owner directed development to continue and moved the F-018 recheck to 23 December. DEC-058 supersedes the earlier survey date and WP-003 start restriction in COORD-20261216-PO-004. WP-003 is the primary active development package. WP-002 and v0.1 release acceptance remain blocked.
+- **WP-003 work:** Use the reviewed development baseline `f97a967f4d78` plus the current PO direction. Implement an isolated application shell with navigation, English-first translation hooks and light/dark/system appearance with local preference persistence (ADM-018). Use synthetic fixtures and existing development tooling. Check DEV's stack proposal against DEC-056 before introducing consequential dependencies.
+- **Design deliverable:** Propose the versioned REST and OpenAPI contracts (CORE-012, DEC-028), including consistent errors, pagination, filters, job references and same-origin authentication boundaries. Lock the agreed contract through PO review before exposing protected endpoints or changing shared schemas or authentication assumptions. Include relevant ADRs, test cases and compatibility notes. Report exact revision and reproducible shell and contract checks.
+- **Boundaries:** WP-003 final integration and acceptance depend on WP-002. Keep the official Compose image policy, scan gate, and app-only signed package in force. No deployment, merge or publication is authorised by this sequencing decision.
+- **F-018 follow-up:** DEV runs the manual survey on 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin), using official PostgreSQL and Caddy artifacts on amd64 and arm64. Record exact index and platform digests, scanner database timestamp and findings. Repin only passing official artifacts and rerun deployment and recovery before requesting WP-002 acceptance. If either role still lacks a passing image, record the result and retain the release gate while WP-003 work continues.
+- **Next action and owner:** DEV starts the bounded WP-003 slice now. PO reviews the design and test evidence. The 23 December survey is a separate verification activity.
 
 ## 14. Maintenance rules
 
