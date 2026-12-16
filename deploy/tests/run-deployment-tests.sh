@@ -762,13 +762,14 @@ step registry_unblock
 step traced ctl resolve
 step bash -c "grep -cE '^compose -p .* pull --quiet --policy missing (proxy-init|db)\$' '$SCR/docker-calls.log' | grep -qx 2 && grep -E ' pull ' '$SCR/docker-calls.log'"
 step expect_in_log "finalized: completed"
-step bash -c "! test -e '$H/state/journal.json' && [ \"\$(cur release)\" = fdbpin ] && echo \"selected: \$(cat '$H/state/current.json')\""
+selected_is(){ ! test -e "$H/state/journal.json" && [ "$(cur release)" = "$1" ] && echo "no open journal; selected: $(cat "$H/state/current.json")"; }
+step selected_is fdbpin
 step https_get "$SCR/server-ca.pem" /readyz
 step svc_image db "$DBPIN"
 note "Back to fpartialfix for the following sections"
 step ctl update fpartialfix
 step svc_image db "$DB_ID"
-unset -f resolve_state read_only_calls same69
+unset -f resolve_state read_only_calls same69 selected_is
 
 section 70-relay-mode
 note "Relay: installer-generated operator-proxy client CA; the operator's proxy is the public endpoint"
