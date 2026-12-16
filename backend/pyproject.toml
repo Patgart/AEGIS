@@ -24,6 +24,11 @@ dev = [
     "django-stubs==6.1.3",
     "pip-audit==2.10.1",
     "cyclonedx-bom==9.0.2",
+    # WP-003 API contract checks (dev only): OpenAPI 3.1 validation and example checks.
+    "openapi-spec-validator==0.9.0",
+    "openapi-schema-validator==0.9.0",
+    "pyyaml==6.0.5",
+    "types-pyyaml==6.0.12.20261216",
 ]
 
 [tool.uv]

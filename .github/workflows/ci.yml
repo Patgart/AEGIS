@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# WP-001 CI and security baseline (DEC-027 D-09/D-10/D-11, COORD-20261214-PO-004).
+# WP-001 CI and security baseline; WP-003 adds the frontend job and API contract tests (DEC-027 D-09/D-10/D-11, COORD-20261214-PO-004).
 # - Read-only token for every job; no secrets; no pull_request_target.
 # - Third-party actions pinned to full commit SHAs; downloaded tools verified by hash.
 # - actions/checkout v6.1.0 includes SHA-256 object-format support (actions/checkout#2439).
@@ -101,6 +101,72 @@ jobs:
         with:
           name: backend-sbom
           path: ci-output/
+          if-no-files-found: error
+          retention-days: 30
+
+  frontend:
+    name: frontend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Official Node.js LTS tarball, hash from nodejs.org/dist/v26.15.0/SHASUMS256.txt (DEC-027 D-08).
+      NODE_VERSION: 26.15.0
+      NODE_SHA256: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+      npm_config_update_notifier: "false"
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js (hash-verified)
+        working-directory: .
+        run: |
+          tool_dir="$RUNNER_TEMP/node"
+          mkdir -p "$tool_dir"
+          archive="node-v${NODE_VERSION}-linux-x64.tar.xz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" \
+            "https://nodejs.org/dist/v${NODE_VERSION}/${archive}"
+          echo "${NODE_SHA256}  $tool_dir/$archive" | sha256sum -c -
+          tar -xJf "$tool_dir/$archive" -C "$tool_dir" --strip-components=1
+          echo "$tool_dir/bin" >> "$GITHUB_PATH"
+
+      - name: Record toolchain
+        run: |
+          node --version
+          npm --version
+
+      - name: Install locked dependencies (no lifecycle scripts)
+        run: npm ci
+
+      - name: Registry signatures and provenance of installed packages
+        run: npm audit signatures
+
+      - name: Dependency audit
+        run: npm audit --audit-level=low
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Unit tests (navigation, translation coverage, appearance)
+        run: npm test
+
+      - name: Build and post-build checks (CSP-safe output, bundle licences)
+        run: npm run build
+
+      - name: Upload bundle inventory and notices
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-notices
+          path: |
+            frontend/dist/third-party-inventory.json
+            frontend/dist/THIRD-PARTY-NOTICES.txt
           if-no-files-found: error
           retention-days: 30
 

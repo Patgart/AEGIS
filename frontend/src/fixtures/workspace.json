@@ -1,0 +1,6 @@
+{
+  "_comment": "Synthetic fixture for the WP-003 shell. Reserved example names only (RFC 2606).",
+  "organisation": "Example Organisation",
+  "domains": ["example.com", "example.net", "example.org"],
+  "generatedAt": "2026-12-16T12:00:00Z"
+}
