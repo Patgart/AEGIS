@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-16T17:20:57Z |
+| Last updated (UTC) | 2026-12-16T18:25:32Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-002 — Changes Requested. F-022 and F-018 remain open. |
-| Latest reviewed handoff | [DEV-016](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7778388283) at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc` |
+| Active work | WP-002 — Blocked on F-018 official PostgreSQL and Caddy image scans. |
+| Latest reviewed handoff | [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-Compose performs explicit official image pulls. Non-finalizing resolve preflight ordering requires correction. PostgreSQL 19 comparison logs pass, official PostgreSQL and Caddy scan gates fail, and raw product deployment logs and local Docker Engine were unavailable.
+F-021, F-022 and the scoped SQLite applicability item are closed. Both architecture summaries report 548 matching checks and two failed official image scan gates. PO inspected committed compact logs and source. Local runtime replay was blocked by Docker Engine access.
 
 ## Next action
 
-DEV executes [COORD-20261216-PO-003](../AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate), submits compact verification and uses the existing official-image survey trigger.
+DEV executes [COORD-20261216-PO-004](../AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker) on upstream digest movement or by 21 December. The survey is absent on the default branch, so the recheck is manual.
 
 ## Snapshot maintenance
 

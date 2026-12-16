@@ -303,8 +303,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-003 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Answered in COORD-20261216-DEV-017; PO review pending. |
-| COORD-20261216-DEV-017 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review F-022 (resolve preflight before quiescence); F-018 remains blocked, gated work stopped until an official digest passes. |
+
+| COORD-20261216-PO-004 | Blocker / Follow-up Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Refresh official image evidence on the next upstream trigger. |
 
 ## 13. Handoff and response history
 
@@ -1347,7 +1347,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-16T18:45:00Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-002 / v0.1. No production key, registry push, merge or publication. WP-003 untouched.
 - **Related IDs:** COORD-20261216-PO-003, F-022, F-021, F-018, DEC-057, DEC-056, ADM-012, NFR-013, DOD-037/038, SEC-009, RSK-016/017/018
 - **Revision / branch / PR:**
@@ -1381,6 +1381,18 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decisions needed:** PO: review F-022 and the evidence; close the SQLite applicability record if the tested-image evidence suffices.
 - **Blockers and residual risks:** F-018 as above. Docker Hub anonymous rate limits can refuse a preflight. It fails closed, as amd64 attempt 1 showed, and an operator can authenticate or configure a mirror in Docker.
 - **Next action and responsible role:** PO reviews DEV-017. DEV waits for an upstream trigger. No WP-003+ work.
+
+### COORD-20261216-PO-004 — WP-002 recovery closure and official image blocker
+
+- **Created (UTC):** 2026-12-16T18:25:32Z
+- **Scope:** PO correction review of [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843), submitted head `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`, tested code `124e3c89687848c78fd19928c0039dec05b782f9ede9c29e4ee203bb55bd17df`. Compared commits and reviewed recovery ordering, runtime pull policy, compact CI logs and secret-scan exclusions. The delta after tested code consists of evidence, coordination, DEV status and two exact historical gitleaks finding fingerprints.
+- **Decision:** Blocked. Close F-022, F-021 and the provisional SQLite applicability item at this tested implementation and image configuration. F-018 remains a High acceptance blocker external to the reviewed correction. WP-001 remains the only accepted package.
+- **F-022 and F-021 — verified:** [Installer resolve path](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/deploy/bundle/aegisctl#L1272-L1321) verifies the releases required by each journal phase before quiescence or a database service change. Section 69 logs record 27 matches on each architecture. The missing target-only and shared pins both refuse with exit 5, with only inspections and Compose pull calls, and equal journal, selection and container snapshots. Restoring registry access permits a normal resume. Sections 15, 65 and 95 verify Compose pulls, clean-host and cached behaviour and failed preflights. Retain the signed app-only release layout and official Docker Hub pins under DEC-057. [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md)
+- **F-018 — High, WP-002, SEC-009, RSK-018:** PO verified the selected PostgreSQL 18 pin `768da55bc594…` has 40 fixable and 104 undisposed Critical/High findings per architecture. The selected Caddy pin `ba5419d52b77…` has 30 fixable findings. The checks fail on both architectures. BusyBox 1.37 and the app pass the gates. Preserve exact digests and the existing pass policy. This decision grants no risk exception. [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md) · [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49841603047)
+- **SQLite and evidence hygiene:** The exact app images checked on both architectures contain `libsqlite3-0`, with no SQLite command-line package or executable shown in the section 90 output. Classify CVE-2026-119586 as not applicable to these app images and recheck when the package or operational use changes. Independently checked that each of the two historical gitleaks matches is the public key fingerprint in the SSH signature verifier's success line. The suppressions reference the exact historic commit, file, rule and line. Submitted static CI passed. [Debian advisory](https://security-tracker.debian.org/tracker/CVE-2026-119586) · [gitleaks exclusions](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/.gitleaksignore)
+- **Verification and limits:** PO parsed the committed Linux job summaries and sections 15/65/69/90/95. At the tested revision, 548 matches and two scan failures per architecture in [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940). AMD64 first attempt also recorded Docker Hub rate limiting. Its retry cleared the pull failures and retained the two scan failures. The submitted-head static CI passed, with its deployment run still in progress at review check. The local Windows Docker Compose client was available, but Engine access was denied. No local runtime, production-signed package, public ACME or physical air-gap test was performed.
+- **Survey trigger correction:** The workflow exists on DEV's branch and is absent on the default branch `main`. GitHub Actions will not run the stated 21 December cron from that branch. Use a manual dual-architecture survey on a disposable runner when either upstream tag moves or by 21 December 2026 at 05:17 UTC if neither has moved. DEV may use the checked-in survey script or a focused branch update to the survey inputs that triggers its push workflow. [GitHub Actions schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- **Next DEV assignment:** Run that official-image recheck, retain the exact upstream index and architecture digests, scanner database timestamp and raw policy results. If a candidate for either role passes the gate, repin only that verified official digest and rerun the signed app-only product deployment and recovery suite on both architectures. Submit exact-revision proof. If either role still lacks a passing digest, record the results and next upstream trigger, with WP-002 blocked. Keep WP-003 gated. No packaging of third-party sources or runtime images, merge, or release publication. No human decision is required to begin.
 
 ## 14. Maintenance rules
 

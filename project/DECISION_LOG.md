@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-057 follow-up — Recovery verification and official image blocker (2026-12-16 UTC)
+
+- **Decision:** WP-002 Blocked at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`. F-021 and F-022 are verified for the exercised paths. Close the provisional SQLite item for the tested app images, which lack the affected shell. Official image findings F-018 still fail SEC-009. No exception granted.
+- **Next gate:** Run a manual survey while the workflow is absent on the default branch. The existing official Compose image and app-only package decisions apply. See [COORD-20261216-PO-004](AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
+
 ### DEC-057 follow-up — Compose pull correction review (2026-12-16 UTC)
 
 - **Decision:** Changes Requested at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`. The official Compose pull mechanism addresses F-021. F-022 tracks remaining preflight ordering in interrupted-update resolution. F-018 remains a release blocker, with no exception. See [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).

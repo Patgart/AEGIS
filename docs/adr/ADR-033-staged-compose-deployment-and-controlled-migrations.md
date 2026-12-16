@@ -77,6 +77,8 @@ The app-only release path was reviewed in `6157e899d06fdfc0e71fdfbf16249ac43a81c
 
 At review of `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`, the installer uses Compose to retrieve missing official image pins. Before any workload or database service change, resolve the images required for the specific update or recovery phase. Test missing-image refusal and preserve the release and database selection. See [COORD-20261216-PO-003](../../project/AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
 
+At review of `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`, the phase-specific image preflight was verified in sections 65 and 69 on both architectures. Continue to verify refusal and resume for any change of official database or proxy pins. Product acceptance remains blocked on the official image scan gate. See [COORD-20261216-PO-004](../../project/AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

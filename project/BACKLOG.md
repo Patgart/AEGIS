@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | WP-001 accepted; WP-002 implementation changes requested |
+| Status | WP-001 accepted; WP-002 blocked on upstream image scans |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/BACKLOG.md` |
@@ -40,7 +40,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
-| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Changes Requested (implementation review) |
+| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Blocked (official-image scan gate) |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate) assigns resolve preflight ordering and official-image recheck.
+- **Status:** Blocked on passing official PostgreSQL and Caddy artifacts. DEV owns the recheck under [COORD-20261216-PO-004](AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -158,10 +158,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve deployment and migration ADR; verify clean install, private ports and failure recovery.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
-- **Implementation reference:** [DEV-016](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7778388283) at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`.
-- **Verification evidence:** [PostgreSQL 19 comparison](https://github.com/Patgart/AEGIS/actions/runs/49845554177) passed on both architectures. [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49841603047) confirms official scan blockers. [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49845554332) failed on both architectures.
-- **Review decision and revision:** Changes Requested at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`. Official Compose pulls implemented.
-- **Remaining risks / blockers:** F-022 interrupted-update resolve preflight, F-018 official PostgreSQL and Caddy scans, and compact exact-image deployment evidence.
+- **Implementation reference:** [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`.
+- **Verification evidence:** [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940) and [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md). 548 checks matched on each architecture and both official runtime scan gates failed.
+- **Review decision and revision:** Blocked at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`. F-021 and F-022 verified. F-018 remains open.
+- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy image digests and exact-candidate deployment verification. DEV rechecks upstream or runs the manual survey by 21 December.
 
 ### WP-003 — Application shell, API and internationalisation
 

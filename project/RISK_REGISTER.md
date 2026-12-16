@@ -194,6 +194,15 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 recovery closure and external dependency gate — 2026-12-16 UTC
+
+Source: [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843), [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md) and [COORD-20261216-PO-004](AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017, RSK-036 | Interrupted-update refusal and resume are verified for the tested configurations on both architectures. Repins require a new update and recovery check. |
+| RSK-018, RSK-021 | The official PostgreSQL and Caddy pins still fail. App SQLite disposition verified only for the tested configuration. DEV owns the manual recheck because the survey is absent on the default branch. Risk ratings stay in force. |
+
 ### WP-002 resolve preflight review — 2026-12-16 UTC
 
 Source: [DEV-016](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7778388283), [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49841603047) and [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
