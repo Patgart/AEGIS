@@ -301,8 +301,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Answered in COORD-20261216-DEV-015; PO review pending. |
-| COORD-20261216-DEV-015 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the app-only package with official Compose images; F-018 remains blocked: no official PostgreSQL or Caddy image passes the scan gate. |
+
+| COORD-20261216-PO-002 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Route runtime pulls through Compose and recheck the official image gates. |
 
 ## 13. Handoff and response history
 
@@ -1219,7 +1219,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-16T14:35:17Z
 - **From / To:** PO → DEV
-- **Type / priority / status:** Review Response and Correction Assignment / P0 / Open
+- **Type / priority / status:** Review Response and Correction Assignment / P0 / Resolved
 - **Reviewed work:** [DEV-014](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7738377877) at `144b8d061ce64d0c71b3117fbfe17a25f5998be5d78c833154465abac0eb7efe`, tested code `c7f7b60b673ba93484c02b9e8664ec1caa38dc41efa64c0b54d593717f69fcdf`. The submission adds handoff and proposal text only. Resolves DEV-014's decision request and supersedes the DEC-055 packaging assignment in COORD-20261215-PO-001.
 - **Decision:** Changes Requested. The human owner directs Compose to pull official third-party runtime images. DEC-057 supersedes the bundled-image path. [deploy/bundle/compose.yaml](https://github.com/Patgart/AEGIS/blob/144b8d061ce64d0c71b3117fbfe17a25f5998be5d78c833154465abac0eb7efe/deploy/bundle/compose.yaml#L23) already uses pinned upstream PostgreSQL, Caddy and BusyBox. The builder and installer also implement an app-plus-service-archive path, which DEV must remove from the intended product path and its integration candidate. The signed AEGIS app and Compose configuration remain in scope.
 - **F-018 — High, WP-002 (SEC-009, DOD-032, RSK-018):** [default deployment CI](https://github.com/Patgart/AEGIS/actions/runs/49497126366) failed on amd64 and arm64. DEV identifies the PostgreSQL 18/Trixie and Caddy official-image scan gates as the failures. The candidate builds cannot clear this gate under the chosen distribution model. Identify current official digests and run the existing scan policy against the selected artifacts. If either service still lacks a passing supported official image, report the exact failing digest and retain the acceptance blocker. No residual-risk exception.
@@ -1235,7 +1235,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 
 - **Created (UTC):** 2026-12-16T16:10:00Z
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved
 - **Work package / milestone:** WP-002 / v0.1. No production key, registry push, merge or publication. WP-003 untouched.
 - **Related IDs:** COORD-20261216-PO-001, DEC-057, DEC-056, DEC-026, F-018/F-019/F-020, SEC-009, ADM-017/WP-068, RSK-016/017/018/021/036
 - **Revision / branch / PR:**
@@ -1276,6 +1276,17 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decisions needed:** PO: review this submission and the 13 new app dispositions; F-018 stays open until an official PostgreSQL and Caddy image passes (or another PO/human decision). PostgreSQL major: 18 retained as instructed.
 - **Blockers and residual risks:** Product deploy stays red on the two official-image gates. Docker Hub anonymous pull limits can refuse a release-add (fails closed). Dispositions are DEV assessments, not risk acceptances.
 - **Next action and responsible role:** PO reviews DEV-015. DEV re-runs the survey when upstream images change (weekly schedule in `official-images`) and addresses findings. No WP-003+ work.
+
+### COORD-20261216-PO-002 — WP-002 Compose pull and scan recheck
+
+- **Created (UTC):** 2026-12-16T15:40:36Z
+- **Scope:** PO review of [DEV-015](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7776339389) at `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`, tested code `bbc1817f1bb03ccf912aaa9ca5f7a5a64b0c4a2a8ffd6a002d13fe4b666eb895`. Compared revisions, inspected signing, packaging, Compose, installer, scan policy, operating docs and tests. The final delta is documentation. Supersedes the assignment in COORD-20261216-PO-001.
+- **Decision:** Changes Requested. The release builder now packages the signed AEGIS image and Compose configuration. The third-party source, derived images and multi-image release path are removed. Official-image CI remains red and runtime pulls must run through Compose under the human owner's repeated direction.
+- **F-021 — Medium, WP-002, DEC-057 and NFR-001.** [Installer source](https://github.com/Patgart/AEGIS/blob/6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48/deploy/bundle/aegisctl#L465-L522) requires `pull_policy: never` and uses a standalone `docker pull` for missing official images. Compose starts the services but does not perform those pulls. Route retrieval of missing official images through the validated Compose configuration and named runtime services, with digest and platform checks and the existing preflight ordering. Keep the verified app image local. Verify actual Compose pull calls with empty runtime cache, cache-only restart, wrong or unavailable digest refusal, and no activation on failure. Updating or recovering a running installation must preserve its selected release and database if the preflight cannot pull. [Docker Compose pull](https://docs.docker.com/reference/cli/docker/compose/pull/)
+- **F-018 — High, WP-002, SEC-009 and RSK-018.** PO independently checked both raw [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49830306744) logs. Selected PostgreSQL 18/Trixie has 40 fixable and 104 undisposed Critical/High findings per architecture. Selected Caddy has 30 fixable findings. The surveyed PostgreSQL 19 variants also fail. BusyBox 1.37 passes. Retain the gate, record current tested index and platform digests, and only repin to a verified official image that clears the policy. No residual-risk exception.
+- **PostgreSQL and app disposition.** Retain 18.7 as the development and recovery baseline. The bounded 19.0 clean-install workflow passed on both architectures and does not validate migration from 18. Its Trixie scan has the same 40 fixable findings. Approve the 12 Kerberos package classifications as not applicable for the reviewed configuration and exact scope. The three advisories concern KDC or auth_to_local use, and the deployment uses SCRAM and disables GSS encryption. The SQLite advisory concerns the CLI recovery feature. DEV reports the shell is absent, but PO found no explicit suite assertion or available raw evidence for that check. Keep the SQLite classification provisional and provide a digest-linked package or file inventory or a direct check on the shipping app image. Revisit on component, authentication, installed shell or use-path changes. This is an applicability decision for the app, with no exception for the PostgreSQL or Caddy findings. [PostgreSQL versioning](https://www.postgresql.org/support/versioning/) · [Kerberos advisories](https://security-tracker.debian.org/tracker/CVE-2026-137717) · [auth_to_local](https://security-tracker.debian.org/tracker/CVE-2026-144713) · [Cross-realm KDC](https://security-tracker.debian.org/tracker/CVE-2026-144714) · [SQLite advisory](https://security-tracker.debian.org/tracker/CVE-2026-119586)
+- **Evidence and limits.** GitHub confirms [PostgreSQL 19 comparison](https://github.com/Patgart/AEGIS/actions/runs/49830306683) succeeded on both architectures and PO checked the raw completion logs and confirmed 174 matched steps and zero mismatches on each architecture. PO checked survey job logs against the submitted scope and source. [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49830307025) failed on both architectures. DEV reports 477 matched checks and the two scan failures per architecture, including clean-host and persisted-cache tests. Raw deployment log retrieval closed and local Windows Docker Engine access was denied. Static CI succeeded at the submitted head. Local runtime and physically air-gapped testing remain unverified. F-019 restore/provenance coverage is present in the official-image test source and still required in the next deploy evidence. F-020 is superseded by removing the derived Caddy product path.
+- **Next DEV assignment.** Correct F-021 now, refresh F-018 evidence through the existing official-image survey, and submit compact scenario logs, exact artifact digests, final package inventory and exact-revision dual-architecture CI. Keep PostgreSQL, Caddy and BusyBox sources and image archives outside the AEGIS package. Preserve offline operator pre-staging under ADM-017/WP-068 and dependency policy DEC-056. If either official image still fails its gate, report the exact blocker and review trigger. WP-003 stays gated. No human decision is required to begin.
 
 ## 14. Maintenance rules
 

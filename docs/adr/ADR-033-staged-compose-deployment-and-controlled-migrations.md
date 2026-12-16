@@ -73,6 +73,8 @@ At review of `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`,
 
 DEC-057 supersedes bundled third-party runtime archives. The signed AEGIS bundle pins official PostgreSQL, Caddy and BusyBox images by digest for Compose pulls. Any offline pre-staging is operator-managed outside the AEGIS package and tracked under ADM-017/WP-068. Verify the selected official images, startup failure on unavailable dependencies and the update and restore paths before accepting WP-002. See [COORD-20261216-PO-001](../../project/AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment).
 
+The app-only release path was reviewed in `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`. DEC-057 requires Compose to pull verified official runtime images. Correct the installer pull entry point and verify that a missing or invalid required digest prevents activation while preserving the previous release and database. See [COORD-20261216-PO-002](../../project/AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

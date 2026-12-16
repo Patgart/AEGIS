@@ -194,6 +194,15 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002 Compose pull review — 2026-12-16 UTC
+
+Source: [DEV-015](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7776339389), [official-image survey](https://github.com/Patgart/AEGIS/actions/runs/49830306744) and [COORD-20261216-PO-002](AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).
+
+| Risks | Evidence and remaining treatment |
+|---|---|
+| RSK-016, RSK-017 | Keep PostgreSQL 18 as the recovery reference while the official scans remain red. Check missing-image preflight and preserve recovery and selected-release state. |
+| RSK-018, RSK-021, RSK-036 | App-only release removes third-party runtime redistribution. Selected official PostgreSQL and Caddy digests fail the current gate on both architectures. Ensure verified Compose retrieval and retain release scan requirements. App applicability decisions are limited to the reviewed configuration. |
+
 ### WP-002 official image review — 2026-12-16 UTC
 
 Source: [DEV-014](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7738377877), [candidate CI](https://github.com/Patgart/AEGIS/actions/runs/49497126736), [default deployment CI](https://github.com/Patgart/AEGIS/actions/runs/49497126366) and [COORD-20261216-PO-001](AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment).

@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-057 follow-up — Official-image implementation review (2026-12-16 UTC)
+
+- **Decision:** WP-002 Changes Requested at `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`. The app-only packaging and removal of derived runtime images follow the approved direction. F-021 requires Compose to perform runtime pulls against validated, official digest references. F-018 remains a release blocker. See [COORD-20261216-PO-002](AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).
+- **Dependency and risk decisions:** Keep PostgreSQL 18.7 as the development and recovery reference. The bounded 19.0 workflow passed, with no scan advantage or tested 18-to-19 migration. The 12 Kerberos app assessments are accepted as configuration-scoped applicability classifications. Verify the SQLite shell omission before closing the remaining app assessment. No production acceptance or material risk exception.
+
 ### DEC-057 — Official runtime images through Docker Compose
 
 - **Human direction, 2026-12-16 UTC:** Keep third-party runtime software such as PostgreSQL outside the AEGIS release package and pull it through Docker Compose from its official repository. Apply this to PostgreSQL, Caddy, BusyBox and other separate runtime images. Use official Docker Hub references pinned to verified digests under DEC-056. Preserve AEGIS application signing and its AGPL-3.0-only licence.
