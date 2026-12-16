@@ -18,28 +18,21 @@ PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
 DISP="$HERE/vulnerability-dispositions.json"
 docker pull -q "$SYFT_IMAGE" >/dev/null; docker pull -q "$GRYPE_IMAGE" >/dev/null
 : > "$OUT/rows.jsonl"
-while read -r role tag; do
-  case "$role" in ''|'#'*) continue ;; esac
+survey_one(){ local role=$1 tag=$2 label full digest ref gate
   label="${tag//[:\/]/_}"
-  echo "::group::$role $tag ($PLATFORM)"
   full="docker.io/library/$tag"
-  if ! docker pull -q "$full"; then
-    printf '{"role":"%s","tag":"%s","platform":"%s","error":"pull failed"}\n' "$role" "$tag" "$PLATFORM" >> "$OUT/rows.jsonl"
-    echo "::endgroup::"; continue
-  fi
+  docker pull -q "$full" || return 1
   digest=$(docker image inspect "$full" --format '{{json .RepoDigests}}' | python3 -c 'import json,sys;print([d for d in json.load(sys.stdin) if d.startswith("docker.io/library/") or "/" not in d.split("@")[0]][0].split("@")[1])')
   ref="$tag@$digest"
-  docker image inspect "$full" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}}{{if .Variant}}/{{.Variant}}{{end}} created={{.Created}} env={{json .Config.Env}}" | tee "$OUT/$label.image.txt"
+  docker image inspect "$full" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} created={{.Created}} env={{json .Config.Env}}" | tee "$OUT/$label.image.txt"
   docker run --rm --network none --entrypoint "" "$full" sh -c 'postgres --version 2>/dev/null || caddy version 2>/dev/null || busybox 2>/dev/null | head -n 1' > "$OUT/$label.version.txt" 2>&1 || true
-  docker save -o "$OUT/$label.tar" "$full"
+  docker save -o "$OUT/$label.tar" "$full" || return 1
   docker run --rm --network none -v "$OUT:/work" "$SYFT_IMAGE" "docker-archive:/work/$label.tar" \
-    -o "cyclonedx-json=/work/$label.cdx.json" -o "syft-table=/work/$label.syft.txt" >/dev/null
+    -o "cyclonedx-json=/work/$label.cdx.json" -o "syft-table=/work/$label.syft.txt" >/dev/null || return 1
   rm -f "$OUT/$label.tar"
-  docker run --rm -e GRYPE_DB_CACHE_DIR=/work/db -v "$OUT:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json"
-  set +e
-  python3 "$HERE/check-scan.py" "$OUT/$label.grype.json" "$DISP" "$ref" "$PLATFORM" system > "$OUT/$label.gate.txt" 2>&1
-  gate=$?
-  set -e
+  docker run --rm -e GRYPE_DB_CACHE_DIR=/work/db -v "$OUT:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json" || return 1
+  gate=0
+  python3 "$HERE/check-scan.py" "$OUT/$label.grype.json" "$DISP" "$ref" "$PLATFORM" system > "$OUT/$label.gate.txt" 2>&1 || gate=$?
   tail -n 1 "$OUT/$label.gate.txt"
   python3 - "$OUT/$label.grype.json" "$OUT/$label.cdx.json" "$OUT/$label.image.txt" "$role" "$tag" "$ref" "$PLATFORM" "$gate" >> "$OUT/rows.jsonl" <<'PY'
 import collections, json, sys
@@ -55,6 +48,13 @@ print(json.dumps({"role": role, "tag": tag, "ref": ref, "platform": platform, "i
                   "fixable": sorted({f'{x["vulnerability"]["id"]} {x["artifact"]["name"]} {x["artifact"]["version"]} -> {",".join(x["vulnerability"]["fix"].get("versions", []))}' for x in fixable}),
                   "gate_exit": int(gate)}))
 PY
+}
+while read -r role tag; do
+  case "$role" in ''|'#'*) continue ;; esac
+  echo "::group::$role $tag ($PLATFORM)"
+  if ! survey_one "$role" "$tag"; then
+    printf '{"role":"%s","tag":"%s","platform":"%s","error":"survey failed"}\n' "$role" "$tag" "$PLATFORM" >> "$OUT/rows.jsonl"
+  fi
   echo "::endgroup::"
 done < "$LIST"
 python3 - "$OUT/rows.jsonl" "$OUT/summary.json" "$OUT/summary.md" <<'PY'
