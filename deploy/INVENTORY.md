@@ -1,6 +1,7 @@
 # WP-002 pinned artifact, licence and provenance inventory
 
-Scope: everything the v0.1 deployment pulls, builds or runs (COORD-20261214-PO-011, PO-012).
+Scope: everything the v0.1 deployment pulls, builds or runs (COORD-20261214-PO-011, PO-012,
+COORD-20261216-PO-001).
 The `deploy` workflow produces, in every run and for each architecture, a package-level SBOM
 (CycloneDX and table, Syft) and a raw Grype report for every deployed image: the AEGIS app image
 (`app-image.*`) and the pinned PostgreSQL, Caddy and BusyBox images (`image-db.*`,
@@ -15,37 +16,36 @@ A disposition never covers another package version, artifact, platform or layer.
 Licence identifiers below are the upstream projects' declared licences; the SBOM lists the
 licence metadata of every installed Debian and Python package.
 
-## Runtime images (pulled by digest; multi-arch index digests, amd64 and arm64)
+## Runtime images (DEC-057: pulled by `aegisctl` from Docker Hub by digest; not in the release)
+
+The signed release contains only the AEGIS app image and the deployment bundle. The bundle pins
+each third-party runtime image as a fully qualified official Docker Hub reference by its
+multi-architecture index digest (amd64 and arm64); `aegisctl` pulls exactly that reference and
+refuses any other image. Digests observed and surveyed on 2026-12-16 (workflow `official-images`).
 
 | Component | Reference | Licence | Provenance | Role |
 |---|---|---|---|---|
-| Python base | `python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e` | PSF-2.0 (CPython); Debian packages per SBOM | Docker Official Image | base of the AEGIS app image |
-| PostgreSQL | `postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328` | PostgreSQL | Docker Official Image | `db` |
-| Caddy | `caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Docker Official Image | `proxy` |
-| BusyBox | `busybox:1.37@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb` | GPL-2.0-only | Docker Official Image | `proxy-init` (`chown` only) |
+| Python base | `python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e` | PSF-2.0 (CPython); Debian packages per SBOM | Docker Official Image | base of the AEGIS app image (build time) |
+| PostgreSQL 18.7 | `docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1` | PostgreSQL | Docker Official Image | `db` |
+| Caddy v2.11.9 | `docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Docker Official Image | `proxy` |
+| BusyBox 1.37.0 | `docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028` | GPL-2.0-only | Docker Official Image | `proxy-init` (`chown` only) |
 
-## Image remediation candidates (not shipped; PO-014, DEC-054)
+Retained older versions (DEC-056: reason, selected version, review trigger):
+- **PostgreSQL 18 instead of 19.0.** 19.0 is the latest stable major. 18.7 stays the development
+  and recovery baseline (PO, COORD-20261216-PO-001); 19 cannot use an 18 data directory, so a
+  change needs a supported migration or restore path and PO review. The 19 images have the same
+  scan result as 18 (see below). Trigger: PO decision on the major version, or a 19 image that
+  passes the gate while no 18 image does.
+- **BusyBox 1.37.0 instead of 1.38.0.** Every official 1.38 variant (default, glibc, musl,
+  uclibc) has three High findings without a fix or an approved disposition (CVE-2026-38753,
+  CVE-2026-38754, CVE-2026-38755); 1.37 passes the gate. Trigger: a 1.38 build without those
+  findings, or PO-reviewed dispositions for them.
 
-`deploy/candidates/image-remediation/` builds a PostgreSQL candidate and a Caddy candidate on top
-of the pinned official images above. Their pins, package versions, locked Go module graph,
-licence notices and source obligations are listed in
-`docs/architecture/WP-002-image-remediation-proposal.md`. The bundle does not reference them. Their
-dispositions are scoped to `aegis-candidate/<name>@inputs-sha256:<hash>` and never cover the
-official images, or the reverse.
-
-Current candidate pins (PO-001, DEC-056):
-- PostgreSQL candidate: official PostgreSQL 18.7 image, with glibc `2.41-12+deb13u6` and OpenSSL
-  `3.5.10-1~deb13u1` (Debian security snapshot `20261214T230000Z`), and gosu removed.
-- Caddy candidate: Caddy v2.11.9 from upstream's verbatim `cmd/caddy/main.go` (Apache-2.0), built
-  with Go 1.27.5. Module changes against the official binary: `golang.org/x/net` v0.65.0,
-  `klauspost/compress` v1.21.0, x/crypto v0.61.0, x/sync v0.25.0, x/sys v0.51.0, x/term v0.49.0
-  and x/text v0.45.0. Alpine packages: OpenSSL 3.5.10-r0, BusyBox 1.37.0-r32 and zlib 1.4-r0.
-- Corresponding source: `caddy-candidate-source.tar.gz` (module download cache, rebuilt offline
-  and byte-compared). Every GPL/LGPL package and runtime of a multi-image release is listed in
-  `source-inventory.json` by the candidate suite.
-
-Multi-image release candidates (`aegis-release/2`, DEC-055) carry these images as signed
-archives. They are built on disposable runners only and are not distributed.
+Gate status (SEC-009): no official PostgreSQL image (18 or 19; trixie, bookworm or alpine) and no
+official Caddy image passes. All carry fixable Critical/High findings: PostgreSQL in the bundled
+`gosu` binary (Go 1.24.6 standard library, 38) and the `shadow` packages (2); Caddy in OpenSSL,
+BusyBox and zlib packages and in Go modules and standard library of the `caddy` binary (30).
+These remain the F-018 acceptance blocker; no exception is requested.
 
 ## AEGIS app image contents
 
@@ -79,6 +79,7 @@ Docker Engine with Compose v2, Python 3 (`aegisctl`, standard library only), Ope
 | Grype | `anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c` | Apache-2.0 |
 | nginx (relay-mode test fixture) | `nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de` | BSD-2-Clause |
 | Caddy as local ACME test CA | same digest as the runtime Caddy image | Apache-2.0 |
+| PostgreSQL 18 previous build (database-pin test fixture `fdbpin`) | `docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328` | PostgreSQL |
 | actions/checkout, actions/upload-artifact | pinned to full commit SHAs in the workflows | MIT |
 
 ## Licence compatibility note
@@ -86,5 +87,7 @@ Docker Engine with Compose v2, Python 3 (`aegisctl`, standard library only), Ope
 All runtime components are under licences compatible with distributing AEGIS as
 AGPL-3.0-only: permissive (BSD, MIT, Apache-2.0, PostgreSQL, PSF) or LGPL-3.0 (psycopg, used as
 an unmodified library). BusyBox (GPL-2.0-only) runs as a separate, unmodified container image
-and is not combined with AEGIS code. This is a DEV inventory, not legal advice; the human owner
+and is not combined with AEGIS code. Under DEC-057 AEGIS does not redistribute the PostgreSQL,
+Caddy or BusyBox images: the operator's Docker pulls them from their official repository, which
+provides their source and notices. This is a DEV inventory, not legal advice; the human owner
 decides on release licensing (AGENTS.md section 6).

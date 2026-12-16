@@ -29,12 +29,12 @@ All digests were observed on 2026-12-14 and are multi-architecture indexes conta
 
 | Component | Candidate | Licence | Upstream support / patch owner |
 |---|---|---|---|
-| PostgreSQL | 18.7, `postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328` | PostgreSQL Licence | PGDG; major 18 EOL 2030-11. Docker Official Image |
+| PostgreSQL | 18.7, `docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1` (re-pinned 2026-12-16) | PostgreSQL Licence | PGDG; major 18 EOL 2030-11. Docker Official Image |
 | App base | Python 3.14.11 on Debian 13.8, `python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e` | PSF-2.0; Debian packages under their own licences | CPython security releases; Debian security |
 | libpq | Debian `libpq5` **17.12-0+deb13u1** (source `postgresql-17`), from the base image's Debian archive; `.deb` SHA-256 amd64 `b93ae6e0…53ec98`, arm64 `bd9032e8…c1c3bb` (from the APT-verified `Packages` index) | PostgreSQL Licence (`/usr/share/doc/libpq5/copyright`) | Debian security team, `trixie-security` |
 | Driver | `psycopg` **3.3.10, pure Python** (`pq.__impl__ = python`), loads `libpq.so.5` | LGPL-3.0-only | psycopg project |
-| Proxy | Caddy v2.11.9, `caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Caddy project; Docker Official Image |
-| Volume init | BusyBox 1.37, `busybox:1.37@sha256:adfef5f4800c15bc6e1abf1ea2c6545cf9b4584b28d35014f5b9cd9569b17cdb` | GPL-2.0 | Only `chown`, as an unmodified separate image |
+| Proxy | Caddy v2.11.9, `docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | Apache-2.0 | Caddy project; Docker Official Image |
+| Volume init | BusyBox 1.37, `docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028` (re-pinned 2026-12-16) | GPL-2.0 | Only `chown`, as an unmodified separate image |
 | Django, gunicorn | 6.1.4, 27.0.1 (gunicorn approved, DEC-053) | BSD-3-Clause, MIT | Django project, gunicorn project |
 | asgiref, sqlparse | 3.13.0, 0.6.1 | BSD-3-Clause | Django project |
 
@@ -437,4 +437,41 @@ Details and evidence are in
 - **Provenance.** `provenance.json` holds digest-joined identities and fails closed.
 - **DEC-056.** BusyBox re-pinned to the newest 1.37 build. PostgreSQL 19 is recorded as the
   latest stable release; keeping 18 for now awaits a PO decision.
+
+### 13.5 Official runtime images through Compose (DEC-057, COORD-20261216-PO-001, DEV-015)
+
+DEC-057 supersedes the bundled-image design of DEC-055 and the derived-image candidates of
+DEC-054. Sections 13.3 and 13.4 describe superseded work; the code was removed (history keeps it).
+
+- **Release format.** Only `aegis-release/1`: the signed manifest, its signature, the AEGIS app
+  image archive and the bundle. `aegisctl` refuses another format and any manifest with service
+  entries. `build-release.sh --service` is removed.
+- **Runtime pins.** `compose.yaml` pins `docker.io/library/postgres`, `caddy` and `busybox` as
+  `<repository>:<tag>@sha256:<index digest>`, each with `pull_policy: never`. `aegisctl` checks
+  every image line of every compose file in the bundle: only the app variable and these three
+  pins are allowed, each pin must be in its role's official repository with a digest.
+- **Pull and fail-closed behaviour.** `release-add`, `install`, `start`, `update`, `resolve` and
+  `recover` make sure each pinned image is present for the host platform, pulling it by digest
+  when it is missing. If the pull fails (registry unreachable, digest unknown) or the image is
+  for another platform, the command is refused with exit 5 before anything changes. Docker
+  verifies pulled content against the digest. Present images are reused, so a restart needs no
+  registry. Pre-staging images on hosts without registry access stays with ADM-017/WP-068,
+  outside the AEGIS package.
+- **Online prerequisites.** The host must reach `registry-1.docker.io`, `auth.docker.io` and
+  Docker Hub's blob storage when a release is added or an image is missing. Docker Hub's
+  anonymous pull limits apply; an operator can log in to Docker Hub or use a registry mirror
+  configured in Docker itself. A mirror is transparent to the digest check.
+- **Tests.** Section 15: the product release contains exactly the four files, one image and
+  configuration; nine validly re-signed copies are refused (unpinned, short name, other
+  registry, other repository, local image ID, extra image, missing `pull_policy`, format 2,
+  service entries) and so is an official reference with a digest the registry does not have.
+  Section 95: on a host with no images, `release-add` pulls the three pins by digest, `install`
+  serves; with Docker Hub unreachable, `stop`/`start` works, and `start` with a removed pin is
+  refused with no container created; once reachable again, `start` pulls it and the data is kept.
+  Section 68 updates between two official PostgreSQL 18 digests (`fdbpin`) and back.
+- **Image selection.** `deploy/security/survey-official-images.sh` (workflow `official-images`)
+  resolves the listed official tags to their current digests on both architectures and records
+  SBOM, raw scan and gate result per image. Results are in `deploy/INVENTORY.md`.
+- **PostgreSQL 19 comparison.** Workflow `postgres-major-comparison` runs suite sections 00-35
+  with the database pin replaced by `postgres:19-trixie` in the runner's checkout only.
 

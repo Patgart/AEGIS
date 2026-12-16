@@ -1,11 +1,12 @@
 # WP-002 image remediation candidate and adoption proposal (PO-014, DEC-054, PO-001, DEC-055, DEC-056)
 
-Status: **candidate for PO review. Not adopted.** The product bundle (`deploy/bundle/compose.yaml`)
-still pins the official PostgreSQL and Caddy images, and the product release stays the
-single-image format `aegis-release/1`. Nothing has been pushed to a registry or published.
-Adopting the candidates as temporary dependencies, distributing them in signed archives with
-their source, and keeping the upstream Caddy entry point under Apache-2.0 need the human owner's
-decision (COORD-20261215-PO-001).
+Status: **superseded by DEC-057 (COORD-20261216-PO-001, 2026-12-16). Not adopted.** The human
+owner chose official runtime images pulled through Compose; the derived images, the multi-image
+`aegis-release/2` format and their tooling were removed from the branch in DEV-015 (commit
+`346fe77d`). This document is kept as the record of the DEV-013 and DEV-014 engineering work and
+its evidence; the code it references exists only in the branch history (up to `144b8d06`). The
+current state is in [WP-002-deployment-design.md](WP-002-deployment-design.md) section 13.5 and
+`deploy/INVENTORY.md`.
 
 Assignments:
 - COORD-20261214-PO-014 approved option B (F-018) for candidate engineering only, with Caddy

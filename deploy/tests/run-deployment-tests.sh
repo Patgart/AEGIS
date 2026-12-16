@@ -732,12 +732,12 @@ note "Each mode names exactly one certificate source (offline caddy adapt of the
 for mode in files internal acme acme-private; do
   docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=integrated -e AEGIS_TLS_MODE=$mode \
     -e AEGIS_ACME_DIRECTORY=https://acme.test:9000/acme/local/directory -e AEGIS_ACME_EMAIL=ops@aegis.test \
-    -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_IMAGE" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-$mode.json" 2>"$SCR/adapt-$mode.err"
+    -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_REF" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-$mode.json" 2>"$SCR/adapt-$mode.err"
   step python3 -c "import json,sys;d=json.load(open('$SCR/adapt-$mode.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('$mode','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)"
 done
 note "F-018 (GHSA-mgcc-cww5-fp2q): go-jose v3 parses client-supplied JWKs only in Caddy's ACME server (acme_server handler, smallstep acme/api); no shipped mode configures it"
 docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=relay -e AEGIS_TLS_MODE=files \
-  -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_IMAGE" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-relay-files.json" 2>"$SCR/adapt-relay.err"
+  -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_REF" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-relay-files.json" 2>"$SCR/adapt-relay.err"
 step python3 - "$SCR" <<'PY'
 import json, pathlib, sys
 def walk(node):
