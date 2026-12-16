@@ -1,0 +1,129 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# WP-003 — Isolated application shell and API v1 contract proposal
+
+| Field | Value |
+|---|---|
+| Work package | WP-003 (CORE-012, ADM-018), isolated development under DEC-058 / COORD-20261216-PO-005 |
+| Status | Submitted for PO review. Nothing is integrated, deployed, merged or published. |
+| Implementation revision | `1f08becb083c10512637a8c7cb9cdd669b7a4905bb4904a0bcd539dc8a1ab2b7` |
+| ADRs | [ADR-004](../adr/ADR-004-frontend-react-typescript-vite.md) (frontend, Proposed), [ADR-014](../adr/ADR-014-versioned-rest-api-contract.md) (API contract and same-origin boundary, Proposed) |
+
+## 1. What exists
+
+| Part | Location | State |
+|---|---|---|
+| Application shell | `frontend/` | React/TypeScript/Vite static build. Navigation, English translation resources, light/dark/system appearance stored in the browser, synthetic fixture. No network requests. |
+| API v1 contract | `backend/contracts/openapi/aegis-api-v1.yaml` | OpenAPI 3.1.1 proposal: meta, session, jobs (list, get, cancel), shared problem, pagination and job-reference components. **Not served.** |
+| Contract checks | `backend/tests/test_openapi_contract.py`, `backend/tests/contract_rules.py` | Validates the document, the conventions, the security allow list and the examples. Mutation tests show that each rule catches its defect. |
+| CI | `.github/workflows/ci.yml` job `frontend checks`; backend job runs the contract tests | Green at the implementation revision. |
+
+## 2. Boundaries kept
+
+- No API endpoint, URL, setting, migration, shared schema or authentication behaviour changed. A test asserts that the proposed `/api/v1/...` paths do not resolve.
+- The frontend is not in the application image or the release package. The WP-002 artifacts (app-only signed package, official Compose pins, scan gate) are untouched. Integration waits for WP-002 acceptance.
+- Synthetic data only: the fixture uses RFC 2606 example names. Every page carries a "Development build. All data shown is synthetic." note.
+- The sections Domains, Findings and DMARC reports are visible in the navigation with a "Planned" badge. Their pages state that the area is not available in this build. They do not pretend to work. Each section records the backlog package that delivers it (`src/navigation/routes.ts`).
+
+## 3. Test cases
+
+### 3.1 Shell unit tests (Vitest, `npm test`): 35 cases
+
+| Area | Cases |
+|---|---|
+| Navigation | One link per section, in order, with `aria-current`. In-place navigation updates the address, `<h1>`, document title and focus. Browser back works. Ctrl- or Cmd-click is left to the browser. Planned sections say so. Unknown paths show not found. A trailing slash is the same page. The compact menu toggles `aria-expanded`. There is a skip link. The synthetic-data note is shown. |
+| Appearance | Defaults to system. Unknown stored values are ignored. `system` clears the key. Refused storage is reported. The theme resolves for all combinations. The choice persists across remounts. System mode follows the OS; explicit modes ignore it. A change in another tab is picked up. A storage failure shows a warning. |
+| Pre-paint script | Same key and values as the app (parity test). Five stored/OS combinations give the right `data-theme` and `color-scheme`. |
+| Translation | No empty strings. Every key used in code exists, including template and plural keys. Every appearance option has a label. A **pseudo-locale render of every route plus the not-found page leaves no untranslated text**: everything visible comes from the resources except values marked `translate="no"`. `<html lang/dir>` follows the language. |
+
+### 3.2 Build checks (`npm run build`)
+
+- No inline script or style.
+- No source maps.
+- No absolute URLs, apart from XML namespace names and React's error-decoder text.
+- Every bundled package has a licence text and an allow-listed licence.
+
+The build also emits `third-party-inventory.json` and `THIRD-PARTY-NOTICES.txt`. At the implementation revision, five MIT packages are bundled: i18next, react, react-dom, react-i18next and scheduler.
+
+### 3.3 Real-browser smoke check (local evidence, Chromium via Playwright 1.63.0)
+
+`docs/architecture/wp-003-evidence/browser-smoke.mjs` serves `dist/` with a strict CSP (`default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; ...`). It ran 13 of 13 PASS. The checks:
+
+- The page renders.
+- The OS theme is followed, also live when the OS changes.
+- In-place navigation and the document title work.
+- The dark choice applies and survives a deep link plus reload.
+- With the app bundle blocked, the pre-paint script alone applies the stored theme.
+- Back navigation works.
+- The compact layout hides the navigation until the menu is opened.
+- No CSP violations or script errors.
+- No request to another origin.
+
+Screenshots: `shell-light.png`, `settings-dark.png`, `compact-menu-dark.png`.
+
+### 3.4 Contract tests (pytest, backend job): 18 contract cases, 57 backend tests in total
+
+| Test | What it proves |
+|---|---|
+| `test_contract_is_valid_openapi_3_1` | openapi-spec-validator 0.9.0 reports no errors |
+| `test_contract_is_marked_as_proposal` | `x-aegis-contract-status: proposed` and the AGPL licence identifier |
+| `test_contract_follows_all_conventions` | Structure, security, responses, pagination and example rules all hold (below) |
+| `test_only_the_meta_operation_is_public` | Unauthenticated allow list = `getApiMeta` |
+| `test_no_api_endpoint_is_served_before_the_contract_is_locked` | `/api/v1/meta`, `/session` and `/jobs` do not resolve in Django |
+| `test_rules_catch_contract_defects` (12 mutations) | Each of these is detected: an extra public operation, a missing 401, a missing CSRF header, an error not in problem format, a collection without a cursor, an unversioned path, an absolute server, an unreviewed auth scheme, a 202 without a job reference, an invalid example, a cacheable protected response, and a protected operation without a permission |
+
+Rules (`contract_rules.py`):
+
+- Paths are `/api/v1/` in snake_case.
+- `operationId`s are unique camelCase; every operation has tags and a summary.
+- There is a single relative server `/`, and the only security scheme is the `__Host-aegis_session` cookie.
+- Unauthenticated operations are safe methods only.
+- Protected operations document 401 and 403 and name `x-aegis-permission`.
+- Unsafe methods require `X-CSRFToken`.
+- A protected 200 sends `Cache-Control: no-store`.
+- Every operation has a `default` and a 429 response, plus 400 when it takes query parameters.
+- Every response has `X-Request-ID`.
+- All errors are `application/problem+json` with the Problem schema.
+- A 202 returns `JobAccepted`.
+- Collections have `limit`, `cursor`, the `{data, page}` envelope and a `Link` header.
+- Every example validates against its schema (with format checks). A problem example's `type` ends in its `code`, and its `status` equals the HTTP status.
+
+**Not yet testable:** runtime permission tests (401/403/404/CSRF/origin per operation). They require served endpoints, which wait for the locked contract. See the ADR-014 implementation plan.
+
+## 4. New dependencies (DEC-056)
+
+- **Frontend:** see the ADR-004 version table. Everything is on the latest stable release, except TypeScript 6.0.3 instead of 7.0.2. The reason is the typescript-eslint peer range; the review trigger is recorded.
+- **Backend dev group only:**
+
+  | Package | Version | Licence |
+  |---|---|---|
+  | openapi-spec-validator | 0.9.0 | Apache-2.0 |
+  | openapi-schema-validator | 0.9.0 | BSD-3-Clause |
+  | pyyaml | 6.0.5 | MIT |
+  | types-pyyaml | 6.0.12.20261216 | Apache-2.0 |
+
+  All are the latest. They add these dev transitives: jsonschema-path, pathable, lazy-object-proxy, pydantic, pydantic-core, pydantic-settings, python-dotenv, annotated-types and typing-inspection (MIT, BSD or Apache-2.0). Nothing changes in the runtime lock or the application image.
+- **Audits:** `pip-audit` over all groups found no known vulnerabilities. `npm audit` found 0. `npm audit signatures` reports 219 packages with verified registry signatures and 98 with attestations (CI).
+
+## 5. Reproduce
+
+```sh
+# Frontend (Node 26.15.0, npm 11.21.3; official tarball, SHA-256 from SHASUMS256.txt)
+cd frontend
+npm ci
+npm audit signatures && npm audit
+npm run check          # lint, typecheck, unit tests, build + post-build checks
+# Optional real-browser evidence (needs a local Playwright with Chromium):
+node ../docs/architecture/wp-003-evidence/browser-smoke.mjs dist /tmp/shots
+
+# Contract (uv 0.13.15, Python 3.14)
+cd backend
+uv sync --locked
+uv run pytest tests/test_openapi_contract.py
+```
+
+## 6. Open items for the PO
+
+1. ADR-004: accept the stack, the minimal dependency set (no router, no CSS framework) and per-browser appearance storage.
+2. ADR-014: lock or amend the contract conventions and the same-origin boundary. Four specific questions are listed in the ADR.
+3. Whether a real-browser test job (Playwright) should join CI. It would add a further dev dependency.
+4. Integration into the application image and same-origin serving, after WP-002 acceptance.

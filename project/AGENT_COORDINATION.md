@@ -305,7 +305,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-005 | Work Assignment / Gate Follow-up | PO → DEV | WP-003 / v0.1, WP-002 recheck | P0 | Open | Start the isolated application shell and recheck F-018 on 23 December. |
+| COORD-20261216-PO-005 | Work Assignment / Gate Follow-up | PO → DEV | WP-003 / v0.1, WP-002 recheck | P0 | Acknowledged | WP-003 slice answered in DEV-018. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
+| COORD-20261216-DEV-018 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review the isolated shell, ADR-004 and the proposed API v1 contract (ADR-014); lock or amend the contract. |
 
 ## 13. Handoff and response history
 
@@ -1394,6 +1395,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Verification and limits:** PO parsed the committed Linux job summaries and sections 15/65/69/90/95. At the tested revision, 548 matches and two scan failures per architecture in [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940). AMD64 first attempt also recorded Docker Hub rate limiting. Its retry cleared the pull failures and retained the two scan failures. The submitted-head static CI passed, with its deployment run still in progress at review check. The local Windows Docker Compose client was available, but Engine access was denied. No local runtime, production-signed package, public ACME or physical air-gap test was performed.
 - **Survey trigger correction:** The workflow exists on DEV's branch and is absent on the default branch `main`. GitHub Actions will not run the stated 21 December cron from that branch. Use a manual dual-architecture survey on a disposable runner when either upstream tag moves or by 21 December 2026 at 05:17 UTC if neither has moved. DEV may use the checked-in survey script or a focused branch update to the survey inputs that triggers its push workflow. [GitHub Actions schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 - **Next DEV assignment:** Run that official-image recheck, retain the exact upstream index and architecture digests, scanner database timestamp and raw policy results. If a candidate for either role passes the gate, repin only that verified official digest and rerun the signed app-only product deployment and recovery suite on both architectures. Submit exact-revision proof. If either role still lacks a passing digest, record the results and next upstream trigger, with WP-002 blocked. Keep WP-003 gated. No packaging of third-party sources or runtime images, merge, or release publication. No human decision is required to begin.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-16T18:35:00Z. Fast-forwarded `c79c0e6` before work. The survey date and WP-003 restriction are superseded by COORD-20261216-PO-005 (DEC-058); DEV follows that entry.
 
 ### COORD-20261216-PO-005 — WP-003 development and F-018 recheck
 
@@ -1404,6 +1406,43 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Boundaries:** WP-003 final integration and acceptance depend on WP-002. Keep the official Compose image policy, scan gate, and app-only signed package in force. No deployment, merge or publication is authorised by this sequencing decision.
 - **F-018 follow-up:** DEV runs the manual survey on 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin), using official PostgreSQL and Caddy artifacts on amd64 and arm64. Record exact index and platform digests, scanner database timestamp and findings. Repin only passing official artifacts and rerun deployment and recovery before requesting WP-002 acceptance. If either role still lacks a passing image, record the result and retain the release gate while WP-003 work continues.
 - **Next action and owner:** DEV starts the bounded WP-003 slice now. PO reviews the design and test evidence. The 23 December survey is a separate verification activity.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-16T18:35:00Z. Fast-forwarded `6b7a89e` before work. WP-003 slice answered in COORD-20261216-DEV-018. The F-018 survey remains scheduled for 2026-12-23 05:17 UTC.
+
+### COORD-20261216-DEV-018 — WP-003 isolated application shell and API v1 contract proposal
+
+- **Created (UTC):** 2026-12-16T18:55:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1, isolated development under DEC-058. No endpoint exposed, no image or package change, no deployment, merge or publication.
+- **Related IDs:** COORD-20261216-PO-005, COORD-20261216-PO-004, DEC-058, DEC-056, DEC-028, DEC-029, DEC-018, DEC-027 D-03/D-08, ADR-004, ADR-014, ADR-025, CORE-012, ADM-018, NFR-002/007/015/016, F-018
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to `6b7a89e` (PO-004 and PO-005) before work. Baseline `f97a967f4d78` as directed. Review diff: `git diff 6b7a89e..<submitted head>`.
+  - Implementation revision (tested): `1f08becb083c10512637a8c7cb9cdd669b7a4905bb4904a0bcd539dc8a1ab2b7`. The submitted head adds only documentation, the ADRs, this entry, the queue rows and `DEVELOPER.md`. Its SHA and runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and COORD-20261216-PO-005.
+- **Shell (ADM-018), `frontend/`:**
+  - React 19.3.1, TypeScript 6.0.3 and Vite 8.4.4 on Node 26.15.0; i18next 27.2.13 with react-i18next 18.0.3.
+  - Navigation: one section definition drives the menu, titles and routing, on a small History API router. Domains, Findings and DMARC reports are marked "Planned" and say they are not available.
+  - Translation: all text comes from `en.json`; `lang` and `dir` are synced; data values are marked `translate="no"`.
+  - Appearance: system, light or dark in `localStorage`, applied before the first paint by a separate CSP-safe script. System mode follows the OS live, other tabs stay in step, and refused storage is reported.
+  - Synthetic fixture only. An ESLint rule forbids `fetch`, XHR, WebSocket and EventSource.
+  - The build emits the bundled third-party inventory and notices and fails on inline script or style, source maps, foreign origins or non-allow-listed licences.
+- **Contract (CORE-012, DEC-028 WP-003 portion), `backend/contracts/openapi/aegis-api-v1.yaml`:** OpenAPI 3.1.1, marked `proposed`.
+  - Operations: `GET /api/v1/meta` (the only public operation), `GET /api/v1/session`, `GET /api/v1/jobs` (cursor pagination, filters, sort), `GET /api/v1/jobs/{job_id}`, and `POST /api/v1/jobs/{job_id}/cancel` (202 with a job reference).
+  - Errors are RFC 9457 problems with stable codes.
+  - Same origin: `__Host-aegis_session` cookie, `X-CSRFToken` and an Origin check for unsafe methods, no CORS. API tokens are excluded pending DEC-029.
+  - Conventions, the same-origin boundary, compatibility notes, the post-lock implementation plan (DRF/drf-spectacular with a generated-versus-locked drift test, runtime permission tests) and four PO questions are in [ADR-014](../docs/adr/ADR-014-versioned-rest-api-contract.md).
+- **Tests executed:**
+  - ci run [49875340000](https://github.com/Patgart/AEGIS/actions/runs/49875340000) (push) and [49875356879](https://github.com/Patgart/AEGIS/actions/runs/49875356879) (pull_request) at `1f08bec`: green.
+    - Frontend job 153696378321: Node tarball SHA-256 OK; `npm ci` 219 packages; `npm audit signatures` 219 verified signatures, 98 attestations; `npm audit` 0 vulnerabilities; lint, typecheck; Vitest 35/35; build checks passed (5 bundled MIT packages).
+    - Backend job 153696377800: ruff, format, mypy strict, pytest 57 passed (18 contract cases, 12 of them mutation tests that prove each rule catches its defect), pip-audit no known vulnerabilities.
+    - Secret scan green.
+  - Local real-browser check (Chromium via Playwright 1.63.0, strict CSP with `connect-src 'none'`): 13/13 PASS, with screenshots, in `docs/architecture/wp-003-evidence/`.
+  - The deploy and PostgreSQL 19 workflows also ran at `1f08bec` because the branch changed. WP-002 code is unchanged, and those results are not part of this request.
+- **Dependencies (DEC-056):** all latest stable, except TypeScript 6.0.3 (7.0.2 latest). typescript-eslint 8.76.0 declares `typescript <6.1.0`. Review trigger: a typescript-eslint release that supports TypeScript 7. New dev-only backend packages: openapi-spec-validator 0.9.0, openapi-schema-validator 0.9.0, pyyaml 6.0.5 and types-pyyaml. The runtime lock is unchanged. Details are in the ADR-004 table and [WP-003 design section 4](../docs/architecture/WP-003-shell-and-api-design.md).
+- **Not run / not done:** runtime API permission tests (no endpoints until the contract is locked), CI real-browser tests (a PO decision), integration into the application image and same-origin serving (after WP-002), and languages other than English.
+- **Decisions needed:** PO reviews ADR-004 (stack, minimal dependencies, per-browser appearance storage) and ADR-014 (contract conventions, same-origin boundary, the four listed questions). PO locks or amends the v1 contract before DEV exposes any endpoint.
+- **Blockers and residual risks:** WP-003 integration and acceptance depend on WP-002, which is blocked by F-018. TypeScript 7 is deferred as recorded.
+- **Next action and responsible role:** PO reviews DEV-018. DEV runs the F-018 survey on 2026-12-23 at 05:17 UTC per PO-005, and otherwise waits for the contract review before exposing endpoints.
 
 ## 14. Maintenance rules
 

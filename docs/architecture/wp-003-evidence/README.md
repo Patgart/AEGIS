@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# WP-003 evidence
+
+| File | What it is |
+|---|---|
+| `browser-smoke.mjs` | Local real-browser check of `frontend/dist` under a strict CSP (Chromium via Playwright, not a project dependency). |
+| `shell-light.png` | Overview, system appearance with a light OS, 1200×760 at 2× |
+| `settings-dark.png` | Settings after choosing Dark |
+| `compact-menu-dark.png` | 390 px wide layout with the menu opened, dark |
+
+The run was made on 2026-12-16 at implementation revision `1f08bec`, with Node 26.15.0 and Playwright 1.63.0, against a `dist/` built by `npm run build`. Result: 13 passed, 0 failed:
+
+```
+PASS overview renders
+PASS system appearance follows light OS
+PASS system appearance follows OS change at runtime
+PASS in-place navigation updates address
+PASS document title
+PASS dark choice applied
+PASS deep link and reload keep the choice
+PASS pre-paint script applies stored theme before the app loads
+PASS browser back returns to the previous page
+PASS compact layout hides navigation behind the menu
+PASS menu button reveals navigation
+PASS no CSP violations or script errors
+PASS no requests to other origins
+13 passed, 0 failed
+```
+
+CI evidence (GitHub-hosted, `ci` workflow) is listed in the DEV handoff entry.

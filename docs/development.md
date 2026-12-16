@@ -1,13 +1,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Development
 
-Status: WP-001 bootstrap (COORD-20261214-PO-004). These are the canonical commands approved as DEC-027 D-11. Only the backend scaffold exists so far. The frontend (`frontend/`) and deployment (`deploy/`) directories arrive with WP-003 and WP-002.
+Status: WP-001 bootstrap (COORD-20261214-PO-004), extended by WP-002 (`deploy/`) and the isolated WP-003 shell (`frontend/`, COORD-20261216-PO-005). These are the canonical commands approved as DEC-027 D-11.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `backend/` | uv project: `pyproject.toml`, hashed `uv.lock`, `src/aegis/` (Django project), `tests/`, `manage.py` |
+| `frontend/` | Application shell: React/TypeScript/Vite, exact `package.json` versions and `package-lock.json` (ADR-004, proposed) |
+| `backend/contracts/openapi/` | Proposed REST API v1 contract (ADR-014, not served) |
 | `docs/` | Architecture, ADRs and (later) installation, administration, security and API docs |
 | `project/` | Governance, owned by the Product Owner |
 | `.github/workflows/ci.yml` | CI and security baseline |
@@ -44,6 +46,25 @@ Run from `backend/`:
 | Lockfile SBOM (CycloneDX 1.6) | `uv run cyclonedx-py requirements --pyproject pyproject.toml --of JSON --sv 1.6 --output-reproducible --validate -o ../ci-output/sbom-backend-runtime.cdx.json ../ci-output/requirements-runtime.lock.txt` |
 | Secret scan (full history) | `gitleaks git --redact --no-banner --exit-code 1 .` from the repository root, gitleaks 8.30.1 |
 
+## Frontend commands
+
+Prerequisites: Node.js 26.15.0 and npm 11.21.3 (`frontend/.nvmrc`, `engines`, `engine-strict`). CI installs the official tarball and checks its SHA-256 against `SHASUMS256.txt`. `.npmrc` disables dependency lifecycle scripts.
+
+Run from `frontend/`:
+
+| Purpose | Command |
+|---|---|
+| Install exactly the locked dependencies | `npm ci` |
+| Registry signatures and audit | `npm audit signatures` and `npm audit` |
+| Lint (ESLint, strict type-checked) | `npm run lint` |
+| Types | `npm run typecheck` |
+| Unit tests (Vitest, jsdom) | `npm test` |
+| Build and post-build checks | `npm run build` (writes `dist/`, including `third-party-inventory.json` and `THIRD-PARTY-NOTICES.txt`) |
+| Everything above except install and audit | `npm run check` |
+| Local development server | `npx vite` (synthetic data only; the shell makes no API calls) |
+
+The API contract checks run with the backend tests: `uv run pytest tests/test_openapi_contract.py`.
+
 Update dependencies with `uv lock --upgrade-package <name>` and commit `pyproject.toml` and `uv.lock` together. New runtime dependencies need a licence and maintenance check in the PR description, and major or mandatory ones need a PO decision (AGENTS.md section 6).
 
 ## CI
@@ -53,18 +74,19 @@ Update dependencies with `uv lock --upgrade-package <name>` and commit `pyprojec
 - The workflow token is `contents: read` only. There is no `pull_request_target` and no secrets are used.
 - Actions are pinned to full commit SHAs: `actions/checkout` v6.1.0 (SHA-256 repository support, `persist-credentials: false`), `actions/setup-python` v7.1.0 and `actions/upload-artifact` v7.0.2.
 - The `backend` job runs every command in the table above and uploads the exported locks and runtime SBOM as the `backend-sbom` artifact.
+- The `frontend` job installs the hash-verified Node.js tarball, runs `npm ci`, `npm audit signatures`, `npm audit`, lint, typecheck, tests and build, and uploads the bundle inventory and notices as `frontend-notices`.
 - The `secret-scan` job downloads gitleaks 8.30.1, verifies its SHA-256 and scans the full history.
-- Dependabot (`.github/dependabot.yml`) proposes grouped weekly updates for the uv project and the pinned actions once the file is on the default branch. Updates are never auto-merged.
+- Dependabot (`.github/dependabot.yml`) proposes grouped weekly updates for the uv project, the npm project and the pinned actions once the file is on the default branch. Updates are never auto-merged.
 
 ### Not covered yet
 
 | Control | Applies from |
 |---|---|
-| Frontend `npm ci`, lint, typecheck, tests, build and `npm audit` | WP-003, when the frontend is added |
 | Image vulnerability scan and image SBOM | WP-002, when the first image is built |
 | PostgreSQL service tests and migrations | WP-002 |
 | Release signing and signature verification | WP-010 or first public distribution (DEC-050) |
-| Dependency licence policy check | Not automated yet. The runtime set (Django, asgiref, sqlparse, tzdata on Windows) is BSD-3-Clause or Apache-2.0 per package metadata at WP-001 |
+| Real-browser frontend tests | Local evidence only (`docs/architecture/wp-003-evidence/`); a CI job is a PO decision (ADR-004) |
+| Dependency licence policy check | Automated for the bundled frontend packages (`npm run build`). Not automated for Python. The runtime set (Django, asgiref, sqlparse, tzdata on Windows) is BSD-3-Clause or Apache-2.0 per package metadata at WP-001 |
 
 ## Discovery probe runner
 
