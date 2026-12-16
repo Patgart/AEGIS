@@ -57,6 +57,7 @@ These remain the F-018 acceptance blocker; no exception is requested.
 | psycopg (pure Python implementation) | 3.3.10 | LGPL-3.0-only | PyPI, hash-locked; dynamically loads system libpq |
 | gunicorn | 27.0.1 | MIT | PyPI, hash-locked |
 | libpq5 | 17.12-0+deb13u1 | PostgreSQL | Debian trixie archive, version pinned in `deploy/image/libpq5.version` and held with `apt-mark hold`; its dependency closure is listed in the SBOM |
+| login.defs, passwd (shadow security update) | 1:4.17.5-0+deb13u1 | GPL-2.0-or-later / BSD-3-Clause (Debian `shadow`) | Debian trixie archive, pinned in `deploy/image/debian-updates.txt` and held; fixes CVE-2026-150246 in the base image's 1:4.17.4-2 |
 | AEGIS code, `aegisctl`, compose bundle | this revision | AGPL-3.0-only | this repository |
 
 Wheels are downloaded on the build host with `pip download --require-hashes` for the target

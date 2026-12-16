@@ -473,5 +473,9 @@ DEC-054. Sections 13.3 and 13.4 describe superseded work; the code was removed (
   resolves the listed official tags to their current digests on both architectures and records
   SBOM, raw scan and gate result per image. Results are in `deploy/INVENTORY.md`.
 - **PostgreSQL 19 comparison.** Workflow `postgres-major-comparison` runs suite sections 00-35
-  with the database pin replaced by `postgres:19-trixie` in the runner's checkout only.
+  with the database pin replaced by `postgres:19-trixie` in the runner's checkout only.- **App image security update.** The Grype database of 2026-12-16 reports CVE-2026-150246 (shadow,
+  fixable High) in the pinned Python base, which is still the current `python:3.14-slim-trixie`
+  digest. Release builds install `login.defs` and `passwd` 1:4.17.5-0+deb13u1 from the base's
+  signed Debian archive at exact versions and hold them (`deploy/image/debian-updates.txt`). The
+  gate attributes them, like libpq5's closure, to the layer above the base.
 

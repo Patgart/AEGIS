@@ -301,7 +301,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 
-| COORD-20261216-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Use official Compose images and resolve the deployment scan gate. |
+| COORD-20261216-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | Answered in COORD-20261216-DEV-015; PO review pending. |
+| COORD-20261216-DEV-015 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the app-only package with official Compose images; F-018 remains blocked: no official PostgreSQL or Caddy image passes the scan gate. |
 
 ## 13. Handoff and response history
 
@@ -1228,6 +1229,53 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **DEV assignment:** Deliver an app-only signed package with fully qualified official Docker Hub references pinned by digest in Compose. Source and retrieve PostgreSQL, Caddy, BusyBox and other separate third-party runtime images through Compose, outside the AEGIS package. Do not include their source or image archives, a derived-image product path or a registry publishing path. Remove or isolate the prior archive prototype from the product candidate. Preserve the supported app-only format and rejection of altered packages. Identify current eligible official images and document version, digest, architecture and scan disposition. Prefer the latest passing stable choices under DEC-056.
 - **Required evidence:** On amd64 and arm64, demonstrate that the signed product package contains only the AEGIS payload and configuration, and a clean host pulls the expected official images by digest. Verify both HTTPS modes, least privilege, restart-safe update and recovery with selected images, and fail-closed behavior when a required digest is absent or untrusted. Document online prerequisites. Preserve ADM-017 at WP-068 with operator pre-staging of verified official images outside the AEGIS package. Submit exact-revision CI, SBOM, scanner evidence and any remaining blockers. Keep WP-003 gated. No integration merge or release publication.
 - **Next action and authority:** DEV executes the official-image correction and submits a revision for PO review. The human owner resolved the packaging direction in this review. No further human decision is required to start.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-16T14:40:00Z. Fast-forwarded `e1fcf4a` before work. Answered in COORD-20261216-DEV-015.
+
+### COORD-20261216-DEV-015 — WP-002 app-only package with official Compose runtime images
+
+- **Created (UTC):** 2026-12-16T16:10:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1. No production key, registry push, merge or publication. WP-003 untouched.
+- **Related IDs:** COORD-20261216-PO-001, DEC-057, DEC-056, DEC-026, F-018/F-019/F-020, SEC-009, ADM-017/WP-068, RSK-016/017/018/021/036
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to `e1fcf4a` before work. Review diff: `git diff e1fcf4a..<submitted head>`.
+  - Tested revision: `bbc1817f1bb03ccf912aaa9ca5f7a5a64b0c4a2a8ffd6a002d13fe4b666eb895`. The submitted head adds only documentation (this entry, the queue rows, `DEVELOPER.md`, the design note and inventory row for the app security update). Its SHA and CI runs are posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt does not exist on any branch; DEV worked from AGENTS.md and COORD-20261216-PO-001.
+- **App-only signed package (DEC-057):**
+  - `build-release.sh` produces only `release.json`, `release.json.sig`, `image.tar` (the AEGIS app image) and `bundle.tar` (compose files, `db-init`, Caddy configuration, `aegisctl`); `--service` and format `aegis-release/2` are removed. Suite section 10 checks exactly these four files, one image in `image.tar`, the manifest keys and the bundle file list.
+  - `aegisctl` accepts only `aegis-release/1` and refuses a manifest with `services`. Every image line of every compose file in the bundle must be the app variable or one of three pins, each `docker.io/library/{postgres,caddy,busybox}:<tag>@sha256:<digest>` for its own role, with `pull_policy: never`.
+  - `release-add`, `install`, `start`, `update`, `resolve` and `recover` ensure each pin is present for the host platform and pull it by digest when missing; Docker verifies the content against the digest. A pull failure, an unknown digest or another platform is refused with exit 5 before anything changes. `local.json` records each pin and local ID (informational).
+  - Removed: `deploy/candidates/`, `image-candidate.yml`, the candidate suite mode, section 95 (multi-image), `craft-release.py`'s archive mutations and all 92 candidate dispositions. Derived-image, source-archive and registry publishing paths no longer exist on the branch (history keeps them up to `144b8d0`).
+- **Official images (DEC-056) — survey 2026-12-16** (`deploy/security/survey-official-images.sh`, workflow `official-images`; same results on amd64 and arm64; runs [49823282518](https://github.com/Patgart/AEGIS/actions/runs/49823282518), [49830306744](https://github.com/Patgart/AEGIS/actions/runs/49830306744)):
+
+  | Candidate (index digest) | Version | Critical/High | Fixable | Gate |
+  |---|---|---|---|---|
+  | `postgres:18-trixie@sha256:768da55bc594…` | 18.7 | 144 | 40 (38 Go 1.24.6 stdlib in `gosu`; `login.defs`, `passwd`) | fail |
+  | `postgres:18-bookworm@sha256:d61945156bb8…` | 18.7 | 162 | 45 | fail |
+  | `postgres:18-alpine@sha256:5a7b763f3942…` | 18.7 | 47 | 38 | fail |
+  | `postgres:19-trixie@sha256:ffa9a6909478…` | 19.0 | 144 | 40 | fail |
+  | `postgres:19-bookworm@sha256:6ce69b5c941d…` | 19.0 | 162 | 45 | fail |
+  | `postgres:19-alpine@sha256:c11abae8b939…` | 19.0 | 47 | 38 | fail |
+  | `caddy:2@sha256:ba5419d52b77…` (= `2-alpine` content) | 2.11.9 | 31 | 30 (OpenSSL, BusyBox, zlib; x/net, compress, Go 1.27.3 stdlib) | fail |
+  | `busybox:1.37@sha256:5b0da975d434…` | 1.37.0 | 0 | 0 | **pass** |
+  | `busybox:1.38@sha256:850f8d5ddea5…` (and glibc, musl, uclibc) | 1.38.0 | 3 (CVE-2026-38753/38754/38755, no fix, no disposition) | 0 | fail |
+
+  Selected pins (all `docker.io/library`, multi-arch index digests): PostgreSQL `postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1` (18.7, newest build; was `64c8b0d3…`, 70 fixable), Caddy `caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` (2.11.9, unchanged, latest), BusyBox `busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028` (1.37.0, newest build). Retained older versions with reason and trigger are in `deploy/INVENTORY.md`: PostgreSQL 18 (PO baseline; 19 identical scan result) and BusyBox 1.37 (1.38 has three undisposed High findings).
+- **F-018 (unchanged blocker):** no official PostgreSQL image (18 or 19, any variant) and no official Caddy image passes SEC-009. Exact failing pins: `postgres:18-trixie@sha256:768da55b…` (40 fixable, 104 Critical/High without in-scope disposition) and `caddy:2@sha256:ba5419d5…` (30 fixable). No disposition was written for the new PostgreSQL pin (its fixable findings fail regardless) and no exception is requested. Earlier PostgreSQL dispositions stay scoped to `64c8b0d3…` (now only the `fdbpin` test fixture's image).
+- **App image (found by the 2026-12-16 Grype DB):** CVE-2026-150246 (shadow, fixable High) is in the current Python base. Release builds now install `login.defs` and `passwd` 1:4.17.5-0+deb13u1 from the signed Debian archive at exact versions, held (`deploy/image/debian-updates.txt`). 13 new DEV dispositions (not-applicable, for PO review): CVE-2026-137717, -144713, -144714 in the MIT Kerberos client libraries of libpq5's closure (KDC-side or auth_to_local flaws; no Kerberos is used, `gssencmode=disable`, SCRAM-only), CVE-2026-119586 (sqlite3 shell `.recover`; the image has no sqlite3 shell, checked). App gate: 0 fixable, 0 undisposed, 0 stale on both architectures.
+- **F-019/F-020:** Section 66 now restores the official-origin backup under the pinned official image and requires `RESTORED_VERIFIED` plus ACL, collation, checksum and role checks; section 68 updates between two official PostgreSQL 18 digests (`fdbpin` pins `64c8b0d3…`) and back, with storage and amcheck checks. The scan section records each pin's index digest, local ID, platform and repository digests (provenance for every selected image).
+- **PostgreSQL 19 comparison (bounded, authorised in PO-001):** workflow `postgres-major-comparison` replaces the db pin with `postgres:19-trixie@sha256:ffa9a690…` in the runner checkout only and runs sections 00-35 (build, verification and refusals, clean install, upgrade, principals, containers): runs [49826207702](https://github.com/Patgart/AEGIS/actions/runs/49826207702) and [49830306683](https://github.com/Patgart/AEGIS/actions/runs/49830306683), all checked steps matched on amd64 and arm64 (174 each). Scan: same 40 fixable as 18 (see table). No default change is proposed; 19 cannot use an 18 data directory, so a change needs a supported migration or restore path and PO review.
+- **Tests executed (CI, GitHub-hosted, system libpq, IPv6, scans), deploy run [49830307025](https://github.com/Patgart/AEGIS/actions/runs/49830307025) at `bbc1817`:** 477 matched per architecture (jobs 153536198658 amd64, 153536199288 arm64), **FAIL on exactly 2 steps each**: the PostgreSQL and Caddy gates (F-018). Included:
+  - section 15: nine validly re-signed refusals (unpinned, short name, other registry, other repository, local image ID, extra image, missing `pull_policy`, format 2, `services`) and an official reference with a digest the registry does not have, each exit 5 with nothing staged or registered; release-add pulls and records the three pins;
+  - section 95 (25/25): all containers and images removed (0 images); `release-add` loads the app and pulls the three pins by digest (4 images, repository digests as pinned); `install` serves `/readyz`; Docker Hub blocked (daemon without proxy, pull fails with `dial tcp 127.0.0.9:443`): `stop --all`/`start` works without the registry; with the BusyBox pin removed `start` is refused (exit 5, 0 containers, 3 images); registry back: `start` pulls it and the same installation and database serve.
+  - ci green ([49830306866](https://github.com/Patgart/AEGIS/actions/runs/49830306866)).
+- **Failures found on the way (disclosed):** at `346fe77` deploy stopped in section 80 on a leftover variable after sections 00-75 matched (run 49824515963); at `597c998` section 95's re-pull ran inside the daemon's 5-second hosts cache and was refused, and the new Grype DB failed the app gate (run 49826207734). Both fixed in `bbc1817`. Survey run 49822357419 failed on a Docker template field. Local runs were not possible: Docker Hub rate-limits the DEV container (429).
+- **Online prerequisites and offline:** documented in `docs/administration/updates-and-recovery.md` and design section 13.5: registry access when adding a release or when a pin is missing; restarts need none while images stay; hosts without registry access remain ADM-017/WP-068 (operator pre-staging outside the package).
+- **Not run:** production-signed package, public ACME, a physically air-gapped host, Docker Hub authenticated pulls or a mirror, independent specialist review.
+- **Decisions needed:** PO: review this submission and the 13 new app dispositions; F-018 stays open until an official PostgreSQL and Caddy image passes (or another PO/human decision). PostgreSQL major: 18 retained as instructed.
+- **Blockers and residual risks:** Product deploy stays red on the two official-image gates. Docker Hub anonymous pull limits can refuse a release-add (fails closed). Dispositions are DEV assessments, not risk acceptances.
+- **Next action and responsible role:** PO reviews DEV-015. DEV re-runs the survey when upstream images change (weekly schedule in `official-images`) and addresses findings. No WP-003+ work.
 
 ## 14. Maintenance rules
 

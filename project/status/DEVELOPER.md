@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-15T14:45:00Z |
+| Last updated (UTC) | 2026-12-16T17:30:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-002 — Container deployment and controlled migrations (implementation). WP-001 Accepted by PO at `75b44e1dd490` (PO-007). |
-| Current state | WP-002 Changes Requested (PO-001: F-018 High open, F-019/F-020 Medium). Signed multi-image release candidate (DEC-055) and corrections submitted in COORD-20261215-DEV-014; the product bundle keeps the official images, which still fail the scan gate. BACKLOG.md state is PO-maintained. |
-| Authorised scope | PO-001 / DEC-055: a versioned signed multi-image release candidate on disposable runners (archives in the release, one trust root, no registry, no production keys, no distribution); PO-002 / DEC-056: latest stable dependencies or a recorded reason and trigger; within PO-011: the approved Compose deployment and recovery contract. No new service, WP-003+, registry push, merge or publication. |
+| Current state | WP-002 Changes Requested (COORD-20261216-PO-001, DEC-057: app-only signed package, official runtime images pulled by digest; F-018 open). Answered in COORD-20261216-DEV-015. No official PostgreSQL or Caddy digest passes the scan gate; the blocker is kept, no exception. BACKLOG.md state is PO-maintained. |
+| Authorised scope | PO-001 2026-12-16 / DEC-057: app-only signed release, fully qualified official Docker Hub pins by digest pulled through Compose, archive prototype removed, official-digest survey and scans, bounded PostgreSQL 19 comparison; DEC-056 latest stable or a recorded reason and trigger; within PO-011 the approved Compose deployment and recovery contract. No derived images, image archives, registry push, merge, publication or WP-003+. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch clean; PO commits `e15a79b` (PO-001) and `118a3ac` (PO-002) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-001/PO-002. |
-| Last implementation / tested revision | `c7f7b60b673b`. image-candidate run 49497126736: 515/515 matched on amd64 and arm64. Product deploy run 49497126366: 405 matched, fails only the two official-image scan gates. ci green. |
-| Current objective | PO review of DEV-014; PostgreSQL 18 vs 19 decision; human adoption, distribution and licence decision |
-| Review status | WP-001 Accepted. WP-002 design r3 approved at design level (PO-011); implementation Changes Requested (PO-012, PO-013, PO-014, PO-001); DEV-014 submitted, not reviewed. |
+| Working-tree status at session start | Branch clean; PO commit `e1fcf4a` (PO-001 2026-12-16, DEC-057) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-001 2026-12-16. |
+| Last implementation / tested revision | `bbc1817f1bb0`. deploy run 49830307025: 477 steps matched per architecture, FAIL only the official PostgreSQL and Caddy scan gates (F-018). PostgreSQL 19 comparison run 49830306683: 174/174 per architecture. Official-image survey run 49830306744. ci 49830306866 green. |
+| Current objective | PO review of DEV-015; F-018 remains open until an official digest passes the gate |
+| Review status | WP-001 Accepted. WP-002 design r3 approved at design level (PO-011); implementation Changes Requested (PO-012–014, PO-001 2026-12-15, PO-001 2026-12-16); DEV-015 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -69,19 +69,25 @@
   - Release format `aegis-release/2` in `build-release.sh` and `aegisctl` (every archive verified before any load); format 1 unchanged for the product, now requiring digest pins.
   - Suite: official-origin restore under the candidate (66), offline install with nine pre-load refusals on an image-less runner without registry (95), libxml2 and go-jose reachability checks, Caddy default behaviour, scan of the exact signed archive; `expect_in_log` self-match defect fixed.
   - Caddy candidate from the verbatim upstream entry point, latest x/net and compress, build info compared with the official binary, source archive rebuilt offline and byte-compared; `provenance.json`; GPL/LGPL source inventory; BusyBox re-pinned; PostgreSQL 19 decision prepared. Submitted DEV-014.
+- **WP-002 app-only release with official images by digest (PO-001 2026-12-16, DEC-057).** Acknowledged PO-001.
+  - `aegis-release/1` only: the signed release carries the AEGIS app image archive and configuration; format 2, `deploy/candidates/` and `image-candidate.yml` removed.
+  - Compose pins `docker.io/library/{postgres,caddy,busybox}:<tag>@sha256:<digest>` with `pull_policy: never`; `aegisctl` refuses unqualified, unpinned, extra or unknown image lines, inspects each pin by digest, pulls it if absent and refuses (exit 5) when the pull fails or the platform differs; the resolved pins are recorded in `local.json` per release.
+  - Suite: app-only package checks (10), ten signed-bundle refusals including an absent digest (15), clean host with all images removed pulling the pins by digest plus refusal when Docker Hub is unreachable (95), scans of the three pins by full reference (90).
+  - Official-image survey (`deploy/security/survey-official-images.sh`, `official-images.yml`) over 18-/19- trixie/bookworm/alpine, Caddy 2/2-alpine, BusyBox 1.37/1.38. Bounded PostgreSQL 19 comparison workflow.
+  - App image takes the Debian shadow security update (`login.defs`, `passwd` 1:4.17.5-0+deb13u1); 13 new DEV dispositions (12 krb5 via libpq5, 1 sqlite) for the refreshed Grype DB. Submitted DEV-015.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014 (resolved), COORD-20261215-PO-001, COORD-20261215-PO-002 (decision record) | PO-001 acknowledged; answered in DEV-014 |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013 (resolved by PO), COORD-20261215-DEV-014 | DEV-014 open; awaiting PO review and the human decision |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002 (resolved), COORD-20261216-PO-001 | PO-001 2026-12-16 acknowledged; answered in DEV-015 |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014 (resolved by PO), COORD-20261216-DEV-015 | DEV-015 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-002 recheck / F-018 | Review DEV-014. PostgreSQL 19 for v0.1 or keep 18. Adopt and maintain the derived images as temporary dependencies; distribute them in signed archives with corresponding source and a retention policy; keep the upstream Caddy launcher under Apache-2.0; the libxml2 and go-jose dispositions. | PO; human owner for production dependency, licence and distribution |
+| WP-002 recheck / F-018 | Review DEV-015: the app-only package, the shadow update and 13 new app dispositions, BusyBox 1.37 retained (1.38 has 3 undisposed High), PostgreSQL 18 baseline vs 19 (comparison passes; same gate result). F-018 stays open: no official PostgreSQL or Caddy digest passes. | PO; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
@@ -111,6 +117,7 @@
 | WP-002 PO-013 corrections at `7fc8cb8` (GitHub amd64 and arm64) | 341 steps matched per architecture. FAIL on 2 steps, the official PostgreSQL and Caddy scan gates (F-018). ci green. Derived-image study: 0 fixable Critical/High and smoke tests pass on both architectures; its comparison step failed on re-versioned glibc CVEs, a script defect fixed in `70110c5` | Runs 49403947830, 49403947845, 49403948028; DEV-012 |
 | WP-002 image remediation candidates at `1ab6570` (GitHub amd64 and arm64, candidate mode, system libpq, IPv6, scans) | PASS 414/414 per architecture: official-to-candidate upgrade, restore, rollback and forward, storage/collation/amcheck, all TLS modes with the Caddy candidate, gosu fail-closed, candidate scans 0 fixable and 0 undisposed, scope refusals. Product deploy still fails the two official-image gates (bundle unchanged). ci green. Provenance text has two formatting defects (disclosed) | Runs 49419073202, 49419072937, 49419073019; DEV-013 |
 | WP-002 signed multi-image candidate at `c7f7b60` (GitHub amd64 and arm64, candidate mode, system libpq, IPv6, scans) | PASS 515/515 per architecture: format-2 fixtures, official-origin restore under the candidate, offline install with 0 images and no registry, 9 pre-load refusals, exact-archive scans 0 fixable/0 undisposed/0 stale, Caddy build-info and offline source rebuild. Product deploy 405 matched, FAIL only the two official-image gates. At `5691acc` 5 candidate steps per architecture failed on two test-wiring defects, fixed in `c7f7b60` | Runs 49497126736, 49497126366, 49492683817; DEV-014 |
+| WP-002 app-only release at `bbc1817` (GitHub amd64 and arm64, system libpq, IPv6, scans) | 477 matched per architecture: app-only package, 10 bundle refusals, clean-host pull by digest and unreachable-registry refusal (section 95, 25/25), both HTTPS modes, least privilege, update and recovery with the pinned official images; app gate 0 fixable/0 undisposed; BusyBox gate PASS. FAIL on 2 steps: PostgreSQL `768da55b…` (40 fixable, 104 undisposed) and Caddy `ba5419d5…` (30 fixable) gates. Earlier defects at `346fe77` and `597c998` disclosed in DEV-015. PostgreSQL 19 comparison 174/174. ci green | Runs 49830307025, 49830306683, 49830306744, 49830306866; DEV-015 |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
@@ -120,7 +127,7 @@
 |---|---|---|
 | SBOM dependency graph incomplete (flat export) | Known limitation | Image SBOM evidenced in WP-002 r2; backend SBOM graph unchanged |
 | Debian `wont-fix`/`not-fixed` High scanner findings in the app image | 64 High, none fixable, on both architectures | DEV dispositions in `deploy/security/vulnerability-dispositions.json`; PO decision (SEC-009) |
-| Fixable Critical/High in current official PostgreSQL and Caddy images | 70 and 24 on both architectures; upstream tags unchanged on 2026-12-15. Candidates clear all of them | Adoption decision requested in DEV-014; blocks WP-002 acceptance |
+| Fixable Critical/High in current official PostgreSQL and Caddy images (F-018) | Survey 2026-12-16, both architectures: every PostgreSQL 18/19 trixie, bookworm and alpine digest and both Caddy 2 digests fail (pinned PostgreSQL `768da55b…`: 40 fixable, 38 from Go 1.24.6 in `/usr/local/bin/gosu`; Caddy `ba5419d5…`: 30 fixable). BusyBox 1.37 passes | Re-run the weekly survey; re-pin when an official digest passes. Blocks WP-002 acceptance |
 | Deployment limitations | Public ACME, relay client address, host egress firewall, rootless, sizing not verified; full-scan data fingerprint; update record unsigned (digest held by installer and marker) | PO review of DEV-010 |
 | Dependabot and GitHub secret scanning / push protection | Unverified (config only active on default branch; settings not inspected) | PO or human owner checks repository settings |
 | Red/green CI commits share the review branch history | Disclosed | PO decides whether to squash at merge |
@@ -129,7 +136,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261215-DEV-014 at the submitted head; decide PostgreSQL 18 vs 19; route the human adoption, distribution and licence decision; decide the main-target integration path.
+**PO:** review COORD-20261216-DEV-015 at the submitted head; decide PostgreSQL 18 vs 19; decide the main-target integration path.
 **DEV:** address review findings. No WP-003+ work.
 
 ## Snapshot maintenance
