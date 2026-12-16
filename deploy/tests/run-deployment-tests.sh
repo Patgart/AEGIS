@@ -722,6 +722,54 @@ step storage_compare "$SCR/storage-official.txt"
 step storage_verify
 step psql_q "delete from aegis.fx_core_item where name = 'written-after-start-68'"
 
+section 69-resolve-preflight
+# F-022: `resolve` of an interrupted update checks every release its journal phase needs (and has
+# Compose pull their pinned images) before it stops, starts or writes anything. An update to
+# fdbpin (same application as fpartialfix, another official PostgreSQL pin) is interrupted with
+# the journal at 'migrating', before the migration job, so fdbpin's database image is not in use.
+FDB_REF=$(cat "$REL/fdbpin.db-ref")
+resolve_state(){ cat "$H/state/current.json"; echo; cat "$H/state/journal.json"; echo
+  docker ps -a --filter "label=com.docker.compose.project=$PROJECT" --format '{{.ID}} {{.Names}} {{.Image}} {{.State}}' | sort; }
+read_only_calls(){ # the traced command made no state-changing docker call: inspections and the Compose pull preflight only
+  local other; other=$(grep -vE '^(info --format .*|image inspect .*|compose -p [^ ]+ --project-directory .* pull --quiet --policy missing [a-z -]+)$' "$SCR/docker-calls.log")
+  [ -z "$other" ] && echo "only inspections and the Compose pull preflight" || { echo "state-changing or unexpected calls:"; echo "$other"; return 1; }; }
+note "Interrupted update: journal at 'migrating', the migration job not started"
+step "=137" ctlf kill:migrating update fdbpin
+step journal_step
+step bash -c "[ \"\$(python3 -c 'import json;print(json.load(open(\"$H/state/journal.json\"))[\"step\"])')\" = migrating ]"
+step svc_image db "$DB_ID"
+note "Registry unreachable; the target's PostgreSQL pin (fdbpin only) is removed"
+step registry_block
+step docker rmi "$FDB_REF"
+BEFORE69=$(resolve_state); echo "$BEFORE69" >> "$LOG"
+same69(){ diff <(echo "$BEFORE69") <(resolve_state) && echo 'journal, selected release and database, containers unchanged'; }
+step "=5" traced ctl resolve
+step expect_in_log "db image docker.io/library/postgres:.*@${FDB_REF##*@} is not present and cannot be pulled through Compose"
+step compose_pulled db
+step read_only_calls
+step same69
+note "A pin both releases need is removed too: refused at the previous release's preflight"
+step bash -c "ids=\$(docker ps -aq --filter 'label=com.docker.compose.project=$PROJECT' --filter 'label=com.docker.compose.service=proxy-init'); [ -z \"\$ids\" ] || docker rm \$ids"
+step docker rmi "$PI_REF"
+BEFORE69=$(resolve_state); echo "$BEFORE69" >> "$LOG"
+step "=5" traced ctl resolve
+step expect_in_log "proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose"
+step compose_pulled proxy-init
+step read_only_calls
+step same69
+note "Registry reachable again: resolve pulls both pins through Compose, finds the target's migrations complete and finalizes"
+step registry_unblock
+step traced ctl resolve
+step bash -c "grep -cE '^compose -p .* pull --quiet --policy missing (proxy-init|db)\$' '$SCR/docker-calls.log' | grep -qx 2 && grep -E ' pull ' '$SCR/docker-calls.log'"
+step expect_in_log "finalized: completed"
+step bash -c "! test -e '$H/state/journal.json' && [ \"\$(cur release)\" = fdbpin ] && echo \"selected: \$(cat '$H/state/current.json')\""
+step https_get "$SCR/server-ca.pem" /readyz
+step svc_image db "$DBPIN"
+note "Back to fpartialfix for the following sections"
+step ctl update fpartialfix
+step svc_image db "$DB_ID"
+unset -f resolve_state read_only_calls same69
+
 section 70-relay-mode
 note "Relay: installer-generated operator-proxy client CA; the operator's proxy is the public endpoint"
 step svc_image proxy "$PROXY_ID"
@@ -863,7 +911,7 @@ scan_image(){ # scan_image <label> <image> <artifact> [<base SBOM>]: SBOM, raw s
   step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/$label.cdx.json" -o json --file "/work/$label.grype.json"
   cp "$SCR/$label.cdx.json" "$SCR/$label.syft.txt" "$SCR/$label.grype.json" "$LOGS/" 2>/dev/null
   step sha256sum "$LOGS/$label.cdx.json" "$LOGS/$label.grype.json"
-  step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report')" "$SCR/$label.grype.json"
+  step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report');db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'), 'schema', db.get('schemaVersion') or db.get('status',{}).get('schemaVersion'))" "$SCR/$label.grype.json"
   step "${GATE_WANT:-=0}" python3 "$REPO/deploy/security/check-scan.py" "$SCR/$label.grype.json" "$DISP" "$artifact" "$PLATFORM" "$VARIANT" ${base:+"$base"}
 }
 note "Pinned base image of the app (its SBOM decides which app components are inherited)"

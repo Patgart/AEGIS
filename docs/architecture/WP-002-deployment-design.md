@@ -459,7 +459,11 @@ DEC-054. Sections 13.3 and 13.4 describe superseded work; the code was removed (
   app image stays the verified local image and is never pulled. aegisctl has no standalone
   `docker pull`. This preflight runs before the caller stops, starts, journals or registers
   anything: `update` checks the previous and target releases before its journal exists and
-  `recover` before any restore. If the pull fails (registry unreachable, wrong or unknown digest)
+  `recover` before any restore. `resolve` (F-022, COORD-20261216-PO-003) checks the releases its
+  journal phase needs before quiescence or any database service change: the previous release for
+  `stopping-writers`, `capturing`, `restoring` and `recovery-gate`; both releases, bound to the
+  update record, for `captured`, `migrating` and `gate`; finalization checks the release it
+  selects before it quiesces. If the pull fails (registry unreachable, wrong or unknown digest)
   or the image is for another platform, the command is refused with exit 5 and the selected
   release, containers and database are unchanged. Docker
   verifies pulled content against the digest. Present images are reused, so a restart needs no
@@ -477,7 +481,12 @@ DEC-054. Sections 13.3 and 13.4 describe superseded work; the code was removed (
   `pull_policy`, format 2, service entries); an official reference with a digest the registry
   does not have and a wrong digest (Caddy's under the PostgreSQL repository) are refused after
   the Compose pull fails. Section 65: with a pinned image removed and Docker Hub unreachable,
-  `recover` is refused before any restore with the journal and selection unchanged. Section 95:
+  `recover` is refused before any restore with the journal and selection unchanged. Section 69: an update interrupted at `migrating`
+  (before the migration job) with Docker Hub unreachable: `resolve` is refused when only the
+  target's PostgreSQL pin is missing and again when the BusyBox pin both releases need is missing;
+  each time the journal, selection, database and container list are unchanged and the traced calls
+  are inspections and the Compose pull only; once reachable, `resolve` pulls both through Compose
+  and finalizes. Section 95:
   on a host with no images, `release-add` has Compose pull the three pins, `install` and the
   cache-only restart pull nothing; with Docker Hub unreachable, `update` to a release whose
   PostgreSQL pin is absent is refused with the same containers, installation and databases and
