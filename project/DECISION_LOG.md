@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / SEC-007 / SEC-009 — Isolated boundary correction acceptance (2026-12-17 UTC)
+
+- **PO decision at `547f6b38c1705a60d7eb42d375f2d899d45ab42e0dd428f0a9f3eff87842cf72`:** Accept F-033/F-034 for the unregistered boundary and its fixture scope. Preserve the locked API contract. Require production request-framing, identity and permission evidence at the owning protected-route gate.
+- **App-image applicability and sequence:** Carry forward the three existing decisions for the exact reverified candidate images only. Advance PO-008 to a disposable packaged preview. Default registration and packaged acceptance remain gated. See [COORD-20261217-PO-011](AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment).
+
 ### DEC-028 / SEC-007 / SEC-009 — Isolated pager and boundary review (2026-12-17 UTC)
 
 - **PO decision at `be620f74ac424ab00254876f8cd7146561ccbec9cc00ddc1b37250ad6177f741`:** Accept isolated pager behavior and request changes for the unsafe HTTP boundary and sanitized diagnostics. Preserve the exact locked contract. No production exposure authorized.

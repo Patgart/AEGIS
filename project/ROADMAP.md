@@ -333,7 +333,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is Blocked on the official PostgreSQL and Caddy scan gates. Compose pull and interrupted-update preflight corrections are verified.
 - Next DEV action: acknowledge COORD-20261214-PO-010 and resubmit the recovery record binding and compatibility policy with disposable verification.
-- Next action: DEV corrects the isolated WP-003 boundary under [COORD-20261217-PO-010](AGENT_COORDINATION.md#coord-20261217-po-010--wp-003-pager-approval-and-protected-boundary-corrections) and continues the independent frontend preview under PO-008. Default routing, packaged integration and v0.1 release depend on WP-002. The official image recheck remains on 23 December 2026.
+- Next action: DEV prepares the disposable packaged frontend/API preview under [COORD-20261217-PO-011](AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment) and PO-008. The isolated boundary correction is accepted. Default routing, packaged integration and v0.1 release depend on WP-002. The official image recheck remains on 23 December 2026.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 isolated boundary correction — 2026-12-17 UTC
+
+- **RSK-008 / RSK-009:** F-033/F-034 closed for the isolated fixture. Runtime request framing, real identity and resource policy verification remain at the protected route gate.
+- **RSK-018 / RSK-021 / RSK-034:** Both rebuilt candidate images show no affected Perl module or SQLite shell. Applicability remains exact-image scoped. F-018 and existing risk ratings remain in force. See [COORD-20261217-PO-011](AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment).
+
 ### WP-003 isolated pager and boundary review — 2026-12-17 UTC
 
 - **RSK-008 / RSK-009:** F-033 and F-034 track the protected request contract and diagnostic data. Require correction and disposable verification now. Real production session and ownership policy require their separate evidence. Default routing remains closed.

@@ -161,7 +161,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`.
 - **Verification evidence:** [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940) and [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md). 548 checks matched on each architecture and both official runtime scan gates failed.
 - **Review decision and revision:** F-031/F-032 app-image candidate corrections accepted at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`. F-021/F-022 remain verified. Package blocked on F-018.
-- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy digests and complete exact-candidate deployment verification. [COORD-20261217-PO-010](AGENT_COORDINATION.md#coord-20261217-po-010--wp-003-pager-approval-and-protected-boundary-corrections) records scope-limited app-image applicability for the latest candidate. Manual image recheck remains on 23 December 2026.
+- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy digests and complete exact-candidate deployment verification. [COORD-20261217-PO-011](AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment) records scope-limited app-image applicability for the latest candidate. Manual image recheck remains on 23 December 2026.
 
 ### WP-003 — Application shell, API and internationalisation
 
@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested on the isolated protected boundary. [COORD-20261217-PO-010](AGENT_COORDINATION.md#coord-20261217-po-010--wp-003-pager-approval-and-protected-boundary-corrections) assigns F-033/F-034 under PO-008.
+- **Status:** In Progress on the disposable packaged frontend/API preview under [COORD-20261217-PO-011](AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment) and PO-008. Default routing, packaged integration and acceptance await WP-002.
 - **Dependencies:** WP-002 acceptance for default routing, packaged integration and final acceptance. Isolated API and shell candidate work proceeds under DEC-058. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-027](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7810136350), tested `be620f74ac424ab00254876f8cd7146561ccbec9cc00ddc1b37250ad6177f741`, submitted `d7fbf52d4bcaac00d7d457ed5935e94cfca56dea82218426e6d38d40542a91c0`.
-- **Verification evidence:** [CI 50077174251](https://github.com/Patgart/AEGIS/actions/runs/50077174251) passed 449 backend, 36 PostgreSQL, five parity and 13 DRF probe tests and the runtime-only smoke. Both deployment jobs failed. App-image applicability was rechecked.
-- **Review decision and revision:** Changes Requested at `be620f74ac424ab00254876f8cd7146561ccbec9cc00ddc1b37250ad6177f741` for F-033/F-034. Approved the isolated pager scope. ADR-014 and revision 5 remain locked.
-- **Remaining risks / blockers:** Correct and verify the shared protected boundary. Finish the frontend preview under PO-008. F-018 still gates default registration and packaged acceptance. Protected production identity, permissions and jobs are owned by later packages.
+- **Implementation reference:** [DEV-028](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7813955445), tested `547f6b38c1705a60d7eb42d375f2d899d45ab42e0dd428f0a9f3eff87842cf72`, submitted `21aeeca21a3ac30545051b8d478d4a8e3050f0c6553c53368143b4197a9b20ba`.
+- **Verification evidence:** [CI 50104537236](https://github.com/Patgart/AEGIS/actions/runs/50104537236) passed 478 backend, 36 PostgreSQL, five parity and 13 DRF probe tests and the runtime-only smoke. Both deployment jobs failed. Exact app-image applicability was rechecked.
+- **Review decision and revision:** F-033/F-034 accepted in the isolated boundary at `547f6b38c1705a60d7eb42d375f2d899d45ab42e0dd428f0a9f3eff87842cf72`. The isolated pager and metadata slice approvals stand. ADR-014 and revision 5 remain locked.
+- **Remaining risks / blockers:** Packaged preview and F-018. Default registration and WP-003 acceptance await WP-002. Protected production identity, permissions, framing evidence and jobs stay with their owning work packages.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
