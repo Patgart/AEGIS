@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 preview and app-image review — 2026-12-17 UTC
+
+- **RSK-019 / RSK-036:** Section 37 confirms shared relay identity in the tested topology. The metadata-only throttle policy preserves the existing trust boundary. Integrated non-loopback identity and any future protected endpoint policy need their owning evidence.
+- **RSK-018 / RSK-021 / RSK-034:** F-031 and F-032 address the aggregate notice omission and startup error. The two Critical Perl matches need built-image evidence before PO disposition. The current official PostgreSQL and Caddy pins still fail F-018. Risk ratings and owners stay in force. See [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision).
+
 ### WP-003 bounded metadata acceptance — 2026-12-17 UTC
 
 - **RSK-019 / RSK-036:** The correction is verified with the production route closed. Trusted forwarding, worker-local throttling and relay bucket behavior still require disposable evidence before production approval.

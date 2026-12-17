@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-053 / DEC-058 — Metadata preview and app image corrections (2026-12-17 UTC)
+
+- **PO disposition at `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`:** Accept the bounded verification evidence. Select option C for later metadata registration: integrated best-effort per-worker throttle, with any relay-side public limits owned by the operator's proxy. Preserve the existing trust boundary and contract. Keep registration gated on WP-002.
+- **App image:** Authorise candidate notice inclusion and disabling the unused Gunicorn control socket. The two Perl applicability requests require exact runtime evidence on both architectures. F-018 remains a release blocker. See [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision).
+
 ### DEC-028 / DEC-058 — WP-003 metadata slice acceptance (2026-12-17 UTC)
 
 - **PO disposition at `60713ca93fece3f54d6d2e612e611b676d463071dc599827303f0e620f9177bd`:** Accept the bounded development/CI metadata implementation. F-030 is resolved by RFC 6901 token encoding and the reviewed regressions. Keep ADR-014 and the revision 5 contract lock. The best-effort development throttle remains approved.

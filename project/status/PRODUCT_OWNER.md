@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T08:57:36Z |
+| Last updated (UTC) | 2026-12-17T11:31:05Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 — In Progress. Bounded metadata slice accepted; pre-registration verification assigned. WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-024](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7799152015) at `60713ca93fece3f54d6d2e612e611b676d463071dc599827303f0e620f9177bd` (tested), submitted `859fbbd1a0a3720dfeb24e05c4a3ca3e589f6e5997d75dab176a11fc8247da78` |
+| Active work | App-image candidate corrections (WP-002/003). WP-002 acceptance blocked on F-018; WP-003 default routing and packaged integration gated. |
+| Latest reviewed handoff | [DEV-025](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7803932032) at `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b` (tested), submitted `a6f522039619780ae38dc324dd590ac8b5683160ad524243485ffe34c79d5717` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-030 is resolved and the bounded metadata slice is accepted at the tested revision. ADR-014 and the revision 5 contract lock stand. Runtime-only and schema CI passed. The exact-revision deployment run was cancelled, and local Docker access was denied. Default routing, packaged integration and protected API behavior remain gated.
+Reviewed preview evidence on amd64 and arm64. Adopt the metadata-only throttle design for future registration. F-031 and F-032 require image corrections. The Critical Perl applicability decisions await exact built-image proof. F-018 and the WP-003 default route gate remain open. Local Docker access was denied and full exact-revision deployment logs were unavailable through the connector.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-006](../AGENT_COORDINATION.md#coord-20261217-po-006--wp-003-metadata-slice-acceptance-and-pre-registration-verification) for disposable proxy and packaged evidence, then submits a production throttle recommendation. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261217-PO-007](../AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision) for image notices, clean startup and scan evidence. Keep the official-image recheck on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 
