@@ -2,21 +2,31 @@
 # AEGIS REST API v1 contract: PROPOSAL for PO review (WP-003, CORE-012, DEC-028, ADR-014).
 # Not implemented and not served. No protected endpoint may be exposed until the PO locks
 # this contract. Conventions: docs/adr/ADR-014-versioned-rest-api-contract.md.
+# Revision 2 answers COORD-20261216-PO-006 (F-023 authentication and CSRF, F-024 compatibility).
 openapi: 3.1.1
 info:
   title: AEGIS API
-  version: 1.0.0-proposal.1
+  version: 1.0.0-proposal.2
   summary: Versioned REST API of AEGIS (same-origin, cookie sessions).
   description: |
     Conventions that every operation follows:
 
     - The major version is in the path (`/api/v1/`). Additive changes keep v1; breaking
       changes need v2 and a deprecation period (`Deprecation` and `Sunset` headers).
+    - Responses are extensible: clients ignore unknown object members and treat unknown
+      values of open enumerations (marked `x-aegis-open-enum`) as "unknown". Requests are
+      strict: unknown query parameters, unknown filter values and unknown body members are
+      rejected with 400.
     - Errors use RFC 9457 problem details (`application/problem+json`) with a stable `code`.
     - Collections use opaque cursor pagination (`limit`, `cursor`) and a `{data, page}`
-      envelope. Unknown query parameters are rejected.
+      envelope, with a deterministic sort that always ends with `id` as tie-breaker.
     - Long-running work returns `202 Accepted` with a job reference and a `Location` header.
     - The browser interface and the API share one origin. No CORS is offered.
+    - Without a valid session the answer is 401 with the challenge
+      `WWW-Authenticate: AEGIS-Session realm="aegis"` and problem code `unauthenticated`.
+    - Unsafe methods need Django's CSRF token in `X-CSRFToken` and a same-origin `Origin`
+      header, or, when the browser sends no `Origin`, an HTTPS `Referer` on the trusted
+      origin. Failure is 403 `csrf-failed`.
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
@@ -41,8 +51,9 @@ paths:
       tags: [meta]
       summary: API version information
       description: >-
-        The only unauthenticated operation. It discloses the API versions and nothing about
-        the installation (no product version, host or configuration).
+        The only unauthenticated operation. Read-only. It discloses the API versions and
+        nothing about the installation (no product version, host, configuration or
+        organisation).
       security: []
       responses:
         "200":
@@ -62,9 +73,9 @@ paths:
       tags: [session]
       summary: Current principal and CSRF token
       description: >-
-        Returns the authenticated principal. The browser interface uses it to decide whether
-        to show the sign-in page. Sign-in, sign-out, MFA and recovery belong to WP-004
-        (DEC-029) and are not part of this proposal.
+        Returns the authenticated principal. The browser interface calls it at start-up and
+        shows the sign-in page on 401 `unauthenticated`. Sign-in, sign-out, MFA and recovery
+        belong to WP-004 (DEC-029) and are not part of this proposal.
       responses:
         "200":
           description: The signed-in principal.
@@ -95,12 +106,14 @@ paths:
         - $ref: "#/components/parameters/Cursor"
         - name: status
           in: query
-          description: Comma-separated job states. Any listed state matches.
+          description: >-
+            Comma-separated job states. Any listed state matches. Only the states known to
+            this API version are accepted; an unknown value is 400 `validation-error`.
           style: form
           explode: false
           schema:
             type: array
-            items: { $ref: "#/components/schemas/JobStatus" }
+            items: { $ref: "#/components/schemas/JobStatusFilter" }
             minItems: 1
             uniqueItems: true
         - name: kind
@@ -111,11 +124,15 @@ paths:
         - $ref: "#/components/parameters/CreatedBefore"
         - name: sort
           in: query
-          description: Sort key. A leading minus sorts descending. The cursor is bound to it.
+          description: >-
+            Sort key. A leading minus sorts descending. The server always appends `id` in the
+            same direction as a unique tie-breaker, so the order is total and pages never
+            skip or repeat an item. The cursor is bound to the sort and filters.
           schema:
             type: string
             enum: [created_at, -created_at, updated_at, -updated_at]
             default: -created_at
+      x-aegis-sort-tiebreaker: id
       responses:
         "200":
           description: One page of jobs.
@@ -127,7 +144,6 @@ paths:
             application/json:
               schema:
                 type: object
-                additionalProperties: false
                 required: [data, page]
                 properties:
                   data:
@@ -139,6 +155,7 @@ paths:
                   - id: 5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
                     kind: example.synthetic
                     status: running
+                    is_terminal: false
                     href: /api/v1/jobs/5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
                     created_at: "2026-12-16T12:00:00Z"
                     updated_at: "2026-12-16T12:00:05Z"
@@ -173,6 +190,7 @@ paths:
                 id: 5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
                 kind: example.synthetic
                 status: failed
+                is_terminal: true
                 href: /api/v1/jobs/5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
                 created_at: "2026-12-16T12:00:00Z"
                 updated_at: "2026-12-16T12:01:00Z"
@@ -196,10 +214,28 @@ paths:
       operationId: cancelJob
       tags: [jobs]
       summary: Request cancellation of a job
-      description: >-
-        Asynchronous: the job moves to `cancelling` and later to `cancelled` (or finishes
-        first). Repeating the request is safe; a finished job returns 409.
+      description: |
+        Cancellation never creates a job: every 202 returns the reference of the job named in
+        the path (same `id` and `href`).
+
+        | Job state when the request arrives | Outcome |
+        |---|---|
+        | `queued` | 202, status `cancelled` (it never started) |
+        | `running` | 202, status `cancelling`; later `cancelled`, or a terminal state if it finishes first |
+        | `cancelling` | 202, status `cancelling` (no further effect) |
+        | `cancelled` | 202, status `cancelled` (desired state already reached) |
+        | `succeeded` or `failed` | 409 `job-finished`; the job is unchanged |
+        | any state added later | 409 `job-not-cancellable` unless a later contract revision says otherwise |
+
+        With an `Idempotency-Key`, the first completed response (status, body and
+        `Location`) is stored for 24 hours under the key, scoped to the principal, the
+        operation and the `job_id`. A repeat with the same key in that scope returns the
+        stored response with `Idempotent-Replayed: true`, even if the job has changed since.
+        The same key with another job or operation is 422 `idempotency-key-reused`. A repeat
+        while the first request is still being processed is 409 `idempotency-key-in-use`.
+        Without a key, each request is evaluated against the current state as above.
       x-aegis-permission: jobs.cancel
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -207,12 +243,26 @@ paths:
         "202":
           $ref: "#/components/responses/JobAccepted"
         "401": { $ref: "#/components/responses/Unauthenticated" }
-        "403": { $ref: "#/components/responses/Forbidden" }
+        "403": { $ref: "#/components/responses/ForbiddenUnsafe" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
+        "409": { $ref: "#/components/responses/CancelConflict" }
+        "422": { $ref: "#/components/responses/IdempotencyKeyReused" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Error" }
 components:
+  x-aegis-csrf-policy:
+    description: >-
+      Django CsrfViewMiddleware semantics (CSRF_TRUSTED_ORIGINS = the configured public
+      origin). Every condition must hold; any failure is 403 csrf-failed.
+    token_header: X-CSRFToken
+    token_source: GET /api/v1/session csrf_token
+    origin: >-
+      The Origin header must equal the trusted origin. If the browser sends no Origin, the
+      request must be HTTPS and its Referer must be on the trusted origin. Neither present
+      is a failure.
+    fetch_metadata: >-
+      Additional only: Sec-Fetch-Site other than same-origin is refused. Its absence is
+      not a failure and it never replaces the Origin or Referer check.
   securitySchemes:
     session:
       type: apiKey
@@ -220,8 +270,10 @@ components:
       name: __Host-aegis_session
       description: >-
         Server-side session in a cookie with the __Host- prefix, Secure, HttpOnly,
-        SameSite=Lax and Path=/. Unsafe methods also need the CSRF token header and a
-        same-origin Origin (or Sec-Fetch-Site) header. Issued by WP-004 sign-in (DEC-029).
+        SameSite=Lax and Path=/. Issued, rotated, expired and revoked by WP-004 (DEC-029).
+        A request without a valid session is answered 401 with
+        `WWW-Authenticate: AEGIS-Session realm="aegis"`. Unsafe methods also need the CSRF
+        conditions of `x-aegis-csrf-policy`.
   parameters:
     Limit:
       name: limit
@@ -232,8 +284,11 @@ components:
       name: cursor
       in: query
       description: >-
-        Opaque cursor from `page.next_cursor` or `page.previous_cursor`. It is bound to the
-        filters and sort of the request that produced it; reuse with other filters is 400.
+        Opaque cursor from `page.next_cursor` or `page.previous_cursor`. It is signed and
+        bound to the principal, filters and sort of the request that produced it. A cursor
+        that is malformed, altered or used with other filters, sort or principal is 400
+        `invalid-cursor`; one older than 24 hours is 400 `cursor-expired`. Both point at
+        `#/query/cursor`. Clients recover by requesting the first page again.
       schema: { type: string, minLength: 1, maxLength: 512, pattern: "^[A-Za-z0-9_-]+$" }
     CreatedAfter:
       name: created_after
@@ -261,9 +316,9 @@ components:
       in: header
       required: false
       description: >-
-        Client-chosen key (UUID recommended). A repeat with the same key and body within 24
-        hours returns the first result instead of acting twice.
-      schema: { type: string, minLength: 8, maxLength: 128 }
+        Client-chosen key (a UUID is recommended). Scope, retention and conflicts are
+        described on each operation that accepts it.
+      schema: { type: string, minLength: 8, maxLength: 128, pattern: "^[\\x21-\\x7e]+$" }
   headers:
     X-Request-ID:
       description: Identifier of this request, also in the problem body and server logs.
@@ -283,41 +338,121 @@ components:
     Cache-Control-NoStore:
       description: Always `no-store` for authenticated responses.
       schema: { type: string, const: no-store }
+    WWW-Authenticate:
+      description: >-
+        RFC 9110 section 11.6.1 challenge. AEGIS-Session is not an HTTP authentication
+        scheme that browsers act on, so no credential dialog appears; it tells clients to
+        sign in through the web interface (WP-004).
+      required: true
+      schema: { type: string, const: AEGIS-Session realm="aegis" }
+    Idempotent-Replayed:
+      description: "`true` when this response is the stored result of an earlier request with the same Idempotency-Key."
+      schema: { type: string, enum: ["true"] }
   responses:
     JobAccepted:
-      description: The work was accepted. Follow the job reference for its state.
+      description: >-
+        The cancellation was accepted or had already taken effect. The body is the
+        reference of the job in the path.
       headers:
         Location: { $ref: "#/components/headers/Location" }
         X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+        Idempotent-Replayed: { $ref: "#/components/headers/Idempotent-Replayed" }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/JobReference" }
-          example:
-            id: 5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
-            kind: example.synthetic
-            status: cancelling
-            href: /api/v1/jobs/5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
+          examples:
+            running-job:
+              summary: First request for a running job
+              value:
+                id: 5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
+                kind: example.synthetic
+                status: cancelling
+                is_terminal: false
+                href: /api/v1/jobs/5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
+            queued-job:
+              summary: A queued job is cancelled at once
+              value:
+                id: 7a1e2b3c-4d5e-4f60-8a71-b2c3d4e5f601
+                kind: example.synthetic
+                status: cancelled
+                is_terminal: true
+                href: /api/v1/jobs/7a1e2b3c-4d5e-4f60-8a71-b2c3d4e5f601
+            repeat-without-key:
+              summary: Repeat without a key while cancelling (same job, no further effect)
+              value:
+                id: 5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
+                kind: example.synthetic
+                status: cancelling
+                is_terminal: false
+                href: /api/v1/jobs/5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
+            replay-with-key:
+              summary: >-
+                Replay with the same key after the job became cancelled: the stored first
+                response is returned with Idempotent-Replayed true
+              value:
+                id: 5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
+                kind: example.synthetic
+                status: cancelling
+                is_terminal: false
+                href: /api/v1/jobs/5d0c9a8e-6f1b-4f7e-8e43-2f9b6a1c0d11
     BadRequest:
-      description: Invalid parameters or body (validation-error, unknown-parameter, invalid-cursor).
+      description: >-
+        Invalid parameters or body. Codes: validation-error, unknown-parameter,
+        invalid-cursor, cursor-expired.
       headers:
         X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          example:
-            type: urn:aegis:problem:validation-error
-            title: The request is not valid
-            status: 400
-            code: validation-error
-            detail: One or more parameters are not valid.
-            request_id: 01JFSYNTHETIC0000000000000
-            errors:
-              - pointer: "#/query/limit"
-                code: out-of-range
-                detail: Must be between 1 and 200.
+          examples:
+            validation-error:
+              value:
+                type: urn:aegis:problem:validation-error
+                title: The request is not valid
+                status: 400
+                code: validation-error
+                detail: One or more parameters are not valid.
+                request_id: 01JFSYNTHETIC0000000000000
+                errors:
+                  - pointer: "#/query/limit"
+                    code: out-of-range
+                    detail: Must be between 1 and 200.
+            unknown-parameter:
+              value:
+                type: urn:aegis:problem:unknown-parameter
+                title: Unknown parameter
+                status: 400
+                code: unknown-parameter
+                errors:
+                  - pointer: "#/query/stauts"
+                    code: unknown-parameter
+                    detail: This collection has no parameter of that name.
+            invalid-cursor:
+              value:
+                type: urn:aegis:problem:invalid-cursor
+                title: The cursor is not valid for this request
+                status: 400
+                code: invalid-cursor
+                errors:
+                  - pointer: "#/query/cursor"
+                    code: invalid-cursor
+                    detail: Request the first page again.
+            cursor-expired:
+              value:
+                type: urn:aegis:problem:cursor-expired
+                title: The cursor has expired
+                status: 400
+                code: cursor-expired
+                errors:
+                  - pointer: "#/query/cursor"
+                    code: cursor-expired
+                    detail: Request the first page again.
     Unauthenticated:
-      description: No valid session. The browser interface shows the sign-in page.
+      description: >-
+        No valid session. The browser interface shows the sign-in page. Other clients sign
+        in through the web interface (API tokens are a later DEC-029 decision).
       headers:
+        WWW-Authenticate: { $ref: "#/components/headers/WWW-Authenticate" }
         X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
       content:
         application/problem+json:
@@ -329,8 +464,8 @@ components:
             code: unauthenticated
     Forbidden:
       description: >-
-        Authenticated but not allowed (permission-denied), or a failed CSRF or same-origin
-        check (csrf-failed). Objects outside the principal's scope answer 404, not 403.
+        Authenticated but not allowed (permission-denied). Objects outside the principal's
+        scope answer 404, not 403.
       headers:
         X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
       content:
@@ -341,6 +476,29 @@ components:
             title: Not allowed
             status: 403
             code: permission-denied
+    ForbiddenUnsafe:
+      description: >-
+        Not allowed (permission-denied) or the CSRF conditions failed (csrf-failed). The
+        CSRF check runs before the permission check.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            permission-denied:
+              value:
+                type: urn:aegis:problem:permission-denied
+                title: Not allowed
+                status: 403
+                code: permission-denied
+            csrf-failed:
+              value:
+                type: urn:aegis:problem:csrf-failed
+                title: Request verification failed
+                status: 403
+                code: csrf-failed
+                detail: Reload the page and try again.
     NotFound:
       description: The resource does not exist or is outside the principal's scope.
       headers:
@@ -365,19 +523,48 @@ components:
             title: Not acceptable
             status: 406
             code: not-acceptable
-    Conflict:
-      description: The request conflicts with the current state (for example a finished job).
+    CancelConflict:
+      description: >-
+        The job cannot be cancelled in its current state (job-finished,
+        job-not-cancellable), or a request with the same Idempotency-Key is still in
+        progress (idempotency-key-in-use).
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            job-finished:
+              value:
+                type: urn:aegis:problem:job-finished
+                title: The job has already finished
+                status: 409
+                code: job-finished
+                detail: The job succeeded before it could be cancelled.
+            job-not-cancellable:
+              value:
+                type: urn:aegis:problem:job-not-cancellable
+                title: The job cannot be cancelled in its current state
+                status: 409
+                code: job-not-cancellable
+            idempotency-key-in-use:
+              value:
+                type: urn:aegis:problem:idempotency-key-in-use
+                title: A request with this key is still in progress
+                status: 409
+                code: idempotency-key-in-use
+    IdempotencyKeyReused:
+      description: The Idempotency-Key was already used for another job or operation.
       headers:
         X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           example:
-            type: urn:aegis:problem:conflict
-            title: Conflict with the current state
-            status: 409
-            code: conflict
-            detail: The job has already finished.
+            type: urn:aegis:problem:idempotency-key-reused
+            title: The key was used for a different request
+            status: 422
+            code: idempotency-key-reused
     TooManyRequests:
       description: Rate limit reached.
       headers:
@@ -405,9 +592,10 @@ components:
             code: internal-error
             request_id: 01JFSYNTHETIC0000000000000
   schemas:
+    # Response schemas are open (no additionalProperties: false) so that v1 can add
+    # members. Request schemas, when they arrive, are closed.
     ApiMeta:
       type: object
-      additionalProperties: false
       required: [api_version, supported_versions, deprecated_versions]
       properties:
         api_version: { type: string, pattern: "^[1-9][0-9]*$" }
@@ -419,15 +607,18 @@ components:
           items: { type: string, pattern: "^[1-9][0-9]*$" }
     Principal:
       type: object
-      additionalProperties: false
       required: [id, display_name, kind]
       properties:
         id: { type: string, format: uuid }
         display_name: { type: string, maxLength: 200 }
-        kind: { type: string, enum: [user, service_account] }
+        kind:
+          description: Known values user and service_account; treat others as unknown.
+          x-aegis-open-enum: true
+          anyOf:
+            - { type: string, enum: [user, service_account] }
+            - { $ref: "#/components/schemas/OpenEnumValue" }
     Session:
       type: object
-      additionalProperties: false
       required: [principal, csrf_token, expires_at]
       properties:
         principal: { $ref: "#/components/schemas/Principal" }
@@ -435,15 +626,28 @@ components:
         expires_at: { type: string, format: date-time }
     Page:
       type: object
-      additionalProperties: false
       required: [limit, next_cursor, previous_cursor]
       properties:
         limit: { type: integer, minimum: 1, maximum: 200 }
         next_cursor: { type: [string, "null"] }
         previous_cursor: { type: [string, "null"] }
-    JobStatus:
+    OpenEnumValue:
+      description: A value added in a later v1 revision. Clients treat it as unknown.
+      type: string
+      pattern: "^[a-z][a-z0-9_]*$"
+      maxLength: 64
+    JobStatusFilter:
+      description: Request side, closed. The job states this contract revision knows.
       type: string
       enum: [queued, running, succeeded, failed, cancelling, cancelled]
+    JobStatus:
+      description: >-
+        Response side, open. Clients that meet an unknown state rely on `is_terminal` to
+        decide whether to keep polling.
+      x-aegis-open-enum: true
+      anyOf:
+        - { $ref: "#/components/schemas/JobStatusFilter" }
+        - { $ref: "#/components/schemas/OpenEnumValue" }
     JobKind:
       type: string
       description: Dotted job kind owned by the module that runs it, e.g. `dns.refresh`.
@@ -452,21 +656,25 @@ components:
     JobReference:
       type: object
       description: Returned by every operation that starts or changes asynchronous work.
-      additionalProperties: false
-      required: [id, kind, status, href]
+      required: [id, kind, status, is_terminal, href]
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/JobKind" }
         status: { $ref: "#/components/schemas/JobStatus" }
+        is_terminal:
+          type: boolean
+          description: True when the job will not change state again (succeeded, failed, cancelled).
         href: { type: string, format: uri-reference, pattern: "^/api/v1/jobs/" }
     Job:
       type: object
-      additionalProperties: false
-      required: [id, kind, status, href, created_at, updated_at, progress, result_href, problem]
+      required: [id, kind, status, is_terminal, href, created_at, updated_at, progress, result_href, problem]
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/JobKind" }
         status: { $ref: "#/components/schemas/JobStatus" }
+        is_terminal:
+          type: boolean
+          description: True when the job will not change state again (succeeded, failed, cancelled).
         href: { type: string, format: uri-reference, pattern: "^/api/v1/jobs/" }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
@@ -474,7 +682,6 @@ components:
           oneOf:
             - type: "null"
             - type: object
-              additionalProperties: false
               required: [completed, total]
               properties:
                 completed: { type: integer, minimum: 0 }
@@ -508,7 +715,6 @@ components:
           description: Field-level validation errors (400 only).
           items:
             type: object
-            additionalProperties: false
             required: [pointer, code, detail]
             properties:
               pointer:

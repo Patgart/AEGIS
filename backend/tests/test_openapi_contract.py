@@ -100,7 +100,7 @@ def _sync_202(s: Spec) -> None:
 
 def _bad_example(s: Spec) -> None:
     ok = _op(s, "/api/v1/jobs/{job_id}", "get")["responses"]["200"]
-    ok["content"]["application/json"]["example"]["status"] = "paused"
+    ok["content"]["application/json"]["example"]["is_terminal"] = "no"
 
 
 def _cacheable(s: Spec) -> None:
@@ -111,7 +111,70 @@ def _no_permission(s: Spec) -> None:
     del _op(s, "/api/v1/jobs/{job_id}/cancel", "post")["x-aegis-permission"]
 
 
+def _no_challenge(s: Spec) -> None:
+    del s["components"]["responses"]["Unauthenticated"]["headers"]["WWW-Authenticate"]
+
+
+def _fetch_metadata_only(s: Spec) -> None:
+    s["components"]["x-aegis-csrf-policy"]["origin"] = "Sec-Fetch-Site: same-origin suffices."
+
+
+def _no_csrf_policy(s: Spec) -> None:
+    del _op(s, "/api/v1/jobs/{job_id}/cancel", "post")["x-aegis-csrf"]
+
+
+def _no_csrf_problem(s: Spec) -> None:
+    del s["components"]["responses"]["ForbiddenUnsafe"]["content"]["application/problem+json"][
+        "examples"
+    ]["csrf-failed"]
+
+
+def _closed_response(s: Spec) -> None:
+    s["components"]["schemas"]["Job"]["additionalProperties"] = False
+
+
+def _closed_status(s: Spec) -> None:
+    s["components"]["schemas"]["Job"]["properties"]["status"] = {
+        "$ref": "#/components/schemas/JobStatusFilter"
+    }
+
+
+def _open_filter(s: Spec) -> None:
+    params = _op(s, "/api/v1/jobs", "get")["parameters"]
+    status = next(p for p in params if p.get("name") == "status")
+    status["schema"]["items"] = {"$ref": "#/components/schemas/JobStatus"}
+
+
+def _no_tiebreaker(s: Spec) -> None:
+    del _op(s, "/api/v1/jobs", "get")["x-aegis-sort-tiebreaker"]
+
+
+def _no_cursor_expiry(s: Spec) -> None:
+    del s["components"]["responses"]["BadRequest"]["content"]["application/problem+json"][
+        "examples"
+    ]["cursor-expired"]
+
+
+def _no_key_conflict(s: Spec) -> None:
+    del _op(s, "/api/v1/jobs/{job_id}/cancel", "post")["responses"]["422"]
+
+
+def _no_replay_header(s: Spec) -> None:
+    del s["components"]["responses"]["JobAccepted"]["headers"]["Idempotent-Replayed"]
+
+
 MUTATIONS: dict[str, tuple[Callable[[Spec], None], str]] = {
+    "401 without challenge": (_no_challenge, "401 must send the required challenge"),
+    "Fetch Metadata instead of Origin": (_fetch_metadata_only, "HTTPS Referer when Origin"),
+    "unsafe op without CSRF policy": (_no_csrf_policy, "x-aegis-csrf-policy"),
+    "unsafe op without csrf-failed": (_no_csrf_problem, "csrf-failed problem"),
+    "closed response object": (_closed_response, "response objects must stay open"),
+    "closed response enum": (_closed_status, "response enumerations must be open"),
+    "open request filter": (_open_filter, "must use a closed enum"),
+    "sort without tie-breaker": (_no_tiebreaker, "tie-breaker"),
+    "cursor expiry undocumented": (_no_cursor_expiry, "cursor-expired"),
+    "idempotency without 422": (_no_key_conflict, "idempotency-key-reused"),
+    "idempotency without replay header": (_no_replay_header, "Idempotent-Replayed header"),
     "extra public operation": (_make_public, "public operations"),
     "protected op without 401": (_drop_401, "must document 401"),
     "unsafe op without CSRF": (_drop_csrf, "needs X-CSRFToken"),
@@ -134,3 +197,75 @@ def test_rules_catch_contract_defects(spec: Spec, name: str) -> None:
     mutate(broken)
     violations = rules.all_violations(broken)
     assert any(expected in v for v in violations), violations
+
+
+# F-024: a v1.0 client must decode later v1 responses; requests stay strict.
+
+
+def _later_job(spec: Spec) -> dict[str, Any]:
+    ok = _op(spec, "/api/v1/jobs/{job_id}", "get")["responses"]["200"]
+    job: dict[str, Any] = dict(ok["content"]["application/json"]["example"])
+    job.update(status="paused", is_terminal=False, estimated_completion="2026-12-16T13:00:00Z")
+    job["progress"] = {"completed": 1, "total": 4, "unit": "domains"}
+    return job
+
+
+def test_old_clients_decode_later_additive_responses(spec: Spec) -> None:
+    job = _later_job(spec)
+    assert rules.schema_errors(spec, {"$ref": "#/components/schemas/Job"}, job) == []
+    session = {
+        "principal": {
+            "id": "0b6f3c1e-2a7d-4c55-9a43-7c1f0e9d2b10",
+            "display_name": "x",
+            "kind": "delegated_operator",
+            "locale": "en",
+        },
+        "csrf_token": "t",
+        "expires_at": "2026-12-16T20:00:00Z",
+        "idle_timeout_seconds": 900,
+    }
+    assert rules.schema_errors(spec, {"$ref": "#/components/schemas/Session"}, session) == []
+
+
+def test_unknown_states_still_say_whether_to_poll(spec: Spec) -> None:
+    job = _later_job(spec)
+    del job["is_terminal"]
+    assert rules.schema_errors(spec, {"$ref": "#/components/schemas/Job"}, job)
+
+
+def test_request_filters_reject_unknown_states(spec: Spec) -> None:
+    schema = {"$ref": "#/components/schemas/JobStatusFilter"}
+    assert rules.schema_errors(spec, schema, "running") == []
+    assert rules.schema_errors(spec, schema, "paused")
+
+
+def test_cancellation_replay_examples_keep_the_job_identity(spec: Spec) -> None:
+    accepted = spec["components"]["responses"]["JobAccepted"]["content"]["application/json"]
+    examples = {name: ex["value"] for name, ex in accepted["examples"].items()}
+    assert {"running-job", "queued-job", "repeat-without-key", "replay-with-key"} <= set(examples)
+    first, replay = examples["running-job"], examples["replay-with-key"]
+    assert replay == first  # the stored first response, not the current state
+    assert examples["repeat-without-key"]["id"] == first["id"]
+    for value in examples.values():
+        assert value["href"] == f"/api/v1/jobs/{value['id']}"
+    conflict = rules.problem_codes(
+        spec, _op(spec, "/api/v1/jobs/{job_id}/cancel", "post")["responses"]["409"]
+    )
+    assert {"job-finished", "job-not-cancellable", "idempotency-key-in-use"} <= conflict
+
+
+def test_unauthenticated_challenge_and_csrf_rule(spec: Spec) -> None:
+    header = spec["components"]["headers"]["WWW-Authenticate"]
+    assert header["schema"]["const"] == 'AEGIS-Session realm="aegis"'
+    policy = spec["components"]["x-aegis-csrf-policy"]
+    assert rules.csrf_policy_violations(policy) == []
+
+
+def test_contract_digest_matches_the_recorded_lock_candidate() -> None:
+    """Any edit to the contract must also update the recorded digest, so a locked revision
+    cannot change silently. The PO lock names this digest (ADR-014)."""
+    import hashlib
+
+    recorded = (rules.CONTRACT.parent / "aegis-api-v1.yaml.sha256").read_text().split()
+    assert recorded[1] == "contracts/openapi/aegis-api-v1.yaml"
+    assert hashlib.sha256(rules.CONTRACT.read_bytes()).hexdigest() == recorded[0]

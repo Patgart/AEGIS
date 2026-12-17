@@ -63,7 +63,7 @@ Run from `frontend/`:
 | Everything above except install and audit | `npm run check` |
 | Local development server | `npx vite` (synthetic data only; the shell makes no API calls) |
 
-The API contract checks run with the backend tests: `uv run pytest tests/test_openapi_contract.py`.
+The API contract checks run with the backend tests: `uv run pytest tests/test_openapi_contract.py`. The disposable DRF/drf-spectacular compatibility probe has its own lock: `cd docs/architecture/wp-003-evidence/drf-probe && uv sync --locked && uv run --locked pytest -v`.
 
 Update dependencies with `uv lock --upgrade-package <name>` and commit `pyproject.toml` and `uv.lock` together. New runtime dependencies need a licence and maintenance check in the PR description, and major or mandatory ones need a PO decision (AGENTS.md section 6).
 

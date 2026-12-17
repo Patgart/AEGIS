@@ -5,8 +5,8 @@
 |---|---|
 | Work package | WP-003 (CORE-012, ADM-018), isolated development under DEC-058 / COORD-20261216-PO-005 |
 | Status | Submitted for PO review. Nothing is integrated, deployed, merged or published. |
-| Implementation revision | `1f08becb083c10512637a8c7cb9cdd669b7a4905bb4904a0bcd539dc8a1ab2b7` |
-| ADRs | [ADR-004](../adr/ADR-004-frontend-react-typescript-vite.md) (frontend, Proposed), [ADR-014](../adr/ADR-014-versioned-rest-api-contract.md) (API contract and same-origin boundary, Proposed) |
+| Implementation revision | Shell: `1f08becb083c10512637a8c7cb9cdd669b7a4905bb4904a0bcd539dc8a1ab2b7` (DEV-018). Contract revision 2: see DEV-019. |
+| ADRs | [ADR-004](../adr/ADR-004-frontend-react-typescript-vite.md) (frontend, Accepted by the PO for design and isolated shell scope), [ADR-014](../adr/ADR-014-versioned-rest-api-contract.md) (API contract and same-origin boundary, Proposed) |
 
 ## 1. What exists
 
@@ -127,3 +127,37 @@ uv run pytest tests/test_openapi_contract.py
 2. ADR-014: lock or amend the contract conventions and the same-origin boundary. Four specific questions are listed in the ADR.
 3. Whether a real-browser test job (Playwright) should join CI. It would add a further dev dependency.
 4. Integration into the application image and same-origin serving, after WP-002 acceptance.
+
+## 7. Contract revision 2 (COORD-20261216-PO-006)
+
+F-023 and F-024 are answered in [ADR-014](../adr/ADR-014-versioned-rest-api-contract.md) and in the contract. Their sections are "Same-origin authentication boundary", "Compatibility policy", "Cancellation and retries", "Reconciliation with DEC-029" and "Stack compatibility check".
+
+New contract checks:
+
+- 11 more mutation tests, 23 in total. They cover:
+  - a 401 without a challenge;
+  - Fetch Metadata instead of Origin;
+  - a missing CSRF policy;
+  - a missing `csrf-failed` problem;
+  - a closed response object;
+  - a closed response enumeration;
+  - an open request filter;
+  - a missing tie-breaker;
+  - undocumented cursor expiry;
+  - an idempotency key without 422;
+  - an idempotency key without the replay header.
+- An old-client decoding test.
+- A test that unknown states stay pollable.
+- A test that request filters are strict.
+- A cancellation replay identity test.
+- A test of the challenge and the CSRF policy.
+- The contract digest test.
+
+The disposable DRF probe (`wp-003-evidence/drf-probe/`) runs in the CI backend job.
+
+Reproduce:
+
+```sh
+cd backend && uv run pytest tests/test_openapi_contract.py
+cd docs/architecture/wp-003-evidence/drf-probe && uv sync --locked && uv run --locked pytest -v
+```

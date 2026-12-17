@@ -29,6 +29,8 @@ PROBLEM_MEDIA = "application/problem+json"
 SESSION_COOKIE = "__Host-aegis_session"
 # Operations that need a session but no further permission (they describe the caller).
 SELF_OPERATIONS = frozenset({"getCurrentSession"})
+CHALLENGE = 'AEGIS-Session realm="aegis"'
+OPEN_ENUM_REF = "#/components/schemas/OpenEnumValue"
 
 
 def load_contract(path: Path = CONTRACT) -> Spec:
@@ -119,15 +121,140 @@ def security_violations(spec: Spec) -> list[str]:
             r"[a-z]+\.[a-z_]+", str(op.get("x-aegis-permission", ""))
         ):
             out.append(f"{where}: protected operation must name x-aegis-permission")
+        if "401" in responses:
+            challenge = resolve(spec, responses["401"]).get("headers", {}).get("WWW-Authenticate")
+            header = resolve(spec, challenge) if challenge else {}
+            if not header.get("required") or header.get("schema", {}).get("const") != CHALLENGE:
+                out.append(f"{where}: 401 must send the required challenge {CHALLENGE}")
         if method in UNSAFE:
             names = {(p["in"], p["name"]) for p in parameters(spec, path, op)}
             if ("header", "X-CSRFToken") not in names:
                 out.append(f"{where}: unsafe cookie-authenticated operation needs X-CSRFToken")
+            out.extend(
+                f"{where}: {v}"
+                for v in csrf_policy_violations(resolve(spec, op.get("x-aegis-csrf")))
+            )
+            codes = problem_codes(spec, responses.get("403", {}))
+            if "csrf-failed" not in codes:
+                out.append(f"{where}: 403 must document the csrf-failed problem")
         for status, response in responses.items():
             if status.startswith("2"):
                 headers = resolve(spec, response).get("headers", {})
                 if status == "200" and "Cache-Control" not in headers:
                     out.append(f"{where}: protected 200 must send Cache-Control: no-store")
+    return out
+
+
+def csrf_policy_violations(policy: Any) -> list[str]:
+    """The CSRF rule of DEC-029 / F-023: Django token plus strict Origin or HTTPS Referer."""
+    if not isinstance(policy, dict):
+        return ["unsafe operation must reference x-aegis-csrf-policy"]
+    out: list[str] = []
+    if policy.get("token_header") != "X-CSRFToken":
+        out.append("CSRF policy must use Django's token in X-CSRFToken")
+    origin = str(policy.get("origin", ""))
+    if not ("Origin" in origin and "HTTPS" in origin and "Referer" in origin):
+        out.append("CSRF policy must require Origin, or an HTTPS Referer when Origin is absent")
+    if not str(policy.get("fetch_metadata", "")).startswith("Additional only"):
+        out.append("CSRF policy may use Fetch Metadata only as an additional check")
+    return out
+
+
+def media_examples(body: dict[str, Any]) -> list[tuple[str, Any]]:
+    if "example" in body:
+        return [("example", body["example"])]
+    return [(name, ex.get("value")) for name, ex in body.get("examples", {}).items()]
+
+
+def problem_codes(spec: Spec, response: Any) -> set[str]:
+    body = resolve(spec, response).get("content", {}).get(PROBLEM_MEDIA, {})
+    return {str(value.get("code")) for _, value in media_examples(body) if isinstance(value, dict)}
+
+
+def _walk_response_schema(
+    spec: Spec, node: Any, where: str, out: list[str], seen: set[str], open_enum: bool = False
+) -> None:
+    if isinstance(node, dict) and "$ref" in node:
+        ref = node["$ref"]
+        if ref in seen:
+            return
+        seen = seen | {ref}
+        node = resolve(spec, node)
+    if not isinstance(node, dict):
+        return
+    if node.get("additionalProperties") is False:
+        out.append(f"{where}: response objects must stay open (no additionalProperties: false)")
+    if "enum" in node and not open_enum:
+        out.append(f"{where}: response enumerations must be open (x-aegis-open-enum)")
+    is_open = node.get("x-aegis-open-enum") is True
+    if is_open and OPEN_ENUM_REF not in [b.get("$ref") for b in node.get("anyOf", [])]:
+        out.append(f"{where}: an open enumeration must accept OpenEnumValue")
+    for key in ("anyOf", "oneOf", "allOf"):
+        for branch in node.get(key, []):
+            _walk_response_schema(spec, branch, where, out, seen, is_open and key == "anyOf")
+    for child in node.get("properties", {}).values():
+        _walk_response_schema(spec, child, where, out, seen)
+    if "items" in node:
+        _walk_response_schema(spec, node["items"], where, out, seen)
+
+
+def compatibility_violations(spec: Spec) -> list[str]:
+    """F-024: responses are extensible, requests are strict."""
+    out: list[str] = []
+    for path, method, op in operations(spec):
+        where = f"{method.upper()} {path}"
+        for status, raw in op.get("responses", {}).items():
+            for body in resolve(spec, raw).get("content", {}).values():
+                _walk_response_schema(spec, body.get("schema"), f"{where} {status}", out, set())
+        for param in parameters(spec, path, op):
+            if OPEN_ENUM_REF in yaml.safe_dump(_expand(spec, param.get("schema", {}), set())):
+                out.append(f"{where}: request parameter {param['name']} must use a closed enum")
+        for schema in (
+            op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema"),
+        ):
+            if (
+                schema is not None
+                and resolve(spec, schema).get("additionalProperties") is not False
+            ):
+                out.append(f"{where}: request bodies must be closed (additionalProperties: false)")
+    return out
+
+
+def _expand(spec: Spec, node: Any, seen: set[str]) -> Any:
+    """Inlines local references (cycle-safe) so a schema can be searched as text."""
+    if isinstance(node, dict):
+        if "$ref" in node:
+            ref = node["$ref"]
+            if ref in seen:
+                return {"$ref": ref}
+            return {"$ref": ref, "target": _expand(spec, resolve(spec, node), seen | {ref})}
+        return {k: _expand(spec, v, seen) for k, v in node.items()}
+    if isinstance(node, list):
+        return [_expand(spec, v, seen) for v in node]
+    return node
+
+
+def idempotency_violations(spec: Spec) -> list[str]:
+    out: list[str] = []
+    for path, method, op in operations(spec):
+        names = {p["name"] for p in parameters(spec, path, op)}
+        if "Idempotency-Key" not in names:
+            continue
+        where = f"{method.upper()} {path}"
+        responses = op.get("responses", {})
+        if "idempotency-key-in-use" not in problem_codes(spec, responses.get("409", {})):
+            out.append(f"{where}: Idempotency-Key needs 409 idempotency-key-in-use")
+        if "idempotency-key-reused" not in problem_codes(spec, responses.get("422", {})):
+            out.append(f"{where}: Idempotency-Key needs 422 idempotency-key-reused")
+        for status, raw in responses.items():
+            if status.startswith("2") and "Idempotent-Replayed" not in resolve(spec, raw).get(
+                "headers", {}
+            ):
+                out.append(
+                    f"{where} {status}: Idempotency-Key needs the Idempotent-Replayed header"
+                )
+        if "Idempotent-Replayed" not in str(op.get("description", "")):
+            out.append(f"{where}: describe key scope, retention and replay")
     return out
 
 
@@ -176,7 +303,16 @@ def pagination_violations(spec: Spec) -> list[str]:
             out.append(f"{where}: collections must return the {{data, page}} envelope")
         if "Link" not in ok.get("headers", {}):
             out.append(f"{where}: collections must send RFC 8288 Link headers")
+        if op.get("x-aegis-sort-tiebreaker") != "id":
+            out.append(f"{where}: collections must sort deterministically with id as tie-breaker")
+        codes = problem_codes(spec, op["responses"].get("400", {}))
+        if not {"invalid-cursor", "cursor-expired"} <= codes:
+            out.append(f"{where}: 400 must document invalid-cursor and cursor-expired")
     return out
+
+
+def schema_errors(spec: Spec, schema: Any, instance: Any) -> list[str]:
+    return [e.message for e in _validator(spec, schema).iter_errors(instance)]
 
 
 def _validator(spec: Spec, schema: Any) -> OAS31Validator:
@@ -191,17 +327,18 @@ def example_violations(spec: Spec) -> list[str]:
         for status, raw in op.get("responses", {}).items():
             for media, body in resolve(spec, raw).get("content", {}).items():
                 where = f"{method.upper()} {path} {status} {media}"
-                if "example" not in body:
+                examples = media_examples(body)
+                if not examples:
                     out.append(f"{where}: an example is required")
-                    continue
-                example = body["example"]
-                for error in _validator(spec, body["schema"]).iter_errors(example):
-                    out.append(f"{where}: example invalid: {error.message}")
-                if media == PROBLEM_MEDIA:
+                for name, example in examples:
+                    for error in _validator(spec, body["schema"]).iter_errors(example):
+                        out.append(f"{where} {name}: example invalid: {error.message}")
+                    if media != PROBLEM_MEDIA or not isinstance(example, dict):
+                        continue
                     if example.get("type") != f"urn:aegis:problem:{example.get('code')}":
-                        out.append(f"{where}: problem type must end with its code")
+                        out.append(f"{where} {name}: problem type must end with its code")
                     if status[0] in "45" and str(example.get("status")) != status:
-                        out.append(f"{where}: problem status must equal the HTTP status")
+                        out.append(f"{where} {name}: problem status must equal the HTTP status")
     return out
 
 
@@ -211,6 +348,8 @@ def all_violations(spec: Spec) -> list[str]:
         *security_violations(spec),
         *response_violations(spec),
         *pagination_violations(spec),
+        *compatibility_violations(spec),
+        *idempotency_violations(spec),
         *example_violations(spec),
     ]
 
