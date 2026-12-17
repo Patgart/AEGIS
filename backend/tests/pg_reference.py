@@ -9,14 +9,23 @@ integration is gated); the runtime must reproduce what these tests show.
 One request is one READ COMMITTED transaction:
 
 1. authorisation reads (permission, visibility): plain reads, which never wait;
-2. reserve the key: ``INSERT ... ON CONFLICT DO UPDATE ... WHERE expired``. PostgreSQL
-   makes this wait while another open transaction holds an uncommitted row for the same
-   (principal, key), then sees how that transaction ended;
-3. lock the job row (``SELECT ... FOR UPDATE``) and apply the transition;
-4. store the 202 and ``completed_at`` in the key record, then COMMIT.
+2. take the key lock: ``pg_try_advisory_xact_lock(KEY_LOCK_CLASS, hashtext(principal,
+   key))``, which never blocks. Every request with a key takes it before it touches the
+   key record, so holding it means no other open request has that key;
+3. reserve the key: ``INSERT ... ON CONFLICT DO UPDATE ... WHERE expired``. A committed,
+   unexpired record is the replay or the 422; otherwise this request owns the key;
+4. lock the job row with ``SELECT ... FOR UPDATE SKIP LOCKED``, which never blocks, and
+   apply the transition;
+5. store the 202 and ``completed_at`` in the key record, then COMMIT.
 
-Both waits share one contention budget, enforced with ``lock_timeout``. Lock order is
-always key record, then job row, so two requests cannot deadlock.
+Contention bound (F-027, revision 5): steps 2 and 4 are non-blocking attempts, repeated
+with short sleeps until one deadline, ``CONTENTION_BOUND_SECONDS`` after the request
+started. So the bound holds in total, across both steps and any number of successive
+holders, and the server never queues the request behind a lock. At least one attempt is
+made at each step, even when the deadline has passed. Only a failed attempt at the
+deadline is a retryable 409; every other error (including the safety ``lock_timeout``
+below, which a correct transaction never reaches) is an internal error. Lock order is
+always key lock, then job row, so two requests cannot deadlock.
 """
 
 from __future__ import annotations
@@ -29,10 +38,19 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import psycopg
-from psycopg import errors, sql
+from psycopg import sql
 
 CONTENTION_BOUND_SECONDS = 2.0
 RETRY_AFTER_SECONDS = 1
+# Polling between non-blocking attempts: 10 ms, doubling up to 50 ms.
+POLL_FIRST_SECONDS = 0.01
+POLL_MAX_SECONDS = 0.05
+# Advisory lock class (first key of the two-int form) reserved for idempotency keys.
+KEY_LOCK_CLASS = 0x4145_4B01
+# Safety net only: no statement of a correct transaction waits for a lock. A statement
+# that does is a defect and fails as an internal error, never as a 409.
+SAFETY_LOCK_TIMEOUT_MS = 5000
+KEY_LOCK_SQL = "SELECT pg_try_advisory_xact_lock(%s, hashtext(%s || chr(31) || %s))"
 
 SCHEMA_SQL = """
 CREATE TABLE principal (
@@ -153,6 +171,10 @@ class _BoundReachedError(Exception):
         self.code = code
 
 
+class _JobGoneError(Exception):
+    pass
+
+
 # Called with the open transaction after the transition and before the 202 is stored and
 # committed (where real work would run); returning False rolls back.
 BeforeCommit = Callable[[psycopg.Connection[Any]], bool]
@@ -179,6 +201,7 @@ class PgCancelService:
         csrf_ok: bool = True,
         before_commit: BeforeCommit | None = None,
         on_connect: Callable[[int], None] | None = None,
+        on_wait: Callable[[str], None] | None = None,
     ) -> Response:
         request_id = str(uuid.uuid4())
         if principal is None:
@@ -189,15 +212,33 @@ class PgCancelService:
             if on_connect is not None:
                 on_connect(conn.info.backend_pid)
             try:
-                return self._transaction(conn, principal, job_id, key, request_id, before_commit)
+                return self._transaction(
+                    conn, principal, job_id, key, request_id, before_commit, on_wait
+                )
             except _BoundReachedError as bound:
                 conn.rollback()
                 return problem(409, bound.code, request_id)
 
-    def _set_lock_timeout(self, conn: psycopg.Connection[Any], started: float) -> None:
-        remaining_ms = int((self.bound - (time.monotonic() - started)) * 1000)
-        # lock_timeout = 0 would disable the limit, so the smallest value is 1 ms.
-        conn.execute(sql.SQL("SET LOCAL lock_timeout = {}").format(max(1, remaining_ms)))
+    @staticmethod
+    def _until(
+        deadline: float,
+        attempt: Callable[[], bool],
+        on_wait: Callable[[], None] | None = None,
+    ) -> bool:
+        """Repeat a non-blocking attempt until it succeeds or the deadline passes."""
+        delay = POLL_FIRST_SECONDS
+        first = True
+        while True:
+            if attempt():
+                return True
+            if first and on_wait is not None:
+                on_wait()  # observability hook for tests: this request is now waiting
+            first = False
+            now = time.monotonic()
+            if now >= deadline:
+                return False
+            time.sleep(min(delay, deadline - now))
+            delay = min(delay * 2, POLL_MAX_SECONDS)
 
     def _transaction(
         self,
@@ -207,8 +248,13 @@ class PgCancelService:
         key: str | None,
         request_id: str,
         before_commit: BeforeCommit | None,
+        on_wait: Callable[[str], None] | None = None,
     ) -> Response:
-        started = time.monotonic()
+        def waiting(phase: str) -> Callable[[], None] | None:
+            return None if on_wait is None else lambda: on_wait(phase)
+
+        deadline = time.monotonic() + self.bound
+        conn.execute(sql.SQL("SET LOCAL lock_timeout = {}").format(SAFETY_LOCK_TIMEOUT_MS))
         # 1. Current authorisation, before any key record is read or written (F-025).
         row = conn.execute("SELECT can_cancel FROM principal WHERE id = %s", (principal,))
         allowed = row.fetchone()
@@ -222,14 +268,17 @@ class PgCancelService:
         if visible is None:
             conn.rollback()
             return problem(404, "not-found", request_id)
-        # 2. Reserve the key, waiting (within the bound) for an open request with it.
+        # 2. Key lock (non-blocking attempts until the deadline), then 3. reserve the key.
         if key is not None:
-            self._set_lock_timeout(conn, started)
+
+            def key_lock() -> bool:
+                row = conn.execute(KEY_LOCK_SQL, (KEY_LOCK_CLASS, principal, key)).fetchone()
+                return bool(row and row[0])
+
+            if not self._until(deadline, key_lock, waiting("key")):
+                raise _BoundReachedError("idempotency-key-in-use")
             args = {"principal": principal, "key": key, "job": job_id}
-            try:
-                reserved = conn.execute(RESERVE_SQL, args).fetchone()
-            except errors.LockNotAvailable as exc:
-                raise _BoundReachedError("idempotency-key-in-use") from exc
+            reserved = conn.execute(RESERVE_SQL, args).fetchone()
             if reserved is None:
                 # The conflicting row is committed, unexpired and now locked by us.
                 existing = conn.execute(
@@ -251,16 +300,28 @@ class PgCancelService:
                         "X-Request-ID": request_id,
                     },
                 )
-        # 3. Lock the job (same budget) and apply the transition.
-        self._set_lock_timeout(conn, started)
-        try:
-            status_row = conn.execute(
-                "SELECT status FROM job WHERE id = %s FOR UPDATE", (job_id,)
+        # 4. Lock the job row (non-blocking attempts until the same deadline).
+        locked: list[str] = []
+
+        def job_lock() -> bool:
+            row = conn.execute(
+                "SELECT status FROM job WHERE id = %s FOR UPDATE SKIP LOCKED", (job_id,)
             ).fetchone()
-        except errors.LockNotAvailable as exc:
-            raise _BoundReachedError("job-busy") from exc
-        assert status_row is not None
-        current = str(status_row[0])
+            if row is not None:
+                locked.append(str(row[0]))
+                return True
+            exists = conn.execute("SELECT 1 FROM job WHERE id = %s", (job_id,)).fetchone()
+            if exists is None:
+                raise _JobGoneError
+            return False
+
+        try:
+            if not self._until(deadline, job_lock, waiting("job")):
+                raise _BoundReachedError("job-busy")
+        except _JobGoneError:
+            conn.rollback()
+            return problem(404, "not-found", request_id)
+        current = locked[0]
         if current in ("succeeded", "failed"):
             conn.rollback()  # not stored: the reservation disappears with the rollback
             return problem(409, "job-finished", request_id)
@@ -279,7 +340,7 @@ class PgCancelService:
         if before_commit is not None and not before_commit(conn):
             conn.rollback()
             raise ConnectionAbortedError("request interrupted before commit")
-        # 4. Store the 202 with its completion time as the last statement, then commit.
+        # 5. Store the 202 with its completion time as the last statement, then commit.
         if key is not None:
             conn.execute(
                 "UPDATE idempotency_record SET response = %s, completed_at = clock_timestamp()"

@@ -6,10 +6,11 @@
 # Revision 3 answers COORD-20261217-PO-001 (F-025 replay authorisation, F-026 live keyset paging).
 # Revision 4 answers COORD-20261217-PO-002 (F-027 achievable same-key contention, verified in
 # PostgreSQL by backend/tests/test_pg_contention.py).
+# Revision 5 answers COORD-20261217-PO-003 (F-027: one deadline across all waits of a request).
 openapi: 3.1.1
 info:
   title: AEGIS API
-  version: 1.0.0-proposal.4
+  version: 1.0.0-proposal.5
   summary: Versioned REST API of AEGIS (same-origin, cookie sessions).
   description: |
     Conventions that every operation follows:
@@ -269,8 +270,8 @@ paths:
         `Idempotent-Replayed: true`, even if the job has changed since. Without a key, each
         request is evaluated against the current state.
 
-        Concurrent requests wait for each other for at most the contention bound (2 seconds
-        in total). A repeat that waits for an open request with the same key is answered
+        Concurrent requests wait for each other for at most the contention bound: one
+        deadline 2 seconds after the request starts, for all its waits together. A repeat that waits for an open request with the same key is answered
         after that request ends: from its stored 202 if it committed, as a first use if it
         rolled back. Past the bound the answer is a retryable 409 with `Retry-After`
         (`idempotency-key-in-use` for the key, `job-busy` for the job).
@@ -303,11 +304,15 @@ paths:
           seconds: 2
           retry-after: 1
           applies-to: >-
-            The total time one request waits for other open requests: first for the key
-            record, then for the job row lock (PostgreSQL lock_timeout, set from the
-            remaining budget). Requests for the same job with other keys or without a key
-            are serialised by the job row lock; past the bound they get 409 job-busy with
-            Retry-After.
+            One deadline, 2 seconds after the request starts, covers all its waits
+            together: for the key, then for the job row, and across any number of
+            successive holders. The server never queues a request behind a lock; it repeats
+            non-blocking attempts, at most 50 ms apart, until the deadline, and it makes at
+            least one attempt at each step even when the deadline has passed. Only an
+            attempt that fails at the deadline is contention: 409 idempotency-key-in-use
+            for the key, 409 job-busy for the job, both with Retry-After. Any other failure
+            is not contention and is answered as an internal error. Requests for the same
+            job with other keys or without a key are serialised by the job row.
         ordering: >-
           The first transaction to commit binds the key. Same-key requests for different
           targets are serialised on the key record: if the open request commits, a waiting
@@ -402,6 +407,16 @@ paths:
           - name: concurrent-job-lock-bound
             given: A sends key K2 for J while the first request (key K) holds the lock of J past the bound.
             first-request: stays-open
+            status: 409
+            code: job-busy
+            retry-after: 1
+            replayed: false
+          - name: concurrent-accumulated-bound
+            given: >-
+              A sends K for J while A's open request with K for J2 rolls back after 1.5 s and
+              another open request keeps the lock of J for the rest of the bound.
+            first-request: rolls-back
+            other-request: stays-open
             status: 409
             code: job-busy
             retry-after: 1

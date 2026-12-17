@@ -276,6 +276,7 @@ REQUIRED_REPLAY_SCENARIOS = frozenset(
         "concurrent-other-target",
         "concurrent-other-principal",
         "concurrent-job-lock-bound",
+        "concurrent-accumulated-bound",
         "expired-record",
     }
 )
@@ -283,6 +284,8 @@ FIRST_REQUEST_ENDINGS = frozenset({"commits", "rolls-back", "stays-open"})
 # F-027: PostgreSQL makes a same-key insert wait for the open transaction, so the contract
 # must not promise an answer that ignores it.
 NONWAITING_CLAIMS = ("without waiting", "immediately", "never waits for the first")
+# F-027 (rev. 5): the bound is one deadline for all waits, not a timer per wait.
+PER_WAIT_CLAIMS = ("each wait", "per wait", "per lock", "lock_timeout")
 
 
 def replay_violations(spec: Spec) -> list[str]:
@@ -343,8 +346,9 @@ def replay_violations(spec: Spec) -> list[str]:
                     f"{where} scenario {name}: code {sc['code']} not in the {status} response"
                 )
             ending = sc.get("first-request")
-            if ending is not None and ending not in FIRST_REQUEST_ENDINGS:
-                out.append(f"{where} scenario {name}: unknown first-request ending {ending}")
+            for field in ("first-request", "other-request"):
+                if sc.get(field) is not None and sc[field] not in FIRST_REQUEST_ENDINGS:
+                    out.append(f"{where} scenario {name}: unknown {field} ending {sc[field]}")
             if name.startswith("concurrent-") and ending is None:
                 out.append(f"{where} scenario {name}: state how the first request ends")
             if status == "409" and sc.get("code") in ("idempotency-key-in-use", "job-busy"):
@@ -373,6 +377,15 @@ def _contention_violations(
         isinstance(bound.get(k), int) and bound[k] > 0 for k in ("seconds", "retry-after")
     ):
         out.append(f"{where}: contention-bound needs positive seconds and retry-after")
+    else:
+        applies = str(bound.get("applies-to", "")).lower()
+        if "one deadline" not in applies or "successive holders" not in applies:
+            out.append(f"{where}: contention-bound must be one deadline for all waits")
+        for claim in PER_WAIT_CLAIMS:
+            if claim in applies:
+                out.append(f"{where}: contention-bound must not be a timer {claim!r}")
+        if "other failure is not contention" not in applies:
+            out.append(f"{where}: contention-bound must keep other failures distinct")
     conflict = resolve(spec, responses.get("409", {}))
     if "Retry-After" not in conflict.get("headers", {}):
         out.append(f"{where} 409: retryable conflicts need the Retry-After header")

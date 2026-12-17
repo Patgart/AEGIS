@@ -166,8 +166,10 @@ class CancelService:
     Like PostgreSQL, an open request's key record and job change are invisible until it
     commits. A later request that needs the same key or job waits for it: ``first_ends``
     says whether the open request then commits, rolls back or stays open past the
-    contention bound (F-027). ``backend/tests/pg_reference.py`` implements the same rules
-    on PostgreSQL; ``test_pg_contention.py`` runs the contract scenarios against both.
+    contention bound (F-027); ``other_ends`` does the same for a different open request
+    that holds the job. Both waits share one deadline (rev. 5).
+    ``backend/tests/pg_reference.py`` implements the same rules on PostgreSQL;
+    ``test_pg_contention.py`` runs the contract scenarios against both.
     """
 
     TERMINAL_FINISHED = frozenset({"succeeded", "failed"})
@@ -188,8 +190,9 @@ class CancelService:
         csrf_ok: bool = True,
         now: int = 0,
         first_ends: str | None = None,
+        other_ends: str | None = None,
     ) -> Outcome:
-        pending = self._evaluate(principal, job_id, key, csrf_ok, now, first_ends)
+        pending = self._evaluate(principal, job_id, key, csrf_ok, now, first_ends, other_ends)
         if isinstance(pending, Outcome):
             return pending
         self.commit(pending)
@@ -199,7 +202,7 @@ class CancelService:
         self, principal: str, job_id: str, *, key: str | None = None, now: int = 0
     ) -> Pending:
         """Begin a request that stays open until ``commit`` or ``rollback``."""
-        pending = self._evaluate(principal, job_id, key, True, now, None)
+        pending = self._evaluate(principal, job_id, key, True, now, None, None)
         if isinstance(pending, Outcome):
             raise AssertionError(f"request ended early: {pending}")
         self.open.append(pending)
@@ -242,6 +245,7 @@ class CancelService:
         csrf_ok: bool,
         now: int,
         first_ends: str | None,
+        other_ends: str | None,
     ) -> Pending | Outcome:
         if principal is None:
             return Outcome(401, "unauthenticated")
@@ -266,7 +270,8 @@ class CancelService:
                     return Outcome(422, "idempotency-key-reused")
                 return Outcome(record.outcome.status, None, True, record.outcome.body)
         same_job = next((p for p in self.open if p.job_id == job_id), None)
-        if not self._wait_for(same_job, first_ends):
+        # Both waits fall within one deadline: the job wait uses what is left of it.
+        if not self._wait_for(same_job, other_ends or first_ends):
             return Outcome(409, "job-busy", retry_after=RETRY_AFTER_SECONDS)
         if job.status in self.TERMINAL_FINISHED:
             return Outcome(409, "job-finished")  # rolled back: nothing stored

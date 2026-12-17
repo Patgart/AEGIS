@@ -257,7 +257,22 @@ def _bound_without_retry_after(s: Spec) -> None:
             del sc["retry-after"]
 
 
+def _per_wait_bound(s: Spec) -> None:
+    _idem(s)["contention-bound"]["applies-to"] = (
+        "Each wait for a lock may take up to 2 seconds (lock_timeout)."
+    )
+
+
+def _failures_as_contention(s: Spec) -> None:
+    bound = _idem(s)["contention-bound"]
+    bound["applies-to"] = bound["applies-to"].replace(
+        "Any other failure is not contention", "Any failure is reported the same way"
+    )
+
+
 MUTATIONS: dict[str, tuple[Callable[[Spec], None], str]] = {
+    "contention bound per wait": (_per_wait_bound, "one deadline for all waits"),
+    "failures reported as contention": (_failures_as_contention, "keep other failures"),
     "nonwaiting same-key claim": (_nonwaiting_claim, "must not promise"),
     "contention bound missing": (_no_contention_bound, "must state contention-bound"),
     "rollback behaviour missing": (_no_rollback_rule, "must state interruption"),

@@ -165,6 +165,13 @@ def run_scenario(scenario: dict[str, Any]) -> tuple[int, str | None, bool, int |
     """Run one contract scenario. Concurrent ones start with A's request (K for J) open."""
     name, ending = scenario["name"], scenario.get("first-request")
     svc, job = service()
+    if name == "concurrent-accumulated-bound":
+        svc.start("alice", jid(2), key=KEY)  # holds K (for J2)
+        svc.start("bob", job.id, key=KEY2)  # holds the lock of J
+        out = svc.cancel(
+            "alice", job.id, key=KEY, first_ends=ending, other_ends=scenario["other-request"]
+        )
+        return out.status, out.code, out.replayed, out.retry_after
     if ending is None:
         first = svc.cancel("alice", job.id, key=KEY)
         assert (first.status, first.replayed) == (202, False)

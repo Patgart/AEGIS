@@ -81,12 +81,6 @@ class Db:
     def status(self, job: str) -> str:
         return str(self.one("SELECT status FROM job WHERE id = %s", job))
 
-    def waiting_on_lock(self, pid: int) -> bool:
-        row = self.admin.execute(
-            "SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s", (pid,)
-        ).fetchone()
-        return row is not None and row[0] == "Lock"
-
 
 @pytest.fixture
 def db() -> Iterator[Db]:
@@ -113,6 +107,8 @@ class Call(threading.Thread):
         self.fn, self.args, self.kw = fn, args, kw
         self.pid = 0
         self.connected = threading.Event()
+        self.waiting = threading.Event()
+        self.waited_for: list[str] = []
         self.result: Response | None = None
         self.error: BaseException | None = None
         self.started_at = self.ended_at = 0.0
@@ -121,10 +117,16 @@ class Call(threading.Thread):
         self.pid = pid
         self.connected.set()
 
+    def _on_wait(self, phase: str) -> None:
+        self.waited_for.append(phase)
+        self.waiting.set()
+
     def run(self) -> None:
         self.started_at = time.monotonic()
         try:
-            self.result = self.fn(*self.args, on_connect=self._on_connect, **self.kw)
+            self.result = self.fn(
+                *self.args, on_connect=self._on_connect, on_wait=self._on_wait, **self.kw
+            )
         except BaseException as exc:  # recorded for the test to inspect
             self.error = exc
         finally:
@@ -177,14 +179,9 @@ class Held:
 
 
 def wait_until_blocked(db: Db, call: Call, timeout: float = 5) -> None:
-    assert call.connected.wait(timeout)
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if db.waiting_on_lock(call.pid):
-            return
-        assert call.is_alive(), f"request finished without waiting: {call.result}"
-        time.sleep(0.01)
-    raise AssertionError("request never waited on a lock")
+    """Return once the request has found its key or job taken and is waiting."""
+    if not call.waiting.wait(timeout):
+        raise AssertionError(f"request never waited: {call.result}")
 
 
 # ------------------------------------------------------------ contract scenarios on PG
@@ -213,14 +210,31 @@ EXPECTED_STATE: dict[str, tuple[int, list[tuple[str, str, str]]]] = {
     "concurrent-other-target": (1, [("alice", KEY, J1)]),
     "concurrent-other-principal": (2, [("alice", KEY, J1), ("bob", KEY, J2)]),
     "concurrent-job-lock-bound": (1, [("alice", KEY, J1)]),
+    "concurrent-accumulated-bound": (1, [("bob", KEY2, J1)]),
     "key-reused-elsewhere": (1, [("alice", KEY, J1)]),
     "separate-principal": (1, [("alice", KEY, J1), ("bob", KEY, J1)]),
     "expired-record": (1, [("alice", KEY, J1)]),
 }
 
 
+def run_accumulated(db: Db) -> Response:
+    key_holder = Held(db, "alice", J2, KEY)  # holds KEY (for J2)
+    job_holder = Held(db, "bob", J1, KEY2)  # holds the row of J1
+    waiting = Call(db.svc.cancel, "alice", J1, key=KEY)
+    waiting.start()
+    wait_until_blocked(db, waiting)
+    time.sleep(FIRST_HOLDER_SECONDS)
+    key_holder.end(commit=False)
+    out = assert_bound_reached(waiting, "job-busy")
+    assert waiting.waited_for == ["key", "job"]
+    job_holder.end(commit=True)
+    return out
+
+
 def run_concurrent(db: Db, scenario: dict[str, Any]) -> Response:
     name, ending = scenario["name"], scenario["first-request"]
+    if name == "concurrent-accumulated-bound":
+        return run_accumulated(db)
     first = Held(db, "alice", J1, KEY)
     second_args: dict[str, tuple[str, str, str]] = {
         "concurrent-repeat-committed": ("alice", J1, KEY),
@@ -368,8 +382,7 @@ def test_other_principal_same_job_waits_for_the_job_lock_not_the_key(db: Db) -> 
     second = Call(db.svc.cancel, "bob", J1, key=KEY)
     second.start()
     wait_until_blocked(db, second)
-    wait = db.q("SELECT wait_event FROM pg_stat_activity WHERE pid = %s", second.pid)[0][0]
-    assert wait in ("transactionid", "tuple")  # the job row lock held by A
+    assert second.waited_for == ["job"]  # the job row held by A, not the key
     first.end(commit=True)
     out = second.response()
     assert (out.status, out.replayed, out.body["status"]) == (202, False, "cancelling")
@@ -444,3 +457,133 @@ def test_server_version_is_reported(db: Db) -> None:
     version = db.one("SHOW server_version")
     print(f"PostgreSQL server_version={version}")
     assert int(str(version).split(".")[0]) >= 16
+
+
+# --------------------------------------------- one deadline across waits (F-027, rev. 5)
+
+# The first holder ends this long after the waiting request started to wait. A per-wait
+# timer (the revision 4 lock_timeout design) would then allow another full bound, so the
+# request would take about 1.5 s + 2 s and fail the upper limit below.
+FIRST_HOLDER_SECONDS = 1.5
+
+
+def assert_bound_reached(call: Call, code: str) -> Response:
+    out = call.response(CONTENTION_BOUND_SECONDS + TOLERANCE_SECONDS + 5)
+    assert (out.status, out.code, out.retry_after) == (409, code, RETRY_AFTER_SECONDS)
+    assert call.elapsed >= CONTENTION_BOUND_SECONDS - 0.05
+    assert call.elapsed <= CONTENTION_BOUND_SECONDS + TOLERANCE_SECONDS
+    return out
+
+
+def test_waits_for_the_key_and_the_job_share_one_deadline(db: Db) -> None:
+    key_holder = Held(db, "alice", J2, KEY2)  # holds KEY2 (for J2)
+    job_holder = Held(db, "bob", J1, KEY)  # holds the row of J1
+    waiting = Call(db.svc.cancel, "alice", J1, key=KEY2)
+    waiting.start()
+    wait_until_blocked(db, waiting)
+    time.sleep(FIRST_HOLDER_SECONDS)
+    key_holder.end(commit=False)  # KEY2 is free; J1 is still held
+    assert_bound_reached(waiting, "job-busy")
+    assert waiting.waited_for == ["key", "job"]
+    job_holder.end(commit=True)
+    # Clean rollback: only the job holder's transition and record exist.
+    assert (db.transitions(), db.records()) == (1, [("bob", KEY, J1)])
+    assert db.one("SELECT count(*) FROM idempotency_record") == 1
+    # After release, the same retry succeeds as a first use of KEY2.
+    retry = db.svc.cancel("alice", J1, key=KEY2)
+    assert (retry.status, retry.replayed, retry.body["status"]) == (202, False, "cancelling")
+    assert (db.transitions(), db.records()) == (1, [("alice", KEY2, J1), ("bob", KEY, J1)])
+
+
+def _native_waiter(db: Db, statement: str, *args: Any) -> tuple[psycopg.Connection[Any], Call]:
+    """A plain SQL transaction that queues on a lock the PostgreSQL way (blocking)."""
+    conn = db.svc.connect()
+
+    def run(**_: Any) -> Response:
+        conn.execute(statement, args)
+        return Response(200, {})
+
+    call = Call(run)
+    call.start()
+    return conn, call
+
+
+def test_successive_holders_of_a_key_do_not_extend_the_bound(db: Db) -> None:
+    from tests.pg_reference import KEY_LOCK_CLASS, KEY_LOCK_SQL
+
+    first = Held(db, "alice", J1, KEY)
+    waiting = Call(db.svc.cancel, "alice", J1, key=KEY)
+    waiting.start()
+    wait_until_blocked(db, waiting)
+    blocking_sql = KEY_LOCK_SQL.replace("pg_try_advisory_xact_lock", "pg_advisory_xact_lock")
+    second_holder, queued = _native_waiter(db, blocking_sql, KEY_LOCK_CLASS, "alice", KEY)
+    time.sleep(FIRST_HOLDER_SECONDS)
+    first.end(commit=False)  # the queued transaction takes the key lock at once
+    queued.response()
+    assert_bound_reached(waiting, "idempotency-key-in-use")
+    second_holder.rollback()
+    second_holder.close()
+    assert (db.transitions(), db.one("SELECT count(*) FROM idempotency_record")) == (0, 0)
+    retry = db.svc.cancel("alice", J1, key=KEY)
+    assert (retry.status, retry.replayed) == (202, False)
+    assert (db.transitions(), db.records()) == (1, [("alice", KEY, J1)])
+
+
+def test_successive_holders_of_a_job_do_not_extend_the_bound(db: Db) -> None:
+    first = Held(db, "bob", J1, KEY)
+    waiting = Call(db.svc.cancel, "alice", J1, key=KEY2)
+    waiting.start()
+    wait_until_blocked(db, waiting)
+    second_holder, queued = _native_waiter(db, "SELECT 1 FROM job WHERE id = %s FOR UPDATE", J1)
+    time.sleep(FIRST_HOLDER_SECONDS)
+    first.end(commit=True)  # the queued transaction takes the row lock at once
+    queued.response()
+    assert_bound_reached(waiting, "job-busy")
+    second_holder.rollback()
+    second_holder.close()
+    assert (db.transitions(), db.records()) == (1, [("bob", KEY, J1)])
+    retry = db.svc.cancel("alice", J1, key=KEY2)
+    assert (retry.status, retry.replayed, retry.body["status"]) == (202, False, "cancelling")
+    assert db.transitions() == 1
+
+
+def test_a_request_past_its_deadline_still_takes_a_free_lock(db: Db) -> None:
+    """At least one attempt is made at each step; no spurious 409 after a long key wait."""
+    holder = Held(db, "alice", J2, KEY2)
+    waiting = Call(db.svc.cancel, "alice", J1, key=KEY2)
+    waiting.start()
+    wait_until_blocked(db, waiting)
+    time.sleep(CONTENTION_BOUND_SECONDS - 0.1)
+    holder.end(commit=False)
+    out = waiting.response()
+    assert (out.status, out.replayed) == (202, False)
+    assert waiting.elapsed <= CONTENTION_BOUND_SECONDS + TOLERANCE_SECONDS
+    assert db.records() == [("alice", KEY2, J1)]
+
+
+# ------------------------------------------- contention stays distinct from failures
+
+
+def test_unrelated_query_failures_are_not_reported_as_contention(db: Db) -> None:
+    db.q("ALTER TABLE job_transition RENAME TO job_transition_moved")
+    with pytest.raises(psycopg.errors.UndefinedTable):
+        db.svc.cancel("alice", J1, key=KEY)
+    assert db.one("SELECT count(*) FROM idempotency_record") == 0  # rolled back
+
+
+def test_an_unexpected_lock_wait_is_an_error_not_a_409(db: Db) -> None:
+    """A blocking wait outside the two contention steps hits the safety lock_timeout and
+    fails as an internal error. Contention is only a failed attempt at the deadline."""
+    from tests.pg_reference import SAFETY_LOCK_TIMEOUT_MS
+
+    blocker = db.svc.connect()
+    blocker.execute("LOCK TABLE idempotency_record IN SHARE MODE")
+    call = Call(db.svc.cancel, "alice", J1, key=KEY)
+    call.start()
+    call.join(SAFETY_LOCK_TIMEOUT_MS / 1000 + 5)
+    blocker.rollback()
+    blocker.close()
+    assert isinstance(call.error, psycopg.errors.LockNotAvailable)
+    assert call.result is None
+    assert call.elapsed >= SAFETY_LOCK_TIMEOUT_MS / 1000 - 0.05
+    assert (db.transitions(), db.one("SELECT count(*) FROM idempotency_record")) == (0, 0)
