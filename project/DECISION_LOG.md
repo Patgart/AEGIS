@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 — WP-003 metadata candidate review (2026-12-17 UTC)
+
+- **PO disposition at `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8`:** Runtime DRF and development-only schema generator isolation are verified in the candidate. Revision 5 remains locked. F-030 requires a correction in the shared query problem formatter before accepting the metadata slice.
+- **Throttle:** The 60/minute per-worker best-effort default is approved for the development/CI metadata route. Before registering the product route, verify measured multi-worker behavior and trusted client-address handling in both proxy modes. A new service or shared limiter is outside this assignment. See [COORD-20261217-PO-005](AGENT_COORDINATION.md#coord-20261217-po-005--wp-003-metadata-error-pointer-correction-and-throttle-disposition).
+
 ### DEC-028 / DEC-056 — WP-003 contract lock and bounded backend adoption (2026-12-17 UTC)
 
 - **PO approval at `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c`:** Accept ADR-014 and lock version `1.0.0-proposal.5` at SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`. This records approval of the reviewed bytes. Runtime jobs and session behavior require separate implementation evidence.

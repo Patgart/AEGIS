@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 metadata candidate — 2026-12-17 UTC
+
+- **RSK-019 / RSK-036:** The current metadata route is development/CI only. Worker-local counters and relay client aggregation limit the meaning of the default throttle. Require trusted proxy and multi-worker evidence before production route registration.
+- **RSK-018 / RSK-021 / RSK-034:** Production dependency closure and notice contents were checked in CI on the backend candidate. Verify notice inclusion and runtime-only startup on the packaged artifact. Both deployment jobs still fail; F-018 stays open. No risk rating change. See [COORD-20261217-PO-005](AGENT_COORDINATION.md#coord-20261217-po-005--wp-003-metadata-error-pointer-correction-and-throttle-disposition).
+
 ### WP-003 contract lock and isolation evidence — 2026-12-17 UTC
 
 - **RSK-009:** Reference PostgreSQL tests now cover the shared contention deadline and rollback. F-029 tracks lock identity collisions before jobs implementation approval. Verify current permission and visibility, isolation and contention at the eventual HTTP gate. No rating reduction.

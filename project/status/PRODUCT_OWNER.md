@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T02:34:50Z |
+| Last updated (UTC) | 2026-12-17T07:22:08Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 — In Progress on public API metadata. WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-022](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7792869296) at `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c` (tested), submitted `0c25c28fd3db86f7dfa9538f03a08703972245bab462f1ad52354bf143eecb2c` |
+| Active work | WP-003 — Changes Requested on the metadata slice (F-030). WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-023](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7798143407) at `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8` (tested), submitted `936ab44608910984f911707f6334bfbaf844931ad37d3e062f6cd7ae44ad73f2` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-ADR-014 accepted and revision 5 locked at SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`. PostgreSQL reference and isolated startup verification close F-027 and F-028 in the reviewed scopes. F-029 remains at the future jobs gate. PO independently verified the contract digest and source boundaries. Local Docker access was denied. Packaged startup and protected API behavior remain unverified.
+ADR-014 remains accepted and the revision 5 contract remains locked. Reviewed CI verifies runtime-only Gunicorn startup and schema parity in the backend candidate. F-030 requires escaped query error pointers. Approve best-effort worker-local throttling in development/CI; production throttle and proxy checks remain gated. Local Docker access was denied and full deployment logs were unavailable through the connector.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-004](../AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation) for the locked public metadata backend candidate and submits exact evidence. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261217-PO-005](../AGENT_COORDINATION.md#coord-20261217-po-005--wp-003-metadata-error-pointer-correction-and-throttle-disposition) and submits the corrected candidate and reproducible evidence. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

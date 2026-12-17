@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** In Progress. [COORD-20261217-PO-004](AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation) authorises the public metadata backend candidate.
+- **Status:** Changes Requested on the bounded metadata slice. [COORD-20261217-PO-005](AGENT_COORDINATION.md#coord-20261217-po-005--wp-003-metadata-error-pointer-correction-and-throttle-disposition) assigns F-030 and records the throttle disposition.
 - **Dependencies:** WP-002 acceptance for integration and final acceptance. Isolated shell work and API design may proceed before that gate under DEC-058.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-022](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7792869296), tested `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c`, submitted `0c25c28fd3db86f7dfa9538f03a08703972245bab462f1ad52354bf143eecb2c`.
-- **Verification evidence:** [CI 49959335918](https://github.com/Patgart/AEGIS/actions/runs/49959335918) verifies 36 PostgreSQL, 135 backend, 42 foundation, five schema and 13 DRF probe cases plus a runtime-only smoke. One PostgreSQL module was skipped in the service-free backend job and executed in the dedicated PostgreSQL job. PO verified the contract digest and source boundaries.
-- **Review decision and revision:** ADR-014 accepted and exact revision 5 contract locked at `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c`. F-027 and F-028 resolved at reference and isolated foundation scope. WP-003 remains in implementation.
-- **Remaining risks / blockers:** Candidate runtime lock and startup, API parity and protected endpoint evidence at their owning gates. WP-002 gates product integration and final acceptance. F-029 is tracked for WP-008/015.
+- **Implementation reference:** [DEV-023](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7798143407), tested `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8`, submitted `936ab44608910984f911707f6334bfbaf844931ad37d3e062f6cd7ae44ad73f2`.
+- **Verification evidence:** [CI 49994570053](https://github.com/Patgart/AEGIS/actions/runs/49994570053) verifies 199 backend tests, five parity tests, 13 DRF probe tests, the runtime-only smoke, and 36 dedicated PostgreSQL tests. One database module was skipped by the service-free backend job. Deployment jobs remain failed. PO verified the contract digest, route gate and pointer defect.
+- **Review decision and revision:** Changes Requested at `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8` for F-030. Runtime lock and schema-tool isolation verified in the candidate. Keep ADR-014 accepted and revision 5 locked.
+- **Remaining risks / blockers:** F-030 pointer encoding, production throttle/proxy verification, image notices and packaged integration under the WP-002 gate, and protected endpoint evidence under its owning gates. F-029 stays with WP-008/015.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
