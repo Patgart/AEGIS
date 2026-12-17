@@ -64,5 +64,9 @@ Locally (CPython 3.14.6): the same results, with the smoke check on 127.0.0.1.
 ## Limits
 
 - `getApiMeta` is not in the production URL configuration; packaged same-origin integration is gated by WP-002.
-- The rate limit counts per gunicorn worker (per-process memory cache), so the effective limit is up to workers × rate. In relay mode every relayed client shares the operator proxy's address until client-address propagation is verified.
+- The rate limit is best effort (approved for development/CI in PO-005): worker-local, non-atomic counters in the per-process memory cache, so the effective limit is up to workers × rate. In relay mode every relayed client can share the operator proxy's address. The checks needed before default route registration are listed in [ADR-014](../../adr/ADR-014-versioned-rest-api-contract.md#public-metadata-slice-coord-20261217-po-004).
 - Not run: Windows, macOS; the smoke check covers Linux amd64 only; arm64 is covered only through the deployment suite image.
+
+## F-030 correction (COORD-20261217-PO-005)
+
+Query error pointers now escape the decoded parameter name as one RFC 6901 token in URI fragment form (`aegis.api.query.query_pointer`): `sample/name~test` gives `#/query/sample~1name~0test`, `100%` gives `#/query/100%25`, `naïve` gives `#/query/na%C3%AFve`, and `limit` stays `#/query/limit`. `tests/api/test_query_pointer.py` checks the formatter, the parser (unknown names and value errors) and HTTP responses for literal and percent-encoded names with slash, tilde, percent and non-ASCII characters, plus ordinary names; each pointer uses only fragment characters and decodes back to exactly the name. The contract is unchanged.

@@ -4,13 +4,14 @@
 Each operation declares its query parameters. A request is rejected with 400 when it
 carries an undeclared parameter (``unknown-parameter``), repeats a parameter, or gives a
 value outside the declaration (``validation-error``). Every error names the parameter as
-``#/query/<name>``. Unknown parameters are reported first, because a misspelt name
-would otherwise also produce misleading value errors.
+``#/query/<name>``, escaped by ``query_pointer``. Unknown parameters are reported first,
+because a misspelt name would otherwise also produce misleading value errors.
 """
 
 from __future__ import annotations
 
 import re
+import urllib.parse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -40,8 +41,22 @@ class QueryParam:
     default: Any = None
 
 
+# Characters a URI fragment may carry literally (RFC 3986 section 3.5: pchar / "/" / "?"),
+# apart from "/", which separates pointer tokens, and "%", which must be encoded.
+_FRAGMENT_SAFE = "!$&'()*+,;=:@-._~"
+
+
+def query_pointer(name: str) -> str:
+    """The pointer for one query parameter: ``#/query/`` plus the decoded name as a single
+    JSON Pointer token (RFC 6901 section 3: ``~`` as ``~0``, ``/`` as ``~1``), in URI fragment
+    form (section 6: UTF-8, percent-encoded where a fragment needs it). Simple names such as
+    ``limit`` are unchanged."""
+    token = name.replace("~", "~0").replace("/", "~1")
+    return "#/query/" + urllib.parse.quote(token, safe=_FRAGMENT_SAFE)
+
+
 def _error(name: str, code: str, detail: str) -> FieldError:
-    return FieldError(f"#/query/{name}", code, detail)
+    return FieldError(query_pointer(name), code, detail)
 
 
 def _parse_one(param: QueryParam, raw: str) -> tuple[Any, FieldError | None]:

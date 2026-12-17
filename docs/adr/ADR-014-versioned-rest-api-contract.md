@@ -222,7 +222,16 @@ The isolated foundation of PO-002/PO-003 (`backend/api_foundation/`, own lock) w
 
 **Runtime-only check.** `apidev/runtime_smoke.py` runs in an environment synced with `--no-dev`: the installed distributions must be exactly the runtime closure, no generator-only or test package may be installed or imported, Django's checks pass, and gunicorn serves meta, problems, the rate limit, the gated URLs (404) and the health endpoints as before. Evidence: [`api-meta-slice.md`](../architecture/wp-003-evidence/api-meta-slice.md).
 
-**Known limits.** The rate limit uses Django's default per-process memory cache, so each gunicorn worker counts separately (effective limit up to workers × rate). In relay mode the address Caddy sees is the operator proxy's, so all relayed clients share one bucket until client-address propagation is verified (WP-002). Shipping `THIRD-PARTY-NOTICES.txt` in the image is part of packaged integration.
+**Rate limit disposition (PO-005).** The 60/minute default is approved as a best-effort development/CI setting for this read-only endpoint. Its counters are worker-local and not atomic: DRF keeps a request-time history per client in Django's default per-process memory cache and reads and writes it without a lock, so each gunicorn worker counts separately (effective limit up to workers × rate) and concurrent requests in one worker can both pass the last free slot. In relay mode the address Caddy sees is the operator proxy's, so all relayed clients can share one bucket. A shared counter is not part of this slice. The 429 `rate-limited` problem with `Retry-After` stays as the contract says.
+
+**Checks before default route registration** (each needs evidence and a PO disposition; none is done in this slice):
+
+1. Trusted client address: with disposable proxy fixtures, show which address the throttle keys on in integrated mode (Caddy facing clients) and in relay mode (operator proxy in front of Caddy), including client-supplied `X-Forwarded-For`.
+2. Multi-worker behaviour: measure the effective limit with the production worker count (`AEGIS_WEB_WORKERS`, default 2) and record it; the PO decides the production policy (per-worker best effort, or a shared counter).
+3. Packaged runtime: the app image ships `THIRD-PARTY-NOTICES.txt` for the runtime closure, and the runtime-only startup check runs against the built image, not only a `--no-dev` environment.
+4. Same-origin routing: Caddy forwards `/api/v1/` to the app in both proxy modes and the health endpoints keep their behaviour (deployment suite).
+
+**Query error pointers (F-030).** `#/query/<name>` carries the decoded parameter name as one RFC 6901 reference token (`~` as `~0`, `/` as `~1`), in URI fragment form (UTF-8, percent-encoded where needed, so `%` becomes `%25`). Simple names are unchanged.
 
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
