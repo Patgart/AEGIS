@@ -3,13 +3,13 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. Revision 3 (2026-12-17) answers F-025 and F-026 from COORD-20261217-PO-001. Revision 4 (2026-12-17) answers F-027 from COORD-20261217-PO-002. |
+| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. Revision 3 (2026-12-17) answers F-025 and F-026 from COORD-20261217-PO-001. Revision 4 (2026-12-17) answers F-027 from COORD-20261217-PO-002. Revision 5 (2026-12-17) answers F-027 (one deadline) and F-028 from COORD-20261217-PO-003. |
 | Date / proposer | 2026-12-16, DEV |
 | Approver | PO. The session and CSRF assumptions interact with DEC-029 (WP-004). |
 | Related | CORE-012, DEC-018, DEC-028, DEC-029, ADR-001, ADR-003, ADR-004, ADR-018, NFR-002/007, COORD-20261216-PO-005 |
 | Contract | [`backend/contracts/openapi/aegis-api-v1.yaml`](../../backend/contracts/openapi/aegis-api-v1.yaml) (OpenAPI 3.1.1, `x-aegis-contract-status: proposed`) |
 | Checks | `backend/tests/test_openapi_contract.py`, rules in `backend/tests/contract_rules.py`; reference semantics `backend/tests/test_reference_semantics.py`; PostgreSQL contention `backend/tests/test_pg_contention.py` (CI job `backend-postgres`); isolated foundation `backend/api_foundation/`; stack probe `docs/architecture/wp-003-evidence/drf-probe/` |
-| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.4`, SHA-256 `baa6f11a22504ad96811be65895417ed26d0e478c5e3089010416635ea65ed5c` (revision 4, answering F-027; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest). Revision 3 was `5092e51ad71b…`. |
+| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.5`, SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba` (revision 5, one contention deadline; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest). Revision 4 was `baa6f11a2250…`, revision 3 `5092e51ad71b…`. |
 
 ## Context
 
@@ -93,16 +93,19 @@ The contract's examples show the first request, a queued job, a repeat without a
 
 ### Contention and rollback (F-027)
 
-Revision 3 promised that a second request with an open key gets 409 at once. PostgreSQL cannot see an uncommitted row, and a unique-index insert that conflicts with one waits for the other transaction to end ([PostgreSQL 18, 62.5 Index Uniqueness Checks](https://www.postgresql.org/docs/18/index-unique-checks.html)). Revision 4 therefore specifies bounded waiting, which PostgreSQL provides directly, instead of a separate non-blocking reservation service. A non-blocking mechanism (a committed "in progress" row in its own transaction, or advisory locks) was considered. It would need a second commit per request, cleanup of rows orphaned by crashes, and its own expiry rules, so the extra complexity buys nothing a client can rely on.
+Revision 3 promised that a second request with an open key gets 409 at once. PostgreSQL cannot see an uncommitted row, and a unique-index insert that conflicts with one waits for the other transaction to end ([PostgreSQL 18, 62.5 Index Uniqueness Checks](https://www.postgresql.org/docs/18/index-unique-checks.html)). Revision 4 therefore specified bounded waiting instead of an immediate 409. A committed "in progress" reservation in its own transaction was rejected: it needs a second commit per request, cleanup of rows orphaned by crashes and its own expiry rules.
+
+Revision 4 enforced the bound with `lock_timeout` set to the remaining budget before each statement. The PO found (F-027, PO-003) that `lock_timeout` applies to each lock acquisition separately: one statement can wait several times (successive holders of a key, or a tuple lock followed by a transaction lock), and a phase that started with no budget left still got 1 ms. Revision 5 therefore never lets the database queue the request. Both contention points use non-blocking attempts, repeated until one deadline. Transaction-scoped advisory locks are used for the key; they are released automatically at commit or rollback, so they add no commit and need no cleanup.
 
 One request is one READ COMMITTED transaction (reference: `backend/tests/pg_reference.py`):
 
 1. Authorisation reads (permission, visibility). Plain reads never wait for row locks, so a denied caller never waits for anyone.
-2. Reserve the key: `INSERT … ON CONFLICT (principal, key) DO UPDATE … WHERE completed_at < now − 24 h`. With no conflicting row the record is reserved. A committed, unexpired row is not changed but locked; it is the replay source (same target) or the 422 (other target). An uncommitted row of another open request makes the statement wait for that request.
-3. Lock the job row (`SELECT … FOR UPDATE`) and apply the transition. Requests for the same job with other keys, or without a key, wait here.
-4. Store the 202 and `completed_at` in the record, then commit. The transition and the stored 202 commit together or not at all.
+2. Take the key lock: `pg_try_advisory_xact_lock(class, hashtext(principal, key))`, which returns at once. Every request with a key takes it before touching the key record, so holding it means no other open request has the key. A hash collision only makes two unrelated keys wait for each other, within the same bound.
+3. Reserve the key: `INSERT … ON CONFLICT (principal, key) DO UPDATE … WHERE completed_at < now − 24 h`. With no conflicting row the record is reserved. A committed, unexpired row is not changed; it is the replay source (same target) or the 422 (other target). Because the key lock is held, this statement never waits.
+4. Lock the job row with `SELECT … FOR UPDATE SKIP LOCKED`, which returns no row instead of waiting, and apply the transition. Requests for the same job with other keys, or without a key, contend here.
+5. Store the 202 and `completed_at` in the record, then commit. The transition and the stored 202 commit together or not at all.
 
-Both waits share one budget, the **contention bound** of 2 seconds (`x-aegis-idempotency.contention-bound`), enforced with `SET LOCAL lock_timeout` set to the remaining budget before each wait. The lock order is always the key record, then the job row, so two requests cannot deadlock. Observable behaviour:
+The **contention bound** (`x-aegis-idempotency.contention-bound`) is one deadline, 2 seconds after the request starts. Steps 2 and 4 repeat their non-blocking attempt, sleeping 10 ms and doubling to at most 50 ms in between, until the deadline. Each step makes at least one attempt even when the deadline has passed, so a request that waited the whole bound for the key still proceeds if the job is free. Only an attempt that fails at the deadline is contention (409 with `Retry-After`). As a safety net the transaction sets `lock_timeout` to 5 seconds: a correct transaction never waits for a lock, so reaching it is a defect and fails as an internal error, never as a 409. Any other SQL error is also an internal error. The lock order is always key, then job row, so two requests cannot deadlock. Observable behaviour:
 
 | While the first request (key K, job J) is open, the second request… | …and the first request | Answer to the second request |
 |---|---|---|
@@ -115,10 +118,11 @@ Both waits share one budget, the **contention bound** of 2 seconds (`x-aegis-ide
 | is another principal, K for J | commits | waits for the job row, then 202 for the current state, with its own record |
 | uses another key, or none, for J | stays open past the bound | 409 `job-busy`, `Retry-After: 1`; nothing stored |
 | is denied (401, 403, 404) | any | the ordinary denial at once; no waiting, no key information |
+| sends K for J while another of its requests holds K (for J2) and a third holds J | the key holder rolls back after 1.5 s, the job holder stays open | 409 `job-busy` at the deadline (2 s in total, not 1.5 s + 2 s) |
 
 **Interruption.** A request that ends without committing leaves no transition, no record and no stored response: PostgreSQL rolls back the transaction of a lost connection or stopped server. A client that lost the response repeats the request with the same key and gets either the stored 202 or a fresh evaluation, never a stale result. Retryable 409s carry `Retry-After`; the open request is not affected by them.
 
-**Evidence.** `backend/tests/test_pg_contention.py` runs every contract scenario, and the cases above, on a real PostgreSQL server with one connection and one thread per request. Synchronisation uses the server's own state (`pg_stat_activity` shows the waiting backend) and an event that holds the first request open before it stores its result, not sleeps. Each test checks the exact numbers of committed transitions and records, the response order (the waiting request ends after the first request ends) and wall-clock bounds: a bound case takes at least 2 s and at most 2 s plus the declared tolerance of 1 s; a request that must not wait takes at most 0.5 s. CI job `backend-postgres` runs it against the official `docker.io/library/postgres:18-trixie@sha256:768da55b…` image (the deployment baseline, server 18.7). The run is recorded in [`pg-contention-ci.md`](../architecture/wp-003-evidence/pg-contention-ci.md).
+**Evidence.** `backend/tests/test_pg_contention.py` runs every contract scenario, and the cases above, on a real PostgreSQL server with one connection and one thread per request. Synchronisation uses a hook that the reference calls when a request starts to wait (its first attempt failed) and an event that holds the first request open before it stores its result. Revision 5 adds tests for accumulated waits on the key and then the job, successive holders of the key and of the job (a second plain SQL transaction queued on the lock takes it from the first holder), a free lock taken after the deadline, an unrelated SQL error and an unexpected lock wait, which must not become 409s. Each test checks the exact numbers of committed transitions and records, the response order (the waiting request ends after the first request ends) and wall-clock bounds: a bound case takes at least 2 s and at most 2 s plus the declared tolerance of 1 s; a request that must not wait takes at most 0.5 s. CI job `backend-postgres` runs it against the official `docker.io/library/postgres:18-trixie@sha256:768da55b…` image (the deployment baseline, server 18.7). The run is recorded in [`pg-contention-ci.md`](../architecture/wp-003-evidence/pg-contention-ci.md).
 
 ### Scenarios and reference model
 
@@ -198,7 +202,7 @@ Findings that the implementation must handle:
 
 The DRF and drf-spectacular versions are added to the backend lock only when implementation is authorised. They are re-checked against DEC-056 at that point.
 
-## Isolated API foundation (COORD-20261217-PO-002)
+## Isolated API foundation (COORD-20261217-PO-002, PO-003)
 
 Authorised before the lock, in isolation: `backend/api_foundation/` is its own uv project and lock. It is served only by its test URL configuration (`harness/urls.py`); the product lock (`backend/uv.lock`), settings and URLs are unchanged, which `tests/test_isolation.py` checks. No session is issued and no protected operation is served.
 
@@ -206,9 +210,14 @@ Authorised before the lock, in isolation: `backend/api_foundation/` is its own u
 - `aegis_api/request_id.py`: a server-generated `X-Request-ID` per request; a client-supplied value is ignored.
 - `aegis_api/query.py`: strict query parsing from a declaration per operation. Undeclared names give 400 `unknown-parameter` (reported before value errors), repeated parameters, empty values, values out of range, malformed integers, unknown enum values, duplicate list values and date-times without an offset give 400 `validation-error`, each with `#/query/<name>`. DRF's `?format=` override is off. The listJobs declaration used by the tests is compared with the contract.
 - `aegis_api/views.py`: `getApiMeta`, version-only.
-- `tests/test_parity.py`: drf-spectacular generates the schema of the served operations, which must equal the contract for those operations (operationId, tags, effective security, statuses, media types, headers and resolved response schemas). The served set must be exactly `getApiMeta`.
 
-The adoption proposal (versions, supported tuple, licences, transitive lock and audit) is in [`api-foundation-adoption.md`](../architecture/wp-003-evidence/api-foundation-adoption.md). The PO decides on product adoption under DEC-056.
+**Runtime and schema tooling (F-028).** PO-003 approved DRF 3.18.3 for the runtime candidate and drf-spectacular 0.30.0 for development and CI only. The runtime package `aegis_api` imports Django and DRF only. The OpenAPI description of its views is a drf-spectacular `OpenApiViewExtension` in `schema_tools/`, which only `harness.schema_settings` loads; drf-spectacular is in the `schema` dependency group.
+
+- `harness/runtime_smoke.py` runs in a runtime-only install (`uv sync --locked --no-default-groups`). It checks that the installed distributions are exactly Django, asgiref, sqlparse and DRF, that no schema or test module is installed or imported, that Django starts and its system checks pass with the candidate URL configuration, the meta response and problem responses, and that `THIRD-PARTY-NOTICES.txt` matches the installed licences.
+- DRF imports `yaml`, `uritemplate` and `inflection` opportunistically when they are installed (`rest_framework.compat`). Only an install without the schema group keeps them out of the process, so the product image must be built from the runtime dependencies alone.
+- `schema_tests/test_parity.py` (dev settings) generates the schema of the served operations, which must equal the contract for those operations (operationId, tags, effective security, statuses, media types, headers and resolved response schemas). The served set must be exactly `getApiMeta`. A drift self-test and a check that the view module carries no schema declarations are included.
+
+Evidence and closures: [`api-foundation-adoption.md`](../architecture/wp-003-evidence/api-foundation-adoption.md).
 
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
@@ -235,6 +244,7 @@ The adoption proposal (versions, supported tuple, licences, transitive lock and 
 
 - No API is served today. A test asserts that `/api/v1/meta`, `/api/v1/session` and `/api/v1/jobs` do not resolve, so this proposal changes no running behaviour, shared schema or authentication assumption.
 - The job resource shape fixes field names that WP-008/015 must keep. New job states are additive values of the open `JobStatus` and need `is_terminal` set correctly.
+- Revision 5 changes from revision 4: `contention-bound.applies-to` (one deadline for all waits, non-blocking attempts, other failures not contention), the operation description, and the scenario `concurrent-accumulated-bound` with the field `other-request`. No schema, status code or problem code changed.
 - Revision 4 changes from revision 3: the concurrency text of `x-aegis-idempotency` (bounded waiting instead of an immediate 409), the new members `contention-bound`, `ordering`, `interruption` and `atomicity`, the retention start (`completed_at`), the 409 problem `job-busy`, `Retry-After` on 409, and six new scenarios replacing `concurrent-repeat`. No schema changed; `cancelJob` gained one problem code.
 - Revision 3 changes from revision 2: the evaluation order and `x-aegis-idempotency` (per-principal namespace, binding, storage of 202 only, atomic reservation, authorisation changes, ten scenarios), and `x-aegis-pagination` (live keyset semantics). No schema or status code of revision 2 changed.
 - Revision 2 changes from revision 1: the 401 challenge, the CSRF policy, open response objects and enumerations with a separate closed filter enumeration, `is_terminal`, cursor expiry and the tie-breaker, the cancellation table with idempotency scope and the 422 response. Nothing was served in either revision, so no client is affected.

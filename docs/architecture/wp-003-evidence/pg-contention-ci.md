@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # F-027 PostgreSQL contention evidence
 
-Answers the required verification of [COORD-20261217-PO-002](../../../project/AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation). Design: [ADR-014, "Contention and rollback (F-027)"](../../adr/ADR-014-versioned-rest-api-contract.md#contention-and-rollback-f-027).
+Answers the required verification of [COORD-20261217-PO-002](../../../project/AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation) and, for revision 5 (one deadline for all waits), [COORD-20261217-PO-003](../../../project/AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation). The revision 5 run and its new cases are at the end; the revision 4 run below is kept for history. Design: [ADR-014, "Contention and rollback (F-027)"](../../adr/ADR-014-versioned-rest-api-contract.md#contention-and-rollback-f-027).
 
 ## Run
 
@@ -31,7 +31,7 @@ AEGIS_TEST_PG_REQUIRED=1 uv run pytest -v -rA -p no:cacheprovider tests/test_pg_
 ## Method
 
 - One connection and one thread per request. The first request is held open by an event after its transition and before it stores its result and commits.
-- A second request is known to be waiting when `pg_stat_activity` shows its backend with `wait_event_type = 'Lock'`. No test relies on a sleep to order events; the one sleep (1 s) makes the open period measurable for the retention test.
+- Revision 4: a second request was known to be waiting when `pg_stat_activity` showed its backend with `wait_event_type = 'Lock'`. Revision 5 never blocks in the database, so the reference calls a test hook when a request's first attempt fails. No test relies on a sleep to order events; sleeps only make an open period measurable (retention) or place a holder change inside the bound (revision 5).
 - An interruption is `pg_terminate_backend` on the first request's backend, as a crash or lost connection would do.
 - Time bounds: contention bound 2 s (read from the contract), declared tolerance 1 s, no-wait limit 0.5 s.
 
@@ -61,3 +61,25 @@ AEGIS_TEST_PG_REQUIRED=1 uv run pytest -v -rA -p no:cacheprovider tests/test_pg_
 - HTTP, sessions and CSRF middleware: the reference evaluates authentication and CSRF as inputs. The HTTP runtime tests follow at the jobs gate (ADR-014 runtime test plan).
 - Server restart during a request: covered by the same mechanism as a terminated backend (PostgreSQL rolls back any uncommitted transaction), but not run separately.
 - arm64: the job runs on amd64 only.
+
+## Revision 5: one deadline for all waits (PO-003)
+
+The reference no longer waits inside PostgreSQL: the key is taken with `pg_try_advisory_xact_lock` and the job row with `SELECT … FOR UPDATE SKIP LOCKED`, repeated (10 ms, doubling to 50 ms) until one deadline 2 s after the request started, with at least one attempt per step. A safety `lock_timeout` of 5 s turns any other lock wait into an error.
+
+| Item | Value |
+|---|---|
+| Revision | `2b6a641` (code), CI [run 49958564086](https://github.com/Patgart/AEGIS/actions/runs/49958564086), job 153987806592; repeated at the tested revision (see the DEV-022 handoff) |
+| Image and server | same official `postgres:18-trixie@sha256:768da55b…`, 18.7 |
+| Result | **36 passed, 0 skipped, 0 failed** (29 earlier cases, the new contract scenario and 6 new tests) |
+| Local | PostgreSQL 16.15: 36 passed in three consecutive runs |
+
+| New test | Checks |
+|---|---|
+| `concurrent-accumulated-bound` (contract scenario) and `test_waits_for_the_key_and_the_job_share_one_deadline` | The key holder rolls back after 1.5 s, the job holder stays open: 409 `job-busy` in [1.95 s, 3 s]; the request waited for the key, then the job; afterwards only the job holder's transition and record; the retry after release is a 202 first use |
+| `test_successive_holders_of_a_key_do_not_extend_the_bound` | A plain SQL transaction queued on the key lock takes it when the first holder rolls back at 1.5 s: 409 `idempotency-key-in-use` in [1.95 s, 3 s]; no transition or record; retry succeeds |
+| `test_successive_holders_of_a_job_do_not_extend_the_bound` | Same for the job row with a queued `SELECT … FOR UPDATE`: 409 `job-busy` in [1.95 s, 3 s]; retry succeeds without a second transition |
+| `test_a_request_past_its_deadline_still_takes_a_free_lock` | The key frees 0.1 s before the deadline and the job is free: 202, no spurious 409 |
+| `test_unrelated_query_failures_are_not_reported_as_contention` | A missing table raises `UndefinedTable` (internal error); nothing stored |
+| `test_an_unexpected_lock_wait_is_an_error_not_a_409` | A table lock that blocks the record insert: the safety `lock_timeout` raises `LockNotAvailable` after 5 s as an error, not a 409; nothing stored |
+
+With the revision 4 design (`lock_timeout` per statement), each of the first three tests would take about 1.5 s + 2 s and fail the 3 s upper limit; this was reasoned from the PostgreSQL semantics, not run.
