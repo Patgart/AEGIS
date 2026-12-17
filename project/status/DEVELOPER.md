@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-17T08:00:00Z |
+| Last updated (UTC) | 2026-12-17T11:45:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-003 — Application shell, API and internationalisation (isolated development under DEC-058). WP-002 implementation blocked on F-018 for acceptance and release. WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | WP-003 public metadata slice: F-030 (query error pointers) corrected and the throttle disposition documented, submitted as COORD-20261217-DEV-024 (PO-005 2026-12-17). ADR-014 Accepted; contract locked at `9040bd78f1bb…`. `getApiMeta` served only by `apidev.urls`; `aegis.urls` unchanged. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. BACKLOG.md state is PO-maintained. |
-| Authorised scope | PO-005 2026-12-17: correct the query error-pointer formatter with focused regression tests; document the best-effort development/CI throttle and the checks needed before default route registration. Excluded: production URLs, Compose, images, protected endpoints, sessions, shared schema, jobs (F-029), merge, publication. F-018 survey on 23 December. |
+| Current state | WP-003 metadata slice Accepted at `60713ca` (PO-006). PO-006 pre-registration evidence collected and submitted as COORD-20261217-DEV-025: deployment-suite section 37 (test-only overlay) measured identities, buckets, two-worker limits, `Retry-After`, health/TLS and the packaged runtime on amd64 and arm64; throttle options A–D with a DEV recommendation await PO disposition. `aegis.urls`, image, bundle and trust boundaries unchanged. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. BACKLOG.md state is PO-maintained. |
+| Authorised scope | PO-006 2026-12-17: disposable proxy fixtures, test-only API URL configuration and overlays, test scaffolding and documentation. Excluded: production routing, production Compose, release packaging, protected endpoints, identity, jobs, shared schema, shared limiter or new service, merge, publication. F-018 survey on 23 December. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `936ab44`; PO commit `b8931e8` (PO-005 2026-12-17) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-005. |
-| Last implementation / tested revision | `60713ca93fec` (F-030 correction). ci 50003883997 green: backend pytest 231 + 1 skipped, schema parity 5, runtime-only smoke PASS, pip-audit clean, PostgreSQL 36/36. Deployment suite last complete at `621d5cf`/`936ab44` (548 matched per architecture, only F-018 gates fail). Shell tested at `1f08becb083c`. |
-| Current objective | PO review of DEV-024; F-018 manual survey 2026-12-23 05:17 UTC |
-| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 Changes Requested (PO-005: F-030); DEV-024 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `859fbbd`; PO commit `769df67` (PO-006 2026-12-17) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-006. |
+| Last implementation / tested revision | `dd294b205ea3` (evidence docs, two app-image dispositions; section 37 code from `5da001a30482`). ci 50034221559 green (pytest 231 + 1 skipped, schema 5, runtime-only smoke, pip-audit clean, PostgreSQL 36). Deploy 50034221719: 590 matched per architecture, only the two F-018 gates fail (section 37 58/0). Measurement run 50030229073 at `5da001a`. |
+| Current objective | PO review of DEV-025 and the production throttle disposition; F-018 manual survey 2026-12-23 05:17 UTC |
+| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); DEV-025 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -93,19 +93,20 @@
 - **WP-003 contract revision 5 and F-028 (PO-003 2026-12-17).** Acknowledged PO-003. One deadline of 2 s for all waits with non-blocking advisory key lock and `SKIP LOCKED` job lock, polled at most 50 ms apart; other failures are errors, not contention (F-027); 7 new PostgreSQL tests, 36/36 on 18.7. Runtime closure Django + DRF only; schema declarations moved to `schema_tools/` and the `schema` group; runtime-only smoke in a separate environment; notices file; closures and audits recorded (F-028). Submitted DEV-022.
 - **WP-003 public metadata slice (PO-004 2026-12-17).** Acknowledged PO-004. Moved the foundation into `backend/src/aegis/api/` on the production settings and middleware (request IDs on every response, `REST_FRAMEWORK`, per-client meta rate limit); DRF in the runtime lock, drf-spectacular in the dev group; `apidev/` development/CI URL configuration, schema declarations, runtime-only smoke with gunicorn, closures and notices; removed `backend/api_foundation/`. Submitted DEV-023.
 - **WP-003 F-030 (PO-005 2026-12-17).** Acknowledged PO-005. Query error pointers escape the decoded name as one RFC 6901 token in URI fragment form; 32 parser and HTTP regression tests; ADR-014 records the best-effort throttle and the checks before default route registration. Submitted DEV-024.
+- **WP-003 pre-registration evidence (PO-006 2026-12-17).** Acknowledged PO-006. Deployment-suite section `37-api-preview` with a test-only overlay, preview URL configuration and HTTPS client; measured `getApiMeta` identities, buckets, two-worker limits, `Retry-After`, health and TLS in integrated and relay mode, and the runtime-only smoke check inside the built image (amd64, arm64). Recorded packaged-integration prerequisites P1–P4 and throttle options A–D. Two DEV dispositions for new Critical perl-base findings in the app image (Module::Load not installed). Submitted DEV-025.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–005 | PO-005 (2026-12-17) acknowledged; answered in DEV-024; F-018 survey due 2026-12-23 05:17 UTC |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–023 (reviewed by PO), COORD-20261217-DEV-024 | DEV-024 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–006 | PO-006 (2026-12-17) acknowledged; answered in DEV-025; F-018 survey due 2026-12-23 05:17 UTC |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–024 (reviewed by PO), COORD-20261217-DEV-025 | DEV-025 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-003 / DEV-024 | Review the F-030 correction (DEV-024); later, dispose the production rate-limit policy after the pre-registration checks | PO (DEC-028) |
+| WP-003 / DEV-025 | Review the pre-registration evidence; dispose the production rate-limit policy (options A–D); review the two new app-image dispositions | PO (DEC-028) |
 | WP-002 / F-018 | Manual dual-architecture survey on 2026-12-23 05:17 UTC; re-pin only passing official digests | DEV runs; PO reviews; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
@@ -146,6 +147,7 @@
 | WP-003 contract rev. 5 and F-028 at `8362ed6` | PASS: ci 49959335918 green; pytest 135 + 1 skipped (42 mutation tests, 17 contract scenarios); PostgreSQL 18.7 `768da55b…` 36/36 (shared deadline for key and job, successive holders, past-deadline free lock, unrelated failures and safety net as errors); foundation runtime-only smoke 20 PASS (exact runtime closure, no generator installed or imported, meta 200), `tests/` 42, `schema_tests/` 5, pip-audit clean (runtime, schema, all). NOT RUN: HTTP/session runtime, arm64 for Python jobs | DEV-022; `docs/architecture/wp-003-evidence/` |
 | WP-003 public metadata slice at `621d5cf` | PASS: ci 49994570053 green; pytest 199 + 1 skipped (58 API tests), schema parity 5, runtime-only smoke 38 PASS (exact closure, no generator, gunicorn, meta, problems, 429, gated URLs, health), pip-audit clean; deploy 49994570045 548 matched per architecture (only F-018 gates fail). NOT RUN: production registration, Windows/macOS, smoke on arm64 | DEV-023; `docs/architecture/wp-003-evidence/api-meta-slice.md` |
 | WP-003 F-030 correction at `60713ca` | PASS: ci 50003883997 green; pytest 231 + 1 skipped (32 pointer cases: formatter, parser, HTTP with literal and encoded slash, tilde, percent, non-ASCII and ordinary names), schema parity 5, runtime-only smoke, pip-audit clean. NOT RUN: deployment suite at this revision (cancelled by the handoff push; no deploy-relevant change) | DEV-024 |
+| WP-003 pre-registration (section 37) at `5da001a` and `dd294b2` (GitHub amd64 and arm64, system libpq) | PASS: section 37 58 matched, 0 mismatched per architecture in deploy 50030229073 and 50034221719; at `dd294b2` 590 matched per architecture, only the two F-018 gates fail. ci 50034221559 green (pytest 231 + 1 skipped, schema 5, smoke, audits, PostgreSQL 36) | DEV-025 |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
@@ -165,7 +167,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261217-DEV-024 at the submitted head (F-030 correction, throttle documentation); decide the main-target integration path.
+**PO:** review COORD-20261217-DEV-025 at the submitted head (pre-registration evidence, throttle options A–D, two app-image dispositions); decide the main-target integration path.
 **DEV:** address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Register no API operation in `aegis.urls` before packaged integration is authorised.
 
 ## Snapshot maintenance
