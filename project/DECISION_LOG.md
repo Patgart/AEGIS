@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 follow-up — WP-003 API contract revision 3 (2026-12-17 UTC)
+
+- **PO disposition at `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190`:** Approve the revision 3 authorization-before-replay boundary and live keyset consistency semantics. Keep the exact v1 lock and ADR-014 Proposed. F-027 requires achievable same-key contention semantics verified in PostgreSQL.
+- **DEC-058 sequencing:** Authorise isolated API foundation checks for problem responses, strict query parsing, version-only metadata and schema parity. Production adoption of DRF or drf-spectacular remains subject to DEC-056 and PO review. Protected routes and shared schema remain gated. See [COORD-20261217-PO-002](AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation).
+
 ### DEC-028 follow-up — WP-003 API contract revision 2 (2026-12-17 UTC)
 
 - **PO disposition at `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`:** F-023 resolved at design level. Approve the private `AEGIS-Session` challenge on 401 and the strict same-origin CSRF boundary. Fetch Metadata is an additional signal. Preserve SameSite=Lax and DEC-029's authority over issuance, MFA, revocation and recovery.

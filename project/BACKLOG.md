@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. [COORD-20261217-PO-001](AGENT_COORDINATION.md#coord-20261217-po-001--wp-003-api-contract-lock-corrections) assigns F-025 and F-026.
+- **Status:** Changes Requested on the API contract. [COORD-20261217-PO-002](AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation) assigns F-027 and permits isolated API foundation work.
 - **Dependencies:** WP-002 acceptance for integration and final acceptance. Isolated shell work and API design may proceed before that gate under DEC-058.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-019](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7791002314), tested `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`, submitted `0fb795b83220fd1e80d09f829f2f30c205b5ac1cd550193118fad354bfe94060`.
-- **Verification evidence:** [CI 49945093876](https://github.com/Patgart/AEGIS/actions/runs/49945093876) verifies 74 backend tests and the 13-case disposable DRF probe. PO verified the contract digest and a synthetic live-cursor case. Runtime permission, schema drift and packaged integration checks remain pending.
-- **Review decision and revision:** Changes Requested at `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`. F-023 is resolved at design level. ADR-004 is accepted at design level. ADR-014 remains Proposed.
-- **Remaining risks / blockers:** F-025 replay scope, F-026 cursor consistency and WP-002 acceptance for integration and final acceptance.
+- **Implementation reference:** [DEV-020](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7791977095), tested `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190`, submitted `fc7da934a6511d8b787cf7529002a7d8e21df16e7b1a6bd5994d6bffb98fa1bf`.
+- **Verification evidence:** [CI 49952471090](https://github.com/Patgart/AEGIS/actions/runs/49952471090) shows 112 backend and 13 disposable DRF probe tests passed. PO verified the contract digest and inspected the reference models. PostgreSQL contention and packaged integration are pending.
+- **Review decision and revision:** Changes Requested at `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190`. F-025 authorization and F-026 live pagination are approved at design level. ADR-014 remains Proposed pending F-027.
+- **Remaining risks / blockers:** F-027 PostgreSQL retry semantics and WP-002 acceptance for integration and final acceptance.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1

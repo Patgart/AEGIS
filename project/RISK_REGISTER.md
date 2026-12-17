@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 contract revision 3 — 2026-12-17 UTC
+
+- **RSK-009:** Approve the current authorisation boundary for replay and key handling at design level. F-027 requires database-level evidence that contention and rollback preserve exactly one committed transition and maintain principal isolation. The reference model covers the design; it does not exercise PostgreSQL.
+- **RSK-018:** Official image policy and F-018 remain in force. Assess the API framework pins, licences and advisories before product adoption. Risk ratings and ownership stay in force. See [COORD-20261217-PO-002](AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation).
+
 ### WP-003 contract revision 2 — 2026-12-17 UTC
 
 - **RSK-009:** F-025 requires current authorization before cancellation replay or key probes can affect a response. Require tests that cover permission revocation and changed object visibility at the jobs gate. F-026 requires accurate pagination consistency guarantees for changing data. These are design findings. The current candidate serves no API.
