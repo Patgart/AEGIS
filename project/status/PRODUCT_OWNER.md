@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T07:22:08Z |
+| Last updated (UTC) | 2026-12-17T08:57:36Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 — Changes Requested on the metadata slice (F-030). WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-023](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7798143407) at `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8` (tested), submitted `936ab44608910984f911707f6334bfbaf844931ad37d3e062f6cd7ae44ad73f2` |
+| Active work | WP-003 — In Progress. Bounded metadata slice accepted; pre-registration verification assigned. WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-024](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7799152015) at `60713ca93fece3f54d6d2e612e611b676d463071dc599827303f0e620f9177bd` (tested), submitted `859fbbd1a0a3720dfeb24e05c4a3ca3e589f6e5997d75dab176a11fc8247da78` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-ADR-014 remains accepted and the revision 5 contract remains locked. Reviewed CI verifies runtime-only Gunicorn startup and schema parity in the backend candidate. F-030 requires escaped query error pointers. Approve best-effort worker-local throttling in development/CI; production throttle and proxy checks remain gated. Local Docker access was denied and full deployment logs were unavailable through the connector.
+F-030 is resolved and the bounded metadata slice is accepted at the tested revision. ADR-014 and the revision 5 contract lock stand. Runtime-only and schema CI passed. The exact-revision deployment run was cancelled, and local Docker access was denied. Default routing, packaged integration and protected API behavior remain gated.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-005](../AGENT_COORDINATION.md#coord-20261217-po-005--wp-003-metadata-error-pointer-correction-and-throttle-disposition) and submits the corrected candidate and reproducible evidence. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261217-PO-006](../AGENT_COORDINATION.md#coord-20261217-po-006--wp-003-metadata-slice-acceptance-and-pre-registration-verification) for disposable proxy and packaged evidence, then submits a production throttle recommendation. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

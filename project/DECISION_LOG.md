@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-058 — WP-003 metadata slice acceptance (2026-12-17 UTC)
+
+- **PO disposition at `60713ca93fece3f54d6d2e612e611b676d463071dc599827303f0e620f9177bd`:** Accept the bounded development/CI metadata implementation. F-030 is resolved by RFC 6901 token encoding and the reviewed regressions. Keep ADR-014 and the revision 5 contract lock. The best-effort development throttle remains approved.
+- **Sequencing:** Authorise disposable proxy, throttle and packaged preview verification only. The production throttling decision, default registration and packaged integration remain pending. See [COORD-20261217-PO-006](AGENT_COORDINATION.md#coord-20261217-po-006--wp-003-metadata-slice-acceptance-and-pre-registration-verification).
+
 ### DEC-028 / DEC-056 — WP-003 metadata candidate review (2026-12-17 UTC)
 
 - **PO disposition at `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8`:** Runtime DRF and development-only schema generator isolation are verified in the candidate. Revision 5 remains locked. F-030 requires a correction in the shared query problem formatter before accepting the metadata slice.

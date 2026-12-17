@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 bounded metadata acceptance — 2026-12-17 UTC
+
+- **RSK-019 / RSK-036:** The correction is verified with the production route closed. Trusted forwarding, worker-local throttling and relay bucket behavior still require disposable evidence before production approval.
+- **RSK-018 / RSK-021 / RSK-034:** Candidate runtime-only CI is green. The exact-revision deployment was cancelled. Built-image start and runtime notice inclusion remain open. F-018, F-029 and existing risk ratings remain in force. See [COORD-20261217-PO-006](AGENT_COORDINATION.md#coord-20261217-po-006--wp-003-metadata-slice-acceptance-and-pre-registration-verification).
+
 ### WP-003 metadata candidate — 2026-12-17 UTC
 
 - **RSK-019 / RSK-036:** The current metadata route is development/CI only. Worker-local counters and relay client aggregation limit the meaning of the default throttle. Require trusted proxy and multi-worker evidence before production route registration.
