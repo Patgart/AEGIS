@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-17T01:50:00Z |
+| Last updated (UTC) | 2026-12-17T02:10:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-003 — Application shell, API and internationalisation (isolated development under DEC-058). WP-002 implementation blocked on F-018 for acceptance and release. WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | WP-003 contract revision 3 submitted as COORD-20261217-DEV-020 (F-025, F-026 from PO-001 2026-12-17; F-023/F-024 approved at design level). ADR-004 Accepted for design and isolated shell scope; ADR-014 Proposed, lock candidate SHA-256 `5092e51ad71b…`. No endpoint served. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. BACKLOG.md state is PO-maintained. |
-| Authorised scope | PO-001 2026-12-17: revise ADR-014, the OpenAPI candidate and its digest, WP-003 design notes and static contract tests; disposable local/CI verification. Excluded: served API routes, shared schema, runtime dependency lock, authentication or role implementation, production Compose and package changes, merge, publication. F-018 survey on 23 December (PO-005). |
+| Current state | WP-003 contract revision 4 (F-027) and the isolated API foundation submitted as COORD-20261217-DEV-021 (PO-002 2026-12-17). ADR-004 Accepted for design and isolated shell scope; ADR-014 Proposed, lock candidate SHA-256 `baa6f11a2250…`. No product endpoint served; product lock unchanged. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. BACKLOG.md state is PO-maintained. |
+| Authorised scope | PO-002 2026-12-17: resolve F-027 (contract, ADR, examples, reference tests, digest, PostgreSQL evidence in disposable CI); isolated API foundation (problem responses, strict query parsing, version-only meta, parity) in a test URL configuration; DRF/drf-spectacular adoption evidence for PO review. Excluded: product routes, session issuance or protected `session`, product lock changes, shared schema, jobs runtime, WP-004/WP-005, deployment, merge, publication. F-018 survey on 23 December (PO-005). |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `0fb795b`; PO commit `4a53aa8` (PO-001 2026-12-17) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-001. |
-| Last implementation / tested revision | `0a6be6ab19f1` (WP-003 contract rev. 3). ci 49952471090 green: backend pytest 112 (contract rules, 32 mutation tests, 29 reference-model fixtures), DRF probe 13/13, pip-audit clean; frontend unchanged and green. Shell tested at `1f08becb083c`. WP-002 last tested at `124e3c896878` (only F-018 gates fail). |
-| Current objective | PO review of DEV-020 (contract lock); F-018 manual survey 2026-12-23 05:17 UTC |
-| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 Changes Requested (PO-001 2026-12-17: F-025/F-026); DEV-020 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `fc7da93`; PO commit `a4c5f89` (PO-002 2026-12-17) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-002. |
+| Last implementation / tested revision | `0d1f1cb9301e` (WP-003 contract rev. 4 and API foundation). ci 49956418377 green: backend pytest 132 + 1 skipped (40 mutation tests), PostgreSQL 18.7 contention 29/29, API foundation 43, DRF probe 13/13, pip-audit clean. Shell tested at `1f08becb083c`. WP-002 last tested at `124e3c896878` (only F-018 gates fail). |
+| Current objective | PO review of DEV-021 (contract lock, DRF adoption); F-018 manual survey 2026-12-23 05:17 UTC |
+| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 Changes Requested (PO-002 2026-12-17: F-027); DEV-021 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -89,19 +89,20 @@
   - Wrote ADR-004 and ADR-014 (Proposed), the WP-003 design note and local browser evidence. Added the CI frontend job and Dependabot npm. Submitted DEV-018.
 - **WP-003 contract revision 2 (PO-006).** Acknowledged PO-006. 401 challenge and strict Django CSRF origin rule (F-023); open responses, strict requests, `is_terminal`, cursor expiry and tie-breaker, cancellation and idempotency semantics (F-024); contract digest as lock candidate; DEC-029 reconciliation; disposable DRF/drf-spectacular probe on Django 6.1 (13/13, in CI). Submitted DEV-019.
 - **WP-003 contract revision 3 (PO-001 2026-12-17).** Acknowledged PO-001. Authorisation before idempotency lookup with per-principal keys, target binding, 202-only storage, atomic reservation and ten scenarios (F-025); live keyset pagination semantics (F-026); executable reference models with 29 fixtures; follow-on slice proposal. Submitted DEV-020.
+- **WP-003 contract revision 4 and API foundation (PO-002 2026-12-17).** Acknowledged PO-002. Bounded same-key and same-job contention with replay after commit, first use after rollback and retryable 409 with `Retry-After` (F-027); PostgreSQL reference and 29 two-connection tests in the CI job `backend-postgres` (official PostgreSQL 18.7 image); isolated API foundation on DRF with problem responses, strict query parsing, meta and schema parity (43 tests); DRF/drf-spectacular adoption proposal. Submitted DEV-021.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001 | PO-001 (2026-12-17) acknowledged; answered in DEV-020; F-018 survey due 2026-12-23 05:17 UTC |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019 (reviewed by PO), COORD-20261217-DEV-020 | DEV-020 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001/002 | PO-002 (2026-12-17) acknowledged; answered in DEV-021; F-018 survey due 2026-12-23 05:17 UTC |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019/020 (reviewed by PO), COORD-20261217-DEV-021 | DEV-021 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-003 / DEV-020 | Lock the API v1 contract at SHA-256 `5092e51ad71b…` or name corrections; then authorise follow-on slice A (ADR-014) | PO (DEC-028 WP-003 portion; DEC-029 interaction) |
+| WP-003 / DEV-021 | Lock the API v1 contract at SHA-256 `baa6f11a2250…` or name corrections; decide DRF/drf-spectacular product adoption (DEC-056) and the drf-spectacular placement | PO (DEC-028 WP-003 portion; DEC-029 interaction; DEC-056) |
 | WP-002 / F-018 | Manual dual-architecture survey on 2026-12-23 05:17 UTC; re-pin only passing official digests | DEV runs; PO reviews; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
@@ -138,6 +139,7 @@
 | WP-003 shell and contract at `1f08bec` | PASS: ci green (frontend job: Node SHA-256, npm ci, audit signatures 219 verified, audit 0, lint, typecheck, Vitest 35/35, build checks with 5 MIT bundled packages; backend pytest 57 incl. 18 contract cases, pip-audit clean); local Chromium smoke 13/13 under strict CSP. NOT RUN: runtime API permission tests (no endpoints), CI browser tests, image integration | Runs 49875340000, 49875356879; `docs/architecture/wp-003-evidence/`; DEV-018 |
 | WP-003 contract rev. 2 at `727f258` | PASS: ci 49945093876 green; pytest 74 (35 contract cases incl. 23 mutation tests, old-client decoding, replay identity, digest); DRF probe 13/13 (401 challenge, 6 csrf-failed cases with Django reasons, 2 accepted, OpenAPI 3.1 generation). NOT RUN: runtime permission tests, Fetch Metadata middleware, drift test (need implementation) | DEV-019; `docs/architecture/wp-003-evidence/drf-probe/probe-run.log` |
 | WP-003 contract rev. 3 at `0a6be6a` | PASS: ci 49952471090 green; pytest 112 (32 mutation tests; 10 contract replay scenarios and 19 more replay/paging fixtures against reference models); DRF probe 13/13. NOT RUN: runtime HTTP/concurrency/permission tests (no served routes) | DEV-020 |
+| WP-003 contract rev. 4 and API foundation at `0d1f1cb` | PASS: ci 49956418377 green; pytest 132 + 1 skipped (40 mutation tests, 16 contract scenarios in the reference model); PostgreSQL 18.7 `768da55b…` 29/29 (contention, rollback, isolation, retention, denial equivalence); API foundation 43 (problems, strict query, meta, parity, isolation, licences); pip-audit clean. NOT RUN: HTTP concurrency tests (no product routes), arm64 for the PostgreSQL job | DEV-021; `docs/architecture/wp-003-evidence/pg-contention-ci.md` |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
@@ -157,7 +159,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261217-DEV-020 at the submitted head (contract lock); decide the main-target integration path.
+**PO:** review COORD-20261217-DEV-021 at the submitted head (contract lock, DRF adoption); decide the main-target integration path.
 **DEV:** address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Expose no API endpoint before the contract is locked.
 
 ## Snapshot maintenance

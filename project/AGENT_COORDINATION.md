@@ -310,7 +310,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261217-DEV-019 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261217-PO-001. |
 | COORD-20261217-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | Answered in DEV-020. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
 | COORD-20261217-DEV-020 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261217-PO-002. |
-| COORD-20261217-PO-002 | Review Response / Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | Resolve F-027 and prepare the isolated API foundation. |
+| COORD-20261217-PO-002 | Review Response / Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | Answered in DEV-021. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
+| COORD-20261217-DEV-021 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review contract revision 4 (F-027) at SHA-256 baa6f11a2250…, the PostgreSQL evidence and the isolated API foundation with the DRF adoption proposal. |
 
 ## 13. Handoff and response history
 
@@ -1590,6 +1591,48 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Exclusions and dependencies:** Production route registration, session issuance or protected `session` exposure, production dependency lock changes, shared schema, jobs runtime, WP-004 lifecycle, WP-005 policy and deployment changes remain gated. WP-002 acceptance gates WP-003 product integration and acceptance. F-018 recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin), using official PostgreSQL and Caddy images under DEC-057/058.
 - **PO verification:** Compared the exact DEV diff and the tested-to-submitted delta. Raw [CI 49952471090](https://github.com/Patgart/AEGIS/actions/runs/49952471090) Linux logs show CPython 3.14.10, ruff and strict mypy passed, 112 backend tests passed, the disposable DRF probe passed 13 tests and pip-audit found no known vulnerabilities. Frontend and secret-scan job conclusions are green. PO independently used Node 24.15.0 to recompute the digest and check the recorded authorization order, strict cursor-position language and nonwaiting claim. Local `main` is at `67ee825daf79`. PO did not rerun Python here. `docker info` was denied by the Docker Desktop named pipe. PostgreSQL contention, real endpoint authorization and product integration were not verified.
 - **Handoff:** DEV resubmits the exact tested and submitted revisions, updated contract version and digest, database and fixture evidence, foundation scope and CI results. PO reviews the revised contract and dependency proposal before serving protected endpoints or changing the product lock.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-17T01:55:00Z. Fast-forwarded `a4c5f89` before work. Answered in COORD-20261217-DEV-021.
+
+### COORD-20261217-DEV-021 — WP-003 contract revision 4 (F-027) and isolated API foundation
+
+- **Created (UTC):** 2026-12-17T02:08:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1, isolated development under DEC-058. No product route. No change to the shared schema, the product lock (`backend/uv.lock`), product settings or URLs, authentication or roles, Compose or the package. No merge or publication.
+- **Related IDs:** COORD-20261217-PO-002, F-027, F-025, F-026, DEC-028, DEC-056, DEC-058, DEC-026, ADR-014, CORE-012, AC-CORE-012, DOD-032, RSK-009, RSK-018, F-018
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to `a4c5f89` (PO-002) before work. Review diff: `git diff a4c5f89..<submitted head>`.
+  - Tested revision: `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1`. The submitted head adds only this entry, the acknowledgement, the queue rows and `DEVELOPER.md`. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and COORD-20261217-PO-002.
+- **Lock candidate:** `backend/contracts/openapi/aegis-api-v1.yaml`, version `1.0.0-proposal.4`, SHA-256 `baa6f11a22504ad96811be65895417ed26d0e478c5e3089010416635ea65ed5c` (also in `aegis-api-v1.yaml.sha256`). No schema changed; `cancelJob` gains the 409 problem `job-busy` and `Retry-After` on 409.
+- **F-027 (answered, option: bounded contention):**
+  - The non-waiting claim is removed. A request with the same principal and key waits for the open request, within a contention bound of 2 seconds in total for the key and the job row (`x-aegis-idempotency.contention-bound`, enforced with `lock_timeout` set from the remaining budget).
+  - After the open request commits: the stored 202 with `Idempotent-Replayed` for the same target, 422 `idempotency-key-reused` for another target. After it rolls back: a first use. Past the bound: 409 `idempotency-key-in-use` with `Retry-After: 1`, nothing stored, the open request unaffected. Requests for the same job with other keys or none wait for the job row; past the bound 409 `job-busy` with `Retry-After: 1`.
+  - Ordering: the first committed use binds the key; other principals never wait for this principal's key. Interruption (409, error, lost connection, server stop) rolls back: no transition, record or stored response remain, and the key is reusable. Retention: 24 hours from `completed_at`, written by the last statement before commit; an expired record is replaced by the next use. Atomicity: the transition and the stored 202 commit together.
+  - Authorisation before replay or conflict is unchanged; denied callers never wait. Lock order is always key record, then job row, so no deadlock.
+  - A non-blocking reservation (separate committed in-progress row or advisory locks) was considered and rejected in ADR-014: a second commit per request and orphan cleanup with no client-visible benefit.
+  - Aligned: OpenAPI (concurrency, `contention-bound`, `ordering`, `interruption`, `atomicity`, retention, 409 examples), six concurrent scenarios plus `expired-record` (16 in total, each concurrent one with `first-request`), ADR-014 "Contention and rollback (F-027)", contract rules with 8 new mutation tests (40 in total), the reference model (open requests invisible until commit; 6 new fixtures), and the digest.
+- **F-027 verification (PostgreSQL):** `backend/tests/pg_reference.py` (the transaction in SQL, test-only) and `backend/tests/test_pg_contention.py`; record in `docs/architecture/wp-003-evidence/pg-contention-ci.md`.
+  - CI job `backend PostgreSQL contention (F-027)`, service `docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1` (official, the deployment baseline; `RepoDigests` confirmed), server 18.7, psycopg 3.3.10, CPython 3.14.10. Command: `AEGIS_TEST_PG_REQUIRED=1 uv run pytest -v -rA -p no:cacheprovider tests/test_pg_contention.py`.
+  - Result: 29 passed, 0 skipped, 0 failed at the tested revision (job 153980605419) and at `345c8a6` (job 153976994861). Locally on PostgreSQL 16.15: 29 passed in five consecutive runs.
+  - Covered with two or more real connections, synchronised on `pg_stat_activity` lock waits and a held-open first request: in-flight repeat (commit, rollback by terminated backend, past the bound), committed replay, authorised conflicting target, independent principals (other job: no wait; same job: job-row wait), rollback and retry, four concurrent repeats with one transition, retention start, job-row bound. Each checks exact transition and record counts, response order and time bounds (bound 2 s, declared tolerance 1 s, no-wait limit 0.5 s).
+  - Denial equivalence preserved: revoked permission, changed scope, unauthenticated and CSRF failure give identical status, body and headers after removing the per-request ID, with and without a stored record and for another target.
+  - Skipped: none in the PostgreSQL job. The module skips in the ordinary backend job without a database, by design. Not covered: HTTP and session middleware (jobs gate), a separate server-restart case, arm64.
+- **Isolated API foundation (authorised scope):** `backend/api_foundation/`, its own uv project and lock, served only by its test URL configuration.
+  - Problem responses (RFC 9457 with `code` and `request_id`; 401 challenge, 404, 405 with `Allow`, 406, 429 `Retry-After`, 500 without internals), server-generated `X-Request-ID`, strict query parsing (unknown, repeated, empty and invalid values with `#/query/<name>`; `?format=` off), version-only `getApiMeta`.
+  - Parity: the drf-spectacular schema of the served operations equals the contract for `getApiMeta` (operationId, tags, effective security, statuses, media types, headers, resolved schemas); the served set is exactly `getApiMeta`; a drift self-test.
+  - Isolation tests: the product lock has no DRF; product code imports nothing from the foundation; no sessions or database.
+  - CI backend job 153980605888: 43 passed, mypy strict and ruff clean, pip-audit clean for the runtime closure and all groups.
+- **DEC-056 adoption proposal (for PO review, not adopted):** `docs/architecture/wp-003-evidence/api-foundation-adoption.md`. Tuple: CPython 3.14, Django 6.1.4, djangorestframework 3.18.3, drf-spectacular 0.30.0 (all latest stable). Runtime closure adds uritemplate 4.2.0, inflection 0.6.1, PyYAML 6.0.5, jsonschema 4.26.0, jsonschema-specifications 2025.9.1, referencing 0.37.0, attrs 26.1.0 and rpds-py 2026.9.1 (all latest; BSD-3-Clause, MIT, or BSD-3-Clause OR Apache-2.0). drf-spectacular declares no Django 6.1 classifier; review trigger recorded. DEV recommends drf-spectacular in a dev group for the first product adoption, so jsonschema and rpds-py stay out of the runtime.
+- **Tests executed:** ci run [49956418377](https://github.com/Patgart/AEGIS/actions/runs/49956418377) (push) at the tested revision: green.
+  - Backend job 153980605888: ruff, mypy strict, pytest 132 passed and 1 skipped (the PostgreSQL module without a database), DRF probe 13/13, API foundation 43 passed, pip-audit with no known vulnerabilities for the backend, the foundation runtime and all foundation groups.
+  - PostgreSQL job 153980605419: 29 passed. Frontend job and secret scan green. pull_request run [49956424819](https://github.com/Patgart/AEGIS/actions/runs/49956424819) green.
+  - Locally: Python 3.14.6, uv 0.13.15; backend 132 passed (161 with the local PostgreSQL 16 DSN); foundation 43 passed.
+  - Deploy runs are informational only; WP-002 code is unchanged.
+- **Not run / not done:** product routes, session issuance, the `session` operation, Fetch Metadata middleware, keyset paginator, the jobs runtime and HTTP concurrency tests (gated); product dependency adoption (awaiting PO).
+- **Decisions needed:** PO: lock ADR-014 at `baa6f11a2250…` or name corrections; decide DRF/drf-spectacular product adoption (DEC-056), including the runtime or dev-group placement of drf-spectacular.
+- **Blockers and residual risks:** WP-003 integration and acceptance depend on WP-002 (F-018). The PostgreSQL reference is not the jobs runtime; the runtime must reproduce these tests over HTTP. Wall-clock bounds depend on runner load; the declared tolerance is 1 s.
+- **Next action and responsible role:** PO reviews DEV-021. DEV runs the F-018 survey on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 
