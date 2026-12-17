@@ -2,6 +2,8 @@
 # AEGIS backend. WP-002 adds the deployable service foundation: PostgreSQL through pure
 # psycopg with the system libpq (ADR-005), gunicorn (DEC-053), health and readiness, and the
 # locked migration job and release gate used by the host-side installer (ADR-033).
+# WP-003 (COORD-20261217-PO-004): the REST framework of the locked API v1 contract (ADR-014).
+# The schema generator and its declarations are development/CI only (F-028).
 [project]
 name = "aegis"
 version = "0.0.0"
@@ -13,6 +15,8 @@ dependencies = [
     # Pure-Python implementation only: the image provides Debian libpq5 (ADR-005, F-013).
     "psycopg==3.3.10",
     "gunicorn==27.0.1",
+    # Approved runtime REST framework (PO-003, DEC-027 D-03 / DEC-056).
+    "djangorestframework==3.18.3",
 ]
 
 [dependency-groups]
@@ -29,6 +33,10 @@ dev = [
     "openapi-schema-validator==0.9.0",
     "pyyaml==6.0.5",
     "types-pyyaml==6.0.12.20261216",
+    "djangorestframework-stubs==3.18.2",
+    # OpenAPI generation for contract parity and drift only (PO-003: development/CI group).
+    # Never in the runtime export (`--no-dev`) that the app image installs.
+    "drf-spectacular==0.30.0",
 ]
 
 [tool.uv]
@@ -38,20 +46,25 @@ required-version = "==0.13.15"
 [tool.ruff]
 target-version = "py314"
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "."]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603"]
+"schema_tests/**" = ["S101"]
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
 mypy_path = ["src", "."]
-files = ["src", "tests"]
-plugins = ["mypy_django_plugin.main"]
+files = ["src", "tests", "apidev", "schema_tests"]
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+
+[[tool.mypy.overrides]]
+module = ["openapi_schema_validator", "openapi_spec_validator"]
+ignore_missing_imports = true
 
 [tool.django-stubs]
 django_settings_module = "tests.settings"

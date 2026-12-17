@@ -65,12 +65,12 @@ jobs:
       - name: Types
         run: uv run mypy
 
-      - name: Bootstrap smoke tests
-        run: uv run pytest
+      - name: Tests (bootstrap, gate, contract, API v1)
+        run: uv run pytest -v
 
       - name: WP-003 DRF/drf-spectacular compatibility probe (disposable, own lock)
         # Django 6.1 + DRF + drf-spectacular with the ADR-014 401 challenge and CSRF origin rules.
-        # Not product code: the backend lock gains DRF only after the PO locks the API contract.
+        # Disposable evidence kept for the record; the product lock adopted DRF in PO-004.
         working-directory: docs/architecture/wp-003-evidence/drf-probe
         run: |
           uv lock --check
@@ -79,37 +79,20 @@ jobs:
           uv run --project ../../../../backend ruff check .
           uv run --project ../../../../backend ruff format --check .
 
-      - name: WP-003 API foundation, runtime-only install (no schema or test tools)
-        # F-028: Django startup, system checks, public meta and problem responses with exactly
-        # the runtime closure (Django, DRF) installed; licence notices checked; runtime audit.
-        working-directory: backend/api_foundation
-        env:
-          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/foundation-runtime-venv
-        run: |
-          uv lock --check
-          uv sync --locked --no-default-groups
-          uv run --locked --no-default-groups --no-sync python -m harness.runtime_smoke
-          uv export --frozen --no-default-groups --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-runtime.txt"
-          cat "$RUNNER_TEMP/foundation-runtime.txt" | grep -E '^[a-z]'
+      - name: WP-003 API schema parity and drift (development group, locked contract)
+        # drf-spectacular (development group only, PO-003) generates the operations that
+        # apidev.urls serves; they must equal the locked contract (COORD-20261217-PO-004).
+        run: uv run pytest -v schema_tests --ds=apidev.schema_settings
 
-      - name: WP-003 API foundation, development install (tests, schema parity and drift)
-        # Problem responses, strict query parsing and meta in the test URL configuration;
-        # drf-spectacular (schema group, dev/CI only) generates the served operations, which
-        # must equal the reviewed contract (COORD-20261217-PO-002/003). Not in the product lock.
-        working-directory: backend/api_foundation
+      - name: WP-003 API runtime-only install (production closure, no development group)
+        # F-028 / PO-004: exactly the closure that the app image installs (`uv export --no-dev`);
+        # Django checks with the production settings, gunicorn startup, public meta, problems,
+        # throttling, gated URLs, health; generator and test tools neither installed nor imported.
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/runtime-venv
         run: |
-          uv sync --locked
-          uv run --project .. ruff check .
-          uv run --project .. ruff format --check .
-          uv run mypy
-          uv run pytest -v -s
-          uv run pytest -v schema_tests --ds=harness.schema_settings
-          uv export --frozen --only-group schema --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-schema.txt"
-          uv export --frozen --all-groups --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-all.txt"
-          audit() { uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$1"; }
-          audit "$RUNNER_TEMP/foundation-runtime.txt"
-          audit "$RUNNER_TEMP/foundation-schema.txt"
-          audit "$RUNNER_TEMP/foundation-all.txt"
+          uv sync --locked --no-dev
+          uv run --locked --no-dev --no-sync python -m apidev.runtime_smoke
 
       - name: Deployment tooling lint and format (aegisctl targets the host's Python 3.9+)
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
@@ -130,8 +113,12 @@ jobs:
           uv export --frozen --format requirements-txt --all-groups --no-emit-project -o ../ci-output/requirements-all.lock.txt
           uv export --frozen --format requirements-txt --no-dev --no-emit-project -o ../ci-output/requirements-runtime.lock.txt
 
-      - name: Dependency audit (all groups)
-        run: uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r ../ci-output/requirements-all.lock.txt
+      - name: Dependency audit (runtime closure and all groups)
+        run: |
+          audit() { uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$1"; }
+          audit ../ci-output/requirements-runtime.lock.txt
+          audit ../ci-output/requirements-all.lock.txt
+          grep -E '^[a-z]' ../ci-output/requirements-runtime.lock.txt
 
       - name: Lockfile SBOM (runtime, CycloneDX 1.6)
         run: >-

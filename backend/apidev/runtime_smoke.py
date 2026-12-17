@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Runtime-only smoke check (F-028, COORD-20261217-PO-004).
+
+Run from ``backend/`` in an environment synced without the development group, the same
+closure that the app image installs (``uv export --no-dev``):
+
+    UV_PROJECT_ENVIRONMENT=<new venv> uv sync --locked --no-dev
+    UV_PROJECT_ENVIRONMENT=<new venv> uv run --locked --no-dev --no-sync \
+        python -m apidev.runtime_smoke
+
+It fails unless the installed distributions are exactly the locked runtime closure, no
+schema generator, generator-only package or test tool is installed or imported, Django's
+checks pass with the production settings and ``apidev.urls``, and gunicorn (the production
+server) starts and answers the public meta, problem, throttling and health requests as the
+locked contract and the WP-002 behaviour say. Standard library, Django and DRF only.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from importlib.metadata import distributions
+from pathlib import Path
+from typing import Any
+
+BACKEND = Path(__file__).resolve().parents[1]
+HOST = "aegis.example.test"
+META_RATE = 8  # per minute, set through AEGIS_API_META_RATE for this check
+GENERATOR_MODULES = (
+    "drf_spectacular",
+    "uritemplate",
+    "inflection",
+    "jsonschema",
+    "jsonschema_specifications",
+    "referencing",
+    "rpds",
+    "attrs",
+    "yaml",
+)
+TEST_MODULES = ("pytest", "pytest_django", "openapi_spec_validator", "openapi_schema_validator")
+APIDEV_SCHEMA = "apidev.schema"
+META = {"api_version": "1", "supported_versions": ["1"], "deprecated_versions": []}
+
+
+def check(condition: bool, message: str) -> None:
+    print(("PASS " if condition else "FAIL ") + message, flush=True)
+    if not condition:
+        raise SystemExit(1)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port: int = s.getsockname()[1]
+        return port
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def get(
+    port: int, path: str, *, https: bool = True, client: str = "192.0.2.10", method: str = "GET"
+) -> tuple[int, dict[str, str], bytes]:
+    headers = {"Host": HOST, "X-Forwarded-For": client}
+    if https:
+        headers["X-Forwarded-Proto"] = "https"
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}", headers=headers, method=method
+    )
+    try:
+        with OPENER.open(request, timeout=10) as response:
+            return response.status, dict(response.headers), response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, dict(error.headers), error.read()
+
+
+def check_problem(port: int, path: str, status: int, code: str, method: str = "GET") -> None:
+    got, headers, body = get(port, path, method=method)
+    problem = json.loads(body)
+    check(
+        got == status
+        and headers["Content-Type"] == "application/problem+json"
+        and problem["code"] == code
+        and problem["request_id"] == headers["X-Request-ID"],
+        f"{method} {path} is {status} {code} as problem+json",
+    )
+
+
+def check_closure() -> None:
+    from apidev.closure import RUNTIME, closure
+
+    locked = closure()
+    names = {d.metadata["Name"].lower().replace("_", "-") for d in distributions()}
+    print(f"python {sys.version.split()[0]}")
+    for name in sorted(names):
+        print(f"installed {name}")
+    check(set(locked) == RUNTIME, f"locked runtime closure is {sorted(RUNTIME)}")
+    check(names == RUNTIME, "installed distributions are exactly the runtime closure")
+    for module in GENERATOR_MODULES + TEST_MODULES:
+        check(importlib.util.find_spec(module) is None, f"{module} is not installed")
+
+
+def check_django() -> None:
+    sys.path.insert(0, str(BACKEND / "src"))  # as pytest's pythonpath and the image's PYTHONPATH
+    os.environ["DJANGO_SETTINGS_MODULE"] = "apidev.settings"
+    import django
+    from django.conf import settings
+    from django.core.management import call_command
+
+    django.setup()
+    call_command("check", fail_level="WARNING")
+    check(True, "Django starts with the production settings and apidev.urls; checks pass")
+    check(settings.ROOT_URLCONF == "apidev.urls", "only the URL configuration differs")
+    loaded = sorted(m for m in sys.modules if m.split(".")[0] in GENERATOR_MODULES + TEST_MODULES)
+    check(not loaded and APIDEV_SCHEMA not in sys.modules, f"no schema module imported {loaded}")
+
+
+def check_gunicorn() -> None:
+    port = free_port()
+    env = {
+        **os.environ,
+        "DJANGO_SETTINGS_MODULE": "apidev.settings",
+        "PYTHONPATH": f"{BACKEND / 'src'}{os.pathsep}{BACKEND}",
+        "AEGIS_API_META_RATE": f"{META_RATE}/min",
+    }
+    # Fixed arguments and the current interpreter's gunicorn; no external input.
+    server = subprocess.Popen(  # noqa: S603
+        [
+            sys.executable,
+            "-m",
+            "gunicorn",
+            "aegis.wsgi",
+            "--bind",
+            f"127.0.0.1:{port}",
+            "--workers",
+            "1",
+        ],
+        env=env,
+        cwd=BACKEND,
+    )
+    try:
+        for _ in range(100):
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                    break
+            except OSError:
+                time.sleep(0.1)
+        check(server.poll() is None, f"gunicorn serves aegis.wsgi on 127.0.0.1:{port}")
+        exercise(port)
+    finally:
+        server.terminate()
+        server.wait(timeout=30)
+
+
+def exercise(port: int) -> None:
+    status, headers, body = get(port, "/api/v1/meta")
+    check(status == 200, "GET /api/v1/meta is 200")
+    check(headers["Content-Type"] == "application/json", "meta is application/json")
+    check(json.loads(body) == META, "meta body is version-only")
+    check(len(headers["X-Request-ID"]) == 32, "X-Request-ID is set (32 hex characters)")
+    check("Set-Cookie" not in headers, "meta sets no cookie")
+    status, headers, _ = get(port, "/api/v1/meta", https=False)
+    check(status == 301 and headers["Location"].startswith("https://"), "plain HTTP redirects")
+
+    check_problem(port, "/api/v1/meta?format=json", 400, "unknown-parameter")
+    for path in ("/api/v1/session", "/api/v1/jobs", "/api/v1/schema", "/api/schema/"):
+        check_problem(port, path, 404, "not-found")
+    check_problem(port, "/api/v1/meta", 405, "method-not-allowed", method="POST")
+
+    for path, expected, code in (
+        ("/livez", {"status": "alive"}, 200),
+        ("/readyz", {"status": "not-ready", "reasons": ["no database configured"]}, 503),
+    ):
+        status, headers, body = get(port, path, https=False)
+        check(status == code and json.loads(body) == expected, f"{path} over plain HTTP: {code}")
+
+    client = "198.51.100.7"  # a fresh client address: its own throttle bucket
+    statuses = [get(port, "/api/v1/meta", client=client)[0] for _ in range(META_RATE)]
+    check(statuses == [200] * META_RATE, f"{META_RATE} meta requests per minute are allowed")
+    status, headers, body = get(port, "/api/v1/meta", client=client)
+    problem = json.loads(body)
+    check(
+        status == 429
+        and problem["code"] == "rate-limited"
+        and int(headers["Retry-After"]) >= 1
+        and problem["request_id"] == headers["X-Request-ID"],
+        "the next is 429 rate-limited with Retry-After",
+    )
+    check(get(port, "/api/v1/meta", client="203.0.113.9")[0] == 200, "other clients unaffected")
+
+
+def main() -> None:
+    check_closure()
+    check_django()
+    check_gunicorn()
+    from apidev.notices import FILE
+    from apidev.notices import main as notices_main
+
+    check(notices_main(["--check"]) == 0, f"{FILE.name} matches the runtime licences")
+    print("runtime-only smoke check passed")
+
+
+if __name__ == "__main__":
+    main()

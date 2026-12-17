@@ -10,6 +10,11 @@ answers no host. The database is configured only when a database principal is na
 WP-002 deployment (ADR-033): the app is reachable only on an internal network where its only
 peer is the AEGIS Caddy proxy. Caddy discards client-supplied forwarding headers and sets
 ``X-Forwarded-Proto`` itself, so trusting that header is limited to that single hop.
+
+WP-003 (ADR-014, COORD-20261217-PO-004): every response carries a server-generated
+``X-Request-ID``. The API v1 configuration (``REST_FRAMEWORK``) is in place, but no API
+operation is registered in ``aegis.urls``; ``apidev.urls`` serves ``getApiMeta`` with these
+settings in development and CI only.
 """
 
 import os
@@ -76,6 +81,8 @@ ALLOWED_HOSTS: list[str] = _hosts()
 
 INSTALLED_APPS: list[str] = ["aegis.ops"]
 MIDDLEWARE = [
+    # First, so that every response, including redirects and errors, carries the ID.
+    "aegis.api.request_id.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -115,6 +122,26 @@ SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SECURE = True
 X_FRAME_OPTIONS = "DENY"
+
+# API v1 (ADR-014). No authentication class and no session yet (DEC-029/WP-004): the only
+# operation is the public meta. DRF runs without django.contrib.auth: anonymous requests
+# have no user object. Strict queries: no ``?format=`` override. Errors are RFC 9457 problems.
+_API_META_RATE_ENV = "AEGIS_API_META_RATE"
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_THROTTLE_CLASSES": [],
+    "DEFAULT_THROTTLE_RATES": {"api-meta": os.environ.get(_API_META_RATE_ENV, "60/min")},
+    # The client address for throttling: the app's only peer is the AEGIS Caddy proxy, which
+    # replaces any client-supplied X-Forwarded-For with the address it received from.
+    "NUM_PROXIES": 1,
+    "EXCEPTION_HANDLER": "aegis.api.problems.problem_exception_handler",
+    "UNAUTHENTICATED_USER": None,
+    "UNAUTHENTICATED_TOKEN": None,
+    "URL_FORMAT_OVERRIDE": None,
+}
 
 LOGGING = {
     "version": 1,

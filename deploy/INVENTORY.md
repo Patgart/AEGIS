@@ -53,7 +53,8 @@ These remain the F-018 acceptance blocker; no exception is requested.
 | Component | Version | Licence | Source and pinning |
 |---|---|---|---|
 | Django | 6.1.4 | BSD-3-Clause | PyPI wheel, hash-locked in `backend/uv.lock` |
-| asgiref | 3.13.0 | BSD-3-Clause | PyPI, hash-locked |
+| asgiref | 3.14.0 | BSD-3-Clause | PyPI, hash-locked |
+| djangorestframework | 3.18.3 | BSD-3-Clause | PyPI wheel, hash-locked; API v1 runtime (WP-003, PO-003/PO-004). The schema generator drf-spectacular is in the development group and is not installed in the image |
 | sqlparse | 0.6.1 | BSD-3-Clause | PyPI, hash-locked |
 | psycopg (pure Python implementation) | 3.3.10 | LGPL-3.0-only | PyPI, hash-locked; dynamically loads system libpq |
 | gunicorn | 27.0.1 | MIT | PyPI, hash-locked |
