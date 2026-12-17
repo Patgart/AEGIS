@@ -23,6 +23,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -145,6 +146,7 @@ def check_gunicorn() -> None:
         "AEGIS_API_META_RATE": f"{META_RATE}/min",
     }
     # Fixed arguments and the current interpreter's gunicorn; no external input.
+    log = tempfile.TemporaryFile(mode="w+")  # noqa: SIM115 - closed below
     server = subprocess.Popen(  # noqa: S603
         [
             sys.executable,
@@ -155,9 +157,11 @@ def check_gunicorn() -> None:
             f"127.0.0.1:{port}",
             "--workers",
             "1",
+            "--no-control-socket",  # as deploy/image/aegis-serve (F-032)
         ],
         env=env,
         cwd=BACKEND,
+        stderr=log,
     )
     try:
         for _ in range(100):
@@ -171,6 +175,12 @@ def check_gunicorn() -> None:
     finally:
         server.terminate()
         server.wait(timeout=30)
+        log.seek(0)
+        startup = log.read()
+        log.close()
+        print(startup, end="", flush=True)
+    errors = [line for line in startup.splitlines() if "[ERROR]" in line or "[CRITICAL]" in line]
+    check(not errors, f"gunicorn logged no error or critical line {errors}")
 
 
 def exercise(port: int) -> None:

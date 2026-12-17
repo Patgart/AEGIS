@@ -6,4 +6,4 @@
 set -eu
 python /app/manage.py serve_check
 exec gunicorn aegis.wsgi --bind 0.0.0.0:8000 --workers "${AEGIS_WEB_WORKERS:-2}" \
-  --graceful-timeout 25 --access-logfile - --worker-tmp-dir /dev/shm
+  --graceful-timeout 25 --access-logfile - --worker-tmp-dir /dev/shm --no-control-socket

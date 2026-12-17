@@ -19,7 +19,7 @@ mkdir -p "$CTX/src" "$CTX/wheels" "$CTX/binary-wheels"
 cp "$REPO/backend/manage.py" "$CTX/"
 cp -r "$REPO/backend/src/aegis" "$CTX/src/aegis"
 find "$CTX/src" -name '__pycache__' -prune -exec rm -rf {} +
-cp "$REPO/deploy/image/Dockerfile" "$REPO/deploy/image/aegis-serve" "$CTX/"
+cp "$REPO/deploy/image/Dockerfile" "$REPO/deploy/image/aegis-serve" "$REPO/backend/THIRD-PARTY-NOTICES.txt" "$CTX/"
 (cd "$REPO/backend" && uv export --frozen --no-dev --no-emit-project --format requirements-txt \
    --no-header -o "$CTX/requirements.lock" >/dev/null)
 case "$(docker info --format '{{.Architecture}}')" in

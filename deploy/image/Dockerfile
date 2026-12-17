@@ -44,11 +44,14 @@ RUN python -m pip uninstall -y -q pip && rm -rf /usr/local/lib/python3*/ensurepi
 RUN groupadd --system --gid 10001 aegis \
  && useradd --system --uid 10001 --gid aegis --no-create-home --shell /usr/sbin/nologin aegis
 COPY --from=build /opt/venv /opt/venv
-# Explicit file list: application code and the entry point only. Build inputs (wheels, lock
+# Explicit file list: application code, the entry point and the runtime notices. Build inputs (wheels, lock
 # files, Dockerfile) stay in the build stage and context; the deployment tests check this.
 COPY --chown=root:root manage.py /app/manage.py
 COPY --chown=root:root src/aegis/ /app/src/aegis/
 COPY --chown=root:root --chmod=0555 aegis-serve /app/bin/aegis-serve
+# Licence texts of the runtime closure (backend/THIRD-PARTY-NOTICES.txt, checked against the
+# installed distributions by the deployment suite; F-031).
+COPY --chown=root:root --chmod=0444 THIRD-PARTY-NOTICES.txt /app/THIRD-PARTY-NOTICES.txt
 WORKDIR /app
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src DJANGO_SETTINGS_MODULE=aegis.settings AEGIS_PSYCOPG_IMPL=${PSYCOPG_IMPL}

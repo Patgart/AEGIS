@@ -251,6 +251,11 @@ step "$LIBPQ_WANT" docker run --rm --network none "$APP_TAG" sh -c 'dpkg-query -
 step "$LIBPQ_WANT" docker run --rm --network none "$APP_TAG" python -c "import importlib.util,sys;sys.exit(1 if importlib.util.find_spec('psycopg_binary') else 0)"
 note "Explicit final-stage file list: no build inputs or package installers in the image"
 step docker run --rm --network none "$APP_TAG" sh -c 'ls -AR /app | head -40; found=$(find / -xdev \( -name "*.whl" -o -name "requirements*.lock" -o -name Dockerfile -o -name libpq5.version -o -path /build -o -path "/opt/venv/bin/pip*" -o -path "/usr/local/bin/pip*" -o -path "/usr/local/lib/python3*/site-packages/pip" -o -path "/usr/local/lib/python3*/ensurepip" \) -print 2>/dev/null); if [ -n "$found" ]; then echo "FAIL build artifacts present:"; echo "$found"; exit 1; fi; echo "PASS no wheels, lock files, Dockerfile or pip in the image"'
+note "F-031: the runtime notices ship in the image (root-owned, read-only), identical to the reviewed file, and match the installed licences (checked from the image's own copy)"
+NOTICE_SHA=$(sha256sum "$REPO/backend/THIRD-PARTY-NOTICES.txt" | cut -d' ' -f1)
+step docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh "$APP_TAG" -c "stat -c '%n %U:%G %a %s' /app/THIRD-PARTY-NOTICES.txt && sha256sum /app/THIRD-PARTY-NOTICES.txt && [ \"\$(sha256sum /app/THIRD-PARTY-NOTICES.txt | cut -d' ' -f1)\" = '$NOTICE_SHA' ] && [ \"\$(stat -c '%U:%G %a' /app/THIRD-PARTY-NOTICES.txt)\" = 'root:root 444' ] && echo 'PASS notice digest $NOTICE_SHA (backend/THIRD-PARTY-NOTICES.txt)'"
+step docker run --rm --network none --read-only --cap-drop ALL -v "$REPO/backend/apidev:/x/apidev:ro" -w /x \
+     -e PYTHONPATH=/app/src:/x -e AEGIS_NOTICES_FILE=/app/THIRD-PARTY-NOTICES.txt --entrypoint python "$APP_TAG" -m apidev.notices --check
 note "Per-run synthetic release key, an untrusted key, and the trusted-signers file"
 step ssh-keygen -q -t ed25519 -N '' -C aegis-test-release -f "$SCR/release-key"
 step ssh-keygen -q -t ed25519 -N '' -C untrusted -f "$SCR/untrusted-key"
@@ -506,11 +511,13 @@ step ca install "$PRODUCT"
 step svc_image db "$DB_ID" "$PA"; step svc_image proxy "$PROXY_ID" "$PA"
 step docker inspect "$PA-app-1" --format 'default image: {{.Config.Image}} env {{range .Config.Env}}{{if or (eq (slice . 0 7) "DJANGO_") (eq (slice . 0 10) "PYTHONPATH")}}{{.}} {{end}}{{end}}'
 note "Default image (no overlay): the API route is not registered (production routing stays gated)"
-step "=22" curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w 'http=%{http_code}\n' "https://aegis.test:$PORTA/api/v1/meta"
+status_is(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTA$2"); echo "GET $2: HTTP $got (want $1)"; [ "$got" = "$1" ]; }
+step status_is 404 /api/v1/meta
 step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/readyz"
 
 note "(A) Integrated mode, fixture rate ${FIXRATE}/min, two gunicorn workers (AEGIS_WEB_WORKERS default 2)"
 step preview "${FIXRATE}/min"
+step status_is 200 /api/v1/meta
 step hostA ident --n 20
 step hostA ident --n 5 "${SPOOF[@]/#-H/--header}"
 note "Spoofed forwarding headers do not change the identity (host client, published loopback port)"
@@ -595,17 +602,33 @@ step "=60" curl -sS --noproxy '*' --resolve "aegis.test:$PORTA:127.0.0.1" -o /de
 step inspect_containers "$PA"
 note "Overlay removed: the default app again (no API route)"
 step DA up -d --no-deps --force-recreate --wait app
-note "Default app startup log: gunicorn workers and its control socket (gunicorn >= 25.1 creates one under \$HOME unless disabled)"
-step '~' bash -c "docker logs '$PA-app-1' 2>&1 | grep -E 'Listening at|Using worker|Booting worker|[Cc]ontrol'"
-step "=22" curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w 'http=%{http_code}\n' "https://aegis.test:$PORTA/api/v1/meta"
+note "F-032: default app startup with --no-control-socket: read-only root, non-root, both workers, no error line, healthy"
+clean_start(){ local log; log=$(docker logs "$PA-app-1" 2>&1); echo "$log" | grep -E 'Listening at|Using worker|Booting worker|ERROR|CRITICAL|[Cc]ontrol'
+  docker inspect "$PA-app-1" --format 'user={{.Config.User}} readonly_rootfs={{.HostConfig.ReadonlyRootfs}} cap_drop={{.HostConfig.CapDrop}} health={{.State.Health.Status}} cmd={{json .Config.Cmd}}'
+  [ "$(echo "$log" | grep -c 'Booting worker')" = 2 ] && ! echo "$log" | grep -qE '\[(ERROR|CRITICAL)\]|Control server' \
+    && [ "$(docker inspect "$PA-app-1" --format '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}}')" = "true 10001:10001" ] && echo "PASS clean startup: 2 workers, no error, read-only root, UID 10001"; }
+step clean_start
+step docker exec "$PA-app-1" python -c 'import os
+procs = []
+for p in sorted(os.listdir("/proc"), key=lambda x: int(x) if x.isdigit() else 0):
+    if p.isdigit() and int(p) != os.getpid():
+        cmd = open(f"/proc/{p}/cmdline", "rb").read().replace(b"\0", b" ").decode().strip()
+        uid = [l.split()[1] for l in open(f"/proc/{p}/status") if l.startswith("Uid:")][0]
+        procs.append((p, uid, cmd)); print(p, "uid=" + uid, cmd)
+g = [x for x in procs if "gunicorn" in x[2]]
+assert len(g) == 3 and all(x[1] == "10001" for x in g) and all("--no-control-socket" in x[2] for x in g), g
+print("PASS gunicorn master and 2 workers as UID 10001 with --no-control-socket")'
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/livez"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/readyz"
+step status_is 404 /api/v1/meta
 
-note "(E) Packaged runtime: the built app image with the runtime-only closure (no network, repository check files mounted read-only)"
+note "(E) Packaged runtime: the built app image with the runtime-only closure (no network; check code and uv.lock mounted read-only; the notices checked are the image's own /app/THIRD-PARTY-NOTICES.txt)"
 SMOKE_WANT="=0"; [ "$VARIANT" = system ] || SMOKE_WANT='!0'   # the binary variant adds psycopg-binary to the closure
 step "$SMOKE_WANT" docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
-     -v "$PREV/apidev:/x/apidev:ro" -v "$REPO/backend/uv.lock:/x/uv.lock:ro" -v "$REPO/backend/THIRD-PARTY-NOTICES.txt:/x/THIRD-PARTY-NOTICES.txt:ro" \
-     -w /x -e PYTHONPATH=/app/src:/x --entrypoint python "$APP_TAG" -m apidev.runtime_smoke
-note "Image contents: runtime notices (packaged-integration prerequisite if absent) and per-distribution licence files"
-step '~' docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'found=$(find / -xdev \( -iname "THIRD-PARTY-NOTICES*" -o -iname "NOTICE*" \) -not -path "/proc/*" 2>/dev/null); if [ -n "$found" ]; then echo "notice files:"; echo "$found"; else echo "PREREQUISITE: the image ships no THIRD-PARTY-NOTICES.txt"; exit 3; fi'
+     -v "$PREV/apidev:/x/apidev:ro" -v "$REPO/backend/uv.lock:/x/uv.lock:ro" \
+     -w /x -e PYTHONPATH=/app/src:/x -e AEGIS_NOTICES_FILE=/app/THIRD-PARTY-NOTICES.txt --entrypoint python "$APP_TAG" -m apidev.runtime_smoke
+note "Image contents: the aggregate runtime notices (F-031) and per-distribution licence files"
+step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'find / -xdev \( -iname "THIRD-PARTY-NOTICES*" -o -iname "NOTICE*" \) -not -path "/proc/*" 2>/dev/null | grep -x /app/THIRD-PARTY-NOTICES.txt'
 step docker run --rm --network none --entrypoint python "$APP_TAG" -c '
 import sys
 from importlib.metadata import distributions
@@ -618,7 +641,7 @@ sys.exit(bad)'
 step docker rm -f "$PA-client-a" "$PA-client-b" "$PA-client-c" "$PA-client-d"
 step DA --profile jobs down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PA"
-unset -f ca curA DA preview hostA relayA netA field same_ident retry_wait
+unset -f ca curA DA preview hostA relayA netA field same_ident retry_wait status_is clean_start
 fi  # STOP_AFTER >= 37
 
 if [ "$STOP_AFTER" -gt 37 ]; then
@@ -1099,6 +1122,32 @@ print("executable sqlite3* files:", found)
 assert not found
 print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")'
 step bash -c "grep -i sqlite '$LOGS/app-image.syft.txt'"
+note "Perl Module::Load applicability (CVE-2026-151128, CVE-2026-151129) in this built app image: package, module search paths, raw scan points, gate"
+step docker image inspect "$APP_TAG" --format "app image id={{.Id}} platform={{.Os}}/{{.Architecture}} base=$BASE_REF"
+step docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh "$APP_TAG" -c '
+set -u
+dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}\n" perl-base
+echo "perl packages installed:"; dpkg-query -W -f "\${Package} \${Version}\n" | grep -iE "^(perl|libperl)" 
+if dpkg -S "Module/Load.pm" 2>/dev/null; then echo "FAIL a package ships Module/Load.pm"; exit 1; fi; echo "dpkg -S Module/Load.pm: no package ships it"
+inc=$(perl -e "print qq{\$_\n} for @INC"); echo "perl @INC:"; echo "$inc"
+for d in $inc; do if [ -e "$d/Module/Load.pm" ] || [ -d "$d/Module/Load" ]; then echo "FAIL $d/Module/Load present"; exit 1; fi; done
+echo "Module/Load.pm absent from every @INC directory"
+found=$(find / -xdev -path "*/Module/Load*" -not -path "/proc/*" 2>/dev/null); if [ -n "$found" ]; then echo "FAIL found: $found"; exit 1; fi
+echo "no */Module/Load* path anywhere on the image file system"
+if perl -e "use Module::Load; 1" 2>/dev/null; then echo "FAIL Module::Load loads"; exit 1; fi; echo "perl -e \"use Module::Load\" fails: module not loadable"
+echo "PASS Module::Load is not installed in this app image"'
+step python3 - "$SCR/app-image.grype.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+hits = [m for m in d["matches"] if m["vulnerability"]["id"] in ("CVE-2026-151128", "CVE-2026-151129")]
+for m in hits:
+    a = m["artifact"]
+    print(m["vulnerability"]["id"], m["vulnerability"]["severity"], m["vulnerability"].get("fix", {}).get("state"),
+          a["name"], a["version"], a["type"], a.get("purl"), [l["path"] for l in a.get("locations", [])],
+          [(x.get("matcher"), x.get("searchedBy", {}).get("package")) for x in m.get("matchDetails", [])])
+print(len(hits), "raw match points for the two Module::Load CVEs")
+PY
+step bash -c "python3 '$REPO/deploy/security/check-scan.py' '$SCR/app-image.grype.json' '$DISP' '$APP_ARTIFACT' '$PLATFORM' '$VARIANT' '$SCR/base-image.cdx.json' | grep -E 'CVE-2026-15112[89]|^fixable'"
 note "Runtime images: the official pins exactly as deployed (DEC-057); scanned and gated per architecture"
 scan_image image-db "$DB_REF" "$DB_REF"
 scan_image image-proxy "$PROXY_REF" "$PROXY_REF"

@@ -104,6 +104,19 @@ The development/CI default stays best-effort 60/min per worker (PO-005, PO-006).
 
 **DEV recommendation:** C for `getApiMeta` when route registration opens, because it removes the measured relay-mode shared bucket without changing a trust boundary or adding a service. Separately, any later per-client limit on authentication or session endpoints needs real client identity in relay mode; under A and C every relayed client looks the same. That needs option B or an equivalent trust decision before such endpoints are planned. The decision is the PO's.
 
+## App-image corrections (COORD-20261217-PO-007)
+
+PO-007 selected option C for the eventual `getApiMeta` registration (integrated: best-effort per worker; relay: no app-side meta limit, operator proxy owns public limits) and authorised these candidate corrections. Default routes stay closed.
+
+| Item | Change | Check (deployment suite) |
+|---|---|---|
+| F-031 runtime notices (P1) | `deploy/release/build-image.sh` stages `backend/THIRD-PARTY-NOTICES.txt`; the Dockerfile copies it to `/app/THIRD-PARTY-NOTICES.txt` (root:root, 0444). `apidev.notices --check` accepts `AEGIS_NOTICES_FILE` and prints the file's SHA-256 | 10-build: path, owner, mode and SHA-256 equal to the reviewed file; `apidev.notices --check` inside the image against the installed distributions, reading the image's own copy. 37: the runtime-only smoke check reads the image's copy (no notice mounted from the checkout); the image file system holds exactly that aggregate notice |
+| F-032 control socket (P3) | `aegis-serve` and the smoke check's gunicorn command add `--no-control-socket` | 37: default app log shows two booted workers and no `[ERROR]`/`[CRITICAL]` or control-server line; read-only root, UID 10001, `cap_drop ALL`, healthy; `/proc` shows the master and two workers as UID 10001 with the flag; `/livez` and `/readyz` 200 with valid TLS. The smoke check fails on any gunicorn error line |
+| Perl dispositions | none (rows from DEV-025 stay pending PO approval) | 90: for the exact built app image: image ID and base; `perl-base` package and version; no package ships `Module/Load.pm`; absent from every `@INC` directory and from the whole file system; `use Module::Load` fails; the raw Grype match points for CVE-2026-151128/151129 (package, version, PURL, locations, matcher) and the gate's lines for them |
+| Default routing | unchanged | 37: `GET /api/v1/meta` is exactly 404 before the overlay, 200 with it, and 404 after it is removed |
+
+Results per architecture and revision are in the DEV-026 handoff.
+
 ## Logs
 
 `logs/run-5da001a-amd64/` and `logs/run-5da001a-arm64/`: `37-api-preview.log` and `summary.txt` as the suite wrote them, taken from the job logs ("Print raw logs" groups) with runner timestamps and colour codes removed. Nothing was redacted: section 37 passes no keys or secrets on command lines.
