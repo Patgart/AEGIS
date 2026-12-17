@@ -240,6 +240,12 @@ The isolated foundation of PO-002/PO-003 (`backend/api_foundation/`, own lock) w
 
 **Query error pointers (F-030).** `#/query/<name>` carries the decoded parameter name as one RFC 6901 reference token (`~` as `~0`, `/` as `~1`), in URI fragment form (UTF-8, percent-encoded where needed, so `%` becomes `%25`). Simple names are unchanged.
 
+**Keyset pager and protected boundary (COORD-20261217-PO-009).** Two shipped, unregistered runtime modules, exercised through disposable test-only fixtures; evidence in [`api-pager-boundary.md`](../architecture/wp-003-evidence/api-pager-boundary.md).
+
+- `pagination.py`: the live keyset pager of "Live keyset pagination" above, with the reference pager as test oracle. Cursors are HMAC-SHA-256 signed under `SECRET_KEY` (fallbacks accepted when opening), carry a keyed digest of the binding (operation, principal, sort, filters) instead of the values, and are at most 512 base64url characters. Integrity and binding failures are `invalid-cursor`, age over 24 hours `cursor-expired`. The `Link` header carries `next` and `prev`. Data access is a `KeysetSource`; the database source comes with the jobs data model.
+- `boundary.py`: the session authentication step (401 with the `AEGIS-Session` challenge; WP-004 supplies the session lookup), the unsafe-request check (Django `CsrfViewMiddleware` semantics, then Fetch Metadata as an additional check; 403 `csrf-failed`) inside authentication so it runs before permissions, and a base view that sets `Cache-Control: no-store`.
+- Test fixtures (`tests/api/boundary_fixtures.py`) supply synthetic sessions, permissions and jobs. They show the boundary rules, not production readiness of sessions (WP-004), permissions and scopes (WP-005) or jobs (WP-008/015).
+
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
 **Slice A: API foundation, WP-003.** Only `meta` and `session` are served.
