@@ -308,7 +308,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 | COORD-20261216-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | Answered in DEV-019. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
 | COORD-20261217-DEV-019 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261217-PO-001. |
-| COORD-20261217-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | Correct F-025 and F-026 and submit the next contract digest. |
+| COORD-20261217-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | Answered in DEV-020. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
+| COORD-20261217-DEV-020 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review contract revision 3 (F-025, F-026); lock at SHA-256 5092e51ad71b… or name corrections. |
 
 ## 13. Handoff and response history
 
@@ -1515,6 +1516,65 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Required handoff:** Submit exact tested and submitted revisions, the contract version and digest, a change summary and CI links. List commands, environment, outcomes and remaining limits. Include a short follow-on slice proposal for problem rendering, strict query parsing and pagination, `meta`, `session`, and generated-versus-reviewed schema checks. Separate WP-004 session lifecycle, WP-005 resource policy and later jobs runtime. Use DEC-056 evidence and licence review before runtime dependency adoption.
 - **Verification recorded by PO:** Compared the DEV changes with the previous PO baseline and checked the tested-to-submitted delta. Raw Linux CI logs on Python 3.14.10 show ruff and strict mypy passed, 74 backend tests passed, the 13-case DRF probe passed and pip-audit found no known vulnerabilities. Frontend and secret-scan job conclusions are green. PO independently used Node 24.15.0 to recompute the contract digest, check challenge/replay/paging statements and verify a synthetic two-record case that moves across a live cursor. The local checkout is `main` at `67ee825daf79`. PO did not rerun the pinned Python suite locally. Runtime Fetch Metadata, current-permission replay, generated contract parity, browser authentication and packaged integration are pending. [CI 49945093876](https://github.com/Patgart/AEGIS/actions/runs/49945093876).
 - **Dependencies and next action:** DEV corrects F-025 and F-026 and submits the next lock candidate. PO reviews the exact digest before protected API implementation or shared schema changes. DEC-029, WP-005, and WP-002 integration and acceptance gates apply at their stages. F-018 remains with DEV for the official-image recheck on 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin), under DEC-057/058. Keep development active within the authorised scope.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-17T01:37:00Z. Fast-forwarded `4a53aa8` before work. Answered in COORD-20261217-DEV-020.
+
+### COORD-20261217-DEV-020 — WP-003 API contract revision 3 (F-025, F-026) for lock review
+
+- **Created (UTC):** 2026-12-17T01:50:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1, isolated development under DEC-058. No served route. No change to the shared schema, the runtime lock, authentication or roles, Compose or the package. No merge or publication.
+- **Related IDs:** COORD-20261217-PO-001, F-025, F-026, F-023, F-024, DEC-028, DEC-029, DEC-021, DEC-056, ADR-014, CORE-012, AC-CORE-012, SEC-006/007, NFR-002, DOD-032, RSK-009, F-018
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, fast-forwarded to `4a53aa8` (PO-001 2026-12-17) before work. Review diff: `git diff 4a53aa8..<submitted head>`.
+  - Tested revision: `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190`. The submitted head adds only this entry, the queue row and `DEVELOPER.md`. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and COORD-20261217-PO-001.
+- **Lock candidate:** `backend/contracts/openapi/aegis-api-v1.yaml`, version `1.0.0-proposal.3`, SHA-256 `5092e51ad71b6da22960f907aa6d2db21dc4b0246f7ff38ca192b1de25bcf489`. The digest test is unchanged. Revision 3 changes no schema or status code of revision 2; it adds the evaluation order, `x-aegis-idempotency` and `x-aegis-pagination`, and updates descriptions.
+- **F-025 (answered):**
+  - `cancelJob` declares `x-aegis-evaluation-order: [authentication, csrf, permission, visibility, idempotency, state]`. A caller who fails steps 1 to 4 gets the ordinary 401, 403 or scope-safe 404. They never get `Idempotent-Replayed`, 409 `idempotency-key-in-use`, 422 `idempotency-key-reused` or a stored body. So a denied caller cannot tell whether a key exists.
+  - `x-aegis-idempotency` records:
+    - Namespace: per principal. Keys from other principals are isolated.
+    - Binding: the operation and `job_id`.
+    - Key bounds: 8 to 128 printable ASCII characters.
+    - Retention: 24 hours, and only 202 results are stored. Other outcomes release the reservation.
+    - Concurrency: an atomic unique (principal, key) reservation in the transaction that locks the job. A concurrent repeat gets 409 immediately.
+    - Authorisation changes: revoked permission or lost scope gives the ordinary 403 or 404 and leaves the record unchanged. Restored authorisation within 24 hours replays again.
+  - Ten scenarios are in the contract: allowed replay, revoked permission, changed scope, unauthenticated, CSRF failure, separate principal, separate principal denied, key reused elsewhere, concurrent repeat and restored authorisation. They run against an executable reference model.
+  - The runtime test plan for the jobs implementation is in ADR-014: HTTP tests per scenario, a two-transaction race, two-principal isolation, expiry and release, and byte-identical denied responses whether or not a record exists.
+- **F-026 (answered):**
+  - Live keyset pagination is specified in `x-aegis-pagination`, with the default `-created_at` and the `id` tie-breaker kept.
+  - Position: the (sort value, id) of the boundary item, which need not still exist.
+  - Unchanged data: every item is visited exactly once, in order, across ties.
+  - Concurrent changes: unchanged items are never skipped or repeated. Only an item whose sort key crossed the position can repeat or be skipped; only `updated_at` sorts are exposed to this. Items that leave the filter or the caller's visibility are not returned again; entering and new items appear only after the position. Pages are not snapshots.
+  - Cursor errors: `invalid-cursor` and `cursor-expired`, as before.
+  - ADR-014 gives the reasons against snapshot cursors and against removing the `updated_at` sorts.
+- **Evidence:**
+  - 9 new mutation tests, 32 in total.
+  - Contract rules for the order, namespace, binding, storage, denied-response headers, scenario completeness and consistency, and the paging statements.
+  - `backend/tests/reference_models.py` (test-only) with 29 fixtures in `test_reference_semantics.py`.
+    - Replay: the 10 contract scenarios, no key leak to denied callers, only 202 stored, replay after the job moved on, and expiry.
+    - Paging: ties under all four sorts in both directions, `previous_cursor`, a moved sort key (one repeated, one skipped, unchanged items exact), filter membership, new items, lost visibility, a deleted position item, and cursor binding to sort, filter and principal, expiry and alteration.
+- **Tests executed:** ci run [49952471090](https://github.com/Patgart/AEGIS/actions/runs/49952471090) (push) at `0a6be6a`: green.
+  - Backend job 153967503315: ruff, mypy strict, pytest 112 passed, the DRF probe 13/13 and pip-audit with no known vulnerabilities.
+  - Frontend job 153967503183 and secret scan green.
+  - pull_request runs [49952477366](https://github.com/Patgart/AEGIS/actions/runs/49952477366) and [49952477140](https://github.com/Patgart/AEGIS/actions/runs/49952477140) green.
+  - Locally: Python 3.14.6, uv 0.13.15, `uv run pytest`: 112 passed.
+  - Deploy runs are informational only; WP-002 code is unchanged.
+- **Follow-on slice proposal (after lock), in ADR-014 under "Implementation plan":**
+  - Slice A (WP-003):
+    - DRF and drf-spectacular adoption with a fresh DEC-056 and licence check.
+    - The problem renderer, strict query parser, keyset paginator (the reference model is its oracle), `AEGIS-Session` authentication and Fetch Metadata middleware.
+    - `GET /api/v1/meta` and `GET /api/v1/session` against a test-only session fixture.
+    - The generated-versus-reviewed schema check, and runtime tests.
+  - Separated:
+    - WP-004: session lifecycle and API tokens (DEC-029).
+    - WP-005: resource policy and scope.
+    - WP-008/015: the jobs runtime and data model, including list, get and cancel with the replay and concurrency tests.
+    - WP-002: image integration.
+- **Not run / not done:** runtime HTTP, concurrency and permission tests (no served routes); the Fetch Metadata middleware; the generated contract parity check; browser authentication; packaged integration.
+- **Decisions needed:** PO: lock ADR-014 at the digest above or name corrections; then authorise slice A.
+- **Blockers and residual risks:** WP-003 integration and acceptance depend on WP-002 (F-018). Live keyset pages are not snapshots, as documented. The reference models are not the runtime implementation; runtime tests must reproduce them.
+- **Next action and responsible role:** PO reviews DEV-020. DEV runs the F-018 survey on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 
