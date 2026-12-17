@@ -163,7 +163,68 @@ def _no_replay_header(s: Spec) -> None:
     del s["components"]["responses"]["JobAccepted"]["headers"]["Idempotent-Replayed"]
 
 
+def _cancel(s: Spec) -> dict[str, Any]:
+    return _op(s, "/api/v1/jobs/{job_id}/cancel", "post")
+
+
+def _replay_before_authz(s: Spec) -> None:
+    _cancel(s)["x-aegis-evaluation-order"] = [
+        "authentication",
+        "csrf",
+        "idempotency",
+        "permission",
+        "visibility",
+        "state",
+    ]
+
+
+def _global_key_namespace(s: Spec) -> None:
+    _cancel(s)["x-aegis-idempotency"]["namespace"] = "global"
+
+
+def _unbound_key(s: Spec) -> None:
+    _cancel(s)["x-aegis-idempotency"]["binding"] = ["operation"]
+
+
+def _store_errors(s: Spec) -> None:
+    _cancel(s)["x-aegis-idempotency"]["stored"] = [202, 409]
+
+
+def _replay_to_denied(s: Spec) -> None:
+    for sc in _cancel(s)["x-aegis-idempotency"]["scenarios"]:
+        if sc["name"] == "revoked-permission":
+            sc["replayed"] = True
+
+
+def _drop_scope_scenario(s: Spec) -> None:
+    idem = _cancel(s)["x-aegis-idempotency"]
+    idem["scenarios"] = [sc for sc in idem["scenarios"] if sc["name"] != "changed-scope"]
+
+
+def _replay_header_on_403(s: Spec) -> None:
+    s["components"]["responses"]["ForbiddenUnsafe"]["headers"]["Idempotent-Replayed"] = {
+        "$ref": "#/components/headers/Idempotent-Replayed"
+    }
+
+
+def _snapshot_paging(s: Spec) -> None:
+    _op(s, "/api/v1/jobs", "get")["x-aegis-pagination"]["mode"] = "snapshot"
+
+
+def _vague_paging(s: Spec) -> None:
+    _op(s, "/api/v1/jobs", "get")["x-aegis-pagination"]["concurrent-changes"] = "Pages never skip."
+
+
 MUTATIONS: dict[str, tuple[Callable[[Spec], None], str]] = {
+    "idempotency before authorisation": (_replay_before_authz, "before any idempotency lookup"),
+    "global key namespace": (_global_key_namespace, "per-principal namespace"),
+    "key not bound to target": (_unbound_key, "bound to the operation and the target"),
+    "errors stored for replay": (_store_errors, "only authorised 202"),
+    "denied caller replayed": (_replay_to_denied, "denied callers are never replayed"),
+    "changed-scope scenario missing": (_drop_scope_scenario, "missing replay scenarios"),
+    "replay header on 403": (_replay_header_on_403, "never see Idempotent-Replayed"),
+    "snapshot paging claimed": (_snapshot_paging, "live-keyset"),
+    "concurrent changes undescribed": (_vague_paging, "moved sort keys"),
     "401 without challenge": (_no_challenge, "401 must send the required challenge"),
     "Fetch Metadata instead of Origin": (_fetch_metadata_only, "HTTPS Referer when Origin"),
     "unsafe op without CSRF policy": (_no_csrf_policy, "x-aegis-csrf-policy"),

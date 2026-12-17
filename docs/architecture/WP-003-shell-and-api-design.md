@@ -161,3 +161,17 @@ Reproduce:
 cd backend && uv run pytest tests/test_openapi_contract.py
 cd docs/architecture/wp-003-evidence/drf-probe && uv sync --locked && uv run --locked pytest -v
 ```
+
+## 8. Contract revision 3 (COORD-20261217-PO-001)
+
+F-025 and F-026 are answered in the contract and in [ADR-014](../adr/ADR-014-versioned-rest-api-contract.md), in the sections "Cancellation and retries", "Live keyset pagination" and "Implementation plan: proposed follow-on slice". The new lock candidate is `1.0.0-proposal.3`, SHA-256 `5092e51ad71b6da22960f907aa6d2db21dc4b0246f7ff38ca192b1de25bcf489`.
+
+New checks:
+
+- **Contract rules.** The evaluation order puts authorisation before any idempotency lookup. Keys have a per-principal namespace and are bound to the operation and the target. Only a 202 is stored. Denied responses never carry `Idempotent-Replayed`. The ten required replay scenarios are present, consistent and use documented codes. Collections declare live keyset paging and its four statements. Nine new mutation tests (32 in total) show each rule catches its defect.
+- **Executable reference models** (`backend/tests/reference_models.py`, test-only) and 29 fixtures (`backend/tests/test_reference_semantics.py`).
+  - Every contract replay scenario is run against the cancel model.
+  - Further cancel tests: no key leak to denied callers, release of non-202 outcomes, replay after the job moves on, and expiry.
+  - Paging tests: ties in all four sorts, `previous_cursor`, a moved sort key (only that item is repeated or skipped), filter membership, new items, lost visibility, a deleted position item, and cursor binding, expiry and alteration.
+
+Reproduce: `cd backend && uv run pytest tests/test_openapi_contract.py tests/test_reference_semantics.py`.

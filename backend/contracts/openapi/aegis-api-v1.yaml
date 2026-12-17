@@ -3,10 +3,11 @@
 # Not implemented and not served. No protected endpoint may be exposed until the PO locks
 # this contract. Conventions: docs/adr/ADR-014-versioned-rest-api-contract.md.
 # Revision 2 answers COORD-20261216-PO-006 (F-023 authentication and CSRF, F-024 compatibility).
+# Revision 3 answers COORD-20261217-PO-001 (F-025 replay authorisation, F-026 live keyset paging).
 openapi: 3.1.1
 info:
   title: AEGIS API
-  version: 1.0.0-proposal.2
+  version: 1.0.0-proposal.3
   summary: Versioned REST API of AEGIS (same-origin, cookie sessions).
   description: |
     Conventions that every operation follows:
@@ -18,8 +19,9 @@ info:
       strict: unknown query parameters, unknown filter values and unknown body members are
       rejected with 400.
     - Errors use RFC 9457 problem details (`application/problem+json`) with a stable `code`.
-    - Collections use opaque cursor pagination (`limit`, `cursor`) and a `{data, page}`
-      envelope, with a deterministic sort that always ends with `id` as tie-breaker.
+    - Collections use opaque live keyset cursors (`limit`, `cursor`) and a `{data, page}`
+      envelope, with a sort that always ends with `id` as unique tie-breaker. Each page is
+      read from current data after the cursor position; see `x-aegis-pagination`.
     - Long-running work returns `202 Accepted` with a job reference and a `Location` header.
     - The browser interface and the API share one origin. No CORS is offered.
     - Without a valid session the answer is 401 with the challenge
@@ -126,13 +128,38 @@ paths:
           in: query
           description: >-
             Sort key. A leading minus sorts descending. The server always appends `id` in the
-            same direction as a unique tie-breaker, so the order is total and pages never
-            skip or repeat an item. The cursor is bound to the sort and filters.
+            same direction as a unique tie-breaker, so the order is total. `created_at` never
+            changes; `updated_at` does, so items can move while a client pages (see
+            `x-aegis-pagination`). The cursor is bound to the sort and filters.
           schema:
             type: string
             enum: [created_at, -created_at, updated_at, -updated_at]
             default: -created_at
       x-aegis-sort-tiebreaker: id
+      x-aegis-pagination:
+        mode: live-keyset
+        tiebreaker: id
+        position: >-
+          A cursor holds the (sort value, id) of the last item of its page (next_cursor) or
+          the first item (previous_cursor). The next page is the first `limit` items of the
+          current data, under the current filters and the caller's current visibility, that
+          sort strictly after (or, for previous_cursor, strictly before) that position.
+        unchanged-data: >-
+          While no item matching the filters is created, deleted, changed in its sort key or
+          changed in filter membership, following next_cursor visits every item exactly once
+          in order, also across ties in the sort value.
+        concurrent-changes: >-
+          An item that did not change between requests is never skipped or repeated. An item
+          whose sort key moved across the cursor position between requests can be repeated
+          (moved ahead of it) or skipped (moved behind it). An item that left the filter or
+          the caller's visibility is not returned again; one that entered is returned only if
+          it sorts after the position. Items created after the first page are returned only
+          if they sort after the position, so with the default -created_at a client sees new
+          jobs by requesting the first page again. Pages are not snapshots and have no total.
+        cursor-errors: >-
+          400 invalid-cursor for a malformed or altered cursor or one used with another sort,
+          other filters or another principal; 400 cursor-expired 24 hours after issue. The
+          position item need not still exist.
       responses:
         "200":
           description: One page of jobs.
@@ -227,14 +254,87 @@ paths:
         | `succeeded` or `failed` | 409 `job-finished`; the job is unchanged |
         | any state added later | 409 `job-not-cancellable` unless a later contract revision says otherwise |
 
-        With an `Idempotency-Key`, the first completed response (status, body and
-        `Location`) is stored for 24 hours under the key, scoped to the principal, the
-        operation and the `job_id`. A repeat with the same key in that scope returns the
-        stored response with `Idempotent-Replayed: true`, even if the job has changed since.
-        The same key with another job or operation is 422 `idempotency-key-reused`. A repeat
-        while the first request is still being processed is 409 `idempotency-key-in-use`.
-        Without a key, each request is evaluated against the current state as above.
+        Every request is evaluated in the order of `x-aegis-evaluation-order`. Authentication,
+        CSRF, the current `jobs.cancel` permission and the current visibility of the job all
+        pass before any idempotency record is read or written. A caller that fails one of
+        them gets the ordinary 401, 403 or 404, never `Idempotent-Replayed`, never 409
+        `idempotency-key-in-use` or 422 `idempotency-key-reused`, and never a stored body.
+
+        `Idempotency-Key` (see `x-aegis-idempotency`): keys live in a per-principal namespace
+        and are bound to the operation and the `job_id` of their first use. Only 202 results
+        are stored, for 24 hours. A repeat by an authorised caller with the same key and
+        target returns the stored 202 with `Idempotent-Replayed: true`, even if the job has
+        changed since. Without a key, each request is evaluated against the current state.
       x-aegis-permission: jobs.cancel
+      x-aegis-evaluation-order: [authentication, csrf, permission, visibility, idempotency, state]
+      x-aegis-idempotency:
+        namespace: principal
+        binding: [operation, job_id]
+        key: 8 to 128 printable ASCII characters, compared exactly
+        retention: 24 hours from the stored response
+        stored: [202]
+        not-stored: >-
+          401, 403, 404, 409, 422, 429 and 5xx. A request that ends without a 202 releases
+          its reservation, so the key can be used again.
+        concurrency: >-
+          The key is reserved atomically with a unique (principal, key) record in the same
+          transaction that locks the job and applies the transition. A second request that
+          finds an open reservation gets 409 idempotency-key-in-use without waiting.
+        other-principals: >-
+          Isolated. The same key from another principal is a different key; it neither
+          replays nor conflicts with this principal's record.
+        authorisation-changes: >-
+          Revoked permission or lost visibility gives the ordinary 403 or 404 while it lasts;
+          the stored record is neither returned nor changed. If authorisation is restored
+          within the retention period, the stored 202 is replayed again.
+        scenarios:
+          - name: allowed-replay
+            given: Principal A cancelled job J with key K (202 stored); A repeats with K.
+            status: 202
+            replayed: true
+          - name: revoked-permission
+            given: As allowed-replay, but A has lost jobs.cancel.
+            status: 403
+            code: permission-denied
+            replayed: false
+          - name: changed-scope
+            given: As allowed-replay, but J is no longer visible to A.
+            status: 404
+            code: not-found
+            replayed: false
+          - name: unauthenticated
+            given: A's session ended; the request repeats K for J.
+            status: 401
+            code: unauthenticated
+            replayed: false
+          - name: csrf-failed
+            given: A repeats K for J without a valid CSRF token or origin.
+            status: 403
+            code: csrf-failed
+            replayed: false
+          - name: separate-principal
+            given: Principal B, allowed to cancel J, sends key K for J.
+            status: 202
+            replayed: false
+          - name: separate-principal-denied
+            given: Principal B without jobs.cancel sends key K for J.
+            status: 403
+            code: permission-denied
+            replayed: false
+          - name: key-reused-elsewhere
+            given: Principal A, allowed, sends K for another visible job J2.
+            status: 422
+            code: idempotency-key-reused
+            replayed: false
+          - name: concurrent-repeat
+            given: Principal A sends K for J while the first request with K is still open.
+            status: 409
+            code: idempotency-key-in-use
+            replayed: false
+          - name: restored-authorisation
+            given: After revoked-permission, A regains jobs.cancel within 24 hours and repeats K.
+            status: 202
+            replayed: true
       x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
@@ -288,7 +388,8 @@ components:
         bound to the principal, filters and sort of the request that produced it. A cursor
         that is malformed, altered or used with other filters, sort or principal is 400
         `invalid-cursor`; one older than 24 hours is 400 `cursor-expired`. Both point at
-        `#/query/cursor`. Clients recover by requesting the first page again.
+        `#/query/cursor`. Clients recover by requesting the first page again. Paging
+        semantics are on each collection's `x-aegis-pagination`.
       schema: { type: string, minLength: 1, maxLength: 512, pattern: "^[A-Za-z0-9_-]+$" }
     CreatedAfter:
       name: created_after
@@ -316,8 +417,9 @@ components:
       in: header
       required: false
       description: >-
-        Client-chosen key (a UUID is recommended). Scope, retention and conflicts are
-        described on each operation that accepts it.
+        Client-chosen key (a UUID is recommended). Namespace, binding, retention and
+        conflicts are in the `x-aegis-idempotency` of each operation that accepts it. Keys
+        are evaluated only after the caller is authorised for the target.
       schema: { type: string, minLength: 8, maxLength: 128, pattern: "^[\\x21-\\x7e]+$" }
   headers:
     X-Request-ID:

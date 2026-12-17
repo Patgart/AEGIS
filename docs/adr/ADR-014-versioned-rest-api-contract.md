@@ -3,13 +3,13 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. |
+| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. Revision 3 (2026-12-17) answers F-025 and F-026 from COORD-20261217-PO-001. |
 | Date / proposer | 2026-12-16, DEV |
 | Approver | PO. The session and CSRF assumptions interact with DEC-029 (WP-004). |
 | Related | CORE-012, DEC-018, DEC-028, DEC-029, ADR-001, ADR-003, ADR-004, ADR-018, NFR-002/007, COORD-20261216-PO-005 |
 | Contract | [`backend/contracts/openapi/aegis-api-v1.yaml`](../../backend/contracts/openapi/aegis-api-v1.yaml) (OpenAPI 3.1.1, `x-aegis-contract-status: proposed`) |
 | Checks | `backend/tests/test_openapi_contract.py`, rules in `backend/tests/contract_rules.py`; stack probe `docs/architecture/wp-003-evidence/drf-probe/` |
-| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.2`, SHA-256 `5e2d89a3baf37b0b866f9014e3af4704950ee7b85512cbf734e02e8b5d773f51` (also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest) |
+| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.3`, SHA-256 `5092e51ad71b6da22960f907aa6d2db21dc4b0246f7ff38ca192b1de25bcf489` (revision 3, answering F-025 and F-026; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest) |
 
 ## Context
 
@@ -24,7 +24,7 @@ CORE-012 requires a public, documented, versioned REST API with pagination, filt
 | Media types | Requests and responses use `application/json`. Errors use `application/problem+json`. Unsafe requests whose body has another content type are rejected (415), so plain HTML forms cannot reach the API. |
 | Errors | RFC 9457 problem details: `type` (`urn:aegis:problem:<code>`), `title`, `status`, optional `detail` and `instance`, plus a stable `code` and the `request_id`. A 400 adds `errors[]`, each with a JSON `pointer`, a `code` and a `detail`. A 5xx never contains internals. Every response carries `X-Request-ID`. |
 | Authorisation outcomes | No valid session: 401 (`unauthenticated`) with `WWW-Authenticate: AEGIS-Session realm="aegis"` (see the boundary section). Authenticated but no permission, or failed CSRF or origin checks: 403 (`permission-denied`, `csrf-failed`). An object outside the caller's scope is 404, not 403, so its existence is not revealed (ADR-018). Each protected operation names its permission in `x-aegis-permission` (`<module>.<action>`). WP-005 maps permissions to roles. |
-| Pagination | Opaque cursors. `limit` runs from 1 to 200, default 50. `cursor` is base64url, signed by the server and bound to the filters and sort; reusing it with other filters, another sort or another principal, or altering it, returns 400 `invalid-cursor`; a cursor older than 24 hours returns 400 `cursor-expired`. Both point at `#/query/cursor`, and clients recover by requesting the first page again. Every sort ends with `id` in the same direction as a unique tie-breaker (`x-aegis-sort-tiebreaker: id`), so the order is total and pages never skip or repeat an item. The response is `{data: [...], page: {limit, next_cursor, previous_cursor}}`, with an RFC 8288 `Link` header. No total count by default, because counts are costly on large tables. A later opt-in parameter can add one without breaking v1. |
+| Pagination | Opaque cursors. `limit` runs from 1 to 200, default 50. `cursor` is base64url, signed by the server and bound to the filters and sort; reusing it with other filters, another sort or another principal, or altering it, returns 400 `invalid-cursor`; a cursor older than 24 hours returns 400 `cursor-expired`. Both point at `#/query/cursor`, and clients recover by requesting the first page again. Every sort ends with `id` in the same direction as a unique tie-breaker (`x-aegis-sort-tiebreaker: id`), so the order is total. Paging is live keyset (`x-aegis-pagination`): see "Live keyset pagination" below for what happens when data changes between requests. The response is `{data: [...], page: {limit, next_cursor, previous_cursor}}`, with an RFC 8288 `Link` header. No total count by default, because counts are costly on large tables. A later opt-in parameter can add one without breaking v1. |
 | Filters and sort | Explicit, documented parameters per collection. Lists are comma-separated (`status=queued,running`). Instants use RFC 3339 with an offset, as `<field>_after` (inclusive) and `<field>_before` (exclusive). `sort` takes an allow-listed field, with `-` for descending. An unknown parameter returns 400 `unknown-parameter`, so typos do not silently widen a result. |
 | Asynchronous work | Long-running operations answer `202 Accepted` with a `JobReference` (`id`, `kind`, `status`, `is_terminal`, `href`) and a `Location` header. `GET /api/v1/jobs/{id}` returns the `Job` with `status` (known values `queued`, `running`, `succeeded`, `failed`, `cancelling`, `cancelled`), `is_terminal`, `progress`, `result_href` and `problem`. `is_terminal` lets a client that meets an unknown later state decide whether to keep polling. Job state lives in PostgreSQL (ADR-001); the job runtime arrives in WP-008/015. Cancellation and `Idempotency-Key` semantics: see "Cancellation and retries" below. |
 | Caching and concurrency | Authenticated responses are `Cache-Control: no-store`. Single resources carry an `ETag`, so later updates can require `If-Match` (412 on mismatch). |
@@ -67,15 +67,69 @@ CORE-012 requires a public, documented, versioned REST API with pagination, filt
 | `succeeded`, `failed` | 409 `job-finished`; the job is unchanged |
 | a state added later | 409 `job-not-cancellable` unless a later revision says otherwise |
 
-**Idempotency-Key** (optional) follows the IETF draft `draft-ietf-httpapi-idempotency-key-header`:
+**Evaluation order (F-025).** Each request passes these steps in order (`x-aegis-evaluation-order`), and only the last two can touch an idempotency record:
 
-- **Scope:** the principal, the operation and the `job_id`.
-- **Retention:** the first completed response (status, body, `Location`) is kept for 24 hours.
-- **Replay:** the same key in the same scope returns the stored response with `Idempotent-Replayed: true`, even if the job has moved on. So a client that retries after a timeout sees exactly what the first request did.
-- **Conflicts:** the same key for another job or operation is 422 `idempotency-key-reused`. A repeat while the first request is still running is 409 `idempotency-key-in-use`.
+1. Authentication: otherwise 401 `unauthenticated`.
+2. CSRF: otherwise 403 `csrf-failed`.
+3. The caller's current `jobs.cancel` permission: otherwise 403 `permission-denied`.
+4. The current visibility of the job to the caller: otherwise 404 `not-found`, the same answer as for a job that does not exist.
+5. Idempotency lookup and reservation.
+6. The state transition in the table above.
+
+A caller stopped at steps 1 to 4 gets the ordinary answer, with no `Idempotent-Replayed` header, no 409 `idempotency-key-in-use`, no 422 `idempotency-key-reused` and no stored body. So a denied caller cannot tell whether a key was ever used.
+
+**Idempotency-Key** (optional) follows the IETF draft `draft-ietf-httpapi-idempotency-key-header`, as recorded in `x-aegis-idempotency`:
+
+- **Namespace and binding:** keys live in a per-principal namespace. The first use binds a key to the operation and the `job_id`. The same key from another principal is a different key: it neither replays nor conflicts.
+- **Key bounds:** 8 to 128 printable ASCII characters, compared exactly.
+- **What is stored:** only a 202 (status, body, `Location`), for 24 hours. 401, 403, 404, 409, 422, 429 and 5xx are never stored. A request that ends without a 202 releases its reservation, so the key can be used again.
+- **Replay:** an authorised caller repeating the key for the same target gets the stored 202 with `Idempotent-Replayed: true`, even if the job has moved on. So a client that retries after a timeout sees exactly what the first request did.
+- **Conflicts:** the same key for another job or operation is 422 `idempotency-key-reused`.
+- **Concurrency:** the key is reserved atomically, with a unique (principal, key) record in the same transaction that locks the job row and applies the transition. A second request that finds an open reservation gets 409 `idempotency-key-in-use` at once; it does not wait.
+- **Authorisation changes:** while permission is revoked or the job is out of scope, the caller gets the ordinary 403 or 404; the record is neither returned nor changed. If authorisation is restored within the 24 hours, the stored 202 is replayed again.
 - **Without a key:** each request is judged against the current state using the table above. The operation is still safe to repeat, except that a job finishing in between turns a later repeat into 409 `job-finished`.
 
 The contract's examples show the first request, a queued job, a repeat without a key and a replay with a key; `test_cancellation_replay_examples_keep_the_job_identity` checks them.
+
+The contract lists ten scenarios in `x-aegis-idempotency.scenarios`: allowed replay, revoked permission, changed scope, unauthenticated, CSRF failure, separate principal, separate principal denied, key reused elsewhere, concurrent repeat and restored authorisation. `test_contract_replay_scenarios_hold_in_the_reference_model` runs each one against an executable reference model (`backend/tests/reference_models.py`, test-only). Further tests check four things:
+- A denied caller gets the same answer whether or not a record exists.
+- Only a 202 is stored, and other outcomes release the key.
+- A replay returns the stored reference after the job has moved on.
+- Records expire after 24 hours.
+
+### Runtime test plan for the jobs implementation
+
+When `cancelJob` is implemented, the same scenarios become HTTP tests against the PostgreSQL-backed service, using the reference model as the oracle:
+- Every scenario runs against the real endpoint, with real sessions, CSRF tokens and permission and scope data (WP-005 provides roles; until then a test-only policy).
+- **Concurrency:** two transactions race with the same key. Exactly one gets 202; the other gets 409 `idempotency-key-in-use` or, after the first commits, the replay. No duplicate transition is recorded.
+- **Isolation:** two principals use the same key on the same job, and their records stay independent.
+- **Expiry and release:** a record expires after 24 hours; a 409 `job-finished` leaves no record.
+- **No leaks:** for every denied scenario, the response headers and body are byte-identical whether or not a record exists.
+
+## Live keyset pagination (F-026)
+
+The contract chooses live keyset pagination and records it as `x-aegis-pagination` on each collection. The default `-created_at` and the `id` tie-breaker are kept.
+
+- **Position.** A cursor holds the (sort value, `id`) of the last item of its page (`next_cursor`) or the first item (`previous_cursor`). The next page is the first `limit` items of the current data, under the current filters and the caller's current visibility, that sort strictly after (or before) that position. The position item need not still exist.
+- **Unchanged data.** If no matching item is created, deleted, changed in its sort key or changed in filter membership, following `next_cursor` visits every item exactly once, in order, also across ties in the sort value.
+- **Concurrent changes.**
+  - An item that did not change between requests is never skipped or repeated.
+  - An item whose sort key moved across the position can be repeated (moved ahead) or skipped (moved behind). Only `updated_at` sorts are exposed to this, because `created_at` never changes.
+  - An item that left the filter or the caller's visibility is not returned again; one that entered is returned only if it sorts after the position.
+  - New jobs appear on a fresh first page under the default sort.
+  - Pages are not snapshots and have no totals.
+- **Cursor errors.** 400 `invalid-cursor` for a malformed or altered cursor, or one used with another sort, other filters or another principal. 400 `cursor-expired` after 24 hours.
+
+A snapshot or "as of" cursor was considered. It would need either long-lived database snapshots or a versioned history of every row. Neither fits a single-instance PostgreSQL deployment (DEC-021), and clients would still see stale data. Removing the `updated_at` sorts would avoid moved keys but not changes in membership, so they are kept and the behaviour is documented.
+
+Evidence: the executable reference pager in `backend/tests/reference_models.py`, with fixtures in `backend/tests/test_reference_semantics.py`:
+- Tied sort values in all four sorts, ascending and descending.
+- `previous_cursor`.
+- A moved sort key affects only the moved item: one item repeated, one skipped, every unchanged item exact.
+- Filter membership changes, new items, lost visibility and a deleted position item.
+- A cursor rejected for another sort, filter or principal, after expiry, or when altered.
+
+Contract rules require the mode, the tie-breaker and the four statements.
 
 ## Reconciliation with DEC-029 (WP-004)
 
@@ -113,17 +167,32 @@ Findings that the implementation must handle:
 
 The DRF and drf-spectacular versions are added to the backend lock only when implementation is authorised. They are re-checked against DEC-056 at that point.
 
-## Implementation plan (after the PO locks the contract)
+## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
-- Adopt DRF and drf-spectacular at the versions the probe verified, or later stable releases re-verified under DEC-056.
-- Implement shared components (the problem renderer, the cursor paginator, the strict query parser, the CSRF and origin checks) before any resource.
-- Add a CI test that generates the OpenAPI document from the code and compares it with the locked contract file. Any drift fails.
-- Add runtime permission tests per operation: anonymous gets 401; authenticated without the permission gets 403; an out-of-scope object gets 404; a missing CSRF token gets 403 `csrf-failed`; a cross-origin `Origin` gets 403.
+**Slice A: API foundation, WP-003.** Only `meta` and `session` are served.
+
+1. Adopt DRF and drf-spectacular in the backend lock: the probe versions or later stable releases. This needs a fresh DEC-056 check, a licence review (BSD-3-Clause; uritemplate is BSD-3-Clause or Apache-2.0; inflection is MIT) and pip-audit.
+2. Shared components, each with unit tests:
+   - The RFC 9457 problem renderer and exception handler, in a module that does not import `rest_framework.views`.
+   - A strict query parser: unknown parameters give `unknown-parameter`, closed filter enumerations give `validation-error`.
+   - The keyset paginator: signed cursors, sort binding, expiry and `Link` headers. The reference model is its oracle.
+   - The `AEGIS-Session` authentication class and the Fetch Metadata middleware.
+3. `GET /api/v1/meta`, public and read-only.
+4. `GET /api/v1/session`, returning the principal and CSRF token, against a test-only session fixture. No sign-in is exposed, because that is WP-004.
+5. A CI check that generates the schema with drf-spectacular and compares it with the reviewed contract file for the served operations. Any difference fails.
+6. Runtime tests for both operations: 401 with the challenge, the problem format, `no-store`, `X-Request-ID`, and the absence of instance details in `meta`.
+
+**Not in slice A:**
+- WP-004: the session lifecycle (sign-in, MFA, rotation, expiry, revocation, recovery) and any API tokens, under DEC-029.
+- WP-005: the resource policy and roles behind `x-aegis-permission`, and the scope checks behind the 404 rule.
+- WP-008/015: the jobs runtime and data model, which are the shared schema. `listJobs`, `getJob` and `cancelJob` are implemented there with the runtime tests above, including the replay and concurrency tests.
+- WP-002: integration of the frontend and API into the product image.
 
 ## Compatibility notes
 
 - No API is served today. A test asserts that `/api/v1/meta`, `/api/v1/session` and `/api/v1/jobs` do not resolve, so this proposal changes no running behaviour, shared schema or authentication assumption.
 - The job resource shape fixes field names that WP-008/015 must keep. New job states are additive values of the open `JobStatus` and need `is_terminal` set correctly.
+- Revision 3 changes from revision 2: the evaluation order and `x-aegis-idempotency` (per-principal namespace, binding, storage of 202 only, atomic reservation, authorisation changes, ten scenarios), and `x-aegis-pagination` (live keyset semantics). No schema or status code of revision 2 changed.
 - Revision 2 changes from revision 1: the 401 challenge, the CSRF policy, open response objects and enumerations with a separate closed filter enumeration, `is_terminal`, cursor expiry and the tie-breaker, the cancellation table with idempotency scope and the 422 response. Nothing was served in either revision, so no client is affected.
 - `/livez` and `/readyz` keep their WP-002 paths and are not versioned API endpoints.
 - If the PO prefers page-number pagination for small administrative lists, a separate `page`/`page_size` convention can coexist. This proposal keeps one convention for consistency.

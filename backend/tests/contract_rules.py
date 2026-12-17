@@ -258,6 +258,81 @@ def idempotency_violations(spec: Spec) -> list[str]:
     return out
 
 
+AUTHORISATION_STEPS = ("authentication", "csrf", "permission", "visibility")
+REQUIRED_REPLAY_SCENARIOS = frozenset(
+    {
+        "allowed-replay",
+        "revoked-permission",
+        "changed-scope",
+        "unauthenticated",
+        "csrf-failed",
+        "separate-principal",
+        "separate-principal-denied",
+        "key-reused-elsewhere",
+        "concurrent-repeat",
+        "restored-authorisation",
+    }
+)
+
+
+def replay_violations(spec: Spec) -> list[str]:
+    """F-025: idempotency records are reachable only by callers authorised for the target."""
+    out: list[str] = []
+    for path, method, op in operations(spec):
+        if "Idempotency-Key" not in {p["name"] for p in parameters(spec, path, op)}:
+            continue
+        where = f"{method.upper()} {path}"
+        responses = op.get("responses", {})
+        order = list(op.get("x-aegis-evaluation-order", []))
+        if "idempotency" not in order or order[-1] != "state":
+            out.append(f"{where}: evaluation order must end with idempotency, then state")
+        else:
+            before = order[: order.index("idempotency")]
+            if set(AUTHORISATION_STEPS) - set(before):
+                out.append(f"{where}: authorisation must complete before any idempotency lookup")
+        idem = op.get("x-aegis-idempotency", {})
+        if idem.get("namespace") != "principal":
+            out.append(f"{where}: idempotency keys need a per-principal namespace")
+        path_params = {p["name"] for p in parameters(spec, path, op) if p["in"] == "path"}
+        if set(idem.get("binding", [])) != {"operation", *path_params}:
+            out.append(f"{where}: keys must be bound to the operation and the target")
+        if idem.get("stored") != [202]:
+            out.append(f"{where}: only authorised 202 results may be stored")
+        for field in (
+            "key",
+            "retention",
+            "concurrency",
+            "other-principals",
+            "authorisation-changes",
+        ):
+            if not idem.get(field):
+                out.append(f"{where}: x-aegis-idempotency must state {field}")
+        for status in ("401", "403", "404"):
+            if "Idempotent-Replayed" in resolve(spec, responses.get(status, {})).get("headers", {}):
+                out.append(f"{where} {status}: denied callers must never see Idempotent-Replayed")
+        scenarios = {sc.get("name"): sc for sc in idem.get("scenarios", [])}
+        missing = REQUIRED_REPLAY_SCENARIOS - set(scenarios)
+        if missing:
+            out.append(f"{where}: missing replay scenarios {sorted(missing)}")
+        for name, sc in scenarios.items():
+            status = str(sc.get("status"))
+            if status not in responses:
+                out.append(f"{where} scenario {name}: status {status} is not documented")
+                continue
+            if sc.get("replayed") and not status.startswith("2"):
+                out.append(f"{where} scenario {name}: only a 202 can be replayed")
+            if status in ("401", "403", "404") and sc.get("replayed") is not False:
+                out.append(f"{where} scenario {name}: denied callers are never replayed")
+            if "code" in sc and sc["code"] not in problem_codes(spec, responses[status]):
+                out.append(
+                    f"{where} scenario {name}: code {sc['code']} not in the {status} response"
+                )
+    return out
+
+
+PAGINATION_FIELDS = ("position", "unchanged-data", "concurrent-changes", "cursor-errors")
+
+
 def response_violations(spec: Spec) -> list[str]:
     out: list[str] = []
     for path, method, op in operations(spec):
@@ -305,6 +380,17 @@ def pagination_violations(spec: Spec) -> list[str]:
             out.append(f"{where}: collections must send RFC 8288 Link headers")
         if op.get("x-aegis-sort-tiebreaker") != "id":
             out.append(f"{where}: collections must sort deterministically with id as tie-breaker")
+        paging = op.get("x-aegis-pagination", {})
+        if paging.get("mode") != "live-keyset" or paging.get("tiebreaker") != "id":
+            out.append(
+                f"{where}: collections must declare live-keyset paging with an id tie-breaker"
+            )
+        for field in PAGINATION_FIELDS:
+            if not paging.get(field):
+                out.append(f"{where}: x-aegis-pagination must state {field}")
+        changes = str(paging.get("concurrent-changes", ""))
+        if not ("sort key" in changes and "filter" in changes and "never skipped" in changes):
+            out.append(f"{where}: describe moved sort keys, filter membership and unchanged items")
         codes = problem_codes(spec, op["responses"].get("400", {}))
         if not {"invalid-cursor", "cursor-expired"} <= codes:
             out.append(f"{where}: 400 must document invalid-cursor and cursor-expired")
@@ -350,6 +436,7 @@ def all_violations(spec: Spec) -> list[str]:
         *pagination_violations(spec),
         *compatibility_violations(spec),
         *idempotency_violations(spec),
+        *replay_violations(spec),
         *example_violations(spec),
     ]
 
