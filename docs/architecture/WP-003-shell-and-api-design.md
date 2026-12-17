@@ -193,5 +193,12 @@ Reproduce:
 ```sh
 cd backend && uv run pytest tests/test_openapi_contract.py tests/test_reference_semantics.py
 AEGIS_TEST_PG_DSN="host=127.0.0.1 port=5432 user=postgres dbname=postgres" uv run pytest tests/test_pg_contention.py
-cd api_foundation && uv sync --locked && uv run mypy && uv run pytest -v
 ```
+
+The foundation was moved into the backend in section 10 and its directory removed.
+
+## 10. Contract lock and public metadata slice (COORD-20261217-PO-004)
+
+The PO locked contract revision 5 (`9040bd78f1bb…`). The foundation code moved into `backend/src/aegis/api/` on the production settings and middleware; DRF 3.18.3 is in the backend runtime lock and drf-spectacular 0.30.0 in its development group. `getApiMeta` is served only by the development/CI URL configuration `apidev.urls`; `aegis.urls` is unchanged. Details in [ADR-014, "Public metadata slice"](../adr/ADR-014-versioned-rest-api-contract.md#public-metadata-slice-coord-20261217-po-004); evidence in [api-meta-slice.md](wp-003-evidence/api-meta-slice.md).
+
+F-029 (advisory key lock identity) gates the jobs implementation, not this slice. The PostgreSQL reference keeps its 32-bit `hashtext` mapping as a reference only.

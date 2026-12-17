@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # API foundation: DRF and drf-spectacular placement (DEC-056)
+> **Historical (COORD-20261217-PO-004).** `backend/api_foundation/` was moved into the backend (`backend/src/aegis/api/`, `backend/apidev/`) and removed. Current evidence: [api-meta-slice.md](api-meta-slice.md). Paths below refer to the removed directory at `8362ed67fb2c`.
+
 
 Proposed in DEV-021; decided by the PO in [COORD-20261217-PO-003](../../../project/AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation): DRF 3.18.3 in the bounded backend runtime candidate on Django 6.1.4 and CPython 3.14; drf-spectacular 0.30.0 in development and CI only. This page records the F-028 evidence for that placement. The candidate is `backend/api_foundation/` with its own `uv.lock`; the product lock `backend/uv.lock` is unchanged until product integration is authorised.
 

@@ -200,24 +200,29 @@ Findings that the implementation must handle:
 - **Fetch Metadata.** Django does not check `Sec-Fetch-Site`. The additional check is a small AEGIS middleware, which needs its own tests at implementation; the probe does not cover it.
 - **Schema generation.** drf-spectacular needs an `OpenApiAuthenticationExtension` for the custom authentication class. It also needs serializers or `extend_schema` on each view before the generated document can be compared with the locked contract. Function views without them produce paths with no bodies.
 
-The DRF and drf-spectacular versions are added to the backend lock only when implementation is authorised. They are re-checked against DEC-056 at that point.
+DRF 3.18.3 entered the backend lock in the public metadata slice (PO-004); drf-spectacular 0.30.0 is in its development group (PO-003). Both were re-checked against DEC-056 then.
 
-## Isolated API foundation (COORD-20261217-PO-002, PO-003)
+## Public metadata slice (COORD-20261217-PO-004)
 
-Authorised before the lock, in isolation: `backend/api_foundation/` is its own uv project and lock. It is served only by its test URL configuration (`harness/urls.py`); the product lock (`backend/uv.lock`), settings and URLs are unchanged, which `tests/test_isolation.py` checks. No session is issued and no protected operation is served.
+The isolated foundation of PO-002/PO-003 (`backend/api_foundation/`, own lock) was moved into the backend and removed. Its evidence is in [`api-foundation-adoption.md`](../architecture/wp-003-evidence/api-foundation-adoption.md) (historical).
 
-- `aegis_api/problems.py`: the DRF exception handler and Django 404/500 handlers. Every error is `application/problem+json` with `type`, `title`, `status`, `code` and `request_id`. 401 carries the `AEGIS-Session` challenge, 405 carries `Allow`, 429 carries `Retry-After`, and 500 carries no exception text.
-- `aegis_api/request_id.py`: a server-generated `X-Request-ID` per request; a client-supplied value is ignored.
-- `aegis_api/query.py`: strict query parsing from a declaration per operation. Undeclared names give 400 `unknown-parameter` (reported before value errors), repeated parameters, empty values, values out of range, malformed integers, unknown enum values, duplicate list values and date-times without an offset give 400 `validation-error`, each with `#/query/<name>`. DRF's `?format=` override is off. The listJobs declaration used by the tests is compared with the contract.
-- `aegis_api/views.py`: `getApiMeta`, version-only.
+**Runtime code** (`backend/src/aegis/api/`, shipped in the image, Django and DRF only):
 
-**Runtime and schema tooling (F-028).** PO-003 approved DRF 3.18.3 for the runtime candidate and drf-spectacular 0.30.0 for development and CI only. The runtime package `aegis_api` imports Django and DRF only. The OpenAPI description of its views is a drf-spectacular `OpenApiViewExtension` in `schema_tools/`, which only `harness.schema_settings` loads; drf-spectacular is in the `schema` dependency group.
+- `problems.py`: the DRF exception handler and Django 404/500 handlers. Every error is `application/problem+json` with `type`, `title`, `status`, `code` and `request_id`. 401 carries the `AEGIS-Session` challenge, 405 carries `Allow`, 429 carries `Retry-After`, and 500 carries no exception text.
+- `request_id.py`: a server-generated `X-Request-ID` on every response, first in `MIDDLEWARE`, so health responses and redirects carry it too. A client-supplied value is ignored.
+- `query.py`: strict query parsing from a declaration per operation. Undeclared names give 400 `unknown-parameter` (reported before value errors); repeated parameters, empty values, values out of range, malformed integers, unknown enum values, duplicate list values and date-times without an offset give 400 `validation-error`, each with `#/query/<name>`. DRF's `?format=` override is off.
+- `views.py`: `getApiMeta`, version-only, public, with a per-client rate limit.
+- `urls.py`: exactly `getApiMeta`.
 
-- `harness/runtime_smoke.py` runs in a runtime-only install (`uv sync --locked --no-default-groups`). It checks that the installed distributions are exactly Django, asgiref, sqlparse and DRF, that no schema or test module is installed or imported, that Django starts and its system checks pass with the candidate URL configuration, the meta response and problem responses, and that `THIRD-PARTY-NOTICES.txt` matches the installed licences.
-- DRF imports `yaml`, `uritemplate` and `inflection` opportunistically when they are installed (`rest_framework.compat`). Only an install without the schema group keeps them out of the process, so the product image must be built from the runtime dependencies alone.
-- `schema_tests/test_parity.py` (dev settings) generates the schema of the served operations, which must equal the contract for those operations (operationId, tags, effective security, statuses, media types, headers and resolved response schemas). The served set must be exactly `getApiMeta`. A drift self-test and a check that the view module carries no schema declarations are included.
+**Settings** (`aegis.settings`, the production settings): `REST_FRAMEWORK` with no authentication class, `IsAuthenticated` as the default permission (meta overrides it with `AllowAny`), JSON only, the problem handler, `URL_FORMAT_OVERRIDE = None`, no user object for anonymous requests (DRF runs without `django.contrib.auth`; `INSTALLED_APPS` is still only `aegis.ops`, so no migration is added). Rate limit: scope `api-meta`, `AEGIS_API_META_RATE`, default `60/min`, keyed on the client address that the AEGIS Caddy proxy reports (`NUM_PROXIES = 1`).
 
-Evidence and closures: [`api-foundation-adoption.md`](../architecture/wp-003-evidence/api-foundation-adoption.md).
+**Registration.** `aegis.urls` (production) is unchanged: `/livez` and `/readyz` only. `apidev.urls` (development and CI, not in the image) adds exactly `getApiMeta` and makes every unknown URL a 404 problem. `apidev.settings` is `aegis.settings` with that URL configuration and nothing else. Default production registration waits for packaged integration (WP-002).
+
+**Schema tooling (F-028).** drf-spectacular is in the `dev` group, so `uv export --no-dev`, which the image build installs, never contains it. The OpenAPI description of the view is an `OpenApiViewExtension` in `apidev/schema/`, loaded only by `apidev.schema_settings`. `schema_tests/test_parity.py` generates the served operations from `apidev.urls` and compares them with the locked contract (operationId, tags, effective security, statuses, media types, headers and resolved response schemas), with a drift self-test.
+
+**Runtime-only check.** `apidev/runtime_smoke.py` runs in an environment synced with `--no-dev`: the installed distributions must be exactly the runtime closure, no generator-only or test package may be installed or imported, Django's checks pass, and gunicorn serves meta, problems, the rate limit, the gated URLs (404) and the health endpoints as before. Evidence: [`api-meta-slice.md`](../architecture/wp-003-evidence/api-meta-slice.md).
+
+**Known limits.** The rate limit uses Django's default per-process memory cache, so each gunicorn worker counts separately (effective limit up to workers × rate). In relay mode the address Caddy sees is the operator proxy's, so all relayed clients share one bucket until client-address propagation is verified (WP-002). Shipping `THIRD-PARTY-NOTICES.txt` in the image is part of packaged integration.
 
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
@@ -242,7 +247,7 @@ Evidence and closures: [`api-foundation-adoption.md`](../architecture/wp-003-evi
 
 ## Compatibility notes
 
-- No API is served today. A test asserts that `/api/v1/meta`, `/api/v1/session` and `/api/v1/jobs` do not resolve, so this proposal changes no running behaviour, shared schema or authentication assumption.
+- The production URL configuration serves no API: tests assert that `/api/v1/meta`, `/api/v1/session` and `/api/v1/jobs` do not resolve in `aegis.urls`. Only the development/CI configuration `apidev.urls` serves `getApiMeta` (PO-004). The visible production change is the `X-Request-ID` header on every response.
 - The job resource shape fixes field names that WP-008/015 must keep. New job states are additive values of the open `JobStatus` and need `is_terminal` set correctly.
 - Revision 5 changes from revision 4: `contention-bound.applies-to` (one deadline for all waits, non-blocking attempts, other failures not contention), the operation description, and the scenario `concurrent-accumulated-bound` with the field `other-request`. No schema, status code or problem code changed.
 - Revision 4 changes from revision 3: the concurrency text of `x-aegis-idempotency` (bounded waiting instead of an immediate 409), the new members `contention-bound`, `ordering`, `interruption` and `atomicity`, the retention start (`completed_at`), the 409 problem `job-busy`, `Retry-After` on 409, and six new scenarios replacing `concurrent-repeat`. No schema changed; `cancelJob` gained one problem code.

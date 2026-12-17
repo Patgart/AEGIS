@@ -9,8 +9,10 @@ Status: WP-001 bootstrap (COORD-20261214-PO-004), extended by WP-002 (`deploy/`)
 |---|---|
 | `backend/` | uv project: `pyproject.toml`, hashed `uv.lock`, `src/aegis/` (Django project), `tests/`, `manage.py` |
 | `frontend/` | Application shell: React/TypeScript/Vite, exact `package.json` versions and `package-lock.json` (ADR-004, proposed) |
-| `backend/contracts/openapi/` | Proposed REST API v1 contract (ADR-014, not served) |
-| `backend/api_foundation/` | Isolated API foundation on DRF (own lock, test URL configuration only; not product runtime) |
+| `backend/contracts/openapi/` | REST API v1 contract, locked by the PO at revision 5 (ADR-014) |
+| `backend/src/aegis/api/` | API v1 runtime code (ADR-014): problems, request IDs, strict queries, `getApiMeta` |
+| `backend/apidev/` | Development/CI only, not in the image: `apidev.urls` (serves `getApiMeta`), schema settings and declarations, runtime-only smoke check, closures and notices |
+| `backend/schema_tests/` | Generated OpenAPI vs the locked contract (development group) |
 | `docs/` | Architecture, ADRs and (later) installation, administration, security and API docs |
 | `project/` | Governance, owned by the Product Owner |
 | `.github/workflows/ci.yml` | CI and security baseline |
@@ -68,7 +70,13 @@ The API contract checks run with the backend tests: `uv run pytest tests/test_op
 
 The PostgreSQL contention tests (F-027) need a disposable server and are skipped without one: `AEGIS_TEST_PG_DSN="host=127.0.0.1 port=5432 user=postgres dbname=postgres" uv run pytest tests/test_pg_contention.py`. Use synthetic data only; each test creates and drops its own schema. CI runs them in the `backend-postgres` job against the official PostgreSQL image.
 
-The isolated API foundation (`backend/api_foundation/`, WP-003) has its own lock and is not part of the product runtime: `cd backend/api_foundation && uv sync --locked && uv run mypy && uv run pytest -v`.
+API v1 (WP-003, PO-004), from `backend/`:
+
+- Tests (API tests in `tests/api/`): `uv run pytest`.
+- Schema parity and drift (development group): `uv run pytest schema_tests --ds=apidev.schema_settings`.
+- Runtime-only check, with exactly the closure the image installs: `UV_PROJECT_ENVIRONMENT=/tmp/aegis-runtime uv sync --locked --no-dev`, then `UV_PROJECT_ENVIRONMENT=/tmp/aegis-runtime uv run --locked --no-dev --no-sync python -m apidev.runtime_smoke`.
+- Local server: `DJANGO_SETTINGS_MODULE=apidev.settings PYTHONPATH=src:. uv run gunicorn aegis.wsgi`, then request `/api/v1/meta` with `Host: aegis.example.test` and `X-Forwarded-Proto: https`.
+- After a runtime dependency change: `uv run python -m apidev.notices --write` (CI checks `THIRD-PARTY-NOTICES.txt`).
 
 Update dependencies with `uv lock --upgrade-package <name>` and commit `pyproject.toml` and `uv.lock` together. New runtime dependencies need a licence and maintenance check in the PR description, and major or mandatory ones need a PO decision (AGENTS.md section 6).
 
