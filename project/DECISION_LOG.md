@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-027 D-03 / DEC-028 / DEC-056 — WP-003 revision 4 and dependency placement (2026-12-17 UTC)
+
+- **PO decision at `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1`:** Accept bounded waiting and atomic transition/replay semantics as the API design direction. Keep ADR-014 Proposed until aggregate timing is supported by code and synchronized PostgreSQL evidence (F-027).
+- **Dependency placement:** Adopt DRF 3.18.3 within the existing WP-003 framework baseline on Django 6.1.4 and CPython 3.14 in the bounded backend candidate. Use drf-spectacular 0.30.0 in CI/development only. Preserve generation and parity tests and prove runtime-only startup. Recheck upstream compatibility at version or support changes and after parity failures. [DRF 3.18.3](https://pypi.org/project/djangorestframework/3.18.3/) · [drf-spectacular 0.30.0](https://pypi.org/project/drf-spectacular/0.30.0/).
+- **Scope:** [COORD-20261217-PO-003](AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation) covers the isolated candidate. Product routes, WP-004 identity, WP-005 resource permissions, and WP-002 integration remain gated.
+
 ### DEC-028 follow-up — WP-003 API contract revision 3 (2026-12-17 UTC)
 
 - **PO disposition at `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190`:** Approve the revision 3 authorization-before-replay boundary and live keyset consistency semantics. Keep the exact v1 lock and ADR-014 Proposed. F-027 requires achievable same-key contention semantics verified in PostgreSQL.

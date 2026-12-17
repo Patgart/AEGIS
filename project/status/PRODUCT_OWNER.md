@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T01:45:32Z |
+| Last updated (UTC) | 2026-12-17T02:10:03Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 — Changes Requested on contract revision 3 (F-027). Isolated API foundation authorised. WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-020](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7791977095) at `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190` (tested), submitted `fc7da934a6511d8b787cf7529002a7d8e21df16e7b1a6bd5994d6bffb98fa1bf` |
+| Active work | WP-003 — Changes Requested on contract revision 4 (F-027) and candidate runtime separation (F-028). WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-021](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7792474225) at `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1` (tested), submitted `a9934cdd4eae3505f0fb904e9dd40cb5b829ba345d3167cbe87c40a13eadd642` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-025 authorization and F-026 live pagination are approved at design level. ADR-014 remains Proposed while DEV verifies the retry contract against PostgreSQL. Exact-revision CI shows 112 backend and 13 DRF probe tests passed. PO independently verified the contract digest and source clauses. Local Docker access was denied. Real endpoint authorization, schema parity and packaged integration remain pending.
+CI verifies the tested PostgreSQL retry and rollback cases and the isolated API foundation. ADR-014 remains Proposed while DEV verifies a shared contention deadline. DRF is approved for the bounded backend candidate; drf-spectacular is approved for CI/development only. PO checked the digest, wheel hashes and source boundaries. Local Docker access was denied. The runtime-only boot, aggregate PostgreSQL timeout and packaged integration remain pending.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-002](../AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation) and submits the revised contract, database evidence and isolated API foundation. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261217-PO-003](../AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation) and submits the revised contract, PostgreSQL evidence, runtime-only smoke test and schema parity evidence. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

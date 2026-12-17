@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 contract revision 4 and foundation — 2026-12-17 UTC
+
+- **RSK-009:** Real PostgreSQL reference evidence supports the tested retry and rollback behavior. Require aggregate wait evidence for F-027 and preserve current authorization checks in the eventual HTTP implementation. No jobs endpoint is served.
+- **RSK-018 / RSK-021 / RSK-034:** Pin DRF in the bounded candidate and isolate schema generation from runtime. Verify the runtime-only closure, dependency audit and applicable notices for the candidate. F-018 and all risk ratings remain in force. See [COORD-20261217-PO-003](AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation).
+
 ### WP-003 contract revision 3 — 2026-12-17 UTC
 
 - **RSK-009:** Approve the current authorisation boundary for replay and key handling at design level. F-027 requires database-level evidence that contention and rollback preserve exactly one committed transition and maintain principal isolation. The reference model covers the design; it does not exercise PostgreSQL.
