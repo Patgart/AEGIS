@@ -31,6 +31,11 @@ from pathlib import Path
 from typing import Any
 
 BACKEND = Path(__file__).resolve().parents[1]
+# The shipped source: backend/src in a checkout; in the app image, /app/src (already on
+# PYTHONPATH). The deployment suite runs this check inside the built image (PO-006).
+SRC = BACKEND / "src" if (BACKEND / "src" / "aegis").is_dir() else None
+if SRC is not None and str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))  # as pytest's pythonpath
 HOST = "aegis.example.test"
 META_RATE = 8  # per minute, set through AEGIS_API_META_RATE for this check
 GENERATOR_MODULES = (
@@ -99,7 +104,10 @@ def check_problem(port: int, path: str, status: int, code: str, method: str = "G
 
 
 def check_closure() -> None:
+    import aegis
     from apidev.closure import RUNTIME, closure
+
+    print(f"aegis source {Path(aegis.__file__).parent}")
 
     locked = closure()
     names = {d.metadata["Name"].lower().replace("_", "-") for d in distributions()}
@@ -113,7 +121,6 @@ def check_closure() -> None:
 
 
 def check_django() -> None:
-    sys.path.insert(0, str(BACKEND / "src"))  # as pytest's pythonpath and the image's PYTHONPATH
     os.environ["DJANGO_SETTINGS_MODULE"] = "apidev.settings"
     import django
     from django.conf import settings
@@ -132,7 +139,9 @@ def check_gunicorn() -> None:
     env = {
         **os.environ,
         "DJANGO_SETTINGS_MODULE": "apidev.settings",
-        "PYTHONPATH": f"{BACKEND / 'src'}{os.pathsep}{BACKEND}",
+        "PYTHONPATH": os.pathsep.join(
+            [str(SRC) if SRC else os.environ.get("PYTHONPATH", ""), str(BACKEND)]
+        ),
         "AEGIS_API_META_RATE": f"{META_RATE}/min",
     }
     # Fixed arguments and the current interpreter's gunicorn; no external input.

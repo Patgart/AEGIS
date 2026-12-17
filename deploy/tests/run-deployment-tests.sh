@@ -10,9 +10,10 @@
 #                                     hosts without the Debian archive; not release evidence)
 #   AEGIS_TEST_IPV6=1|0               dual-stack installation section (default 1)
 #   AEGIS_TEST_SCAN=1|0               SBOM and vulnerability scan section (default 1)
-#   AEGIS_TEST_STOP_AFTER=35|99       35: only sections 00-35 (build, verification, install,
+#   AEGIS_TEST_STOP_AFTER=35|37|99    35: only sections 00-35 (build, verification, install,
 #                                     upgrade, principals, containers), then teardown; for bounded
-#                                     runs such as the PostgreSQL major-version comparison (default 99)
+#                                     runs such as the PostgreSQL major-version comparison; 37: also
+#                                     the API pre-registration preview (test-only overlay) (default 99)
 # Runtime images (DEC-057): every release is app-only (aegis-release/1); PostgreSQL, Caddy and
 # BusyBox are the official Docker Hub images pinned by digest in deploy/bundle/compose.yaml, and
 # aegisctl pulls them. Section 95 removes every image and repeats the installation on a clean host.
@@ -44,7 +45,7 @@ NGINX_IMAGE=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475
 pin_of(){ sed -n "/^  $1:/,/^  [a-z]/s/^    image: //p" "$REPO/deploy/bundle/compose.yaml"; }
 DB_REF=$(pin_of db); PROXY_REF=$(pin_of proxy); PI_REF=$(pin_of proxy-init)   # product runtime pins
 CADDY_IMAGE=$PROXY_REF   # test fixtures (Caddyfile adaptation, local ACME CA) use the product's Caddy
-STOP_AFTER=${AEGIS_TEST_STOP_AFTER:-99}; case "$STOP_AFTER" in 35|99) ;; *) refuse "AEGIS_TEST_STOP_AFTER must be 35 or 99" ;; esac
+STOP_AFTER=${AEGIS_TEST_STOP_AFTER:-99}; case "$STOP_AFTER" in 35|37|99) ;; *) refuse "AEGIS_TEST_STOP_AFTER must be 35, 37 or 99" ;; esac
 H="$WORK/home"; REL="$WORK/releases"; SCR="$WORK/scratch"; PORT=8443; OPORT=9443; PORT6=8444
 APP_TAG="aegis-app-test:$RUN_ID"; OPERATOR="$PROJECT-operator-proxy"; ACMECA="$PROJECT-acme-ca"
 mkdir -p "$SCR"
@@ -464,7 +465,163 @@ step '!0' bash -c "docker port '$PROJECT-db-1' | grep ."
 step '!0' bash -c "docker port '$PROJECT-app-1' | grep ."
 step '!0' timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/5432"
 
-if [ "$STOP_AFTER" -gt 35 ]; then
+if [ "$STOP_AFTER" -ge 37 ]; then
+section 37-api-preview
+note "PO-006 pre-registration evidence for GET /api/v1/meta. TEST FIXTURE ONLY: a second, disposable installation"
+note "of the product release; a test-only Compose overlay mounts backend/apidev and deploy/tests/fixtures/api-preview"
+note "and selects their settings. The default image, its URL configuration and the bundle are unchanged."
+HA="$WORK/home-api"; PA="${PROJECT}api"; PORTA=8445; OPORTA=9445; OPERATORA="$PA-operator-proxy"
+PREV="$SCR/api-preview"; CLIENT=(python3 "$PREV/client.py")
+mkdir -p "$PREV"; cp -R "$REPO/backend/apidev" "$PREV/apidev"; cp -R "$HERE/fixtures/api-preview" "$PREV/fixture"
+cp "$HERE/api-preview-client.py" "$PREV/client.py"; find "$PREV" -name __pycache__ -prune -exec rm -rf {} +; chmod -R a+rX "$PREV"
+ca(){ python3 "$WORK/bootstrap/aegisctl" --home "$HA" "$@"; }
+curA(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HA/state/current.json" "$1"; }
+DA(){ DC "$HA" "$PA" "$(curA release)" "$(curA db)" "$@"; }
+# preview <rate|default>: recreate only the app with the overlay (fresh worker-local counters)
+preview(){ { echo "services:"; echo "  app:"; echo "    environment:"
+    echo "      DJANGO_SETTINGS_MODULE: api_preview_settings"; echo "      PYTHONPATH: /app/src:/preview:/preview/fixture"
+    [ "$1" = default ] || echo "      AEGIS_API_META_RATE: \"$1\""
+    echo "    volumes:"; echo "      - $PREV/apidev:/preview/apidev:ro"; echo "      - $PREV/fixture:/preview/fixture:ro"; } > "$SCR/api-preview.yaml"
+  cat "$SCR/api-preview.yaml"
+  DA -f "$SCR/api-preview.yaml" up -d --no-deps --force-recreate --wait app && docker inspect "$PA-app-1" --format 'app env: {{range .Config.Env}}{{println .}}{{end}}' | grep -E 'DJANGO_SETTINGS_MODULE|AEGIS_API_META_RATE|PYTHONPATH'; }
+hostA(){ "${CLIENT[@]}" 127.0.0.1 "$PORTA" "$SCR/server-ca.pem" "$@"; }   # host clients through the published loopback port
+relayA(){ "${CLIENT[@]}" 127.0.0.1 "$OPORTA" "$SCR/server-ca.pem" "$@"; } # public clients of the operator's proxy
+# netA <name> <args>: an independent client on the ingress network. Each client is a long-running
+# container (app image's Python, hardened) so concurrent clients keep distinct addresses.
+netA(){ local n=$1; shift
+  docker inspect "$PA-client-$n" >/dev/null 2>&1 || docker run -d --name "$PA-client-$n" --network "${PA}_ingress" --read-only \
+    --cap-drop ALL --security-opt no-new-privileges:true -v "$PREV/client.py:/c/client.py:ro" -v "$SCR/server-ca.pem:/c/ca.pem:ro" \
+    --entrypoint sleep "$APP_TAG" infinity >/dev/null || return 1
+  docker exec "$PA-client-$n" python /c/client.py aegis.test 443 /c/ca.pem "$@"; }
+field(){ python3 -c 'import json,sys;v=json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])[sys.argv[2]];print(v[0] if isinstance(v,list) else v)' "$1" "$2"; }
+same_ident(){ local a b; a=$(field "$1" throttle_idents); b=$(field "$2" throttle_idents); echo "identities: $a / $b"; [ "$a" = "$b" ]; }
+retry_wait(){ local w; w=$(python3 -c 'import json,sys;print(max(int(v) for v in json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])["retry_after_values"]))' "$1"); echo "waiting the largest Retry-After: ${w}s + 1"; sleep $((w + 1)); }
+FIXRATE=5; FIXALLOWED="$FIXRATE:$((2 * FIXRATE))"   # two workers, worker-local counters: rate..2*rate
+
+note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
+step ca init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTA" --project "$PA"
+cp "$SCR/server.pem" "$HA/certs/cert.pem"; cp "$SCR/server.key" "$HA/certs/key.pem"; chown 10002:10002 "$HA/certs/key.pem"; chmod 0400 "$HA/certs/key.pem"
+step ca release-add "$REL/$PRODUCT"
+step ca install "$PRODUCT"
+step svc_image db "$DB_ID" "$PA"; step svc_image proxy "$PROXY_ID" "$PA"
+step docker inspect "$PA-app-1" --format 'default image: {{.Config.Image}} env {{range .Config.Env}}{{if or (eq (slice . 0 7) "DJANGO_") (eq (slice . 0 10) "PYTHONPATH")}}{{.}} {{end}}{{end}}'
+note "Default image (no overlay): the API route is not registered (production routing stays gated)"
+step "=22" curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w 'http=%{http_code}\n' "https://aegis.test:$PORTA/api/v1/meta"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/readyz"
+
+note "(A) Integrated mode, fixture rate ${FIXRATE}/min, two gunicorn workers (AEGIS_WEB_WORKERS default 2)"
+step preview "${FIXRATE}/min"
+step hostA ident --n 20
+step hostA ident --n 5 "${SPOOF[@]/#-H/--header}"
+note "Spoofed forwarding headers do not change the identity (host client, published loopback port)"
+hostA ident --n 3 > "$SCR/id-host.json"; hostA ident --n 3 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.66' --header 'Forwarded: for=203.0.113.66' > "$SCR/id-host-spoof.json"
+step cat "$SCR/id-host.json" "$SCR/id-host-spoof.json"; step same_ident "$SCR/id-host.json" "$SCR/id-host-spoof.json"
+note "A second host client (source 127.0.0.2) presents the same identity: loopback clients of the published port share a bucket"
+hostA ident --n 3 --source 127.0.0.2 > "$SCR/id-host2.json"; step cat "$SCR/id-host2.json"; step '~' same_ident "$SCR/id-host.json" "$SCR/id-host2.json"
+note "Independent clients on the ingress network: each presents its own address"
+step netA a ident --n 5 --expect-ident self
+step netA b ident --n 5 --expect-ident self
+note "Burst from client a: version-only 200s, then 429 rate-limited problems with Retry-After"
+netA a burst --n 40 --expect-allowed "$FIXALLOWED" > "$SCR/burst-a.json"; step cat "$SCR/burst-a.json"; step grep -q '"checks": "PASS"' "$SCR/burst-a.json"
+note "Client a again with spoofed forwarding headers: still limited (no new bucket)"
+step netA a burst --n 6 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.67' --header 'Forwarded: for=203.0.113.68'
+note "Client b is unaffected by client a's bucket"
+step netA b burst --n 40 --expect-allowed "$FIXALLOWED"
+note "After the largest Retry-After, client a is allowed again"
+step retry_wait "$SCR/burst-a.json"
+step netA a burst --n 1 --expect-allowed 1:1
+note "Host client burst through the published port (all loopback host clients share this identity)"
+step hostA burst --n 40 --expect-allowed "$FIXALLOWED"
+step '~' hostA burst --n 3 --source 127.0.0.2 --expect-allowed 0:0
+
+note "(B) Integrated mode, configured default (AEGIS_API_META_RATE unset: 60/min), two workers"
+step preview default
+step netA c burst --n 150 --expect-allowed 60:120
+step hostA ident --n 20
+
+note "(C) Relay mode: the operator's proxy (nginx fixture, mTLS client certificate) is the public endpoint"
+step ca relay-credentials "$SCR/operator-credentials-api" --days 2
+python3 "$WORK/bootstrap/aegisctl" --home "$HA" status >/dev/null 2>&1
+python3 - "$HA/config/aegis.env" <<'PY'
+import sys
+p = sys.argv[1]
+lines = [l for l in open(p).read().splitlines() if not l.startswith("AEGIS_PROXY_MODE=")] + ["AEGIS_PROXY_MODE=relay"]
+open(p, "w").write("\n".join(lines) + "\n")
+PY
+step ca start
+FIXA="$SCR/operator-fixture-api"; mkdir -p "$FIXA"
+cp "$SCR/server.pem" "$FIXA/cert.pem"; cp "$SCR/server.key" "$FIXA/key.pem"; cp "$SCR/server-ca.pem" "$FIXA/ca.pem"
+cp "$SCR/operator-credentials-api/client.pem" "$FIXA/operator-client.pem"; cp "$SCR/operator-credentials-api/client.key" "$FIXA/operator-client.key"
+sed "s/RELAY_PORT/$PORTA/; s/127.0.0.1:9443/127.0.0.1:$OPORTA/" "$HERE/fixtures/operator-proxy/nginx.conf" > "$FIXA/nginx.conf"
+chown -R 101:101 "$FIXA"; chmod 0400 "$FIXA"/*.key "$FIXA/key.pem"
+step docker run -d --name "$OPERATORA" --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+     --tmpfs /tmp:uid=101,gid=101 -v "$FIXA:/fixture:ro" --entrypoint nginx "$NGINX_IMAGE" -c /fixture/nginx.conf -g 'daemon off;'
+sleep 2
+step preview "${FIXRATE}/min"
+note "Health with valid TLS through the operator proxy; the relay refuses clients without the operator certificate"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$OPORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$OPORTA/readyz"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$OPORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$OPORTA/livez"
+step "=60" curl -sS --noproxy '*' --resolve "aegis.test:$OPORTA:127.0.0.1" -o /dev/null "https://aegis.test:$OPORTA/readyz"
+step '!0' hostA ident --n 1
+step '!0' netA d ident --n 1
+note "Identity behind the relay: every public client presents the operator proxy's address (as Caddy sees it)"
+relayA ident --n 20 > "$SCR/id-relay1.json"; relayA ident --n 3 --source 127.0.0.2 > "$SCR/id-relay2.json"
+relayA ident --n 3 --source 127.0.0.3 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.66' --header 'Forwarded: for=203.0.113.66' > "$SCR/id-relay3.json"
+step cat "$SCR/id-relay1.json" "$SCR/id-relay2.json" "$SCR/id-relay3.json"
+step same_ident "$SCR/id-relay1.json" "$SCR/id-relay2.json"; step same_ident "$SCR/id-relay1.json" "$SCR/id-relay3.json"
+note "The operator client certificate with spoofed headers directly at the relay port: same proxy-chosen identity rules"
+step hostA ident --n 3 --cert "$FIXA/operator-client.pem" --key "$FIXA/operator-client.key" --header 'X-Forwarded-For: 203.0.113.66'
+note "Independent public clients share one bucket behind the relay"
+step relayA burst --n 40 --expect-allowed "$FIXALLOWED"
+step relayA burst --n 6 --source 127.0.0.2 --expect-allowed 0:0
+step relayA burst --n 6 --source 127.0.0.3 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66'
+note "Relay mode, configured default (60/min): one burst stands for all public clients together"
+step preview default
+step relayA burst --n 150 --expect-allowed 60:120
+step docker rm -f "$OPERATORA"
+
+note "(D) Back to integrated mode: health with valid TLS, and the trust-store negative (curl exit 60)"
+python3 - "$HA/config/aegis.env" <<'PY'
+import sys
+p = sys.argv[1]
+lines = [l for l in open(p).read().splitlines() if not l.startswith("AEGIS_PROXY_MODE=")] + ["AEGIS_PROXY_MODE=integrated"]
+open(p, "w").write("\n".join(lines) + "\n")
+PY
+step ca start
+step preview "${FIXRATE}/min"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/readyz"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/livez"
+step "=60" curl -sS --noproxy '*' --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null "https://aegis.test:$PORTA/readyz"
+step inspect_containers "$PA"
+note "Overlay removed: the default app again (no API route)"
+step DA up -d --no-deps --force-recreate --wait app
+note "Default app startup log: gunicorn workers and its control socket (gunicorn >= 25.1 creates one under \$HOME unless disabled)"
+step '~' bash -c "docker logs '$PA-app-1' 2>&1 | grep -E 'Listening at|Using worker|Booting worker|[Cc]ontrol'"
+step "=22" curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w 'http=%{http_code}\n' "https://aegis.test:$PORTA/api/v1/meta"
+
+note "(E) Packaged runtime: the built app image with the runtime-only closure (no network, repository check files mounted read-only)"
+SMOKE_WANT="=0"; [ "$VARIANT" = system ] || SMOKE_WANT='!0'   # the binary variant adds psycopg-binary to the closure
+step "$SMOKE_WANT" docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+     -v "$PREV/apidev:/x/apidev:ro" -v "$REPO/backend/uv.lock:/x/uv.lock:ro" -v "$REPO/backend/THIRD-PARTY-NOTICES.txt:/x/THIRD-PARTY-NOTICES.txt:ro" \
+     -w /x -e PYTHONPATH=/app/src:/x --entrypoint python "$APP_TAG" -m apidev.runtime_smoke
+note "Image contents: runtime notices (packaged-integration prerequisite if absent) and per-distribution licence files"
+step '~' docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'found=$(find / -xdev \( -iname "THIRD-PARTY-NOTICES*" -o -iname "NOTICE*" \) -not -path "/proc/*" 2>/dev/null); if [ -n "$found" ]; then echo "notice files:"; echo "$found"; else echo "PREREQUISITE: the image ships no THIRD-PARTY-NOTICES.txt"; exit 3; fi'
+step docker run --rm --network none --entrypoint python "$APP_TAG" -c '
+import sys
+from importlib.metadata import distributions
+bad = 0
+for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower()):
+    lic = sorted(str(f) for f in (d.files or []) if "licen" in str(f).lower() or "copying" in str(f).lower())
+    print(d.metadata["Name"], d.version, d.metadata.get("License-Expression") or d.metadata.get("License") or "-", lic)
+    bad |= not lic
+sys.exit(bad)'
+step docker rm -f "$PA-client-a" "$PA-client-b" "$PA-client-c" "$PA-client-d"
+step DA --profile jobs down -v --remove-orphans
+step docker ps -aq --filter "label=com.docker.compose.project=$PA"
+unset -f ca curA DA preview hostA relayA netA field same_ident retry_wait
+fi  # STOP_AFTER >= 37
+
+if [ "$STOP_AFTER" -gt 37 ]; then
 section 40-serialization-and-interruption
 note "A slow update is interrupted (aegisctl killed while the migration job runs)"
 ctl update fslow > "$SCR/fslow.out" 2>&1 & UPD=$!
@@ -1006,7 +1163,8 @@ sys.exit(0 if mine else 1)' "$r" "$host" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
-step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder"
+step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d"
+step '~' bash -c "docker ps -aq --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker rm -f; docker volume ls -q --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker volume rm"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
 step image_count 0
 note "Bootstrap from the product release: verify the signed manifest and bundle digest, extract aegisctl"
@@ -1072,7 +1230,8 @@ unset -f ctc image_count clean_state pin_digests same_state
 fi  # STOP_AFTER
 
 section 99-teardown
-step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder"
+step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d"
+step '~' bash -c "docker ps -aq --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker rm -f; docker volume ls -q --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker volume rm"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
