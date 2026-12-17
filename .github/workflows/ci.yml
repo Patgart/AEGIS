@@ -79,21 +79,37 @@ jobs:
           uv run --project ../../../../backend ruff check .
           uv run --project ../../../../backend ruff format --check .
 
-      - name: WP-003 isolated API foundation (own lock, test URL configuration only)
-        # Problem responses, strict query parsing, version-only meta and schema parity on the
-        # proposed DRF/drf-spectacular tuple (COORD-20261217-PO-002). Not in the product lock.
+      - name: WP-003 API foundation, runtime-only install (no schema or test tools)
+        # F-028: Django startup, system checks, public meta and problem responses with exactly
+        # the runtime closure (Django, DRF) installed; licence notices checked; runtime audit.
         working-directory: backend/api_foundation
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/foundation-runtime-venv
         run: |
           uv lock --check
+          uv sync --locked --no-default-groups
+          uv run --locked --no-default-groups --no-sync python -m harness.runtime_smoke
+          uv export --frozen --no-default-groups --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-runtime.txt"
+          cat "$RUNNER_TEMP/foundation-runtime.txt" | grep -E '^[a-z]'
+
+      - name: WP-003 API foundation, development install (tests, schema parity and drift)
+        # Problem responses, strict query parsing and meta in the test URL configuration;
+        # drf-spectacular (schema group, dev/CI only) generates the served operations, which
+        # must equal the reviewed contract (COORD-20261217-PO-002/003). Not in the product lock.
+        working-directory: backend/api_foundation
+        run: |
           uv sync --locked
           uv run --project .. ruff check .
           uv run --project .. ruff format --check .
           uv run mypy
           uv run pytest -v -s
-          uv export --frozen --no-default-groups --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-runtime.txt"
+          uv run pytest -v schema_tests --ds=harness.schema_settings
+          uv export --frozen --only-group schema --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-schema.txt"
           uv export --frozen --all-groups --format requirements-txt --no-emit-project -o "$RUNNER_TEMP/foundation-all.txt"
-          uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$RUNNER_TEMP/foundation-runtime.txt"
-          uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$RUNNER_TEMP/foundation-all.txt"
+          audit() { uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$1"; }
+          audit "$RUNNER_TEMP/foundation-runtime.txt"
+          audit "$RUNNER_TEMP/foundation-schema.txt"
+          audit "$RUNNER_TEMP/foundation-all.txt"
 
       - name: Deployment tooling lint and format (aegisctl targets the host's Python 3.9+)
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.

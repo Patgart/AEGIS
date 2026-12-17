@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Schema declarations shared by the foundation operations (drf-spectacular)."""
+"""Schema declarations for the foundation operations (drf-spectacular, development only)."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from drf_spectacular.extensions import OpenApiViewExtension
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema_field
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    OpenApiResponse,
+    extend_schema,
+    extend_schema_field,
+    extend_schema_view,
+)
 from rest_framework import serializers
 
 from aegis_api.problems import PROBLEM_MEDIA_TYPE
+from aegis_api.views import ApiMetaSerializer
 
 _CODE = r"^[a-z][a-z0-9-]*$"
 
@@ -70,3 +78,28 @@ def problem(description: str) -> OpenApiResponse:
 
 def problem_responses(*statuses: int | str) -> dict[Any, Any]:
     return {(s, PROBLEM_MEDIA_TYPE): problem("Problem details") for s in statuses}
+
+
+class ApiMetaViewSchema(OpenApiViewExtension):
+    """getApiMeta, described without touching the runtime view module."""
+
+    target_class = "aegis_api.views.ApiMetaView"
+
+    def view_replacement(self) -> type[Any]:
+        @extend_schema_view(
+            get=extend_schema(
+                operation_id="getApiMeta",
+                tags=["meta"],
+                summary="API version information",
+                auth=[],
+                parameters=[REQUEST_ID_HEADER, RETRY_AFTER_HEADER],
+                responses={
+                    (200, "application/json"): ApiMetaSerializer,
+                    **problem_responses(406, 429, "default"),
+                },
+            )
+        )
+        class Fixed(self.target_class):  # type: ignore[name-defined,misc,no-untyped-call]
+            pass
+
+        return Fixed

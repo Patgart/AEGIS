@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Base view and the version-only ``getApiMeta`` operation (ADR-014)."""
+"""Base view and the version-only ``getApiMeta`` operation (ADR-014).
+
+Runtime code: it imports Django and DRF only. The OpenAPI description of these views lives
+in ``schema_tools`` (development and CI only, F-028).
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
-from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import JSONRenderer
@@ -14,7 +17,6 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from aegis_api.query import QueryParam, parse_query
-from aegis_api.schema import REQUEST_ID_HEADER, RETRY_AFTER_HEADER, problem_responses
 
 API_VERSION = "1"
 SUPPORTED_VERSIONS = ("1",)
@@ -47,22 +49,10 @@ class ApiMetaView(StrictAPIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
 
-    @extend_schema(
-        operation_id="getApiMeta",
-        tags=["meta"],
-        summary="API version information",
-        auth=[],
-        parameters=[REQUEST_ID_HEADER, RETRY_AFTER_HEADER],
-        responses={
-            (200, "application/json"): ApiMetaSerializer,
-            **problem_responses(406, 429, "default"),
-        },
-    )
     def get(self, request: Request) -> Response:
-        return Response(
-            {
-                "api_version": API_VERSION,
-                "supported_versions": list(SUPPORTED_VERSIONS),
-                "deprecated_versions": list(DEPRECATED_VERSIONS),
-            }
-        )
+        meta = {
+            "api_version": API_VERSION,
+            "supported_versions": list(SUPPORTED_VERSIONS),
+            "deprecated_versions": list(DEPRECATED_VERSIONS),
+        }
+        return Response(ApiMetaSerializer(meta).data)

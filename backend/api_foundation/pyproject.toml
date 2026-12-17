@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# WP-003 isolated API foundation (COORD-20261217-PO-002, DEC-058). Problem responses,
+# WP-003 isolated API foundation (COORD-20261217-PO-002/003, DEC-058). Problem responses,
 # strict query parsing and the version-only meta response on DRF, served only by the
 # test URL configuration in harness/. Own lock: the product lock (backend/uv.lock) and
-# the product runtime are unchanged until the PO adopts DRF and drf-spectacular (DEC-056).
+# the product runtime are unchanged until product integration is authorised.
+# Runtime: Django and DRF only. drf-spectacular is development/CI only (PO-003, F-028).
 [project]
 name = "aegis-api-foundation"
 version = "0.0.0"
 license = "AGPL-3.0-only"
 requires-python = ">=3.14,<3.15"
-# Proposed runtime tuple for PO adoption review.
+# Runtime candidate approved by the PO in PO-003 (DEC-027 D-03 / DEC-056).
 dependencies = [
     "django==6.1.4",
     "djangorestframework==3.18.3",
-    "drf-spectacular==0.30.0",
 ]
 
 [dependency-groups]
+# Schema generation and parity only (PO-003): never installed with the runtime.
+schema = [
+    "drf-spectacular==0.30.0",
+]
 test = [
     "pytest==9.2.0",
     "pytest-django==4.14.0",
@@ -33,7 +37,7 @@ test = [
 [tool.uv]
 package = false
 required-version = "==0.13.15"
-default-groups = ["test"]
+default-groups = ["schema", "test"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "harness.settings"
@@ -44,7 +48,7 @@ addopts = "-ra --strict-markers -p no:cacheprovider"
 [tool.mypy]
 python_version = "3.14"
 strict = true
-files = ["aegis_api", "harness", "tests"]
+files = ["aegis_api", "harness", "schema_tools", "tests", "schema_tests"]
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 
 [[tool.mypy.overrides]]
@@ -63,3 +67,4 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]
+"schema_tests/**" = ["S101"]

@@ -6,10 +6,13 @@ Compared per served operation: path, method, operationId, tags, effective securi
 response statuses, media types, response headers, and the response schemas after
 resolving references (type, required, properties, items, enum, pattern, format, bounds).
 Descriptions and examples are documentation and are not compared.
+
+Run with the development settings: ``pytest schema_tests --ds=harness.schema_settings``.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -112,3 +115,12 @@ def test_parity_check_detects_a_drift(generated: dict[str, Any]) -> None:
     assert operation_view(drifted, "/api/v1/meta", "get") != operation_view(
         spec(), "/api/v1/meta", "get"
     )
+
+
+def test_runtime_views_carry_no_schema_declarations() -> None:
+    """The description comes from the extension in schema_tools, not the view module."""
+    import aegis_api.views as views
+
+    assert not hasattr(views.ApiMetaView.get, "kwargs")  # drf-spectacular decorator marker
+    source = Path(views.__file__).read_text()
+    assert "drf_spectacular" not in source
