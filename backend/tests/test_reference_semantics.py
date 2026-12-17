@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from tests import contract_rules as rules
-from tests.reference_models import CancelService, CursorError, Job, KeysetPager
+from tests.reference_models import CancelService, CursorError, Job, KeysetPager, StillOpenError
 
 DAY = 24 * 3600
 
@@ -152,6 +152,7 @@ def test_altered_cursor_is_invalid() -> None:
 # ------------------------------------------------------------------------ F-025 replay
 
 KEY = "synthetic-key-0001"
+KEY2 = "synthetic-key-0002"
 
 
 def service() -> tuple[CancelService, Job]:
@@ -160,10 +161,15 @@ def service() -> tuple[CancelService, Job]:
     return CancelService({job.id: job, other.id: other}, can_cancel={"alice", "bob"}), job
 
 
-def run_scenario(name: str) -> tuple[int, str | None, bool]:
+def run_scenario(scenario: dict[str, Any]) -> tuple[int, str | None, bool, int | None]:
+    """Run one contract scenario. Concurrent ones start with A's request (K for J) open."""
+    name, ending = scenario["name"], scenario.get("first-request")
     svc, job = service()
-    first = svc.cancel("alice", job.id, key=KEY)
-    assert (first.status, first.replayed) == (202, False)
+    if ending is None:
+        first = svc.cancel("alice", job.id, key=KEY)
+        assert (first.status, first.replayed) == (202, False)
+    else:
+        svc.start("alice", job.id, key=KEY)
     match name:
         case "allowed-replay":
             out = svc.cancel("alice", job.id, key=KEY, now=60)
@@ -184,17 +190,26 @@ def run_scenario(name: str) -> tuple[int, str | None, bool]:
             out = svc.cancel("bob", job.id, key=KEY)
         case "key-reused-elsewhere":
             out = svc.cancel("alice", jid(2), key=KEY)
-        case "concurrent-repeat":
-            svc.cancel("alice", jid(2), key="synthetic-key-0002", hold_open=True)
-            out = svc.cancel("alice", jid(2), key="synthetic-key-0002")
         case "restored-authorisation":
             svc.can_cancel.discard("alice")
             assert svc.cancel("alice", job.id, key=KEY).status == 403
             svc.can_cancel.add("alice")
             out = svc.cancel("alice", job.id, key=KEY, now=DAY - 1)
+        case "concurrent-repeat-committed" | "concurrent-repeat-rolled-back":
+            out = svc.cancel("alice", job.id, key=KEY, first_ends=ending)
+        case "concurrent-repeat-bound":
+            out = svc.cancel("alice", job.id, key=KEY, first_ends=ending)
+        case "concurrent-other-target":
+            out = svc.cancel("alice", jid(2), key=KEY, first_ends=ending)
+        case "concurrent-other-principal":
+            out = svc.cancel("bob", jid(2), key=KEY, first_ends=ending)
+        case "concurrent-job-lock-bound":
+            out = svc.cancel("alice", job.id, key=KEY2, first_ends=ending)
+        case "expired-record":
+            out = svc.cancel("alice", job.id, key=KEY, now=DAY + 1)
         case _:
             raise AssertionError(name)
-    return out.status, out.code, out.replayed
+    return out.status, out.code, out.replayed, out.retry_after
 
 
 def contract_scenarios() -> list[dict[str, Any]]:
@@ -205,11 +220,11 @@ def contract_scenarios() -> list[dict[str, Any]]:
 
 @pytest.mark.parametrize("scenario", contract_scenarios(), ids=lambda s: s["name"])
 def test_contract_replay_scenarios_hold_in_the_reference_model(scenario: dict[str, Any]) -> None:
-    status, code, replayed = run_scenario(scenario["name"])
+    status, code, replayed, retry_after = run_scenario(scenario)
     assert status == scenario["status"]
     assert replayed == scenario["replayed"]
-    if "code" in scenario:
-        assert code == scenario["code"]
+    assert code == scenario.get("code")
+    assert retry_after == scenario.get("retry-after")
 
 
 def test_denied_callers_cannot_learn_about_keys() -> None:
@@ -228,6 +243,7 @@ def test_only_202_is_stored_and_other_results_release_the_key() -> None:
     job.status = "succeeded"
     assert svc.cancel("alice", job.id, key=KEY).code == "job-finished"
     assert ("alice", KEY) not in svc.records
+    assert svc.transitions == []
     job.status = "running"
     assert (svc.cancel("alice", job.id, key=KEY).status, svc.records[("alice", KEY)].job_id) == (
         202,
@@ -250,3 +266,56 @@ def test_records_expire_after_retention() -> None:
     svc.cancel("alice", job.id, key=KEY)
     late = svc.cancel("alice", job.id, key=KEY, now=DAY + 1)
     assert (late.status, late.replayed) == (202, False)
+
+
+# ------------------------------------------------------------------- F-027 contention
+
+
+def test_open_request_is_invisible_until_it_commits() -> None:
+    svc, job = service()
+    first = svc.start("alice", job.id, key=KEY)
+    assert job.status == "running" and svc.records == {} and svc.transitions == []
+    svc.commit(first)
+    assert job.status == "cancelling" and svc.transitions == [(job.id, "cancelling")]
+    assert svc.records[("alice", KEY)].job_id == job.id
+
+
+def test_rollback_leaves_nothing_and_the_key_is_reusable() -> None:
+    svc, job = service()
+    svc.rollback(svc.start("alice", job.id, key=KEY))
+    assert (job.status, svc.records, svc.transitions) == ("running", {}, [])
+    again = svc.cancel("alice", job.id, key=KEY)
+    assert (again.status, again.replayed) == (202, False)
+    assert svc.transitions == [(job.id, "cancelling")]
+
+
+def test_one_key_yields_one_committed_transition() -> None:
+    svc, job = service()
+    job.status = "queued"
+    svc.start("alice", job.id, key=KEY)
+    outcomes = [svc.cancel("alice", job.id, key=KEY, first_ends="commits") for _ in range(3)]
+    assert [o.replayed for o in outcomes] == [True, True, True]
+    assert svc.transitions == [(job.id, "cancelled")]
+
+
+def test_rolled_back_first_use_lets_a_waiting_request_bind_another_target() -> None:
+    svc, job = service()
+    svc.start("alice", job.id, key=KEY)
+    out = svc.cancel("alice", jid(2), key=KEY, first_ends="rolls-back")
+    assert (out.status, out.replayed) == (202, False)
+    assert svc.records[("alice", KEY)].job_id == jid(2)
+    assert svc.cancel("alice", job.id, key=KEY).code == "idempotency-key-reused"
+
+
+def test_a_waiting_request_needs_to_know_how_the_open_one_ends() -> None:
+    svc, job = service()
+    svc.start("alice", job.id, key=KEY)
+    with pytest.raises(StillOpenError):
+        svc.cancel("alice", job.id, key=KEY)
+
+
+def test_denied_callers_never_wait_for_open_requests() -> None:
+    svc, job = service()
+    svc.start("alice", job.id, key=KEY)
+    svc.can_cancel.discard("alice")
+    assert svc.cancel("alice", job.id, key=KEY).status == 403  # no first_ends needed

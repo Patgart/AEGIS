@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Executable reference models of two contract rules (ADR-014 rev. 3). Test-only.
+"""Executable reference models of two contract rules (ADR-014 rev. 4). Test-only.
 
 They pin the meaning of the contract text with fixtures before any endpoint exists, and
 they are the oracle for the runtime tests of the later jobs implementation:
 
 - ``KeysetPager``: live keyset pagination with an ``id`` tie-breaker (F-026).
-- ``CancelService``: cancellation with authorisation before any idempotency lookup (F-025).
+- ``CancelService``: cancellation with authorisation before any idempotency lookup (F-025)
+  and waiting, bounded same-key and same-job contention (F-027).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from typing import Any
 
 CURSOR_TTL_SECONDS = 24 * 3600
 REPLAY_TTL_SECONDS = 24 * 3600
+RETRY_AFTER_SECONDS = 1
 
 
 class CursorError(Exception):
@@ -130,18 +132,43 @@ class Outcome:
     code: str | None = None
     replayed: bool = False
     body: dict[str, Any] | None = None
+    retry_after: int | None = None
 
 
 @dataclass
 class _Record:
     job_id: str
     operation: str
-    outcome: Outcome | None  # None while the first request is still open
-    stored_at: int
+    outcome: Outcome
+    completed_at: int
+
+
+@dataclass
+class Pending:
+    """An open (uncommitted) request: nothing it wrote is visible to other requests."""
+
+    principal: str
+    job_id: str
+    key: str | None
+    outcome: Outcome
+    new_status: str | None
+    now: int
+
+
+class StillOpenError(Exception):
+    """A request met an open request and the scenario did not say how that one ends."""
 
 
 class CancelService:
-    """Evaluation order: authentication, CSRF, permission, visibility, idempotency, state."""
+    """Cancellation as the contract specifies it (ADR-014 rev. 4).
+
+    Evaluation order: authentication, CSRF, permission, visibility, idempotency, state.
+    Like PostgreSQL, an open request's key record and job change are invisible until it
+    commits. A later request that needs the same key or job waits for it: ``first_ends``
+    says whether the open request then commits, rolls back or stays open past the
+    contention bound (F-027). ``backend/tests/pg_reference.py`` implements the same rules
+    on PostgreSQL; ``test_pg_contention.py`` runs the contract scenarios against both.
+    """
 
     TERMINAL_FINISHED = frozenset({"succeeded", "failed"})
 
@@ -149,6 +176,8 @@ class CancelService:
         self.jobs = jobs
         self.can_cancel = can_cancel
         self.records: dict[tuple[str, str], _Record] = {}
+        self.open: list[Pending] = []
+        self.transitions: list[tuple[str, str]] = []  # committed (job_id, new status)
 
     def cancel(
         self,
@@ -158,8 +187,62 @@ class CancelService:
         key: str | None = None,
         csrf_ok: bool = True,
         now: int = 0,
-        hold_open: bool = False,
+        first_ends: str | None = None,
     ) -> Outcome:
+        pending = self._evaluate(principal, job_id, key, csrf_ok, now, first_ends)
+        if isinstance(pending, Outcome):
+            return pending
+        self.commit(pending)
+        return pending.outcome
+
+    def start(
+        self, principal: str, job_id: str, *, key: str | None = None, now: int = 0
+    ) -> Pending:
+        """Begin a request that stays open until ``commit`` or ``rollback``."""
+        pending = self._evaluate(principal, job_id, key, True, now, None)
+        if isinstance(pending, Outcome):
+            raise AssertionError(f"request ended early: {pending}")
+        self.open.append(pending)
+        return pending
+
+    def commit(self, pending: Pending) -> None:
+        if pending in self.open:
+            self.open.remove(pending)
+        if pending.new_status is not None:
+            self.jobs[pending.job_id].status = pending.new_status
+            self.transitions.append((pending.job_id, pending.new_status))
+        if pending.key is not None:
+            self.records[(pending.principal, pending.key)] = _Record(
+                pending.job_id, "cancelJob", pending.outcome, pending.now
+            )
+
+    def rollback(self, pending: Pending) -> None:
+        self.open.remove(pending)  # nothing it wrote remains: the key is free again
+
+    def _wait_for(self, blocking: Pending | None, first_ends: str | None) -> bool:
+        """Return False if the bound is reached while ``blocking`` stays open."""
+        if blocking is None:
+            return True
+        match first_ends:
+            case "commits":
+                self.commit(blocking)
+            case "rolls-back":
+                self.rollback(blocking)
+            case "stays-open":
+                return False
+            case _:
+                raise StillOpenError(str(first_ends))
+        return True
+
+    def _evaluate(
+        self,
+        principal: str | None,
+        job_id: str,
+        key: str | None,
+        csrf_ok: bool,
+        now: int,
+        first_ends: str | None,
+    ) -> Pending | Outcome:
         if principal is None:
             return Outcome(401, "unauthenticated")
         if not csrf_ok:
@@ -170,48 +253,34 @@ class CancelService:
         if job is None or principal not in job.visible_to:
             return Outcome(404, "not-found")
         if key is not None:
+            same_key = next(
+                (p for p in self.open if (p.principal, p.key) == (principal, key)), None
+            )
+            if not self._wait_for(same_key, first_ends):
+                return Outcome(409, "idempotency-key-in-use", retry_after=RETRY_AFTER_SECONDS)
             record = self.records.get((principal, key))
-            if record is not None and now - record.stored_at > REPLAY_TTL_SECONDS:
-                del self.records[(principal, key)]
-                record = None
+            if record is not None and now - record.completed_at > REPLAY_TTL_SECONDS:
+                record = None  # expired: replaced by this request
             if record is not None:
                 if (record.operation, record.job_id) != ("cancelJob", job_id):
                     return Outcome(422, "idempotency-key-reused")
-                if record.outcome is None:
-                    return Outcome(409, "idempotency-key-in-use")
                 return Outcome(record.outcome.status, None, True, record.outcome.body)
-            self.records[(principal, key)] = _Record(job_id, "cancelJob", None, now)
-        outcome = self._transition(job)
-        if key is not None:
-            if hold_open:
-                return outcome  # simulates a request still in progress
-            if outcome.status == 202:
-                self.records[(principal, key)].outcome = outcome
-            else:
-                del self.records[(principal, key)]  # release: only 202 is stored
-        return outcome
-
-    def finish_open(self, principal: str, key: str) -> None:
-        record = self.records[(principal, key)]
-        job = self.jobs[record.job_id]
-        record.outcome = Outcome(202, body=self._reference(job))
-
-    def _transition(self, job: Job) -> Outcome:
+        same_job = next((p for p in self.open if p.job_id == job_id), None)
+        if not self._wait_for(same_job, first_ends):
+            return Outcome(409, "job-busy", retry_after=RETRY_AFTER_SECONDS)
         if job.status in self.TERMINAL_FINISHED:
-            return Outcome(409, "job-finished")
-        if job.status == "queued":
-            job.status = "cancelled"
-        elif job.status == "running":
-            job.status = "cancelling"
-        elif job.status not in ("cancelling", "cancelled"):
+            return Outcome(409, "job-finished")  # rolled back: nothing stored
+        new_status = {"queued": "cancelled", "running": "cancelling"}.get(job.status)
+        if new_status is None and job.status not in ("cancelling", "cancelled"):
             return Outcome(409, "job-not-cancellable")
-        return Outcome(202, body=self._reference(job))
+        body = self._reference(job.id, new_status or job.status)
+        return Pending(principal, job_id, key, Outcome(202, body=body), new_status, now)
 
     @staticmethod
-    def _reference(job: Job) -> dict[str, Any]:
+    def _reference(job_id: str, status: str) -> dict[str, Any]:
         return {
-            "id": job.id,
-            "status": job.status,
-            "is_terminal": job.status in ("succeeded", "failed", "cancelled"),
-            "href": f"/api/v1/jobs/{job.id}",
+            "id": job_id,
+            "status": status,
+            "is_terminal": status in ("succeeded", "failed", "cancelled"),
+            "href": f"/api/v1/jobs/{job_id}",
         }

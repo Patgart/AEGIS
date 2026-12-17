@@ -115,6 +115,61 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  backend-postgres:
+    name: backend PostgreSQL contention (F-027)
+    # Disposable official PostgreSQL service with synthetic data only. Two-connection
+    # contention tests for the cancellation idempotency contract (ADR-014 rev. 4).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Same official image and digest as the deployment baseline (deploy/bundle/compose.yaml).
+        image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+        env:
+          # Throwaway server on the runner's loopback; no credential is involved.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    env:
+      AEGIS_TEST_PG_DSN: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+      AEGIS_TEST_PG_REQUIRED: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv (hash-locked)
+        run: python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Record PostgreSQL image and server
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          echo "HEAD: $(git rev-parse HEAD)"
+          docker inspect --format 'image={{.Config.Image}}' "$SERVICE_ID"
+          docker image inspect --format 'repo-digests={{json .RepoDigests}}' \
+            "$(docker inspect --format '{{.Image}}' "$SERVICE_ID")"
+          ldconfig -p | grep -m1 libpq.so.5
+          uv run python -c "import psycopg; c = psycopg.connect('$AEGIS_TEST_PG_DSN'); print('server_version', c.execute('SHOW server_version').fetchone()[0]); print('libpq', psycopg.pq.version())"
+
+      - name: Contention tests (two connections, synchronised transactions)
+        run: uv run pytest -v -rA -p no:cacheprovider tests/test_pg_contention.py
+
   frontend:
     name: frontend checks
     runs-on: ubuntu-24.04

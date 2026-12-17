@@ -4,10 +4,12 @@
 # this contract. Conventions: docs/adr/ADR-014-versioned-rest-api-contract.md.
 # Revision 2 answers COORD-20261216-PO-006 (F-023 authentication and CSRF, F-024 compatibility).
 # Revision 3 answers COORD-20261217-PO-001 (F-025 replay authorisation, F-026 live keyset paging).
+# Revision 4 answers COORD-20261217-PO-002 (F-027 achievable same-key contention, verified in
+# PostgreSQL by backend/tests/test_pg_contention.py).
 openapi: 3.1.1
 info:
   title: AEGIS API
-  version: 1.0.0-proposal.3
+  version: 1.0.0-proposal.4
   summary: Versioned REST API of AEGIS (same-origin, cookie sessions).
   description: |
     Conventions that every operation follows:
@@ -261,25 +263,68 @@ paths:
         `idempotency-key-in-use` or 422 `idempotency-key-reused`, and never a stored body.
 
         `Idempotency-Key` (see `x-aegis-idempotency`): keys live in a per-principal namespace
-        and are bound to the operation and the `job_id` of their first use. Only 202 results
-        are stored, for 24 hours. A repeat by an authorised caller with the same key and
-        target returns the stored 202 with `Idempotent-Replayed: true`, even if the job has
-        changed since. Without a key, each request is evaluated against the current state.
+        and are bound to the operation and the `job_id` of their first committed use. Only
+        202 results are stored, for 24 hours from completion. A repeat by an authorised
+        caller with the same key and target returns the stored 202 with
+        `Idempotent-Replayed: true`, even if the job has changed since. Without a key, each
+        request is evaluated against the current state.
+
+        Concurrent requests wait for each other for at most the contention bound (2 seconds
+        in total). A repeat that waits for an open request with the same key is answered
+        after that request ends: from its stored 202 if it committed, as a first use if it
+        rolled back. Past the bound the answer is a retryable 409 with `Retry-After`
+        (`idempotency-key-in-use` for the key, `job-busy` for the job).
       x-aegis-permission: jobs.cancel
       x-aegis-evaluation-order: [authentication, csrf, permission, visibility, idempotency, state]
       x-aegis-idempotency:
         namespace: principal
         binding: [operation, job_id]
         key: 8 to 128 printable ASCII characters, compared exactly
-        retention: 24 hours from the stored response
+        retention: >-
+          24 hours from completed_at, which the statement that stores the 202 records
+          immediately before its transaction commits. The next request with an expired key
+          replaces the record and is evaluated as a first use.
         stored: [202]
         not-stored: >-
-          401, 403, 404, 409, 422, 429 and 5xx. A request that ends without a 202 releases
+          401, 403, 404, 409, 422, 429 and 5xx. A request that ends without a 202 rolls back
           its reservation, so the key can be used again.
         concurrency: >-
-          The key is reserved atomically with a unique (principal, key) record in the same
-          transaction that locks the job and applies the transition. A second request that
-          finds an open reservation gets 409 idempotency-key-in-use without waiting.
+          The key is reserved by inserting a unique (principal, key) record in the same
+          transaction that locks the job, applies the transition and stores the 202. Other
+          transactions cannot see the record before that transaction commits. A request
+          with the same principal and key that arrives while it is open waits for it,
+          within the contention bound. If the open request commits, the waiting request is
+          answered from the committed record: the stored 202 with Idempotent-Replayed for
+          the same target, 422 idempotency-key-reused for another target. If the open
+          request rolls back, the waiting request is evaluated as a first use of the key.
+          If the bound is reached first, the answer is 409 idempotency-key-in-use with
+          Retry-After; that request stores nothing and does not affect the open request.
+        contention-bound:
+          seconds: 2
+          retry-after: 1
+          applies-to: >-
+            The total time one request waits for other open requests: first for the key
+            record, then for the job row lock (PostgreSQL lock_timeout, set from the
+            remaining budget). Requests for the same job with other keys or without a key
+            are serialised by the job row lock; past the bound they get 409 job-busy with
+            Retry-After.
+        ordering: >-
+          The first transaction to commit binds the key. Same-key requests for different
+          targets are serialised on the key record: if the open request commits, a waiting
+          request for another target gets 422 idempotency-key-reused; if it rolls back, the
+          waiting request takes the key for its own target. Requests of other principals
+          never wait for this principal's key.
+        interruption: >-
+          A request that ends without committing (a 409 or other non-202 answer, an error,
+          the contention bound, a lost connection or a server stop) is rolled back by
+          PostgreSQL: no transition, no record and no stored response remain, and the key
+          can be used again. A client that lost the response repeats the request with the
+          same key and gets either the stored 202 (the first request committed) or a fresh
+          evaluation (it did not).
+        atomicity: >-
+          The job transition and the record with its stored 202 commit in one transaction:
+          either both exist or neither does. One key yields at most one committed
+          transition.
         other-principals: >-
           Isolated. The same key from another principal is a different key; it neither
           replays nor conflicts with this principal's record.
@@ -326,10 +371,44 @@ paths:
             status: 422
             code: idempotency-key-reused
             replayed: false
-          - name: concurrent-repeat
-            given: Principal A sends K for J while the first request with K is still open.
+          - name: concurrent-repeat-committed
+            given: A repeats K for J while the first request with K is open; it commits within the bound.
+            first-request: commits
+            status: 202
+            replayed: true
+          - name: concurrent-repeat-rolled-back
+            given: As concurrent-repeat-committed, but the first request is interrupted and rolls back.
+            first-request: rolls-back
+            status: 202
+            replayed: false
+          - name: concurrent-repeat-bound
+            given: As concurrent-repeat-committed, but the first request stays open past the bound.
+            first-request: stays-open
             status: 409
             code: idempotency-key-in-use
+            retry-after: 1
+            replayed: false
+          - name: concurrent-other-target
+            given: A sends K for another visible job J2 while the first request with K for J is open; it commits.
+            first-request: commits
+            status: 422
+            code: idempotency-key-reused
+            replayed: false
+          - name: concurrent-other-principal
+            given: Principal B, allowed, sends K for J2 while A's first request with K for J stays open.
+            first-request: stays-open
+            status: 202
+            replayed: false
+          - name: concurrent-job-lock-bound
+            given: A sends key K2 for J while the first request (key K) holds the lock of J past the bound.
+            first-request: stays-open
+            status: 409
+            code: job-busy
+            retry-after: 1
+            replayed: false
+          - name: expired-record
+            given: A repeats K for J more than 24 hours after the first request completed.
+            status: 202
             replayed: false
           - name: restored-authorisation
             given: After revoked-permission, A regains jobs.cancel within 24 hours and repeats K.
@@ -628,9 +707,11 @@ components:
     CancelConflict:
       description: >-
         The job cannot be cancelled in its current state (job-finished,
-        job-not-cancellable), or a request with the same Idempotency-Key is still in
-        progress (idempotency-key-in-use).
+        job-not-cancellable), or the contention bound was reached while another request
+        with the same Idempotency-Key (idempotency-key-in-use) or for the same job
+        (job-busy) was still open. The last two are retryable and carry Retry-After.
       headers:
+        Retry-After: { $ref: "#/components/headers/Retry-After" }
         X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
       content:
         application/problem+json:
@@ -655,6 +736,14 @@ components:
                 title: A request with this key is still in progress
                 status: 409
                 code: idempotency-key-in-use
+                detail: Retry after the time in Retry-After.
+            job-busy:
+              value:
+                type: urn:aegis:problem:job-busy
+                title: Another request for this job is still in progress
+                status: 409
+                code: job-busy
+                detail: Retry after the time in Retry-After.
     IdempotencyKeyReused:
       description: The Idempotency-Key was already used for another job or operation.
       headers:

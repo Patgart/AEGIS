@@ -215,7 +215,57 @@ def _vague_paging(s: Spec) -> None:
     _op(s, "/api/v1/jobs", "get")["x-aegis-pagination"]["concurrent-changes"] = "Pages never skip."
 
 
+def _idem(s: Spec) -> dict[str, Any]:
+    idem: dict[str, Any] = _cancel(s)["x-aegis-idempotency"]
+    return idem
+
+
+def _nonwaiting_claim(s: Spec) -> None:
+    _idem(s)["concurrency"] += " A second request gets 409 idempotency-key-in-use without waiting."
+
+
+def _no_contention_bound(s: Spec) -> None:
+    del _idem(s)["contention-bound"]
+
+
+def _no_rollback_rule(s: Spec) -> None:
+    del _idem(s)["interruption"]
+
+
+def _no_retry_after_on_409(s: Spec) -> None:
+    del s["components"]["responses"]["CancelConflict"]["headers"]["Retry-After"]
+
+
+def _no_job_busy(s: Spec) -> None:
+    examples = s["components"]["responses"]["CancelConflict"]["content"]
+    del examples["application/problem+json"]["examples"]["job-busy"]
+
+
+def _ttl_start_unstated(s: Spec) -> None:
+    _idem(s)["retention"] = "24 hours"
+
+
+def _concurrent_without_ending(s: Spec) -> None:
+    for sc in _idem(s)["scenarios"]:
+        if sc["name"] == "concurrent-repeat-committed":
+            del sc["first-request"]
+
+
+def _bound_without_retry_after(s: Spec) -> None:
+    for sc in _idem(s)["scenarios"]:
+        if sc["name"] == "concurrent-repeat-bound":
+            del sc["retry-after"]
+
+
 MUTATIONS: dict[str, tuple[Callable[[Spec], None], str]] = {
+    "nonwaiting same-key claim": (_nonwaiting_claim, "must not promise"),
+    "contention bound missing": (_no_contention_bound, "must state contention-bound"),
+    "rollback behaviour missing": (_no_rollback_rule, "must state interruption"),
+    "retryable 409 without Retry-After": (_no_retry_after_on_409, "need the Retry-After header"),
+    "job lock bound without job-busy": (_no_job_busy, "job-busy is needed"),
+    "TTL start unstated": (_ttl_start_unstated, "when the 24 hours start"),
+    "concurrent scenario without ending": (_concurrent_without_ending, "how the first request"),
+    "bound scenario without Retry-After": (_bound_without_retry_after, "needs the Retry-After"),
     "idempotency before authorisation": (_replay_before_authz, "before any idempotency lookup"),
     "global key namespace": (_global_key_namespace, "per-principal namespace"),
     "key not bound to target": (_unbound_key, "bound to the operation and the target"),
@@ -312,7 +362,7 @@ def test_cancellation_replay_examples_keep_the_job_identity(spec: Spec) -> None:
     conflict = rules.problem_codes(
         spec, _op(spec, "/api/v1/jobs/{job_id}/cancel", "post")["responses"]["409"]
     )
-    assert {"job-finished", "job-not-cancellable", "idempotency-key-in-use"} <= conflict
+    assert {"job-finished", "job-not-cancellable", "idempotency-key-in-use", "job-busy"} <= conflict
 
 
 def test_unauthenticated_challenge_and_csrf_rule(spec: Spec) -> None:

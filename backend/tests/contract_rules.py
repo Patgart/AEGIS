@@ -269,10 +269,20 @@ REQUIRED_REPLAY_SCENARIOS = frozenset(
         "separate-principal",
         "separate-principal-denied",
         "key-reused-elsewhere",
-        "concurrent-repeat",
         "restored-authorisation",
+        "concurrent-repeat-committed",
+        "concurrent-repeat-rolled-back",
+        "concurrent-repeat-bound",
+        "concurrent-other-target",
+        "concurrent-other-principal",
+        "concurrent-job-lock-bound",
+        "expired-record",
     }
 )
+FIRST_REQUEST_ENDINGS = frozenset({"commits", "rolls-back", "stays-open"})
+# F-027: PostgreSQL makes a same-key insert wait for the open transaction, so the contract
+# must not promise an answer that ignores it.
+NONWAITING_CLAIMS = ("without waiting", "immediately", "never waits for the first")
 
 
 def replay_violations(spec: Spec) -> list[str]:
@@ -302,11 +312,16 @@ def replay_violations(spec: Spec) -> list[str]:
             "key",
             "retention",
             "concurrency",
+            "contention-bound",
+            "ordering",
+            "interruption",
+            "atomicity",
             "other-principals",
             "authorisation-changes",
         ):
             if not idem.get(field):
                 out.append(f"{where}: x-aegis-idempotency must state {field}")
+        out += _contention_violations(spec, where, responses, idem)
         for status in ("401", "403", "404"):
             if "Idempotent-Replayed" in resolve(spec, responses.get(status, {})).get("headers", {}):
                 out.append(f"{where} {status}: denied callers must never see Idempotent-Replayed")
@@ -327,6 +342,44 @@ def replay_violations(spec: Spec) -> list[str]:
                 out.append(
                     f"{where} scenario {name}: code {sc['code']} not in the {status} response"
                 )
+            ending = sc.get("first-request")
+            if ending is not None and ending not in FIRST_REQUEST_ENDINGS:
+                out.append(f"{where} scenario {name}: unknown first-request ending {ending}")
+            if name.startswith("concurrent-") and ending is None:
+                out.append(f"{where} scenario {name}: state how the first request ends")
+            if status == "409" and sc.get("code") in ("idempotency-key-in-use", "job-busy"):
+                bound = idem.get("contention-bound", {})
+                if sc.get("retry-after") != bound.get("retry-after"):
+                    out.append(f"{where} scenario {name}: retryable 409 needs the Retry-After")
+    return out
+
+
+def _contention_violations(
+    spec: Spec, where: str, responses: dict[str, Any], idem: dict[str, Any]
+) -> list[str]:
+    """F-027: observable contention behaviour that PostgreSQL can provide."""
+    out: list[str] = []
+    text = " ".join(
+        str(idem.get(f, "")) for f in ("concurrency", "ordering", "interruption")
+    ).lower()
+    for claim in NONWAITING_CLAIMS:
+        if claim in text:
+            out.append(f"{where}: concurrency must not promise '{claim}' (F-027)")
+    for needed in ("waits", "commits", "rolls back", "contention bound"):
+        if needed not in text:
+            out.append(f"{where}: concurrency must say what happens when it {needed}")
+    bound = idem.get("contention-bound", {})
+    if not isinstance(bound, dict) or not all(
+        isinstance(bound.get(k), int) and bound[k] > 0 for k in ("seconds", "retry-after")
+    ):
+        out.append(f"{where}: contention-bound needs positive seconds and retry-after")
+    conflict = resolve(spec, responses.get("409", {}))
+    if "Retry-After" not in conflict.get("headers", {}):
+        out.append(f"{where} 409: retryable conflicts need the Retry-After header")
+    if "job-busy" not in problem_codes(spec, responses.get("409", {})):
+        out.append(f"{where} 409: job-busy is needed for the job lock bound")
+    if "completed_at" not in str(idem.get("retention", "")):
+        out.append(f"{where}: retention must say when the 24 hours start")
     return out
 
 
