@@ -10,6 +10,7 @@ Status: WP-001 bootstrap (COORD-20261214-PO-004), extended by WP-002 (`deploy/`)
 | `backend/` | uv project: `pyproject.toml`, hashed `uv.lock`, `src/aegis/` (Django project), `tests/`, `manage.py` |
 | `frontend/` | Application shell: React/TypeScript/Vite, exact `package.json` versions and `package-lock.json` (ADR-004, proposed) |
 | `backend/contracts/openapi/` | Proposed REST API v1 contract (ADR-014, not served) |
+| `backend/api_foundation/` | Isolated API foundation on DRF (own lock, test URL configuration only; not product runtime) |
 | `docs/` | Architecture, ADRs and (later) installation, administration, security and API docs |
 | `project/` | Governance, owned by the Product Owner |
 | `.github/workflows/ci.yml` | CI and security baseline |
@@ -64,6 +65,10 @@ Run from `frontend/`:
 | Local development server | `npx vite` (synthetic data only; the shell makes no API calls) |
 
 The API contract checks run with the backend tests: `uv run pytest tests/test_openapi_contract.py`. The disposable DRF/drf-spectacular compatibility probe has its own lock: `cd docs/architecture/wp-003-evidence/drf-probe && uv sync --locked && uv run --locked pytest -v`.
+
+The PostgreSQL contention tests (F-027) need a disposable server and are skipped without one: `AEGIS_TEST_PG_DSN="host=127.0.0.1 port=5432 user=postgres dbname=postgres" uv run pytest tests/test_pg_contention.py`. Use synthetic data only; each test creates and drops its own schema. CI runs them in the `backend-postgres` job against the official PostgreSQL image.
+
+The isolated API foundation (`backend/api_foundation/`, WP-003) has its own lock and is not part of the product runtime: `cd backend/api_foundation && uv sync --locked && uv run mypy && uv run pytest -v`.
 
 Update dependencies with `uv lock --upgrade-package <name>` and commit `pyproject.toml` and `uv.lock` together. New runtime dependencies need a licence and maintenance check in the PR description, and major or mandatory ones need a PO decision (AGENTS.md section 6).
 

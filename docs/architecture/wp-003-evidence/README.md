@@ -7,6 +7,9 @@
 | `shell-light.png` | Overview, system appearance with a light OS, 1200×760 at 2× |
 | `settings-dark.png` | Settings after choosing Dark |
 | `compact-menu-dark.png` | 390 px wide layout with the menu opened, dark |
+| `drf-probe/` | Disposable DRF/drf-spectacular compatibility probe (own lock, run in CI) |
+| `pg-contention-ci.md` | F-027 PostgreSQL contention evidence (CI job `backend-postgres`) |
+| `api-foundation-adoption.md` | DRF/drf-spectacular adoption proposal for the isolated API foundation (DEC-056) |
 
 The run was made on 2026-12-16 at implementation revision `1f08bec`, with Node 26.15.0 and Playwright 1.63.0, against a `dist/` built by `npm run build`. Result: 13 passed, 0 failed:
 

@@ -175,3 +175,23 @@ New checks:
   - Paging tests: ties in all four sorts, `previous_cursor`, a moved sort key (only that item is repeated or skipped), filter membership, new items, lost visibility, a deleted position item, and cursor binding, expiry and alteration.
 
 Reproduce: `cd backend && uv run pytest tests/test_openapi_contract.py tests/test_reference_semantics.py`.
+
+## 9. Contract revision 4 and isolated API foundation (COORD-20261217-PO-002)
+
+**F-027.** Revision 3 promised an immediate 409 for a second request with an open key, which PostgreSQL cannot provide: an uncommitted unique entry makes a conflicting insert wait. Revision 4 specifies bounded waiting (2 s in total, `lock_timeout`), the answer after the open request ends (replay or 422 after commit, first use after rollback), retryable 409 `idempotency-key-in-use` or `job-busy` with `Retry-After: 1` past the bound, the first committed use binding the key, rollback on any interruption, and retention from `completed_at`. Details and the case table are in [ADR-014, "Contention and rollback (F-027)"](../adr/ADR-014-versioned-rest-api-contract.md#contention-and-rollback-f-027). The lock candidate is `1.0.0-proposal.4`, SHA-256 `baa6f11a22504ad96811be65895417ed26d0e478c5e3089010416635ea65ed5c`.
+
+New checks:
+
+- **Contract rules:** no non-waiting claim; `contention-bound`, `ordering`, `interruption`, `atomicity` and the retention start are stated; 409 carries `Retry-After` and offers `job-busy`; each concurrent scenario states how the first request ends and retryable scenarios state `Retry-After`. Eight new mutation tests (40 in total).
+- **Reference model:** open requests are invisible until they commit; a waiting request is resolved by the scenario's `first-request`. Six new fixtures (rollback, one transition per key, rebinding after rollback, denied callers never wait).
+- **PostgreSQL:** `backend/tests/pg_reference.py` (the transaction in SQL) and `backend/tests/test_pg_contention.py` (29 tests, every contract scenario plus rollback, retry, isolation, retention and denial equivalence). CI job `backend-postgres` on the official PostgreSQL 18.7 baseline image: [evidence](wp-003-evidence/pg-contention-ci.md).
+
+**Isolated API foundation.** `backend/api_foundation/` (own uv project and lock, test URL configuration only): problem responses, request IDs, strict query parsing, version-only `getApiMeta`, and a parity test of the generated schema against the contract. The product lock, settings and URLs are unchanged. Adoption proposal: [api-foundation-adoption.md](wp-003-evidence/api-foundation-adoption.md).
+
+Reproduce:
+
+```sh
+cd backend && uv run pytest tests/test_openapi_contract.py tests/test_reference_semantics.py
+AEGIS_TEST_PG_DSN="host=127.0.0.1 port=5432 user=postgres dbname=postgres" uv run pytest tests/test_pg_contention.py
+cd api_foundation && uv sync --locked && uv run mypy && uv run pytest -v
+```

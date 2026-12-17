@@ -3,13 +3,13 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. Revision 3 (2026-12-17) answers F-025 and F-026 from COORD-20261217-PO-001. |
+| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. Revision 3 (2026-12-17) answers F-025 and F-026 from COORD-20261217-PO-001. Revision 4 (2026-12-17) answers F-027 from COORD-20261217-PO-002. |
 | Date / proposer | 2026-12-16, DEV |
 | Approver | PO. The session and CSRF assumptions interact with DEC-029 (WP-004). |
 | Related | CORE-012, DEC-018, DEC-028, DEC-029, ADR-001, ADR-003, ADR-004, ADR-018, NFR-002/007, COORD-20261216-PO-005 |
 | Contract | [`backend/contracts/openapi/aegis-api-v1.yaml`](../../backend/contracts/openapi/aegis-api-v1.yaml) (OpenAPI 3.1.1, `x-aegis-contract-status: proposed`) |
-| Checks | `backend/tests/test_openapi_contract.py`, rules in `backend/tests/contract_rules.py`; stack probe `docs/architecture/wp-003-evidence/drf-probe/` |
-| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.3`, SHA-256 `5092e51ad71b6da22960f907aa6d2db21dc4b0246f7ff38ca192b1de25bcf489` (revision 3, answering F-025 and F-026; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest) |
+| Checks | `backend/tests/test_openapi_contract.py`, rules in `backend/tests/contract_rules.py`; reference semantics `backend/tests/test_reference_semantics.py`; PostgreSQL contention `backend/tests/test_pg_contention.py` (CI job `backend-postgres`); isolated foundation `backend/api_foundation/`; stack probe `docs/architecture/wp-003-evidence/drf-probe/` |
+| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.4`, SHA-256 `baa6f11a22504ad96811be65895417ed26d0e478c5e3089010416635ea65ed5c` (revision 4, answering F-027; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest). Revision 3 was `5092e51ad71b…`. |
 
 ## Context
 
@@ -82,16 +82,47 @@ A caller stopped at steps 1 to 4 gets the ordinary answer, with no `Idempotent-R
 
 - **Namespace and binding:** keys live in a per-principal namespace. The first use binds a key to the operation and the `job_id`. The same key from another principal is a different key: it neither replays nor conflicts.
 - **Key bounds:** 8 to 128 printable ASCII characters, compared exactly.
-- **What is stored:** only a 202 (status, body, `Location`), for 24 hours. 401, 403, 404, 409, 422, 429 and 5xx are never stored. A request that ends without a 202 releases its reservation, so the key can be used again.
+- **What is stored:** only a 202 (status, body, `Location`), for 24 hours from `completed_at`. The statement that stores the 202 records `completed_at` immediately before the transaction commits, so the 24 hours start at completion, not at arrival. 401, 403, 404, 409, 422, 429 and 5xx are never stored. A request that ends without a 202 rolls back its reservation, so the key can be used again. The next request with an expired key replaces the record and is a first use.
 - **Replay:** an authorised caller repeating the key for the same target gets the stored 202 with `Idempotent-Replayed: true`, even if the job has moved on. So a client that retries after a timeout sees exactly what the first request did.
 - **Conflicts:** the same key for another job or operation is 422 `idempotency-key-reused`.
-- **Concurrency:** the key is reserved atomically, with a unique (principal, key) record in the same transaction that locks the job row and applies the transition. A second request that finds an open reservation gets 409 `idempotency-key-in-use` at once; it does not wait.
+- **Concurrency:** bounded waiting, described in the next section (F-027).
 - **Authorisation changes:** while permission is revoked or the job is out of scope, the caller gets the ordinary 403 or 404; the record is neither returned nor changed. If authorisation is restored within the 24 hours, the stored 202 is replayed again.
 - **Without a key:** each request is judged against the current state using the table above. The operation is still safe to repeat, except that a job finishing in between turns a later repeat into 409 `job-finished`.
 
 The contract's examples show the first request, a queued job, a repeat without a key and a replay with a key; `test_cancellation_replay_examples_keep_the_job_identity` checks them.
 
-The contract lists ten scenarios in `x-aegis-idempotency.scenarios`: allowed replay, revoked permission, changed scope, unauthenticated, CSRF failure, separate principal, separate principal denied, key reused elsewhere, concurrent repeat and restored authorisation. `test_contract_replay_scenarios_hold_in_the_reference_model` runs each one against an executable reference model (`backend/tests/reference_models.py`, test-only). Further tests check four things:
+### Contention and rollback (F-027)
+
+Revision 3 promised that a second request with an open key gets 409 at once. PostgreSQL cannot see an uncommitted row, and a unique-index insert that conflicts with one waits for the other transaction to end ([PostgreSQL 18, 62.5 Index Uniqueness Checks](https://www.postgresql.org/docs/18/index-unique-checks.html)). Revision 4 therefore specifies bounded waiting, which PostgreSQL provides directly, instead of a separate non-blocking reservation service. A non-blocking mechanism (a committed "in progress" row in its own transaction, or advisory locks) was considered. It would need a second commit per request, cleanup of rows orphaned by crashes, and its own expiry rules, so the extra complexity buys nothing a client can rely on.
+
+One request is one READ COMMITTED transaction (reference: `backend/tests/pg_reference.py`):
+
+1. Authorisation reads (permission, visibility). Plain reads never wait for row locks, so a denied caller never waits for anyone.
+2. Reserve the key: `INSERT … ON CONFLICT (principal, key) DO UPDATE … WHERE completed_at < now − 24 h`. With no conflicting row the record is reserved. A committed, unexpired row is not changed but locked; it is the replay source (same target) or the 422 (other target). An uncommitted row of another open request makes the statement wait for that request.
+3. Lock the job row (`SELECT … FOR UPDATE`) and apply the transition. Requests for the same job with other keys, or without a key, wait here.
+4. Store the 202 and `completed_at` in the record, then commit. The transition and the stored 202 commit together or not at all.
+
+Both waits share one budget, the **contention bound** of 2 seconds (`x-aegis-idempotency.contention-bound`), enforced with `SET LOCAL lock_timeout` set to the remaining budget before each wait. The lock order is always the key record, then the job row, so two requests cannot deadlock. Observable behaviour:
+
+| While the first request (key K, job J) is open, the second request… | …and the first request | Answer to the second request |
+|---|---|---|
+| repeats K for J | commits within the bound | the stored 202 with `Idempotent-Replayed: true`, after the first commits |
+| repeats K for J | rolls back (409, error, lost connection, server stop) | evaluated as a first use: 202 without `Idempotent-Replayed` |
+| repeats K for J | stays open past the bound | 409 `idempotency-key-in-use`, `Retry-After: 1`; nothing stored |
+| sends K for another job J2 | commits | 422 `idempotency-key-reused` |
+| sends K for J2 | rolls back | the second request takes K for J2 (the first committed use binds the key) |
+| is another principal, K for J2 | any | never waits for the first request's key |
+| is another principal, K for J | commits | waits for the job row, then 202 for the current state, with its own record |
+| uses another key, or none, for J | stays open past the bound | 409 `job-busy`, `Retry-After: 1`; nothing stored |
+| is denied (401, 403, 404) | any | the ordinary denial at once; no waiting, no key information |
+
+**Interruption.** A request that ends without committing leaves no transition, no record and no stored response: PostgreSQL rolls back the transaction of a lost connection or stopped server. A client that lost the response repeats the request with the same key and gets either the stored 202 or a fresh evaluation, never a stale result. Retryable 409s carry `Retry-After`; the open request is not affected by them.
+
+**Evidence.** `backend/tests/test_pg_contention.py` runs every contract scenario, and the cases above, on a real PostgreSQL server with one connection and one thread per request. Synchronisation uses the server's own state (`pg_stat_activity` shows the waiting backend) and an event that holds the first request open before it stores its result, not sleeps. Each test checks the exact numbers of committed transitions and records, the response order (the waiting request ends after the first request ends) and wall-clock bounds: a bound case takes at least 2 s and at most 2 s plus the declared tolerance of 1 s; a request that must not wait takes at most 0.5 s. CI job `backend-postgres` runs it against the official `docker.io/library/postgres:18-trixie@sha256:768da55b…` image (the deployment baseline, server 18.7). The run is recorded in [`pg-contention-ci.md`](../architecture/wp-003-evidence/pg-contention-ci.md).
+
+### Scenarios and reference model
+
+The contract lists sixteen scenarios in `x-aegis-idempotency.scenarios`: allowed replay, revoked permission, changed scope, unauthenticated, CSRF failure, separate principal, separate principal denied, key reused elsewhere, restored authorisation, expired record, and six concurrent ones (repeat committed, repeat rolled back, repeat past the bound, other target, other principal, job lock past the bound). Each concurrent scenario states how the first request ends (`first-request`). `test_contract_replay_scenarios_hold_in_the_reference_model` runs each one against an executable reference model (`backend/tests/reference_models.py`, test-only), in which an open request's writes stay invisible until it commits, and `test_contract_scenarios_hold_on_postgresql` runs each one on PostgreSQL. Further tests check four things:
 - A denied caller gets the same answer whether or not a record exists.
 - Only a 202 is stored, and other outcomes release the key.
 - A replay returns the stored reference after the job has moved on.
@@ -101,7 +132,7 @@ The contract lists ten scenarios in `x-aegis-idempotency.scenarios`: allowed rep
 
 When `cancelJob` is implemented, the same scenarios become HTTP tests against the PostgreSQL-backed service, using the reference model as the oracle:
 - Every scenario runs against the real endpoint, with real sessions, CSRF tokens and permission and scope data (WP-005 provides roles; until then a test-only policy).
-- **Concurrency:** two transactions race with the same key. Exactly one gets 202; the other gets 409 `idempotency-key-in-use` or, after the first commits, the replay. No duplicate transition is recorded.
+- **Concurrency:** the cases of `test_pg_contention.py`, repeated through the HTTP endpoint with the production transaction code. One key yields at most one committed transition; waits stay within the contention bound.
 - **Isolation:** two principals use the same key on the same job, and their records stay independent.
 - **Expiry and release:** a record expires after 24 hours; a 409 `job-finished` leaves no record.
 - **No leaks:** for every denied scenario, the response headers and body are byte-identical whether or not a record exists.
@@ -167,6 +198,18 @@ Findings that the implementation must handle:
 
 The DRF and drf-spectacular versions are added to the backend lock only when implementation is authorised. They are re-checked against DEC-056 at that point.
 
+## Isolated API foundation (COORD-20261217-PO-002)
+
+Authorised before the lock, in isolation: `backend/api_foundation/` is its own uv project and lock. It is served only by its test URL configuration (`harness/urls.py`); the product lock (`backend/uv.lock`), settings and URLs are unchanged, which `tests/test_isolation.py` checks. No session is issued and no protected operation is served.
+
+- `aegis_api/problems.py`: the DRF exception handler and Django 404/500 handlers. Every error is `application/problem+json` with `type`, `title`, `status`, `code` and `request_id`. 401 carries the `AEGIS-Session` challenge, 405 carries `Allow`, 429 carries `Retry-After`, and 500 carries no exception text.
+- `aegis_api/request_id.py`: a server-generated `X-Request-ID` per request; a client-supplied value is ignored.
+- `aegis_api/query.py`: strict query parsing from a declaration per operation. Undeclared names give 400 `unknown-parameter` (reported before value errors), repeated parameters, empty values, values out of range, malformed integers, unknown enum values, duplicate list values and date-times without an offset give 400 `validation-error`, each with `#/query/<name>`. DRF's `?format=` override is off. The listJobs declaration used by the tests is compared with the contract.
+- `aegis_api/views.py`: `getApiMeta`, version-only.
+- `tests/test_parity.py`: drf-spectacular generates the schema of the served operations, which must equal the contract for those operations (operationId, tags, effective security, statuses, media types, headers and resolved response schemas). The served set must be exactly `getApiMeta`.
+
+The adoption proposal (versions, supported tuple, licences, transitive lock and audit) is in [`api-foundation-adoption.md`](../architecture/wp-003-evidence/api-foundation-adoption.md). The PO decides on product adoption under DEC-056.
+
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
 **Slice A: API foundation, WP-003.** Only `meta` and `session` are served.
@@ -192,6 +235,7 @@ The DRF and drf-spectacular versions are added to the backend lock only when imp
 
 - No API is served today. A test asserts that `/api/v1/meta`, `/api/v1/session` and `/api/v1/jobs` do not resolve, so this proposal changes no running behaviour, shared schema or authentication assumption.
 - The job resource shape fixes field names that WP-008/015 must keep. New job states are additive values of the open `JobStatus` and need `is_terminal` set correctly.
+- Revision 4 changes from revision 3: the concurrency text of `x-aegis-idempotency` (bounded waiting instead of an immediate 409), the new members `contention-bound`, `ordering`, `interruption` and `atomicity`, the retention start (`completed_at`), the 409 problem `job-busy`, `Retry-After` on 409, and six new scenarios replacing `concurrent-repeat`. No schema changed; `cancelJob` gained one problem code.
 - Revision 3 changes from revision 2: the evaluation order and `x-aegis-idempotency` (per-principal namespace, binding, storage of 202 only, atomic reservation, authorisation changes, ten scenarios), and `x-aegis-pagination` (live keyset semantics). No schema or status code of revision 2 changed.
 - Revision 2 changes from revision 1: the 401 challenge, the CSRF policy, open response objects and enumerations with a separate closed filter enumeration, `is_terminal`, cursor expiry and the tie-breaker, the cancellation table with idempotency scope and the 422 response. Nothing was served in either revision, so no client is affected.
 - `/livez` and `/readyz` keep their WP-002 paths and are not versioned API endpoints.
