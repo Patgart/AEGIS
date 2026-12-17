@@ -170,8 +170,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Blocked for packaged integration on WP-002. Bounded metadata slice accepted. [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision) records preview verification and the later throttle design.
-- **Dependencies:** WP-002 acceptance for integration and final acceptance. Isolated shell work and API design may proceed before that gate under DEC-058.
+- **Status:** In Progress on isolated completion work. [COORD-20261217-PO-008](AGENT_COORDINATION.md#coord-20261217-po-008--wp-003-completion-assignment) assigns all remaining WP-003 tasks; default routing, packaged integration and final acceptance remain blocked by WP-002.
+- **Dependencies:** WP-002 acceptance for default routing, packaged integration and final acceptance. Isolated API and shell candidate work proceeds under DEC-058. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
   - ADM-018: Support English-first internationalisation, light/dark/system appearance and consistent navigation.
@@ -185,7 +185,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-025](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7803932032), tested `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`, submitted `a6f522039619780ae38dc324dd590ac8b5683160ad524243485ffe34c79d5717`.
 - **Verification evidence:** [CI 50034221559](https://github.com/Patgart/AEGIS/actions/runs/50034221559) passes. Both architecture preview logs show 58 matched checks and the relay-shared throttle bucket. App image starts with a notice omission and control-socket warning. Deployment jobs remain failed.
 - **Review decision and revision:** Discovery reviewed at `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`. Bounded metadata acceptance at `60713ca93fe` stands. ADR-014 and revision 5 remain locked. Option C is approved for the eventual metadata route.
-- **Remaining risks / blockers:** WP-002 and F-018 gate default registration and packaging. F-031/F-032 app-image candidate corrections are assigned. Protected endpoint evidence and F-029 remain with their owning work packages.
+- **Remaining risks / blockers:** [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision) covers F-031/F-032 and exact app-image applicability evidence. F-018 still gates WP-002. Protected implementation and F-029 remain with their owning work packages.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
