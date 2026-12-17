@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T14:22:46Z |
+| Last updated (UTC) | 2026-12-17T15:12:51Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 isolated API foundation under PO-008. App-image candidate corrections accepted. WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-026](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7805677318) at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c` (tested), submitted `d8fabd7eb4ddbb8892510cbcc9207d8c34fc3f6c5a6098d6079a94512f9a5e55` |
+| Active work | WP-003 boundary Changes Requested (F-033/F-034). WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-027](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7810136350) at `be620f74ac424ab00254876f8cd7146561ccbec9cc00ddc1b37250ad6177f741` (tested), submitted `d7fbf52d4bcaac00d7d457ed5935e94cfca56dea82218426e6d38d40542a91c0` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-031/F-032 accepted for the reviewed candidate. Both Perl dispositions and the prior SQLite review are resolved for the exact images. Both deployment jobs still fail. Local Docker access was denied and full deployment logs were unavailable through the connector. WP-002, default routes and WP-003 packaged acceptance remain gated.
+Accepted the isolated pager. F-033 and F-034 block acceptance of the protected boundary. The exact app-image recheck supports carrying forward the Perl and SQLite dispositions. Both deployment jobs still fail. Local Docker access was denied and full deployment logs were unavailable through the connector. WP-002, default routes and WP-003 packaged acceptance remain gated.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-009](../AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice) within PO-008 and then prepares the frontend/API preview. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261217-PO-010](../AGENT_COORDINATION.md#coord-20261217-po-010--wp-003-pager-approval-and-protected-boundary-corrections) within PO-008 and continues the independent frontend preview. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

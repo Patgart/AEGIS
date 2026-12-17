@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / SEC-007 / SEC-009 — Isolated pager and boundary review (2026-12-17 UTC)
+
+- **PO decision at `be620f74ac424ab00254876f8cd7146561ccbec9cc00ddc1b37250ad6177f741`:** Accept isolated pager behavior and request changes for the unsafe HTTP boundary and sanitized diagnostics. Preserve the exact locked contract. No production exposure authorized.
+- **App-image applicability:** Carry forward the three existing decisions after exact-image evidence recheck for this candidate only. No risk exception. See [COORD-20261217-PO-010](AGENT_COORDINATION.md#coord-20261217-po-010--wp-003-pager-approval-and-protected-boundary-corrections).
+
 ### DEC-053 / SEC-009 — App-image candidate acceptance (2026-12-17 UTC)
 
 - **PO decision at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`:** Accept F-031 and F-032 for the bounded image candidate. Approve both Perl applicability entries and close the prior provisional SQLite determination for the exact reviewed image IDs and package versions. Require revalidation on a rebuilt image and reassessment on upstream fix or component changes. No risk exception. See [COORD-20261217-PO-009](AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice).
