@@ -231,6 +231,13 @@ The isolated foundation of PO-002/PO-003 (`backend/api_foundation/`, own lock) w
 3. Packaged runtime: the app image ships `THIRD-PARTY-NOTICES.txt` for the runtime closure, and the runtime-only startup check runs against the built image, not only a `--no-dev` environment.
 4. Same-origin routing: Caddy forwards `/api/v1/` to the app in both proxy modes and the health endpoints keep their behaviour (deployment suite).
 
+**Pre-registration evidence (COORD-20261217-PO-006).** Deployment-suite section `37-api-preview` measured `getApiMeta` behind Caddy with a test-only Compose overlay (no change to the image, default routes, bundle or trust boundaries); details and logs in [`api-preregistration.md`](../architecture/wp-003-evidence/api-preregistration.md). Status of the checks above, deploy run 50030229073 at `5da001a`, amd64 and arm64:
+
+1. Trusted client address: measured. The throttle keys on Caddy's TCP peer in both modes; client-supplied `X-Forwarded-For`, `Forwarded` and `X-Real-IP` never change it. Integrated: clients reaching Caddy directly get their own bucket; loopback clients of the published port share the ingress gateway's. Relay: every public client shares the operator proxy's bucket.
+2. Multi-worker behaviour: measured. With 2 workers the effective limit was 2 × rate (10 of 40 at 5/min, 120 of 150 at the 60/min default). Production policy: PO decision requested (options A–D and the DEV recommendation in the evidence file).
+3. Packaged runtime: the runtime-only smoke check passes inside the built image; the image ships no `THIRD-PARTY-NOTICES.txt` (prerequisite P1). gunicorn's control socket fails on the read-only root filesystem at every start (P3).
+4. Same-origin routing: Caddy forwards `/api/v1/` in both modes with valid TLS and unchanged health behaviour; the default URL configuration does not register the route or the problem handlers (P2).
+
 **Query error pointers (F-030).** `#/query/<name>` carries the decoded parameter name as one RFC 6901 reference token (`~` as `~0`, `/` as `~1`), in URI fragment form (UTF-8, percent-encoded where needed, so `%` becomes `%25`). Simple names are unchanged.
 
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)

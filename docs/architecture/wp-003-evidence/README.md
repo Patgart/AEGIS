@@ -9,6 +9,7 @@
 | `compact-menu-dark.png` | 390 px wide layout with the menu opened, dark |
 | `drf-probe/` | Disposable DRF/drf-spectacular compatibility probe (own lock, run in CI) |
 | `pg-contention-ci.md` | F-027 PostgreSQL contention evidence (CI job `backend-postgres`) |
+| `api-preregistration.md`, `logs/run-5da001a-*/` | PO-006 pre-registration evidence: `getApiMeta` behind Caddy in both proxy modes, two workers, packaged runtime (suite section 37) |
 | `api-foundation-adoption.md` | DRF/drf-spectacular adoption proposal for the isolated API foundation (DEC-056) |
 
 The run was made on 2026-12-16 at implementation revision `1f08bec`, with Node 26.15.0 and Playwright 1.63.0, against a `dist/` built by `npm run build`. Result: 13 passed, 0 failed:
