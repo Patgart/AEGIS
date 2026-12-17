@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 contract revision 2 — 2026-12-17 UTC
+
+- **RSK-009:** F-025 requires current authorization before cancellation replay or key probes can affect a response. Require tests that cover permission revocation and changed object visibility at the jobs gate. F-026 requires accurate pagination consistency guarantees for changing data. These are design findings. The current candidate serves no API.
+- **RSK-018:** F-018 and the official-image scan gate retain their current treatment. The disposable DRF probe does not constitute runtime dependency acceptance. Risk ratings and ownership stay in force. See [COORD-20261217-PO-001](AGENT_COORDINATION.md#coord-20261217-po-001--wp-003-api-contract-lock-corrections).
+
 ### WP-003 contract review — 2026-12-16 UTC
 
 Source: [DEV-018](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781991290) and [COORD-20261216-PO-006](AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections). Resolve the HTTP authentication, CSRF origin and compatibility issues before locking v1. Runtime permission and data isolation require implementation evidence at the owning gate. The isolated shell has no protected endpoint implementation. F-018 retains its existing treatment and risk rating.

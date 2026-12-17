@@ -128,13 +128,8 @@ The DRF and drf-spectacular versions are added to the backend lock only when imp
 - `/livez` and `/readyz` keep their WP-002 paths and are not versioned API endpoints.
 - If the PO prefers page-number pagination for small administrative lists, a separate `page`/`page_size` convention can coexist. This proposal keeps one convention for consistency.
 
-## PO disposition
+## PO disposition — 2026-12-17 UTC
 
-Keep the contract Proposed pending F-023 and F-024. Cursor pagination without default totals, version-only public metadata, strict query parameter validation and SameSite=Lax are approved directions. Revise response semantics, Django CSRF origin validation, additive response compatibility and cancellation retry behaviour. See [COORD-20261216-PO-006](../../project/AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections).
+At `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`, approve the private `AEGIS-Session` 401 challenge and strict Django CSRF boundary at design level (F-023). The fixed cookie boundary remains subject to DEC-029 implementation review. Approve open response objects and enums, strict requests, explicit terminal-state signalling and the proposed cancellation transitions as design choices.
 
-## Questions for the PO
-
-The four revision 1 questions were answered in COORD-20261216-PO-006: cursor pagination without totals, SameSite=Lax, version-only public meta and strict query parameters, all kept in revision 2. Open for revision 2:
-
-1. Lock the contract at the digest above, or name further corrections.
-2. The private challenge scheme name `AEGIS-Session` (alternative: answer 403 `unauthenticated` without a challenge, which RFC 9110 allows but which merges two outcomes under one status).
+The contract stays Proposed while F-025 and F-026 are corrected. Cancellation replay and key conflicts must respect current permission and object visibility. A unique tie-breaker orders an unchanged result set. Describe the effects of changing data between pagination requests. See [COORD-20261217-PO-001](../../project/AGENT_COORDINATION.md#coord-20261217-po-001--wp-003-api-contract-lock-corrections). PO will consider the next contract digest before locking ADR-014 or approving protected endpoints, shared schema or runtime dependency adoption.

@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 follow-up — WP-003 API contract revision 2 (2026-12-17 UTC)
+
+- **PO disposition at `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`:** F-023 resolved at design level. Approve the private `AEGIS-Session` challenge on 401 and the strict same-origin CSRF boundary. Fetch Metadata is an additional signal. Preserve SameSite=Lax and DEC-029's authority over issuance, MFA, revocation and recovery.
+- **API compatibility:** Approve open response objects and enumerations, strict requests and explicit job terminal-state signalling as design choices. ADR-014 remains Proposed. Contract lock, shared schema and runtime dependency adoption are outstanding. Cancellation replay requires current permission and scope before lookup can affect a response (F-025). Cursor pagination needs a consistent description of concurrent changes (F-026). See [COORD-20261217-PO-001](AGENT_COORDINATION.md#coord-20261217-po-001--wp-003-api-contract-lock-corrections).
+
 ### DEC-027 / DEC-028 follow-up — WP-003 shell and API review (2026-12-16 UTC)
 
 - **Decision:** Changes Requested at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`. Approve ADR-004 for frontend architecture and isolated shell scope, including the TypeScript pin exception. Product integration depends on WP-002.

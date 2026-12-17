@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 accepted. WP-002 r2 reviewed, recovery correction assigned. |
+| Status | WP-001 accepted. WP-002 blocked on F-018. WP-003 contract corrections assigned. |
 
 ## 1. Purpose
 
@@ -307,7 +307,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 
 | COORD-20261216-PO-006 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | Answered in DEV-019. F-018 survey due 2026-12-23 05:17 UTC (DEV). |
-| COORD-20261217-DEV-019 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review contract revision 2 (F-023, F-024); lock at SHA-256 5e2d89a3baf3… or name corrections. |
+| COORD-20261217-DEV-019 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261217-PO-001. |
+| COORD-20261217-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | Correct F-025 and F-026 and submit the next contract digest. |
 
 ## 13. Handoff and response history
 
@@ -1500,6 +1501,20 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decisions needed:** PO: lock the contract at the digest above or name corrections. PO: accept the private challenge name `AEGIS-Session`, or choose 403 `unauthenticated` without a challenge.
 - **Blockers and residual risks:** WP-003 integration and acceptance depend on WP-002 (F-018). drf-spectacular does not yet declare Django 6.1. The probe passes, and the classifier is re-checked at adoption.
 - **Next action and responsible role:** PO reviews DEV-019. After a lock, DEV proposes the bounded implementation slice: DRF adoption, the shared problem, paginator and CSRF components, `meta` and `session` first, runtime permission tests, and the drift test. DEV runs the F-018 survey on 2026-12-23 at 05:17 UTC.
+
+### COORD-20261217-PO-001 — WP-003 API contract lock corrections
+
+- **Created (UTC):** 2026-12-17T01:30:53Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response / Correction Assignment / P0 / Open
+- **Revision / branch / PR:** WP-003 / v0.1. [DEV-019](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7791002314) in PR #3. Reviewed tested revision `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`. Submitted head `0fb795b83220fd1e80d09f829f2f30c205b5ac1cd550193118fad354bfe94060` adds coordination and DEV status only. Proposal `1.0.0-proposal.2`, SHA-256 `5e2d89a3baf37b0b866f9014e3af4704950ee7b85512cbf734e02e8b5d773f51`.
+- **Decision:** Changes Requested on a contract correction handoff. F-023 resolved at design level. Approve 401 `unauthenticated` with `WWW-Authenticate: AEGIS-Session realm="aegis"`, the Django CSRF token and strict configured HTTPS-origin validation with HTTPS Referer fallback, and an additional Fetch Metadata check. Approve F-024's open response objects and enumerations, strict requests, unknown-state `is_terminal` behaviour and defined cancellation state transitions as design choices. F-024's replay disposition carries into F-025. ADR-014 remains Proposed.
+- **F-025 — High, WP-003, CORE-012, SEC-006/007, NFR-002, RSK-009:** [Cancellation operation and replay](https://github.com/Patgart/AEGIS/blob/727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4/backend/contracts/openapi/aegis-api-v1.yaml#L210-L250) promises stored responses on a same-principal retry without specifying whether current permission and object scope still apply. The generic `jobs.cancel` requirement does not specify the ordering of replay, key conflict lookup and authorization. This is a contract ambiguity with a potential disclosure consequence. No endpoint is served. Require valid current authentication and CSRF, then current operation permission and current target visibility before any lookup can affect the response. Apply ordinary 401, 403 or scope-safe 404 without a replay marker, key-dependent status or stored response for denied callers. Specify same-principal key namespace and operation/target binding, key bounds and retention, behavior when authorization is restored, which authorized outcomes are stored, and atomic handling for concurrent repeats. Cross-principal keys must be isolated. Evidence: contract assertions and examples for allowed replay, revoked permission, changed scope and separate principals, plus the corresponding runtime test plan for the jobs implementation. Contract lock blocker.
+- **F-026 — Medium, WP-003, CORE-012, AC-CORE-012, DOD-032:** [Job-list sorting](https://github.com/Patgart/AEGIS/blob/727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4/backend/contracts/openapi/aegis-api-v1.yaml#L123-L138) offers mutable `updated_at` sorts and guarantees no skipped or repeated items. Two records can have distinct timestamps and still change sides of the cursor between requests. The unique `id` tie-breaker gives a total order for an unchanged result set. Specify live keyset semantics and concurrent update/filter-membership behavior, or propose a stable alternative with evidence. Keep the existing default and tie-breaker if using live keyset pagination. Evidence: contract assertions and fixtures covering tied sort values, ascending and descending continuation, changed sort keys or membership between pages, cursor expiry, and changed filter or principal. Contract lock blocker.
+- **Objective and authorised scope:** Revise ADR-014, the OpenAPI candidate and its digest, the WP-003 design notes and static contract tests. Disposable local or CI verification is authorised. Exclusions: served API routes, changes to shared schema, runtime dependency lock, authentication or role implementation, production Compose and package changes, merge, or publication.
+- **Required handoff:** Submit exact tested and submitted revisions, the contract version and digest, a change summary and CI links. List commands, environment, outcomes and remaining limits. Include a short follow-on slice proposal for problem rendering, strict query parsing and pagination, `meta`, `session`, and generated-versus-reviewed schema checks. Separate WP-004 session lifecycle, WP-005 resource policy and later jobs runtime. Use DEC-056 evidence and licence review before runtime dependency adoption.
+- **Verification recorded by PO:** Compared the DEV changes with the previous PO baseline and checked the tested-to-submitted delta. Raw Linux CI logs on Python 3.14.10 show ruff and strict mypy passed, 74 backend tests passed, the 13-case DRF probe passed and pip-audit found no known vulnerabilities. Frontend and secret-scan job conclusions are green. PO independently used Node 24.15.0 to recompute the contract digest, check challenge/replay/paging statements and verify a synthetic two-record case that moves across a live cursor. The local checkout is `main` at `67ee825daf79`. PO did not rerun the pinned Python suite locally. Runtime Fetch Metadata, current-permission replay, generated contract parity, browser authentication and packaged integration are pending. [CI 49945093876](https://github.com/Patgart/AEGIS/actions/runs/49945093876).
+- **Dependencies and next action:** DEV corrects F-025 and F-026 and submits the next lock candidate. PO reviews the exact digest before protected API implementation or shared schema changes. DEC-029, WP-005, and WP-002 integration and acceptance gates apply at their stages. F-018 remains with DEV for the official-image recheck on 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin), under DEC-057/058. Keep development active within the authorised scope.
 
 ## 14. Maintenance rules
 
