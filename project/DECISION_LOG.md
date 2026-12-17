@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 — WP-003 contract lock and bounded backend adoption (2026-12-17 UTC)
+
+- **PO approval at `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c`:** Accept ADR-014 and lock version `1.0.0-proposal.5` at SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`. This records approval of the reviewed bytes. Runtime jobs and session behavior require separate implementation evidence.
+- **Adoption:** Proceed with runtime DRF 3.18.3 and CI/development-only drf-spectacular 0.30.0 in the public metadata candidate. Real PostgreSQL reference evidence closes F-027 in the reviewed scope. The isolated runtime-only boot and schema tests close F-028 in the reviewed scope. Preserve F-029 for the future jobs decision and runtime review. See [COORD-20261217-PO-004](AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation).
+
 ### DEC-027 D-03 / DEC-028 / DEC-056 — WP-003 revision 4 and dependency placement (2026-12-17 UTC)
 
 - **PO decision at `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1`:** Accept bounded waiting and atomic transition/replay semantics as the API design direction. Keep ADR-014 Proposed until aggregate timing is supported by code and synchronized PostgreSQL evidence (F-027).

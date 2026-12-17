@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 contract lock and isolation evidence — 2026-12-17 UTC
+
+- **RSK-009:** Reference PostgreSQL tests now cover the shared contention deadline and rollback. F-029 tracks lock identity collisions before jobs implementation approval. Verify current permission and visibility, isolation and contention at the eventual HTTP gate. No rating reduction.
+- **RSK-018 / RSK-021 / RSK-034:** The isolated runtime-only closure excludes schema tooling and passes the locked audit and notices checks. Repeat these checks in the backend candidate. F-018 and existing risk ratings remain in force. See [COORD-20261217-PO-004](AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation).
+
 ### WP-003 contract revision 4 and foundation — 2026-12-17 UTC
 
 - **RSK-009:** Real PostgreSQL reference evidence supports the tested retry and rollback behavior. Require aggregate wait evidence for F-027 and preserve current authorization checks in the eventual HTTP implementation. No jobs endpoint is served.

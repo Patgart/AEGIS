@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T02:10:03Z |
+| Last updated (UTC) | 2026-12-17T02:34:50Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 — Changes Requested on contract revision 4 (F-027) and candidate runtime separation (F-028). WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-021](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7792474225) at `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1` (tested), submitted `a9934cdd4eae3505f0fb904e9dd40cb5b829ba345d3167cbe87c40a13eadd642` |
+| Active work | WP-003 — In Progress on public API metadata. WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-022](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7792869296) at `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c` (tested), submitted `0c25c28fd3db86f7dfa9538f03a08703972245bab462f1ad52354bf143eecb2c` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-CI verifies the tested PostgreSQL retry and rollback cases and the isolated API foundation. ADR-014 remains Proposed while DEV verifies a shared contention deadline. DRF is approved for the bounded backend candidate; drf-spectacular is approved for CI/development only. PO checked the digest, wheel hashes and source boundaries. Local Docker access was denied. The runtime-only boot, aggregate PostgreSQL timeout and packaged integration remain pending.
+ADR-014 accepted and revision 5 locked at SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`. PostgreSQL reference and isolated startup verification close F-027 and F-028 in the reviewed scopes. F-029 remains at the future jobs gate. PO independently verified the contract digest and source boundaries. Local Docker access was denied. Packaged startup and protected API behavior remain unverified.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-003](../AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation) and submits the revised contract, PostgreSQL evidence, runtime-only smoke test and schema parity evidence. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261217-PO-004](../AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation) for the locked public metadata backend candidate and submits exact evidence. F-018 is rechecked on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

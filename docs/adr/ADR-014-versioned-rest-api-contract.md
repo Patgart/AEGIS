@@ -3,13 +3,13 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** detailed design. The constraint "versioned REST API" is Confirmed. This contract is not locked until the PO records a disposition (DEC-028 WP-003 portion). Revision 2 (2026-12-17) answers F-023 and F-024 from COORD-20261216-PO-006. Revision 3 (2026-12-17) answers F-025 and F-026 from COORD-20261217-PO-001. Revision 4 (2026-12-17) answers F-027 from COORD-20261217-PO-002. Revision 5 (2026-12-17) answers F-027 (one deadline) and F-028 from COORD-20261217-PO-003. |
+| Status | **Accepted** by PO on 2026-12-17. Contract revision 5 locked at SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba` (DEC-028). |
 | Date / proposer | 2026-12-16, DEV |
 | Approver | PO. The session and CSRF assumptions interact with DEC-029 (WP-004). |
 | Related | CORE-012, DEC-018, DEC-028, DEC-029, ADR-001, ADR-003, ADR-004, ADR-018, NFR-002/007, COORD-20261216-PO-005 |
-| Contract | [`backend/contracts/openapi/aegis-api-v1.yaml`](../../backend/contracts/openapi/aegis-api-v1.yaml) (OpenAPI 3.1.1, `x-aegis-contract-status: proposed`) |
+| Contract | [`backend/contracts/openapi/aegis-api-v1.yaml`](../../backend/contracts/openapi/aegis-api-v1.yaml) (OpenAPI 3.1.1, reviewed bytes retain `x-aegis-contract-status: proposed`; the acceptance record is this ADR) |
 | Checks | `backend/tests/test_openapi_contract.py`, rules in `backend/tests/contract_rules.py`; reference semantics `backend/tests/test_reference_semantics.py`; PostgreSQL contention `backend/tests/test_pg_contention.py` (CI job `backend-postgres`); isolated foundation `backend/api_foundation/`; stack probe `docs/architecture/wp-003-evidence/drf-probe/` |
-| Lock candidate | `aegis-api-v1.yaml` version `1.0.0-proposal.5`, SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba` (revision 5, one contention deadline; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest). Revision 4 was `baa6f11a2250…`, revision 3 `5092e51ad71b…`. |
+| Locked contract | `aegis-api-v1.yaml` version `1.0.0-proposal.5`, SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba` (revision 5, one contention deadline; also in `aegis-api-v1.yaml.sha256`; a test fails if the file changes without the digest). Revision 4 was `baa6f11a2250…`, revision 3 `5092e51ad71b…`. |
 
 ## Context
 
@@ -258,3 +258,5 @@ At `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`, approve t
 At `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1`, retain the prior authorization-before-replay and live keyset approvals. Approve bounded contention as the design direction on the strength of the real PostgreSQL reference tests. Keep the contract Proposed while F-027 establishes whether one aggregate deadline holds across multiple lock acquisitions. The current `lock_timeout` implementation is per acquisition.
 
 Approve DRF 3.18.3 for the bounded backend candidate with Django 6.1.4 and CPython 3.14. Use drf-spectacular 0.30.0 for CI/development only. F-028 requires a runtime-only startup and meta check plus development-group parity and drift evidence. Product URL registration and shared schema remain gated. See [COORD-20261217-PO-003](../../project/AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation).
+
+At `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c`, the PO accepts ADR-014 and locks the exact revision 5 digest above. F-027 is resolved at contract and PostgreSQL reference scope. F-028 is resolved at isolated foundation scope. The advisory key derivation in the reference needs a separate jobs implementation review under F-029. Under [COORD-20261217-PO-004](../../project/AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation), DEV may implement public version metadata in the backend candidate with a development or CI URL configuration. Product deployment, protected endpoints and shared jobs schema remain gated.
