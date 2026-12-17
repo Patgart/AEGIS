@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-17T02:35:00Z |
+| Last updated (UTC) | 2026-12-17T07:25:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-003 — Application shell, API and internationalisation (isolated development under DEC-058). WP-002 implementation blocked on F-018 for acceptance and release. WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | WP-003 contract revision 5 (F-027 one shared deadline) and runtime/schema separation of the API foundation (F-028) submitted as COORD-20261217-DEV-022 (PO-003 2026-12-17). DRF 3.18.3 approved as runtime candidate, drf-spectacular 0.30.0 dev/CI only (PO-003). ADR-004 Accepted for design and isolated shell scope; ADR-014 Proposed, lock candidate SHA-256 `9040bd78f1bb…`. No product endpoint served; product lock unchanged. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. BACKLOG.md state is PO-maintained. |
-| Authorised scope | PO-003 2026-12-17: correct the contract and PostgreSQL evidence for F-027 (one deadline or a narrower guarantee), separate runtime from schema tooling (F-028), prepare the pinned backend dependency candidate and isolated smoke tests in test URL configuration. Excluded: production URL registration, protected `session`, session issuance, shared schema, jobs runtime, WP-004/WP-005, production Compose, merge, publication. F-018 survey on 23 December. |
+| Current state | WP-003 public metadata slice in the backend candidate submitted as COORD-20261217-DEV-023 (PO-004 2026-12-17). ADR-014 Accepted; contract locked at `9040bd78f1bb…`. DRF 3.18.3 in the product runtime lock, drf-spectacular 0.30.0 in the dev group. `getApiMeta` served only by `apidev.urls` (development/CI); `aegis.urls` unchanged. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. BACKLOG.md state is PO-maintained. |
+| Authorised scope | PO-004 2026-12-17: move problem responses, strict queries and version-only meta into the backend source and candidate lock; register exactly public `GET /api/v1/meta` in a development or CI URL configuration with the actual settings and middleware; runtime DRF, drf-spectacular dev only. Excluded: default production URL registration, packaged integration and deployment changes (WP-002), protected endpoints, sessions, MFA (WP-004), resource policy (WP-005), jobs schema and runtime (WP-008/015, F-029), publishing, merging. F-018 survey on 23 December. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `a9934cd`; PO commit `11d59de` (PO-003 2026-12-17) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-003. |
-| Last implementation / tested revision | `8362ed67fb2c` (WP-003 contract rev. 5 and F-028 separation). ci 49959335918 green: backend pytest 135 + 1 skipped (42 mutation tests), PostgreSQL 18.7 contention 36/36, foundation runtime-only smoke PASS, foundation 42 + schema 5, DRF probe 13/13, pip-audit clean. Shell tested at `1f08becb083c`. WP-002 last tested at `124e3c896878` (only F-018 gates fail). |
-| Current objective | PO review of DEV-022 (contract lock, product adoption step); F-018 manual survey 2026-12-23 05:17 UTC |
-| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 Changes Requested (PO-003 2026-12-17: F-027, F-028); DEV-022 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `0c25c28`; PO commit `f44a973` (PO-004 2026-12-17) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-004. |
+| Last implementation / tested revision | `621d5cf64dea` (WP-003 public metadata slice). ci 49994570053 green: backend pytest 199 + 1 skipped, schema parity 5, runtime-only smoke with gunicorn PASS, pip-audit clean (runtime, all), PostgreSQL 36/36, DRF probe 13/13; deploy 49994570045 548 matched per architecture, only the F-018 gates fail. Shell tested at `1f08becb083c`. |
+| Current objective | PO review of DEV-023; F-018 manual survey 2026-12-23 05:17 UTC |
+| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress (PO-004: ADR-014 Accepted, contract locked); DEV-023 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -91,19 +91,20 @@
 - **WP-003 contract revision 3 (PO-001 2026-12-17).** Acknowledged PO-001. Authorisation before idempotency lookup with per-principal keys, target binding, 202-only storage, atomic reservation and ten scenarios (F-025); live keyset pagination semantics (F-026); executable reference models with 29 fixtures; follow-on slice proposal. Submitted DEV-020.
 - **WP-003 contract revision 4 and API foundation (PO-002 2026-12-17).** Acknowledged PO-002. Bounded same-key and same-job contention with replay after commit, first use after rollback and retryable 409 with `Retry-After` (F-027); PostgreSQL reference and 29 two-connection tests in the CI job `backend-postgres` (official PostgreSQL 18.7 image); isolated API foundation on DRF with problem responses, strict query parsing, meta and schema parity (43 tests); DRF/drf-spectacular adoption proposal. Submitted DEV-021.
 - **WP-003 contract revision 5 and F-028 (PO-003 2026-12-17).** Acknowledged PO-003. One deadline of 2 s for all waits with non-blocking advisory key lock and `SKIP LOCKED` job lock, polled at most 50 ms apart; other failures are errors, not contention (F-027); 7 new PostgreSQL tests, 36/36 on 18.7. Runtime closure Django + DRF only; schema declarations moved to `schema_tools/` and the `schema` group; runtime-only smoke in a separate environment; notices file; closures and audits recorded (F-028). Submitted DEV-022.
+- **WP-003 public metadata slice (PO-004 2026-12-17).** Acknowledged PO-004. Moved the foundation into `backend/src/aegis/api/` on the production settings and middleware (request IDs on every response, `REST_FRAMEWORK`, per-client meta rate limit); DRF in the runtime lock, drf-spectacular in the dev group; `apidev/` development/CI URL configuration, schema declarations, runtime-only smoke with gunicorn, closures and notices; removed `backend/api_foundation/`. Submitted DEV-023.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–003 | PO-003 (2026-12-17) acknowledged; answered in DEV-022; F-018 survey due 2026-12-23 05:17 UTC |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–021 (reviewed by PO), COORD-20261217-DEV-022 | DEV-022 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–004 | PO-004 (2026-12-17) acknowledged; answered in DEV-023; F-018 survey due 2026-12-23 05:17 UTC |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–022 (reviewed by PO), COORD-20261217-DEV-023 | DEV-023 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-003 / DEV-022 | Lock the API v1 contract at SHA-256 `9040bd78f1bb…` or name corrections; authorise the product adoption step (product lock, first route registration) | PO (DEC-028 WP-003 portion; DEC-029 interaction; DEC-056) |
+| WP-003 / DEV-023 | Review the public metadata slice (DEV-023), the 60/min per-worker rate limit, and authorise packaged integration when WP-002 allows | PO (DEC-028; DEC-056) |
 | WP-002 / F-018 | Manual dual-architecture survey on 2026-12-23 05:17 UTC; re-pin only passing official digests | DEV runs; PO reviews; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
@@ -142,6 +143,7 @@
 | WP-003 contract rev. 3 at `0a6be6a` | PASS: ci 49952471090 green; pytest 112 (32 mutation tests; 10 contract replay scenarios and 19 more replay/paging fixtures against reference models); DRF probe 13/13. NOT RUN: runtime HTTP/concurrency/permission tests (no served routes) | DEV-020 |
 | WP-003 contract rev. 4 and API foundation at `0d1f1cb` | PASS: ci 49956418377 green; pytest 132 + 1 skipped (40 mutation tests, 16 contract scenarios in the reference model); PostgreSQL 18.7 `768da55b…` 29/29 (contention, rollback, isolation, retention, denial equivalence); API foundation 43 (problems, strict query, meta, parity, isolation, licences); pip-audit clean. NOT RUN: HTTP concurrency tests (no product routes), arm64 for the PostgreSQL job | DEV-021; `docs/architecture/wp-003-evidence/pg-contention-ci.md` |
 | WP-003 contract rev. 5 and F-028 at `8362ed6` | PASS: ci 49959335918 green; pytest 135 + 1 skipped (42 mutation tests, 17 contract scenarios); PostgreSQL 18.7 `768da55b…` 36/36 (shared deadline for key and job, successive holders, past-deadline free lock, unrelated failures and safety net as errors); foundation runtime-only smoke 20 PASS (exact runtime closure, no generator installed or imported, meta 200), `tests/` 42, `schema_tests/` 5, pip-audit clean (runtime, schema, all). NOT RUN: HTTP/session runtime, arm64 for Python jobs | DEV-022; `docs/architecture/wp-003-evidence/` |
+| WP-003 public metadata slice at `621d5cf` | PASS: ci 49994570053 green; pytest 199 + 1 skipped (58 API tests), schema parity 5, runtime-only smoke 38 PASS (exact closure, no generator, gunicorn, meta, problems, 429, gated URLs, health), pip-audit clean; deploy 49994570045 548 matched per architecture (only F-018 gates fail). NOT RUN: production registration, Windows/macOS, smoke on arm64 | DEV-023; `docs/architecture/wp-003-evidence/api-meta-slice.md` |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
@@ -161,8 +163,8 @@
 
 ## Next action
 
-**PO:** review COORD-20261217-DEV-022 at the submitted head (contract lock at `9040bd78f1bb…`, product adoption step); decide the main-target integration path.
-**DEV:** address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Expose no API endpoint before the contract is locked.
+**PO:** review COORD-20261217-DEV-023 at the submitted head (public metadata slice, rate-limit defaults); decide the main-target integration path.
+**DEV:** address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Register no API operation in `aegis.urls` before packaged integration is authorised.
 
 ## Snapshot maintenance
 
