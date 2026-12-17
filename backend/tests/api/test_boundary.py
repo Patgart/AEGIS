@@ -48,8 +48,21 @@ def signed_in(name: str | None, **extra: Any) -> Client:
     return client
 
 
-def send(client: Client, method: str, path: str, **headers: str) -> Any:
-    return getattr(client, method)(path, **headers)
+def send(
+    client: Client,
+    method: str,
+    path: str,
+    body: bytes = b"",
+    content_type: str = "application/json",
+    /,
+    **headers: str,
+) -> Any:
+    """Unsafe methods send exactly ``body`` (empty by default, as a browser ``fetch`` with
+    no body does); Django's ``Client.post`` would otherwise send an empty multipart form."""
+    any_client: Any = client
+    if method == "get":
+        return any_client.get(path, **headers)
+    return any_client.generic(method.upper(), path, body, content_type=content_type, **headers)
 
 
 def csrf_token(client: Client) -> str:
@@ -458,3 +471,228 @@ def test_default_settings_load_no_boundary_or_paging_component(settings_module: 
     assert result.returncode == 0, result.stderr
     expected_meta = 404 if settings_module == "aegis.settings" else 200
     assert result.stdout.strip().startswith(f"[{expected_meta}, 404, 404]")
+
+
+# --- F-033: header-only token source and JSON-only bodies (COORD-20261217-PO-010) ----------
+
+
+def cancel(
+    world: fx.World, client: Client, body: bytes, content_type: str, /, **headers: str
+) -> Any:
+    job = a_job(world, "running")
+    response = send(client, "post", f"{BASE}/jobs/{job}/cancel", body, content_type, **headers)
+    return response, job
+
+
+@pytest.mark.parametrize(
+    "header", [None, "x" * 64, "short"], ids=["no header", "bad header", "malformed header"]
+)
+def test_form_field_token_never_replaces_the_header(world: fx.World, header: str | None) -> None:
+    client = signed_in("alice")
+    token = csrf_token(client)
+    headers = dict(GOOD)
+    if header is not None:
+        headers["HTTP_X_CSRFTOKEN"] = header
+    form = f"csrfmiddlewaretoken={token}".encode()
+    for content_type in ("application/x-www-form-urlencoded", "multipart/form-data; boundary=B"):
+        body = (
+            form
+            if "urlencoded" in content_type
+            else (
+                b'--B\r\nContent-Disposition: form-data; name="csrfmiddlewaretoken"\r\n\r\n'
+                + token.encode()
+                + b"\r\n--B--\r\n"
+            )
+        )
+        response, job = cancel(world, client, body, content_type, **headers)
+        assert response.status_code == 403, content_type
+        assert problem(response)["code"] == "csrf-failed"
+        assert world.jobs[job].status == "running"
+
+
+UNSUPPORTED_BODIES = [
+    ("application/x-www-form-urlencoded", b"a=1"),
+    (
+        "multipart/form-data; boundary=B",
+        b'--B\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--B--\r\n',
+    ),
+    ("text/plain", b'{"a": 1}'),
+    ("text/plain;charset=UTF-8", b"x"),
+    ("application/xml", b"<a/>"),
+    ("application/jsonx", b"{}"),
+    ("application/merge-patch+json", b"{}"),
+    ("", b"{}"),
+]
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"), UNSUPPORTED_BODIES, ids=[c or "none" for c, _ in UNSUPPORTED_BODIES]
+)
+def test_unsupported_bodies_are_415_even_when_the_handler_ignores_the_body(
+    world: fx.World, content_type: str, body: bytes
+) -> None:
+    client = signed_in("alice")
+    token = csrf_token(client)
+    response, job = cancel(world, client, body, content_type, HTTP_X_CSRFTOKEN=token, **GOOD)
+    assert response.status_code == 415
+    assert problem(response)["code"] == "unsupported-media-type"
+    assert response["Cache-Control"] == "no-store"
+    assert world.jobs[job].status == "running"
+
+
+def test_announced_chunked_body_counts_as_a_body(world: fx.World) -> None:
+    client = signed_in("alice")
+    token = csrf_token(client)
+    response, job = cancel(
+        world,
+        client,
+        b"",
+        "text/plain",
+        HTTP_X_CSRFTOKEN=token,
+        HTTP_TRANSFER_ENCODING="chunked",
+        **GOOD,
+    )
+    assert response.status_code == 415
+    assert world.jobs[job].status == "running"
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("application/json", b"{}"),
+        ("application/json; charset=utf-8", b'{"reason": "synthetic"}'),
+        ("APPLICATION/JSON", b"{}"),
+        ("application/json", b""),
+        ("text/plain", b""),
+        ("application/x-www-form-urlencoded", b""),
+        ("", b""),
+    ],
+)
+def test_valid_header_with_json_or_empty_body_is_accepted(
+    world: fx.World, content_type: str, body: bytes
+) -> None:
+    client = signed_in("alice")
+    token = csrf_token(client)
+    response, job = cancel(world, client, body, content_type, HTTP_X_CSRFTOKEN=token, **GOOD)
+    assert response.status_code == 202, response.content
+    assert world.jobs[job].status == "cancelling"
+
+
+def test_body_check_keeps_the_evaluation_order(world: fx.World) -> None:
+    form = (b"a=1", "application/x-www-form-urlencoded")
+    # Authentication first: no session is 401 whatever the body.
+    response, job = cancel(world, signed_in(None), *form, **GOOD)
+    assert response.status_code == 401
+    # CSRF before the body check.
+    alice = signed_in("alice")
+    token = csrf_token(alice)
+    response, job = cancel(
+        world, alice, *form, HTTP_X_CSRFTOKEN=token, HTTP_ORIGIN="https://evil.example.test"
+    )
+    assert problem(response)["code"] == "csrf-failed"
+    # The body check before permission: a form post is refused without probing permissions.
+    carol = signed_in("carol")
+    carol_token = csrf_token(carol)
+    response, job = cancel(world, carol, *form, HTTP_X_CSRFTOKEN=carol_token, **GOOD)
+    assert problem(response)["code"] == "unsupported-media-type"
+    response, job = cancel(
+        world, carol, b"{}", "application/json", HTTP_X_CSRFTOKEN=carol_token, **GOOD
+    )
+    assert problem(response)["code"] == "permission-denied"
+    assert world.jobs[job].status == "running"
+
+
+def test_csrf_check_does_not_consume_the_body() -> None:
+    """The header-only view must leave the original request unread for the handler."""
+    from django.test import RequestFactory
+    from rest_framework.parsers import JSONParser
+    from rest_framework.request import Request
+
+    from aegis.api.boundary import enforce_unsafe_request
+
+    factory = RequestFactory(HTTP_HOST=HOST, HTTP_X_FORWARDED_PROTO="https")
+    probe = factory.get("/")
+    from django.middleware.csrf import get_token
+
+    token = get_token(probe)
+    raw = factory.post(
+        "/x",
+        data=b'{"k": "v"}',
+        content_type="application/json",
+        HTTP_X_CSRFTOKEN=token,
+        HTTP_ORIGIN=ORIGIN,
+    )
+    raw.COOKIES["csrftoken"] = probe.META["CSRF_COOKIE"]
+    request = Request(raw, parsers=[JSONParser()])
+    enforce_unsafe_request(request)
+    assert not hasattr(raw, "_post")  # Django never parsed the original as a form
+    assert request.data == {"k": "v"}
+
+
+# --- F-034: bounded reason codes in the log --------------------------------------------------
+
+MARKER = "synthetic-marker-7f3c9e"
+
+LEAK_CASES: list[tuple[str, dict[str, str], str]] = [
+    ("foreign Origin", {"HTTP_ORIGIN": f"https://{MARKER}.example.test"}, "origin-mismatch"),
+    (
+        "foreign Referer",
+        {"HTTP_REFERER": f"https://{MARKER}.example.test/p?q={MARKER}"},
+        "referer-mismatch",
+    ),
+    ("http Referer", {"HTTP_REFERER": f"http://{HOST}/p?q={MARKER}"}, "referer-insecure"),
+    ("malformed Referer", {"HTTP_REFERER": f"https://?{MARKER}"}, "referer-malformed"),
+    (
+        "Sec-Fetch-Site",
+        {**GOOD, "HTTP_SEC_FETCH_SITE": f"cross-site-{MARKER}"},
+        "fetch-site-not-same-origin",
+    ),
+    ("bad token", {**GOOD, "TOKEN": f"{MARKER}"}, "token-invalid"),
+    ("no header", {**GOOD, "TOKEN": ""}, "token-header-missing"),
+]
+
+
+@pytest.mark.parametrize(("case", "headers", "code"), LEAK_CASES, ids=[c[0] for c in LEAK_CASES])
+def test_rejections_log_only_a_reason_code_and_the_request_id(
+    world: fx.World, caplog: pytest.LogCaptureFixture, case: str, headers: dict[str, str], code: str
+) -> None:
+    from aegis.api.boundary import REASON_CODES
+
+    client = signed_in("alice")
+    headers = dict(headers)
+    token = headers.pop("TOKEN", csrf_token(client))
+    if token:
+        headers["HTTP_X_CSRFTOKEN"] = token
+    caplog.clear()
+    with caplog.at_level("DEBUG"):
+        response, job = cancel(world, client, b"", "application/json", **headers)
+    assert problem(response)["code"] == "csrf-failed"
+    assert MARKER not in response.content.decode()
+    assert MARKER not in caplog.text, caplog.text
+    records = [r for r in caplog.records if r.name == "aegis.api.boundary"]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert message == f"csrf-failed reason={code} request_id={response['X-Request-ID']}"
+    assert code in REASON_CODES
+    assert world.jobs[job].status == "running"
+
+
+def test_every_django_csrf_reason_maps_to_a_bounded_code() -> None:
+    from django.middleware import csrf
+
+    from aegis.api.boundary import reason_code
+
+    expected = {
+        csrf.REASON_BAD_ORIGIN % MARKER: "origin-mismatch",
+        csrf.REASON_NO_REFERER: "referer-missing",
+        csrf.REASON_BAD_REFERER % MARKER: "referer-mismatch",
+        csrf.REASON_MALFORMED_REFERER: "referer-malformed",
+        csrf.REASON_INSECURE_REFERER: "referer-insecure",
+        csrf.REASON_NO_CSRF_COOKIE: "cookie-missing",
+        f"CSRF cookie {csrf.REASON_INCORRECT_LENGTH}.": "cookie-invalid",
+        csrf.REASON_CSRF_TOKEN_MISSING: "token-missing",
+        "CSRF token from the 'X-Csrftoken' HTTP header has incorrect length.": "token-invalid",
+        "CSRF token from the 'X-Csrftoken' HTTP header incorrect.": "token-invalid",
+        f"unexpected {MARKER}": "other",
+    }
+    assert {reason: reason_code(reason) for reason in expected} == expected

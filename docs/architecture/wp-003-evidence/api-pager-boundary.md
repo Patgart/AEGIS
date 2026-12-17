@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Keyset pager and protected-boundary verification (COORD-20261217-PO-009)
 
-Status: submitted for PO review. Nothing in this slice is registered: the default URL
+Status: pager accepted at `be620f7` (COORD-20261217-PO-010); boundary corrections F-033 and F-034 submitted for PO review (see the last section). Nothing in this slice is registered: the default URL
 configuration (`aegis.urls`) still serves only `/livez` and `/readyz`, and the development
 configuration (`apidev.urls`) still serves only `getApiMeta`. The locked contract is
 unchanged (`1.0.0-proposal.5`, SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`)
@@ -141,3 +141,56 @@ sha256sum contracts/openapi/aegis-api-v1.yaml
 
 Local results and the CI runs for the tested revision are in the DEV-027 handoff entry in
 `project/AGENT_COORDINATION.md`.
+
+## Corrections F-033 and F-034 (COORD-20261217-PO-010)
+
+**F-033, token source.** Django's `CsrfViewMiddleware` takes a `csrfmiddlewaretoken` POST
+form field before the header. `enforce_unsafe_request` now refuses a request without a
+non-empty `X-CSRFToken` header, and runs Django's checks on a shallow copy of the request
+whose form data is empty, so the header is the only token Django can compare. The original
+request and its body are not read (asserted: `_post` never set on it, the JSON body still
+parses afterwards).
+
+**F-033, body media type.** DRF picks a parser only when `request.data` is read, so a
+parser whitelist does not reject bodies of handlers that ignore them. `enforce_json_body`
+runs in the authentication step after CSRF and before permissions: an unsafe request whose
+body is not empty (`Content-Length` other than 0, or any `Transfer-Encoding`) and whose
+media type is not exactly `application/json` (parameters such as `charset` allowed, case
+ignored) is 415 `unsupported-media-type`. Empty bodies pass whatever their declared type.
+The contract covers 415 through each operation's `default` problem response; the contract
+file is unchanged.
+
+Order for unsafe protected requests: authentication (401), CSRF (403 `csrf-failed`), body
+media type (415), permission (403 `permission-denied`), visibility (404).
+
+**F-034, log content.** A rejection logs exactly
+`csrf-failed reason=<code> request_id=<id>` on `aegis.api.boundary`, with `<code>` from a
+fixed set (`origin-mismatch`, `referer-missing`, `referer-malformed`, `referer-insecure`,
+`referer-mismatch`, `cookie-missing`, `cookie-invalid`, `token-missing`, `token-invalid`,
+`token-header-missing`, `fetch-site-not-same-origin`, `other`). Django's reason text and
+header values are never logged; Django's own CSRF log line is not emitted because the
+boundary's subclass returns the reason instead of rejecting. The 403 body is unchanged.
+
+**Regression tests** (`backend/tests/api/test_boundary.py`, 29 new; all CSRF-enforced):
+
+- A valid `csrfmiddlewaretoken` in a urlencoded and in a multipart body with no header, a
+  wrong header or a malformed header: 403 `csrf-failed`, job unchanged.
+- Eight non-empty bodies (urlencoded, multipart, `text/plain` twice, `application/xml`,
+  `application/jsonx`, `application/merge-patch+json`, no content type) and an announced
+  chunked body, on the cancel fixture whose handler never reads the body: 415, `no-store`,
+  job unchanged.
+- Accepted with a valid header: JSON bodies (also with `charset` and upper case) and empty
+  bodies with JSON, `text/plain`, urlencoded or no content type.
+- Order: no session with a form body is 401; a forged Origin with a form body is
+  `csrf-failed`; a principal without `jobs.cancel` gets 415 for a form body and
+  `permission-denied` for a JSON body.
+- Seven rejections carrying the synthetic marker `synthetic-marker-7f3c9e` in Origin,
+  Referer, `Sec-Fetch-Site` or the token: the marker is in neither the log nor the
+  response, and the single log record is exactly the code and the response's
+  `X-Request-ID`.
+- Every Django 6.1.4 CSRF reason constant maps to its code; unknown text maps to `other`.
+
+Against the boundary module of `be620f7`, 22 of these tests fail (all F-033 and F-034
+cases); with the correction all 98 boundary tests pass. The test helper now sends unsafe
+requests with an exact body (empty by default), because Django's `Client.post` sends an
+empty multipart form, which the corrected boundary rightly refuses.
