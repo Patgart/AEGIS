@@ -160,8 +160,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
 - **Implementation reference:** [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`.
 - **Verification evidence:** [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940) and [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md). 548 checks matched on each architecture and both official runtime scan gates failed.
-- **Review decision and revision:** Blocked at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`. F-021 and F-022 verified. F-018 remains open.
-- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy digests and exact-candidate deployment verification. [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision) assigns app-image notices, startup log correction and disposition evidence. Manual official-image survey remains on 23 December 2026.
+- **Review decision and revision:** F-031/F-032 app-image candidate corrections accepted at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`. F-021/F-022 remain verified. Package blocked on F-018.
+- **Remaining risks / blockers:** Passing official PostgreSQL and Caddy digests and complete exact-candidate deployment verification. [COORD-20261217-PO-009](AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice) records scope-limited app-image applicability. Manual image recheck remains on 23 December 2026.
 
 ### WP-003 — Application shell, API and internationalisation
 
@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** In Progress on isolated completion work. [COORD-20261217-PO-008](AGENT_COORDINATION.md#coord-20261217-po-008--wp-003-completion-assignment) assigns all remaining WP-003 tasks; default routing, packaged integration and final acceptance remain blocked by WP-002.
+- **Status:** In Progress on the isolated API foundation under PO-008 and [COORD-20261217-PO-009](AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice). Default routing, packaged integration and acceptance await WP-002.
 - **Dependencies:** WP-002 acceptance for default routing, packaged integration and final acceptance. Isolated API and shell candidate work proceeds under DEC-058. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-025](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7803932032), tested `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`, submitted `a6f522039619780ae38dc324dd590ac8b5683160ad524243485ffe34c79d5717`.
-- **Verification evidence:** [CI 50034221559](https://github.com/Patgart/AEGIS/actions/runs/50034221559) passes. Both architecture preview logs show 58 matched checks and the relay-shared throttle bucket. App image starts with a notice omission and control-socket warning. Deployment jobs remain failed.
-- **Review decision and revision:** Discovery reviewed at `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`. Bounded metadata acceptance at `60713ca93fe` stands. ADR-014 and revision 5 remain locked. Option C is approved for the eventual metadata route.
-- **Remaining risks / blockers:** [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision) covers F-031/F-032 and exact app-image applicability evidence. F-018 still gates WP-002. Protected implementation and F-029 remain with their owning work packages.
+- **Implementation reference:** [DEV-026](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7805677318), tested `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`, submitted `d8fabd7eb4ddbb8892510cbcc9207d8c34fc3f6c5a6098d6079a94512f9a5e55`.
+- **Verification evidence:** [CI 50045934169](https://github.com/Patgart/AEGIS/actions/runs/50045934169) and both architecture extracts verify the bounded app-image corrections. Deployment jobs remain failed. Metadata and contract acceptance evidence stays recorded under PO-004/006/007.
+- **Review decision and revision:** App-image candidate corrections accepted at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`. WP-003 remains In Progress. ADR-014 and revision 5 remain locked.
+- **Remaining risks / blockers:** Isolated API foundation and shell preview, F-018, and default registration and packaged verification. Protected endpoint evidence and F-029 remain with their owning work packages.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1

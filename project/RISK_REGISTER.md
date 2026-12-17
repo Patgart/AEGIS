@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-002/003 app-image corrections — 2026-12-17 UTC
+
+- **RSK-018 / RSK-021 / RSK-034:** Both reviewed app images ship the runtime notices and start cleanly. The exact-image package evidence resolves the two Perl applicability requests and the prior provisional SQLite check. Require the exact rebuilt candidate to pass the same checks and scans. F-018 remains open. Risk ratings and owners stay in force.
+- **RSK-019 / RSK-036:** Default metadata registration and production relay configuration remain gated. See [COORD-20261217-PO-009](AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice).
+
 ### WP-003 preview and app-image review — 2026-12-17 UTC
 
 - **RSK-019 / RSK-036:** Section 37 confirms shared relay identity in the tested topology. The metadata-only throttle policy preserves the existing trust boundary. Integrated non-loopback identity and any future protected endpoint policy need their owning evidence.

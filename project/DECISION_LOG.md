@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-053 / SEC-009 — App-image candidate acceptance (2026-12-17 UTC)
+
+- **PO decision at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`:** Accept F-031 and F-032 for the bounded image candidate. Approve both Perl applicability entries and close the prior provisional SQLite determination for the exact reviewed image IDs and package versions. Require revalidation on a rebuilt image and reassessment on upstream fix or component changes. No risk exception. See [COORD-20261217-PO-009](AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice).
+- **Sequencing:** Continue the isolated API foundation under PO-008. WP-002 and F-018 still gate default registration, packaged integration and v0.1 release.
+
 ### DEC-028 / DEC-053 / DEC-058 — Metadata preview and app image corrections (2026-12-17 UTC)
 
 - **PO disposition at `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`:** Accept the bounded verification evidence. Select option C for later metadata registration: integrated best-effort per-worker throttle, with any relay-side public limits owned by the operator's proxy. Preserve the existing trust boundary and contract. Keep registration gated on WP-002.
