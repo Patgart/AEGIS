@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Packaged frontend/API preview (COORD-20261217-PO-011)
 
-Status: submitted for PO review (COORD-20261218-DEV-029). Everything here is a disposable
+Status: preview reviewed in COORD-20261218-PO-001 (Changes Requested on browser CI execution, F-035); the F-035 correction is submitted as COORD-20261218-DEV-030 (last section). Everything here is a disposable
 preview. The release image, the release bundle, `aegis.urls`, `aegis.settings`, the production
 Compose file, the Caddy configuration and the forwarding trust are unchanged. Nothing was pushed,
 signed or published. The locked contract is unchanged (`1.0.0-proposal.5`, SHA-256
@@ -192,11 +192,87 @@ Extracted logs: `logs/run-ff555e2-amd64/` and `logs/run-ff555e2-arm64/` (10-buil
   setting in `aegis.settings`/Compose, the image build stage for the frontend and the release
   SBOM entry for the bundle stay gated on WP-002 and PO review.
 - The browser checks use Playwright 1.66.1 in CI (test-only lock in `deploy/tests/browser/`,
-  Apache-2.0, not in any image) and Chromium downloaded by Playwright's installer at run time.
-  ADR-004 had listed a CI browser as a possible PO request; DEV added it for this assignment
-  because PO-011 asks for browser outcomes on the packaged candidate. It is reversible by
-  dropping the workflow step and `AEGIS_TEST_BROWSER`.
+  Apache-2.0, not in any image; approved as a test-only dependency in COORD-20261218-PO-001).
+  Since F-035 the browser is a pinned Chrome Headless Shell archive, not Playwright's installer.
 - Accessibility is a smoke check (structure, names, focus, keyboard), not an audit against a
   conformance level.
 - English is the only shipped language, so the translation fallback is shown at the language
   level (German browser → English). Missing-key fallback is covered by the frontend unit tests.
+
+## F-035 correction: unprivileged, sandboxed browser (COORD-20261218-PO-001)
+
+Finding: the suite runs as root (`sudo`), and section 38 started the browser inside that process
+with Playwright's default `chromiumSandbox: false`. Correction (test tooling only; product code,
+contract and preview behaviour unchanged):
+
+- **Pinned browser.** `deploy/tests/browser/chromium.lock` pins Chrome Headless Shell
+  161.0.8219.4 (the version Playwright 1.66.1 expects, revision 1260) from Google's Chrome for
+  Testing bucket by SHA-256: x86_64 `5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430`,
+  aarch64 `92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9` (both downloaded and
+  hashed by DEV on 2026-12-18 from `storage.googleapis.com/chrome-for-testing-public`). The
+  workflow also downloads Playwright's CDN copy of the same archive and requires the same hash.
+- **Staging.** `deploy/tests/browser/stage-browser.sh` (root, before the suite) refuses the
+  archive unless it matches the pin, stages it with Node.js 26.15.0 and the locked
+  `playwright-core` in `/opt/aegis-test-browser`, root-owned and not group/world-writable, and
+  writes `manifest.txt` (source URL, archive and executable SHA-256, versions, account). Where
+  Ubuntu restricts unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=1`,
+  as on the GitHub runners), it loads an AppArmor profile that allows them for that one binary
+  path, the mechanism Ubuntu uses for browsers, so Chromium's own sandbox can start.
+- **Separate, unprivileged account.** The workflow creates the system account `aegis-browser`
+  (own group, no `docker` group, no shell, no home). Section 38 starts the runner with `setpriv`:
+  that UID and GID, no supplementary groups, empty inheritable and bounding capability sets,
+  `no_new_privs`, a reset environment, and a private 0700 run directory holding only the script
+  and its screenshots. The suite's work and log directories are now 0700 root, so the account
+  cannot read keys, secrets or release material (checked); the workflow hands the logs back to
+  the runner account only after the suite has finished.
+- **Checks recorded in each run (section 38):** manifest and executable hash unchanged since
+  staging; account not root and not in `docker`; staged files root-owned and not writable; as
+  the account: `ls` of the work and log directories refused, writing the staged browser
+  refused, `docker version` refused (permission denied on the socket). In
+  `browser-preview.mjs`, before any browser starts: UID/GID not 0, CapEff/CapPrm/CapBnd all
+  zero, `NoNewPrivs: 1`, connecting to `/var/run/docker.sock` refused. After the first page:
+  every process of the pinned executable runs as the account, none carries `--no-sandbox`, and
+  every renderer has the seccomp-BPF filter (`Seccomp: 2`) and its own user namespace. The
+  certificate negative (no pin, `ERR_CERT_…`), the CSP header, the CSP refusal of another
+  origin and all earlier navigation, preference and route checks still run: 43 checks.
+
+Local run (working tree identical to `9c2b57a`, binary variant): section 38 **80 ok, 0
+mismatches**; browser **43 passed, 0 failed** (Chrome Headless Shell 161.0.8219.4, account UID
+996, renderer `seccomp=2 own_user_ns=true`). Log: `logs/local-9c2b57a/`. The local `10-build`
+rerun mismatch described above recurred and is unrelated.
+
+CI results for the tested revision are in COORD-20261218-DEV-030 and below.
+
+### CI evidence for the F-035 correction (tested `20aaa6071e1d…`)
+
+Tested revision `20aaa6071e1d44cbe72ae6c11a2c9a3b0ef6f8e6894333608c904e69d2dbf707` (`9c2b57a` plus
+the log hand-back step in `deploy.yml`).
+
+| Item | amd64 (job 154958340146) | arm64 (job 154958339632) |
+| --- | --- | --- |
+| Runner image | ubuntu-24.04 20261129.29.1 | ubuntu-24.04-arm 20261213.212.1 |
+| Suite total | 698 ok, 2 mismatches | 698 ok, 2 mismatches |
+| Mismatches | `image-db.grype`, `image-proxy.grype` (F-018) | same |
+| Section 10 / 37 / 38 / 90 | 15/0, 64/0, 80/0, 45/2 | same |
+| App image | `sha256:0ab54bf39f8a7f9fa87cfa56f4a074a88e152c633f4d1aa3dd1b410364f154ac` | `sha256:ced22139975dfcab072a95881ebd7d4115853f93ce5e9d75144aaddac0e36f9e` |
+| Preview candidate | `sha256:323465a1d8fac3af84ddd4aed777835d3f5b0ca38b510c0cba76e9f7f5dcf05e` | `sha256:44cd48f5e477cedeaeea51c5a9ca2ae3706eee737b33e214a3112bd8070e4a11` |
+| Browser archive | matches pin; Playwright CDN copy matches pin | same |
+| Browser executable SHA-256 | `f97d08df3502f909fdcaec1d608ae12b3e0e9b461aa9414e6335a43aa1c764ad` | `bbef7a14b8e220df7948bbb6679dce49d0471b578047e12dde729b6fdb2c5300` |
+| AppArmor userns profile | loaded (`restrict_unprivileged_userns=1`) | loaded (same) |
+| Account | `aegis-browser` uid 999 gid 986, own group only | same |
+| Capabilities / no_new_privs | CapEff=CapPrm=CapBnd=0, NoNewPrivs 1 | same |
+| Negative access | work/log `ls`, staged-browser write, Docker socket: all refused | same |
+| Sandbox | all processes uid 999, no `--no-sandbox`, renderers `Seccomp: 2` + own user namespace | same |
+| Browser checks | 43 passed, 0 failed | 43 passed, 0 failed |
+
+CI workflow run 50242505911 (push) and the pull-request runs 50242514145 / 50242513255 passed
+(lint, types, pytest, schema, PG contention, DRF probe). Deploy run 50242505805 fails only on
+the two known official-image gates (F-018, unchanged). The section-90 app excerpt on both
+architectures again shows `PASS Module::Load is not installed in this app image`,
+`PASS: libsqlite3 only` and 0 fixable Critical/High without in-scope disposition; the app
+digests are new, so the SEC-009 Perl/SQLite carry-forward needs PO confirmation for them.
+Two `PermissionError: '/etc/.pwd.lock'` lines in the section-38 log come from the scope check's
+in-container tree listing, were already present at `ff555e2`, and do not affect its result.
+Extracted logs: `logs/run-20aaa60-amd64/`, `logs/run-20aaa60-arm64/`. These results are
+preview/test-tooling evidence, not product evidence: no route, Compose service or default is
+registered.
