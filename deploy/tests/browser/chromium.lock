@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST ONLY: the browser for deploy/tests/browser-preview.mjs (suite section 38), pinned by SHA-256.
+# Chrome Headless Shell from Google's Chrome for Testing bucket, the version Playwright 1.66.1
+# expects (playwright-core browsers.json: chromium-headless-shell 161.0.8219.4, revision 1260).
+# Update together with deploy/tests/browser/package-lock.json.
+# <uname -m> <version> <url> <sha256 of the archive>
+x86_64 161.0.8219.4 https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/linux64/chrome-headless-shell-linux64.zip 5a72bbd73f9031eaca95a604d8e0c2a88286bf35109f2036928ca28c0152a430
+aarch64 161.0.8219.4 https://storage.googleapis.com/chrome-for-testing-public/161.0.8219.4/linux-arm64/chrome-headless-shell-linux-arm64.zip 92677b97e77ff53aea4b4711b03521179adb880d199b90ba0b838e17273ec5e9

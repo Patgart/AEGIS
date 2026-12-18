@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Web service entry point: refuse to serve unless the database is ready for this release (no
+# open update, no pending or mismatched migration), then replace this shell with gunicorn.
+# gunicorn handles SIGTERM as a graceful shutdown (finish in-flight requests, then exit).
+set -eu
+python /app/manage.py serve_check
+exec gunicorn aegis.wsgi --bind 0.0.0.0:8000 --workers "${AEGIS_WEB_WORKERS:-2}" \
+  --graceful-timeout 25 --access-logfile - --worker-tmp-dir /dev/shm --no-control-socket

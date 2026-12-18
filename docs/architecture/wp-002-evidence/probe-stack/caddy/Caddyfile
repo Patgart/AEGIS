@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# DISPOSABLE WP-002 DEPLOYMENT PROBE - Caddy configuration (staged topology).
+# AEGIS_PROXY_MODE   integrated  Caddy is the public TLS endpoint
+#                    relay       an operator's existing proxy is the public endpoint; Caddy stays
+#                                the only path to the app and admits only that proxy (mTLS)
+# AEGIS_TLS_MODE     files | internal | acme | acme-private (see tls-*.caddy). Each mode names
+#                    exactly one certificate source; there is no implicit ACME default.
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+(upstream) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:8000 {
+		# No trusted_proxies: Caddy ignores client-supplied X-Forwarded-For/-Proto/-Host and
+		# sets its own. Other forwarding headers the app could misread are removed.
+		header_up X-Forwarded-Proto https
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up -X-Forwarded-Port
+	}
+}
+
+import site-{$AEGIS_PROXY_MODE}.caddy

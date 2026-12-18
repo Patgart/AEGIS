@@ -162,7 +162,7 @@ The selected baseline in `project/VISION.md` is a modular monolith: Python/Djang
 - Prefer existing PostgreSQL capabilities over new mandatory data services. Add infrastructure only after demonstrating a concrete need.
 - Keep persistent job state and important results durable; use idempotent jobs, bounded retries, timeouts and concurrency controls. Do not treat the broker as the sole authoritative record.
 - Keep installation, routine administration, backup and recovery simple. No mandatory paid API, telemetry, cloud account or unrestricted Docker socket access. Offline-dependent features must expose unavailable or stale data honestly.
-- Target AGPL-3.0; use `AGPL-3.0-only` as the recommended SPDX baseline, subject to licence-file confirmation. Review redistribution rights separately for datasets, feeds and compliance material.
+- Use `AGPL-3.0-only` for AEGIS application code (DEC-026). Preserve upstream licence terms and required notices for separately licensed components. Review redistribution rights separately for third-party software, datasets, feeds and compliance material.
 
 ## 8. Mandatory security rules
 
@@ -188,7 +188,7 @@ RUF ingestion is opt-in. Apply category-specific retention, access restrictions,
 
 - Inspect the actual repository and use its documented build/test commands. Do not invent scripts, paths or passing results. During bootstrap, DEV documents canonical commands in `README.md` or development documentation.
 - Follow existing formatting, linting, typing and naming conventions. Prefer small, cohesive changes and avoid unrelated refactors.
-- Pin supported dependencies using appropriate lockfiles. Do not disable security checks, loosen permissions or ignore vulnerabilities merely to make CI pass.
+- Use the latest stable dependency releases from supported upstreams. Verify compatibility, security, licensing and operational impact before adopting them. Pin the verified versions and image digests using appropriate lockfiles and release manifests. If a newer stable release cannot pass an applicable gate, record the reason, selected version and review trigger (DEC-056). Do not disable security checks, loosen permissions or ignore vulnerabilities merely to make CI pass.
 - Review generated migrations; test upgrade paths and recovery. Never reset, truncate or migrate a real database without explicit operator authorisation.
 - Preserve user changes and other uncommitted work. Avoid destructive Git operations, force pushes, history rewriting and secret disclosure. Do not commit, push, merge, publish images or create releases unless authorised by the task or established repository workflow.
 - Prefer focused branches and commits referencing the work package. The proposed branch convention is `feature/WP-XXX-short-name`, `fix/WP-XXX-short-name` or `docs/WP-XXX-short-name`; adapt to established repository conventions.

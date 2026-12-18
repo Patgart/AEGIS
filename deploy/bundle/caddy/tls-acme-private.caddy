@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# As tls-acme.caddy, for an ACME CA whose root is not publicly trusted (for example an internal ACME CA).
+tls {
+	issuer acme {
+		dir {$AEGIS_ACME_DIRECTORY}
+		email {$AEGIS_ACME_EMAIL}
+		trusted_roots /certs/acme-root.pem
+		disable_http_challenge
+	}
+}

@@ -67,11 +67,11 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 
 | ADR | Topic and baseline | Status | Gate / affected WP |
 |---|---|---|---|
-| ADR-001 | Modular monolith with scalable workers | Proposed | WP-001 |
+| ADR-001 | Modular monolith with scalable workers | Accepted at design level against e9df9fdd33f5. See DEC-027 review. | WP-001 |
 | ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
-| ADR-003 | Python/Django/DRF backend; pin supported versions | Proposed | WP-001 |
+| ADR-003 | Python 3.14 and Django 6.1 for bootstrap with hash-locked dependencies | Accepted for WP-001. DRF/OpenAPI adoption at WP-003. | WP-001 |
 | ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
-| ADR-005 | PostgreSQL authoritative database | Proposed | WP-002 |
+| ADR-005 | PostgreSQL 18, separated principals and pure Psycopg with Debian system libpq | Accepted at design level for WP-002. Deployment verification pending. | WP-002 |
 | ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
 | ADR-007 | Unified asset inventory and typed relationships | Proposed | WP-011 |
 | ADR-008 | Shared assessment engine and versioned check contract | Proposed | WP-013 |
@@ -106,8 +106,7 @@ These entries are Proposed and block affected implementation until resolved, not
 
 | ID | Decision required / recommended direction | Required evidence | Before | Authority |
 |---|---|---|---|---|
-| DEC-027 | Supported versions, lockfiles, Caddy, candidate six-service baseline and bootstrap CI | Bounded compatibility probes, licence inventory, resource trade-offs, trust boundaries and dependency alternatives | WP-001 readiness for affected scope. Confirm deployment design at WP-002 | PO |
-| DEC-028 | Shared schema, migration ownership and API contracts | Entity constraints, migration and rollback tests, OpenAPI review | WP-002/003 | PO |
+| DEC-028 | WP-002 migration ownership and recovery design approved. Shared schema and API contracts remain open for WP-003. | Product migration and recovery evidence (WP-002); entity constraints and OpenAPI review (WP-003) | WP-002/003 | PO |
 | DEC-029 | UI sessions, API tokens, enrolment and MFA recovery | Threat model; CSRF, revocation, bootstrap and recovery tests | WP-004 | PO |
 | DEC-030 | Resource-scoped permissions and aggregation/export filtering | Permission matrix and negative isolation fixtures | WP-005 | PO |
 | DEC-031 | Encryption key bootstrap, rotation and recovery | Key lifecycle ADR, rotation and restore exercises; no secrets in repository | WP-006 | PO |
@@ -197,10 +196,222 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / SEC-009 — Packaged preview and browser verification (2026-12-18 UTC)
+
+- **PO decision at `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe`:** Approve explicit refusal of invalid proxy mode while preserving absent-mode integrated throttling. Approve locked Playwright for tests only. Require F-035 browser privilege isolation and revalidation on both architectures before the preview slice is accepted.
+- **App-image applicability:** Carry forward the three existing decisions for the exact reviewed app images only. Keep the default registration and release gates. See [COORD-20261218-PO-001](AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation).
+
+### DEC-028 / SEC-007 / SEC-009 — Isolated boundary correction acceptance (2026-12-17 UTC)
+
+- **PO decision at `547f6b38c1705a60d7eb42d375f2d899d45ab42e0dd428f0a9f3eff87842cf72`:** Accept F-033/F-034 for the unregistered boundary and its fixture scope. Preserve the locked API contract. Require production request-framing, identity and permission evidence at the owning protected-route gate.
+- **App-image applicability and sequence:** Carry forward the three existing decisions for the exact reverified candidate images only. Advance PO-008 to a disposable packaged preview. Default registration and packaged acceptance remain gated. See [COORD-20261217-PO-011](AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment).
+
+### DEC-028 / SEC-007 / SEC-009 — Isolated pager and boundary review (2026-12-17 UTC)
+
+- **PO decision at `be620f74ac424ab00254876f8cd7146561ccbec9cc00ddc1b37250ad6177f741`:** Accept isolated pager behavior and request changes for the unsafe HTTP boundary and sanitized diagnostics. Preserve the exact locked contract. No production exposure authorized.
+- **App-image applicability:** Carry forward the three existing decisions after exact-image evidence recheck for this candidate only. No risk exception. See [COORD-20261217-PO-010](AGENT_COORDINATION.md#coord-20261217-po-010--wp-003-pager-approval-and-protected-boundary-corrections).
+
+### DEC-053 / SEC-009 — App-image candidate acceptance (2026-12-17 UTC)
+
+- **PO decision at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`:** Accept F-031 and F-032 for the bounded image candidate. Approve both Perl applicability entries and close the prior provisional SQLite determination for the exact reviewed image IDs and package versions. Require revalidation on a rebuilt image and reassessment on upstream fix or component changes. No risk exception. See [COORD-20261217-PO-009](AGENT_COORDINATION.md#coord-20261217-po-009--app-image-correction-acceptance-and-api-foundation-next-slice).
+- **Sequencing:** Continue the isolated API foundation under PO-008. WP-002 and F-018 still gate default registration, packaged integration and v0.1 release.
+
+### DEC-028 / DEC-053 / DEC-058 — Metadata preview and app image corrections (2026-12-17 UTC)
+
+- **PO disposition at `dd294b205ea36f9718dd6c72b12b9652be5dc19d97169ac8381cb08cb602824b`:** Accept the bounded verification evidence. Select option C for later metadata registration: integrated best-effort per-worker throttle, with any relay-side public limits owned by the operator's proxy. Preserve the existing trust boundary and contract. Keep registration gated on WP-002.
+- **App image:** Authorise candidate notice inclusion and disabling the unused Gunicorn control socket. The two Perl applicability requests require exact runtime evidence on both architectures. F-018 remains a release blocker. See [COORD-20261217-PO-007](AGENT_COORDINATION.md#coord-20261217-po-007--app-image-corrections-and-metadata-throttle-decision).
+
+### DEC-028 / DEC-058 — WP-003 metadata slice acceptance (2026-12-17 UTC)
+
+- **PO disposition at `60713ca93fece3f54d6d2e612e611b676d463071dc599827303f0e620f9177bd`:** Accept the bounded development/CI metadata implementation. F-030 is resolved by RFC 6901 token encoding and the reviewed regressions. Keep ADR-014 and the revision 5 contract lock. The best-effort development throttle remains approved.
+- **Sequencing:** Authorise disposable proxy, throttle and packaged preview verification only. The production throttling decision, default registration and packaged integration remain pending. See [COORD-20261217-PO-006](AGENT_COORDINATION.md#coord-20261217-po-006--wp-003-metadata-slice-acceptance-and-pre-registration-verification).
+
+### DEC-028 / DEC-056 — WP-003 metadata candidate review (2026-12-17 UTC)
+
+- **PO disposition at `621d5cf64dea8b4702d2ae677668ff5fbce53f4a71baa76c8b91122020913ac8`:** Runtime DRF and development-only schema generator isolation are verified in the candidate. Revision 5 remains locked. F-030 requires a correction in the shared query problem formatter before accepting the metadata slice.
+- **Throttle:** The 60/minute per-worker best-effort default is approved for the development/CI metadata route. Before registering the product route, verify measured multi-worker behavior and trusted client-address handling in both proxy modes. A new service or shared limiter is outside this assignment. See [COORD-20261217-PO-005](AGENT_COORDINATION.md#coord-20261217-po-005--wp-003-metadata-error-pointer-correction-and-throttle-disposition).
+
+### DEC-028 / DEC-056 — WP-003 contract lock and bounded backend adoption (2026-12-17 UTC)
+
+- **PO approval at `8362ed67fb2c116d0c157005019faddd049938e2e60c7c8c4f4d4dfe36b8974c`:** Accept ADR-014 and lock version `1.0.0-proposal.5` at SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`. This records approval of the reviewed bytes. Runtime jobs and session behavior require separate implementation evidence.
+- **Adoption:** Proceed with runtime DRF 3.18.3 and CI/development-only drf-spectacular 0.30.0 in the public metadata candidate. Real PostgreSQL reference evidence closes F-027 in the reviewed scope. The isolated runtime-only boot and schema tests close F-028 in the reviewed scope. Preserve F-029 for the future jobs decision and runtime review. See [COORD-20261217-PO-004](AGENT_COORDINATION.md#coord-20261217-po-004--wp-003-contract-lock-and-public-metadata-implementation).
+
+### DEC-027 D-03 / DEC-028 / DEC-056 — WP-003 revision 4 and dependency placement (2026-12-17 UTC)
+
+- **PO decision at `0d1f1cb9301e39426828c94e23e2bf513c861fa0d502c694d58e9544aafe65d1`:** Accept bounded waiting and atomic transition/replay semantics as the API design direction. Keep ADR-014 Proposed until aggregate timing is supported by code and synchronized PostgreSQL evidence (F-027).
+- **Dependency placement:** Adopt DRF 3.18.3 within the existing WP-003 framework baseline on Django 6.1.4 and CPython 3.14 in the bounded backend candidate. Use drf-spectacular 0.30.0 in CI/development only. Preserve generation and parity tests and prove runtime-only startup. Recheck upstream compatibility at version or support changes and after parity failures. [DRF 3.18.3](https://pypi.org/project/djangorestframework/3.18.3/) · [drf-spectacular 0.30.0](https://pypi.org/project/drf-spectacular/0.30.0/).
+- **Scope:** [COORD-20261217-PO-003](AGENT_COORDINATION.md#coord-20261217-po-003--wp-003-retry-budget-and-api-dependency-separation) covers the isolated candidate. Product routes, WP-004 identity, WP-005 resource permissions, and WP-002 integration remain gated.
+
+### DEC-028 follow-up — WP-003 API contract revision 3 (2026-12-17 UTC)
+
+- **PO disposition at `0a6be6ab19f1d7e770c4c136c55fe5458fbe5032c97976a5c98fc5ffc6e4e190`:** Approve the revision 3 authorization-before-replay boundary and live keyset consistency semantics. Keep the exact v1 lock and ADR-014 Proposed. F-027 requires achievable same-key contention semantics verified in PostgreSQL.
+- **DEC-058 sequencing:** Authorise isolated API foundation checks for problem responses, strict query parsing, version-only metadata and schema parity. Production adoption of DRF or drf-spectacular remains subject to DEC-056 and PO review. Protected routes and shared schema remain gated. See [COORD-20261217-PO-002](AGENT_COORDINATION.md#coord-20261217-po-002--wp-003-retry-contract-and-isolated-api-foundation).
+
+### DEC-028 follow-up — WP-003 API contract revision 2 (2026-12-17 UTC)
+
+- **PO disposition at `727f2586c9919d5ca9452ff90badab173881af546234bf3ba0e3e8975355d4e4`:** F-023 resolved at design level. Approve the private `AEGIS-Session` challenge on 401 and the strict same-origin CSRF boundary. Fetch Metadata is an additional signal. Preserve SameSite=Lax and DEC-029's authority over issuance, MFA, revocation and recovery.
+- **API compatibility:** Approve open response objects and enumerations, strict requests and explicit job terminal-state signalling as design choices. ADR-014 remains Proposed. Contract lock, shared schema and runtime dependency adoption are outstanding. Cancellation replay requires current permission and scope before lookup can affect a response (F-025). Cursor pagination needs a consistent description of concurrent changes (F-026). See [COORD-20261217-PO-001](AGENT_COORDINATION.md#coord-20261217-po-001--wp-003-api-contract-lock-corrections).
+
+### DEC-027 / DEC-028 follow-up — WP-003 shell and API review (2026-12-16 UTC)
+
+- **Decision:** Changes Requested at `d1ebe1b169875aaec5434d3a39772e643d6b149d781308dc24da1c782d48111e`. Approve ADR-004 for frontend architecture and isolated shell scope, including the TypeScript pin exception. Product integration depends on WP-002.
+- **API direction:** Prefer cursor pagination without totals, strict collection parameters, version-only public meta and SameSite=Lax with Django's CSRF protection. ADR-014 and the v1 contract stay Proposed until HTTP/authentication and compatibility issues are corrected. Protected endpoints and shared schema changes remain gated. See [COORD-20261216-PO-006](AGENT_COORDINATION.md#coord-20261216-po-006--wp-003-shell-review-and-contract-corrections).
+
+### DEC-058 — Continue development while F-018 is open
+
+- **Human direction (2026-12-16 UTC):** Continue project development now. Move the manual F-018 official PostgreSQL and Caddy image recheck to 23 December 2026 at 05:17 UTC (06:17 Europe/Berlin).
+- **PO sequencing decision:** Authorise bounded WP-003 development independent of WP-002 production deployment. Keep WP-002 acceptance and v0.1 release gated on passing official image scans and exact-candidate verification. Keep DEC-057 and SEC-009 in force. No risk exception, merge or publication approval.
+- **Scope and evidence:** Implement the isolated application shell and prepare the API and same-origin design for PO review. WP-003 integration and final acceptance still depend on WP-002. See [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck).
+
+### DEC-057 follow-up — Recovery verification and official image blocker (2026-12-16 UTC)
+
+- **Decision:** WP-002 Blocked at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`. F-021 and F-022 are verified for the exercised paths. Close the provisional SQLite item for the tested app images, which lack the affected shell. Official image findings F-018 still fail SEC-009. No exception granted.
+- **Next gate:** Run a manual survey while the workflow is absent on the default branch. The existing official Compose image and app-only package decisions apply. See [COORD-20261216-PO-004](AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
+
+### DEC-057 follow-up — Compose pull correction review (2026-12-16 UTC)
+
+- **Decision:** Changes Requested at `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`. The official Compose pull mechanism addresses F-021. F-022 tracks remaining preflight ordering in interrupted-update resolution. F-018 remains a release blocker, with no exception. See [COORD-20261216-PO-003](AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
+- **Applicability:** SQLite CLI check addresses the prior evidence request in design. Keep the exact-image outcome open pending accessible results. The PostgreSQL 18 development decision and official-image release policy remain in force.
+
+### DEC-057 follow-up — Official-image implementation review (2026-12-16 UTC)
+
+- **Decision:** WP-002 Changes Requested at `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`. The app-only packaging and removal of derived runtime images follow the approved direction. F-021 requires Compose to perform runtime pulls against validated, official digest references. F-018 remains a release blocker. See [COORD-20261216-PO-002](AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).
+- **Dependency and risk decisions:** Keep PostgreSQL 18.7 as the development and recovery reference. The bounded 19.0 workflow passed, with no scan advantage or tested 18-to-19 migration. The 12 Kerberos app assessments are accepted as configuration-scoped applicability classifications. Verify the SQLite shell omission before closing the remaining app assessment. No production acceptance or material risk exception.
+
+### DEC-057 — Official runtime images through Docker Compose
+
+- **Human direction, 2026-12-16 UTC:** Keep third-party runtime software such as PostgreSQL outside the AEGIS release package and pull it through Docker Compose from its official repository. Apply this to PostgreSQL, Caddy, BusyBox and other separate runtime images. Use official Docker Hub references pinned to verified digests under DEC-056. Preserve AEGIS application signing and its AGPL-3.0-only licence.
+- **PO disposition:** Supersede DEC-055's bundled runtime image design. The derived-image adoption, distribution and Caddy launcher approval requests are closed because the shipping path uses upstream images. Existing third-party components embedded in the application retain their applicable obligations. Operator pre-staging outside the AEGIS archive is the offline direction for ADM-017/WP-068.
+- **Open gate:** WP-002 remains Changes Requested. Official-image scans and exact deployment evidence still gate acceptance. PostgreSQL 18.7 remains the development baseline while DEV compares stable 19.0 and supported official 18 digests. A major change needs separate migration/restore evidence. See [COORD-20261216-PO-001](AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment) and [PostgreSQL versioning policy](https://www.postgresql.org/support/versioning/).
+
+### DEC-056 — Current stable dependencies
+
+- **Authority and status (2026-12-15 UTC):** Human owner directed AEGIS to use the latest dependency versions. PO sets the release engineering policy: use the latest stable upstream release compatible with the supported deployment and approved architecture. Check current upstream versions and advisories for direct dependencies, locked transitive dependencies and deployed images when updating and preparing a candidate. Record upstream references, checked versions, exact tested versions and image digests.
+- **Verification:** Keep exact lockfiles and image digests. Apply the existing compatibility, security, licence, migration and recovery gates. Use a supported prior version when the latest candidate fails a gate or requires a separately approved architecture change. Record the reason, owner and next check or resolution trigger. The policy does not bypass SEC-009 or confer a production dependency decision.
+- **WP-002 application:** Check current stable PostgreSQL and Caddy upstream artifacts before selecting derived replacements, and check the candidate build and application dependencies. Prefer passing upstream images. Apply approved updates within WP-002 scope, and submit any material dependency or deployment change through the existing approval path. See [COORD-20261215-PO-002](AGENT_COORDINATION.md#coord-20261215-po-002--dependency-version-and-application-licence-direction).
+
+### DEC-055 — Signed archives for the WP-002 image remediation candidate (superseded by DEC-057)
+
+- **PO decision, 2026-12-15 UTC:** Select signed release archives for the isolated integration candidate. The project keeps the single existing operator trust path and avoids a new mandatory project registry. Test all required offline images and preserve a documented update path for the existing manifest format. Registry distribution is deferred.
+- **Evidence:** [DEV-013 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7717843967) at `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`. [image-candidate run 49419073202](https://github.com/Patgart/AEGIS/actions/runs/49419073202) confirms 414 matched checks on each architecture in fixture mode. The bundle still uses the official images, and the proposed signed delivery mechanism is absent from both installer and release builder. F-019 and F-020 remain open.
+- **Authority and recommendation:** Seek human approval to use the two derived images as temporary product dependencies and take on maintenance and corresponding-source distribution responsibilities, with the separate upstream launcher retaining its Apache-2.0 terms. DEC-026 continues to apply to AEGIS code. Prepare complete source and notices alongside the candidate archives. Review exact product evidence and residual security applicability before acceptance. No risk exception, merge or publication.
+- **Next action:** [COORD-20261215-PO-001](AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment). DEC-050/WP-010 retains production signer trust and release policy.
+
+### DEC-054 — WP-002 integrated image remediation candidate
+
+- **PO decision, 2026-12-14:** Approve option B for candidate engineering only, beginning with Caddy, with a patched official image preferred for either service whenever it passes. Keep the existing default bundle pending product adoption. Do not accept the scan failures or recommend a time-limited exception. Human authority for production dependency and material risk decisions remains as defined in AGENTS.md.
+- **Reviewed evidence:** [DEV-012 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7716236874) at `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`. [derived-image study 49407100088](https://github.com/Patgart/AEGIS/actions/runs/49407100088) independently confirms passing smoke checks and zero fixable Critical/High for both derived images on amd64 and arm64. Derived PostgreSQL still reports one Critical and 90 High matches, and derived Caddy one High. [product deploy run 49407100118](https://github.com/Patgart/AEGIS/actions/runs/49407100118) still fails on the official image set. [Official PostgreSQL packaging](https://github.com/docker-library/official-images/blob/master/library/postgres) · [Official Caddy packaging](https://github.com/docker-library/official-images/blob/master/library/caddy)
+- **Rationale:** Passive waiting leaves both scan blockers open, including the externally exposed proxy. Isolated candidate work can verify both replacements while preserving a return to official digests. The disposable builds use mutable archives. Product adoption requires pinned inputs, supply-chain and operating ownership, licence and source review, signed artifacts, supported storage transition and passing product CI. Submit the decision package under [COORD-20261214-PO-014](AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment).
+- **Acceptance:** WP-002 Changes Requested. Existing ADR-005, ADR-033 and DEC-053 remain in force. No merge, publication or residual risk exception. Production signing trust remains DEC-050/WP-010.
+
+### WP-002 correction review and image decision — 2026-12-14
+
+- **Disposition:** Changes Requested for [DEV-011 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7714100539) at `71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`. See [COORD-20261214-PO-013](AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation). Retain ADR-005 and ADR-033 and the Gunicorn decision.
+- **Approved direction (PO):** Prefer patched upstream images on the existing PostgreSQL 18/Trixie and Caddy 2 lines. Authorise candidate digest replacement, testing and a disposable fallback study. Derived product images require a separately reviewed proposal covering ongoing maintenance, licences, signing, storage compatibility and operator impact. Upstream packaging sources: [PostgreSQL](https://github.com/docker-library/postgres) and [Caddy](https://github.com/caddyserver/caddy-docker).
+- **Rejected for this review:** Accepting the existing image set, disabling or weakening SEC-009, or treating the 92 disposition entries as residual-risk approval. [deploy run 49391206038](https://github.com/Patgart/AEGIS/actions/runs/49391206038) failed on both architectures. Fixable Critical/High findings on a required image block acceptance. No human exception is requested.
+- **Outstanding:** Restart-safe reconciliation and candidate-specific applicability proof. DEC-028 API/schema design remains at WP-003; production signing trust remains DEC-050/WP-010.
+
+### WP-002 implementation review — 2026-12-14
+
+- **Disposition:** Changes Requested for [DEV-010 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7710411061) at `1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`. See [COORD-20261214-PO-012](AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction). The approved design and Gunicorn approval remain in force.
+- **Approved (PO):** `deploy.yml` replaces the discovery workflow as disposable regression CI. It uses pinned actions, read-only permissions, hosted two-architecture runners and synthetic test keys. It has no production signing or publication authority.
+- **Returned for correction:** WP-002 runtime scan evidence and the DEV applicability request. The 64 app-image High rows reconcile to raw evidence at this revision. The gate does not enforce version or artifact scope and the other deployable images have no scan evidence. No risk exception granted.
+- **Outstanding:** Restart-safe finalization and verified artifact continuity as implementation evidence under ADR-033 / DEC-028. DEC-028 shared schema and API remain with WP-003. Full-instance recovery remains with DEC-034/WP-009. Production signing trust and release policy remain with DEC-050/WP-010.
+
+### WP-002 r3 design approval — 2026-12-14
+
+- **Disposition:** Discovery reviewed. [DEV-009 in PR #3](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7708038239) at `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`. Probe inputs `71a811c783b4e95d70aa03ea7ff3d264c0cb61c07134fdf055e3caf3c7a5f43b`, [run 49346505621](https://github.com/Patgart/AEGIS/actions/runs/49346505621). WP-002 is Ready for implementation under [COORD-20261214-PO-011](AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment). F-011 and F-014 closed at design level.
+- **Approval (PO):** ADR-033 r3 and the WP-002 portion of DEC-028. Use the one-shot locked migrator, maintenance with writers stopped, installer-owned binding and a fail-closed previous-release decision. Verify fresh restore before cutover. Keep the previously accepted ADR-005 and Caddy modes, DEC-053 Gunicorn approval and deferred workers.
+- **Implementation gate:** Verify pinned real image digests, protection of installer evidence, serialization of the complete update, and fresh-restore behavior in the shipped deployment. The probe's simulated releases share one image. Preserve raw evidence, with the discovery-only workflow excluded from the integration candidate unless adapted and separately reviewed.
+- **Open decisions:** WP-003 shared schema/API portion of DEC-028, DEC-032/WP-007, DEC-034/WP-009 and DEC-050/WP-010. No risk exception, merge or release approval.
+
+### WP-002 r2 design review — 2026-12-14
+
+- **Disposition:** Discovery reviewed at `0280a786eadf8be50347945b4217216a48d90156fc72378326b121daa62c497d` ([PR #3](https://github.com/Patgart/AEGIS/pull/3)). WP-002 remains Proposed pending the recovery decision contract. F-010 and F-012 are resolved for design. F-013 is resolved for packaging design and scanner availability. F-011 remains open through F-014. No deployment implementation was submitted.
+- **ADR-005 / D-04 and D-05:** Accept PostgreSQL 18, the bootstrap/migrator/runtime role split, and pure Psycopg using signed Debian `libpq5` as the design baseline. The closure is packaging for the same database capability under D-04. It adds no separate mandatory service and requires no separate human decision in this scope. The binary wheel stays disposable-only. Record exact package provenance, licenses and scanning in implementation evidence.
+- **ADR-033 / D-07 and DEC-028:** Accept Caddy integrated or authenticated relay mode, internal app/database networks, no published backend port, and exactly one explicit certificate source at design level. Accept the one-shot migrator and maintenance rule in principle. Keep ADR-033 and the WP-002 recovery portion of DEC-028 open until the release gate verifies the recovery record and compatibility before permitting a previous release to run. The API-contract portion remains for WP-003.
+- **SEC-009:** Require a successful scan with a current advisory database and artifact-linked results. Block fixable Critical/High findings on a candidate and require explicit disposition of unresolved Critical/High findings based on applicability and compensating controls. Scanner labels such as `wont-fix` are input to that review. The 64 High probe matches are open assessments. No residual risk exception or distribution is authorised.
+- **CI:** Retain the read-only, secret-free, hosted discovery workflow for the bounded correction. It is not a product acceptance or release job. Remove it from the eventual main-target candidate or submit a separately reviewed implementation CI proposal. The submitted run includes `pipefail`; earlier evidence is supported by its raw console results.
+- **Human decisions:** DEC-053 already authorises Gunicorn. No additional human decision is needed for the correction. Material residual risk acceptance and merging or publication remain separate.
+- **Next gate:** [COORD-20261214-PO-010](AGENT_COORDINATION.md#coord-20261214-po-010--wp-002-recovery-design-correction).
+
+### DEC-053 — Gunicorn production WSGI server for WP-002
+
+- **Status:** Accepted by the human project owner on 2026-12-14. The owner explicitly approved Gunicorn in this chat in response to the PO recommendation. Authority is AGENTS.md §6.
+- **Scope:** Use Gunicorn as the production WSGI server inside the WP-002 Django app container. Gunicorn 27.0.1 (MIT) was the version evaluated at discovery revision `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046`. Record and verify the actual pinned version and licence in the implementation evidence.
+- **Remaining gates:** WP-002 implementation still awaits the corrected database roles, migration recovery, proxy boundaries, and driver/image evidence under [COORD-20261214-PO-008](AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment). This decision does not extend to other new production dependencies, acceptance, merging or publication.
+
+### WP-002 deployment discovery review — 2026-12-14
+
+- **Disposition:** Discovery reviewed, design corrections required against `0ac011c1d40194b76d4d27b8513f4da1f86aa669a0924e7a99f61b1ac2d30046` ([PR #3](https://github.com/Patgart/AEGIS/pull/3)). Probe inputs were `41f78761a38ff8896ef4ca71852c75b0ef1c822db329f3bccbd8105e03353b5d`. WP-002 stays Proposed and implementation remains gated. The design commit contains no product implementation.
+- **D-05:** Select PostgreSQL 18 from the official Debian-based image at design level. Keep the private network, digest pinning, SCRAM and data checksums. The amd64 probe supports this direction. Adoption requires the separated role model, selected digest verification and target-platform evidence. ADR-005 remains Proposed pending revisions.
+- **D-04:** Prefer system libpq managed by Debian for the production proposal. Prove a single selected Psycopg variant, its actual linked libraries, patch and licence inventory, and target-platform builds. The binary-wheel probe demonstrates compatibility. It does not authorise a production fallback with bundled libraries missing from the package SBOM. [Psycopg installation options](https://www.psycopg.org/psycopg3/docs/basic/install.html).
+- **D-07/D-13:** Select Caddy as the integrated candidate and retain the existing-proxy requirement and staged service sequence. The proposed existing-proxy trust and network design is returned for revision. ACME must name the operator's chosen issuer and pass local issuance and trust tests before claiming support. Reserve ADR-033 for the revised deployment proposal.
+- **Proxy initialisation:** Permit the design to retain the separate, one-shot `proxy-init` on dedicated Caddy volumes only, with `CAP_CHOWN`, no network, no host bind/sensitive mount, no Docker socket and no recursive changes. Keep an operator-prepared ownership path for hosts where the init model cannot be used. This is a narrow design choice within NFR-010, not approval of the deployment.
+- **DEC-028 (WP-002 portion):** Accept the one-shot migrator, advisory-lock direction and host-managed migrate-first sequence as principles. Require separate database roles, precise partial-progress recovery and verification before approval of the detailed design. Preserve the WP-003 API contract gate and WP-009 full recovery gate. [Django migration transactions](https://docs.djangoproject.com/en/6.1/topics/migrations/#transactions).
+- **New production dependency:** Gunicorn 27.0.1 is the recommended WSGI server for this stack, based on the probe and its operationally simple fit. The human project owner subsequently approved this production dependency in DEC-053.
+- **WP-001 integration:** Prefer a single main-target squash candidate containing precisely the accepted bootstrap tree plus its acceptance records (`9c265841a03d`). Keep intentional CI failure history and WP-002 probe changes outside that candidate. The DEV's local-only candidate and exact-tree equivalence must be verified on a named branch, with passing main-target CI, before an authorised merge. No integration or merge was authorised by this review.
+- **Disposition record:** [COORD-20261214-PO-008](AGENT_COORDINATION.md#coord-20261214-po-008--wp-002-design-review-and-correction-assignment).
+
+### WP-001 implementation acceptance — 2026-12-14
+
+- **Accepted by PO** at [PR #3](https://github.com/Patgart/AEGIS/pull/3) head `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. The isolated replay generates a unique internal project name, refuses caller overrides and scopes Compose to the generated project. F-006 through F-009 are closed for the assigned bootstrap scope. DEC-026, DEC-027, ADR-001 and ADR-003 retain their earlier scopes.
+- Acceptance evidence comprises the bootstrap's clean-checkout verification, exact-head green CI, previously verified intentional red on the unchanged workflow, source review and the correction's mock and real-daemon guard results. PO static checks revalidated the correction. This is package acceptance. It confers no merge or release authorisation.
+- **Next gate:** Authorise WP-002 design discovery under [COORD-20261214-PO-007](AGENT_COORDINATION.md#coord-20261214-po-007--wp-001-acceptance-and-wp-002-design-assignment). Decide WP-002's PostgreSQL and driver, Caddy/existing proxy and deployment/migration proposals at their owning gates. DEC-028 is open for migration ownership and schema implications. Its API-contract portion remains a WP-003 decision.
+- Continue to use PR #2 as the discovery record and PR #3 as the implementation review vehicle. Prepare a main-target integration proposal for the accepted tree without the deliberate failure history. Recheck the target diff and exact-candidate CI before an authorised merge.
+
+### WP-001 preflight correction recheck — 2026-12-14
+
+- Reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. F-008 is resolved. The runner now refuses failed inventory or prerequisite checks before mutation. The outstanding F-006 requirement is per-run ownership (F-009), including the explicit project-name override. WP-001 remains **Changes Requested**. See [COORD-20261214-PO-006](AGENT_COORDINATION.md#coord-20261214-po-006--wp-001-recheck-and-replay-isolation-correction).
+- D-10 exact-revision hosted CI passed. Backend manifest, lock and workflow are unchanged. The earlier deliberate red remains applicable. No architecture decision, licence decision, material-risk acceptance or merge authorisation changes. PR #2 stays open as the discovery record and PR #3 remains the implementation review vehicle.
+
+### WP-001 bootstrap implementation review — 2026-12-14
+
+- Reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`, based on `1b511aea84b45904b4b7f1d21930a384edc9dfe260ee982ecda0f60c809d3700`. Decision: **Changes Requested**. Bootstrap architecture approvals remain in their accepted scope. The next revision must close F-008 and the related F-006 acceptance gate.
+- D-10 repository CI evidence is verified for this revision, including a green push run and pull-request runs, and the intentional red test on its own earlier revision. D-12 AGPL-3.0-only metadata is present. Neither result grants package acceptance.
+- PR #3 remains a review vehicle and PR #2 stays open as a discovery record. After acceptance, use a separately reviewed candidate targeting `main` that contains the accepted final tree without preserving the intentional failure commit in mainline history. Recheck the exact integration diff and passing CI before a separately authorised merge.
+- No new production dependency, security exception, or architectural change is approved. D-03/D-08 (WP-003), D-04/05/07 (WP-002) and D-06 (WP-008/015) remain deferred. See [COORD-20261214-PO-005](AGENT_COORDINATION.md#coord-20261214-po-005--wp-001-implementation-review-and-correction).
+
+### DEC-027 — WP-001 readiness decision
+
+- **Status:** Accepted for bounded WP-001 implementation by PO on 2026-12-14. Reviewed candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`, based on replay input `425af2b24a4870a8858c280cc6bb258dde84900cfab0867f2b2393cabbd42961`. [PR #2](https://github.com/Patgart/AEGIS/pull/2) head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589` adds coordination and DEV status only.
+- **D-02:** Accept Python 3.14 with Django 6.1 for bootstrap. Both Django 6.1.4 and 5.2.20 passed on the same recorded tuple and the verified package pins differ only at Django. Prefer 6.1 for mainstream support at bootstrap and a one-feature-release upgrade to 6.2 LTS. The alternative 5.2 LTS has security coverage through April 2028 and remains an option if the upgrade plan materially changes. Verify and lock the supported patch at implementation. Track review when Django 6.2 is released and complete the tested upgrade before 6.1 security support ends in December 2027. [Upstream support schedule](https://www.djangoproject.com/download/).
+- **D-10:** Accept `actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803` on GitHub-hosted `ubuntu-24.04` as the first CI configuration, with credential persistence disabled and the existing least-privilege policy. The exact upstream source implements SHA-256 initialisation. Verify the actual checkout, commit identity, read-only permissions, required checks and a deliberately failing safe check in GitHub Actions before WP-001 acceptance. DEV could not read Actions settings. If the workflow cannot run, report the exact permission or environment blocker. [Pinned checkout implementation](https://github.com/actions/checkout/blob/d23441a48e516b6c34aea4fa41551a30e30af803/src/git-command-manager.ts).
+- **ADR-003:** Accept only the Python and Django lines and the exact, hash-locked dependency method. Retain all other prior dispositions. D-03 and D-08 remain at WP-003, D-04/05/07 at WP-002, and D-06 at WP-008/015. None of the replay's other dependency pins are authorised for production by this decision.
+- **Verification boundary:** F-001–F-005 are closed as discovery findings. F-006 is tracked for WP-001 implementation and must be fixed before the replay runner is rerun or offered as a normal development command. WP-001 acceptance requires its own revision-specific implementation and CI evidence. See [COORD-20261214-PO-004](AGENT_COORDINATION.md#coord-20261214-po-004--wp-001-discovery-re-review-and-bootstrap-assignment).
+
+### DEC-027 — WP-001 discovery review
+
+Historical first-round disposition. See the readiness decision above for the current state.
+
+- **Disposition:** Discovery reviewed. Partial decisions below apply to the proposal at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3` ([PR #2](https://github.com/Patgart/AEGIS/pull/2), base `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1`). DEC-027 stays Proposed pending corrections. WP-001 implementation is gated.
+- **Authority:** PO approves architecture and engineering conventions within the existing product baseline. No material production-dependency change, extra mandatory service, public release, or risk exception was authorised. Revisit human authority if a later proposal changes the confirmed baseline.
+
+| Item | PO decision |
+|---|---|
+| D-01 | Accept Python 3.14 as the bootstrap runtime line. Validate the actual patch and build in the revision-specific lock and CI evidence. |
+| D-02 | Request revision. Compare Django 6.1 and 5.2 LTS on the same supported Python and DRF tuple, based on clean or accurately scoped evidence and a concrete support and upgrade plan. Keep the 6.2 upgrade as a proposal until upstream availability. |
+| D-03 | Defer generator and API contract adoption to WP-003. If the intended generator is used in bootstrap, document the support gap and provide a supported fallback or narrow its use to the discovery fixture. |
+| D-04 | Defer binary versus system libpq packaging to WP-002. Candidate metadata is sufficient for comparison. Document bundled libraries, their patch ownership, and how the distributed artifact satisfies source, notice and replacement obligations. |
+| D-05 | Retain PostgreSQL 18 as the leading candidate. WP-002 decides the image, storage/migration design and exact pins. |
+| D-06 | Retain Celery/Valkey for design screening. Defer broker, scheduler and transport settings to WP-008/015 under DEC-033. Exclude django-celery-beat from the Django 6.1 candidate tuple. |
+| D-07 | Retain Caddy as the leading candidate. Defer the exact image and both proxy paths to WP-002. |
+| D-08 | Keep TypeScript 6.0 as the candidate tested for linting. Do not select TypeScript 7 with the observed lint toolchain. Defer Node 26 and exact frontend toolchain adoption to WP-003, with a reproducible build against the intended Node version. |
+| D-09 | Approve the lockfile, hashed export and image digest policy. Actual lock/export verification and version selection remain tied to the owning package. |
+| D-10 | Approve least-privilege CI and phased audit/SBOM policy. Require SHA-256-capable pinned checkout with credential persistence disabled and an evidenced failure path at WP-001 implementation review. Discovery must identify the checkout candidate and a runner or report a concrete blocker. |
+| D-11 | Approve the proposed repository layout and command categories. Verify canonical commands in a clean checkout after implementation is authorised. |
+| D-12 | Apply the human-approved AGPL-3.0-only identifier to project notices and applicable package metadata once implementation is authorised. Actual metadata remains a WP-001 acceptance check. |
+| D-13 | Approve staged service introduction as architectural sequencing. WP-002 owns proxy/app/db and controlled migrations. WP-008 introduces worker/scheduler/broker with reliability checks. Detailed deployment design remains gated. |
+| ADR-001 | Accept the modular monolith, shared engines and one shared app/worker image as the design baseline. Job state remains authoritative in PostgreSQL. Protected files, configuration and key material retain their separate recovery requirements. |
+| ADR-003 | Keep Proposed pending the corrected version evidence and explicit bootstrap versus later-package dependency boundaries. |
+
+**Review evidence:** [Probe sources and logs](https://github.com/Patgart/AEGIS/tree/e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3/docs/architecture/wp-001-evidence), [Django support table](https://www.djangoproject.com/download/), [Psycopg 3 packaging](https://www.psycopg.org/psycopg3/docs/basic/install.html), [GitHub checkout implementation](https://github.com/actions/checkout/blob/main/src/git-command-manager.ts). Findings and verification are recorded in [the review response](AGENT_COORDINATION.md#coord-20261214-po-003--wp-001-discovery-review-and-correction-assignment).
+
 ### DEC-026 — Select AGPL-3.0-only
 
 - **Status:** Accepted on 2026-12-14 by the human project owner in the Product Owner initialisation follow-up. The owner explicitly confirmed AGPL-3.0-only for AEGIS. This resolves the exact variant under DEC-007 and ADR-026.
 - **Scope:** AEGIS uses version 3 of the GNU Affero General Public License only. Apply this choice to project-specific notices, SPDX metadata and the DEC-027 dependency licence assessment. Review external dataset and dependency obligations separately.
+- **PO reaffirmation (2026-12-15 UTC):** The human owner delegated the application licence choice and asked that AEGIS be open source. Retain `AGPL-3.0-only`, an OSI-approved network copyleft licence suited to self-hosted web software. Preserve upstream terms and attribution for separately licensed components, including the upstream Caddy launcher if used. The application licence choice carries no approval to adopt or distribute the derived images. See [COORD-20261215-PO-002](AGENT_COORDINATION.md#coord-20261215-po-002--dependency-version-and-application-licence-direction) and the [OSI licence record](https://opensource.org/license/agpl-3.0).
 - **Evidence:** [COORD-20261214-PO-002](AGENT_COORDINATION.md#coord-20261214-po-002--confirm-the-agpl-spdx-variant). Baseline 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4 plus this governance revision.
 - **Follow-up:** DEV aligns project-specific metadata within approved WP-001 implementation. PO reviews the metadata before WP-001 acceptance. WP-001 implementation remains gated pending DEV discovery evidence and PO review of DEC-027 and applicable ADRs.
 

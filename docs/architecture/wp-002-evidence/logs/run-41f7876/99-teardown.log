@@ -1,0 +1,43 @@
+### 99-teardown — started 2026-12-14T15:14:15Z
+--- [2026-12-14T15:14:15Z] $ C --profile caddy -f /tmp/wp2final-scratch/stack/compose.external-proxy.yaml down -v --remove-orphans
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Stopped 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Removed 
+ Volume aegisprobe-1797261187-14630-d77bc07a45a9848d_caddyconfig Removing 
+ Volume aegisprobe-1797261187-14630-d77bc07a45a9848d_dbdata Removing 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_backend Removing 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_ingress Removing 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_edge Removing 
+ Volume aegisprobe-1797261187-14630-d77bc07a45a9848d_caddydata Removing 
+ Volume aegisprobe-1797261187-14630-d77bc07a45a9848d_caddyconfig Removed 
+ Volume aegisprobe-1797261187-14630-d77bc07a45a9848d_dbdata Removed 
+ Volume aegisprobe-1797261187-14630-d77bc07a45a9848d_caddydata Removed 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_ingress Removed 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_edge Removed 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_backend Removed 
+--- exit=0
+--- [2026-12-14T15:14:16Z] $ docker image rm aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d
+Untagged: aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d
+Deleted: sha256:97dba857b837580fe5af7ceea99ff198321ca2e0f1884f0227b196e9a8713766
+--- exit=0
+--- [2026-12-14T15:14:17Z] $ docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797261187-14630-d77bc07a45a9848d
+--- exit=0
+--- [2026-12-14T15:14:17Z] $ docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797261187-14630-d77bc07a45a9848d
+--- exit=0

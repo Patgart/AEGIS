@@ -1,0 +1,583 @@
+### 10-build — started 2026-12-14T16:32:20Z
+--- [2026-12-14T16:32:20Z] $ sha256sum /home/runner/work/_temp/probe-scratch/app-context/requirements.lock /home/runner/work/_temp/probe-scratch/app-context/requirements-binary.lock
+2b5004b670f0215610350635fe662aeb27336234722dbe3360e896ee5bd2f571  /home/runner/work/_temp/probe-scratch/app-context/requirements.lock
+d6e30f13be200cf56b998abdef9bf40131c11a746d80e4ef3b2c51d82669cfb9  /home/runner/work/_temp/probe-scratch/app-context/requirements-binary.lock
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:20Z] $ pip download --no-deps --only-binary=:all: --platform manylinux_2_34_aarch64 --platform manylinux_2_28_aarch64 --platform manylinux_2_17_aarch64 --python-version 3.14 --require-hashes -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock -d /home/runner/work/_temp/probe-scratch/app-context/wheels
+Collecting asgiref==3.13.0 (from -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock (line 3))
+  Downloading asgiref-3.13.0-py3-none-any.whl (27 kB)
+Collecting django==6.1.4 (from -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock (line 7))
+  Downloading django-6.1.4-py3-none-any.whl (8.4 MB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 8.4/8.4 MB 93.0 MB/s eta 0:00:00
+Collecting gunicorn==27.0.1 (from -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock (line 11))
+  Downloading gunicorn-27.0.1-py3-none-any.whl (263 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 263.7/263.7 kB 72.2 MB/s eta 0:00:00
+Collecting psycopg==3.3.10 (from -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock (line 15))
+  Downloading psycopg-3.3.10-py3-none-any.whl (228 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 228.3/228.3 kB 71.7 MB/s eta 0:00:00
+Collecting sqlparse==0.6.1 (from -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock (line 19))
+  Downloading sqlparse-0.6.1-py3-none-any.whl (51 kB)
+     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 51.2/51.2 kB 17.2 MB/s eta 0:00:00
+Saved /home/runner/work/_temp/probe-scratch/app-context/wheels/asgiref-3.13.0-py3-none-any.whl
+Saved /home/runner/work/_temp/probe-scratch/app-context/wheels/django-6.1.4-py3-none-any.whl
+Saved /home/runner/work/_temp/probe-scratch/app-context/wheels/gunicorn-27.0.1-py3-none-any.whl
+Saved /home/runner/work/_temp/probe-scratch/app-context/wheels/psycopg-3.3.10-py3-none-any.whl
+Saved /home/runner/work/_temp/probe-scratch/app-context/wheels/sqlparse-0.6.1-py3-none-any.whl
+Successfully downloaded asgiref django gunicorn psycopg sqlparse
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:22Z] $ ls /home/runner/work/_temp/probe-scratch/app-context/wheels
+asgiref-3.13.0-py3-none-any.whl
+django-6.1.4-py3-none-any.whl
+gunicorn-27.0.1-py3-none-any.whl
+psycopg-3.3.10-py3-none-any.whl
+sqlparse-0.6.1-py3-none-any.whl
+--- exit=0 expected==0 ok
+# System libpq: libpq5=17.12-0+deb13u1 from the base image's Debian archive (APT verifies the signed release files)
+--- [2026-12-14T16:32:22Z] $ docker run --rm python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e sh -c apt-get update -qq && apt-cache policy libpq5 && apt-cache show 'libpq5=17.12-0+deb13u1' | grep -E '^(Package|Version|Source|Architecture|Depends|SHA256|Filename):'
+libpq5:
+  Installed: (none)
+  Candidate: 17.12-0+deb13u1
+  Version table:
+     17.12-0+deb13u1 500
+        500 http://deb.debian.org/debian trixie/main arm64 Packages
+        500 http://deb.debian.org/debian-security trixie-security/main arm64 Packages
+Package: libpq5
+Source: postgresql-17
+Version: 17.12-0+deb13u1
+Architecture: arm64
+Depends: libc6 (>= 2.38), libgssapi-krb5-2 (>= 1.17), libldap2 (>= 2.6.2), libssl3t64 (>= 3.0.0)
+Filename: pool/main/p/postgresql-17/libpq5_17.12-0+deb13u1_arm64.deb
+SHA256: bd9032e803a1513fa85aea93e9b239cf4ecbebf9ec0f87b5ecd70448f9c1c3bb
+--- exit=0 expected==0 ok
+# Python install stage is offline (--no-index); network is used only by APT in the runtime stage
+--- [2026-12-14T16:32:25Z] $ docker build --build-arg PSYCOPG_VARIANT=system --build-arg LIBPQ5_VERSION=17.12-0+deb13u1 -t aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c /home/runner/work/_temp/probe-scratch/app-context
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.88kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 150B done
+#3 DONE 0.0s
+
+#4 [build 1/4] FROM docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 9.05MB 0.1s done
+#5 DONE 0.1s
+
+#6 [build 2/4] COPY requirements.lock requirements-binary.lock /build/
+#6 DONE 0.1s
+
+#7 [build 3/4] COPY wheels/ /build/wheels/
+#7 DONE 0.1s
+
+#8 [runtime-system 2/2] RUN set -eu; [ -n "17.12-0+deb13u1" ] || { echo "LIBPQ5_VERSION is required" >&2; exit 1; };     apt-get update;     apt-get install -y --no-install-recommends "libpq5=17.12-0+deb13u1";     apt-mark hold libpq5 >/dev/null;     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+#8 0.190 Hit:1 http://deb.debian.org/debian trixie InRelease
+#8 0.190 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#8 0.200 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#8 0.207 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#8 0.275 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#8 0.275 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [330 kB]
+#8 0.948 Fetched 10.0 MB in 1s (12.7 MB/s)
+#8 0.948 Reading package lists...
+#8 1.458 Reading package lists...
+#8 1.955 Building dependency tree...
+#8 2.096 Reading state information...
+#8 2.312 The following additional packages will be installed:
+#8 2.312   libcom-err2 libgssapi-krb5-2 libk5crypto3 libkeyutils1 libkrb5-3
+#8 2.312   libkrb5support0 libldap2 libsasl2-2 libsasl2-modules-db
+#8 2.313 Suggested packages:
+#8 2.313   krb5-doc krb5-user
+#8 2.313 Recommended packages:
+#8 2.313   krb5-locales libldap-common libsasl2-modules
+#8 2.348 The following NEW packages will be installed:
+#8 2.348   libcom-err2 libgssapi-krb5-2 libk5crypto3 libkeyutils1 libkrb5-3
+#8 2.348   libkrb5support0 libldap2 libpq5 libsasl2-2 libsasl2-modules-db
+#8 2.392 0 upgraded, 10 newly installed, 0 to remove and 2 not upgraded.
+#8 2.392 Need to get 1071 kB of archives.
+#8 2.392 After this operation, 4378 kB of additional disk space will be used.
+#8 2.392 Get:1 http://deb.debian.org/debian trixie/main arm64 libcom-err2 arm64 1.47.2-3+b12 [24.9 kB]
+#8 2.400 Get:2 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5support0 arm64 1.21.3-5+deb13u2 [33.2 kB]
+#8 2.402 Get:3 http://deb.debian.org/debian-security trixie-security/main arm64 libk5crypto3 arm64 1.21.3-5+deb13u2 [82.2 kB]
+#8 2.407 Get:4 http://deb.debian.org/debian trixie/main arm64 libkeyutils1 arm64 1.6.3-6 [9716 B]
+#8 2.416 Get:5 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5-3 arm64 1.21.3-5+deb13u2 [309 kB]
+#8 2.423 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 libgssapi-krb5-2 arm64 1.21.3-5+deb13u2 [128 kB]
+#8 2.424 Get:7 http://deb.debian.org/debian trixie/main arm64 libsasl2-modules-db arm64 2.1.28+dfsg1-9 [20.1 kB]
+#8 2.424 Get:8 http://deb.debian.org/debian trixie/main arm64 libsasl2-2 arm64 2.1.28+dfsg1-9 [55.6 kB]
+#8 2.425 Get:9 http://deb.debian.org/debian trixie/main arm64 libldap2 arm64 2.6.10+dfsg-1 [179 kB]
+#8 2.428 Get:10 http://deb.debian.org/debian trixie/main arm64 libpq5 arm64 17.12-0+deb13u1 [229 kB]
+#8 2.548 debconf: unable to initialize frontend: Dialog
+#8 2.548 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#8 2.548 debconf: falling back to frontend: Readline
+#8 2.548 debconf: unable to initialize frontend: Readline
+#8 2.548 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 10.)
+#8 2.548 debconf: falling back to frontend: Teletype
+#8 2.553 debconf: unable to initialize frontend: Teletype
+#8 2.553 debconf: (This frontend requires a controlling tty.)
+#8 2.553 debconf: falling back to frontend: Noninteractive
+#8 3.080 Fetched 1071 kB in 0s (15.5 MB/s)
+#8 3.094 Selecting previously unselected package libcom-err2:arm64.
+#8 3.094 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 5654 files and directories currently installed.)
+#8 3.098 Preparing to unpack .../0-libcom-err2_1.47.2-3+b12_arm64.deb ...
+#8 3.100 Unpacking libcom-err2:arm64 (1.47.2-3+b12) ...
+#8 3.116 Selecting previously unselected package libkrb5support0:arm64.
+#8 3.117 Preparing to unpack .../1-libkrb5support0_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.118 Unpacking libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#8 3.135 Selecting previously unselected package libk5crypto3:arm64.
+#8 3.136 Preparing to unpack .../2-libk5crypto3_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.137 Unpacking libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.155 Selecting previously unselected package libkeyutils1:arm64.
+#8 3.156 Preparing to unpack .../3-libkeyutils1_1.6.3-6_arm64.deb ...
+#8 3.157 Unpacking libkeyutils1:arm64 (1.6.3-6) ...
+#8 3.172 Selecting previously unselected package libkrb5-3:arm64.
+#8 3.172 Preparing to unpack .../4-libkrb5-3_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.173 Unpacking libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.202 Selecting previously unselected package libgssapi-krb5-2:arm64.
+#8 3.203 Preparing to unpack .../5-libgssapi-krb5-2_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.204 Unpacking libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#8 3.223 Selecting previously unselected package libsasl2-modules-db:arm64.
+#8 3.224 Preparing to unpack .../6-libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb ...
+#8 3.225 Unpacking libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#8 3.240 Selecting previously unselected package libsasl2-2:arm64.
+#8 3.241 Preparing to unpack .../7-libsasl2-2_2.1.28+dfsg1-9_arm64.deb ...
+#8 3.242 Unpacking libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#8 3.258 Selecting previously unselected package libldap2:arm64.
+#8 3.259 Preparing to unpack .../8-libldap2_2.6.10+dfsg-1_arm64.deb ...
+#8 3.261 Unpacking libldap2:arm64 (2.6.10+dfsg-1) ...
+#8 3.283 Selecting previously unselected package libpq5:arm64.
+#8 3.284 Preparing to unpack .../9-libpq5_17.12-0+deb13u1_arm64.deb ...
+#8 3.285 Unpacking libpq5:arm64 (17.12-0+deb13u1) ...
+#8 3.318 Setting up libkeyutils1:arm64 (1.6.3-6) ...
+#8 3.321 Setting up libcom-err2:arm64 (1.47.2-3+b12) ...
+#8 3.324 Setting up libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#8 3.327 Setting up libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#8 3.330 Setting up libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.333 Setting up libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#8 3.336 Setting up libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.338 Setting up libldap2:arm64 (2.6.10+dfsg-1) ...
+#8 3.341 Setting up libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#8 3.345 Setting up libpq5:arm64 (17.12-0+deb13u1) ...
+#8 3.348 Processing triggers for libc-bin (2.41-12+deb13u6) ...
+#8 DONE 4.2s
+
+#9 [build 4/4] RUN set -eu; lock=/build/requirements.lock; [ "system" = system ] || lock=/build/requirements-binary.lock;     python -m venv /opt/venv;     /opt/venv/bin/pip install --no-cache-dir --no-index --require-hashes --find-links /build/wheels -r "$lock";     /opt/venv/bin/pip uninstall -y pip;     find /opt/venv -name '__pycache__' -prune -exec rm -rf {} +
+#9 2.662 Looking in links: /build/wheels
+#9 2.665 Processing ./build/wheels/asgiref-3.13.0-py3-none-any.whl (from -r /build/requirements.lock (line 3))
+#9 2.668 Processing ./build/wheels/django-6.1.4-py3-none-any.whl (from -r /build/requirements.lock (line 7))
+#9 2.695 Processing ./build/wheels/gunicorn-27.0.1-py3-none-any.whl (from -r /build/requirements.lock (line 11))
+#9 2.698 Processing ./build/wheels/psycopg-3.3.10-py3-none-any.whl (from -r /build/requirements.lock (line 15))
+#9 2.702 Processing ./build/wheels/sqlparse-0.6.1-py3-none-any.whl (from -r /build/requirements.lock (line 19))
+#9 2.741 Installing collected packages: sqlparse, psycopg, gunicorn, asgiref, django
+#9 4.797 
+#9 4.798 Successfully installed asgiref-3.13.0 django-6.1.4 gunicorn-27.0.1 psycopg-3.3.10 sqlparse-0.6.1
+#9 5.079 Found existing installation: pip 26.3
+#9 5.103 Uninstalling pip-26.3:
+#9 5.108   Successfully uninstalled pip-26.3
+#9 ...
+
+#10 [stage-3  1/11] RUN python -m pip uninstall -y -q pip && rm -rf /usr/local/lib/python3*/ensurepip
+#10 1.276 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#10 DONE 1.4s
+
+#11 [stage-3  2/11] RUN groupadd --system --gid 10001 aegis && useradd --system --uid 10001 --gid aegis --no-create-home --shell /usr/sbin/nologin aegis
+#11 0.107 useradd warning: aegis's uid 10001 is greater than SYS_UID_MAX 999
+#11 DONE 0.1s
+
+#9 [build 4/4] RUN set -eu; lock=/build/requirements.lock; [ "system" = system ] || lock=/build/requirements-binary.lock;     python -m venv /opt/venv;     /opt/venv/bin/pip install --no-cache-dir --no-index --require-hashes --find-links /build/wheels -r "$lock";     /opt/venv/bin/pip uninstall -y pip;     find /opt/venv -name '__pycache__' -prune -exec rm -rf {} +
+#9 DONE 5.7s
+
+#12 [stage-3  3/11] COPY --from=build /opt/venv /opt/venv
+#12 DONE 0.6s
+
+#13 [stage-3  4/11] COPY --chown=root:root manage.py /app/
+#13 DONE 0.0s
+
+#14 [stage-3  5/11] COPY --chown=root:root deployprobe/ /app/deployprobe/
+#14 DONE 0.0s
+
+#15 [stage-3  6/11] COPY --chown=root:root probecore/ /app/probecore/
+#15 DONE 0.0s
+
+#16 [stage-3  7/11] COPY --chown=root:root probeupgrade/ /app/probeupgrade/
+#16 DONE 0.0s
+
+#17 [stage-3  8/11] COPY --chown=root:root probefail/ /app/probefail/
+#17 DONE 0.0s
+
+#18 [stage-3  9/11] COPY --chown=root:root probepartial/ /app/probepartial/
+#18 DONE 0.0s
+
+#19 [stage-3 10/11] COPY --chown=root:root probenonatomic/ /app/probenonatomic/
+#19 DONE 0.0s
+
+#20 [stage-3 11/11] WORKDIR /app
+#20 DONE 0.0s
+
+#21 exporting to image
+#21 exporting layers
+#21 exporting layers 1.2s done
+#21 writing image sha256:e1e3ecdf655382f214ca09f1a30ff5ffc52c2f483c2a3b30655b05cec008d1af done
+#21 naming to docker.io/library/aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c done
+#21 DONE 1.2s
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:33Z] $ docker image inspect aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c --format id={{.Id}} user={{.Config.User}} size={{.Size}} arch={{.Architecture}}
+id=sha256:e1e3ecdf655382f214ca09f1a30ff5ffc52c2f483c2a3b30655b05cec008d1af user=10001:10001 size=214755636 arch=arm64
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:33Z] $ docker run --rm --network none aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c python -c import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)
+3.14.11 6.1.4 3.3.10 impl=python libpq=170012 27.0.1
+--- exit=0 expected==0 ok
+# Driver library: which libpq is loaded, its package, linked libraries and notice file
+--- [2026-12-14T16:32:34Z] $ docker run --rm --network none aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c python -c import ctypes.util,psycopg;print('find_library:',ctypes.util.find_library('pq'));print('psycopg-binary present:', __import__('importlib.util').util.find_spec('psycopg_binary') is not None)
+find_library: libpq.so.5
+psycopg-binary present: False
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:34Z] $ docker run --rm --network none aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c sh -c dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && dpkg -L libpq5 | grep "\.so" && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright && grep -m3 -E "^(License|Copyright|Files)" /usr/share/doc/libpq5/copyright
+libpq5 17.12-0+deb13u1 arm64 source=postgresql-17/17.12-0+deb13u1
+/usr/lib/aarch64-linux-gnu/libpq.so.5.17
+/usr/lib/aarch64-linux-gnu/libpq.so.5
+	linux-vdso.so.1 (0x0000ff63c458c000)
+	libssl.so.3 => /lib/aarch64-linux-gnu/libssl.so.3 (0x0000ff63c43a0000)
+	libcrypto.so.3 => /lib/aarch64-linux-gnu/libcrypto.so.3 (0x0000ff63c3d80000)
+	libgssapi_krb5.so.2 => /lib/aarch64-linux-gnu/libgssapi_krb5.so.2 (0x0000ff63c3d10000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000ff63c3c60000)
+	libldap.so.2 => /lib/aarch64-linux-gnu/libldap.so.2 (0x0000ff63c3be0000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000ff63c3a20000)
+	/lib/ld-linux-aarch64.so.1 (0x0000ff63c4550000)
+	libz.so.1 => /lib/aarch64-linux-gnu/libz.so.1 (0x0000ff63c39e0000)
+	libzstd.so.1 => /lib/aarch64-linux-gnu/libzstd.so.1 (0x0000ff63c3910000)
+	libkrb5.so.3 => /lib/aarch64-linux-gnu/libkrb5.so.3 (0x0000ff63c3820000)
+	libk5crypto.so.3 => /lib/aarch64-linux-gnu/libk5crypto.so.3 (0x0000ff63c37d0000)
+	libcom_err.so.2 => /lib/aarch64-linux-gnu/libcom_err.so.2 (0x0000ff63c37a0000)
+	libkrb5support.so.0 => /lib/aarch64-linux-gnu/libkrb5support.so.0 (0x0000ff63c3770000)
+	liblber.so.2 => /lib/aarch64-linux-gnu/liblber.so.2 (0x0000ff63c3740000)
+	libsasl2.so.2 => /lib/aarch64-linux-gnu/libsasl2.so.2 (0x0000ff63c3700000)
+	libkeyutils.so.1 => /lib/aarch64-linux-gnu/libkeyutils.so.1 (0x0000ff63c36d0000)
+	libresolv.so.2 => /lib/aarch64-linux-gnu/libresolv.so.2 (0x0000ff63c36a0000)
+afcc052a946b4117667527211b4ca303f07044f5585222f4c8f577e0764b2123  /usr/share/doc/libpq5/copyright
+Files: *
+Copyright: Portions Copyright (c) 1996-2019, PostgreSQL Global Development Group
+License: PostgreSQL
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:34Z] $ docker run --rm --network none aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c sh -c cat /usr/share/doc/libpq5/copyright
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: PostgreSQL
+Source: https://www.postgresql.org/ftp/source/
+
+### PostgreSQL copyrights ###
+
+Files: *
+Copyright: Portions Copyright (c) 1996-2019, PostgreSQL Global Development Group
+           Portions Copyright (c) 1994, The Regents of the University of California
+License: PostgreSQL
+
+Files: src/backend/regex/*
+Copyright:
+ Copyright (c) 2013-2022, PostgreSQL Global Development Group
+ Copyright (c) 1998, 1999 Henry Spencer.  All rights reserved.
+ Copyright (c) 1998 Sun Microsystems, Inc.
+ Copyright (c) 1998, 1999 by Scriptics Corporation.
+License: PostgreSQL and Custom-regex and Tcl
+
+Files: src/bin/pg_dump/*
+Copyright: Portions Copyright (c) 2000, Philip Warner
+License: Custom-pg_dump
+  Rights are granted to use this software in any way so long as this notice is
+  not removed.  The author is not responsible for loss or damages that may
+  result from its use.
+
+Files: src/backend/snowball/libstemmer/* src/include/snowball/libstemmer/*
+Copyright: Copyright (c) 2001, Dr Martin Porter,
+           Copyright (c) 2002, Richard Boulton.
+License: BSD-3-Clause
+Comment:
+ This module uses the word stemming code developed by the Snowball project,
+ http://snowballstem.org which is released by them under a BSD-style license.
+ Postgres' files under src/backend/snowball/libstemmer/ and
+ src/include/snowball/libstemmer/ are taken directly from the Snowball files,
+ with only some minor adjustments of file inclusions.
+ See src/backend/snowball/README for details.
+
+Files: src/backend/utils/mb/Unicode/*.txt
+Copyright: Copyright (C) 2001 earthian@tama.or.jp, All Rights Reserved.
+           Copyright (C) 2001 I'O, All Rights Reserved.
+           Copyright (C) 2006 Project X0213, All Rights Reserved.
+License: Custom-Unicode
+ You can use, modify, distribute this table freely.
+
+Files:
+ src/common/sha2.c
+ src/include/common/sha2.h
+Copyright: Copyright (c) 2000-2001, Aaron D. Gifford
+License: BSD-3-Clause
+
+### contrib copyrights ###
+
+Files: contrib/fuzzystrmatch/dmetaphone.c
+Copyright: Copyright 2000, Maurice Aubrey <maurice@hevanet.com>
+           Copyright 2003, North Carolina State Highway Patrol
+License: double-metaphone
+ This module is free software; you may redistribute it and/or
+ modify it under the same terms as Perl itself.
+ .
+ All rights reserved.
+ .
+ Permission to use, copy, modify, and distribute this software and its
+ documentation for any purpose, without fee, and without a written agreement
+ is hereby granted, provided that the above copyright notice and this
+ paragraph and the following two paragraphs appear in all copies.
+ .
+ IN NO EVENT SHALL THE NORTH CAROLINA STATE HIGHWAY PATROL BE LIABLE TO ANY
+ PARTY FOR DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES,
+ INCLUDING LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS
+ DOCUMENTATION, EVEN IF THE NORTH CAROLINA STATE HIGHWAY PATROL HAS BEEN
+ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ .
+ THE NORTH CAROLINA STATE HIGHWAY PATROL SPECIFICALLY DISCLAIMS ANY
+ WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED
+ HEREUNDER IS ON AN "AS IS" BASIS, AND THE NORTH CAROLINA STATE HIGHWAY PATROL
+ HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR
+ MODIFICATIONS.
+ .
+ The license of Perl is:
+ .
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of either:
+ .
+ a) the GNU General Public License as published by the Free Software
+    Foundation; either version 1, or (at your option) any later
+    version, or
+ .
+ b) the "Artistic License" which comes with Perl.
+ .
+ On Debian GNU/Linux systems, the complete text of the GNU General
+ Public License version 1 can be found in
+ `/usr/share/common-licenses/GPL-1' and the Artistic Licence in
+ `/usr/share/common-licenses/Artistic'.
+
+Files:
+ contrib/pageinspect/btreefuncs.c
+ contrib/pgrowlocks/*
+ contrib/pgstattuple/*
+Copyright: Copyright (c) 2006 Satoshi Nagayasu <nagayasus@nttdata.co.jp>
+           Copyright (c) 2001, 2002, 2005-2006 Tatsuo Ishii
+License: nagaysau-ishii
+ Permission to use, copy, modify, and distribute this software and
+ its documentation for any purpose, without fee, and without a
+ written agreement is hereby granted, provided that the above
+ copyright notice and this paragraph and the following two
+ paragraphs appear in all copies.
+ .
+ IN NO EVENT SHALL THE AUTHOR BE LIABLE TO ANY PARTY FOR DIRECT,
+ INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING
+ LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS
+ DOCUMENTATION, EVEN IF THE UNIVERSITY OF CALIFORNIA HAS BEEN ADVISED
+ OF THE POSSIBILITY OF SUCH DAMAGE.
+ .
+ THE AUTHOR SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING, BUT NOT
+ LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS
+ IS" BASIS, AND THE AUTHOR HAS NO OBLIGATIONS TO PROVIDE MAINTENANCE,
+ SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
+Files:
+ contrib/pgcrypto/crypt-des.c
+Copyright: Copyright (c) 1994 David Burren
+           Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.
+License: BSD-3-clause
+
+Files:
+ contrib/pgcrypto/mbuf.*
+ contrib/pgcrypto/openssl.c
+ contrib/pgcrypto/pgcrypto.*
+ contrib/pgcrypto/pgp*
+ contrib/pgcrypto/px*
+Copyright: Copyright (c) 2001, 2005 Marko Kreen
+License: BSD-2-clause
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions
+ are met:
+ 1. Redistributions of source code must retain the above copyright
+        notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+        notice, this list of conditions and the following disclaimer in the
+        documentation and/or other materials provided with the distribution.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
+ FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+ OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+ HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+ LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+ SUCH DAMAGE.
+
+### licenses ###
+
+License: PostgreSQL
+ Permission to use, copy, modify, and distribute this software and its
+ documentation for any purpose, without fee, and without a written agreement
+ is hereby granted, provided that the above copyright notice and this
+ paragraph and the following two paragraphs appear in all copies.
+ .
+ IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE TO ANY PARTY FOR
+ DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES, INCLUDING
+ LOST PROFITS, ARISING OUT OF THE USE OF THIS SOFTWARE AND ITS
+ DOCUMENTATION, EVEN IF THE UNIVERSITY OF CALIFORNIA HAS BEEN ADVISED OF THE
+ POSSIBILITY OF SUCH DAMAGE.
+ .
+ THE UNIVERSITY OF CALIFORNIA SPECIFICALLY DISCLAIMS ANY WARRANTIES,
+ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ AND FITNESS FOR A PARTICULAR PURPOSE.  THE SOFTWARE PROVIDED HEREUNDER IS
+ ON AN "AS IS" BASIS, AND THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATIONS TO
+ PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
+
+License: BSD-3-Clause
+ All rights reserved.
+ .
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions are met:
+ .
+ 1. Redistributions of source code must retain the above copyright notice, this
+ list of conditions and the following disclaimer.
+ .
+ 2. Redistributions in binary form must reproduce the above copyright notice,
+ this list of conditions and the following disclaimer in the documentation
+ and/or other materials provided with the distribution.
+ .
+ 3. Neither the name of the copyright holder nor the names of its contributors
+ may be used to endorse or promote products derived from this software without
+ specific prior written permission.
+ .
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+ DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+ FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: Custom-regex
+ Development of this software was funded, in part, by Cray Research Inc.,
+ UUNET Communications Services Inc., Sun Microsystems Inc., and Scriptics
+ Corporation, none of whom are responsible for the results.  The author
+ thanks all of them.
+ .
+ Redistribution and use in source and binary forms -- with or without
+ modification -- are permitted for any purpose, provided that
+ redistributions in source form retain this entire copyright notice and
+ indicate the origin and nature of any modifications.
+ .
+ I'd appreciate being given credit for this package in the documentation
+ of software which uses it, but that is not a requirement.
+ .
+ THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+ AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL
+ HENRY SPENCER BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+ OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+License: Tcl
+ This software is copyrighted by the Regents of the University of
+ California, Sun Microsystems, Inc., Scriptics Corporation, ActiveState
+ Corporation and other parties.  The following terms apply to all files
+ associated with the software unless explicitly disclaimed in
+ individual files.
+ .
+ The authors hereby grant permission to use, copy, modify, distribute,
+ and license this software and its documentation for any purpose, provided
+ that existing copyright notices are retained in all copies and that this
+ notice is included verbatim in any distributions. No written agreement,
+ license, or royalty fee is required for any of the authorized uses.
+ Modifications to this software may be copyrighted by their authors
+ and need not follow the licensing terms described here, provided that
+ the new terms are clearly indicated on the first page of each file where
+ they apply.
+ .
+ IN NO EVENT SHALL THE AUTHORS OR DISTRIBUTORS BE LIABLE TO ANY PARTY
+ FOR DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES
+ ARISING OUT OF THE USE OF THIS SOFTWARE, ITS DOCUMENTATION, OR ANY
+ DERIVATIVES THEREOF, EVEN IF THE AUTHORS HAVE BEEN ADVISED OF THE
+ POSSIBILITY OF SUCH DAMAGE.
+ .
+ THE AUTHORS AND DISTRIBUTORS SPECIFICALLY DISCLAIM ANY WARRANTIES,
+ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.  THIS SOFTWARE
+ IS PROVIDED ON AN "AS IS" BASIS, AND THE AUTHORS AND DISTRIBUTORS HAVE
+ NO OBLIGATION TO PROVIDE MAINTENANCE, SUPPORT, UPDATES, ENHANCEMENTS, OR
+ MODIFICATIONS.
+ .
+ GOVERNMENT USE: If you are acquiring this software on behalf of the
+ U.S. government, the Government shall have only "Restricted Rights"
+ in the software and related documentation as defined in the Federal
+ Acquisition Regulations (FARs) in Clause 52.227.19 (c) (2).  If you
+ are acquiring the software on behalf of the Department of Defense, the
+ software shall be classified as "Commercial Computer Software" and the
+ Government shall have only "Restricted Rights" as defined in Clause
+ 252.227-7013 (c) (1) of DFARs.  Notwithstanding the foregoing, the
+ authors grant the U.S. Government and others acting in its behalf
+ permission to use and distribute the software in accordance with the
+ terms specified in this license.
+--- exit=0 expected==0 ok
+# Packages added to the base image by the runtime stage
+--- [2026-12-14T16:32:35Z] $ comm -13 /home/runner/work/_temp/probe-scratch/base.pkgs /home/runner/work/_temp/probe-scratch/app.pkgs
+libcom-err2 1.47.2-3+b12
+libgssapi-krb5-2 1.21.3-5+deb13u2
+libk5crypto3 1.21.3-5+deb13u2
+libkeyutils1 1.6.3-6
+libkrb5-3 1.21.3-5+deb13u2
+libkrb5support0 1.21.3-5+deb13u2
+libldap2 2.6.10+dfsg-1
+libpq5 17.12-0+deb13u1
+libsasl2-2 2.1.28+dfsg1-9
+libsasl2-modules-db 2.1.28+dfsg1-9
+--- exit=0 expected==0 ok
+# Explicit final-stage file list: build-only artifacts must be absent
+--- [2026-12-14T16:32:35Z] $ docker run --rm --network none aegisprobe-app:aegisprobe-1797265920-2958-4e93f13939c4803c sh -c ls -A /app; found=$(find / -xdev \( -name "*.whl" -o -name "requirements*.lock" -o -name "requirements*.in" -o -name Dockerfile -o -name libpq5.version -o -path /build -o -path /app/wheels -o -path "/opt/venv/bin/pip*" -o -path "/usr/local/bin/pip*" -o -path "/usr/local/lib/python3*/site-packages/pip" -o -path "/usr/local/lib/python3*/ensurepip" \) -print 2>/dev/null); if [ -n "$found" ]; then echo "FAIL build artifacts present:"; echo "$found"; exit 1; fi; echo "PASS no wheels, lock files, Dockerfile, /build or pip in the image"
+deployprobe
+manage.py
+probecore
+probefail
+probenonatomic
+probepartial
+probeupgrade
+PASS no wheels, lock files, Dockerfile, /build or pip in the image
+--- exit=0 expected==0 ok

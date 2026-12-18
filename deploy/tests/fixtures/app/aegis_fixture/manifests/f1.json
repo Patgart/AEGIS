@@ -1,0 +1,9 @@
+{
+ "format": "aegis-image-release/1",
+ "release": "f1",
+ "migrations": [
+  "fx_core.0001_initial"
+ ],
+ "expand_safe": [],
+ "non_atomic": []
+}

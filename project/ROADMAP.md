@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Planned baseline; no implementation or acceptance asserted |
+| Status | v0.1 delivery underway; milestone acceptance pending |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/ROADMAP.md` |
@@ -27,7 +27,7 @@ AEGIS delivers enterprise-grade email and DNS security with homelab-grade deploy
 
 | Milestone | Focus | Priority | Dependency | Status |
 |---|---|---|---|---|
-| v0.1 | Secure platform foundation | P0 | Repository bootstrap and architecture approval | Planned |
+| v0.1 | Secure platform foundation | P0 | Repository bootstrap and architecture approval | In progress |
 | v0.2 | Balanced email/DNS MVP | P0 | v0.1 | Planned |
 | v0.3 | Advanced email security | P1 | v0.2 | Planned |
 | v0.4 | DNS security and attack surface | P1 | v0.3; shared assessment and scope controls | Planned |
@@ -331,9 +331,9 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- Active work package: WP-001 (Proposed, discovery authorised). WP-002 depends on WP-001 acceptance.
-- Next DEV action: acknowledge COORD-20261214-PO-001 and submit compatibility, licensing, trust-boundary and CI evidence for PO review.
-- Next PO action: review the DEV proposal and applicable ADRs before setting WP-001 implementation Ready. DEC-026 is approved by the human project owner.
-- Implementation blockers: DEV discovery evidence, DEC-027 and the applicable ADRs. Runtime evidence requires an authorised runner with access to the relevant tooling.
+- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is Blocked on the official PostgreSQL and Caddy scan gates. Compose pull and interrupted-update preflight corrections are verified.
+- Next DEV action: acknowledge COORD-20261214-PO-010 and resubmit the recovery record binding and compatibility policy with disposable verification.
+- Next action: DEV corrects packaged-preview browser CI isolation under [COORD-20261218-PO-001](AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation) and PO-008. Default routing, packaged integration and v0.1 release depend on WP-002. The official image recheck remains on 23 December 2026.
+- Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

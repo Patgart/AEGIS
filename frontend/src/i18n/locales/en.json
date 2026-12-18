@@ -1,0 +1,58 @@
+{
+  "app": {
+    "name": "AEGIS",
+    "tagline": "Email and DNS security posture",
+    "skipToContent": "Skip to main content",
+    "devBuild": "Development build. All data shown is synthetic.",
+    "documentTitle": "{{page}} · AEGIS"
+  },
+  "nav": {
+    "label": "Main",
+    "menu": "Menu",
+    "overview": "Overview",
+    "domains": "Domains",
+    "findings": "Findings",
+    "reports": "DMARC reports",
+    "settings": "Settings",
+    "planned": "Planned"
+  },
+  "overview": {
+    "heading": "Overview",
+    "intro": "This is the application shell. Product features arrive in later releases.",
+    "workspaceHeading": "Synthetic workspace",
+    "organisation": "Organisation",
+    "domains": "Example domains",
+    "domainCount_one": "{{count}} domain",
+    "domainCount_other": "{{count}} domains",
+    "generatedAt": "Fixture generated",
+    "fixtureNotice": "These values come from a test fixture, not from a server."
+  },
+  "planned": {
+    "heading": "{{section}}",
+    "body": "This area is not available in this build. It is planned for a later release."
+  },
+  "settings": {
+    "heading": "Settings",
+    "appearanceHeading": "Appearance",
+    "appearanceHelp": "Choose how AEGIS looks in this browser. The choice is stored on this device only.",
+    "appearance": {
+      "system": "Use system setting",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "currentTheme": "Currently showing the {{theme}} theme.",
+    "theme": {
+      "light": "light",
+      "dark": "dark"
+    },
+    "notPersisted": "This browser does not allow saving the choice. It applies until you close or reload this page.",
+    "languageHeading": "Language",
+    "languageValue": "English",
+    "languageHelp": "More languages can be added later. Interface text is prepared for translation."
+  },
+  "notFound": {
+    "heading": "Page not found",
+    "body": "There is no page at this address.",
+    "back": "Go to the overview"
+  }
+}

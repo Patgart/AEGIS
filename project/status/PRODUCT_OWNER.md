@@ -7,31 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T10:53:20Z |
-| Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Proposed, preparatory discovery authorised |
-| Repository | Patgart/AEGIS, main at 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4. Local origin/main reference matched at inspection. |
-| Working tree | Initial README and LICENSE tracked. Existing untracked AGENTS.md and project/ governance files include this PO update. |
-| Last reviewed implementation revision | None. The initial revision contains README and LICENSE only. |
-| Release readiness | No candidate or acceptance. |
+| Last updated (UTC) | 2026-12-18T06:01:17Z |
+| Milestone | v0.1 — Platform Foundation, in progress |
+| Active work | WP-003 Changes Requested on browser CI isolation (F-035). WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-029](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7831463044) at `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe` (tested), submitted `9af7df9d0371a1f76bda0c3815a604ab0fe6ac8591666043797fa844490c8b61` |
+| Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
+| Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
+| Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
-## Completed and verified
+## Review outcome
 
-- Inspected branch, revision, history, tracked and untracked paths using Git and rg. Found no application, architecture docs/ADRs, installation guide, dependency configuration, Docker/Compose project, CI workflows or test suites. README is a title only.
-- Read the available governance records and reconciled decision timing, the Docker socket constraint, WP-001 readiness, and early release verification. Static checks covered all 227 requirement/acceptance IDs, 74 package definitions, 186 direct milestone assignments and local references.
-- Reviewed the 40 open risks and prioritised bootstrap treatments. Recorded DEC-052 and the DEV discovery assignment in [coordination](../AGENT_COORDINATION.md).
-- Tool observations: Git 2.49.0.windows.1, Docker CLI 29.10.1, Compose v5.8.1, Node v24.15.0, npm 11.12.1. Docker API and WSL access probes denied. The WindowsApps Python alias could not launch. No runtime compatibility, application, security, performance or recovery tests were run. The project contains no executable test targets.
+Reviewed the packaged preview and approved test-only Playwright and invalid-mode refusal. F-035 requires non-root browser execution and isolation. The three prior scanner applicability decisions are approved for the exact rebuilt app images. Both deployment jobs failed. Local Docker access was denied and full deployment logs were unavailable through the connector. Default registration and WP-003 packaged acceptance remain gated.
 
-## Open coordination and decisions
+## Next action
 
-| ID | Owner | Next action |
-|---|---|---|
-| COORD-20261214-PO-001 | DEV | Acknowledge and return the bounded DEC-027 proposal, draft ADRs and compatibility evidence. |
-| DEC-027 and applicable ADRs | PO following DEV submission | Review evidence and make a revision-specific readiness decision. |
-
-**Licence:** The human project owner approved AGPL-3.0-only on 2026-12-14. [DEC-026](../DECISION_LOG.md#dec-026--select-agpl-30-only) records the approval. COORD-20261214-PO-002 is resolved.
-
-**Blockers:** WP-001 implementation remains gated pending PO review of DEV discovery evidence, DEC-027 and applicable ADRs. DEV needs an authorised runner for any probe blocked by the local environment. Independent expert availability is unknown. The PO will flag the need for specialist review at affected security-sensitive gates.
+DEV executes [COORD-20261218-PO-001](../AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation) within PO-008 for the browser CI correction. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

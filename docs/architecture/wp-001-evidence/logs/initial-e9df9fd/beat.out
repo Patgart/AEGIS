@@ -1,0 +1,11 @@
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-1f89767dda32 Creating 
+ Container aegisprobe-app-run-1f89767dda32 Created 
+[2026-12-14 05:09:02,247: INFO/MainProcess] beat: Starting...
+
+exit=124

@@ -1,0 +1,418 @@
+﻿2026-12-14T12:12:27.2350969Z Current runner version: '2.338.2'
+2026-12-14T12:12:27.2377245Z ##[group]Runner Image Provisioner
+2026-12-14T12:12:27.2378149Z Hosted Compute Agent
+2026-12-14T12:12:27.2378683Z Version: 20261111.635
+2026-12-14T12:12:27.2379308Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-14T12:12:27.2380000Z Build Date: 2026-11-11T01:49:01Z
+2026-12-14T12:12:27.2380625Z Worker ID: {fd6d0d4e-0d94-437f-8ecc-74d4e73e821f}
+2026-12-14T12:12:27.2381329Z Region: westus3
+2026-12-14T12:12:27.2381926Z Cloud: Azure
+2026-12-14T12:12:27.2382783Z ##[endgroup]
+2026-12-14T12:12:27.2384281Z ##[group]Operating System
+2026-12-14T12:12:27.2384853Z Ubuntu
+2026-12-14T12:12:27.2385716Z 24.04.5
+2026-12-14T12:12:27.2386227Z LTS
+2026-12-14T12:12:27.2386687Z ##[endgroup]
+2026-12-14T12:12:27.2387225Z ##[group]Runner Image
+2026-12-14T12:12:27.2387786Z Image: ubuntu-24.04
+2026-12-14T12:12:27.2388350Z Version: 20261129.29.1
+2026-12-14T12:12:27.2389511Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-14T12:12:27.2390893Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-14T12:12:27.2391788Z ##[endgroup]
+2026-12-14T12:12:27.2392840Z ##[group]GITHUB_TOKEN Permissions
+2026-12-14T12:12:27.2395137Z Contents: read
+2026-12-14T12:12:27.2395815Z Metadata: read
+2026-12-14T12:12:27.2396325Z ##[endgroup]
+2026-12-14T12:12:27.2398445Z Secret source: Actions
+2026-12-14T12:12:27.2399421Z Cache mode: write
+2026-12-14T12:12:27.2400047Z Prepare workflow directory
+2026-12-14T12:12:27.2860044Z Prepare all required actions
+2026-12-14T12:12:27.2931844Z Getting action download info
+2026-12-14T12:12:27.7459372Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-14T12:12:27.9117688Z Download action repository 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0' (SHA:6d4fd22b20465ccc0f7354476588e8df7c9ca0e0)
+2026-12-14T12:12:27.9790970Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-14T12:12:28.2276324Z Complete job name: backend checks
+2026-12-14T12:12:28.3317851Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+2026-12-14T12:12:28.3318882Z with:
+2026-12-14T12:12:28.3319334Z   persist-credentials: false
+2026-12-14T12:12:28.3319836Z   repository: Patgart/AEGIS
+2026-12-14T12:12:28.3323635Z   token: ***
+2026-12-14T12:12:28.3324046Z   ssh-strict: true
+2026-12-14T12:12:28.3324451Z   ssh-user: git
+2026-12-14T12:12:28.3324851Z   clean: true
+2026-12-14T12:12:28.3325441Z   sparse-checkout-cone-mode: true
+2026-12-14T12:12:28.3325942Z   fetch-depth: 1
+2026-12-14T12:12:28.3326345Z   fetch-tags: false
+2026-12-14T12:12:28.3326765Z   show-progress: true
+2026-12-14T12:12:28.3327185Z   lfs: false
+2026-12-14T12:12:28.3327586Z   submodules: false
+2026-12-14T12:12:28.3328012Z   set-safe-directory: true
+2026-12-14T12:12:28.3328483Z   allow-unsafe-pr-checkout: false
+2026-12-14T12:12:28.3329325Z env:
+2026-12-14T12:12:28.3329730Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:28.3330181Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:28.3330670Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:28.3331146Z ##[endgroup]
+2026-12-14T12:12:28.7786763Z Syncing repository: Patgart/AEGIS
+2026-12-14T12:12:28.7789544Z ##[group]Getting Git version info
+2026-12-14T12:12:28.7790775Z Working directory is '/home/runner/work/AEGIS/AEGIS'
+2026-12-14T12:12:28.7792682Z [command]/usr/bin/git version
+2026-12-14T12:12:28.7845640Z git version 2.56.1
+2026-12-14T12:12:28.7878257Z ##[endgroup]
+2026-12-14T12:12:28.7896384Z Temporarily overriding HOME='/home/runner/work/_temp/b3a9147a-476a-4bf8-9c19-98281e90312e' before making global git config changes
+2026-12-14T12:12:28.7902222Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T12:12:28.7911796Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/AEGIS/AEGIS
+2026-12-14T12:12:28.8065683Z Deleting the contents of '/home/runner/work/AEGIS/AEGIS'
+2026-12-14T12:12:28.8070648Z ##[group]Determining repository object format
+2026-12-14T12:12:28.8073738Z Detected SHA-256 repository object format
+2026-12-14T12:12:28.8077568Z ##[endgroup]
+2026-12-14T12:12:28.8080058Z ##[group]Initializing the repository
+2026-12-14T12:12:28.8083056Z [command]/usr/bin/git init --object-format=sha256 /home/runner/work/AEGIS/AEGIS
+2026-12-14T12:12:28.8223700Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-14T12:12:28.8229540Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-14T12:12:28.8234384Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-14T12:12:28.8237564Z hint: call:
+2026-12-14T12:12:28.8239314Z hint:
+2026-12-14T12:12:28.8241760Z hint: 	git config --global init.defaultBranch <name>
+2026-12-14T12:12:28.8244420Z hint:
+2026-12-14T12:12:28.8247234Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-14T12:12:28.8251625Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-14T12:12:28.8255357Z hint:
+2026-12-14T12:12:28.8257483Z hint: 	git branch -m <name>
+2026-12-14T12:12:28.8259884Z hint:
+2026-12-14T12:12:28.8262873Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-14T12:12:28.8268230Z Initialized empty Git repository in /home/runner/work/AEGIS/AEGIS/.git/
+2026-12-14T12:12:28.8275868Z [command]/usr/bin/git remote add origin https://github.com/Patgart/AEGIS
+2026-12-14T12:12:28.8315735Z ##[endgroup]
+2026-12-14T12:12:28.8318565Z ##[group]Disabling automatic garbage collection
+2026-12-14T12:12:28.8321142Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-14T12:12:28.8374386Z ##[endgroup]
+2026-12-14T12:12:28.8378592Z ##[group]Setting up auth
+2026-12-14T12:12:28.8381254Z Removing SSH command configuration
+2026-12-14T12:12:28.8384680Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T12:12:28.8416805Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T12:12:28.8970227Z Removing HTTP extra header
+2026-12-14T12:12:28.8977923Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T12:12:28.9012746Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T12:12:28.9210736Z Removing includeIf entries pointing to credentials config files
+2026-12-14T12:12:28.9217711Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T12:12:28.9259290Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T12:12:28.9466043Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-14T12:12:28.9508570Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:28.9544030Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:28.9583070Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:28.9624874Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:28.9662301Z ##[endgroup]
+2026-12-14T12:12:28.9664135Z ##[group]Fetching the repository
+2026-12-14T12:12:28.9678030Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +7cef646a0b9f3c541fde9689dea52b6884b60a43f0af66e72ed0e1c3e3189cc3:refs/remotes/origin/claude/project-thread-phgq1p
+2026-12-14T12:12:29.5670238Z From https://github.com/Patgart/AEGIS
+2026-12-14T12:12:29.5673316Z  * [new ref]         7cef646a0b9f3c541fde9689dea52b6884b60a43f0af66e72ed0e1c3e3189cc3 -> origin/claude/project-thread-phgq1p
+2026-12-14T12:12:29.5681000Z [command]/usr/bin/git branch --list --remote origin/claude/project-thread-phgq1p
+2026-12-14T12:12:29.5716006Z   origin/claude/project-thread-phgq1p
+2026-12-14T12:12:29.5724158Z [command]/usr/bin/git rev-parse refs/remotes/origin/claude/project-thread-phgq1p
+2026-12-14T12:12:29.5749853Z 7cef646a0b9f3c541fde9689dea52b6884b60a43f0af66e72ed0e1c3e3189cc3
+2026-12-14T12:12:29.5755387Z ##[endgroup]
+2026-12-14T12:12:29.5757306Z ##[group]Determining the checkout info
+2026-12-14T12:12:29.5758993Z ##[endgroup]
+2026-12-14T12:12:29.5761495Z [command]/usr/bin/git sparse-checkout disable
+2026-12-14T12:12:29.5824419Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-14T12:12:29.5857790Z ##[group]Checking out the ref
+2026-12-14T12:12:29.5863137Z [command]/usr/bin/git checkout --progress --force -B claude/project-thread-phgq1p refs/remotes/origin/claude/project-thread-phgq1p
+2026-12-14T12:12:29.6074558Z Switched to a new branch 'claude/project-thread-phgq1p'
+2026-12-14T12:12:29.6077698Z branch 'claude/project-thread-phgq1p' set up to track 'origin/claude/project-thread-phgq1p'.
+2026-12-14T12:12:29.6085377Z ##[endgroup]
+2026-12-14T12:12:29.6130757Z [command]/usr/bin/git log -1 --format=%H
+2026-12-14T12:12:29.6159856Z 7cef646a0b9f3c541fde9689dea52b6884b60a43f0af66e72ed0e1c3e3189cc3
+2026-12-14T12:12:29.6169796Z ##[group]Removing auth
+2026-12-14T12:12:29.6170926Z Removing SSH command configuration
+2026-12-14T12:12:29.6175715Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T12:12:29.6215130Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T12:12:29.6443533Z Removing HTTP extra header
+2026-12-14T12:12:29.6447552Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T12:12:29.6484554Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T12:12:29.6688488Z Removing includeIf entries pointing to credentials config files
+2026-12-14T12:12:29.6693853Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T12:12:29.6729094Z includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path
+2026-12-14T12:12:29.6731588Z includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path
+2026-12-14T12:12:29.6733319Z includeif.gitdir:/github/workspace/.git.path
+2026-12-14T12:12:29.6734879Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-14T12:12:29.6739552Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path
+2026-12-14T12:12:29.6766945Z /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.6781259Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.6822709Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path
+2026-12-14T12:12:29.6851659Z /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.6864574Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.6901847Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-14T12:12:29.6927624Z /github/runner_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.6937043Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.6970650Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-14T12:12:29.6996076Z /github/runner_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.7004825Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config
+2026-12-14T12:12:29.7041582Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T12:12:29.7254860Z Removing credentials config '/home/runner/work/_temp/git-credentials-7a692628-74d9-49c7-8120-8aca89af1d25.config'
+2026-12-14T12:12:29.7264828Z ##[endgroup]
+2026-12-14T12:12:29.7512174Z ##[group]Run git --version
+2026-12-14T12:12:29.7513309Z [36;1mgit --version[0m
+2026-12-14T12:12:29.7514548Z [36;1mecho "object-format: $(git rev-parse --show-object-format)"[0m
+2026-12-14T12:12:29.7516336Z [36;1mecho "HEAD: $(git rev-parse HEAD)"[0m
+2026-12-14T12:12:29.7552922Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:29.7553920Z env:
+2026-12-14T12:12:29.7554713Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:29.7556027Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:29.7556915Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:29.7557930Z ##[endgroup]
+2026-12-14T12:12:29.7657018Z git version 2.56.1
+2026-12-14T12:12:29.7673779Z object-format: sha256
+2026-12-14T12:12:29.7687809Z HEAD: 7cef646a0b9f3c541fde9689dea52b6884b60a43f0af66e72ed0e1c3e3189cc3
+2026-12-14T12:12:29.7893875Z ##[group]Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+2026-12-14T12:12:29.7895456Z with:
+2026-12-14T12:12:29.7896348Z   python-version-file: backend/.python-version
+2026-12-14T12:12:29.7897770Z   check-latest: false
+2026-12-14T12:12:29.7906164Z   token: ***
+2026-12-14T12:12:29.7907330Z   mirror: https://raw.githubusercontent.com/actions/python-versions/main
+2026-12-14T12:12:29.7908749Z   update-environment: true
+2026-12-14T12:12:29.7909685Z   allow-prereleases: false
+2026-12-14T12:12:29.7910598Z   freethreaded: false
+2026-12-14T12:12:29.7911424Z env:
+2026-12-14T12:12:29.7912190Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:29.7913107Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:29.7913974Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:29.7915078Z ##[endgroup]
+2026-12-14T12:12:29.9207918Z Resolved backend/.python-version as 3.14
+2026-12-14T12:12:29.9210799Z ##[group]Installed versions
+2026-12-14T12:12:29.9293932Z Successfully set up CPython (3.14.10)
+2026-12-14T12:12:29.9297074Z ##[endgroup]
+2026-12-14T12:12:29.9475375Z ##[group]Run python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+2026-12-14T12:12:29.9477687Z [36;1mpython -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt[0m
+2026-12-14T12:12:29.9522767Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:29.9523704Z env:
+2026-12-14T12:12:29.9524471Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:29.9525642Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:29.9526507Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:29.9527657Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:29.9529186Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:29.9530684Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:29.9532308Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:29.9533676Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:29.9535320Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:29.9536513Z ##[endgroup]
+2026-12-14T12:12:31.0183155Z Collecting uv==0.13.15 (from -r ../.github/ci-tools/requirements.txt (line 3))
+2026-12-14T12:12:31.0771868Z   Downloading uv-0.13.15-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (18.2 MB)
+2026-12-14T12:12:31.1847133Z      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 18.2/18.2 MB 250.1 MB/s  0:00:00
+2026-12-14T12:12:31.2756663Z Installing collected packages: uv
+2026-12-14T12:12:31.4927095Z Successfully installed uv-0.13.15
+2026-12-14T12:12:31.6031078Z ##[group]Run uv sync --locked
+2026-12-14T12:12:31.6031458Z [36;1muv sync --locked[0m
+2026-12-14T12:12:31.6058264Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:31.6058597Z env:
+2026-12-14T12:12:31.6058865Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:31.6059188Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:31.6059473Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:31.6059865Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:31.6060346Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:31.6060817Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:31.6061277Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:31.6061695Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:31.6062126Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:31.6062498Z ##[endgroup]
+2026-12-14T12:12:31.6778593Z Using CPython 3.14.10 interpreter at: /opt/hostedtoolcache/Python/3.14.10/x64/bin/python3.14
+2026-12-14T12:12:31.6779481Z Creating virtual environment at: .venv
+2026-12-14T12:12:31.6803609Z Resolved 68 packages in 0.91ms
+2026-12-14T12:12:31.7511239Z Downloading ast-serialize (1.3MiB)
+2026-12-14T12:12:31.7512059Z Downloading ruff (10.2MiB)
+2026-12-14T12:12:31.7645846Z Downloading django (8.0MiB)
+2026-12-14T12:12:31.7647962Z Downloading lxml (5.0MiB)
+2026-12-14T12:12:31.7652995Z Downloading pip (1.9MiB)
+2026-12-14T12:12:31.7658935Z Downloading mypy (14.7MiB)
+2026-12-14T12:12:31.7663921Z Downloading pygments (1.2MiB)
+2026-12-14T12:12:31.7666342Z Downloading chardet (1.6MiB)
+2026-12-14T12:12:31.9397707Z  Downloaded pygments
+2026-12-14T12:12:31.9466801Z  Downloaded ast-serialize
+2026-12-14T12:12:31.9514396Z  Downloaded chardet
+2026-12-14T12:12:31.9842291Z  Downloaded pip
+2026-12-14T12:12:32.0061675Z  Downloaded lxml
+2026-12-14T12:12:32.0817732Z  Downloaded ruff
+2026-12-14T12:12:32.1756504Z  Downloaded django
+2026-12-14T12:12:32.1948295Z  Downloaded mypy
+2026-12-14T12:12:32.1952898Z Prepared 66 packages in 513ms
+2026-12-14T12:12:32.3168221Z Installed 66 packages in 121ms
+2026-12-14T12:12:32.3168784Z  + arrow==1.4.0
+2026-12-14T12:12:32.3169253Z  + asgiref==3.13.0
+2026-12-14T12:12:32.3169723Z  + ast-serialize==0.13.1
+2026-12-14T12:12:32.3170291Z  + attrs==26.1.0
+2026-12-14T12:12:32.3170663Z  + boolean-py==5.0
+2026-12-14T12:12:32.3171091Z  + cachecontrol==0.15.0
+2026-12-14T12:12:32.3171449Z  + certifi==2026.11.20
+2026-12-14T12:12:32.3172034Z  + chardet==7.7.0
+2026-12-14T12:12:32.3172409Z  + charset-normalizer==3.5.3
+2026-12-14T12:12:32.3172692Z  + cyclonedx-bom==9.0.2
+2026-12-14T12:12:32.3173099Z  + cyclonedx-python-lib==11.14.0
+2026-12-14T12:12:32.3173636Z  + defusedxml==0.7.1
+2026-12-14T12:12:32.3176752Z  + django==6.1.4
+2026-12-14T12:12:32.3177402Z  + django-stubs==6.1.3
+2026-12-14T12:12:32.3177958Z  + django-stubs-ext==6.1.3
+2026-12-14T12:12:32.3178343Z  + filelock==4.5.3
+2026-12-14T12:12:32.3178652Z  + fqdn==1.6.0
+2026-12-14T12:12:32.3178954Z  + idna==3.22
+2026-12-14T12:12:32.3179318Z  + iniconfig==2.3.1
+2026-12-14T12:12:32.3179635Z  + isoduration==20.11.0
+2026-12-14T12:12:32.3179968Z  + jsonpointer==3.12
+2026-12-14T12:12:32.3180295Z  + jsonschema==4.26.0
+2026-12-14T12:12:32.3180664Z  + jsonschema-specifications==2025.9.1
+2026-12-14T12:12:32.3181366Z  + lark==1.3.1
+2026-12-14T12:12:32.3181690Z  + librt==0.17.0
+2026-12-14T12:12:32.3182052Z  + license-expression==30.4.4
+2026-12-14T12:12:32.3182449Z  + lxml==6.2.1
+2026-12-14T12:12:32.3182791Z  + markdown-it-py==4.3.0
+2026-12-14T12:12:32.3183181Z  + mdurl==0.1.2
+2026-12-14T12:12:32.3183513Z  + msgpack==1.2.4
+2026-12-14T12:12:32.3183844Z  + mypy==2.4.1
+2026-12-14T12:12:32.3184189Z  + mypy-extensions==1.2.0
+2026-12-14T12:12:32.3184542Z  + packageurl-python==0.17.6
+2026-12-14T12:12:32.3184883Z  + packaging==26.4
+2026-12-14T12:12:32.3185461Z  + pathspec==1.1.1
+2026-12-14T12:12:32.3185775Z  + pip==26.3.1
+2026-12-14T12:12:32.3186107Z  + pip-api==0.0.35
+2026-12-14T12:12:32.3186471Z  + pip-audit==2.10.1
+2026-12-14T12:12:32.3187113Z  + pip-requirements-parser==32.0.1
+2026-12-14T12:12:32.3187397Z  + platformdirs==4.14.10
+2026-12-14T12:12:32.3187617Z  + pluggy==1.7.0
+2026-12-14T12:12:32.3187937Z  + py-serializable==2.2.0
+2026-12-14T12:12:32.3188347Z  + pygments==2.21.0
+2026-12-14T12:12:32.3188701Z  + pyparsing==3.3.3
+2026-12-14T12:12:32.3189027Z  + pytest==9.2.0
+2026-12-14T12:12:32.3189400Z  + pytest-django==4.14.0
+2026-12-14T12:12:32.3189811Z  + python-dateutil==4.0.0
+2026-12-14T12:12:32.3190218Z  + referencing==0.37.0
+2026-12-14T12:12:32.3190556Z  + requests==2.34.2
+2026-12-14T12:12:32.3190893Z  + rfc3339-validator==0.1.4
+2026-12-14T12:12:32.3191307Z  + rfc3986-validator==0.1.1
+2026-12-14T12:12:32.3191710Z  + rfc3987-syntax==1.1.0
+2026-12-14T12:12:32.3192023Z  + rich==15.0.0
+2026-12-14T12:12:32.3192335Z  + rpds-py==2026.9.1
+2026-12-14T12:12:32.3192685Z  + ruff==0.17.7
+2026-12-14T12:12:32.3193010Z  + six==1.17.0
+2026-12-14T12:12:32.3193329Z  + sortedcontainers==2.4.0
+2026-12-14T12:12:32.3193764Z  + sqlparse==0.6.1
+2026-12-14T12:12:32.3194213Z  + tomli==2.5.0
+2026-12-14T12:12:32.3194587Z  + tomli-w==1.2.0
+2026-12-14T12:12:32.3196731Z  + types-pyyaml==6.0.12.20261206
+2026-12-14T12:12:32.3197210Z  + typing-extensions==4.16.0
+2026-12-14T12:12:32.3197554Z  + tzdata==2026.6
+2026-12-14T12:12:32.3197899Z  + uri-template==1.3.0
+2026-12-14T12:12:32.3198442Z  + urllib3==2.8.0
+2026-12-14T12:12:32.3198753Z  + webcolors==25.10.0
+2026-12-14T12:12:32.3301734Z ##[group]Run uv lock --check
+2026-12-14T12:12:32.3302054Z [36;1muv lock --check[0m
+2026-12-14T12:12:32.3328446Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:32.3328713Z env:
+2026-12-14T12:12:32.3328925Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:32.3329165Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:32.3329383Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:32.3329711Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.3330129Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:32.3330539Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.3330905Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.3331267Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.3331634Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:32.3331978Z ##[endgroup]
+2026-12-14T12:12:32.4060632Z Resolved 68 packages in 1ms
+2026-12-14T12:12:32.4193713Z ##[group]Run uv run ruff check
+2026-12-14T12:12:32.4194139Z [36;1muv run ruff check[0m
+2026-12-14T12:12:32.4227968Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:32.4228249Z env:
+2026-12-14T12:12:32.4228464Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:32.4228705Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:32.4228924Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:32.4229244Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4229659Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:32.4230091Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4230455Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4230817Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4231181Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:32.4231685Z ##[endgroup]
+2026-12-14T12:12:32.4475602Z All checks passed!
+2026-12-14T12:12:32.4526883Z ##[group]Run uv run ruff format --check
+2026-12-14T12:12:32.4527249Z [36;1muv run ruff format --check[0m
+2026-12-14T12:12:32.4553480Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:32.4553758Z env:
+2026-12-14T12:12:32.4553968Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:32.4554211Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:32.4554447Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:32.4554779Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4555484Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:32.4555897Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4556264Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4556631Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4557006Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:32.4557341Z ##[endgroup]
+2026-12-14T12:12:32.4778307Z 7 files already formatted
+2026-12-14T12:12:32.4825398Z ##[group]Run uv run mypy
+2026-12-14T12:12:32.4825833Z [36;1muv run mypy[0m
+2026-12-14T12:12:32.4851926Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:32.4852217Z env:
+2026-12-14T12:12:32.4852428Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:32.4852677Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:32.4852911Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:32.4853233Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4853652Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:32.4854063Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4854432Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4854793Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:32.4855364Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:32.4855694Z ##[endgroup]
+2026-12-14T12:12:35.8594419Z Success: no issues found in 6 source files
+2026-12-14T12:12:35.8726584Z ##[group]Run uv run pytest
+2026-12-14T12:12:35.8726882Z [36;1muv run pytest[0m
+2026-12-14T12:12:35.8753393Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:12:35.8753662Z env:
+2026-12-14T12:12:35.8753864Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:12:35.8754094Z   UV_NO_PROGRESS: 1
+2026-12-14T12:12:35.8754306Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:12:35.8754626Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:35.8755197Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:12:35.8755611Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:35.8755973Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:35.8756337Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:12:35.8756699Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:12:35.8757026Z ##[endgroup]
+2026-12-14T12:12:37.1600710Z ============================= test session starts ==============================
+2026-12-14T12:12:37.1601451Z platform linux -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
+2026-12-14T12:12:37.1601855Z django: version: 6.1.4, settings: tests.settings (from ini)
+2026-12-14T12:12:37.1602204Z rootdir: /home/runner/work/AEGIS/AEGIS/backend
+2026-12-14T12:12:37.1602493Z configfile: pyproject.toml
+2026-12-14T12:12:37.1602719Z testpaths: tests
+2026-12-14T12:12:37.1602951Z plugins: platformdirs-4.14.10, django-4.14.0
+2026-12-14T12:12:37.1603221Z collected 7 items
+2026-12-14T12:12:37.1603350Z 
+2026-12-14T12:12:37.8914174Z tests/test_bootstrap.py ......                                           [ 85%]
+2026-12-14T12:12:37.9652247Z tests/test_ci_failure_path.py F                                          [100%]
+2026-12-14T12:12:37.9653845Z 
+2026-12-14T12:12:37.9654318Z =================================== FAILURES ===================================
+2026-12-14T12:12:37.9656211Z _______________________ test_deliberate_ci_failure_path ________________________
+2026-12-14T12:12:37.9656853Z 
+2026-12-14T12:12:37.9657805Z     def test_deliberate_ci_failure_path() -> None:
+2026-12-14T12:12:37.9659361Z >       raise AssertionError("deliberate WP-001 failure-path demonstration; reverted next commit")
+2026-12-14T12:12:37.9661366Z E       AssertionError: deliberate WP-001 failure-path demonstration; reverted next commit
+2026-12-14T12:12:37.9662509Z 
+2026-12-14T12:12:37.9662886Z tests/test_ci_failure_path.py:9: AssertionError
+2026-12-14T12:12:37.9663975Z =========================== short test summary info ============================
+2026-12-14T12:12:37.9666614Z FAILED tests/test_ci_failure_path.py::test_deliberate_ci_failure_path - AssertionError: deliberate WP-001 failure-path demonstration; reverted next commit
+2026-12-14T12:12:37.9668950Z ========================= 1 failed, 6 passed in 1.02s ==========================
+2026-12-14T12:12:38.0920152Z ##[error]Process completed with exit code 1.
+2026-12-14T12:12:38.1071958Z Post job cleanup.
+2026-12-14T12:12:38.1984645Z [command]/usr/bin/git version
+2026-12-14T12:12:38.2033885Z git version 2.56.1
+2026-12-14T12:12:38.2084904Z Temporarily overriding HOME='/home/runner/work/_temp/77390815-9a4d-4897-870b-de57e4bc87ea' before making global git config changes
+2026-12-14T12:12:38.2086316Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T12:12:38.2092780Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/AEGIS/AEGIS
+2026-12-14T12:12:38.2128737Z Removing SSH command configuration
+2026-12-14T12:12:38.2138282Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T12:12:38.2178973Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T12:12:38.2427726Z Removing HTTP extra header
+2026-12-14T12:12:38.2428601Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T12:12:38.2467087Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T12:12:38.2717545Z Removing includeIf entries pointing to credentials config files
+2026-12-14T12:12:38.2743654Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T12:12:38.2784118Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T12:12:38.3204425Z Cleaning up orphan processes

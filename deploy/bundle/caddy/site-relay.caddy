@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Relay mode: server certificate from files; every client must present a certificate issued by
+# the installer's operator-proxy CA. Without it the TLS handshake fails before any HTTP.
+{$AEGIS_SITE}:443 {
+	tls /certs/cert.pem /certs/key.pem {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/operator-client-ca.pem
+		}
+	}
+	import upstream
+}

@@ -1,0 +1,91 @@
+### 30-proxy — started 2026-12-14T11:38:49Z
+--- [2026-12-14T11:38:49Z] $ docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml up -d --wait app proxy
+time="2026-12-14T11:38:49Z" level=warning msg="volume \"aegisprobe_caddydata\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+time="2026-12-14T11:38:49Z" level=warning msg="volume \"aegisprobe_caddyconfig\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Network aegisprobe_edge Creating 
+ Network aegisprobe_edge Created 
+ Container aegisprobe-proxy-1 Creating 
+ Container aegisprobe-app-1 Creating 
+ Container aegisprobe-app-1 Created 
+ Container aegisprobe-proxy-1 Created 
+ Container aegisprobe-proxy-1 Starting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-1 Starting 
+ Container aegisprobe-proxy-1 Started 
+ Container aegisprobe-app-1 Started 
+ Container aegisprobe-proxy-1 Waiting 
+ Container aegisprobe-app-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-app-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-proxy-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:38:55Z] $ docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml cp proxy:/data/caddy/pki/authorities/local/root.crt /tmp/replay/scratch/caddy-root.crt
+ aegisprobe-proxy-1 Copying aegisprobe-proxy-1:/data/caddy/pki/authorities/local/root.crt to /tmp/replay/scratch/caddy-root.crt
+ aegisprobe-proxy-1 Copied aegisprobe-proxy-1:/data/caddy/pki/authorities/local/root.crt to /tmp/replay/scratch/caddy-root.crt
+--- exit=0
+--- [2026-12-14T11:38:55Z] $ curl -sS --noproxy * --cacert /tmp/replay/scratch/caddy-root.crt --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/api/v1/ping -D -
+HTTP/2 200 
+allow: GET, HEAD, OPTIONS
+alt-svc: h3=":443"; ma=2592000
+content-type: application/json
+cross-origin-opener-policy: same-origin
+date: Mon, 14 Dec 2026 11:38:55 GMT
+referrer-policy: same-origin
+vary: Accept
+via: 1.1 Caddy
+x-content-type-options: nosniff
+content-length: 15
+
+{"status":"ok"}--- exit=0
+# Negative check: system trust store only (expected exit 60)
+--- [2026-12-14T11:38:55Z] $ curl -sS --noproxy * --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/ -o /dev/null
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+--- exit=60
+--- [2026-12-14T11:38:55Z] $ docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml exec -T proxy id
+uid=10002 gid=10002 groups=10002
+--- exit=0
+--- [2026-12-14T11:38:55Z] $ docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml down -v
+ Container aegisprobe-proxy-1 Stopping 
+ Container aegisprobe-app-1 Stopping 
+ Container aegisprobe-worker-1 Stopping 
+ Container aegisprobe-proxy-1 Stopped 
+ Container aegisprobe-proxy-1 Removing 
+ Container aegisprobe-proxy-1 Removed 
+ Container aegisprobe-app-1 Stopped 
+ Container aegisprobe-app-1 Removing 
+ Container aegisprobe-app-1 Removed 
+ Container aegisprobe-worker-1 Stopped 
+ Container aegisprobe-worker-1 Removing 
+ Container aegisprobe-worker-1 Removed 
+ Container aegisprobe-broker-1 Stopping 
+ Container aegisprobe-db-1 Stopping 
+ Container aegisprobe-db-1 Stopped 
+ Container aegisprobe-db-1 Removing 
+ Container aegisprobe-db-1 Removed 
+ Container aegisprobe-broker-1 Stopped 
+ Container aegisprobe-broker-1 Removing 
+ Container aegisprobe-broker-1 Removed 
+ Volume aegisprobe_caddyconfig Skipped Volume was not created by Docker Compose
+ Volume aegisprobe_dbdata Removing 
+ Volume aegisprobe_caddydata Skipped Volume was not created by Docker Compose
+ Volume aegisprobe_brokerdata Removing 
+ Network aegisprobe_edge Removing 
+ Network aegisprobe_backend Removing 
+ Volume aegisprobe_dbdata Removed 
+ Volume aegisprobe_brokerdata Removed 
+ Network aegisprobe_backend Removed 
+ Network aegisprobe_edge Removed 
+--- exit=0

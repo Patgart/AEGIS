@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+{$AEGIS_SITE}:443 {
+	import tls-{$AEGIS_TLS_MODE}.caddy
+	import upstream
+}

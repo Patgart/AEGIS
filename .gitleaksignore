@@ -1,0 +1,5 @@
+# False positives reviewed by DEV (COORD-20261216-DEV-017): ssh-keygen's "Good signature ... ED25519 key
+# SHA256:<fingerprint>" line of the disposable CI test signing key, in compact evidence logs. A public
+# key fingerprint, not a secret; redacted in the following commit, kept here because history is not rewritten.
+f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architecture/wp-002-evidence/logs/run-124e3c8-arm64/15-release-verification.log:generic-api-key:4
+f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architecture/wp-002-evidence/logs/run-124e3c8-amd64/15-release-verification.log:generic-api-key:4

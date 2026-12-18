@@ -1,0 +1,132 @@
+PASS container-inventory-fails (exit=64, no scratch/log created): permission denied while trying to connect
+REFUSED: docker container inventory failed (exit 1); cannot prove project aegisprobe-1797259118-8389-14a6fff697c608c2 is unused
+PASS volume-inventory-fails (exit=64, no scratch/log created): error during connect: volume ls
+REFUSED: docker volume inventory failed (exit 1); cannot prove project aegisprobe-1797259118-8415-965a2ef5025ab1f6 is unused
+PASS network-inventory-fails (exit=64, no scratch/log created): error during connect: network ls
+REFUSED: docker network inventory failed (exit 125); cannot prove project aegisprobe-1797259118-8442-0f752eb72dbdc002 is unused
+PASS daemon-unreachable (exit=64, no scratch/log created): REFUSED: Docker daemon not reachable (docker info failed)
+PASS compose-missing (exit=64, no scratch/log created): REFUSED: docker compose plugin not available
+PASS docker-binary-missing (exit=64, no scratch/log created): REFUSED: required tool not found: docker
+PASS node26-bin-unset (exit=64, no scratch/log created): REFUSED: NODE26_BIN must name a directory containing node and npm
+PASS node26-bin-invalid (exit=64, no scratch/log created): REFUSED: NODE26_BIN must name a directory containing node and npm
+PASS project-override (exit=64, no Docker call, nothing created): REFUSED: AEGIS_PROBE_PROJECT is not supported: each run generates its own non-reusable project name
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+Terminated
+PASS distinct-namespaces: 10 invocations (2 concurrent) generated 10 distinct projects; each used only its own
+  aegisprobe-1797259119-8572-9f899aa6e4a68ae7
+  aegisprobe-1797259119-8573-533d17128f874453
+  aegisprobe-1797259119-8648-be944530b67790f6
+  aegisprobe-1797259119-8686-77b22352cc298d13
+  aegisprobe-1797259119-8724-dd5423ff3d74f2fc
+  aegisprobe-1797259119-8762-76340df429cfd050
+  aegisprobe-1797259119-8800-944348f62fb286ea
+  aegisprobe-1797259119-8838-8f2c97f5095326ad
+  aegisprobe-1797259119-8876-7248340b09571f3a
+  aegisprobe-1797259119-8914-7554d9935da85f54
+PASS every Compose call and teardown is scoped with -p "$PROJECT"
+PASS only read-only queries were issued (info, compose version, ps, volume ls, network ls)
+--- recorded test-double calls (failure cases)
+### case container-inventory-fails
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259118-8389-14a6fff697c608c2
+### case volume-inventory-fails
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259118-8415-965a2ef5025ab1f6
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259118-8415-965a2ef5025ab1f6
+### case network-inventory-fails
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259118-8442-0f752eb72dbdc002
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259118-8442-0f752eb72dbdc002
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259118-8442-0f752eb72dbdc002
+### case daemon-unreachable
+docker info --format {{.ServerVersion}}
+### case compose-missing
+docker info --format {{.ServerVersion}}
+docker compose version
+### case docker-binary-missing
+### case node26-bin-unset
+### case node26-bin-invalid
+### case project-override
+--- recorded test-double calls (namespace cases)
+docker info --format {{.ServerVersion}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8572-9f899aa6e4a68ae7
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8573-533d17128f874453
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8572-9f899aa6e4a68ae7
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8573-533d17128f874453
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8572-9f899aa6e4a68ae7
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8573-533d17128f874453
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8572-9f899aa6e4a68ae7 docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8573-533d17128f874453 docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8648-be944530b67790f6
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8648-be944530b67790f6
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8648-be944530b67790f6
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8648-be944530b67790f6 docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8686-77b22352cc298d13
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8686-77b22352cc298d13
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8686-77b22352cc298d13
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8686-77b22352cc298d13 docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8724-dd5423ff3d74f2fc
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8724-dd5423ff3d74f2fc
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8724-dd5423ff3d74f2fc
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8724-dd5423ff3d74f2fc docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8762-76340df429cfd050
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8762-76340df429cfd050
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8762-76340df429cfd050
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8762-76340df429cfd050 docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8800-944348f62fb286ea
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8800-944348f62fb286ea
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8800-944348f62fb286ea
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8800-944348f62fb286ea docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8838-8f2c97f5095326ad
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8838-8f2c97f5095326ad
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8838-8f2c97f5095326ad
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8838-8f2c97f5095326ad docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8876-7248340b09571f3a
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8876-7248340b09571f3a
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8876-7248340b09571f3a
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8876-7248340b09571f3a docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797259119-8914-7554d9935da85f54
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8914-7554d9935da85f54
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797259119-8914-7554d9935da85f54
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-1797259119-8914-7554d9935da85f54 docker version --format {{.Server.Version}} / client {{.Client.Version}}
+RESULT: PASS

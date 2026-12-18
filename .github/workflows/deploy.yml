@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-002 deployment regression suite (ADR-005, ADR-033, COORD-20261214-PO-011). Product CI.
+# Replaces the discovery-only workflow wp002-deployment-probe.yml, which is removed from the
+# WP-002 implementation revision and therefore from any main-target candidate built on it.
+# Builds the system-libpq image, signs it and the synthetic fixture releases with a per-run key
+# and drives aegisctl on hosted runners that are discarded after the job, on amd64 and arm64:
+# install, upgrade, failure and recovery, serialization, both proxy modes, every certificate
+# source, IPv6, SBOM and vulnerability scan. Section 38 adds the disposable packaged frontend/API
+# preview (frontend built here with the pinned Node.js; browser checks with test-only Playwright and
+# a pinned Chromium under an unprivileged, sandboxed account).
+# - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
+# - Synthetic data, synthetic keys and CAs and a local ACME fixture only; no public ACME call.
+# - Not a release job: nothing is pushed or published; the signing key exists only in the run.
+name: deploy
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    # bash with -o pipefail, so the suite's own exit status fails the job through `| tee`.
+    shell: bash
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON_DOWNLOADS: never
+  UV_NO_PROGRESS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  deployment:
+    name: deployment suite (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (hash-locked)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/python" -m pip install --require-hashes --no-deps -r .github/ci-tools/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+
+      - name: Record runner
+        run: |
+          echo "HEAD: $(git rev-parse HEAD) ($(git rev-parse --show-object-format))"
+          uname -a
+          docker version --format '{{.Server.Version}} / client {{.Client.Version}}'
+          docker info --format 'storage driver {{.Driver}}'
+          docker compose version
+          python3 --version; uv --version; openssl version; ssh -V 2>&1
+          sysctl net.ipv6.conf.all.disable_ipv6 || true
+
+      - name: Install Node.js (hash-verified)
+        # Official Node.js LTS tarballs, hashes from nodejs.org/dist/v26.15.0/SHASUMS256.txt (DEC-027 D-08).
+        env:
+          NODE_VERSION: 26.15.0
+          NODE_SHA256_X64: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+          NODE_SHA256_ARM64: 9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
+        run: |
+          case "$(uname -m)" in
+            x86_64) arch=x64 sum=$NODE_SHA256_X64 ;; aarch64) arch=arm64 sum=$NODE_SHA256_ARM64 ;;
+            *) echo "unsupported runner architecture" >&2; exit 1 ;;
+          esac
+          tool_dir="$RUNNER_TEMP/node"; mkdir -p "$tool_dir"
+          archive="node-v${NODE_VERSION}-linux-${arch}.tar.xz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" "https://nodejs.org/dist/v${NODE_VERSION}/${archive}"
+          echo "${sum}  $tool_dir/$archive" | sha256sum -c -
+          tar -xJf "$tool_dir/$archive" -C "$tool_dir" --strip-components=1
+          echo "$tool_dir/bin" >> "$GITHUB_PATH"
+
+      - name: Build the frontend for the packaged preview (section 38)
+        working-directory: frontend
+        env:
+          npm_config_update_notifier: "false"
+        run: |
+          node --version; npm --version
+          npm ci
+          npm run build
+
+      - name: Stage the browser for the preview checks (test only, F-035)
+        # Playwright from deploy/tests/browser/package-lock.json (integrity-checked, no lifecycle
+        # scripts; only playwright-core is used). Chrome Headless Shell from Google's Chrome for
+        # Testing bucket, refused unless its SHA-256 matches deploy/tests/browser/chromium.lock.
+        # Staged root-owned and read-only in /opt for an unprivileged account without Docker
+        # access; section 38 runs the browser under that account with Chromium's sandbox on.
+        # The Playwright CDN copy of the same archive is compared as a second source.
+        working-directory: deploy/tests/browser
+        env:
+          npm_config_update_notifier: "false"
+        run: |
+          npm ci
+          npm audit signatures
+          sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin aegis-browser
+          id aegis-browser
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces || true
+          sudo bash ./stage-browser.sh /opt/aegis-test-browser "$RUNNER_TEMP/node" aegis-browser
+          read -r _ version url pin < <(grep -E "^$(uname -m) " chromium.lock)
+          mirror="https://cdn.playwright.dev/builds/cft/${url#https://storage.googleapis.com/chrome-for-testing-public/}"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/mirror.zip" "$mirror"
+          got=$(sha256sum < "$RUNNER_TEMP/mirror.zip" | cut -d' ' -f1); rm -f "$RUNNER_TEMP/mirror.zip"
+          echo "Playwright CDN copy $mirror: sha256 $got (pin $pin)"
+          [ "$got" = "$pin" ]
+
+      - name: Run deployment suite
+        # Root is needed because aegisctl gives secret files their consumers' UIDs.
+        run: |
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
+            AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 \
+            AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
+            AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
+            bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
+            2>&1 | tee "$RUNNER_TEMP/console.txt"
+
+      - name: Print raw logs
+        if: always()
+        # The suite keeps its work and log directories root-only while it runs (F-035); hand the
+        # logs back to the runner account for printing and upload once the suite has finished.
+        run: |
+          [ ! -d "$RUNNER_TEMP/deploy-logs" ] || sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
+          for f in "$RUNNER_TEMP"/deploy-logs/*; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
+          done
+
+      - name: Upload raw logs, SBOM and scan
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-logs-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/deploy-logs/
+            ${{ runner.temp }}/console.txt
+          retention-days: 30

@@ -1,0 +1,61 @@
+### 00-environment — started 2026-12-14T16:32:00Z
+--- [2026-12-14T16:32:00Z] $ git -C /home/runner/work/AEGIS/AEGIS/docs/architecture/wp-002-evidence rev-parse HEAD
+9d8dfd02c06b1894ebf1c7ab4c6f0c82cdfb2948ab22b7b6f73cf7e7f87e179d
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:00Z] $ git -C /home/runner/work/AEGIS/AEGIS/docs/architecture/wp-002-evidence status --porcelain
+--- exit=0 expected=~ info
+--- [2026-12-14T16:32:00Z] $ uname -a
+Linux runnervmhf5zu 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:19:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:00Z] $ docker version --format {{.Server.Version}} / client {{.Client.Version}}
+28.0.4 / client 28.0.4
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:00Z] $ docker compose version
+Docker Compose version v2.38.2
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:00Z] $ openssl version
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+--- exit=0 expected==0 ok
+# Psycopg variant: system
+--- [2026-12-14T16:32:00Z] $ bash -c docker image inspect 'postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328'
+docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:09Z] $ docker image inspect postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 linux/arm64 id=sha256:69e7693b7e20729cd21cdb936b66c8128533cfc143759aa5a8e450d575981d1c
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:09Z] $ bash -c docker image inspect 'caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7'
+docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:11Z] $ docker image inspect caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 linux/arm64 id=sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:11Z] $ bash -c docker image inspect 'python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e'
+docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:13Z] $ docker image inspect python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+python@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e linux/arm64 id=sha256:a4aa1044a277058731c7cca19accb3f78e5aea5d0f9de5fb9071c8820bca6803
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:13Z] $ bash -c docker image inspect 'busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec'
+docker.io/library/busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:14Z] $ docker image inspect busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec linux/arm64 id=sha256:ad4f11f7c85f87c0a6d6c0fe492ad53f9cdcff6e8c88b881360c70eff701c67b
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:14Z] $ bash -c docker image inspect 'nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de'
+docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:16Z] $ docker image inspect nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+nginx@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de linux/arm64 id=sha256:7f7dcd27f920b22e980508bd5009b452e3d30b68c1041aa82e98e471d367db03
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:16Z] $ bash -c docker image inspect 'anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a'
+docker.io/anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:18Z] $ docker image inspect anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a linux/arm64 id=sha256:9b9f25cb8098c0bba8e5e09e8264890e87632f00ce4f8c9f6d09541aa4f04821
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:18Z] $ bash -c docker image inspect 'anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c'
+docker.io/anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:32:20Z] $ docker image inspect anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c linux/arm64 id=sha256:d22cc49e4ddf7a8e1d341435c9b10ea8825e2fb5135e3c4dbd963f36fd5f8325
+--- exit=0 expected==0 ok

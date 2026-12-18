@@ -1,0 +1,13 @@
+{
+ "format": "aegis-image-release/1",
+ "release": "fnonatomic",
+ "migrations": [
+  "fx_core.0001_initial",
+  "fx_nonatomic.0001_rename",
+  "fx_upgrade.0001_initial"
+ ],
+ "expand_safe": [],
+ "non_atomic": [
+  "fx_nonatomic.0001_rename"
+ ]
+}

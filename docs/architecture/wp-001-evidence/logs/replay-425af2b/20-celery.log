@@ -1,0 +1,937 @@
+### 20-celery — started 2026-12-14T11:34:05Z
+--- [2026-12-14T11:34:05Z] $ dc down -v
+--- exit=0
+--- [2026-12-14T11:34:05Z] $ dc up -d --wait db broker
+ Network aegisprobe_backend Creating 
+ Volume aegisprobe_dbdata Creating 
+ Volume aegisprobe_brokerdata Creating 
+ Volume aegisprobe_dbdata Created 
+ Volume aegisprobe_brokerdata Created 
+ Network aegisprobe_backend Created 
+ Container aegisprobe-db-1 Creating 
+ Container aegisprobe-broker-1 Creating 
+ Container aegisprobe-broker-1 Created 
+ Container aegisprobe-db-1 Created 
+ Container aegisprobe-broker-1 Starting 
+ Container aegisprobe-db-1 Starting 
+ Container aegisprobe-broker-1 Started 
+ Container aegisprobe-db-1 Started 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:34:08Z] $ dc run --rm -T app python manage.py migrate --noinput
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-cff42a75e553 Creating 
+ Container aegisprobe-app-run-cff42a75e553 Created 
+Operations to perform:
+  Apply all migrations: auth, contenttypes, probeapp
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying probeapp.0001_initial... OK
+--- exit=0
+# Broker auth: unauthenticated PING inside the broker container and from the backend network
+--- [2026-12-14T11:34:10Z] $ dc exec -T broker valkey-cli ping
+NOAUTH Authentication required.
+
+--- exit=0
+--- [2026-12-14T11:34:10Z] $ dc run --rm --no-deps -T app python -c import redis;print(redis.Redis(host='broker').ping())
+ Container aegisprobe-app-run-4bf77b2eef95 Creating 
+ Container aegisprobe-app-run-4bf77b2eef95 Created 
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import redis;print(redis.Redis(host='broker').ping())
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/commands/core.py", line 2118, in ping
+    return self.execute_command("PING", **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/client.py", line 957, in execute_command
+    return self._execute_command(*args, **options)
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/client.py", line 963, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/utils.py", line 377, in wrapper
+    return func(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 4361, in get_connection
+    self.ensure_connection(connection)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 4378, in ensure_connection
+    connection.connect()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1287, in connect
+    self.retry.call_with_retry(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        lambda: self.connect_check_health(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        lambda error: self.disconnect(error),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/retry.py", line 162, in call_with_retry
+    raise error
+  File "/usr/local/lib/python3.14/site-packages/redis/retry.py", line 142, in call_with_retry
+    return do()
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1288, in <lambda>
+    lambda: self.connect_check_health(
+            ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        check_health=True, retry_socket_connect=False
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ),
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1349, in connect_check_health
+    self.on_connect_check_health(check_health=check_health)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1517, in on_connect_check_health
+    self.handshake_metadata = self.read_response()
+                              ~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1761, in read_response
+    response = self._parser.read_response(
+        disable_decoding=disable_decoding,
+        push_request=push_request,
+        timeout=timeout,
+    )
+  File "/usr/local/lib/python3.14/site-packages/redis/_parsers/resp3.py", line 42, in read_response
+    result = self._read_response(
+        disable_decoding=disable_decoding,
+        push_request=push_request,
+        timeout=timeout,
+    )
+  File "/usr/local/lib/python3.14/site-packages/redis/_parsers/resp3.py", line 85, in _read_response
+    raise error
+redis.exceptions.AuthenticationError: HELLO must be called with the client already authenticated, otherwise the HELLO <proto> AUTH <user> <pass> option can be used to authenticate the client and select the RESP protocol version at the same time
+
+--- exit=1
+--- [2026-12-14T11:34:14Z] $ dc up -d --wait worker
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-worker-1 Creating 
+ Container aegisprobe-worker-1 Created 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Starting 
+ Container aegisprobe-worker-1 Started 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-worker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-worker-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+--- exit=0
+# T1 sequential enqueue/consume of 50 jobs
+--- [2026-12-14T11:34:14Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-ef5cc6c44603 Creating 
+ Container aegisprobe-app-run-ef5cc6c44603 Created 
+enqueued 50
+--- exit=0
+--- [2026-12-14T11:34:24Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t1
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-ea0c8085495f Creating 
+ Container aegisprobe-app-run-ea0c8085495f Created 
+[{'state': 'done', 'attempts': 1, 'n': 50}]
+--- exit=0
+# T2 sequential re-delivery of the same 50 keys after completion (not a concurrency test)
+--- [2026-12-14T11:34:25Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-1b6ea3ab577c Creating 
+ Container aegisprobe-app-run-1b6ea3ab577c Created 
+enqueued 50
+--- exit=0
+--- [2026-12-14T11:34:34Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t1
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-4d6932a562be Creating 
+ Container aegisprobe-app-run-4d6932a562be Created 
+[{'state': 'done', 'attempts': 1, 'n': 50}]
+--- exit=0
+# T3 SIGKILL worker mid-task: acks_late, reject_on_worker_lost, prefetch 1, visibility_timeout=15s, task sleep 25s
+--- [2026-12-14T11:34:35Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t3 2 25
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-0ff2d2bd007e Creating 
+ Container aegisprobe-app-run-0ff2d2bd007e Created 
+enqueued 2
+--- exit=0
+--- [2026-12-14T11:34:42Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-41b9e5fdaff3 Creating 
+ Container aegisprobe-app-run-41b9e5fdaff3 Created 
+[{'state': 'running', 'attempts': 1, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:34:43Z] $ dc kill -s SIGKILL worker
+ Container aegisprobe-worker-1 Killing 
+ Container aegisprobe-worker-1 Killed 
+--- exit=0
+--- [2026-12-14T11:34:44Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+2
+--- exit=0
+--- [2026-12-14T11:34:44Z] $ dc up -d worker
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Starting 
+ Container aegisprobe-worker-1 Started 
+--- exit=0
+# T3 poll at +30s after restart
+--- [2026-12-14T11:35:14Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-7215df0551ab Creating 
+ Container aegisprobe-app-run-7215df0551ab Created 
+[{'state': 'running', 'attempts': 1, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:35:15Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+2
+--- exit=0
+# T3 poll at +60s after restart
+--- [2026-12-14T11:35:45Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-f0647b5980d8 Creating 
+ Container aegisprobe-app-run-f0647b5980d8 Created 
+[{'state': 'running', 'attempts': 1, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:35:46Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+2
+--- exit=0
+# T3 poll at +90s after restart
+--- [2026-12-14T11:36:16Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-9d427d0cc8c1 Creating 
+ Container aegisprobe-app-run-9d427d0cc8c1 Created 
+[{'state': 'running', 'attempts': 2, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:36:17Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+2
+--- exit=0
+# T3 poll at +120s after restart
+--- [2026-12-14T11:36:47Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-34f40c95e1c0 Creating 
+ Container aegisprobe-app-run-34f40c95e1c0 Created 
+[{'state': 'done', 'attempts': 2, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:36:48Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+0
+--- exit=0
+# T3 poll at +150s after restart
+--- [2026-12-14T11:37:18Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-6c4dc9955a6c Creating 
+ Container aegisprobe-app-run-6c4dc9955a6c Created 
+[{'state': 'done', 'attempts': 2, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:37:19Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+0
+--- exit=0
+# T3 poll at +180s after restart
+--- [2026-12-14T11:37:49Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t3
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-745a2151e7dd Creating 
+ Container aegisprobe-app-run-745a2151e7dd Created 
+[{'state': 'done', 'attempts': 2, 'n': 2}]
+--- exit=0
+--- [2026-12-14T11:37:51Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+0
+--- exit=0
+--- [2026-12-14T11:37:51Z] $ dc logs -t --no-log-prefix worker
+2026-12-14T11:34:15.011193406Z  
+2026-12-14T11:34:15.011252003Z  -------------- celery@2844c1342a78 v5.7.0 (collider)
+2026-12-14T11:34:15.011254468Z --- ***** ----- 
+2026-12-14T11:34:15.011255323Z -- ******* ---- Linux-6.18.44-fc-v1607-x86_64-with-glibc2.41 2026-12-14 11:34:15
+2026-12-14T11:34:15.011256206Z - *** --- * --- 
+2026-12-14T11:34:15.011256955Z - ** ---------- [config]
+2026-12-14T11:34:15.011257715Z - ** ---------- .> app:         probeproj:0x7fc00f9e27b0
+2026-12-14T11:34:15.011258793Z - ** ---------- .> transport:   redis://:**@broker:6379/0
+2026-12-14T11:34:15.011259558Z - ** ---------- .> results:     disabled://
+2026-12-14T11:34:15.011260323Z - *** --- * --- .> concurrency: 2 (prefork)
+2026-12-14T11:34:15.011261120Z -- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+2026-12-14T11:34:15.011261981Z --- ***** ----- 
+2026-12-14T11:34:15.011262761Z  -------------- [queues]
+2026-12-14T11:34:15.011263492Z                 .> celery           exchange=celery(direct) key=celery
+2026-12-14T11:34:15.011264286Z                 
+2026-12-14T11:34:15.011265016Z 
+2026-12-14T11:34:15.011265701Z [tasks]
+2026-12-14T11:34:15.011266403Z   . probeproj.probeapp.tasks.run_job
+2026-12-14T11:34:15.011267155Z   . probeproj.probeapp.tasks.tick
+2026-12-14T11:34:15.011267950Z 
+2026-12-14T11:34:15.131060696Z [2026-12-14 11:34:15,130: INFO/MainProcess] Connected to redis://:**@broker:6379/0
+2026-12-14T11:34:15.136262775Z [2026-12-14 11:34:15,135: INFO/MainProcess] mingle: searching for neighbors
+2026-12-14T11:34:16.145699549Z [2026-12-14 11:34:16,145: INFO/MainProcess] mingle: all alone
+2026-12-14T11:34:16.154934374Z [2026-12-14 11:34:16,154: INFO/MainProcess] celery@2844c1342a78 ready.
+2026-12-14T11:34:16.157593817Z [2026-12-14 11:34:16,157: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[927b2323-9b38-435c-8a94-d2ce3a45a3b7] received
+2026-12-14T11:34:16.158406457Z [2026-12-14 11:34:16,158: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[c27f3fc4-94d4-4bd4-b11d-8f926878d025] received
+2026-12-14T11:34:16.178164842Z [2026-12-14 11:34:16,177: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[c27f3fc4-94d4-4bd4-b11d-8f926878d025] succeeded in 0.018884776000049897s: 'done'
+2026-12-14T11:34:16.179577871Z [2026-12-14 11:34:16,179: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[927b2323-9b38-435c-8a94-d2ce3a45a3b7] succeeded in 0.020986737999976413s: 'done'
+2026-12-14T11:34:16.179910134Z [2026-12-14 11:34:16,179: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[6ba60d0e-d084-4008-bac7-8079f35a9406] received
+2026-12-14T11:34:16.181280803Z [2026-12-14 11:34:16,181: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[360b9a00-2364-4814-9558-e9c56fa6f138] received
+2026-12-14T11:34:16.189703125Z [2026-12-14 11:34:16,189: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[360b9a00-2364-4814-9558-e9c56fa6f138] succeeded in 0.007881941999983155s: 'done'
+2026-12-14T11:34:16.190041588Z [2026-12-14 11:34:16,189: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[6ba60d0e-d084-4008-bac7-8079f35a9406] succeeded in 0.009258033000037358s: 'done'
+2026-12-14T11:34:16.191388869Z [2026-12-14 11:34:16,191: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[f50b5b84-e27f-4059-a0d9-f7c2dea4d0f0] received
+2026-12-14T11:34:16.192097749Z [2026-12-14 11:34:16,191: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[6cbd87a6-183f-4dfc-8d33-530d5429b94c] received
+2026-12-14T11:34:16.200323531Z [2026-12-14 11:34:16,200: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[f50b5b84-e27f-4059-a0d9-f7c2dea4d0f0] succeeded in 0.008473701000013989s: 'done'
+2026-12-14T11:34:16.201498984Z [2026-12-14 11:34:16,200: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[6cbd87a6-183f-4dfc-8d33-530d5429b94c] succeeded in 0.007851154999968912s: 'done'
+2026-12-14T11:34:16.201812602Z [2026-12-14 11:34:16,201: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[f143c97b-37af-4bbf-8946-6d573e5ef883] received
+2026-12-14T11:34:16.202443883Z [2026-12-14 11:34:16,202: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[d3410d70-a69b-4251-b678-a89aa447d95d] received
+2026-12-14T11:34:16.212298948Z [2026-12-14 11:34:16,210: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[f143c97b-37af-4bbf-8946-6d573e5ef883] succeeded in 0.008804236999992554s: 'done'
+2026-12-14T11:34:16.212396709Z [2026-12-14 11:34:16,212: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[ef45e77d-bd2e-455d-ac0d-a07d2b701d2c] received
+2026-12-14T11:34:16.213397113Z [2026-12-14 11:34:16,213: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[d3410d70-a69b-4251-b678-a89aa447d95d] succeeded in 0.010492785000053573s: 'done'
+2026-12-14T11:34:16.214654647Z [2026-12-14 11:34:16,214: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[da983e6a-a625-48d8-92a7-345222a78a2b] received
+2026-12-14T11:34:16.221632889Z [2026-12-14 11:34:16,221: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[ef45e77d-bd2e-455d-ac0d-a07d2b701d2c] succeeded in 0.008699129999968136s: 'done'
+2026-12-14T11:34:16.223061791Z [2026-12-14 11:34:16,222: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[d1992516-5250-40b3-a81c-56e4c5bf8f3c] received
+2026-12-14T11:34:16.223692892Z [2026-12-14 11:34:16,223: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[da983e6a-a625-48d8-92a7-345222a78a2b] succeeded in 0.00865432199998395s: 'done'
+2026-12-14T11:34:16.225314800Z [2026-12-14 11:34:16,225: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[17fe23a8-2000-4a4d-8b77-509c16763047] received
+2026-12-14T11:34:16.231767866Z [2026-12-14 11:34:16,231: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[d1992516-5250-40b3-a81c-56e4c5bf8f3c] succeeded in 0.008269891000054486s: 'done'
+2026-12-14T11:34:16.233380025Z [2026-12-14 11:34:16,233: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[44f07d6a-3794-48ce-a9cd-6b96236b1a65] received
+2026-12-14T11:34:16.234477254Z [2026-12-14 11:34:16,234: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[17fe23a8-2000-4a4d-8b77-509c16763047] succeeded in 0.008542761000001065s: 'done'
+2026-12-14T11:34:16.235802440Z [2026-12-14 11:34:16,235: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[3fc4bf35-1f10-494e-ae38-884602142468] received
+2026-12-14T11:34:16.242265712Z [2026-12-14 11:34:16,242: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[44f07d6a-3794-48ce-a9cd-6b96236b1a65] succeeded in 0.008444166000003861s: 'done'
+2026-12-14T11:34:16.243736932Z [2026-12-14 11:34:16,243: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[266b43dc-de25-4ef7-9d69-bcb6ac04b251] received
+2026-12-14T11:34:16.244723274Z [2026-12-14 11:34:16,244: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[3fc4bf35-1f10-494e-ae38-884602142468] succeeded in 0.008285494999995535s: 'done'
+2026-12-14T11:34:16.245687555Z [2026-12-14 11:34:16,245: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[71288dfc-e437-482c-afe6-1b5b6694b594] received
+2026-12-14T11:34:16.252422626Z [2026-12-14 11:34:16,252: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[266b43dc-de25-4ef7-9d69-bcb6ac04b251] succeeded in 0.008153077000031317s: 'done'
+2026-12-14T11:34:16.253660846Z [2026-12-14 11:34:16,253: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[997a7671-26ec-4cd9-ac6a-431e32fb04f6] received
+2026-12-14T11:34:16.254775607Z [2026-12-14 11:34:16,254: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[71288dfc-e437-482c-afe6-1b5b6694b594] succeeded in 0.008643473999995877s: 'done'
+2026-12-14T11:34:16.256023759Z [2026-12-14 11:34:16,255: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[1dd55984-e269-43f2-86fb-8ad57c1fd5a2] received
+2026-12-14T11:34:16.262598830Z [2026-12-14 11:34:16,262: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[997a7671-26ec-4cd9-ac6a-431e32fb04f6] succeeded in 0.008584896000002118s: 'done'
+2026-12-14T11:34:16.264064768Z [2026-12-14 11:34:16,263: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[1ad8dbb0-095a-43ff-9af8-1e8408ff57fe] received
+2026-12-14T11:34:16.265442731Z [2026-12-14 11:34:16,265: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[1dd55984-e269-43f2-86fb-8ad57c1fd5a2] succeeded in 0.008868290000009438s: 'done'
+2026-12-14T11:34:16.266539846Z [2026-12-14 11:34:16,266: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[17a75cc3-6d2a-4bb1-99f5-83f862c5f4b1] received
+2026-12-14T11:34:16.272432958Z [2026-12-14 11:34:16,272: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[1ad8dbb0-095a-43ff-9af8-1e8408ff57fe] succeeded in 0.007968183999992107s: 'done'
+2026-12-14T11:34:16.273673180Z [2026-12-14 11:34:16,273: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[7c19cc41-ae5a-4c98-b3fc-f9ce20f5d780] received
+2026-12-14T11:34:16.275437399Z [2026-12-14 11:34:16,275: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[17a75cc3-6d2a-4bb1-99f5-83f862c5f4b1] succeeded in 0.008427012000026934s: 'done'
+2026-12-14T11:34:16.278426576Z [2026-12-14 11:34:16,278: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[fe975b7f-a3e1-4af3-b6db-31fcf76f59fb] received
+2026-12-14T11:34:16.283862430Z [2026-12-14 11:34:16,282: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[7c19cc41-ae5a-4c98-b3fc-f9ce20f5d780] succeeded in 0.008772171000032358s: 'done'
+2026-12-14T11:34:16.284158860Z [2026-12-14 11:34:16,284: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[6b1e5c57-a0d9-4fda-8fe7-f0efb54f690b] received
+2026-12-14T11:34:16.287615048Z [2026-12-14 11:34:16,287: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[fe975b7f-a3e1-4af3-b6db-31fcf76f59fb] succeeded in 0.00877449200004321s: 'done'
+2026-12-14T11:34:16.289982300Z [2026-12-14 11:34:16,289: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[f5f9352a-9854-443b-b6a9-439443c0f06f] received
+2026-12-14T11:34:16.294457304Z [2026-12-14 11:34:16,294: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[6b1e5c57-a0d9-4fda-8fe7-f0efb54f690b] succeeded in 0.009022760999982893s: 'done'
+2026-12-14T11:34:16.295831690Z [2026-12-14 11:34:16,295: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[ee58b10c-83d7-4aa9-8d49-8f8d06f1c26b] received
+2026-12-14T11:34:16.298593341Z [2026-12-14 11:34:16,298: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[f5f9352a-9854-443b-b6a9-439443c0f06f] succeeded in 0.008168959999977687s: 'done'
+2026-12-14T11:34:16.299901775Z [2026-12-14 11:34:16,299: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[1e6a173c-02c0-4438-a1e3-b1dd2c78170d] received
+2026-12-14T11:34:16.304594053Z [2026-12-14 11:34:16,304: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[ee58b10c-83d7-4aa9-8d49-8f8d06f1c26b] succeeded in 0.008418504000019311s: 'done'
+2026-12-14T11:34:16.306308464Z [2026-12-14 11:34:16,306: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[964c51e7-1789-4f18-aac4-496e4cc94640] received
+2026-12-14T11:34:16.308873150Z [2026-12-14 11:34:16,308: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[1e6a173c-02c0-4438-a1e3-b1dd2c78170d] succeeded in 0.008829143000014028s: 'done'
+2026-12-14T11:34:16.310464291Z [2026-12-14 11:34:16,310: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[72648c5a-c4d4-472f-98c9-df093ceb1005] received
+2026-12-14T11:34:16.316495904Z [2026-12-14 11:34:16,316: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[964c51e7-1789-4f18-aac4-496e4cc94640] succeeded in 0.00980559900000344s: 'done'
+2026-12-14T11:34:16.317643554Z [2026-12-14 11:34:16,317: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[de9f9822-25e0-4dc6-8226-e7b308cfc629] received
+2026-12-14T11:34:16.319133138Z [2026-12-14 11:34:16,318: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[72648c5a-c4d4-472f-98c9-df093ceb1005] succeeded in 0.008281705000001693s: 'done'
+2026-12-14T11:34:16.321864950Z [2026-12-14 11:34:16,321: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[cbd1aa6a-624e-409b-b584-98e00a02e99e] received
+2026-12-14T11:34:16.326424901Z [2026-12-14 11:34:16,326: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[de9f9822-25e0-4dc6-8226-e7b308cfc629] succeeded in 0.008506376000013915s: 'done'
+2026-12-14T11:34:16.327773685Z [2026-12-14 11:34:16,327: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[f449f36a-95e6-4793-8fef-8c5af8da1de4] received
+2026-12-14T11:34:16.332535258Z [2026-12-14 11:34:16,332: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[cbd1aa6a-624e-409b-b584-98e00a02e99e] succeeded in 0.010209148999990703s: 'done'
+2026-12-14T11:34:16.333499870Z [2026-12-14 11:34:16,333: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[b9dfa823-2bc6-46e1-927f-e56e771050f2] received
+2026-12-14T11:34:16.338654867Z [2026-12-14 11:34:16,338: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[f449f36a-95e6-4793-8fef-8c5af8da1de4] succeeded in 0.01037391900001694s: 'done'
+2026-12-14T11:34:16.339993096Z [2026-12-14 11:34:16,339: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[aa15546c-14a8-42d6-862a-3faa54696b24] received
+2026-12-14T11:34:16.345741377Z [2026-12-14 11:34:16,345: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[b9dfa823-2bc6-46e1-927f-e56e771050f2] succeeded in 0.011625716999958513s: 'done'
+2026-12-14T11:34:16.346770195Z [2026-12-14 11:34:16,346: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[00a49cda-37fe-4c58-903e-ae4cf1c09338] received
+2026-12-14T11:34:16.350437040Z [2026-12-14 11:34:16,350: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[aa15546c-14a8-42d6-862a-3faa54696b24] succeeded in 0.009752849999983937s: 'done'
+2026-12-14T11:34:16.351728230Z [2026-12-14 11:34:16,351: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[74c957f0-6e54-4ac7-8d2b-d2339491b073] received
+2026-12-14T11:34:16.356945257Z [2026-12-14 11:34:16,356: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[00a49cda-37fe-4c58-903e-ae4cf1c09338] succeeded in 0.00935407600002236s: 'done'
+2026-12-14T11:34:16.360056906Z [2026-12-14 11:34:16,359: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[555af35e-533f-4049-9483-84076e6c4ff4] received
+2026-12-14T11:34:16.363286192Z [2026-12-14 11:34:16,363: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[74c957f0-6e54-4ac7-8d2b-d2339491b073] succeeded in 0.01106006800000614s: 'done'
+2026-12-14T11:34:16.364518544Z [2026-12-14 11:34:16,364: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[57e4c89e-3ad3-419a-b7af-35c4a780eb4c] received
+2026-12-14T11:34:16.375588890Z [2026-12-14 11:34:16,374: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[555af35e-533f-4049-9483-84076e6c4ff4] succeeded in 0.013628863000008096s: 'done'
+2026-12-14T11:34:16.377817098Z [2026-12-14 11:34:16,377: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e7c7e56f-e7e8-4d72-9a59-bb2629fa7978] received
+2026-12-14T11:34:16.378997566Z [2026-12-14 11:34:16,378: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[57e4c89e-3ad3-419a-b7af-35c4a780eb4c] succeeded in 0.013848149000011745s: 'done'
+2026-12-14T11:34:16.383556947Z [2026-12-14 11:34:16,383: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[53599fba-7241-40ec-9191-cb1f62b9744f] received
+2026-12-14T11:34:16.387402238Z [2026-12-14 11:34:16,387: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[e7c7e56f-e7e8-4d72-9a59-bb2629fa7978] succeeded in 0.009121413000002576s: 'done'
+2026-12-14T11:34:16.388912460Z [2026-12-14 11:34:16,388: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[6f308def-0884-4a4e-a3de-664f0c90aee5] received
+2026-12-14T11:34:16.392886519Z [2026-12-14 11:34:16,392: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[53599fba-7241-40ec-9191-cb1f62b9744f] succeeded in 0.00889918799998668s: 'done'
+2026-12-14T11:34:16.394613267Z [2026-12-14 11:34:16,394: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e385438a-6dbe-442d-8311-3db9ebe4f349] received
+2026-12-14T11:34:16.397291996Z [2026-12-14 11:34:16,397: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[6f308def-0884-4a4e-a3de-664f0c90aee5] succeeded in 0.00802435800000012s: 'done'
+2026-12-14T11:34:16.398423137Z [2026-12-14 11:34:16,398: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[0c18e4ea-a955-4ecf-a266-ba43a51d0c7d] received
+2026-12-14T11:34:16.402824121Z [2026-12-14 11:34:16,402: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[e385438a-6dbe-442d-8311-3db9ebe4f349] succeeded in 0.007756136000011793s: 'done'
+2026-12-14T11:34:16.403847625Z [2026-12-14 11:34:16,403: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e5fa3281-d0a2-4b14-bfcb-3507f9e3b04a] received
+2026-12-14T11:34:16.407487685Z [2026-12-14 11:34:16,407: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[0c18e4ea-a955-4ecf-a266-ba43a51d0c7d] succeeded in 0.008590253000022585s: 'done'
+2026-12-14T11:34:16.408810135Z [2026-12-14 11:34:16,408: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[48a31cf9-33d9-4e0e-b0e0-0c84bb3f500b] received
+2026-12-14T11:34:16.413130182Z [2026-12-14 11:34:16,412: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[e5fa3281-d0a2-4b14-bfcb-3507f9e3b04a] succeeded in 0.008804181000016342s: 'done'
+2026-12-14T11:34:16.414405465Z [2026-12-14 11:34:16,414: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[2c85ce56-3332-418b-8183-060c17ddd9af] received
+2026-12-14T11:34:16.417688783Z [2026-12-14 11:34:16,417: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[48a31cf9-33d9-4e0e-b0e0-0c84bb3f500b] succeeded in 0.008572899000000689s: 'done'
+2026-12-14T11:34:16.419154031Z [2026-12-14 11:34:16,418: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e427168a-97c5-4a82-a5a7-8c09b289b2d6] received
+2026-12-14T11:34:16.423469222Z [2026-12-14 11:34:16,423: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[2c85ce56-3332-418b-8183-060c17ddd9af] succeeded in 0.008682024999984606s: 'done'
+2026-12-14T11:34:16.424876447Z [2026-12-14 11:34:16,424: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[3ea627d9-9afc-4ef2-a88d-f9b4cee2b94d] received
+2026-12-14T11:34:16.427846453Z [2026-12-14 11:34:16,427: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[e427168a-97c5-4a82-a5a7-8c09b289b2d6] succeeded in 0.008461758999999347s: 'done'
+2026-12-14T11:34:16.429244201Z [2026-12-14 11:34:16,429: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[4d84f563-03ed-41e5-861d-98131ca79de6] received
+2026-12-14T11:34:16.433529426Z [2026-12-14 11:34:16,433: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[3ea627d9-9afc-4ef2-a88d-f9b4cee2b94d] succeeded in 0.008238899999980731s: 'done'
+2026-12-14T11:34:16.434947900Z [2026-12-14 11:34:16,434: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[addfbfbb-14b7-4344-8312-be9a88cd0366] received
+2026-12-14T11:34:16.439213318Z [2026-12-14 11:34:16,437: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[4d84f563-03ed-41e5-861d-98131ca79de6] succeeded in 0.008436361000008219s: 'done'
+2026-12-14T11:34:16.440043997Z [2026-12-14 11:34:16,439: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[ed932839-e8b0-4bc0-8da0-edf857c1aab2] received
+2026-12-14T11:34:16.443634427Z [2026-12-14 11:34:16,443: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[addfbfbb-14b7-4344-8312-be9a88cd0366] succeeded in 0.008256520999964323s: 'done'
+2026-12-14T11:34:16.449129370Z [2026-12-14 11:34:16,448: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[ed932839-e8b0-4bc0-8da0-edf857c1aab2] succeeded in 0.00861867999998367s: 'done'
+2026-12-14T11:34:26.156673518Z [2026-12-14 11:34:26,156: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[fedacac3-b611-415e-80a1-f0e7d33bf72d] received
+2026-12-14T11:34:26.160856767Z [2026-12-14 11:34:26,160: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[48260e6e-ef0b-4c55-9334-f776543604a1] received
+2026-12-14T11:34:26.168231317Z [2026-12-14 11:34:26,168: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[fedacac3-b611-415e-80a1-f0e7d33bf72d] succeeded in 0.010780715999999302s: 'already-done'
+2026-12-14T11:34:26.169715854Z [2026-12-14 11:34:26,169: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[a2dae9e2-e2dc-40be-8630-6702d9447203] received
+2026-12-14T11:34:26.171226055Z [2026-12-14 11:34:26,170: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[48260e6e-ef0b-4c55-9334-f776543604a1] succeeded in 0.00925444099999595s: 'already-done'
+2026-12-14T11:34:26.172301970Z [2026-12-14 11:34:26,172: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[5419ebd3-15d5-4fcc-8ec4-1e120847d1b8] received
+2026-12-14T11:34:26.180278624Z [2026-12-14 11:34:26,180: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[a2dae9e2-e2dc-40be-8630-6702d9447203] succeeded in 0.00950781800003142s: 'already-done'
+2026-12-14T11:34:26.181639009Z [2026-12-14 11:34:26,181: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[ee849c05-71be-44c1-b46b-0e9d648e593c] received
+2026-12-14T11:34:26.184175553Z [2026-12-14 11:34:26,183: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[5419ebd3-15d5-4fcc-8ec4-1e120847d1b8] succeeded in 0.011244105999992371s: 'already-done'
+2026-12-14T11:34:26.187281935Z [2026-12-14 11:34:26,185: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e04cc494-a24f-4856-b7f8-b9b1fcffe636] received
+2026-12-14T11:34:26.192346338Z [2026-12-14 11:34:26,191: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[ee849c05-71be-44c1-b46b-0e9d648e593c] succeeded in 0.00959283399998867s: 'already-done'
+2026-12-14T11:34:26.194421540Z [2026-12-14 11:34:26,194: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[489b3185-03f8-498f-b32a-b1e90aeb8002] received
+2026-12-14T11:34:26.195652975Z [2026-12-14 11:34:26,195: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[e04cc494-a24f-4856-b7f8-b9b1fcffe636] succeeded in 0.009488803000010648s: 'already-done'
+2026-12-14T11:34:26.197396911Z [2026-12-14 11:34:26,197: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[2b765144-01a5-4779-951c-0d9bb34cb5a2] received
+2026-12-14T11:34:26.203961585Z [2026-12-14 11:34:26,203: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[489b3185-03f8-498f-b32a-b1e90aeb8002] succeeded in 0.0090658459999986s: 'already-done'
+2026-12-14T11:34:26.205734148Z [2026-12-14 11:34:26,205: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[0ff043c5-99a0-4220-9e78-550d44b51e09] received
+2026-12-14T11:34:26.209713886Z [2026-12-14 11:34:26,208: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[2b765144-01a5-4779-951c-0d9bb34cb5a2] succeeded in 0.010415717000000768s: 'already-done'
+2026-12-14T11:34:26.210197203Z [2026-12-14 11:34:26,210: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e85e5d2d-c546-4505-9df1-738a3b2e8dc8] received
+2026-12-14T11:34:26.215587938Z [2026-12-14 11:34:26,214: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[0ff043c5-99a0-4220-9e78-550d44b51e09] succeeded in 0.008027255000001787s: 'already-done'
+2026-12-14T11:34:26.218685548Z [2026-12-14 11:34:26,218: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[95e091a6-98e0-4aea-8a42-c09055564171] received
+2026-12-14T11:34:26.220955484Z [2026-12-14 11:34:26,220: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[e85e5d2d-c546-4505-9df1-738a3b2e8dc8] succeeded in 0.009008160000007592s: 'already-done'
+2026-12-14T11:34:26.223112328Z [2026-12-14 11:34:26,222: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[abbd57a4-c633-47ab-aa70-cbf4e4eefb6c] received
+2026-12-14T11:34:26.227327826Z [2026-12-14 11:34:26,227: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[95e091a6-98e0-4aea-8a42-c09055564171] succeeded in 0.008115572000008342s: 'already-done'
+2026-12-14T11:34:26.228699444Z [2026-12-14 11:34:26,228: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[2ff40a8f-fa2a-44bb-be6b-d4711f91dde8] received
+2026-12-14T11:34:26.233627936Z [2026-12-14 11:34:26,231: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[abbd57a4-c633-47ab-aa70-cbf4e4eefb6c] succeeded in 0.008366281999997227s: 'already-done'
+2026-12-14T11:34:26.233640578Z [2026-12-14 11:34:26,233: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[618ae072-c4a9-4a20-9c33-0ad2d824ce2c] received
+2026-12-14T11:34:26.238967047Z [2026-12-14 11:34:26,238: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[2ff40a8f-fa2a-44bb-be6b-d4711f91dde8] succeeded in 0.009433776999969723s: 'already-done'
+2026-12-14T11:34:26.240747501Z [2026-12-14 11:34:26,240: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[df8d52e9-dc38-4a5b-8a45-f6271888e164] received
+2026-12-14T11:34:26.241598335Z [2026-12-14 11:34:26,241: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[618ae072-c4a9-4a20-9c33-0ad2d824ce2c] succeeded in 0.007919737000008809s: 'already-done'
+2026-12-14T11:34:26.243181250Z [2026-12-14 11:34:26,242: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[267331f3-908a-404f-98f7-d9117cc1801c] received
+2026-12-14T11:34:26.249410204Z [2026-12-14 11:34:26,249: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[df8d52e9-dc38-4a5b-8a45-f6271888e164] succeeded in 0.007831895000038003s: 'already-done'
+2026-12-14T11:34:26.251365844Z [2026-12-14 11:34:26,251: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[b43b40b5-2060-43ec-b683-18464aff0690] received
+2026-12-14T11:34:26.252683837Z [2026-12-14 11:34:26,252: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[267331f3-908a-404f-98f7-d9117cc1801c] succeeded in 0.009322247999989486s: 'already-done'
+2026-12-14T11:34:26.254056451Z [2026-12-14 11:34:26,253: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[26d3454f-8ba4-4265-b3c4-b8056f4a1d65] received
+2026-12-14T11:34:26.259859971Z [2026-12-14 11:34:26,259: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[b43b40b5-2060-43ec-b683-18464aff0690] succeeded in 0.007901128000014523s: 'already-done'
+2026-12-14T11:34:26.261358990Z [2026-12-14 11:34:26,261: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[b29320be-1dc1-40bc-881c-579bca74200f] received
+2026-12-14T11:34:26.263163504Z [2026-12-14 11:34:26,262: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[26d3454f-8ba4-4265-b3c4-b8056f4a1d65] succeeded in 0.007799042999977246s: 'already-done'
+2026-12-14T11:34:26.263964301Z [2026-12-14 11:34:26,263: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[7b0dd632-3ce4-466a-9ae4-fe249cd39709] received
+2026-12-14T11:34:26.272783690Z [2026-12-14 11:34:26,272: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[7b0dd632-3ce4-466a-9ae4-fe249cd39709] succeeded in 0.008112763999974959s: 'already-done'
+2026-12-14T11:34:26.272795643Z [2026-12-14 11:34:26,272: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[b29320be-1dc1-40bc-881c-579bca74200f] succeeded in 0.01056453699999338s: 'already-done'
+2026-12-14T11:34:26.274152438Z [2026-12-14 11:34:26,274: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[9b5e2288-4f95-486c-88bb-ca391c7b5100] received
+2026-12-14T11:34:26.274642070Z [2026-12-14 11:34:26,274: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[0625f724-5ed0-4c66-97d9-c2aa632e8355] received
+2026-12-14T11:34:26.283695769Z [2026-12-14 11:34:26,283: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[0625f724-5ed0-4c66-97d9-c2aa632e8355] succeeded in 0.008301712999980282s: 'already-done'
+2026-12-14T11:34:26.283724082Z [2026-12-14 11:34:26,283: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[9b5e2288-4f95-486c-88bb-ca391c7b5100] succeeded in 0.008486267000023417s: 'already-done'
+2026-12-14T11:34:26.285057597Z [2026-12-14 11:34:26,284: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[3bea5018-6fba-41ab-ac74-fe93b9269080] received
+2026-12-14T11:34:26.286745389Z [2026-12-14 11:34:26,286: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[2b50d3c2-e937-451c-8727-6717c86a6612] received
+2026-12-14T11:34:26.298336468Z [2026-12-14 11:34:26,296: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[3bea5018-6fba-41ab-ac74-fe93b9269080] succeeded in 0.01112075899999354s: 'already-done'
+2026-12-14T11:34:26.298376979Z [2026-12-14 11:34:26,296: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[2b50d3c2-e937-451c-8727-6717c86a6612] succeeded in 0.009548605000020416s: 'already-done'
+2026-12-14T11:34:26.298463125Z [2026-12-14 11:34:26,298: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[a1595041-7c23-4da0-b874-2f251a025dd4] received
+2026-12-14T11:34:26.299138960Z [2026-12-14 11:34:26,299: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[a95168f9-5b84-403c-a868-241fb6c52bb3] received
+2026-12-14T11:34:26.307618758Z [2026-12-14 11:34:26,307: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[a1595041-7c23-4da0-b874-2f251a025dd4] succeeded in 0.007887406999998348s: 'already-done'
+2026-12-14T11:34:26.310027529Z [2026-12-14 11:34:26,309: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[55e26e37-2116-48ca-857d-ff81ba0090ec] received
+2026-12-14T11:34:26.310329383Z [2026-12-14 11:34:26,310: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[a95168f9-5b84-403c-a868-241fb6c52bb3] succeeded in 0.010120418999974845s: 'already-done'
+2026-12-14T11:34:26.312375121Z [2026-12-14 11:34:26,312: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[a3d2cb1c-ea46-4f71-a9f6-599e08ebfa8b] received
+2026-12-14T11:34:26.321220734Z [2026-12-14 11:34:26,320: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[55e26e37-2116-48ca-857d-ff81ba0090ec] succeeded in 0.009846483999979228s: 'already-done'
+2026-12-14T11:34:26.322471224Z [2026-12-14 11:34:26,322: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[0ff6d655-30e9-4c20-bbc5-822a41be3dab] received
+2026-12-14T11:34:26.324164854Z [2026-12-14 11:34:26,323: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[a3d2cb1c-ea46-4f71-a9f6-599e08ebfa8b] succeeded in 0.010590471999989859s: 'already-done'
+2026-12-14T11:34:26.325310595Z [2026-12-14 11:34:26,325: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[27611f50-1b8e-4976-a815-45aa69698f24] received
+2026-12-14T11:34:26.330134689Z [2026-12-14 11:34:26,329: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[0ff6d655-30e9-4c20-bbc5-822a41be3dab] succeeded in 0.007272966000016368s: 'already-done'
+2026-12-14T11:34:26.331283552Z [2026-12-14 11:34:26,331: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[3e8350d3-f4c0-4ecb-b450-011bd40773e8] received
+2026-12-14T11:34:26.334353940Z [2026-12-14 11:34:26,334: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[27611f50-1b8e-4976-a815-45aa69698f24] succeeded in 0.008313997000016116s: 'already-done'
+2026-12-14T11:34:26.335619681Z [2026-12-14 11:34:26,335: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[eb99b5e6-5f9d-438e-a132-191cfb7660c0] received
+2026-12-14T11:34:26.340380106Z [2026-12-14 11:34:26,340: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[3e8350d3-f4c0-4ecb-b450-011bd40773e8] succeeded in 0.008659217000001718s: 'already-done'
+2026-12-14T11:34:26.341513139Z [2026-12-14 11:34:26,341: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[4a0f1cd8-0331-4092-a88d-5f90229d9d26] received
+2026-12-14T11:34:26.343132345Z [2026-12-14 11:34:26,342: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[eb99b5e6-5f9d-438e-a132-191cfb7660c0] succeeded in 0.0071332489999917925s: 'already-done'
+2026-12-14T11:34:26.345632337Z [2026-12-14 11:34:26,345: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[c8211f2b-6f3e-48d5-afce-4d799040992a] received
+2026-12-14T11:34:26.349307561Z [2026-12-14 11:34:26,349: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[4a0f1cd8-0331-4092-a88d-5f90229d9d26] succeeded in 0.007231924000052459s: 'already-done'
+2026-12-14T11:34:26.350544775Z [2026-12-14 11:34:26,350: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[cad5886c-8b6f-4cb8-859b-371db0294ebc] received
+2026-12-14T11:34:26.353818935Z [2026-12-14 11:34:26,353: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[c8211f2b-6f3e-48d5-afce-4d799040992a] succeeded in 0.0078054489999885845s: 'already-done'
+2026-12-14T11:34:26.354908662Z [2026-12-14 11:34:26,354: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[66aefa3e-b239-46de-9ff8-00dd005d9bd6] received
+2026-12-14T11:34:26.359425501Z [2026-12-14 11:34:26,359: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[cad5886c-8b6f-4cb8-859b-371db0294ebc] succeeded in 0.008432286000015665s: 'already-done'
+2026-12-14T11:34:26.361924998Z [2026-12-14 11:34:26,361: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[12652412-de77-419e-8e05-7a06e443fe8e] received
+2026-12-14T11:34:26.363699570Z [2026-12-14 11:34:26,363: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[66aefa3e-b239-46de-9ff8-00dd005d9bd6] succeeded in 0.008206059000031019s: 'already-done'
+2026-12-14T11:34:26.366359290Z [2026-12-14 11:34:26,366: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[ee9529e2-4ce4-4dfb-a165-17b9ac137e6a] received
+2026-12-14T11:34:26.370485544Z [2026-12-14 11:34:26,370: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[12652412-de77-419e-8e05-7a06e443fe8e] succeeded in 0.008058304999963184s: 'already-done'
+2026-12-14T11:34:26.371695980Z [2026-12-14 11:34:26,371: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[031cf8a2-946a-44e9-bed3-323ac18f8b74] received
+2026-12-14T11:34:26.376937705Z [2026-12-14 11:34:26,376: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[ee9529e2-4ce4-4dfb-a165-17b9ac137e6a] succeeded in 0.009989603999997598s: 'already-done'
+2026-12-14T11:34:26.377968454Z [2026-12-14 11:34:26,377: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[7cb7bafe-c680-443b-aa37-f0092d5d2c18] received
+2026-12-14T11:34:26.381887888Z [2026-12-14 11:34:26,381: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[031cf8a2-946a-44e9-bed3-323ac18f8b74] succeeded in 0.009485874000006334s: 'already-done'
+2026-12-14T11:34:26.383450068Z [2026-12-14 11:34:26,383: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[643a2f41-a6a1-4181-9f21-0005aa8f299e] received
+2026-12-14T11:34:26.389797608Z [2026-12-14 11:34:26,388: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[7cb7bafe-c680-443b-aa37-f0092d5d2c18] succeeded in 0.01015825400003223s: 'already-done'
+2026-12-14T11:34:26.391716017Z [2026-12-14 11:34:26,391: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[d8bf0473-3ef3-4eb7-b433-d09e05a41364] received
+2026-12-14T11:34:26.392666300Z [2026-12-14 11:34:26,392: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[643a2f41-a6a1-4181-9f21-0005aa8f299e] succeeded in 0.00855087600001525s: 'already-done'
+2026-12-14T11:34:26.395037996Z [2026-12-14 11:34:26,394: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e2248057-1365-4277-a401-9cdb41b430e0] received
+2026-12-14T11:34:26.402408776Z [2026-12-14 11:34:26,402: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[d8bf0473-3ef3-4eb7-b433-d09e05a41364] succeeded in 0.010224241000003076s: 'already-done'
+2026-12-14T11:34:26.403787836Z [2026-12-14 11:34:26,403: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[e2248057-1365-4277-a401-9cdb41b430e0] succeeded in 0.008036887000002935s: 'already-done'
+2026-12-14T11:34:26.404277059Z [2026-12-14 11:34:26,404: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[2ad7bf0a-bc95-43d4-9bf7-0072a3e60f26] received
+2026-12-14T11:34:26.405110979Z [2026-12-14 11:34:26,405: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[7a16e5a0-14c5-4762-a828-ec07ab938422] received
+2026-12-14T11:34:26.412726863Z [2026-12-14 11:34:26,412: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[2ad7bf0a-bc95-43d4-9bf7-0072a3e60f26] succeeded in 0.00722589499997639s: 'already-done'
+2026-12-14T11:34:26.413490709Z [2026-12-14 11:34:26,413: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[7a16e5a0-14c5-4762-a828-ec07ab938422] succeeded in 0.007424630999992132s: 'already-done'
+2026-12-14T11:34:26.415289375Z [2026-12-14 11:34:26,415: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[39a0c1de-809b-4ea8-be12-ed5c1caf592e] received
+2026-12-14T11:34:26.416167961Z [2026-12-14 11:34:26,415: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[da0bb321-bad9-4a2e-9000-c008e2fc04c7] received
+2026-12-14T11:34:26.424572657Z [2026-12-14 11:34:26,424: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[39a0c1de-809b-4ea8-be12-ed5c1caf592e] succeeded in 0.008153655000000981s: 'already-done'
+2026-12-14T11:34:26.426693520Z [2026-12-14 11:34:26,426: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[e1dfc9c3-173c-4a05-a6ef-46fea2daada1] received
+2026-12-14T11:34:26.428283627Z [2026-12-14 11:34:26,427: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[da0bb321-bad9-4a2e-9000-c008e2fc04c7] succeeded in 0.011501255999974092s: 'already-done'
+2026-12-14T11:34:26.431155676Z [2026-12-14 11:34:26,430: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[26c906e9-6c7a-470a-84c3-9038fefdfa76] received
+2026-12-14T11:34:26.436456488Z [2026-12-14 11:34:26,436: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[e1dfc9c3-173c-4a05-a6ef-46fea2daada1] succeeded in 0.009191846000021542s: 'already-done'
+2026-12-14T11:34:26.438966131Z [2026-12-14 11:34:26,438: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[4423043a-39e5-4d63-911c-1d924fdbe1c2] received
+2026-12-14T11:34:26.439558617Z [2026-12-14 11:34:26,439: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[26c906e9-6c7a-470a-84c3-9038fefdfa76] succeeded in 0.007950523000033627s: 'already-done'
+2026-12-14T11:34:26.447896699Z [2026-12-14 11:34:26,447: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[4423043a-39e5-4d63-911c-1d924fdbe1c2] succeeded in 0.007917335999991337s: 'already-done'
+2026-12-14T11:34:36.571519520Z [2026-12-14 11:34:36,570: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[82e45509-c2bc-4a18-a474-b7d1499c134d] received
+2026-12-14T11:34:36.577239317Z [2026-12-14 11:34:36,576: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[43e16d02-7794-4169-8ee1-69e95557f0ce] received
+2026-12-14T11:34:45.168930096Z  
+2026-12-14T11:34:45.168951179Z  -------------- celery@2844c1342a78 v5.7.0 (collider)
+2026-12-14T11:34:45.168952576Z --- ***** ----- 
+2026-12-14T11:34:45.168953576Z -- ******* ---- Linux-6.18.44-fc-v1607-x86_64-with-glibc2.41 2026-12-14 11:34:45
+2026-12-14T11:34:45.168954659Z - *** --- * --- 
+2026-12-14T11:34:45.168955506Z - ** ---------- [config]
+2026-12-14T11:34:45.168956407Z - ** ---------- .> app:         probeproj:0x7f8a1900a7b0
+2026-12-14T11:34:45.168957643Z - ** ---------- .> transport:   redis://:**@broker:6379/0
+2026-12-14T11:34:45.168958550Z - ** ---------- .> results:     disabled://
+2026-12-14T11:34:45.168959543Z - *** --- * --- .> concurrency: 2 (prefork)
+2026-12-14T11:34:45.168960454Z -- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+2026-12-14T11:34:45.168961356Z --- ***** ----- 
+2026-12-14T11:34:45.168962179Z  -------------- [queues]
+2026-12-14T11:34:45.168963047Z                 .> celery           exchange=celery(direct) key=celery
+2026-12-14T11:34:45.168964070Z                 
+2026-12-14T11:34:45.168964863Z 
+2026-12-14T11:34:45.168965679Z [tasks]
+2026-12-14T11:34:45.168966518Z   . probeproj.probeapp.tasks.run_job
+2026-12-14T11:34:45.168967412Z   . probeproj.probeapp.tasks.tick
+2026-12-14T11:34:45.168976147Z 
+2026-12-14T11:34:45.307682208Z [2026-12-14 11:34:45,307: INFO/MainProcess] Connected to redis://:**@broker:6379/0
+2026-12-14T11:34:45.310383733Z [2026-12-14 11:34:45,310: INFO/MainProcess] mingle: searching for neighbors
+2026-12-14T11:34:46.327724938Z [2026-12-14 11:34:46,327: INFO/MainProcess] mingle: all alone
+2026-12-14T11:34:46.337458625Z [2026-12-14 11:34:46,337: INFO/MainProcess] celery@2844c1342a78 ready.
+2026-12-14T11:36:15.322899163Z [2026-12-14 11:36:15,322: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[43e16d02-7794-4169-8ee1-69e95557f0ce] received
+2026-12-14T11:36:15.323778209Z [2026-12-14 11:36:15,323: INFO/MainProcess] Task probeproj.probeapp.tasks.run_job[82e45509-c2bc-4a18-a474-b7d1499c134d] received
+2026-12-14T11:36:40.346324645Z [2026-12-14 11:36:40,345: INFO/ForkPoolWorker-1] Task probeproj.probeapp.tasks.run_job[82e45509-c2bc-4a18-a474-b7d1499c134d] succeeded in 25.02140977099998s: 'done'
+2026-12-14T11:36:40.346474876Z [2026-12-14 11:36:40,346: INFO/ForkPoolWorker-2] Task probeproj.probeapp.tasks.run_job[43e16d02-7794-4169-8ee1-69e95557f0ce] succeeded in 25.02250821299998s: 'done'
+--- exit=0
+# T4 broker restart with 20 queued messages (AOF), worker stopped
+--- [2026-12-14T11:37:51Z] $ dc stop worker
+ Container aegisprobe-worker-1 Stopping 
+ Container aegisprobe-worker-1 Stopped 
+--- exit=0
+--- [2026-12-14T11:37:53Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t4 20 0
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-efd347374665 Creating 
+ Container aegisprobe-app-run-efd347374665 Created 
+enqueued 20
+--- exit=0
+--- [2026-12-14T11:37:54Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass llen celery
+20
+--- exit=0
+--- [2026-12-14T11:37:54Z] $ dc restart broker
+ Container aegisprobe-broker-1 Restarting 
+ Container aegisprobe-broker-1 Started 
+--- exit=0
+--- [2026-12-14T11:37:57Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass llen celery
+20
+--- exit=0
+--- [2026-12-14T11:37:58Z] $ dc up -d --wait worker
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Starting 
+ Container aegisprobe-worker-1 Started 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-worker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-worker-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:38:06Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t4
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-2cd13f7a5e45 Creating 
+ Container aegisprobe-app-run-2cd13f7a5e45 Created 
+[{'state': 'done', 'attempts': 1, 'n': 20}]
+--- exit=0
+# T5 broker data loss (FLUSHALL) with 10 queued jobs; no reconciliation exists in the probe
+--- [2026-12-14T11:38:07Z] $ dc stop worker
+ Container aegisprobe-worker-1 Stopping 
+ Container aegisprobe-worker-1 Stopped 
+--- exit=0
+--- [2026-12-14T11:38:09Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python enqueue.py t5 10 0
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-5e98f09d9901 Creating 
+ Container aegisprobe-app-run-5e98f09d9901 Created 
+enqueued 10
+--- exit=0
+--- [2026-12-14T11:38:10Z] $ dc exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass flushall
+OK
+--- exit=0
+--- [2026-12-14T11:38:10Z] $ dc up -d --wait worker
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Starting 
+ Container aegisprobe-worker-1 Started 
+ Container aegisprobe-worker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-worker-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:38:17Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py t5
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-92f6d066498f Creating 
+ Container aegisprobe-app-run-92f6d066498f Created 
+[{'state': 'queued', 'attempts': 0, 'n': 10}]
+--- exit=0
+# T6 Beat with a 5 s probe schedule, worker running, 22 s window
+--- [2026-12-14T11:38:18Z] $ dc up -d --wait --force-recreate worker
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-worker-1 Recreate 
+ Container aegisprobe-worker-1 Recreated 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Starting 
+ Container aegisprobe-worker-1 Started 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-worker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:38:21Z] $ timeout 22 docker compose -f /tmp/replay/scratch/stack/compose.yaml run --rm -T app celery -A probeproj beat --schedule /tmp/celerybeat-schedule --loglevel INFO
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-31acaa0e6379 Creating 
+ Container aegisprobe-app-run-31acaa0e6379 Created 
+[2026-12-14 11:38:22,022: INFO/MainProcess] beat: Starting...
+[2026-12-14 11:38:27,159: INFO/MainProcess] Scheduler: Sending due task probe-tick (probeproj.probeapp.tasks.tick)
+[2026-12-14 11:38:32,155: INFO/MainProcess] Scheduler: Sending due task probe-tick (probeproj.probeapp.tasks.tick)
+[2026-12-14 11:38:37,155: INFO/MainProcess] Scheduler: Sending due task probe-tick (probeproj.probeapp.tasks.tick)
+[2026-12-14 11:38:42,155: INFO/MainProcess] Scheduler: Sending due task probe-tick (probeproj.probeapp.tasks.tick)
+
+--- exit=124
+--- [2026-12-14T11:38:46Z] $ dc run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v /tmp/replay/scratch/backend/enqueue.py:/app/enqueue.py:ro -v /tmp/replay/scratch/backend/report.py:/app/report.py:ro app python report.py beat-tick
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-808494439acc Creating 
+ Container aegisprobe-app-run-808494439acc Created 
+[{'state': 'done', 'attempts': 4, 'n': 1}]
+--- exit=0
+# T7 idle memory snapshot (descriptive only)
+--- [2026-12-14T11:38:46Z] $ docker stats --no-stream --format {{.Name}} {{.MemUsage}}
+aegisprobe-worker-1 152.3MiB / 15.71GiB
+aegisprobe-db-1 42.82MiB / 15.71GiB
+aegisprobe-broker-1 4.574MiB / 15.71GiB
+--- exit=0
+# Effective rendered topology
+--- [2026-12-14T11:38:49Z] $ docker compose -f /tmp/replay/scratch/stack/compose.yaml -f /tmp/replay/scratch/stack/compose.proxy.yaml config
+name: aegisprobe
+services:
+  app:
+    cap_drop:
+      - ALL
+    command:
+      - gunicorn
+      - --bind
+      - 0.0.0.0:8000
+      - --workers
+      - "2"
+      - probeproj.wsgi:application
+    environment:
+      BROKER_URL: redis://:probe-only-broker-pass@broker:6379/0
+      PGHOST: db
+      PGPASSWORD: probe-only-password
+      PROBE_BEAT: "0"
+      PROBE_SECRET_KEY: probe-only-not-a-secret-0123456789abcdefghijklmnopqrstuvwxyz
+      VIS_TIMEOUT: "15"
+    image: aegis-probe-py:django61
+    networks:
+      backend: null
+      edge: null
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      broker:
+        condition: service_healthy
+        required: true
+      db:
+        condition: service_healthy
+        required: true
+  broker:
+    cap_drop:
+      - ALL
+    command:
+      - valkey-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "yes"
+      - --requirepass
+      - probe-only-broker-pass
+      - --bind
+      - 0.0.0.0
+      - --enable-protected-configs
+      - "no"
+      - --enable-debug-command
+      - "no"
+    image: valkey/valkey:9@sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91
+    networks:
+      backend: null
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    user: 999:999
+    volumes:
+      - type: volume
+        source: brokerdata
+        target: /data
+        volume: {}
+    healthcheck:
+      test:
+        - CMD
+        - valkey-cli
+        - --no-auth-warning
+        - -a
+        - probe-only-broker-pass
+        - ping
+      interval: 2s
+      retries: 30
+  db:
+    environment:
+      POSTGRES_DB: probe
+      POSTGRES_PASSWORD: probe-only-password
+      POSTGRES_USER: probe
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    networks:
+      backend: null
+    volumes:
+      - type: volume
+        source: dbdata
+        target: /var/lib/postgresql
+        volume: {}
+    healthcheck:
+      test:
+        - CMD
+        - pg_isready
+        - -U
+        - probe
+      interval: 2s
+      retries: 30
+  proxy:
+    cap_drop:
+      - ALL
+    environment:
+      XDG_CONFIG_HOME: /config
+      XDG_DATA_HOME: /data
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    networks:
+      backend: null
+      edge: null
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    user: 10002:10002
+    volumes:
+      - type: bind
+        source: /tmp/replay/scratch/stack/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind: {}
+      - type: volume
+        source: caddydata
+        target: /data
+        volume: {}
+      - type: volume
+        source: caddyconfig
+        target: /config
+        volume: {}
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 443
+        published: "8443"
+        protocol: tcp
+  worker:
+    cap_drop:
+      - ALL
+    command:
+      - celery
+      - -A
+      - probeproj
+      - worker
+      - --concurrency
+      - "2"
+      - --loglevel
+      - INFO
+    environment:
+      BROKER_URL: redis://:probe-only-broker-pass@broker:6379/0
+      PGHOST: db
+      PGPASSWORD: probe-only-password
+      PROBE_BEAT: "0"
+      PROBE_SECRET_KEY: probe-only-not-a-secret-0123456789abcdefghijklmnopqrstuvwxyz
+      VIS_TIMEOUT: "15"
+    image: aegis-probe-py:django61
+    networks:
+      backend: null
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    depends_on:
+      broker:
+        condition: service_healthy
+        required: true
+      db:
+        condition: service_healthy
+        required: true
+networks:
+  backend:
+    name: aegisprobe_backend
+    internal: true
+  edge:
+    name: aegisprobe_edge
+volumes:
+  brokerdata:
+    name: aegisprobe_brokerdata
+  caddyconfig:
+    name: aegisprobe_caddyconfig
+  caddydata:
+    name: aegisprobe_caddydata
+  dbdata:
+    name: aegisprobe_dbdata
+x-app:
+  cap_drop:
+    - ALL
+  depends_on:
+    broker:
+      condition: service_healthy
+    db:
+      condition: service_healthy
+  environment:
+    BROKER_URL: redis://:probe-only-broker-pass@broker:6379/0
+    PGHOST: db
+    PGPASSWORD: probe-only-password
+    PROBE_BEAT: "0"
+    PROBE_SECRET_KEY: probe-only-not-a-secret-0123456789abcdefghijklmnopqrstuvwxyz
+    VIS_TIMEOUT: "15"
+  image: aegis-probe-py:django61
+  networks:
+    - backend
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp
+x-hardening:
+  cap_drop:
+    - ALL
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+--- exit=0

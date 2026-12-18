@@ -1,0 +1,16 @@
+# uv run --locked pytest -v (2026-12-17, Python 3.14.6, uv 0.13.15)
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0
+test_probe.py::test_public_meta_needs_no_session PASSED                  [  7%]
+test_probe.py::test_unauthenticated_is_401_with_challenge PASSED         [ 15%]
+test_probe.py::test_plain_drf_session_auth_would_answer_403 PASSED       [ 23%]
+test_probe.py::test_missing_token_is_csrf_failed PASSED                  [ 30%]
+test_probe.py::test_cross_origin_is_csrf_failed PASSED                   [ 38%]
+test_probe.py::test_same_site_other_origin_is_csrf_failed PASSED         [ 46%]
+test_probe.py::test_no_origin_and_no_referer_over_https_is_csrf_failed PASSED [ 53%]
+test_probe.py::test_no_origin_with_cross_referer_is_csrf_failed PASSED   [ 61%]
+test_probe.py::test_no_origin_with_http_referer_is_csrf_failed PASSED    [ 69%]
+test_probe.py::test_same_origin_with_token_is_accepted PASSED            [ 76%]
+test_probe.py::test_https_referer_without_origin_is_accepted PASSED      [ 84%]
+test_probe.py::test_drf_spectacular_emits_valid_openapi_3_1 PASSED       [ 92%]
+test_probe.py::test_versions PASSED                                      [100%]
+============================== 13 passed in 0.98s ==============================

@@ -1,0 +1,116 @@
+# F-008 pre-fix demonstration: replay-preflight-test.sh run against reviewed head 1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b
+# First case only (container inventory fails). The test was stopped by DEV after this case because the
+# unguarded runner proceeded into the probe run (long sleeps) using the test double. Nothing real was touched.
+# Directories the runner created in the work dir:
+<work>/logs-1
+<work>/scratch-1
+# Test-double calls (UNEXPECTED = would have been a real Docker or tool call, incl. mutations):
+### case container-inventory-fails
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797255902-8145-16869
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797255902-8145-16869
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797255902-8145-16869
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+UNEXPECTED docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker compose version
+UNEXPECTED uv --version
+UNEXPECTED node -v
+docker image inspect python:3.14-slim --format {{.RepoTags}} {{index .RepoDigests 0}}
+UNEXPECTED docker image inspect python:3.14-slim --format {{.RepoTags}} {{index .RepoDigests 0}}
+docker image inspect postgres:18 --format {{.RepoTags}} {{index .RepoDigests 0}}
+UNEXPECTED docker image inspect postgres:18 --format {{.RepoTags}} {{index .RepoDigests 0}}
+docker image inspect valkey/valkey:9 --format {{.RepoTags}} {{index .RepoDigests 0}}
+UNEXPECTED docker image inspect valkey/valkey:9 --format {{.RepoTags}} {{index .RepoDigests 0}}
+docker image inspect caddy:2 --format {{.RepoTags}} {{index .RepoDigests 0}}
+UNEXPECTED docker image inspect caddy:2 --format {{.RepoTags}} {{index .RepoDigests 0}}
+UNEXPECTED pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --python-version 3.14 --require-hashes -r <work>/scratch-1/backend/requirements.lock.probe -d <work>/scratch-1/backend/wheels-django61
+docker build -f <work>/scratch-1/backend/Dockerfile.probe -t aegis-probe-py:django61 --build-arg WHEELS=wheels-django61 --build-arg LOCK=requirements.lock.probe <work>/scratch-1/backend
+UNEXPECTED docker build -f <work>/scratch-1/backend/Dockerfile.probe -t aegis-probe-py:django61 --build-arg WHEELS=wheels-django61 --build-arg LOCK=requirements.lock.probe <work>/scratch-1/backend
+docker image inspect aegis-probe-py:django61 --format {{.Id}}
+UNEXPECTED docker image inspect aegis-probe-py:django61 --format {{.Id}}
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait db broker
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait db broker
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check --deploy
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check --deploy
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py migrate --noinput
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py migrate --noinput
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py makemigrations --check --dry-run
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py makemigrations --check --dry-run
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait app
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait app
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+docker compose -f <work>/scratch-1/stack/compose.yaml down -v
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml down -v
+UNEXPECTED uv venv -q <work>/scratch-1/auditenv
+UNEXPECTED pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --python-version 3.14 --require-hashes -r <work>/scratch-1/backend/requirements-django52.lock.probe -d <work>/scratch-1/backend/wheels-django52
+docker build -f <work>/scratch-1/backend/Dockerfile.probe -t aegis-probe-py:django52 --build-arg WHEELS=wheels-django52 --build-arg LOCK=requirements-django52.lock.probe <work>/scratch-1/backend
+UNEXPECTED docker build -f <work>/scratch-1/backend/Dockerfile.probe -t aegis-probe-py:django52 --build-arg WHEELS=wheels-django52 --build-arg LOCK=requirements-django52.lock.probe <work>/scratch-1/backend
+docker image inspect aegis-probe-py:django52 --format {{.Id}}
+UNEXPECTED docker image inspect aegis-probe-py:django52 --format {{.Id}}
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait db broker
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait db broker
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check --deploy
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py check --deploy
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py migrate --noinput
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py migrate --noinput
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py makemigrations --check --dry-run
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py makemigrations --check --dry-run
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait app
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait app
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+docker compose -f <work>/scratch-1/stack/compose.yaml down -v
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml down -v
+UNEXPECTED uv venv -q <work>/scratch-1/auditenv
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait db broker
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait db broker
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py migrate --noinput
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T app python manage.py migrate --noinput
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli ping
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli ping
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm --no-deps -T app python -c import redis;print(redis.Redis(host='broker').ping())
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm --no-deps -T app python -c import redis;print(redis.Redis(host='broker').ping())
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait worker
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d --wait worker
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t1
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t1
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python enqueue.py t1 50 0
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t1
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t1
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python enqueue.py t3 2 25
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python enqueue.py t3 2 25
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+docker compose -f <work>/scratch-1/stack/compose.yaml kill -s SIGKILL worker
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml kill -s SIGKILL worker
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+docker compose -f <work>/scratch-1/stack/compose.yaml up -d worker
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml up -d worker
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml run --rm -T -e DJANGO_SETTINGS_MODULE=probeproj.settings -v <work>/scratch-1/backend/enqueue.py:/app/enqueue.py:ro -v <work>/scratch-1/backend/report.py:/app/report.py:ro app python report.py t3
+docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
+UNEXPECTED docker compose -f <work>/scratch-1/stack/compose.yaml exec -T broker valkey-cli --no-auth-warning -a probe-only-broker-pass hlen unacked
