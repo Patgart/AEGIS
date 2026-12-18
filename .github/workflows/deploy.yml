@@ -5,7 +5,8 @@
 # Builds the system-libpq image, signs it and the synthetic fixture releases with a per-run key
 # and drives aegisctl on hosted runners that are discarded after the job, on amd64 and arm64:
 # install, upgrade, failure and recovery, serialization, both proxy modes, every certificate
-# source, IPv6, SBOM and vulnerability scan.
+# source, IPv6, SBOM and vulnerability scan. Section 38 adds the disposable packaged frontend/API
+# preview (frontend built here with the pinned Node.js; browser checks with test-only Playwright).
 # - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
 # - Synthetic data, synthetic keys and CAs and a local ACME fixture only; no public ACME call.
 # - Not a release job: nothing is pushed or published; the signing key exists only in the run.
@@ -64,12 +65,54 @@ jobs:
           python3 --version; uv --version; openssl version; ssh -V 2>&1
           sysctl net.ipv6.conf.all.disable_ipv6 || true
 
+      - name: Install Node.js (hash-verified)
+        # Official Node.js LTS tarballs, hashes from nodejs.org/dist/v26.15.0/SHASUMS256.txt (DEC-027 D-08).
+        env:
+          NODE_VERSION: 26.15.0
+          NODE_SHA256_X64: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+          NODE_SHA256_ARM64: 9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
+        run: |
+          case "$(uname -m)" in
+            x86_64) arch=x64 sum=$NODE_SHA256_X64 ;; aarch64) arch=arm64 sum=$NODE_SHA256_ARM64 ;;
+            *) echo "unsupported runner architecture" >&2; exit 1 ;;
+          esac
+          tool_dir="$RUNNER_TEMP/node"; mkdir -p "$tool_dir"
+          archive="node-v${NODE_VERSION}-linux-${arch}.tar.xz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" "https://nodejs.org/dist/v${NODE_VERSION}/${archive}"
+          echo "${sum}  $tool_dir/$archive" | sha256sum -c -
+          tar -xJf "$tool_dir/$archive" -C "$tool_dir" --strip-components=1
+          echo "$tool_dir/bin" >> "$GITHUB_PATH"
+
+      - name: Build the frontend for the packaged preview (section 38)
+        working-directory: frontend
+        env:
+          npm_config_update_notifier: "false"
+        run: |
+          node --version; npm --version
+          npm ci
+          npm run build
+
+      - name: Install the browser for the preview checks (test only)
+        # Playwright from deploy/tests/browser/package-lock.json (integrity-checked, no lifecycle
+        # scripts); Chromium downloaded by Playwright's own installer into the runner's temp dir.
+        working-directory: deploy/tests/browser
+        env:
+          npm_config_update_notifier: "false"
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
+        run: |
+          npm ci
+          npm audit signatures
+          npx --no-install playwright install chromium
+          npx --no-install playwright --version
+
       - name: Run deployment suite
         # Root is needed because aegisctl gives secret files their consumers' UIDs.
         run: |
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
             AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 \
+            AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" AEGIS_TEST_BROWSER=node \
+            AEGIS_TEST_BROWSER_ENV="NODE_PATH=$GITHUB_WORKSPACE/deploy/tests/browser/node_modules PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/pw-browsers" \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
             2>&1 | tee "$RUNNER_TEMP/console.txt"
 

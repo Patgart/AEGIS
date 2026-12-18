@@ -10,10 +10,14 @@
 #                                     hosts without the Debian archive; not release evidence)
 #   AEGIS_TEST_IPV6=1|0               dual-stack installation section (default 1)
 #   AEGIS_TEST_SCAN=1|0               SBOM and vulnerability scan section (default 1)
-#   AEGIS_TEST_STOP_AFTER=35|37|99    35: only sections 00-35 (build, verification, install,
+#   AEGIS_TEST_STOP_AFTER=35|37|38|99 35: only sections 00-35 (build, verification, install,
 #                                     upgrade, principals, containers), then teardown; for bounded
 #                                     runs such as the PostgreSQL major-version comparison; 37: also
-#                                     the API pre-registration preview (test-only overlay) (default 99)
+#                                     the API pre-registration preview (test-only overlay); 38: also
+#                                     the packaged frontend/API preview (default 99)
+#   AEGIS_TEST_FRONTEND_DIST=<dir>    section 38: the frontend build (frontend/dist); required there
+#   AEGIS_TEST_BROWSER=<command>      section 38: runs deploy/tests/browser-preview.mjs (e.g. node);
+#                                     AEGIS_TEST_BROWSER_ENV adds VAR=value words; unset: NOT RUN
 # Runtime images (DEC-057): every release is app-only (aegis-release/1); PostgreSQL, Caddy and
 # BusyBox are the official Docker Hub images pinned by digest in deploy/bundle/compose.yaml, and
 # aegisctl pulls them. Section 95 removes every image and repeats the installation on a clean host.
@@ -45,7 +49,7 @@ NGINX_IMAGE=nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475
 pin_of(){ sed -n "/^  $1:/,/^  [a-z]/s/^    image: //p" "$REPO/deploy/bundle/compose.yaml"; }
 DB_REF=$(pin_of db); PROXY_REF=$(pin_of proxy); PI_REF=$(pin_of proxy-init)   # product runtime pins
 CADDY_IMAGE=$PROXY_REF   # test fixtures (Caddyfile adaptation, local ACME CA) use the product's Caddy
-STOP_AFTER=${AEGIS_TEST_STOP_AFTER:-99}; case "$STOP_AFTER" in 35|37|99) ;; *) refuse "AEGIS_TEST_STOP_AFTER must be 35, 37 or 99" ;; esac
+STOP_AFTER=${AEGIS_TEST_STOP_AFTER:-99}; case "$STOP_AFTER" in 35|37|38|99) ;; *) refuse "AEGIS_TEST_STOP_AFTER must be 35, 37, 38 or 99" ;; esac
 H="$WORK/home"; REL="$WORK/releases"; SCR="$WORK/scratch"; PORT=8443; OPORT=9443; PORT6=8444
 APP_TAG="aegis-app-test:$RUN_ID"; OPERATOR="$PROJECT-operator-proxy"; ACMECA="$PROJECT-acme-ca"
 mkdir -p "$SCR"
@@ -644,7 +648,167 @@ step docker ps -aq --filter "label=com.docker.compose.project=$PA"
 unset -f ca curA DA preview hostA relayA netA field same_ident retry_wait status_is clean_start
 fi  # STOP_AFTER >= 37
 
-if [ "$STOP_AFTER" -gt 37 ]; then
+if [ "$STOP_AFTER" -ge 38 ]; then
+section 38-packaged-preview
+note "PO-011 packaged frontend/API preview. TEST FIXTURE ONLY: a disposable app candidate (this run's app image plus"
+note "the built frontend at /app/frontend), selected by a test-only Compose overlay on a third disposable installation."
+note "The release image, bundle, default URL configuration and proxy trust are unchanged; nothing is pushed or signed."
+HW="$WORK/home-web"; PW="${PROJECT}web"; PORTW=8446; OPORTW=9446; OPERATORW="$PW-operator-proxy"
+CAND_TAG="aegis-preview-candidate:$RUN_ID"; CCTX="$SCR/candidate-ctx"
+PREV="$SCR/api-preview"; CLIENT=(python3 "$PREV/client.py")
+DIST=${AEGIS_TEST_FRONTEND_DIST:-}
+note "Frontend build supplied by the caller (npm ci && npm run build with the pinned Node.js): ${DIST:-<not set>}"
+step test -f "$DIST/index.html"
+step bash -c "cat '$DIST/third-party-inventory.json'; echo; sha256sum '$DIST/index.html' '$DIST/third-party-inventory.json' '$DIST/THIRD-PARTY-NOTICES.txt'"
+
+note "Disposable candidate: app image $APP_TAG plus the static bundle (no network during the build)"
+step bash "$HERE/build-preview-candidate.sh" "$APP_TAG" "$DIST" "$CCTX" "$CAND_TAG"
+step docker image inspect "$CAND_TAG" --format 'candidate id={{.Id}} user={{.Config.User}} cmd={{json .Config.Cmd}} labels={{json .Config.Labels}}'
+note "Exact image scope: the candidate adds exactly the staged bundle files under /app/frontend and changes nothing else"
+tree_of(){ docker run --rm --network none --entrypoint python "$1" -c '
+import hashlib, os, stat
+for top in ("/app", "/opt/venv", "/usr/local/bin", "/usr/bin", "/etc"):
+    for d, dirs, files in os.walk(top):
+        dirs.sort()
+        for n in sorted(files) + [x for x in dirs if os.path.islink(os.path.join(d, x))]:
+            p = os.path.join(d, n); s = os.lstat(p)
+            h = hashlib.sha256(open(p, "rb").read()).hexdigest() if stat.S_ISREG(s.st_mode) else os.readlink(p) if stat.S_ISLNK(s.st_mode) else "-"
+            print(p, oct(s.st_mode), s.st_uid, s.st_gid, h)'; }
+scope_check(){ tree_of "$APP_TAG" > "$SCR/tree-app.txt"; tree_of "$CAND_TAG" > "$SCR/tree-cand.txt"
+  (cd "$CCTX/frontend" && find . -type f | sort | while read -r f; do echo "/app/frontend/${f#./} 0o100644 0 0 $(sha256sum < "$f" | cut -d' ' -f1)"; done) > "$SCR/tree-want.txt"
+  echo "app image entries: $(wc -l < "$SCR/tree-app.txt"); candidate: $(wc -l < "$SCR/tree-cand.txt"); bundle files: $(wc -l < "$SCR/tree-want.txt")"
+  diff <(sort "$SCR/tree-app.txt" "$SCR/tree-want.txt") <(sort "$SCR/tree-cand.txt") && echo "PASS candidate = app image + bundle (paths, modes, owners, SHA-256)"; }
+step scope_check
+step docker run --rm --network none --entrypoint sh "$CAND_TAG" -c 'for t in node npm npx corepack vite; do command -v $t && exit 1; done
+find / -xdev \( -name "*.map" -o -name package.json -o -name "*.tsx" -o -name node_modules \) -path "/app/*" 2>/dev/null | grep . && exit 1
+ls -ld /app/frontend /app/frontend/assets; echo "PASS static only: no Node.js, npm, source maps, sources or package files"'
+step docker run --rm --network none --user 10001:10001 --read-only --entrypoint sh "$CAND_TAG" -c 'touch /app/frontend/x 2>/dev/null && exit 1; echo "PASS bundle not writable by the app user"'
+note "Notices and inventory in the candidate: backend /app/THIRD-PARTY-NOTICES.txt and frontend /app/frontend/THIRD-PARTY-NOTICES.txt"
+step docker run --rm --network none --entrypoint python "$CAND_TAG" -c '
+import json, sys
+inv = json.load(open("/app/frontend/third-party-inventory.json"))
+notices = open("/app/frontend/THIRD-PARTY-NOTICES.txt").read()
+backend = open("/app/THIRD-PARTY-NOTICES.txt").read()
+allowed = {"MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"}
+bad = 0
+for p in inv:
+    ok = p["license"] in allowed and p["name"] in notices and p["version"] in notices
+    print("frontend", p["name"], p["version"], p["license"], "PASS" if ok else "FAIL"); bad |= not ok
+print("backend notices bytes", len(backend), "frontend notices bytes", len(notices))
+sys.exit(1 if bad or not inv or len(backend) < 1000 else 0)'
+step docker run --rm --network none --entrypoint sh "$CAND_TAG" -c 'find / -xdev \( -iname "THIRD-PARTY-NOTICES*" -o -iname "third-party-inventory*" \) -not -path "/proc/*" 2>/dev/null | sort'
+note "The candidate's runtime closure is the app image's (same /opt/venv, checked by scope_check); runtime smoke ran on $APP_TAG in 37"
+
+cw(){ python3 "$WORK/bootstrap/aegisctl" --home "$HW" "$@"; }
+curW(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HW/state/current.json" "$1"; }
+DW(){ DC "$HW" "$PW" "$(curW release)" "$(curW db)" "$@"; }
+# shellprev <mode|absent> <rate|default>: recreate only the app as the candidate with the preview overlay
+shellprev(){ { echo "services:"; echo "  app:"; echo "    image: $CAND_TAG"; echo "    environment:"
+    echo "      DJANGO_SETTINGS_MODULE: api_preview_settings"; echo "      PYTHONPATH: /app/src:/preview:/preview/fixture"
+    echo "      AEGIS_PREVIEW_SHELL: \"1\""
+    [ "$1" = absent ] || echo "      AEGIS_PROXY_MODE: \"$1\""
+    [ "$2" = default ] || echo "      AEGIS_API_META_RATE: \"$2\""
+    echo "    volumes:"; echo "      - $PREV/apidev:/preview/apidev:ro"; echo "      - $PREV/fixture:/preview/fixture:ro"; } > "$SCR/shell-preview.yaml"
+  cat "$SCR/shell-preview.yaml"
+  DW -f "$SCR/shell-preview.yaml" up -d --no-deps --force-recreate --wait --wait-timeout 60 app \
+    && docker inspect "$PW-app-1" --format 'app image={{.Image}} env: {{range .Config.Env}}{{println .}}{{end}}' | grep -E 'image=|DJANGO_SETTINGS_MODULE|AEGIS_PROXY_MODE|AEGIS_API_META_RATE|AEGIS_PREVIEW_SHELL'; }
+hostW(){ "${CLIENT[@]}" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$@"; }
+relayW(){ "${CLIENT[@]}" 127.0.0.1 "$OPORTW" "$SCR/server-ca.pem" "$@"; }
+netW(){ local n=$1; shift
+  docker inspect "$PW-client-$n" >/dev/null 2>&1 || docker run -d --name "$PW-client-$n" --network "${PW}_ingress" --read-only \
+    --cap-drop ALL --security-opt no-new-privileges:true -v "$PREV/client.py:/c/client.py:ro" -v "$SCR/server-ca.pem:/c/ca.pem:ro" \
+    --entrypoint sleep "$APP_TAG" infinity >/dev/null || return 1
+  docker exec "$PW-client-$n" python /c/client.py aegis.test 443 /c/ca.pem "$@"; }
+statusW(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTW:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTW$2"); echo "GET $2: HTTP $got (want $1)"; [ "$got" = "$1" ]; }
+set_mode(){ python3 - "$HW/config/aegis.env" "$1" <<'PY'
+import sys
+p, mode = sys.argv[1], sys.argv[2]
+lines = [l for l in open(p).read().splitlines() if not l.startswith("AEGIS_PROXY_MODE=")] + ["AEGIS_PROXY_MODE=" + mode]
+open(p, "w").write("\n".join(lines) + "\n")
+PY
+}
+SPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+
+note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
+step cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTW" --project "$PW"
+cp "$SCR/server.pem" "$HW/certs/cert.pem"; cp "$SCR/server.key" "$HW/certs/key.pem"; chown 10002:10002 "$HW/certs/key.pem"; chmod 0400 "$HW/certs/key.pem"
+step cw release-add "$REL/$PRODUCT"
+step cw install "$PRODUCT"
+note "Default app (release image, no overlay): no shell and no API route"
+for p in / /settings /assets/x.js /api/v1/meta; do step statusW 404 "$p"; done
+
+note "(A) Packaged preview, integrated proxy, AEGIS_PROXY_MODE absent for the app, fixture rate 5/min"
+step shellprev absent 5/min
+step svc_image app "$(docker image inspect "$CAND_TAG" --format '{{.Id}}')" "$PW"
+step inspect_containers "$PW"
+step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$CCTX/frontend"
+note "Browser checks (Chromium via Playwright) through Caddy over HTTPS; the server key is pinned by its SPKI hash $SPKI"
+if [ -n "${AEGIS_TEST_BROWSER:-}" ]; then
+  mkdir -p "$LOGS/browser-preview"
+  step env ${AEGIS_TEST_BROWSER_ENV:-} $AEGIS_TEST_BROWSER "$HERE/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$LOGS/browser-preview"
+else
+  note "NOT RUN: AEGIS_TEST_BROWSER is not set (no browser on this host)"; step '~' false
+fi
+note "Absent mode keeps the integrated limiter: version-only 200s, then 429 rate-limited problems with Retry-After"
+step netW a burst --n 40 --expect-allowed 5:10
+step netW a burst --n 3 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66'
+step netW b burst --n 12 --expect-allowed 5:10
+
+note "(B) AEGIS_PROXY_MODE=integrated for the app: limiter on"
+step shellprev integrated 5/min
+step netW a burst --n 40 --expect-allowed 5:10
+step statusW 200 /settings
+
+note "(C) Invalid values refuse to start (no silent limiter switch-off); the value is not logged"
+for bad in "" "Relay" "relay-synthetic-7f3c9e" "off"; do
+  step '!0' shellprev "$bad" 5/min
+  step bash -c "sleep 3; docker logs '$PW-app-1' 2>&1 | grep -c \"ImproperlyConfigured: AEGIS_PROXY_MODE must be 'integrated' or 'relay'\""
+  step '!0' bash -c "docker logs '$PW-app-1' 2>&1 | grep -F 'relay-synthetic-7f3c9e'"
+  step bash -c "s=\$(docker inspect '$PW-app-1' --format '{{.State.Status}} restarts={{.RestartCount}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}'); echo \"app: \$s\"; case \"\$s\" in *health=healthy*) exit 1 ;; esac"
+  step '!0' statusW 200 /api/v1/meta
+done
+
+note "(D) Relay mode: the operator's proxy (nginx fixture, mTLS client certificate) is the public endpoint"
+step cw relay-credentials "$SCR/operator-credentials-web" --days 2
+set_mode relay
+step cw start
+FIXW="$SCR/operator-fixture-web"; mkdir -p "$FIXW"
+cp "$SCR/server.pem" "$FIXW/cert.pem"; cp "$SCR/server.key" "$FIXW/key.pem"; cp "$SCR/server-ca.pem" "$FIXW/ca.pem"
+cp "$SCR/operator-credentials-web/client.pem" "$FIXW/operator-client.pem"; cp "$SCR/operator-credentials-web/client.key" "$FIXW/operator-client.key"
+sed "s/RELAY_PORT/$PORTW/; s/127.0.0.1:9443/127.0.0.1:$OPORTW/" "$HERE/fixtures/operator-proxy/nginx.conf" > "$FIXW/nginx.conf"
+chown -R 101:101 "$FIXW"; chmod 0400 "$FIXW"/*.key "$FIXW/key.pem"
+step docker run -d --name "$OPERATORW" --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+     --tmpfs /tmp:uid=101,gid=101 -v "$FIXW:/fixture:ro" --entrypoint nginx "$NGINX_IMAGE" -c /fixture/nginx.conf -g 'daemon off;'
+sleep 2
+note "Relay proxy with AEGIS_PROXY_MODE absent for the app: the limiter stays on (one shared bucket behind the relay)"
+step shellprev absent 5/min
+step relayW burst --n 40 --expect-allowed 5:10
+note "Relay proxy and AEGIS_PROXY_MODE=relay: no app-side meta limiter (option C); limits belong to the operator proxy"
+step shellprev relay 5/min
+step relayW burst --n 40 --expect-allowed 40:40
+step relayW burst --n 40 --source 127.0.0.2 --expect-allowed 40:40
+step shellprev relay default
+step relayW burst --n 150 --expect-allowed 150:150
+note "The shell through the operator proxy (same origin, strict CSP, fallback rules)"
+step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$OPORTW" "$SCR/server-ca.pem" "$CCTX/frontend"
+step '!0' hostW ident --n 1
+step docker rm -f "$OPERATORW"
+
+note "(E) Back to integrated mode and the default app: the shell and API routes are gone again"
+set_mode integrated
+step cw start
+step DW up -d --no-deps --force-recreate --wait app
+step svc_image app "$(docker image inspect "$APP_TAG" --format '{{.Id}}')" "$PW"
+for p in / /settings /appearance-init.js /api/v1/meta; do step statusW 404 "$p"; done
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTW:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTW/readyz"
+step docker rm -f "$PW-client-a" "$PW-client-b"
+step DW --profile jobs down -v --remove-orphans
+step docker ps -aq --filter "label=com.docker.compose.project=$PW"
+step docker rmi "$CAND_TAG"
+unset -f cw curW DW shellprev hostW relayW netW statusW set_mode tree_of scope_check
+fi  # STOP_AFTER >= 38
+
+if [ "$STOP_AFTER" -gt 38 ]; then
 section 40-serialization-and-interruption
 note "A slow update is interrupted (aegisctl killed while the migration job runs)"
 ctl update fslow > "$SCR/fslow.out" 2>&1 & UPD=$!
@@ -1212,8 +1376,8 @@ sys.exit(0 if mine else 1)' "$r" "$host" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
-step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d"
-step '~' bash -c "docker ps -aq --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker rm -f; docker volume ls -q --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker volume rm"
+step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
+step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
 step image_count 0
 note "Bootstrap from the product release: verify the signed manifest and bundle digest, extract aegisctl"
@@ -1279,8 +1443,8 @@ unset -f ctc image_count clean_state pin_digests same_state
 fi  # STOP_AFTER
 
 section 99-teardown
-step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d"
-step '~' bash -c "docker ps -aq --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker rm -f; docker volume ls -q --filter 'label=com.docker.compose.project=${PROJECT}api' | xargs -r docker volume rm"
+step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
+step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import JSONRenderer
@@ -17,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from aegis.api.meta_policy import APP_LIMITER_SETTING, app_limiter_enabled
 from aegis.api.query import QueryParam, parse_query
 
 API_VERSION = "1"
@@ -59,6 +61,13 @@ class ApiMetaView(StrictAPIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
     throttle_classes = (ApiMetaThrottle,)
+
+    def get_throttles(self) -> list[Any]:
+        # ADR-014 option C: only an explicit False (relay mode, ``aegis.api.meta_policy``)
+        # removes the app-side limiter. ``aegis.settings`` does not set it: limiter on.
+        if not app_limiter_enabled(getattr(settings, APP_LIMITER_SETTING, True)):
+            return []
+        return list(super().get_throttles())
 
     def get(self, request: Request) -> Response:
         meta = {

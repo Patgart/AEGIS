@@ -133,9 +133,9 @@ def check_django() -> None:
     check(settings.ROOT_URLCONF == "apidev.urls", "only the URL configuration differs")
     loaded = sorted(m for m in sys.modules if m.split(".")[0] in GENERATOR_MODULES + TEST_MODULES)
     check(not loaded and APIDEV_SCHEMA not in sys.modules, f"no schema module imported {loaded}")
-    # Shipped but unregistered (PO-009): not loaded by settings or URLs, importable from the
-    # runtime closure alone.
-    unregistered = ("aegis.api.boundary", "aegis.api.pagination")
+    # Shipped but unregistered (PO-009, PO-011): not loaded by settings or URLs, importable
+    # from the runtime closure alone.
+    unregistered = ("aegis.api.boundary", "aegis.api.pagination", "aegis.web", "aegis.web.shell")
     check(not set(unregistered) & set(sys.modules), f"{unregistered} are not loaded")
     for module in unregistered:
         importlib.import_module(module)
