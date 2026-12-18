@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-17T17:30:00Z |
+| Last updated (UTC) | 2026-12-18T05:38:52Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-003 — Application shell, API and internationalisation (isolated development under DEC-058). WP-002 implementation blocked on F-018 for acceptance and release. WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | PO-010 accepted the signed live-keyset pager and `Link` (unregistered, reference-backed) and approved the Perl/SQLite carry-forward for the `be620f7` digests; it requested F-033 (header-only CSRF token, JSON-only bodies) and F-034 (bounded CSRF log codes). Both corrections are submitted as COORD-20261217-DEV-028. Next: PO-008 packaged frontend/API preview. Default routes closed. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. |
-| Authorised scope | PO-008/PO-009 2026-12-17: isolated API foundation with synthetic data and test-only fixtures (done, in review); packaged frontend/API preview in local/CI candidates. Gated on WP-002: default registration, production Compose and option C implementation. Excluded: production identity, schema, policy, jobs, proxy trust changes, new services, merge, publication. |
+| Current state | PO-011 accepted the boundary corrections F-033/F-034 and approved the Perl/SQLite carry-forward for the `547f6b3` digests; it assigned the packaged frontend/API preview. Submitted as COORD-20261218-DEV-029: same-origin shell delivery (`aegis.web.shell`) and option C mode policy (`aegis.api.meta_policy`), both shipped but not registered or wired, tested in a disposable candidate (suite section 38). Default routes closed. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. |
+| Authorised scope | PO-011 2026-12-17: packaged frontend/API preview in disposable local/CI candidates and proxy fixtures (done, in review). Gated on WP-002 and PO review: default registration, release packaging, production Compose, proxy trust. Excluded: production protected routes, new mandatory services, merge, publication. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `d7fbf52`; PO commit `b767784` (PO-010) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md, PO-008 and PO-010. |
-| Last implementation / tested revision | `547f6b38c170` (F-033, F-034). ci 50104537236 green (pytest 478 + 1 skipped); deploy 50104537544: 618 ok per architecture, only the two F-018 gates fail. |
-| Current objective | PO review of DEV-028; PO-008 packaged frontend/API preview; F-018 manual survey 2026-12-23 05:17 UTC |
-| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted, boundary Changes Requested (PO-010); DEV-028 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `21aeeca`; PO commit `1791fb9` (PO-011) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-011. |
+| Last implementation / tested revision | `ff555e2ef849` (packaged preview). ci 50230633754 green (pytest 590 + 1 skipped); deploy 50230633669: 690 ok per architecture (section 38 72/0, browser 36/36), only the two F-018 gates fail. |
+| Current objective | PO review of DEV-029; F-018 manual survey 2026-12-23 05:17 UTC |
+| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); DEV-029 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -97,19 +97,20 @@
 - **App-image corrections (PO-007 2026-12-17).** Acknowledged PO-007 and PO-008. F-031: `/app/THIRD-PARTY-NOTICES.txt` in the image, checked for path, mode, digest and licence match from the image's own copy. F-032: `--no-control-socket`; clean two-worker startup asserted. Built-image Perl Module::Load evidence in section 90. Submitted DEV-026.
 - **Isolated API foundation (PO-009 2026-12-17).** Acknowledged PO-009. Signed live-keyset pager with `Link` and boundary components (401 challenge, CSRF/Origin/Referer + Fetch Metadata before permission, `no-store`), shipped unregistered; disposable fixtures under `/__test__/boundary/`; 218 new tests (reference pager as oracle, CSRF enforced). Submitted DEV-027.
 - **Boundary corrections (PO-010 2026-12-17).** Acknowledged PO-010. F-033: `X-CSRFToken` is the only token source; non-empty non-JSON bodies are 415 after CSRF and before permission. F-034: CSRF rejections log only a fixed reason code and the request ID. 29 regressions. Submitted DEV-028.
+- **Packaged preview (PO-011 2026-12-18).** Acknowledged PO-011. `aegis.web.shell` (strict CSP, immutable hashed assets, navigation fallback that leaves API, asset, health and fixture paths alone) and `aegis.api.meta_policy` (option C by `AEGIS_PROXY_MODE`; invalid refuses start-up), both unregistered. Disposable candidate = app image + `frontend/dist`; suite section 38 with exact image scope, notices and inventory, HTTP and browser checks through Caddy and the relay, mode matrix with 429. 112 new unit tests. Evidence `docs/architecture/wp-003-evidence/packaged-preview.md`. Submitted DEV-029.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–010 | PO-010 answered in DEV-028; PO-008 packaged preview next; F-018 survey due 2026-12-23 05:17 UTC |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–027 (reviewed by PO), COORD-20261217-DEV-028 | DEV-028 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011 | PO-011 answered in DEV-029; F-018 survey due 2026-12-23 05:17 UTC |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029 | DEV-029 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-003 / DEV-028 | Review F-033/F-034 boundary corrections; decide carry-forward of the Perl/SQLite applicability to the two new app image digests | PO (SEC-009) |
+| WP-003 / DEV-029 | Review the packaged preview; decide carry-forward of the Perl/SQLite applicability to the two new app image digests; confirm test-only Playwright in CI and the invalid-mode refusal | PO (SEC-009) |
 | WP-002 / F-018 | Manual dual-architecture survey on 2026-12-23 05:17 UTC; re-pin only passing official digests | DEV runs; PO reviews; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
@@ -152,6 +153,7 @@
 | WP-003 F-030 correction at `60713ca` | PASS: ci 50003883997 green; pytest 231 + 1 skipped (32 pointer cases: formatter, parser, HTTP with literal and encoded slash, tilde, percent, non-ASCII and ordinary names), schema parity 5, runtime-only smoke, pip-audit clean. NOT RUN: deployment suite at this revision (cancelled by the handoff push; no deploy-relevant change) | DEV-024 |
 | WP-003 pre-registration (section 37) at `5da001a` and `dd294b2` (GitHub amd64 and arm64, system libpq) | PASS: section 37 58 matched, 0 mismatched per architecture in deploy 50030229073 and 50034221719; at `dd294b2` 590 matched per architecture, only the two F-018 gates fail. ci 50034221559 green (pytest 231 + 1 skipped, schema 5, smoke, audits, PostgreSQL 36) | DEV-025 |
 | WP-003 boundary corrections F-033/F-034 at `547f6b3` (local and GitHub amd64/arm64) | PASS: pytest 478 + 1 skipped (29 new boundary regressions, 22 of them fail on `be620f7`), schema parity 5, runtime smoke; deploy 618 ok per architecture, only the two F-018 gates fail; ci 50104537236 green | DEV-028 |
+| WP-003 packaged frontend/API preview at `ff555e2` (local and GitHub amd64/arm64) | PASS: pytest 590 + 1 skipped (112 new), runtime smoke; deploy 690 ok per architecture, section 38 72/0, browser checks 36/36 (Chromium 161), only the two F-018 gates fail; ci 50230633754 green | DEV-029 |
 | WP-003 isolated API foundation at `be620f7` (local and GitHub amd64/arm64) | PASS: pytest 449 + 1 skipped (pager vs reference model, boundary with CSRF enforced), schema parity 5, runtime smoke incl. unregistered-module checks (also in the image, section 37 64/0); deploy 618 ok per architecture, only the two F-018 gates fail; ci 50077174251 green | DEV-027 |
 | WP-002/003 image corrections at `c03ea9b` (GitHub amd64 and arm64, system libpq, IPv6, scans) | PASS: 618 ok per architecture in `summary.txt` (DEV-026 reported 602, a counting error), only the two F-018 gates fail; section 10 15/0 (notice path, mode, digest, licence match), 37 64/0 (clean startup, 404/200/404), 90 app gate 0 undisposed with Perl evidence. ci 50045934169 green | DEV-026 |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
@@ -173,8 +175,8 @@
 
 ## Next action
 
-**PO:** review COORD-20261217-DEV-028 at the submitted head (F-033, F-034, new app image digests); decide the main-target integration path.
-**DEV:** continue PO-008 with the packaged frontend/API preview (CSP, SPA fallback that leaves API and health routes alone, frontend notices, option C tests); address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Register no API operation in `aegis.urls` before packaged integration is authorised.
+**PO:** review COORD-20261218-DEV-029 at the submitted head (packaged preview, new app image digests); decide the main-target integration path.
+**DEV:** address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Register no API operation in `aegis.urls` before packaged integration is authorised.
 
 ## Snapshot maintenance
 

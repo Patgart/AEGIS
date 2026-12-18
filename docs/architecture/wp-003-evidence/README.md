@@ -11,6 +11,8 @@
 | `pg-contention-ci.md` | F-027 PostgreSQL contention evidence (CI job `backend-postgres`) |
 | `api-preregistration.md`, `logs/run-5da001a-*/` | PO-006 pre-registration evidence: `getApiMeta` behind Caddy in both proxy modes, two workers, packaged runtime (suite section 37) |
 | `api-pager-boundary.md`, `logs/run-be620f7-*/`, `logs/run-547f6b3-*/` | PO-009 evidence: signed live-keyset pager and `Link` header, protected-boundary verification with disposable fixtures (nothing registered) |
+| `packaged-preview.md`, `logs/local-ff555e2/`, `logs/run-ff555e2-*/` | PO-011 evidence: disposable packaged frontend/API candidate, same-origin shell with strict CSP and fallback, option C mode policy, browser checks through Caddy (suite section 38) |
+| `preview-overview-light.png`, `preview-settings-dark.png`, `preview-compact-menu-dark.png` | Browser screenshots of the packaged preview over HTTPS (local run) |
 | `api-foundation-adoption.md` | DRF/drf-spectacular adoption proposal for the isolated API foundation (DEC-056) |
 
 The run was made on 2026-12-16 at implementation revision `1f08bec`, with Node 26.15.0 and Playwright 1.63.0, against a `dist/` built by `npm run build`. Result: 13 passed, 0 failed:

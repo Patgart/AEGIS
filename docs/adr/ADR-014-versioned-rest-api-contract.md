@@ -246,6 +246,10 @@ The isolated foundation of PO-002/PO-003 (`backend/api_foundation/`, own lock) w
 - `boundary.py`: the session authentication step (401 with the `AEGIS-Session` challenge; WP-004 supplies the session lookup), the unsafe-request check (Django `CsrfViewMiddleware` semantics with the `X-CSRFToken` header as the only token source, then Fetch Metadata as an additional check; 403 `csrf-failed`, logged only as a bounded reason code with the request ID) and the body check (a non-empty body that is not `application/json` is 415 `unsupported-media-type`, decided from the headers whether or not the handler reads the body), both inside authentication so they run before permissions, and a base view that sets `Cache-Control: no-store`. Order for unsafe requests: authentication, CSRF, body media type, permission, visibility (F-033, F-034).
 - Test fixtures (`tests/api/boundary_fixtures.py`) supply synthetic sessions, permissions and jobs. They show the boundary rules, not production readiness of sessions (WP-004), permissions and scopes (WP-005) or jobs (WP-008/015).
 
+### Option C mode policy in the packaged preview (COORD-20261217-PO-011, DEV)
+
+`aegis.api.meta_policy` maps `AEGIS_PROXY_MODE` to the app-side `getApiMeta` limiter: absent or `integrated` keeps it, `relay` omits it, and any other value (including empty) refuses start-up without logging the value. `ApiMetaView` drops its throttle only when `AEGIS_API_META_APP_LIMITER` is exactly `False`; `aegis.settings` does not set it, so the default and development/CI behaviour are unchanged. Only the disposable preview settings apply the policy. Deployment suite section 38 shows: absent and `integrated` limited with 429 `rate-limited` and `Retry-After`; invalid values refuse to start; behind the relay, app mode absent is still limited and `relay` is unlimited at the app. Forwarding trust is unchanged. Evidence: [packaged-preview.md](../architecture/wp-003-evidence/packaged-preview.md). Production wiring stays gated on WP-002 and PO review.
+
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
 **Slice A: API foundation, WP-003.** Only `meta` and `session` are served.
