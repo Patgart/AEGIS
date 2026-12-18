@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// TEST ONLY (COORD-20261217-PO-011): real-browser checks of the packaged preview, served by the
-// disposable candidate app behind the AEGIS Caddy proxy over HTTPS.
-// Usage: node browser-preview.mjs <https-origin> <connect-ip> <server-spki-sha256-base64> <shot-dir>
+// TEST ONLY (COORD-20261217-PO-011, F-035): real-browser checks of the packaged preview, served by
+// the disposable candidate app behind the AEGIS Caddy proxy over HTTPS.
+// Usage: node browser-preview.mjs <https-origin> <connect-ip> <server-spki-sha256-base64> <shot-dir> <chrome-executable>
+// Isolation (F-035): the suite starts this script under an unprivileged account (setpriv: own
+// UID/GID, no supplementary groups, empty capability bounding set, no_new_privs) that has no
+// Docker access; Chromium runs with its own sandbox enabled. The script checks all of that itself
+// and fails if any part is missing.
 // TLS: Chromium resolves the site name to <connect-ip> and accepts exactly the synthetic server
 // key named by its SPKI hash (--ignore-certificate-errors-spki-list). Any other certificate is
-// still refused; this is a pin on the test key, not a general bypass. Needs Playwright with
-// Chromium (playwright or playwright-core on NODE_PATH; PLAYWRIGHT_CHROMIUM optionally names
-// the browser binary).
+// still refused (checked first). Playwright comes from NODE_PATH (playwright-core).
+import { connect } from "node:net";
+import { readFileSync, readdirSync, readlinkSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 let playwright;
-try { playwright = require("playwright"); } catch { playwright = require("playwright-core"); }
+try { playwright = require("playwright-core"); } catch { playwright = require("playwright"); }
 const { chromium } = playwright;
 
-const [origin, connectIp, spki, shots] = process.argv.slice(2);
-if (!origin || !connectIp || !spki || !shots) throw new Error("usage: browser-preview.mjs <origin> <ip> <spki> <shots>");
+const [origin, connectIp, spki, shots, executable] = process.argv.slice(2);
+if (!origin || !connectIp || !spki || !shots || !executable) throw new Error("usage: browser-preview.mjs <origin> <ip> <spki> <shots> <chrome>");
 const site = new URL(origin).hostname;
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
@@ -30,13 +34,48 @@ const check = (name, ok, detail = "") => {
 };
 const theme = (p) => p.evaluate(() => document.documentElement.dataset.theme);
 
+// --- F-035: the runner's own privileges, before any browser starts.
+const status = (pid) => Object.fromEntries(
+  readFileSync(`/proc/${pid}/status`, "utf8").split("\n").filter(Boolean).map((l) => l.split(/:\s*/, 2)));
+const self = status("self");
+console.log(`runner uid=${process.getuid()} gid=${process.getgid()} groups=${process.getgroups().join(",")} CapEff=${self.CapEff} CapBnd=${self.CapBnd} NoNewPrivs=${self.NoNewPrivs}`);
+check("runner is not root", process.getuid() !== 0 && process.getgid() !== 0);
+check("runner has no capabilities (effective, permitted, bounding)",
+  /^0+$/.test(self.CapEff) && /^0+$/.test(self.CapPrm) && /^0+$/.test(self.CapBnd));
+check("runner has no_new_privs", self.NoNewPrivs === "1");
+const docker = await new Promise((resolve) => {
+  const s = connect("/var/run/docker.sock");
+  s.on("connect", () => { s.destroy(); resolve("connected"); });
+  s.on("error", (e) => resolve(e.code));
+});
+check("runner cannot reach the Docker daemon socket", docker === "EACCES" || docker === "ENOENT", docker);
+
 // Direct connections only: the host's proxy environment (if any) must not apply to the browser.
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k)));
 const launch = (pin) => chromium.launch({
   env,
-  executablePath: process.env.PLAYWRIGHT_CHROMIUM || undefined,
+  executablePath: executable,
+  chromiumSandbox: true,
   args: [`--host-resolver-rules=MAP ${site} ${connectIp}`, ...(pin ? [`--ignore-certificate-errors-spki-list=${pin}`] : [])],
 });
+
+// Chromium's sandbox, as the kernel reports it for this account's browser processes.
+function sandboxReport() {
+  const myNs = readlinkSync("/proc/self/ns/user");
+  const procs = [];
+  for (const pid of readdirSync("/proc").filter((x) => /^\d+$/.test(x))) {
+    let cmd;
+    // Chromium's child processes rewrite their command line into one space-separated string.
+    try { cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ").split(" "); } catch { continue; }
+    if (cmd[0] !== executable) continue;
+    const st = status(pid);
+    let ns;
+    try { ns = readlinkSync(`/proc/${pid}/ns/user`); } catch (e) { ns = e.code; }
+    const type = (cmd.find((a) => a.startsWith("--type=")) ?? "--type=browser").slice(7);
+    procs.push({ pid, type, uid: st.Uid.split("\t")[0], seccomp: st.Seccomp, nnp: st.NoNewPrivs, ownUserNs: ns.startsWith("user:") && ns !== myNs, userNs: ns, noSandbox: cmd.includes("--no-sandbox") });
+  }
+  return procs;
+}
 
 // Certificate validation stays on: without the pin the synthetic certificate is refused.
 {
@@ -46,7 +85,7 @@ const launch = (pin) => chromium.launch({
   await plain.close();
 }
 const browser = await launch(spki);
-console.log(`browser ${browser.version()}`);
+console.log(`browser ${browser.version()} executable ${executable}`);
 try {
   // A German-language browser: the shell ships English only and must fall back to it.
   const context = await browser.newContext({
@@ -64,6 +103,13 @@ try {
   check("document carries the strict CSP", first?.headers()["content-security-policy"] === CSP);
   await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
   check("overview renders", true);
+  const procs = sandboxReport();
+  for (const p of procs) console.log(`process ${p.pid} type=${p.type} uid=${p.uid} seccomp=${p.seccomp} no_new_privs=${p.nnp} own_user_ns=${p.ownUserNs} no_sandbox_flag=${p.noSandbox}`);
+  const renderers = procs.filter((p) => p.type === "renderer");
+  check("every browser process runs as the runner account", procs.length > 0 && procs.every((p) => p.uid === String(process.getuid())));
+  check("Chromium sandbox enabled (no --no-sandbox on any browser process)", procs.length > 0 && procs.every((p) => !p.noSandbox));
+  check("renderers are sandboxed: seccomp-bpf filter and their own user namespace",
+    renderers.length > 0 && renderers.every((p) => p.seccomp === "2" && p.ownUserNs), JSON.stringify(renderers));
   check("translation fallback: de-DE browser gets English, <html lang=en>",
     (await page.evaluate(() => [document.documentElement.lang, document.documentElement.dir].join(","))) === "en,ltr");
   check("system appearance follows light OS", (await theme(page)) === "light");

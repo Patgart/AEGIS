@@ -16,8 +16,10 @@
 #                                     the API pre-registration preview (test-only overlay); 38: also
 #                                     the packaged frontend/API preview (default 99)
 #   AEGIS_TEST_FRONTEND_DIST=<dir>    section 38: the frontend build (frontend/dist); required there
-#   AEGIS_TEST_BROWSER=<command>      section 38: runs deploy/tests/browser-preview.mjs (e.g. node);
-#                                     AEGIS_TEST_BROWSER_ENV adds VAR=value words; unset: NOT RUN
+#   AEGIS_TEST_BROWSER_ROOT=<dir>     section 38 browser checks: the runtime staged by
+#                                     deploy/tests/browser/stage-browser.sh (pinned Chromium, Node.js,
+#                                     Playwright); with AEGIS_TEST_BROWSER_USER=<unprivileged account>.
+#                                     Unset: browser checks NOT RUN (recorded as info)
 # Runtime images (DEC-057): every release is app-only (aegis-release/1); PostgreSQL, Caddy and
 # BusyBox are the official Docker Hub images pinned by digest in deploy/bundle/compose.yaml, and
 # aegisctl pulls them. Section 95 removes every image and repeats the installation on a clean host.
@@ -38,6 +40,9 @@ for t in docker python3 openssl curl ssh-keygen uv timeout; do command -v "$t" >
 docker info >/dev/null 2>&1 || refuse "Docker daemon not reachable"
 for d in "$1" "$2"; do [ ! -e "$d" ] || refuse "$d must not exist"; case "$(realpath -m "$d")" in "$REPO"|"$REPO"/*) refuse "$d must be outside the checkout" ;; esac; done
 mkdir -p "$1" "$2"; WORK=$(cd "$1" && pwd -P); LOGS=$(cd "$2" && pwd -P)
+# Work and log directories (synthetic keys, secrets, candidate contexts) are root-only: the
+# unprivileged browser account of section 38 (F-035) cannot read them.
+chmod 0700 "$WORK" "$LOGS"
 RUN_ID=$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')
 PROJECT="aegistest$RUN_ID"; PROJECT6="aegistest6$RUN_ID"
 [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ] || refuse "project $PROJECT already exists"
@@ -742,12 +747,30 @@ step shellprev absent 5/min
 step svc_image app "$(docker image inspect "$CAND_TAG" --format '{{.Id}}')" "$PW"
 step inspect_containers "$PW"
 step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$CCTX/frontend"
-note "Browser checks (Chromium via Playwright) through Caddy over HTTPS; the server key is pinned by its SPKI hash $SPKI"
-if [ -n "${AEGIS_TEST_BROWSER:-}" ]; then
-  mkdir -p "$LOGS/browser-preview"
-  step env ${AEGIS_TEST_BROWSER_ENV:-} $AEGIS_TEST_BROWSER "$HERE/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$LOGS/browser-preview"
+note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
+note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
+note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
+BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}
+if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
+  EXE=$(sed -n 's/^executable //p' "$BROOT/manifest.txt")
+  step cat "$BROOT/manifest.txt"
+  step bash -c "s=\$(sha256sum < '$EXE' | cut -d' ' -f1); echo \"executable sha256 \$s\"; [ \"\$s\" = \"\$(sed -n 's/^executable_sha256 //p' '$BROOT/manifest.txt')\" ] && echo 'unchanged since staging'"
+  step bash -c "u=\$(id -u '$BUSER'); g=\$(id -nG '$BUSER'); echo \"$BUSER uid=\$u groups=\$g\"; [ \"\$u\" != 0 ] && ! echo \" \$g \" | grep -q ' docker '"
+  step bash -c "find '$BROOT' ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -print | head -5 | grep . && exit 1; echo 'staged browser root-owned, not group/world-writable'"
+  BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots"; chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
+  asbrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
+      --reset-env env HOME="$BRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
+  note "The browser account cannot read the suite's work or log directories, write the staged browser, or use Docker"
+  step '!0' asbrowser ls "$WORK"
+  step '!0' asbrowser ls "$LOGS"
+  step '!0' asbrowser touch "$BROOT/x"
+  step '!0' asbrowser docker version
+  step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE"
+  mkdir -p "$LOGS/browser-preview"; cp "$BRUN"/shots/*.png "$LOGS/browser-preview/" 2>/dev/null; rm -rf "$BRUN"
+  unset -f asbrowser
 else
-  note "NOT RUN: AEGIS_TEST_BROWSER is not set (no browser on this host)"; step '~' false
+  note "NOT RUN: AEGIS_TEST_BROWSER_ROOT (staged by deploy/tests/browser/stage-browser.sh) and AEGIS_TEST_BROWSER_USER are required"
+  step '~' false
 fi
 note "Absent mode keeps the integrated limiter: version-only 200s, then 429 rate-limited problems with Retry-After"
 step netW a burst --n 40 --expect-allowed 5:10

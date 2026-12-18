@@ -6,7 +6,8 @@
 # and drives aegisctl on hosted runners that are discarded after the job, on amd64 and arm64:
 # install, upgrade, failure and recovery, serialization, both proxy modes, every certificate
 # source, IPv6, SBOM and vulnerability scan. Section 38 adds the disposable packaged frontend/API
-# preview (frontend built here with the pinned Node.js; browser checks with test-only Playwright).
+# preview (frontend built here with the pinned Node.js; browser checks with test-only Playwright and
+# a pinned Chromium under an unprivileged, sandboxed account).
 # - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
 # - Synthetic data, synthetic keys and CAs and a local ACME fixture only; no public ACME call.
 # - Not a release job: nothing is pushed or published; the signing key exists only in the run.
@@ -92,18 +93,29 @@ jobs:
           npm ci
           npm run build
 
-      - name: Install the browser for the preview checks (test only)
+      - name: Stage the browser for the preview checks (test only, F-035)
         # Playwright from deploy/tests/browser/package-lock.json (integrity-checked, no lifecycle
-        # scripts); Chromium downloaded by Playwright's own installer into the runner's temp dir.
+        # scripts; only playwright-core is used). Chrome Headless Shell from Google's Chrome for
+        # Testing bucket, refused unless its SHA-256 matches deploy/tests/browser/chromium.lock.
+        # Staged root-owned and read-only in /opt for an unprivileged account without Docker
+        # access; section 38 runs the browser under that account with Chromium's sandbox on.
+        # The Playwright CDN copy of the same archive is compared as a second source.
         working-directory: deploy/tests/browser
         env:
           npm_config_update_notifier: "false"
-          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
         run: |
           npm ci
           npm audit signatures
-          npx --no-install playwright install chromium
-          npx --no-install playwright --version
+          sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin aegis-browser
+          id aegis-browser
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces || true
+          sudo bash ./stage-browser.sh /opt/aegis-test-browser "$RUNNER_TEMP/node" aegis-browser
+          read -r _ version url pin < <(grep -E "^$(uname -m) " chromium.lock)
+          mirror="https://cdn.playwright.dev/builds/cft/${url#https://storage.googleapis.com/chrome-for-testing-public/}"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/mirror.zip" "$mirror"
+          got=$(sha256sum < "$RUNNER_TEMP/mirror.zip" | cut -d' ' -f1); rm -f "$RUNNER_TEMP/mirror.zip"
+          echo "Playwright CDN copy $mirror: sha256 $got (pin $pin)"
+          [ "$got" = "$pin" ]
 
       - name: Run deployment suite
         # Root is needed because aegisctl gives secret files their consumers' UIDs.
@@ -111,8 +123,8 @@ jobs:
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
             AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 \
-            AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" AEGIS_TEST_BROWSER=node \
-            AEGIS_TEST_BROWSER_ENV="NODE_PATH=$GITHUB_WORKSPACE/deploy/tests/browser/node_modules PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/pw-browsers" \
+            AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
+            AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
             2>&1 | tee "$RUNNER_TEMP/console.txt"
 

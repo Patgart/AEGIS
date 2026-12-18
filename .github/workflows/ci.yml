@@ -105,7 +105,7 @@ jobs:
       - name: Deployment shell scripts (runner-provided ShellCheck)
         run: |
           shellcheck --version | head -2
-          shellcheck -S warning -x ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/security/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
+          shellcheck -S warning -x ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/tests/browser/*.sh ../deploy/security/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
 
       - name: Export hashed locks
         run: |
