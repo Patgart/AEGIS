@@ -1,0 +1,9 @@
+# As tls-acme.caddy, for an ACME CA whose root is not publicly trusted (probe: local fixture).
+tls {
+	issuer acme {
+		dir {$AEGIS_ACME_DIRECTORY}
+		email {$AEGIS_ACME_EMAIL}
+		trusted_roots /certs/acme-root.pem
+		disable_http_challenge
+	}
+}

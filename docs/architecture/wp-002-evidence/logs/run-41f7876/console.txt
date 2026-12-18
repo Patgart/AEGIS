@@ -1,0 +1,118 @@
+Compose project for this run: aegisprobe-1797261187-14630-d77bc07a45a9848d
+### 00-environment — started 2026-12-14T15:13:07Z
+[2026-12-14T15:13:07Z] exit=0 :: git -C /tmp/wp2clean/docs/architecture/wp-002-evidence rev-parse HEAD
+[2026-12-14T15:13:07Z] exit=0 :: git -C /tmp/wp2clean/docs/architecture/wp-002-evidence status --porcelain
+[2026-12-14T15:13:07Z] exit=0 :: uname -a
+[2026-12-14T15:13:07Z] exit=0 :: docker version --format {{.Server.Version}} / client {{.Client.Version}}
+[2026-12-14T15:13:07Z] exit=0 :: docker compose version
+[2026-12-14T15:13:07Z] exit=0 :: openssl version
+[2026-12-14T15:13:07Z] exit=0 :: docker image inspect postgres:18-trixie --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[2026-12-14T15:13:07Z] exit=0 :: docker image inspect caddy:2 --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[2026-12-14T15:13:07Z] exit=0 :: docker image inspect python:3.14-slim-trixie --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+[2026-12-14T15:13:07Z] exit=0 :: docker image inspect busybox:1.37 --format {{.RepoTags}} {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}}
+### 10-build — started 2026-12-14T15:13:07Z
+[2026-12-14T15:13:07Z] exit=0 :: sha256sum /tmp/wp2final-scratch/app-context/requirements.lock
+[2026-12-14T15:13:07Z] exit=0 :: pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --python-version 3.14 --require-hashes -r /tmp/wp2final-scratch/app-context/requirements.lock -d /tmp/wp2final-scratch/app-context/wheels
+[2026-12-14T15:13:08Z] exit=0 :: docker build --network none -t aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d /tmp/wp2final-scratch/app-context
+[2026-12-14T15:13:09Z] exit=0 :: docker image inspect aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d --format id={{.Id}} user={{.Config.User}} size={{.Size}}
+[2026-12-14T15:13:09Z] exit=0 :: docker run --rm --network none aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d python -c import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,psycopg.pq.__impl__,psycopg.pq.version(),gunicorn.__version__)
+### 20-secrets-and-certs — started 2026-12-14T15:13:10Z
+[2026-12-14T15:13:10Z] exit=0 :: stat -c %n uid=%u mode=%a /tmp/wp2final-scratch/secrets/aegis_secret_key /tmp/wp2final-scratch/secrets/db_password /tmp/wp2final-scratch/secrets/db_password_db
+# Synthetic CA and leaf for aegis.test (custom-certificate mode)
+[2026-12-14T15:13:10Z] exit=0 :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS probe synthetic CA -keyout /tmp/wp2final-scratch/ca.key -out /tmp/wp2final-scratch/certs/ca.pem
+[2026-12-14T15:13:10Z] exit=0 :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=aegis.test -keyout /tmp/wp2final-scratch/certs/key.pem -out /tmp/wp2final-scratch/leaf.csr
+[2026-12-14T15:13:10Z] exit=0 :: openssl x509 -req -in /tmp/wp2final-scratch/leaf.csr -CA /tmp/wp2final-scratch/certs/ca.pem -CAkey /tmp/wp2final-scratch/ca.key -CAcreateserial -days 2 -extfile /tmp/wp2final-scratch/leaf.ext -out /tmp/wp2final-scratch/certs/cert.pem
+### 30-install-integrated-proxy-custom-cert — started 2026-12-14T15:13:10Z
+[2026-12-14T15:13:10Z] exit=0 :: C --profile caddy config --quiet
+[2026-12-14T15:13:10Z] exit=0 :: C --profile caddy up -d --wait
+[2026-12-14T15:13:19Z] exit=0 :: C --profile caddy ps -a --format {{.Service}} {{.State}} {{.ExitCode}} {{.Ports}}
+[2026-12-14T15:13:19Z] exit=0 :: ready --cacert /tmp/wp2final-scratch/certs/ca.pem --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz -D -
+# Negative: system trust store only (expected curl exit 60)
+[2026-12-14T15:13:19Z] exit=60 :: curl -sS --noproxy * --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz -o /dev/null
+[2026-12-14T15:13:19Z] exit=0 :: psql_q select name from probecore_item order by id
+[2026-12-14T15:13:19Z] exit=0 :: C logs migrate
+### 40-privilege-and-network — started 2026-12-14T15:13:19Z
+[2026-12-14T15:13:19Z] exit=0 :: C --profile caddy ps -aq
+--- exit=0
+[2026-12-14T15:13:19Z] exit=0 :: docker network inspect aegisprobe-1797261187-14630-d77bc07a45a9848d_backend --format backend internal={{.Internal}}
+# Integrated mode: app has no default route and cannot resolve external names (internal networks only)
+[2026-12-14T15:13:19Z] exit=0 :: C exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('default route present' if '00000000' in r else 'no default route');raise SystemExit(0 if '00000000' not in r else 1)
+[2026-12-14T15:13:19Z] exit=1 :: C exec -T app python -c import socket;socket.getaddrinfo('pypi.org',443)
+[2026-12-14T15:13:20Z] exit=0 :: docker network inspect aegisprobe-1797261187-14630-d77bc07a45a9848d_edge --format edge internal={{.Internal}}
+[2026-12-14T15:13:20Z] exit=0 :: docker network inspect aegisprobe-1797261187-14630-d77bc07a45a9848d_ingress --format ingress internal={{.Internal}}
+# Database is not reachable from the host
+[2026-12-14T15:13:20Z] exit=0 :: C port db 5432
+[2026-12-14T15:13:20Z] exit=1 :: timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5432
+### 50-serialised-migrations — started 2026-12-14T15:13:20Z
+# Two migration jobs started together; the second must wait for the advisory lock
+[2026-12-14T15:13:28Z] exit=0 :: cat /tmp/wp2final-scratch/mig-a.txt /tmp/wp2final-scratch/mig-b.txt
+[2026-12-14T15:13:28Z] exit=0 :: psql_q select app, name, count(*) from django_migrations group by app, name having count(*) > 1
+### 60-upgrade-release-2 — started 2026-12-14T15:13:28Z
+# Pre-update backup (host-side, administrator-initiated)
+pg_dump exit=0
+[2026-12-14T15:13:28Z] exit=0 :: sha256sum /tmp/wp2final-scratch/backup-release1.dump
+[2026-12-14T15:13:28Z] exit=0 :: C --profile caddy up -d --wait
+[2026-12-14T15:13:34Z] exit=0 :: C logs migrate
+[2026-12-14T15:13:35Z] exit=0 :: ready --cacert /tmp/wp2final-scratch/certs/ca.pem --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+[2026-12-14T15:13:35Z] exit=0 :: psql_q select label from probeupgrade_tag order by id
+### 70-failed-migration-and-recovery — started 2026-12-14T15:13:35Z
+# Recommended update order: run the new release's migration job first, touch the app only if it succeeds
+[2026-12-14T15:13:35Z] exit=0 :: C --profile caddy up -d --wait
+[2026-12-14T15:13:37Z] exit=1 :: C run --rm -T migrate
+# Release-2 app was not touched and keeps serving
+[2026-12-14T15:13:39Z] exit=0 :: ready --cacert /tmp/wp2final-scratch/certs/ca.pem --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+# The failed migration rolled back completely (no partial table, no mutated rows, not recorded)
+[2026-12-14T15:13:39Z] exit=0 :: psql_q select to_regclass('public.probefail_partial') is null as partial_table_absent
+[2026-12-14T15:13:39Z] exit=0 :: psql_q select count(*) as mutated_rows from probecore_item where name like '%-mutated'
+[2026-12-14T15:13:39Z] exit=0 :: psql_q select count(*) as recorded from django_migrations where app = 'probefail'
+# An app process of the failed release reports not-ready (pending migration) instead of serving
+[2026-12-14T15:13:40Z] exit=0 :: client_get fail /readyz
+# Contrast: a plain 'compose up' of the failing release recreates the app before the migration result is known
+[2026-12-14T15:13:42Z] exit=1 :: C --profile caddy up -d
+[2026-12-14T15:13:44Z] exit=0 :: C ps -a --format {{.Service}} {{.State}} {{.ExitCode}}
+[2026-12-14T15:13:44Z] exit=0 :: ready --cacert /tmp/wp2final-scratch/certs/ca.pem --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+# Recovery: return to the last good release; no schema repair needed because nothing was applied
+[2026-12-14T15:13:44Z] exit=0 :: C --profile caddy up -d --wait
+[2026-12-14T15:13:50Z] exit=0 :: ready --cacert /tmp/wp2final-scratch/certs/ca.pem --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+### 75-restore-backup — started 2026-12-14T15:13:50Z
+# Restore the pre-update backup into a scratch database and compare (mechanics only; product recovery is WP-009)
+[2026-12-14T15:13:50Z] exit=0 :: C exec -T db createdb -U aegis aegis_restore
+pg_restore exit=0
+[2026-12-14T15:13:51Z] exit=0 :: C exec -T db psql -U aegis -d aegis_restore -Atc select string_agg(name, ',' order by id) from probecore_item
+[2026-12-14T15:13:51Z] exit=0 :: C exec -T db psql -U aegis -d aegis_restore -Atc select to_regclass('public.probeupgrade_tag') is null as release2_table_absent
+[2026-12-14T15:13:51Z] exit=0 :: C exec -T db dropdb -U aegis aegis_restore
+### 80-existing-proxy-mode — started 2026-12-14T15:13:51Z
+# Switch to operator-proxy mode: no Caddy, app published on loopback only
+[2026-12-14T15:13:51Z] exit=0 :: C --profile caddy stop proxy
+[2026-12-14T15:13:51Z] exit=0 :: C --profile caddy rm -f proxy proxy-init
+[2026-12-14T15:13:51Z] exit=0 :: CX up -d --wait
+[2026-12-14T15:13:57Z] exit=0 :: CX ps -a --format {{.Service}} {{.State}} {{.Ports}}
+# Existing-proxy mode: the published network gives the app a default route (egress is a WP-007 control)
+[2026-12-14T15:13:57Z] exit=0 :: CX exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('default route present' if '00000000' in r else 'no default route')
+# Request as an operator proxy would send it (TLS terminated upstream, header overwritten)
+[2026-12-14T15:13:57Z] exit=0 :: ready -H Host: aegis.test -H X-Forwarded-Proto: https http://127.0.0.1:18000/readyz
+# Without the header the app sees plain HTTP (proxy must set it; see design section on trusted proxies)
+[2026-12-14T15:13:57Z] exit=0 :: ready -H Host: aegis.test http://127.0.0.1:18000/readyz
+# Unknown Host is rejected
+[2026-12-14T15:13:57Z] exit=0 :: ready -H Host: evil.test http://127.0.0.1:18000/readyz
+### 85-integrated-proxy-internal-ca — started 2026-12-14T15:13:57Z
+[2026-12-14T15:13:57Z] exit=0 :: CX down
+[2026-12-14T15:13:59Z] exit=0 :: C --profile caddy up -d --wait
+[2026-12-14T15:14:09Z] exit=0 :: C --profile caddy cp proxy:/data/caddy/pki/authorities/local/root.crt /tmp/wp2final-scratch/caddy-root.crt
+[2026-12-14T15:14:09Z] exit=0 :: ready --cacert /tmp/wp2final-scratch/caddy-root.crt --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz
+### 86-acme-configuration-only — started 2026-12-14T15:14:09Z
+# ACME is configuration-only here: adapt the Caddyfile offline (no network) and show the issuers
+[2026-12-14T15:14:09Z] exit=0 :: docker run --rm --network none -e AEGIS_SITE=aegis.example -e AEGIS_TLS=admin@aegis.example -v /tmp/wp2final-scratch/stack/Caddyfile:/etc/caddy/Caddyfile:ro caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 caddy adapt --config /etc/caddy/Caddyfile --pretty
+### 90-image-sbom-and-scan — started 2026-12-14T15:14:10Z
+docker save exit=0
+[2026-12-14T15:14:11Z] exit=0 :: docker run --rm --network none -v /tmp/wp2final-scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+[2026-12-14T15:14:13Z] exit=0 :: python3 -c import json,sys;d=json.load(open('/tmp/wp2final-scratch/app-image.cdx.json'));c=d['components'];print(len(c),'components');[print(x.get('name'),x.get('version'),[l.get('license',{}).get('id') or l.get('license',{}).get('name') or l.get('expression') for l in x.get('licenses',[])]) for x in c if x.get('name') in ('psycopg','psycopg-binary','django','gunicorn','libpq5','openssl','libssl3t64','python')]
+# Vulnerability scan attempt (needs a vulnerability database download)
+[2026-12-14T15:14:13Z] exit=1 :: timeout 300 docker run --rm --network host -e HTTPS_PROXY -e https_proxy -e NO_PROXY -e no_proxy -e SSL_CERT_FILE=/ca.crt -v /root/.ccr/ca-bundle.crt:/ca.crt:ro -v /tmp/wp2final-scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c docker-archive:/work/app-image.tar -o table
+### 99-teardown — started 2026-12-14T15:14:15Z
+[2026-12-14T15:14:15Z] exit=0 :: C --profile caddy -f /tmp/wp2final-scratch/stack/compose.external-proxy.yaml down -v --remove-orphans
+[2026-12-14T15:14:16Z] exit=0 :: docker image rm aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d
+[2026-12-14T15:14:17Z] exit=0 :: docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797261187-14630-d77bc07a45a9848d
+[2026-12-14T15:14:17Z] exit=0 :: docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797261187-14630-d77bc07a45a9848d
+done: logs in /tmp/wp2final-logs
+exit=0

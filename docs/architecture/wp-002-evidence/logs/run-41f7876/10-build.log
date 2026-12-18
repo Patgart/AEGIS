@@ -1,0 +1,82 @@
+### 10-build — started 2026-12-14T15:13:07Z
+--- [2026-12-14T15:13:07Z] $ sha256sum /tmp/wp2final-scratch/app-context/requirements.lock
+af0eb65162aec91cb378a9ae6d78ddc110c9b77015a2c0f7c459ea970018e6b7  /tmp/wp2final-scratch/app-context/requirements.lock
+--- exit=0
+--- [2026-12-14T15:13:07Z] $ pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --python-version 3.14 --require-hashes -r /tmp/wp2final-scratch/app-context/requirements.lock -d /tmp/wp2final-scratch/app-context/wheels
+Collecting asgiref==3.13.0 (from -r /tmp/wp2final-scratch/app-context/requirements.lock (line 1))
+  Using cached asgiref-3.13.0-py3-none-any.whl (27 kB)
+Collecting django==6.1.4 (from -r /tmp/wp2final-scratch/app-context/requirements.lock (line 5))
+  Using cached django-6.1.4-py3-none-any.whl (8.4 MB)
+Collecting gunicorn==27.0.1 (from -r /tmp/wp2final-scratch/app-context/requirements.lock (line 9))
+  Using cached gunicorn-27.0.1-py3-none-any.whl (263 kB)
+Collecting psycopg==3.3.10 (from -r /tmp/wp2final-scratch/app-context/requirements.lock (line 13))
+  Using cached psycopg-3.3.10-py3-none-any.whl (228 kB)
+Collecting psycopg-binary==3.3.10 (from -r /tmp/wp2final-scratch/app-context/requirements.lock (line 17))
+  Using cached psycopg_binary-3.3.10-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (3.9 MB)
+Collecting sqlparse==0.6.1 (from -r /tmp/wp2final-scratch/app-context/requirements.lock (line 85))
+  Using cached sqlparse-0.6.1-py3-none-any.whl (51 kB)
+Saved ./wp2final-scratch/app-context/wheels/asgiref-3.13.0-py3-none-any.whl
+Saved ./wp2final-scratch/app-context/wheels/django-6.1.4-py3-none-any.whl
+Saved ./wp2final-scratch/app-context/wheels/gunicorn-27.0.1-py3-none-any.whl
+Saved ./wp2final-scratch/app-context/wheels/psycopg-3.3.10-py3-none-any.whl
+Saved ./wp2final-scratch/app-context/wheels/psycopg_binary-3.3.10-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+Saved ./wp2final-scratch/app-context/wheels/sqlparse-0.6.1-py3-none-any.whl
+Successfully downloaded asgiref django gunicorn psycopg psycopg-binary sqlparse
+--- exit=0
+--- [2026-12-14T15:13:08Z] $ docker build --network none -t aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d /tmp/wp2final-scratch/app-context
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 1.07kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [build 1/3] FROM docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#4 resolve docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 12.96MB 0.1s done
+#5 DONE 0.1s
+
+#6 [stage-1 2/5] RUN groupadd --system --gid 10001 aegis && useradd --system --uid 10001 --gid aegis --no-create-home --shell /usr/sbin/nologin aegis
+#6 CACHED
+
+#7 [stage-1 4/5] COPY --chown=root:root . /app
+#7 CACHED
+
+#8 [build 2/3] COPY requirements.lock wheels/ /build/
+#8 CACHED
+
+#9 [build 3/3] RUN python -m venv /opt/venv  && /opt/venv/bin/pip install --no-cache-dir --no-index --require-hashes --find-links /build -r /build/requirements.lock  && /opt/venv/bin/pip uninstall -y pip  && find /opt/venv -name '__pycache__' -prune -exec rm -rf {} +
+#9 CACHED
+
+#10 [stage-1 3/5] COPY --from=build /opt/venv /opt/venv
+#10 CACHED
+
+#11 [stage-1 5/5] WORKDIR /app
+#11 CACHED
+
+#12 exporting to image
+#12 exporting layers done
+#12 exporting manifest sha256:5293e870668c28f6d1e39cccc3bc9608727fac5ac563a7e95038c273e70856a7 done
+#12 exporting config sha256:4733514e9eba063a735c97cdf9caa34d5ca9c311eb07200ab55cb9d86c4e6210 done
+#12 exporting attestation manifest sha256:6ffd0f62e237eb4d77055a1269191c2e2acbeffbf26dd5d380dc81601c9b3020 done
+#12 exporting manifest list sha256:97dba857b837580fe5af7ceea99ff198321ca2e0f1884f0227b196e9a8713766 done
+#12 naming to docker.io/library/aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d done
+#12 unpacking to docker.io/library/aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d
+#12 unpacking to docker.io/library/aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d 0.5s done
+#12 DONE 0.6s
+--- exit=0
+--- [2026-12-14T15:13:09Z] $ docker image inspect aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d --format id={{.Id}} user={{.Config.User}} size={{.Size}}
+id=sha256:97dba857b837580fe5af7ceea99ff198321ca2e0f1884f0227b196e9a8713766 user=10001:10001 size=305199273
+--- exit=0
+--- [2026-12-14T15:13:09Z] $ docker run --rm --network none aegisprobe-app:aegisprobe-1797261187-14630-d77bc07a45a9848d python -c import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,psycopg.pq.__impl__,psycopg.pq.version(),gunicorn.__version__)
+3.14.11 6.1.4 3.3.10 binary 180007 27.0.1
+--- exit=0

@@ -1,0 +1,92 @@
+### 90-image-sbom-and-scan — started 2026-12-14T16:34:06Z
+docker save exit=0
+--- [2026-12-14T16:34:06Z] $ docker run --rm --network none -v /home/runner/work/_temp/probe-scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+[0000] ERROR failed to fetch latest version: Get "https://toolbox-data.anchore.io/syft/releases/latest/VERSION": dial tcp: lookup toolbox-data.anchore.io on 10.0.0.2:53: dial udp 10.0.0.2:53: connect: network is unreachable
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:34:08Z] $ sha256sum /home/runner/work/_temp/probe-scratch/app-image.cdx.json
+77a2f07a596e3d2822394b45c6d3915263120d993d45cb5f951df2c9fb272a9a  /home/runner/work/_temp/probe-scratch/app-image.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:34:08Z] $ python3 -c import json;d=json.load(open('/home/runner/work/_temp/probe-scratch/app-image.cdx.json'));c=d['components'];print(len(c),'components');[print(x.get('type'),x.get('name'),x.get('version'),x.get('purl','')[:90],[l.get('license',{}).get('id') or l.get('license',{}).get('name') or l.get('expression') for l in x.get('licenses',[])]) for x in c if x.get('name') in ('psycopg','psycopg-binary','django','gunicorn','libpq5','openssl','libssl3t64','libgssapi-krb5-2','libldap2','libsasl2-2','python')]
+2800 components
+library django 6.1.4 pkg:pypi/django@6.1.4 ['BSD-3-Clause']
+library gunicorn 27.0.1 pkg:pypi/gunicorn@27.0.1 ['MIT']
+library libgssapi-krb5-2 1.21.3-5+deb13u2 pkg:deb/debian/libgssapi-krb5-2@1.21.3-5%2Bdeb13u2?arch=amd64&distro=debian-13.8&upstream= ['sha256:936728f4181718f42951b881c1e8f1386bf6b2723c4fbc533c374d6f42c71816']
+library libldap2 2.6.10+dfsg-1 pkg:deb/debian/libldap2@2.6.10%2Bdfsg-1?arch=amd64&distro=debian-13.8&upstream=openldap ['BSD-3-Clause', 'Beerware', 'GPL-2.0-only', 'GPL-2.0-or-later', 'GPL-3.0-only', 'GPL-3.0-or-later', 'BSD-3-clause-California', 'BSD-3-clause-variant', 'BSD-4-clause-California', 'Expat', 'Expat-ISC', 'Expat-UNM', 'F5', 'FSF-unlimited', 'JCG', 'MIT-XC', 'NeoSoft-permissive', 'OpenLDAP-2.8', 'UMich', 'public-domain']
+library libpq5 17.12-0+deb13u1 pkg:deb/debian/libpq5@17.12-0%2Bdeb13u1?arch=amd64&distro=debian-13.8&upstream=postgresql- ['BSD-2-Clause', 'BSD-3-Clause', 'GPL-1.0-only', 'PostgreSQL', 'TCL', 'Artistic', 'Custom-Unicode', 'Custom-pg_dump', 'Custom-regex', 'double-metaphone', 'nagaysau-ishii']
+library libsasl2-2 2.1.28+dfsg1-9 pkg:deb/debian/libsasl2-2@2.1.28%2Bdfsg1-9?arch=amd64&distro=debian-13.8&upstream=cyrus-sa ['BSD-2-Clause', 'BSD-3-Clause-Attribution', 'BSD-3-Clause', 'BSD-4-Clause-UC', 'FSFULLR', 'GPL-3.0-only', 'GPL-3.0-or-later', 'MIT-CMU', 'RSA-MD', 'BSD-2.2-clause', 'BSD-3-clause-JANET', 'BSD-3-clause-PADL', 'IBM-as-is', 'MIT-Export', 'MIT-OpenVision', 'OpenLDAP']
+library libssl3t64 3.5.10-1~deb13u1 pkg:deb/debian/libssl3t64@3.5.10-1~deb13u1?arch=amd64&distro=debian-13.8&upstream=openssl ['Apache-2.0', 'GPL-1.0-only', 'GPL-1.0-or-later', 'Artistic']
+library openssl 3.5.10-1~deb13u1 pkg:deb/debian/openssl@3.5.10-1~deb13u1?arch=amd64&distro=debian-13.8 ['Apache-2.0', 'GPL-1.0-only', 'GPL-1.0-or-later', 'Artistic']
+library psycopg 3.3.10 pkg:pypi/psycopg@3.3.10 ['LGPL-3.0-only']
+application python 3.14.11 pkg:generic/python@3.14.11 []
+--- exit=0 expected==0 ok
+# Vulnerability scan (Grype; downloads its vulnerability database)
+--- [2026-12-14T16:34:08Z] $ timeout 600 docker run --rm --network host -v /home/runner/work/_temp/probe-scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-image.cdx.json -o json --file /work/grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:34:58Z] $ python3 -c import json,collections;d=json.load(open('/home/runner/work/_temp/probe-scratch/grype.json'));m=d['matches'];db=d.get('descriptor',{}).get('db',{});print('db',json.dumps({k:db.get(k) for k in ('built','schemaVersion','status')}) if db else d.get('descriptor',{}).get('db'));print(len(m),'matches',dict(collections.Counter(x['vulnerability']['severity'] for x in m)));[print(x['vulnerability']['severity'],x['vulnerability']['id'],x['artifact']['name'],x['artifact']['version'],(x['vulnerability'].get('fix') or {}).get('state')) for x in sorted(m,key=lambda x:x['artifact']['name']) if x['vulnerability']['severity'] in ('Critical','High') or x['artifact']['name'] in ('libpq5','psycopg','django','gunicorn')]
+db {"built": null, "schemaVersion": null, "status": {"schemaVersion": "v6.1.10", "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.1.10_2026-12-14T00:26:31Z_1797229998.tar.zst?checksum=sha256%3A934b2a8d3c38fa469767447e401aecb5860e99f94863c8513a009cea21f63bb1", "built": "2026-12-14T06:33:18Z", "path": "/.cache/grype/db/6/vulnerability.db", "valid": true}}
+214 matches {'High': 64, 'Medium': 64, 'Negligible': 73, 'Low': 13}
+High CVE-2026-78408 bsdutils 1:2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 bsdutils 1:2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 bsdutils 1:2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 bsdutils 1:2.41.5-0+deb13u1 wont-fix
+High CVE-2026-95619 gcc-14-base 14.2.0-19 wont-fix
+High CVE-2026-102010 gcc-14-base 14.2.0-19 wont-fix
+High CVE-2026-54369 libacl1 2.3.2-2+b1 wont-fix
+High CVE-2026-54370 libacl1 2.3.2-2+b1 wont-fix
+High CVE-2026-78408 libblkid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 libblkid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 libblkid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 libblkid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-146837 libc-bin 2.41-12+deb13u6 wont-fix
+High CVE-2026-146838 libc-bin 2.41-12+deb13u6 wont-fix
+High CVE-2026-146837 libc6 2.41-12+deb13u6 wont-fix
+High CVE-2026-146838 libc6 2.41-12+deb13u6 wont-fix
+High CVE-2026-95619 libgcc-s1 14.2.0-19 wont-fix
+High CVE-2026-102010 libgcc-s1 14.2.0-19 wont-fix
+High CVE-2026-107778 libgssapi-krb5-2 1.21.3-5+deb13u2 wont-fix
+High CVE-2026-107778 libk5crypto3 1.21.3-5+deb13u2 wont-fix
+High CVE-2026-107778 libkrb5-3 1.21.3-5+deb13u2 wont-fix
+High CVE-2026-107778 libkrb5support0 1.21.3-5+deb13u2 wont-fix
+High CVE-2026-78408 liblastlog2-2 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 liblastlog2-2 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 liblastlog2-2 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 liblastlog2-2 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78408 libmount1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 libmount1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 libmount1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 libmount1 2.41.5-0+deb13u1 wont-fix
+High CVE-2025-69720 libncursesw6 6.5+20250216-2 wont-fix
+High CVE-2026-107161 libsasl2-2 2.1.28+dfsg1-9 wont-fix
+High CVE-2026-107161 libsasl2-modules-db 2.1.28+dfsg1-9 wont-fix
+High CVE-2026-78408 libsmartcols1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 libsmartcols1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 libsmartcols1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 libsmartcols1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-119373 libsqlite3-0 3.46.1-7+deb13u2 wont-fix
+High CVE-2026-119379 libsqlite3-0 3.46.1-7+deb13u2 wont-fix
+High CVE-2026-119374 libsqlite3-0 3.46.1-7+deb13u2 wont-fix
+High CVE-2026-95619 libstdc++6 14.2.0-19 wont-fix
+High CVE-2026-102010 libstdc++6 14.2.0-19 wont-fix
+High CVE-2025-69720 libtinfo6 6.5+20250216-2 wont-fix
+High CVE-2026-78408 libuuid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 libuuid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 libuuid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 libuuid1 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78408 login 1:4.16.0-2+really2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 login 1:4.16.0-2+really2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 login 1:4.16.0-2+really2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 login 1:4.16.0-2+really2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78408 mount 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 mount 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 mount 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 mount 2.41.5-0+deb13u1 wont-fix
+High CVE-2025-69720 ncurses-base 6.5+20250216-2 wont-fix
+High CVE-2025-69720 ncurses-bin 6.5+20250216-2 wont-fix
+High CVE-2026-148636 perl-base 5.40.1-6+deb13u1 not-fixed
+High CVE-2026-82560 perl-base 5.40.1-6+deb13u1 wont-fix
+High CVE-2026-9538 perl-base 5.40.1-6+deb13u1 wont-fix
+High CVE-2026-78408 util-linux 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-76642 util-linux 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78409 util-linux 2.41.5-0+deb13u1 wont-fix
+High CVE-2026-78410 util-linux 2.41.5-0+deb13u1 wont-fix
+--- exit=0 expected==0 ok

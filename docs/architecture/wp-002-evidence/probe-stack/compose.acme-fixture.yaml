@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST FIXTURE ONLY: a local ACME CA (Caddy acme_server) on the ingress network, so ACME issuance
+# can be verified without any public CA. The proxy is reachable as aegis.test for validation.
+services:
+  acme-ca:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "10003:10003"
+    command: ["caddy", "run", "--config", "/etc/acme-fixture/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      - ./acme-fixture:/etc/acme-fixture:ro
+    tmpfs:
+      - /data:uid=10003,gid=10003,mode=0700
+      - /config:uid=10003,gid=10003,mode=0700
+    networks:
+      ingress:
+        aliases: [acme.test]
+  proxy:
+    networks:
+      ingress:
+        aliases: [aegis.test]

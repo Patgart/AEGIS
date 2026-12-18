@@ -1,0 +1,237 @@
+### 71-partially-applied-release — started 2026-12-14T17:22:35Z
+# Capture update record 'pre-partial' (2 -> partial on aegis): stop writers, mark, record state, back up
+--- [2026-12-14T17:22:35Z] $ C --profile caddy stop app
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Stopping
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Stopped
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:35Z] $ psql_q select count(*) as runtime_sessions from pg_stat_activity where usename = 'aegis_app' aegis
+0
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:35Z] $ psql_q INSERT INTO aegis_ops.update_marker (update_id) VALUES ('3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8') aegis
+INSERT 0 1
+--- exit=0 expected==0 ok
+schema_state exit=0
+pg_dump exit=0
+--- [2026-12-14T17:22:39Z] $ python3 - /home/runner/work/_temp/probe-scratch/records pre-partial 3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8 aegis sha256:0f969fdc0a1812d5482d65c1e388468fd38e26c069bea07877307c5d8f1fe738
+{"update_id": "3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8", "installation_id": "f34999f5-bcd7-4ea8-b8db-c5329a2adf26", "database": {"name": "aegis", "oid": 16384, "schema": "aegis"}, "consistency": {"writers_stopped": true, "runtime_sessions": 0}, "backup": {"file": "pre-partial.dump", "bytes": 14923, "sha256": "e1dc483847a3d88bd39b02b0e0a7b0815ee33093894b0ff90613fc8ed157f582", "toc_sha256": "de840c3441842ac01bf33a58997e1a4529d390a683a2063433adca104ca72bf8"}}
+previous 2 2 migrations; target partial 4 migrations
+record sha256 e6fc3f4245d52c1459685c2ccdb7052d255a9c70914b173794a1dcc36e63815e
+--- exit=0 expected==0 ok
+# probepartial.0001 (expand) commits, probepartial.0002 fails
+--- [2026-12-14T17:22:39Z] $ migrate_job partial aegis
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Running
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_event_table, from probepartial
+Running migrations:
+  Applying probepartial.0001_event_table... OK
+integrity recorded probepartial.0001_event_table a634de2b97da
+Operations to perform:
+  Target specific migration: 0002_backfill, from probepartial
+Running migrations:
+  Applying probepartial.0002_backfill...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 11, in <module>
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/probecore/management/commands/migrate_locked.py", line 58, in handle
+    call_command("migrate", migration.app_label, migration.name, interactive=False, verbosity=1)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+--- exit=1 expected=!0 ok
+--- [2026-12-14T17:22:40Z] $ psql_q select app || '.' || name from aegis.django_migrations where app = 'probepartial' order by 1
+probepartial.0001_event_table
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:40Z] $ psql_q select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity where app = 'probepartial'
+probepartial.0001_event_table a634de2b97da
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:41Z] $ psql_q select to_regclass('aegis.probepartial_event') is not null as expand_table_present, (select count(*) from aegis.probepartial_event) as backfilled_rows
+t|0
+--- exit=0 expected==0 ok
+# Readiness: the failed release is not ready (0002 pending); the previous release would be (checked with writers still stopped)
+--- [2026-12-14T17:22:41Z] $ client_get partial aegis /readyz
+503 {"status": "not-ready", "pending_migrations": ["probepartial.0002_backfill"]}
+
+--- exit=1 expected=!0 ok
+--- [2026-12-14T17:22:42Z] $ client_get 2 aegis /readyz
+200 {"status": "ready", "secure_request": false}
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:43Z] $ client_get 2 aegis /items
+200 {"items": ["synthetic-0", "synthetic-1", "synthetic-2"]}
+--- exit=0 expected==0 ok
+# Release gate: expected PREVIOUS_COMPATIBLE (only an expand-safe migration, recorded tables unchanged)
+--- [2026-12-14T17:22:44Z] $ gate update partial aegis pre-partial
+{
+ "action": "previous release 2 may start; resume with a corrected release that keeps the applied migration files unchanged",
+ "applied_since_record": [
+  "probepartial.0001_event_table"
+ ],
+ "decision": "PREVIOUS_COMPATIBLE",
+ "mode": "update",
+ "reasons": [],
+ "release": "partial",
+ "target_pending": [
+  "probepartial.0002_backfill"
+ ],
+ "update_id": "3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8"
+}
+--- exit=0 expected==0 ok
+# Recovery A, fresh restore of the verified backup into aegis_r1 (recovery gate before cutover)
+# Fresh restore of 'pre-partial' into aegis_r1: verify backup, restore, attest, recovery gate BEFORE cutover
+--- [2026-12-14T17:22:45Z] $ restore_to pre-partial aegis_r1
+backup verified pre-partial.dump e1dc483847a3d88bd39b02b0e0a7b0815ee33093894b0ff90613fc8ed157f582
+CREATE DATABASE
+REVOKE
+GRANT
+REVOKE
+INSERT 0 1
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:46Z] $ gate recovery 2 aegis_r1 pre-partial
+{
+ "action": "cut over to aegis_r1 and start release 2",
+ "decision": "RESTORED_VERIFIED",
+ "mode": "recovery",
+ "reasons": [],
+ "release": "2",
+ "update_id": "3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8"
+}
+--- exit=0 expected==0 ok
+# Recovery gate allowed cutover to aegis_r1
+--- [2026-12-14T17:22:47Z] $ C --profile caddy up -d --wait
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Running
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Recreate
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Recreated
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Recreate
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Recreated
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-1  Running
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-init-1  Starting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-init-1  Started
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Healthy
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Starting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Started
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Exited
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Starting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Started
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-init-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-init-1  Exited
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Healthy
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-init-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Waiting
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Healthy
+ Container aegisprobe-1797268875-2297-950dea82dc648504-migrate-1  Exited
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-1  Healthy
+ Container aegisprobe-1797268875-2297-950dea82dc648504-proxy-init-1  Exited
+ Container aegisprobe-1797268875-2297-950dea82dc648504-app-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:53Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:53Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /items
+{"items": ["synthetic-0", "synthetic-1", "synthetic-2"]} http=200
+--- exit=0 expected==0 ok
+# Recovery B, resume on the retained database: corrected release, 0001 file unchanged, applies only 0002
+--- [2026-12-14T17:22:53Z] $ migrate_job partialfix aegis
+ Container aegisprobe-1797268875-2297-950dea82dc648504-db-1  Running
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0002_backfill, from probepartial
+Running migrations:
+  Applying probepartial.0002_backfill... OK
+integrity recorded probepartial.0002_backfill 6e3252583559
+migration lock released
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:55Z] $ client_get partialfix aegis /readyz
+200 {"status": "ready", "secure_request": false}
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:22:56Z] $ psql_q select (select count(*) from aegis.probepartial_event) as backfilled_rows
+3
+--- exit=0 expected==0 ok

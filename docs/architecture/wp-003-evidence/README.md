@@ -1,0 +1,37 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# WP-003 evidence
+
+| File | What it is |
+|---|---|
+| `browser-smoke.mjs` | Local real-browser check of `frontend/dist` under a strict CSP (Chromium via Playwright, not a project dependency). |
+| `shell-light.png` | Overview, system appearance with a light OS, 1200×760 at 2× |
+| `settings-dark.png` | Settings after choosing Dark |
+| `compact-menu-dark.png` | 390 px wide layout with the menu opened, dark |
+| `drf-probe/` | Disposable DRF/drf-spectacular compatibility probe (own lock, run in CI) |
+| `pg-contention-ci.md` | F-027 PostgreSQL contention evidence (CI job `backend-postgres`) |
+| `api-preregistration.md`, `logs/run-5da001a-*/` | PO-006 pre-registration evidence: `getApiMeta` behind Caddy in both proxy modes, two workers, packaged runtime (suite section 37) |
+| `api-pager-boundary.md`, `logs/run-be620f7-*/`, `logs/run-547f6b3-*/` | PO-009 evidence: signed live-keyset pager and `Link` header, protected-boundary verification with disposable fixtures (nothing registered) |
+| `packaged-preview.md`, `logs/local-ff555e2/`, `logs/run-ff555e2-*/` | PO-011 evidence: disposable packaged frontend/API candidate, same-origin shell with strict CSP and fallback, option C mode policy, browser checks through Caddy (suite section 38) |
+| `preview-overview-light.png`, `preview-settings-dark.png`, `preview-compact-menu-dark.png` | Browser screenshots of the packaged preview over HTTPS (local run) |
+| `api-foundation-adoption.md` | DRF/drf-spectacular adoption proposal for the isolated API foundation (DEC-056) |
+
+The run was made on 2026-12-16 at implementation revision `1f08bec`, with Node 26.15.0 and Playwright 1.63.0, against a `dist/` built by `npm run build`. Result: 13 passed, 0 failed:
+
+```
+PASS overview renders
+PASS system appearance follows light OS
+PASS system appearance follows OS change at runtime
+PASS in-place navigation updates address
+PASS document title
+PASS dark choice applied
+PASS deep link and reload keep the choice
+PASS pre-paint script applies stored theme before the app loads
+PASS browser back returns to the previous page
+PASS compact layout hides navigation behind the menu
+PASS menu button reveals navigation
+PASS no CSP violations or script errors
+PASS no requests to other origins
+13 passed, 0 failed
+```
+
+CI evidence (GitHub-hosted, `ci` workflow) is listed in the DEV handoff entry.

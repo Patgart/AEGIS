@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# PostgreSQL major-version comparison (DEC-056, COORD-20261216-PO-001): a bounded clean-install
+# run of the deployment suite (sections 00-35: build, release verification, install, upgrade,
+# database principals, containers) with the database pin replaced IN THE RUNNER'S CHECKOUT ONLY by
+# the official PostgreSQL 19 image below. The product pin stays PostgreSQL 18; this is comparison
+# evidence, not a migration path (19 cannot use an 18 data directory). The scan comparison of the
+# 18 and 19 images is in the official-images workflow.
+# - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
+# - Synthetic data and keys only; nothing is pushed or published.
+name: postgres-major-comparison
+
+on:
+  push:
+    paths:
+      - deploy/**
+      - .github/workflows/postgres-major-comparison.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: postgres-major-comparison-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON_DOWNLOADS: never
+  UV_NO_PROGRESS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  COMPARISON_DB_REF: docker.io/library/postgres:19-trixie@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553
+
+jobs:
+  deployment:
+    name: PostgreSQL 19 clean install (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install uv (hash-locked)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/python" -m pip install --require-hashes --no-deps -r .github/ci-tools/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+
+      - name: Record runner
+        run: |
+          echo "HEAD: $(git rev-parse HEAD) ($(git rev-parse --show-object-format))"
+          uname -a
+          docker version --format '{{.Server.Version}} / client {{.Client.Version}}'
+          docker info --format 'storage driver {{.Driver}}'
+          docker compose version
+          python3 --version; uv --version; openssl version; ssh -V 2>&1
+          sysctl net.ipv6.conf.all.disable_ipv6 || true
+
+      - name: Replace the database pin in this runner's checkout
+        run: |
+          old=$(sed -n '/^  db:/,/^  [a-z]/s/^    image: //p' deploy/bundle/compose.yaml)
+          sed -i "s|^    image: $old\$|    image: $COMPARISON_DB_REF|" deploy/bundle/compose.yaml
+          grep -qx "    image: $COMPARISON_DB_REF" deploy/bundle/compose.yaml
+          git diff
+
+      - name: Run deployment suite, sections 00-35
+        # Root is needed because aegisctl gives secret files their consumers' UIDs.
+        run: |
+          sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
+            AEGIS_TEST_IPV6=0 AEGIS_TEST_SCAN=0 AEGIS_TEST_STOP_AFTER=35 \
+            bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
+            2>&1 | tee "$RUNNER_TEMP/console.txt"
+
+      - name: Print raw logs
+        if: always()
+        # The suite keeps its work and log directories root-only while it runs (F-035); hand the
+        # logs back to the runner account for printing and upload once the suite has finished.
+        run: |
+          [ ! -d "$RUNNER_TEMP/deploy-logs" ] || sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
+          for f in "$RUNNER_TEMP"/deploy-logs/*; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
+          done
+
+      - name: Upload raw logs, SBOM and scan
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres19-logs-${{ matrix.runner }}
+          path: |
+            ${{ runner.temp }}/deploy-logs/
+            ${{ runner.temp }}/console.txt
+          retention-days: 30

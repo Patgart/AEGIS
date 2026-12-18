@@ -1,0 +1,104 @@
+### 30-install-integrated-proxy-custom-cert — started 2026-12-14T17:21:33Z
+--- [2026-12-14T17:21:33Z] $ C --profile caddy config --quiet
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:21:33Z] $ C --profile caddy up -d --wait
+ Network aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_edge  Creating
+ Network aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_edge  Created
+ Network aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_ingress  Creating
+ Network aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_ingress  Created
+ Network aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_backend  Creating
+ Network aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_backend  Created
+ Volume "aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_dbdata"  Creating
+ Volume "aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_dbdata"  Created
+ Volume "aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_caddydata"  Creating
+ Volume "aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_caddydata"  Created
+ Volume "aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_caddyconfig"  Creating
+ Volume "aegisprobe-1797268862-2216-5509f1c9ca2b6e3d_caddyconfig"  Created
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Creating
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Creating
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Created
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Created
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Creating
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Created
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Creating
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Created
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Creating
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Created
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Exited
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:21:41Z] $ C --profile caddy ps -a --format {{.Service}} {{.State}} {{.ExitCode}} {{.Ports}}
+app running 0 
+db running 0 
+migrate exited 0 
+proxy running 0 80/tcp, 2019/tcp, 443/udp, 127.0.0.1:8443->443/tcp
+proxy-init exited 0 
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:21:41Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz -D -
+HTTP/2 200 
+alt-svc: h3=":443"; ma=2592000
+content-type: application/json
+cross-origin-opener-policy: same-origin
+date: Mon, 14 Dec 2026 17:21:41 GMT
+referrer-policy: same-origin
+strict-transport-security: max-age=31536000
+via: 1.1 Caddy
+x-content-type-options: nosniff
+content-length: 43
+
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+# Negative: system trust store only (expected curl exit 60)
+--- [2026-12-14T17:21:41Z] $ curl -sS --noproxy * --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz -o /dev/null
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+--- exit=60 expected==60 ok
+# Integrated mode: client-supplied forwarding headers are replaced or removed by Caddy
+--- [2026-12-14T17:21:41Z] $ check_whoami /home/runner/work/_temp/probe-scratch/whoami-integrated.txt
+{"remote_addr": "172.18.0.3", "host": "aegis.test:8443", "secure_request": true, "headers": {"HTTP_X_FORWARDED_FOR": "172.19.0.1", "HTTP_X_FORWARDED_PROTO": "https", "HTTP_X_FORWARDED_HOST": "aegis.test:8443", "HTTP_X_FORWARDED_PORT": null, "HTTP_FORWARDED": null, "HTTP_X_REAL_IP": null}}
+PASS header sanitisation
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:21:41Z] $ psql_q select name from aegis.probecore_item order by id
+synthetic-0
+synthetic-1
+synthetic-2
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:21:41Z] $ C logs migrate
+migrate-1  | migration lock acquired
+migrate-1  | Operations to perform:
+migrate-1  |   Target specific migration: 0001_initial, from probecore
+migrate-1  | Running migrations:
+migrate-1  |   Applying probecore.0001_initial... OK
+migrate-1  | integrity recorded probecore.0001_initial 8c5eef0eaf5c
+migrate-1  | migration lock released
+--- exit=0 expected==0 ok

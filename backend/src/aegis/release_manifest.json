@@ -1,0 +1,7 @@
+{
+ "format": "aegis-image-release/1",
+ "release": "0.1.0.dev0",
+ "migrations": [],
+ "expand_safe": [],
+ "non_atomic": []
+}

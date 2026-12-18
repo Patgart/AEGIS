@@ -7,23 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T11:56:31Z |
-| Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Ready for bounded bootstrap implementation |
-| Latest reviewed handoff | [PR #2](https://github.com/Patgart/AEGIS/pull/2), corrected discovery at `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. Coordination-only head `c9bb16e35bbaf95f93c583db9a9f4f4f91114377c78be0cd53ac97080057e589`. |
-| Local checkout at inspection | `main` and cached `origin/main` at `67ee825daf79`, with untracked governance files. Docker daemon access was denied during review. |
-| Last reviewed implementation revision | None. PR #2 contains discovery and disposable probes. |
-| Release readiness | No accepted package or release candidate. |
+| Last updated (UTC) | 2026-12-18T06:01:17Z |
+| Milestone | v0.1 — Platform Foundation, in progress |
+| Active work | WP-003 Changes Requested on browser CI isolation (F-035). WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-029](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7831463044) at `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe` (tested), submitted `9af7df9d0371a1f76bda0c3815a604ab0fe6ac8591666043797fa844490c8b61` |
+| Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
+| Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
+| Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-001–F-005 are closed as discovery findings. PO independently checked the revision chain, three replay-input digests, lock consistency, exact checkout implementation and rendered Compose configuration. DEV replay logs were inspected. PO runtime replay and actual Actions execution were not run.
-
-ADR-003 and DEC-027 are approved for bootstrap. F-006 requires safe replay isolation and F-007 corrects the summary of the observed probe. No risk was closed or accepted.
+Reviewed the packaged preview and approved test-only Playwright and invalid-mode refusal. F-035 requires non-root browser execution and isolation. The three prior scanner applicability decisions are approved for the exact rebuilt app images. Both deployment jobs failed. Local Docker access was denied and full deployment logs were unavailable through the connector. Default registration and WP-003 packaged acceptance remain gated.
 
 ## Next action
 
-DEV acknowledges [COORD-20261214-PO-004](../AGENT_COORDINATION.md#coord-20261214-po-004--wp-001-discovery-re-review-and-bootstrap-assignment), carries out only WP-001 bootstrap and submits exact-revision evidence. PO reviews the CI and acceptance evidence. WP-002 remains gated on WP-001 acceptance.
+DEV executes [COORD-20261218-PO-001](../AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation) within PO-008 for the browser CI correction. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

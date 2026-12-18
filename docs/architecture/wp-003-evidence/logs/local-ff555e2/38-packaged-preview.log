@@ -1,0 +1,975 @@
+### 38-packaged-preview — started 2026-12-18T05:11:02Z
+# PO-011 packaged frontend/API preview. TEST FIXTURE ONLY: a disposable app candidate (this run's app image plus
+# the built frontend at /app/frontend), selected by a test-only Compose overlay on a third disposable installation.
+# The release image, bundle, default URL configuration and proxy trust are unchanged; nothing is pushed or signed.
+# Frontend build supplied by the caller (npm ci && npm run build with the pinned Node.js): /home/user/AEGIS/frontend/dist
+--- [2026-12-18T05:11:02Z] $ test -f /home/user/AEGIS/frontend/dist/index.html
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:02Z] $ bash -c cat '/home/user/AEGIS/frontend/dist/third-party-inventory.json'; echo; sha256sum '/home/user/AEGIS/frontend/dist/index.html' '/home/user/AEGIS/frontend/dist/third-party-inventory.json' '/home/user/AEGIS/frontend/dist/THIRD-PARTY-NOTICES.txt'
+[
+  {
+    "name": "i18next",
+    "version": "27.2.13",
+    "license": "MIT"
+  },
+  {
+    "name": "react",
+    "version": "19.3.1",
+    "license": "MIT"
+  },
+  {
+    "name": "react-dom",
+    "version": "19.3.1",
+    "license": "MIT"
+  },
+  {
+    "name": "react-i18next",
+    "version": "18.0.3",
+    "license": "MIT"
+  },
+  {
+    "name": "scheduler",
+    "version": "0.28.0",
+    "license": "MIT"
+  }
+]
+
+e25d30de437b734d13c923cae766ca09c48f531d955d807ed80f11ee9473afea  /home/user/AEGIS/frontend/dist/index.html
+4f91db158882559d93b7e6ee29e07b9c6be6c604e5594b800dbb9c9221dc2e52  /home/user/AEGIS/frontend/dist/third-party-inventory.json
+9b36620e31563d3072e657ab3c0d7d66ce63f28a944f909b1421a5b0e4276567  /home/user/AEGIS/frontend/dist/THIRD-PARTY-NOTICES.txt
+--- exit=0 expected==0 ok
+# Disposable candidate: app image aegis-app-test:bfba83292f9f plus the static bundle (no network during the build)
+--- [2026-12-18T05:11:02Z] $ bash /home/user/AEGIS/deploy/tests/build-preview-candidate.sh aegis-app-test:bfba83292f9f /home/user/AEGIS/frontend/dist /tmp/w38/scratch/candidate-ctx aegis-preview-candidate:bfba83292f9f
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 628B done
+#1 WARN: InvalidDefaultArgInFrom: Default value for ARG ${APP_IMAGE} results in empty or invalid base image name (line 7)
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/aegis-app-test:bfba83292f9f
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 296.51kB done
+#4 DONE 0.0s
+
+#5 [1/2] FROM docker.io/library/aegis-app-test:bfba83292f9f@sha256:6934a0944c6e8d19ef4667aecbf0166cf2eb72a4240b68715542cffc2bdbf3e5
+#5 resolve docker.io/library/aegis-app-test:bfba83292f9f@sha256:6934a0944c6e8d19ef4667aecbf0166cf2eb72a4240b68715542cffc2bdbf3e5 0.0s done
+#5 CACHED
+
+#6 [2/2] COPY --chown=root:root frontend/ /app/frontend/
+#6 DONE 0.0s
+
+#7 exporting to image
+#7 exporting layers 0.0s done
+#7 exporting manifest sha256:31eac910fb2326f28235fcd22be7e9e22fd4a53c42ae7bdbc67f79fe74229353 done
+#7 exporting config sha256:ad58925b59665afb7d25fbcf2d3bc57196c648084faf944cc90b81ef5923fea2 done
+#7 exporting attestation manifest sha256:342fc68bd3c64985abc2582ecad56974b3c81764cc6e05c5fbb8e062c8c8fe44 done
+#7 exporting manifest list sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 done
+#7 naming to docker.io/library/aegis-preview-candidate:bfba83292f9f done
+#7 unpacking to docker.io/library/aegis-preview-candidate:bfba83292f9f done
+#7 DONE 0.1s
+
+ [33m1 warning found (use docker --debug to expand):
+[0m - InvalidDefaultArgInFrom: Default value for ARG ${APP_IMAGE} results in empty or invalid base image name (line 7)
+candidate sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 linux/amd64 user=10001:10001
+9b36620e31563d3072e657ab3c0d7d66ce63f28a944f909b1421a5b0e4276567  ./THIRD-PARTY-NOTICES.txt
+4e85e26acf82499aa80e2000016bde0b53090a89c28b93908a7df26f1e33664d  ./appearance-init.js
+28227b35d65e23308d828ff567723a7eafac9bf290366a62d9dc853ea5cc71ee  ./assets/index-CLi3vBtr.css
+7dc2b8f9c54d0034cfb5a341037a5694d7712877c13dcda5a53d51569819992f  ./assets/index-DuRGdkHW.js
+e25d30de437b734d13c923cae766ca09c48f531d955d807ed80f11ee9473afea  ./index.html
+4f91db158882559d93b7e6ee29e07b9c6be6c604e5594b800dbb9c9221dc2e52  ./third-party-inventory.json
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:02Z] $ docker image inspect aegis-preview-candidate:bfba83292f9f --format candidate id={{.Id}} user={{.Config.User}} cmd={{json .Config.Cmd}} labels={{json .Config.Labels}}
+candidate id=sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 user=10001:10001 cmd=["/app/bin/aegis-serve"] labels={"org.opencontainers.image.description":"AEGIS disposable packaged-preview candidate (test only)","org.opencontainers.image.licenses":"AGPL-3.0-only","org.opencontainers.image.revision":"1791fb9d342b60911504a3ed6c06ebd2e6e10d90ff709d4a3a234c3a50624aba","org.opencontainers.image.title":"AEGIS","org.opencontainers.image.version":"0.1.0.dev0"}
+--- exit=0 expected==0 ok
+# Exact image scope: the candidate adds exactly the staged bundle files under /app/frontend and changes nothing else
+--- [2026-12-18T05:11:02Z] $ scope_check
+Traceback (most recent call last):
+  File "<string>", line 8, in <module>
+    h = hashlib.sha256(open(p, "rb").read()).hexdigest() if stat.S_ISREG(s.st_mode) else os.readlink(p) if stat.S_ISLNK(s.st_mode) else "-"
+                       ~~~~^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/etc/.pwd.lock'
+Traceback (most recent call last):
+  File "<string>", line 8, in <module>
+    h = hashlib.sha256(open(p, "rb").read()).hexdigest() if stat.S_ISREG(s.st_mode) else os.readlink(p) if stat.S_ISLNK(s.st_mode) else "-"
+                       ~~~~^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/etc/.pwd.lock'
+app image entries: 4486; candidate: 4492; bundle files: 6
+PASS candidate = app image + bundle (paths, modes, owners, SHA-256)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:03Z] $ docker run --rm --network none --entrypoint sh aegis-preview-candidate:bfba83292f9f -c for t in node npm npx corepack vite; do command -v $t && exit 1; done
+find / -xdev \( -name "*.map" -o -name package.json -o -name "*.tsx" -o -name node_modules \) -path "/app/*" 2>/dev/null | grep . && exit 1
+ls -ld /app/frontend /app/frontend/assets; echo "PASS static only: no Node.js, npm, source maps, sources or package files"
+drwxr-xr-x 3 root root 4096 Dec 18 05:11 /app/frontend
+drwxr-xr-x 2 root root 4096 Dec 18 05:11 /app/frontend/assets
+PASS static only: no Node.js, npm, source maps, sources or package files
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:03Z] $ docker run --rm --network none --user 10001:10001 --read-only --entrypoint sh aegis-preview-candidate:bfba83292f9f -c touch /app/frontend/x 2>/dev/null && exit 1; echo "PASS bundle not writable by the app user"
+PASS bundle not writable by the app user
+--- exit=0 expected==0 ok
+# Notices and inventory in the candidate: backend /app/THIRD-PARTY-NOTICES.txt and frontend /app/frontend/THIRD-PARTY-NOTICES.txt
+--- [2026-12-18T05:11:04Z] $ docker run --rm --network none --entrypoint python aegis-preview-candidate:bfba83292f9f -c 
+import json, sys
+inv = json.load(open("/app/frontend/third-party-inventory.json"))
+notices = open("/app/frontend/THIRD-PARTY-NOTICES.txt").read()
+backend = open("/app/THIRD-PARTY-NOTICES.txt").read()
+allowed = {"MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"}
+bad = 0
+for p in inv:
+    ok = p["license"] in allowed and p["name"] in notices and p["version"] in notices
+    print("frontend", p["name"], p["version"], p["license"], "PASS" if ok else "FAIL"); bad |= not ok
+print("backend notices bytes", len(backend), "frontend notices bytes", len(notices))
+sys.exit(1 if bad or not inv or len(backend) < 1000 else 0)
+frontend i18next 27.2.13 MIT PASS
+frontend react 19.3.1 MIT PASS
+frontend react-dom 19.3.1 MIT PASS
+frontend react-i18next 18.0.3 MIT PASS
+frontend scheduler 0.28.0 MIT PASS
+backend notices bytes 80027 frontend notices bytes 5951
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:04Z] $ docker run --rm --network none --entrypoint sh aegis-preview-candidate:bfba83292f9f -c find / -xdev \( -iname "THIRD-PARTY-NOTICES*" -o -iname "third-party-inventory*" \) -not -path "/proc/*" 2>/dev/null | sort
+/app/THIRD-PARTY-NOTICES.txt
+/app/frontend/THIRD-PARTY-NOTICES.txt
+/app/frontend/third-party-inventory.json
+--- exit=0 expected==0 ok
+# The candidate's runtime closure is the app image's (same /opt/venv, checked by scope_check); runtime smoke ran on aegis-app-test:bfba83292f9f in 37
+# Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release 0.1.0.dev0
+--- [2026-12-18T05:11:04Z] $ cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/w38/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8446 --project aegistestbfba83292f9fweb
+[aegisctl 2026-12-18T05:11:04Z] initialised /tmp/w38/home-web; add the certificate source to /tmp/w38/home-web/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:04Z] $ cw release-add /tmp/w38/releases/0.1.0.dev0
+[aegisctl 2026-12-18T05:11:04Z] staged app image archive verified; loading it
+[aegisctl 2026-12-18T05:11:05Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-18T05:11:06Z] release 0.1.0.dev0 verified from staged copies: signature, image sha256:6934a0944c6e, bundle, artifact
+[aegisctl 2026-12-18T05:11:06Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-18T05:11:06Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-18T05:11:06Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:06Z] $ cw install 0.1.0.dev0
+[aegisctl 2026-12-18T05:11:06Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ Network aegistestbfba83292f9fweb_backend Creating 
+ Volume aegistestbfba83292f9fweb_dbdata Creating 
+ Volume aegistestbfba83292f9fweb_dbdata Created 
+ Network aegistestbfba83292f9fweb_backend Created 
+ Container aegistestbfba83292f9fweb-db-1 Creating 
+ Container aegistestbfba83292f9fweb-db-1 Created 
+ Container aegistestbfba83292f9fweb-db-1 Starting 
+ Container aegistestbfba83292f9fweb-db-1 Started 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+[aegisctl 2026-12-18T05:11:09Z] database ready; running the locked migration job
+ Container aegistestbfba83292f9fweb-db-1 Running 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+ Container aegistestbfba83292f9fweb-migrate-run-9caf9ed72351 Creating 
+ Container aegistestbfba83292f9fweb-migrate-run-9caf9ed72351 Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+ Container aegistestbfba83292f9fweb-db-1 Running 
+ Volume aegistestbfba83292f9fweb_caddyconfig Creating 
+ Volume aegistestbfba83292f9fweb_caddydata Creating 
+ Network aegistestbfba83292f9fweb_edge Creating 
+ Network aegistestbfba83292f9fweb_ingress Creating 
+ Volume aegistestbfba83292f9fweb_caddyconfig Created 
+ Volume aegistestbfba83292f9fweb_caddydata Created 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Creating 
+ Network aegistestbfba83292f9fweb_edge Created 
+ Container aegistestbfba83292f9fweb-app-1 Creating 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Created 
+ Network aegistestbfba83292f9fweb_ingress Created 
+ Container aegistestbfba83292f9fweb-app-1 Created 
+ Container aegistestbfba83292f9fweb-proxy-1 Creating 
+ Container aegistestbfba83292f9fweb-proxy-1 Created 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Starting 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Started 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Exited 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+ Container aegistestbfba83292f9fweb-proxy-1 Starting 
+ Container aegistestbfba83292f9fweb-proxy-1 Started 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Exited 
+ Container aegistestbfba83292f9fweb-proxy-1 Healthy 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+[aegisctl 2026-12-18T05:11:15Z] installed release 0.1.0.dev0
+--- exit=0 expected==0 ok
+# Default app (release image, no overlay): no shell and no API route
+--- [2026-12-18T05:11:15Z] $ statusW 404 /
+GET /: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:15Z] $ statusW 404 /settings
+GET /settings: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:15Z] $ statusW 404 /assets/x.js
+GET /assets/x.js: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:15Z] $ statusW 404 /api/v1/meta
+GET /api/v1/meta: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+# (A) Packaged preview, integrated proxy, AEGIS_PROXY_MODE absent for the app, fixture rate 5/min
+--- [2026-12-18T05:11:15Z] $ shellprev absent 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+app image=sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 env: AEGIS_DB_NAME=aegis
+AEGIS_PREVIEW_SHELL=1
+AEGIS_API_META_RATE=5/min
+DJANGO_SETTINGS_MODULE=api_preview_settings
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:20Z] $ svc_image app sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 aegistestbfba83292f9fweb
+app: sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 running (want sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:20Z] $ inspect_containers aegistestbfba83292f9fweb
+{"service": "app", "state": "running", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegistestbfba83292f9fweb_backend", "aegistestbfba83292f9fweb_edge"], "docker_sock": false, "mounts": ["/tmp/w38/scratch/api-preview/apidev->/preview/apidev", "/tmp/w38/scratch/api-preview/fixture->/preview/fixture", "/tmp/w38/home-web/secrets/aegis_secret_key->/run/secrets/aegis_secret_key", "/tmp/w38/home-web/secrets/db_app_password->/run/secrets/db_app_password"]}
+PASS app
+{"service": "db", "state": "running", "user": "999:999", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegistestbfba83292f9fweb_backend"], "docker_sock": false, "mounts": ["/tmp/w38/home-web/releases/0.1.0.dev0/bundle/db-init->/docker-entrypoint-initdb.d", "/tmp/w38/home-web/secrets/db_app_verifier->/run/secrets/db_app_verifier", "/tmp/w38/home-web/secrets/db_bootstrap_password->/run/secrets/db_bootstrap_password", "/tmp/w38/home-web/secrets/db_migrator_verifier->/run/secrets/db_migrator_verifier", "/var/lib/docker/volumes/aegistestbfba83292f9fweb_dbdata/_data->/var/lib/postgresql"]}
+PASS db
+{"service": "proxy", "state": "running", "user": "10002:10002", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": {"net.ipv4.ip_unprivileged_port_start": "443"}, "published": {"443/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8446"}]}, "networks": ["aegistestbfba83292f9fweb_edge", "aegistestbfba83292f9fweb_ingress"], "docker_sock": false, "mounts": ["/tmp/w38/home-web/certs->/certs", "/var/lib/docker/volumes/aegistestbfba83292f9fweb_caddyconfig/_data->/config", "/var/lib/docker/volumes/aegistestbfba83292f9fweb_caddydata/_data->/data", "/tmp/w38/home-web/releases/0.1.0.dev0/bundle/caddy->/etc/caddy"]}
+PASS proxy
+{"service": "proxy-init", "state": "exited", "user": "0:0", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": ["CAP_CHOWN"], "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["none"], "docker_sock": false, "mounts": ["/var/lib/docker/volumes/aegistestbfba83292f9fweb_caddyconfig/_data->/config", "/var/lib/docker/volumes/aegistestbfba83292f9fweb_caddydata/_data->/data"]}
+PASS proxy-init
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:20Z] $ python3 /home/user/AEGIS/deploy/tests/shell-preview-check.py 127.0.0.1 8446 /tmp/w38/scratch/server-ca.pem /tmp/w38/scratch/candidate-ctx/frontend
+PASS GET / is the shell (index.html)
+PASS GET / content type
+PASS GET / strict CSP
+PASS GET / revalidated (no-cache)
+PASS GET / nosniff and frame denial
+PASS GET / HSTS
+PASS GET / sets no cookie
+PASS GET /settings is the shell (index.html)
+PASS GET /settings content type
+PASS GET /settings strict CSP
+PASS GET /settings revalidated (no-cache)
+PASS GET /settings nosniff and frame denial
+PASS GET /settings HSTS
+PASS GET /settings sets no cookie
+PASS GET /settings/ is the shell (index.html)
+PASS GET /settings/ content type
+PASS GET /settings/ strict CSP
+PASS GET /settings/ revalidated (no-cache)
+PASS GET /settings/ nosniff and frame denial
+PASS GET /settings/ HSTS
+PASS GET /settings/ sets no cookie
+PASS GET /domains is the shell (index.html)
+PASS GET /domains content type
+PASS GET /domains strict CSP
+PASS GET /domains revalidated (no-cache)
+PASS GET /domains nosniff and frame denial
+PASS GET /domains HSTS
+PASS GET /domains sets no cookie
+PASS GET /findings is the shell (index.html)
+PASS GET /findings content type
+PASS GET /findings strict CSP
+PASS GET /findings revalidated (no-cache)
+PASS GET /findings nosniff and frame denial
+PASS GET /findings HSTS
+PASS GET /findings sets no cookie
+PASS GET /reports is the shell (index.html)
+PASS GET /reports content type
+PASS GET /reports strict CSP
+PASS GET /reports revalidated (no-cache)
+PASS GET /reports nosniff and frame denial
+PASS GET /reports HSTS
+PASS GET /reports sets no cookie
+PASS GET /no-such-section is the shell (index.html)
+PASS GET /no-such-section content type
+PASS GET /no-such-section strict CSP
+PASS GET /no-such-section revalidated (no-cache)
+PASS GET /no-such-section nosniff and frame denial
+PASS GET /no-such-section HSTS
+PASS GET /no-such-section sets no cookie
+PASS GET /settings/deeper is the shell (index.html)
+PASS GET /settings/deeper content type
+PASS GET /settings/deeper strict CSP
+PASS GET /settings/deeper revalidated (no-cache)
+PASS GET /settings/deeper nosniff and frame denial
+PASS GET /settings/deeper HSTS
+PASS GET /settings/deeper sets no cookie
+PASS GET /settings?tab=appearance is the shell (index.html)
+PASS GET /settings?tab=appearance content type
+PASS GET /settings?tab=appearance strict CSP
+PASS GET /settings?tab=appearance revalidated (no-cache)
+PASS GET /settings?tab=appearance nosniff and frame denial
+PASS GET /settings?tab=appearance HSTS
+PASS GET /settings?tab=appearance sets no cookie
+PASS GET /THIRD-PARTY-NOTICES.txt byte-identical to the bundle
+PASS GET /THIRD-PARTY-NOTICES.txt content type
+PASS GET /THIRD-PARTY-NOTICES.txt cache rule no-cache
+PASS GET /THIRD-PARTY-NOTICES.txt strict CSP
+PASS GET /appearance-init.js byte-identical to the bundle
+PASS GET /appearance-init.js content type
+PASS GET /appearance-init.js cache rule no-cache
+PASS GET /appearance-init.js strict CSP
+PASS GET /assets/index-CLi3vBtr.css byte-identical to the bundle
+PASS GET /assets/index-CLi3vBtr.css content type
+PASS GET /assets/index-CLi3vBtr.css cache rule public, max-age=31536000, immutable
+PASS GET /assets/index-CLi3vBtr.css strict CSP
+PASS GET /assets/index-DuRGdkHW.js byte-identical to the bundle
+PASS GET /assets/index-DuRGdkHW.js content type
+PASS GET /assets/index-DuRGdkHW.js cache rule public, max-age=31536000, immutable
+PASS GET /assets/index-DuRGdkHW.js strict CSP
+PASS GET /third-party-inventory.json byte-identical to the bundle
+PASS GET /third-party-inventory.json content type
+PASS GET /third-party-inventory.json cache rule no-cache
+PASS GET /third-party-inventory.json strict CSP
+PASS GET /api is a 404 not-found problem, not the shell
+PASS GET /api/ is a 404 not-found problem, not the shell
+PASS GET /api/v1 is a 404 not-found problem, not the shell
+PASS GET /api/v1/ is a 404 not-found problem, not the shell
+PASS GET /api/v1/session is a 404 not-found problem, not the shell
+PASS GET /api/v1/jobs is a 404 not-found problem, not the shell
+PASS GET /api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00 is a 404 not-found problem, not the shell
+PASS GET /api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00/cancel is a 404 not-found problem, not the shell
+PASS GET /api/v1/unknown is a 404 not-found problem, not the shell
+PASS GET /api/v2/meta is a 404 not-found problem, not the shell
+PASS GET /api/v1/meta/ is a 404 not-found problem, not the shell
+PASS GET /api/schema is a 404 not-found problem, not the shell
+PASS GET /api/v1/schema.json is a 404 not-found problem, not the shell
+PASS GET /api/settings is a 404 not-found problem, not the shell
+PASS GET /assets is a 404 not-found problem, not the shell
+PASS GET /assets/ is a 404 not-found problem, not the shell
+PASS GET /assets/index-Missing0.js is a 404 not-found problem, not the shell
+PASS GET /assets/index-Missing0.css is a 404 not-found problem, not the shell
+PASS GET /assets/missing is a 404 not-found problem, not the shell
+PASS GET /favicon.ico is a 404 not-found problem, not the shell
+PASS GET /robots.txt is a 404 not-found problem, not the shell
+PASS GET /index.html is a 404 not-found problem, not the shell
+PASS GET /.vite/manifest.json is a 404 not-found problem, not the shell
+PASS GET /settings.json is a 404 not-found problem, not the shell
+PASS GET /src/main.tsx is a 404 not-found problem, not the shell
+PASS GET /livez/x is a 404 not-found problem, not the shell
+PASS GET /readyz/x is a 404 not-found problem, not the shell
+PASS GET /__test__/boundary/session is a 404 not-found problem, not the shell
+PASS GET /__anything is a 404 not-found problem, not the shell
+PASS raw GET //settings is refused or 404, never the shell
+PASS raw GET /settings//x is refused or 404, never the shell
+PASS raw GET /settings/../api/v1/session is refused or 404, never the shell
+PASS raw GET /%2e%2e/api/v1/session is refused or 404, never the shell
+PASS raw GET /assets/../index.html is refused or 404, never the shell
+PASS raw GET /./settings is refused or 404, never the shell
+PASS GET /api/v1/meta stays the API
+PASS GET /livez stays the health endpoint
+PASS GET /readyz stays the health endpoint
+PASS POST / is 405 GET, HEAD
+PASS PUT /settings is 405 GET, HEAD
+PASS DELETE /assets/x.js is 404
+PASS POST /appearance-init.js is 405 GET, HEAD
+PASS HEAD /settings
+PASS conditional GET with the shell ETag is 304
+PASS shell preview HTTP checks: 0 failed
+--- exit=0 expected==0 ok
+# Browser checks (Chromium via Playwright) through Caddy over HTTPS; the server key is pinned by its SPKI hash OKBuvDEJAjsxJoLKBgFGdQn2G6zdUjEN84fqVNGpX8E=
+--- [2026-12-18T05:11:23Z] $ env NODE_PATH=/opt/node22/lib/node_modules /opt/node22/bin/node /home/user/AEGIS/deploy/tests/browser-preview.mjs https://aegis.test:8446 127.0.0.1 OKBuvDEJAjsxJoLKBgFGdQn2G6zdUjEN84fqVNGpX8E= /tmp/l38/browser-preview
+PASS without the pin the browser refuses the synthetic certificate
+browser 158.0.8127.88
+PASS HTTPS document loads with a valid pinned server key
+PASS document carries the strict CSP
+PASS overview renders
+PASS translation fallback: de-DE browser gets English, <html lang=en>
+PASS system appearance follows light OS
+PASS system appearance follows OS change at runtime
+PASS keyboard: first Tab focuses the skip link
+PASS keyboard: skip link moves focus to main
+PASS keyboard: Enter on a navigation link navigates in place
+PASS focus moves to the new page heading
+PASS document title
+PASS deep link /: shell served (HTTP 200) and accessible structure
+PASS deep link /domains: shell served (HTTP 200) and accessible structure
+PASS deep link /findings: shell served (HTTP 200) and accessible structure
+PASS deep link /reports: shell served (HTTP 200) and accessible structure
+PASS deep link /settings: shell served (HTTP 200) and accessible structure
+PASS deep link /no-such-section: shell served (HTTP 200) and accessible structure
+PASS unknown section shows the shell's not-found page
+PASS dark choice applied and stored
+PASS deep link reload keeps dark
+PASS light choice persists on another deep link
+PASS system choice removes the stored key
+PASS system choice follows the OS after reload
+PASS pre-paint script applies the stored theme before the app loads
+PASS browser back returns to the previous page
+PASS compact layout hides navigation behind the menu
+PASS menu button reveals navigation
+PASS same-origin API call from the page
+PASS no CSP violations or script errors
+PASS no requests to other origins
+PASS /api/v1/session opened in the browser is a 404 problem, not the shell
+PASS /api/v1/jobs opened in the browser is a 404 problem, not the shell
+PASS /api/v1/unknown opened in the browser is a 404 problem, not the shell
+PASS /assets/index-Missing0.js opened in the browser is a 404 problem, not the shell
+PASS CSP refuses a request to another origin
+36 passed, 0 failed
+--- exit=0 expected==0 ok
+# Absent mode keeps the integrated limiter: version-only 200s, then 429 rate-limited problems with Retry-After
+--- [2026-12-18T05:11:24Z] $ netW a burst --n 40 --expect-allowed 5:10
+{"mode": "burst", "client_local_address": "172.23.0.3", "requests": 40, "allowed": 10, "limited": 30, "first_429_at": 6, "statuses_in_order": ".....xxxx.....xxxxxxxxxxxxxxxxxxxxxxxxxx", "retry_after_values": ["59", "60"], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:26Z] $ netW a burst --n 3 --expect-allowed 0:0 --header X-Forwarded-For: 203.0.113.66
+{"mode": "burst", "client_local_address": "172.23.0.3", "requests": 3, "allowed": 0, "limited": 3, "first_429_at": 1, "statuses_in_order": "xxx", "retry_after_values": ["58", "59"], "sent_headers": ["X-Forwarded-For: 203.0.113.66"], "checks": "PASS"}
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:27Z] $ netW b burst --n 12 --expect-allowed 5:10
+{"mode": "burst", "client_local_address": "172.23.0.4", "requests": 12, "allowed": 10, "limited": 2, "first_429_at": 7, "statuses_in_order": "......x..x..", "retry_after_values": ["60"], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+# (B) AEGIS_PROXY_MODE=integrated for the app: limiter on
+--- [2026-12-18T05:11:28Z] $ shellprev integrated 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: "integrated"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+app image=sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 env: AEGIS_PROXY_MODE=integrated
+AEGIS_PREVIEW_SHELL=1
+DJANGO_SETTINGS_MODULE=api_preview_settings
+AEGIS_API_META_RATE=5/min
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:32Z] $ netW a burst --n 40 --expect-allowed 5:10
+{"mode": "burst", "client_local_address": "172.23.0.3", "requests": 40, "allowed": 10, "limited": 30, "first_429_at": 10, "statuses_in_order": ".........xxxxxxx.xxxxxxxxxxxxxxxxxxxxxxx", "retry_after_values": ["58", "59", "60"], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:34Z] $ statusW 200 /settings
+GET /settings: HTTP 200 (want 200)
+--- exit=0 expected==0 ok
+# (C) Invalid values refuse to start (no silent limiter switch-off); the value is not logged
+--- [2026-12-18T05:11:34Z] $ shellprev  5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: ""
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+container aegistestbfba83292f9fweb-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:36Z] $ bash -c sleep 3; docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -c "ImproperlyConfigured: AEGIS_PROXY_MODE must be 'integrated' or 'relay'"
+5
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:39Z] $ bash -c docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -F 'relay-synthetic-7f3c9e'
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:39Z] $ bash -c s=$(docker inspect 'aegistestbfba83292f9fweb-app-1' --format '{{.State.Status}} restarts={{.RestartCount}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}'); echo "app: $s"; case "$s" in *health=healthy*) exit 1 ;; esac
+app: restarting restarts=5 health=unhealthy
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:39Z] $ statusW 200 /api/v1/meta
+GET /api/v1/meta: HTTP 502 (want 200)
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:39Z] $ shellprev Relay 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: "Relay"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+container aegistestbfba83292f9fweb-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:41Z] $ bash -c sleep 3; docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -c "ImproperlyConfigured: AEGIS_PROXY_MODE must be 'integrated' or 'relay'"
+5
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:44Z] $ bash -c docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -F 'relay-synthetic-7f3c9e'
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:44Z] $ bash -c s=$(docker inspect 'aegistestbfba83292f9fweb-app-1' --format '{{.State.Status}} restarts={{.RestartCount}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}'); echo "app: $s"; case "$s" in *health=healthy*) exit 1 ;; esac
+app: restarting restarts=5 health=unhealthy
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:44Z] $ statusW 200 /api/v1/meta
+GET /api/v1/meta: HTTP 502 (want 200)
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:44Z] $ shellprev relay-synthetic-7f3c9e 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: "relay-synthetic-7f3c9e"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+container aegistestbfba83292f9fweb-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:45Z] $ bash -c sleep 3; docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -c "ImproperlyConfigured: AEGIS_PROXY_MODE must be 'integrated' or 'relay'"
+5
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:48Z] $ bash -c docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -F 'relay-synthetic-7f3c9e'
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:48Z] $ bash -c s=$(docker inspect 'aegistestbfba83292f9fweb-app-1' --format '{{.State.Status}} restarts={{.RestartCount}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}'); echo "app: $s"; case "$s" in *health=healthy*) exit 1 ;; esac
+app: restarting restarts=5 health=unhealthy
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:48Z] $ statusW 200 /api/v1/meta
+GET /api/v1/meta: HTTP 502 (want 200)
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:48Z] $ shellprev off 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: "off"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+container aegistestbfba83292f9fweb-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:50Z] $ bash -c sleep 3; docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -c "ImproperlyConfigured: AEGIS_PROXY_MODE must be 'integrated' or 'relay'"
+5
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:53Z] $ bash -c docker logs 'aegistestbfba83292f9fweb-app-1' 2>&1 | grep -F 'relay-synthetic-7f3c9e'
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:11:53Z] $ bash -c s=$(docker inspect 'aegistestbfba83292f9fweb-app-1' --format '{{.State.Status}} restarts={{.RestartCount}} health={{if .State.Health}}{{.State.Health.Status}}{{end}}'); echo "app: $s"; case "$s" in *health=healthy*) exit 1 ;; esac
+app: restarting restarts=5 health=unhealthy
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:53Z] $ statusW 200 /api/v1/meta
+GET /api/v1/meta: HTTP 502 (want 200)
+--- exit=1 expected=!0 ok
+# (D) Relay mode: the operator's proxy (nginx fixture, mTLS client certificate) is the public endpoint
+--- [2026-12-18T05:11:53Z] $ cw relay-credentials /tmp/w38/scratch/operator-credentials-web --days 2
+[aegisctl 2026-12-18T05:11:53Z] relay client credentials in /tmp/w38/scratch/operator-credentials-web; keep operator-client-ca.key offline, give client.pem/client.key to the operator proxy
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:53Z] $ cw start
+[aegisctl 2026-12-18T05:11:53Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ Container aegistestbfba83292f9fweb-db-1 Running 
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-proxy-1 Recreate 
+ Container aegistestbfba83292f9fweb-proxy-1 Recreated 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Starting 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Started 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Exited 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+ Container aegistestbfba83292f9fweb-proxy-1 Starting 
+ Container aegistestbfba83292f9fweb-proxy-1 Started 
+ Container aegistestbfba83292f9fweb-proxy-1 Waiting 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Exited 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+ Container aegistestbfba83292f9fweb-proxy-1 Healthy 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:11:59Z] $ docker run -d --name aegistestbfba83292f9fweb-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:uid=101,gid=101 -v /tmp/w38/scratch/operator-fixture-web:/fixture:ro --entrypoint nginx nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de -c /fixture/nginx.conf -g daemon off;
+43d837aee91cccbafc952152d22f3d950bb41736728b9cd8c15d2088fb687649
+--- exit=0 expected==0 ok
+# Relay proxy with AEGIS_PROXY_MODE absent for the app: the limiter stays on (one shared bucket behind the relay)
+--- [2026-12-18T05:12:01Z] $ shellprev absent 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+app image=sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 env: PYTHONPATH=/app/src:/preview:/preview/fixture
+DJANGO_SETTINGS_MODULE=api_preview_settings
+AEGIS_API_META_RATE=5/min
+AEGIS_PREVIEW_SHELL=1
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:05Z] $ relayW burst --n 40 --expect-allowed 5:10
+{"mode": "burst", "client_local_address": "127.0.0.1", "requests": 40, "allowed": 10, "limited": 30, "first_429_at": 11, "statuses_in_order": "..........xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "retry_after_values": ["60"], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+# Relay proxy and AEGIS_PROXY_MODE=relay: no app-side meta limiter (option C); limits belong to the operator proxy
+--- [2026-12-18T05:12:06Z] $ shellprev relay 5/min
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: "relay"
+      AEGIS_API_META_RATE: "5/min"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+app image=sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 env: AEGIS_API_META_RATE=5/min
+AEGIS_PROXY_MODE=relay
+AEGIS_PREVIEW_SHELL=1
+DJANGO_SETTINGS_MODULE=api_preview_settings
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:10Z] $ relayW burst --n 40 --expect-allowed 40:40
+{"mode": "burst", "client_local_address": "127.0.0.1", "requests": 40, "allowed": 40, "limited": 0, "first_429_at": null, "statuses_in_order": "........................................", "retry_after_values": [], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:11Z] $ relayW burst --n 40 --source 127.0.0.2 --expect-allowed 40:40
+{"mode": "burst", "client_local_address": "127.0.0.2", "requests": 40, "allowed": 40, "limited": 0, "first_429_at": null, "statuses_in_order": "........................................", "retry_after_values": [], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:11Z] $ shellprev relay default
+services:
+  app:
+    image: aegis-preview-candidate:bfba83292f9f
+    environment:
+      DJANGO_SETTINGS_MODULE: api_preview_settings
+      PYTHONPATH: /app/src:/preview:/preview/fixture
+      AEGIS_PREVIEW_SHELL: "1"
+      AEGIS_PROXY_MODE: "relay"
+    volumes:
+      - /tmp/w38/scratch/api-preview/apidev:/preview/apidev:ro
+      - /tmp/w38/scratch/api-preview/fixture:/preview/fixture:ro
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+app image=sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2 env: AEGIS_PREVIEW_SHELL=1
+DJANGO_SETTINGS_MODULE=api_preview_settings
+AEGIS_PROXY_MODE=relay
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:16Z] $ relayW burst --n 150 --expect-allowed 150:150
+{"mode": "burst", "client_local_address": "127.0.0.1", "requests": 150, "allowed": 150, "limited": 0, "first_429_at": null, "statuses_in_order": "......................................................................................................................................................", "retry_after_values": [], "sent_headers": [], "checks": "PASS"}
+--- exit=0 expected==0 ok
+# The shell through the operator proxy (same origin, strict CSP, fallback rules)
+--- [2026-12-18T05:12:17Z] $ python3 /home/user/AEGIS/deploy/tests/shell-preview-check.py 127.0.0.1 9446 /tmp/w38/scratch/server-ca.pem /tmp/w38/scratch/candidate-ctx/frontend
+PASS GET / is the shell (index.html)
+PASS GET / content type
+PASS GET / strict CSP
+PASS GET / revalidated (no-cache)
+PASS GET / nosniff and frame denial
+PASS GET / HSTS
+PASS GET / sets no cookie
+PASS GET /settings is the shell (index.html)
+PASS GET /settings content type
+PASS GET /settings strict CSP
+PASS GET /settings revalidated (no-cache)
+PASS GET /settings nosniff and frame denial
+PASS GET /settings HSTS
+PASS GET /settings sets no cookie
+PASS GET /settings/ is the shell (index.html)
+PASS GET /settings/ content type
+PASS GET /settings/ strict CSP
+PASS GET /settings/ revalidated (no-cache)
+PASS GET /settings/ nosniff and frame denial
+PASS GET /settings/ HSTS
+PASS GET /settings/ sets no cookie
+PASS GET /domains is the shell (index.html)
+PASS GET /domains content type
+PASS GET /domains strict CSP
+PASS GET /domains revalidated (no-cache)
+PASS GET /domains nosniff and frame denial
+PASS GET /domains HSTS
+PASS GET /domains sets no cookie
+PASS GET /findings is the shell (index.html)
+PASS GET /findings content type
+PASS GET /findings strict CSP
+PASS GET /findings revalidated (no-cache)
+PASS GET /findings nosniff and frame denial
+PASS GET /findings HSTS
+PASS GET /findings sets no cookie
+PASS GET /reports is the shell (index.html)
+PASS GET /reports content type
+PASS GET /reports strict CSP
+PASS GET /reports revalidated (no-cache)
+PASS GET /reports nosniff and frame denial
+PASS GET /reports HSTS
+PASS GET /reports sets no cookie
+PASS GET /no-such-section is the shell (index.html)
+PASS GET /no-such-section content type
+PASS GET /no-such-section strict CSP
+PASS GET /no-such-section revalidated (no-cache)
+PASS GET /no-such-section nosniff and frame denial
+PASS GET /no-such-section HSTS
+PASS GET /no-such-section sets no cookie
+PASS GET /settings/deeper is the shell (index.html)
+PASS GET /settings/deeper content type
+PASS GET /settings/deeper strict CSP
+PASS GET /settings/deeper revalidated (no-cache)
+PASS GET /settings/deeper nosniff and frame denial
+PASS GET /settings/deeper HSTS
+PASS GET /settings/deeper sets no cookie
+PASS GET /settings?tab=appearance is the shell (index.html)
+PASS GET /settings?tab=appearance content type
+PASS GET /settings?tab=appearance strict CSP
+PASS GET /settings?tab=appearance revalidated (no-cache)
+PASS GET /settings?tab=appearance nosniff and frame denial
+PASS GET /settings?tab=appearance HSTS
+PASS GET /settings?tab=appearance sets no cookie
+PASS GET /THIRD-PARTY-NOTICES.txt byte-identical to the bundle
+PASS GET /THIRD-PARTY-NOTICES.txt content type
+PASS GET /THIRD-PARTY-NOTICES.txt cache rule no-cache
+PASS GET /THIRD-PARTY-NOTICES.txt strict CSP
+PASS GET /appearance-init.js byte-identical to the bundle
+PASS GET /appearance-init.js content type
+PASS GET /appearance-init.js cache rule no-cache
+PASS GET /appearance-init.js strict CSP
+PASS GET /assets/index-CLi3vBtr.css byte-identical to the bundle
+PASS GET /assets/index-CLi3vBtr.css content type
+PASS GET /assets/index-CLi3vBtr.css cache rule public, max-age=31536000, immutable
+PASS GET /assets/index-CLi3vBtr.css strict CSP
+PASS GET /assets/index-DuRGdkHW.js byte-identical to the bundle
+PASS GET /assets/index-DuRGdkHW.js content type
+PASS GET /assets/index-DuRGdkHW.js cache rule public, max-age=31536000, immutable
+PASS GET /assets/index-DuRGdkHW.js strict CSP
+PASS GET /third-party-inventory.json byte-identical to the bundle
+PASS GET /third-party-inventory.json content type
+PASS GET /third-party-inventory.json cache rule no-cache
+PASS GET /third-party-inventory.json strict CSP
+PASS GET /api is a 404 not-found problem, not the shell
+PASS GET /api/ is a 404 not-found problem, not the shell
+PASS GET /api/v1 is a 404 not-found problem, not the shell
+PASS GET /api/v1/ is a 404 not-found problem, not the shell
+PASS GET /api/v1/session is a 404 not-found problem, not the shell
+PASS GET /api/v1/jobs is a 404 not-found problem, not the shell
+PASS GET /api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00 is a 404 not-found problem, not the shell
+PASS GET /api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00/cancel is a 404 not-found problem, not the shell
+PASS GET /api/v1/unknown is a 404 not-found problem, not the shell
+PASS GET /api/v2/meta is a 404 not-found problem, not the shell
+PASS GET /api/v1/meta/ is a 404 not-found problem, not the shell
+PASS GET /api/schema is a 404 not-found problem, not the shell
+PASS GET /api/v1/schema.json is a 404 not-found problem, not the shell
+PASS GET /api/settings is a 404 not-found problem, not the shell
+PASS GET /assets is a 404 not-found problem, not the shell
+PASS GET /assets/ is a 404 not-found problem, not the shell
+PASS GET /assets/index-Missing0.js is a 404 not-found problem, not the shell
+PASS GET /assets/index-Missing0.css is a 404 not-found problem, not the shell
+PASS GET /assets/missing is a 404 not-found problem, not the shell
+PASS GET /favicon.ico is a 404 not-found problem, not the shell
+PASS GET /robots.txt is a 404 not-found problem, not the shell
+PASS GET /index.html is a 404 not-found problem, not the shell
+PASS GET /.vite/manifest.json is a 404 not-found problem, not the shell
+PASS GET /settings.json is a 404 not-found problem, not the shell
+PASS GET /src/main.tsx is a 404 not-found problem, not the shell
+PASS GET /livez/x is a 404 not-found problem, not the shell
+PASS GET /readyz/x is a 404 not-found problem, not the shell
+PASS GET /__test__/boundary/session is a 404 not-found problem, not the shell
+PASS GET /__anything is a 404 not-found problem, not the shell
+PASS raw GET //settings is refused or 404, never the shell
+PASS raw GET /settings//x is refused or 404, never the shell
+PASS raw GET /settings/../api/v1/session is refused or 404, never the shell
+PASS raw GET /%2e%2e/api/v1/session is refused or 404, never the shell
+PASS raw GET /assets/../index.html is refused or 404, never the shell
+PASS raw GET /./settings is refused or 404, never the shell
+PASS GET /api/v1/meta stays the API
+PASS GET /livez stays the health endpoint
+PASS GET /readyz stays the health endpoint
+PASS POST / is 405 GET, HEAD
+PASS PUT /settings is 405 GET, HEAD
+PASS DELETE /assets/x.js is 404
+PASS POST /appearance-init.js is 405 GET, HEAD
+PASS HEAD /settings
+PASS conditional GET with the shell ETag is 304
+PASS shell preview HTTP checks: 0 failed
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:17Z] $ hostW ident --n 1
+Traceback (most recent call last):
+  File "/tmp/w38/scratch/api-preview/client.py", line 149, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/tmp/w38/scratch/api-preview/client.py", line 83, in main
+    seen = [request(args, ctx, "/__preview__/ident") for _ in range(args.n)]
+            ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/w38/scratch/api-preview/client.py", line 48, in request
+    r = conn.getresponse()
+  File "/usr/local/lib/python3.13/http/client.py", line 1478, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/http/client.py", line 343, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/http/client.py", line 304, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/socket.py", line 723, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+  File "/usr/local/lib/python3.13/ssl.py", line 1327, in recv_into
+    return self.read(nbytes, buffer)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/ssl.py", line 1161, in read
+    return self._sslobj.read(len, buffer)
+           ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+ssl.SSLError: [SSL: TLSV13_ALERT_CERTIFICATE_REQUIRED] tlsv13 alert certificate required (_ssl.c:2663)
+--- exit=1 expected=!0 ok
+--- [2026-12-18T05:12:17Z] $ docker rm -f aegistestbfba83292f9fweb-operator-proxy
+aegistestbfba83292f9fweb-operator-proxy
+--- exit=0 expected==0 ok
+# (E) Back to integrated mode and the default app: the shell and API routes are gone again
+--- [2026-12-18T05:12:17Z] $ cw start
+[aegisctl 2026-12-18T05:12:18Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ Container aegistestbfba83292f9fweb-db-1 Running 
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-proxy-1 Recreate 
+ Container aegistestbfba83292f9fweb-proxy-1 Recreated 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Starting 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Started 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Exited 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+ Container aegistestbfba83292f9fweb-proxy-1 Starting 
+ Container aegistestbfba83292f9fweb-proxy-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-1 Waiting 
+ Container aegistestbfba83292f9fweb-db-1 Waiting 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Exited 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+ Container aegistestbfba83292f9fweb-proxy-1 Healthy 
+ Container aegistestbfba83292f9fweb-db-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:23Z] $ DW up -d --no-deps --force-recreate --wait app
+ Container aegistestbfba83292f9fweb-app-1 Recreate 
+ Container aegistestbfba83292f9fweb-app-1 Recreated 
+ Container aegistestbfba83292f9fweb-app-1 Starting 
+ Container aegistestbfba83292f9fweb-app-1 Started 
+ Container aegistestbfba83292f9fweb-app-1 Waiting 
+ Container aegistestbfba83292f9fweb-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ svc_image app sha256:6934a0944c6e8d19ef4667aecbf0166cf2eb72a4240b68715542cffc2bdbf3e5 aegistestbfba83292f9fweb
+app: sha256:6934a0944c6e8d19ef4667aecbf0166cf2eb72a4240b68715542cffc2bdbf3e5 running (want sha256:6934a0944c6e8d19ef4667aecbf0166cf2eb72a4240b68715542cffc2bdbf3e5)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ statusW 404 /
+GET /: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ statusW 404 /settings
+GET /settings: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ statusW 404 /appearance-init.js
+GET /appearance-init.js: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ statusW 404 /api/v1/meta
+GET /api/v1/meta: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ curl -sS --fail-with-body --noproxy * --cacert /tmp/w38/scratch/server-ca.pem --resolve aegis.test:8446:127.0.0.1 -w  http=%{http_code}\n https://aegis.test:8446/readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ docker rm -f aegistestbfba83292f9fweb-client-a aegistestbfba83292f9fweb-client-b
+aegistestbfba83292f9fweb-client-a
+aegistestbfba83292f9fweb-client-b
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:28Z] $ DW --profile jobs down -v --remove-orphans
+ Container aegistestbfba83292f9fweb-proxy-1 Stopping 
+ Container aegistestbfba83292f9fweb-proxy-1 Stopped 
+ Container aegistestbfba83292f9fweb-proxy-1 Removing 
+ Container aegistestbfba83292f9fweb-proxy-1 Removed 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Stopping 
+ Container aegistestbfba83292f9fweb-app-1 Stopping 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Stopped 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Removing 
+ Container aegistestbfba83292f9fweb-proxy-init-1 Removed 
+ Container aegistestbfba83292f9fweb-app-1 Stopped 
+ Container aegistestbfba83292f9fweb-app-1 Removing 
+ Container aegistestbfba83292f9fweb-app-1 Removed 
+ Container aegistestbfba83292f9fweb-db-1 Stopping 
+ Container aegistestbfba83292f9fweb-db-1 Stopped 
+ Container aegistestbfba83292f9fweb-db-1 Removing 
+ Container aegistestbfba83292f9fweb-db-1 Removed 
+ Volume aegistestbfba83292f9fweb_caddyconfig Removing 
+ Volume aegistestbfba83292f9fweb_dbdata Removing 
+ Volume aegistestbfba83292f9fweb_caddydata Removing 
+ Network aegistestbfba83292f9fweb_edge Removing 
+ Network aegistestbfba83292f9fweb_backend Removing 
+ Network aegistestbfba83292f9fweb_ingress Removing 
+ Volume aegistestbfba83292f9fweb_caddydata Removed 
+ Volume aegistestbfba83292f9fweb_caddyconfig Removed 
+ Volume aegistestbfba83292f9fweb_dbdata Removed 
+ Network aegistestbfba83292f9fweb_ingress Removed 
+ Network aegistestbfba83292f9fweb_backend Removed 
+ Network aegistestbfba83292f9fweb_edge Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:30Z] $ docker ps -aq --filter label=com.docker.compose.project=aegistestbfba83292f9fweb
+--- exit=0 expected==0 ok
+--- [2026-12-18T05:12:30Z] $ docker rmi aegis-preview-candidate:bfba83292f9f
+Untagged: aegis-preview-candidate:bfba83292f9f
+Deleted: sha256:aa8a54d4b0487e3891abdeba072e1df4d8a0070e51ef12b7e1c362fa7fc8a0b2
+--- exit=0 expected==0 ok

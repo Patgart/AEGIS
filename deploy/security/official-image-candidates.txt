@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Official Docker Hub tags surveyed for the runtime pins (DEC-056, DEC-057, COORD-20261216-PO-001).
+# <role> <official repository:tag>; survey-official-images.sh resolves each tag to its current
+# index digest on the runner, then pulls, inventories and scans the platform image.
+db postgres:18-trixie
+db postgres:18-bookworm
+db postgres:18-alpine
+db postgres:19-trixie
+db postgres:19-bookworm
+db postgres:19-alpine
+proxy caddy:2
+proxy caddy:2-alpine
+proxy-init busybox:1.37
+proxy-init busybox:1.38
+proxy-init busybox:1.38-glibc
+proxy-init busybox:1.38-musl
+proxy-init busybox:1.38-uclibc

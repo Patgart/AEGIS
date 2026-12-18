@@ -1,0 +1,284 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-001 CI and security baseline; WP-003 adds the frontend job and API contract tests (DEC-027 D-09/D-10/D-11, COORD-20261214-PO-004).
+# - Read-only token for every job; no secrets; no pull_request_target.
+# - Third-party actions pinned to full commit SHAs; downloaded tools verified by hash.
+# - actions/checkout v6.1.0 includes SHA-256 object-format support (actions/checkout#2439).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON_DOWNLOADS: never
+  UV_NO_PROGRESS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  backend:
+    name: backend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Record revision and object format
+        run: |
+          git --version
+          echo "object-format: $(git rev-parse --show-object-format)"
+          echo "HEAD: $(git rev-parse HEAD)"
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv (hash-locked)
+        run: python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Lockfile consistency
+        run: uv lock --check
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Format
+        run: uv run ruff format --check
+
+      - name: Types
+        run: uv run mypy
+
+      - name: Tests (bootstrap, gate, contract, API v1)
+        run: uv run pytest -v
+
+      - name: WP-003 DRF/drf-spectacular compatibility probe (disposable, own lock)
+        # Django 6.1 + DRF + drf-spectacular with the ADR-014 401 challenge and CSRF origin rules.
+        # Disposable evidence kept for the record; the product lock adopted DRF in PO-004.
+        working-directory: docs/architecture/wp-003-evidence/drf-probe
+        run: |
+          uv lock --check
+          uv sync --locked
+          uv run --locked pytest -v
+          uv run --project ../../../../backend ruff check .
+          uv run --project ../../../../backend ruff format --check .
+
+      - name: WP-003 API schema parity and drift (development group, locked contract)
+        # drf-spectacular (development group only, PO-003) generates the operations that
+        # apidev.urls serves; they must equal the locked contract (COORD-20261217-PO-004).
+        run: uv run pytest -v schema_tests --ds=apidev.schema_settings
+
+      - name: WP-003 API runtime-only install (production closure, no development group)
+        # F-028 / PO-004: exactly the closure that the app image installs (`uv export --no-dev`);
+        # Django checks with the production settings, gunicorn startup, public meta, problems,
+        # throttling, gated URLs, health; generator and test tools neither installed nor imported.
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/runtime-venv
+        run: |
+          uv sync --locked --no-dev
+          uv run --locked --no-dev --no-sync python -m apidev.runtime_smoke
+
+      - name: Deployment tooling lint and format (aegisctl targets the host's Python 3.9+)
+        # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
+        working-directory: deploy
+        run: |
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview)
+          uv run --project ../backend ruff check "${deploy_py[@]}"
+          uv run --project ../backend ruff format --check "${deploy_py[@]}"
+
+      - name: Deployment shell scripts (runner-provided ShellCheck)
+        run: |
+          shellcheck --version | head -2
+          shellcheck -S warning -x ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/tests/browser/*.sh ../deploy/security/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
+
+      - name: Export hashed locks
+        run: |
+          mkdir -p ../ci-output
+          uv export --frozen --format requirements-txt --all-groups --no-emit-project -o ../ci-output/requirements-all.lock.txt
+          uv export --frozen --format requirements-txt --no-dev --no-emit-project -o ../ci-output/requirements-runtime.lock.txt
+
+      - name: Dependency audit (runtime closure and all groups)
+        run: |
+          audit() { uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r "$1"; }
+          audit ../ci-output/requirements-runtime.lock.txt
+          audit ../ci-output/requirements-all.lock.txt
+          grep -E '^[a-z]' ../ci-output/requirements-runtime.lock.txt
+
+      - name: Lockfile SBOM (runtime, CycloneDX 1.6)
+        run: >-
+          uv run cyclonedx-py requirements --pyproject pyproject.toml --of JSON --sv 1.6
+          --output-reproducible --validate
+          -o ../ci-output/sbom-backend-runtime.cdx.json ../ci-output/requirements-runtime.lock.txt
+
+      - name: Upload SBOM and exported locks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-sbom
+          path: ci-output/
+          if-no-files-found: error
+          retention-days: 30
+
+  backend-postgres:
+    name: backend PostgreSQL contention (F-027)
+    # Disposable official PostgreSQL service with synthetic data only. Two-connection
+    # contention tests for the cancellation idempotency contract (ADR-014 rev. 4).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Same official image and digest as the deployment baseline (deploy/bundle/compose.yaml).
+        image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+        env:
+          # Throwaway server on the runner's loopback; no credential is involved.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    env:
+      AEGIS_TEST_PG_DSN: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+      AEGIS_TEST_PG_REQUIRED: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv (hash-locked)
+        run: python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Record PostgreSQL image and server
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: |
+          echo "HEAD: $(git rev-parse HEAD)"
+          docker inspect --format 'image={{.Config.Image}}' "$SERVICE_ID"
+          docker image inspect --format 'repo-digests={{json .RepoDigests}}' \
+            "$(docker inspect --format '{{.Image}}' "$SERVICE_ID")"
+          ldconfig -p | grep -m1 libpq.so.5
+          uv run python -c "import psycopg; c = psycopg.connect('$AEGIS_TEST_PG_DSN'); print('server_version', c.execute('SHOW server_version').fetchone()[0]); print('libpq', psycopg.pq.version())"
+
+      - name: Contention tests (two connections, synchronised transactions)
+        run: uv run pytest -v -rA -p no:cacheprovider tests/test_pg_contention.py
+
+  frontend:
+    name: frontend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Official Node.js LTS tarball, hash from nodejs.org/dist/v26.15.0/SHASUMS256.txt (DEC-027 D-08).
+      NODE_VERSION: 26.15.0
+      NODE_SHA256: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+      npm_config_update_notifier: "false"
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js (hash-verified)
+        working-directory: .
+        run: |
+          tool_dir="$RUNNER_TEMP/node"
+          mkdir -p "$tool_dir"
+          archive="node-v${NODE_VERSION}-linux-x64.tar.xz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" \
+            "https://nodejs.org/dist/v${NODE_VERSION}/${archive}"
+          echo "${NODE_SHA256}  $tool_dir/$archive" | sha256sum -c -
+          tar -xJf "$tool_dir/$archive" -C "$tool_dir" --strip-components=1
+          echo "$tool_dir/bin" >> "$GITHUB_PATH"
+
+      - name: Record toolchain
+        run: |
+          node --version
+          npm --version
+
+      - name: Install locked dependencies (no lifecycle scripts)
+        run: npm ci
+
+      - name: Registry signatures and provenance of installed packages
+        run: npm audit signatures
+
+      - name: Dependency audit
+        run: npm audit --audit-level=low
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Unit tests (navigation, translation coverage, appearance)
+        run: npm test
+
+      - name: Build and post-build checks (CSP-safe output, bundle licences)
+        run: npm run build
+
+      - name: Upload bundle inventory and notices
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-notices
+          path: |
+            frontend/dist/third-party-inventory.json
+            frontend/dist/THIRD-PARTY-NOTICES.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out repository (full history)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install gitleaks (hash-verified)
+        run: |
+          tool_dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$tool_dir"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $tool_dir/$archive" | sha256sum -c -
+          tar -xzf "$tool_dir/$archive" -C "$tool_dir" gitleaks
+          echo "$tool_dir" >> "$GITHUB_PATH"
+
+      - name: Scan full history
+        run: gitleaks git --redact --no-banner --exit-code 1 .

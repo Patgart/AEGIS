@@ -1,0 +1,490 @@
+### 10-build — started 2026-12-18T06:46:13Z
+--- [2026-12-18T06:46:13Z] $ bash /home/runner/work/AEGIS/AEGIS/deploy/release/build-image.sh /home/runner/work/_temp/deploy-work/scratch/context aegis-app-test:9be895f5c579 system
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 3.63kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#2 DONE 0.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 10.10MB 0.0s done
+#4 DONE 0.0s
+
+#5 [build 1/5] FROM docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#5 resolve docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e done
+#5 sha256:30956b39d068587215e43a90b92adb68cf04a49aaa0e9a62fa3a6a32402e9444 2.10MB / 18.82MB 0.1s
+#5 sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e 10.37kB / 10.37kB done
+#5 sha256:43563e7576dd8e2cf3dc78d604c1cc09b0c3d7e1c0d344ec64ded97e8dd9a338 1.75kB / 1.75kB done
+#5 sha256:a4aa1044a277058731c7cca19accb3f78e5aea5d0f9de5fb9071c8820bca6803 5.11kB / 5.11kB done
+#5 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 16.78MB / 30.20MB 0.1s
+#5 sha256:3f2bf87385c0abdf2ee17d94d5f95a269aae0d0ae8f349a95321b1b99fbb1956 2.10MB / 4.61MB 0.1s
+#5 sha256:30956b39d068587215e43a90b92adb68cf04a49aaa0e9a62fa3a6a32402e9444 18.82MB / 18.82MB 0.2s
+#5 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 30.20MB / 30.20MB 0.2s
+#5 sha256:3f2bf87385c0abdf2ee17d94d5f95a269aae0d0ae8f349a95321b1b99fbb1956 4.61MB / 4.61MB 0.1s done
+#5 sha256:b6bc45017ce74ae74f2edb2d847d65af0181bb4258589874ca90c68168b36aa3 248B / 248B 0.2s
+#5 extracting sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6
+#5 sha256:30956b39d068587215e43a90b92adb68cf04a49aaa0e9a62fa3a6a32402e9444 18.82MB / 18.82MB 0.3s done
+#5 sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 30.20MB / 30.20MB 0.3s done
+#5 sha256:b6bc45017ce74ae74f2edb2d847d65af0181bb4258589874ca90c68168b36aa3 248B / 248B 0.3s done
+#5 extracting sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6 0.8s done
+#5 extracting sha256:3f2bf87385c0abdf2ee17d94d5f95a269aae0d0ae8f349a95321b1b99fbb1956 0.1s
+#5 extracting sha256:3f2bf87385c0abdf2ee17d94d5f95a269aae0d0ae8f349a95321b1b99fbb1956 0.1s done
+#5 extracting sha256:30956b39d068587215e43a90b92adb68cf04a49aaa0e9a62fa3a6a32402e9444
+#5 extracting sha256:30956b39d068587215e43a90b92adb68cf04a49aaa0e9a62fa3a6a32402e9444 0.7s done
+#5 extracting sha256:b6bc45017ce74ae74f2edb2d847d65af0181bb4258589874ca90c68168b36aa3
+#5 extracting sha256:b6bc45017ce74ae74f2edb2d847d65af0181bb4258589874ca90c68168b36aa3 done
+#5 DONE 3.1s
+
+#6 [build 2/5] COPY requirements.lock /build/requirements.lock
+#6 DONE 0.0s
+
+#7 [build 3/5] COPY wheels/ /build/wheels/
+#7 DONE 0.1s
+
+#8 [runtime-system 2/2] RUN set -eu; [ -n "17.12-0+deb13u1" ] || { echo "LIBPQ5_VERSION is required" >&2; exit 1; };     apt-get update;     apt-get install -y --no-install-recommends "libpq5=17.12-0+deb13u1" login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 ;     apt-mark hold libpq5 $(echo "login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 " | sed "s/=[^ ]*//g") >/dev/null;     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+#8 ...
+
+#9 [build 4/5] COPY binary-wheels/ /build/binary-wheels/
+#9 DONE 0.0s
+
+#8 [runtime-system 2/2] RUN set -eu; [ -n "17.12-0+deb13u1" ] || { echo "LIBPQ5_VERSION is required" >&2; exit 1; };     apt-get update;     apt-get install -y --no-install-recommends "libpq5=17.12-0+deb13u1" login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 ;     apt-mark hold libpq5 $(echo "login.defs=1:4.17.5-0+deb13u1 passwd=1:4.17.5-0+deb13u1 " | sed "s/=[^ ]*//g") >/dev/null;     rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
+#8 0.232 Hit:1 http://deb.debian.org/debian trixie InRelease
+#8 0.234 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#8 0.245 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#8 0.254 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9615 kB]
+#8 0.356 Get:5 http://deb.debian.org/debian trixie-updates/main arm64 Packages [1108 B]
+#8 0.357 Get:6 http://deb.debian.org/debian-security trixie-security/main arm64 Packages [333 kB]
+#8 1.044 Fetched 10.0 MB in 1s (11.8 MB/s)
+#8 1.044 Reading package lists...
+#8 1.613 Reading package lists...
+#8 2.144 Building dependency tree...
+#8 2.346 Reading state information...
+#8 2.606 The following additional packages will be installed:
+#8 2.606   libcom-err2 libgssapi-krb5-2 libk5crypto3 libkeyutils1 libkrb5-3
+#8 2.607   libkrb5support0 libldap2 libsasl2-2 libsasl2-modules-db
+#8 2.608 Suggested packages:
+#8 2.608   krb5-doc krb5-user
+#8 2.608 Recommended packages:
+#8 2.608   krb5-locales libldap-common libsasl2-modules
+#8 2.641 The following NEW packages will be installed:
+#8 2.642   libcom-err2 libgssapi-krb5-2 libk5crypto3 libkeyutils1 libkrb5-3
+#8 2.642   libkrb5support0 libldap2 libpq5 libsasl2-2 libsasl2-modules-db
+#8 2.643 The following packages will be upgraded:
+#8 2.643   login.defs passwd
+#8 2.679 2 upgraded, 10 newly installed, 0 to remove and 0 not upgraded.
+#8 2.679 Need to get 2463 kB of archives.
+#8 2.679 After this operation, 4366 kB of additional disk space will be used.
+#8 2.679 Get:1 http://deb.debian.org/debian-security trixie-security/main arm64 login.defs all 1:4.17.5-0+deb13u1 [186 kB]
+#8 2.695 Get:2 http://deb.debian.org/debian-security trixie-security/main arm64 passwd arm64 1:4.17.5-0+deb13u1 [1205 kB]
+#8 2.707 Get:3 http://deb.debian.org/debian trixie/main arm64 libcom-err2 arm64 1.47.2-3+b12 [24.9 kB]
+#8 2.709 Get:4 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5support0 arm64 1.21.3-5+deb13u2 [33.2 kB]
+#8 2.709 Get:5 http://deb.debian.org/debian-security trixie-security/main arm64 libk5crypto3 arm64 1.21.3-5+deb13u2 [82.2 kB]
+#8 2.709 Get:6 http://deb.debian.org/debian trixie/main arm64 libkeyutils1 arm64 1.6.3-6 [9716 B]
+#8 2.709 Get:7 http://deb.debian.org/debian-security trixie-security/main arm64 libkrb5-3 arm64 1.21.3-5+deb13u2 [309 kB]
+#8 2.710 Get:8 http://deb.debian.org/debian-security trixie-security/main arm64 libgssapi-krb5-2 arm64 1.21.3-5+deb13u2 [128 kB]
+#8 2.712 Get:9 http://deb.debian.org/debian trixie/main arm64 libsasl2-modules-db arm64 2.1.28+dfsg1-9 [20.1 kB]
+#8 2.712 Get:10 http://deb.debian.org/debian trixie/main arm64 libsasl2-2 arm64 2.1.28+dfsg1-9 [55.6 kB]
+#8 2.712 Get:11 http://deb.debian.org/debian trixie/main arm64 libldap2 arm64 2.6.10+dfsg-1 [179 kB]
+#8 2.714 Get:12 http://deb.debian.org/debian trixie/main arm64 libpq5 arm64 17.12-0+deb13u1 [229 kB]
+#8 2.836 debconf: unable to initialize frontend: Dialog
+#8 2.836 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#8 2.836 debconf: falling back to frontend: Readline
+#8 2.836 debconf: unable to initialize frontend: Readline
+#8 2.836 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/aarch64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/aarch64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/aarch64-linux-gnu/perl-base /usr/lib/aarch64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 12.)
+#8 2.836 debconf: falling back to frontend: Teletype
+#8 2.840 debconf: unable to initialize frontend: Teletype
+#8 2.840 debconf: (This frontend requires a controlling tty.)
+#8 2.840 debconf: falling back to frontend: Noninteractive
+#8 3.431 Fetched 2463 kB in 0s (39.9 MB/s)
+#8 3.445 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 5654 files and directories currently installed.)
+#8 3.450 Preparing to unpack .../login.defs_1%3a4.17.5-0+deb13u1_all.deb ...
+#8 3.454 Unpacking login.defs (1:4.17.5-0+deb13u1) over (1:4.17.4-2) ...
+#8 3.486 Setting up login.defs (1:4.17.5-0+deb13u1) ...
+#8 3.509 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 5654 files and directories currently installed.)
+#8 3.513 Preparing to unpack .../passwd_1%3a4.17.5-0+deb13u1_arm64.deb ...
+#8 3.528 Unpacking passwd (1:4.17.5-0+deb13u1) over (1:4.17.4-2) ...
+#8 3.620 Setting up passwd (1:4.17.5-0+deb13u1) ...
+#8 3.659 Selecting previously unselected package libcom-err2:arm64.
+#8 3.659 (Reading database ... 
+(Reading database ... 5%
+(Reading database ... 10%
+(Reading database ... 15%
+(Reading database ... 20%
+(Reading database ... 25%
+(Reading database ... 30%
+(Reading database ... 35%
+(Reading database ... 40%
+(Reading database ... 45%
+(Reading database ... 50%
+(Reading database ... 55%
+(Reading database ... 60%
+(Reading database ... 65%
+(Reading database ... 70%
+(Reading database ... 75%
+(Reading database ... 80%
+(Reading database ... 85%
+(Reading database ... 90%
+(Reading database ... 95%
+(Reading database ... 100%
+(Reading database ... 5654 files and directories currently installed.)
+#8 3.664 Preparing to unpack .../0-libcom-err2_1.47.2-3+b12_arm64.deb ...
+#8 3.666 Unpacking libcom-err2:arm64 (1.47.2-3+b12) ...
+#8 3.684 Selecting previously unselected package libkrb5support0:arm64.
+#8 3.685 Preparing to unpack .../1-libkrb5support0_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.686 Unpacking libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#8 3.707 Selecting previously unselected package libk5crypto3:arm64.
+#8 3.708 Preparing to unpack .../2-libk5crypto3_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.709 Unpacking libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.730 Selecting previously unselected package libkeyutils1:arm64.
+#8 3.731 Preparing to unpack .../3-libkeyutils1_1.6.3-6_arm64.deb ...
+#8 3.733 Unpacking libkeyutils1:arm64 (1.6.3-6) ...
+#8 3.750 Selecting previously unselected package libkrb5-3:arm64.
+#8 3.751 Preparing to unpack .../4-libkrb5-3_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.752 Unpacking libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.788 Selecting previously unselected package libgssapi-krb5-2:arm64.
+#8 3.789 Preparing to unpack .../5-libgssapi-krb5-2_1.21.3-5+deb13u2_arm64.deb ...
+#8 3.790 Unpacking libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#8 3.811 Selecting previously unselected package libsasl2-modules-db:arm64.
+#8 3.812 Preparing to unpack .../6-libsasl2-modules-db_2.1.28+dfsg1-9_arm64.deb ...
+#8 3.813 Unpacking libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#8 3.830 Selecting previously unselected package libsasl2-2:arm64.
+#8 3.831 Preparing to unpack .../7-libsasl2-2_2.1.28+dfsg1-9_arm64.deb ...
+#8 3.832 Unpacking libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#8 3.852 Selecting previously unselected package libldap2:arm64.
+#8 3.853 Preparing to unpack .../8-libldap2_2.6.10+dfsg-1_arm64.deb ...
+#8 3.854 Unpacking libldap2:arm64 (2.6.10+dfsg-1) ...
+#8 3.879 Selecting previously unselected package libpq5:arm64.
+#8 3.880 Preparing to unpack .../9-libpq5_17.12-0+deb13u1_arm64.deb ...
+#8 3.881 Unpacking libpq5:arm64 (17.12-0+deb13u1) ...
+#8 3.923 Setting up libkeyutils1:arm64 (1.6.3-6) ...
+#8 3.926 Setting up libcom-err2:arm64 (1.47.2-3+b12) ...
+#8 3.930 Setting up libkrb5support0:arm64 (1.21.3-5+deb13u2) ...
+#8 3.933 Setting up libsasl2-modules-db:arm64 (2.1.28+dfsg1-9) ...
+#8 3.935 Setting up libk5crypto3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.944 Setting up libsasl2-2:arm64 (2.1.28+dfsg1-9) ...
+#8 3.947 Setting up libkrb5-3:arm64 (1.21.3-5+deb13u2) ...
+#8 3.950 Setting up libldap2:arm64 (2.6.10+dfsg-1) ...
+#8 3.954 Setting up libgssapi-krb5-2:arm64 (1.21.3-5+deb13u2) ...
+#8 3.958 Setting up libpq5:arm64 (17.12-0+deb13u1) ...
+#8 3.961 Processing triggers for libc-bin (2.41-12+deb13u6) ...
+#8 DONE 4.9s
+
+#10 [build 5/5] RUN set -eu; python -m venv /opt/venv;     /opt/venv/bin/pip install --no-cache-dir --no-index --require-hashes --no-deps       --find-links /build/wheels -r /build/requirements.lock;     if [ "system" = binary ]; then       /opt/venv/bin/pip install --no-cache-dir --no-index --no-deps /build/binary-wheels/*.whl; fi;     /opt/venv/bin/pip uninstall -y pip;     find /opt/venv -name '__pycache__' -prune -exec rm -rf {} +
+#10 2.791 Looking in links: /build/wheels
+#10 2.791 Ignoring tzdata: markers 'sys_platform == "win32"' don't match your environment
+#10 2.794 Processing ./build/wheels/asgiref-3.14.0-py3-none-any.whl (from -r /build/requirements.lock (line 1))
+#10 2.798 Processing ./build/wheels/django-6.1.4-py3-none-any.whl (from -r /build/requirements.lock (line 5))
+#10 2.827 Processing ./build/wheels/djangorestframework-3.18.3-py3-none-any.whl (from -r /build/requirements.lock (line 11))
+#10 2.831 Processing ./build/wheels/gunicorn-27.0.1-py3-none-any.whl (from -r /build/requirements.lock (line 15))
+#10 2.835 Processing ./build/wheels/psycopg-3.3.10-py3-none-any.whl (from -r /build/requirements.lock (line 19))
+#10 2.839 Processing ./build/wheels/sqlparse-0.6.1-py3-none-any.whl (from -r /build/requirements.lock (line 23))
+#10 2.860 Installing collected packages: sqlparse, psycopg, gunicorn, djangorestframework, django, asgiref
+#10 5.253 
+#10 5.254 Successfully installed asgiref-3.14.0 django-6.1.4 djangorestframework-3.18.3 gunicorn-27.0.1 psycopg-3.3.10 sqlparse-0.6.1
+#10 5.574 Found existing installation: pip 26.3
+#10 5.600 Uninstalling pip-26.3:
+#10 5.605   Successfully uninstalled pip-26.3
+#10 DONE 6.2s
+
+#11 [stage-3 1/8] RUN python -m pip uninstall -y -q pip && rm -rf /usr/local/lib/python3*/ensurepip
+#11 1.499 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#11 DONE 1.6s
+
+#12 [stage-3 2/8] RUN groupadd --system --gid 10001 aegis  && useradd --system --uid 10001 --gid aegis --no-create-home --shell /usr/sbin/nologin aegis
+#12 0.165 useradd warning: aegis's uid 10001 is greater than SYS_UID_MAX 999
+#12 DONE 0.2s
+
+#13 [stage-3 3/8] COPY --from=build /opt/venv /opt/venv
+#13 DONE 0.6s
+
+#14 [stage-3 4/8] COPY --chown=root:root manage.py /app/manage.py
+#14 DONE 0.0s
+
+#15 [stage-3 5/8] COPY --chown=root:root src/aegis/ /app/src/aegis/
+#15 DONE 0.0s
+
+#16 [stage-3 6/8] COPY --chown=root:root --chmod=0555 aegis-serve /app/bin/aegis-serve
+#16 DONE 0.0s
+
+#17 [stage-3 7/8] COPY --chown=root:root --chmod=0444 THIRD-PARTY-NOTICES.txt /app/THIRD-PARTY-NOTICES.txt
+#17 DONE 0.0s
+
+#18 [stage-3 8/8] WORKDIR /app
+#18 DONE 0.0s
+
+#19 exporting to image
+#19 exporting layers
+#19 exporting layers 1.0s done
+#19 writing image sha256:ced22139975dfcab072a95881ebd7d4115853f93ce5e9d75144aaddac0e36f9e done
+#19 naming to docker.io/library/aegis-app-test:9be895f5c579 done
+#19 DONE 1.0s
+built sha256:ced22139975dfcab072a95881ebd7d4115853f93ce5e9d75144aaddac0e36f9e linux/arm64 user=10001:10001
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:46:26Z] $ docker image inspect aegis-app-test:9be895f5c579 --format id={{.Id}} user={{.Config.User}} size={{.Size}} platform={{.Os}}/{{.Architecture}} labels={{json .Config.Labels}}
+id=sha256:ced22139975dfcab072a95881ebd7d4115853f93ce5e9d75144aaddac0e36f9e user=10001:10001 size=220140638 platform=linux/arm64 labels={"org.opencontainers.image.licenses":"AGPL-3.0-only","org.opencontainers.image.revision":"20aaa6071e1d44cbe72ae6c11a2c9a3b0ef6f8e6894333608c904e69d2dbf707","org.opencontainers.image.title":"AEGIS","org.opencontainers.image.version":"0.1.0.dev0"}
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:46:26Z] $ docker run --rm --network none aegis-app-test:9be895f5c579 python -c import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)
+3.14.11 6.1.4 3.3.10 impl=python libpq=170012 27.0.1
+--- exit=0 expected==0 ok
+# System libpq: Debian package, linked libraries and notice file (release builds only)
+--- [2026-12-18T06:46:26Z] $ docker run --rm --network none aegis-app-test:9be895f5c579 sh -c dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && apt-mark showhold && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright
+libpq5 17.12-0+deb13u1 arm64 source=postgresql-17/17.12-0+deb13u1
+libpq5
+login.defs
+passwd
+	linux-vdso.so.1 (0x0000fff18461b000)
+	libssl.so.3 => /lib/aarch64-linux-gnu/libssl.so.3 (0x0000fff184420000)
+	libcrypto.so.3 => /lib/aarch64-linux-gnu/libcrypto.so.3 (0x0000fff183e00000)
+	libgssapi_krb5.so.2 => /lib/aarch64-linux-gnu/libgssapi_krb5.so.2 (0x0000fff183d90000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000fff183ce0000)
+	libldap.so.2 => /lib/aarch64-linux-gnu/libldap.so.2 (0x0000fff183c60000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000fff183aa0000)
+	/lib/ld-linux-aarch64.so.1 (0x0000fff1845d0000)
+	libz.so.1 => /lib/aarch64-linux-gnu/libz.so.1 (0x0000fff183a60000)
+	libzstd.so.1 => /lib/aarch64-linux-gnu/libzstd.so.1 (0x0000fff183990000)
+	libkrb5.so.3 => /lib/aarch64-linux-gnu/libkrb5.so.3 (0x0000fff1838a0000)
+	libk5crypto.so.3 => /lib/aarch64-linux-gnu/libk5crypto.so.3 (0x0000fff183850000)
+	libcom_err.so.2 => /lib/aarch64-linux-gnu/libcom_err.so.2 (0x0000fff183820000)
+	libkrb5support.so.0 => /lib/aarch64-linux-gnu/libkrb5support.so.0 (0x0000fff1837f0000)
+	liblber.so.2 => /lib/aarch64-linux-gnu/liblber.so.2 (0x0000fff1837c0000)
+	libsasl2.so.2 => /lib/aarch64-linux-gnu/libsasl2.so.2 (0x0000fff183780000)
+	libkeyutils.so.1 => /lib/aarch64-linux-gnu/libkeyutils.so.1 (0x0000fff183750000)
+	libresolv.so.2 => /lib/aarch64-linux-gnu/libresolv.so.2 (0x0000fff183720000)
+afcc052a946b4117667527211b4ca303f07044f5585222f4c8f577e0764b2123  /usr/share/doc/libpq5/copyright
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:46:27Z] $ docker run --rm --network none aegis-app-test:9be895f5c579 python -c import importlib.util,sys;sys.exit(1 if importlib.util.find_spec('psycopg_binary') else 0)
+--- exit=0 expected==0 ok
+# Explicit final-stage file list: no build inputs or package installers in the image
+--- [2026-12-18T06:46:27Z] $ docker run --rm --network none aegis-app-test:9be895f5c579 sh -c ls -AR /app | head -40; found=$(find / -xdev \( -name "*.whl" -o -name "requirements*.lock" -o -name Dockerfile -o -name libpq5.version -o -path /build -o -path "/opt/venv/bin/pip*" -o -path "/usr/local/bin/pip*" -o -path "/usr/local/lib/python3*/site-packages/pip" -o -path "/usr/local/lib/python3*/ensurepip" \) -print 2>/dev/null); if [ -n "$found" ]; then echo "FAIL build artifacts present:"; echo "$found"; exit 1; fi; echo "PASS no wheels, lock files, Dockerfile or pip in the image"
+/app:
+THIRD-PARTY-NOTICES.txt
+bin
+manage.py
+src
+
+/app/bin:
+aegis-serve
+
+/app/src:
+aegis
+
+/app/src/aegis:
+__init__.py
+api
+ops
+release_manifest.json
+settings.py
+urls.py
+web
+wsgi.py
+
+/app/src/aegis/api:
+__init__.py
+boundary.py
+meta_policy.py
+pagination.py
+problems.py
+query.py
+request_id.py
+urls.py
+views.py
+
+/app/src/aegis/ops:
+__init__.py
+apps.py
+gate.py
+management
+readiness.py
+state.py
+PASS no wheels, lock files, Dockerfile or pip in the image
+--- exit=0 expected==0 ok
+# F-031: the runtime notices ship in the image (root-owned, read-only), identical to the reviewed file, and match the installed licences (checked from the image's own copy)
+--- [2026-12-18T06:46:27Z] $ docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh aegis-app-test:9be895f5c579 -c stat -c '%n %U:%G %a %s' /app/THIRD-PARTY-NOTICES.txt && sha256sum /app/THIRD-PARTY-NOTICES.txt && [ "$(sha256sum /app/THIRD-PARTY-NOTICES.txt | cut -d' ' -f1)" = '6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae' ] && [ "$(stat -c '%U:%G %a' /app/THIRD-PARTY-NOTICES.txt)" = 'root:root 444' ] && echo 'PASS notice digest 6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae (backend/THIRD-PARTY-NOTICES.txt)'
+/app/THIRD-PARTY-NOTICES.txt root:root 444 80176
+6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae  /app/THIRD-PARTY-NOTICES.txt
+PASS notice digest 6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae (backend/THIRD-PARTY-NOTICES.txt)
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:46:27Z] $ docker run --rm --network none --read-only --cap-drop ALL -v /home/runner/work/AEGIS/AEGIS/backend/apidev:/x/apidev:ro -w /x -e PYTHONPATH=/app/src:/x -e AEGIS_NOTICES_FILE=/app/THIRD-PARTY-NOTICES.txt --entrypoint python aegis-app-test:9be895f5c579 -m apidev.notices --check
+/app/THIRD-PARTY-NOTICES.txt (sha256 6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae) matches the installed runtime licences
+--- exit=0 expected==0 ok
+# Per-run synthetic release key, an untrusted key, and the trusted-signers file
+--- [2026-12-18T06:46:27Z] $ ssh-keygen -q -t ed25519 -N  -C aegis-test-release -f /home/runner/work/_temp/deploy-work/scratch/release-key
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:46:27Z] $ ssh-keygen -q -t ed25519 -N  -C untrusted -f /home/runner/work/_temp/deploy-work/scratch/untrusted-key
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:46:27Z] $ bash /home/runner/work/AEGIS/AEGIS/deploy/tests/build-fixture-releases.sh aegis-app-test:9be895f5c579 /home/runner/work/_temp/deploy-work/releases /home/runner/work/_temp/deploy-work/scratch/release-key
+release 0.1.0.dev0 (aegis-release/1) image sha256:ced22139975dfcab072a95881ebd7d4115853f93ce5e9d75144aaddac0e36f9e platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0:
+total 224332
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229602816 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root       744 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release f1 (aegis-release/1) image sha256:080954dffc1c45d0df42345572ec50a2ab9ca67d87386048d0e513539235e050 platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/f1:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root       854 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release f2 (aegis-release/1) image sha256:fd4dae64d5a3c780a837c34d241ea4a8853ab45cbfffffd62327cc14bca45ffb platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/f2:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1014 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release ffail (aegis-release/1) image sha256:6c76f8520ae09d3eb45de441b2efa9297abf0d53845e9cb943f291db3a78faea platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/ffail:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1110 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release fpartial (aegis-release/1) image sha256:e9c1610a311d1af5397315961ceaadd297a277e21dfc9dba98161e82b0323222 platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fpartial:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1296 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release fpartialfix (aegis-release/1) image sha256:10d1493053d776fc18694850081cff5e68bdf18d3e968055475bf2267d16a853 platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fpartialfix:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1302 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release fpartialbad (aegis-release/1) image sha256:229e6e49dbb2fa83ca9d25b0759a972c8f6e76240a7fed1583566197cc107d5e platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fpartialbad:
+total 224388
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1302 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release fnonatomic (aegis-release/1) image sha256:e33eb65be527d055e6fb79371302fd7e0caad3100fe076cf728345c63b183a03 platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fnonatomic:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1161 Dec 18 06:46 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:46 release.json.sig
+release fslow (aegis-release/1) image sha256:22bc1f870923e72d171e189b2c7ad731158bb0120a172dbd691dc3bd3c18e23e platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fslow:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:46 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:46 image.tar
+-rw-r--r-- 1 root root      1110 Dec 18 06:47 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:47 release.json.sig
+release f2 (aegis-release/1) image sha256:4bdf111cb013784f21652a00a9242b17c6163e1c0bb67985ba9aa81ad4f3b17d platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/f2-twin:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:47 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:47 image.tar
+-rw-r--r-- 1 root root      1014 Dec 18 06:47 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:47 release.json.sig
+release fpartialfix (aegis-release/1) image sha256:f80cb0cbac7538762d159329a9c5af2342ba874973f3e49784d74696d9d1f93f platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fpartialfix-twin:
+total 224388
+-rw-r--r-- 1 root root    102400 Dec 18 06:47 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:47 image.tar
+-rw-r--r-- 1 root root      1302 Dec 18 06:47 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:47 release.json.sig
+release fdbpin (aegis-release/1) image sha256:0f9e6620c34c27ad799d5c498386bdc467ec3d9062b8e633b0822f68d7e1a688 platform linux/arm64
+/home/runner/work/_temp/deploy-work/releases/fdbpin:
+total 224384
+-rw-r--r-- 1 root root    102400 Dec 18 06:47 bundle.tar
+-rw------- 1 root root 229657600 Dec 18 06:47 image.tar
+-rw-r--r-- 1 root root      1292 Dec 18 06:47 release.json
+-rw-r--r-- 1 root root       306 Dec 18 06:47 release.json.sig
+--- exit=0 expected==0 ok
+# Product release: 0.1.0.dev0
+# DEC-057: the product release is app-only: exactly the signed manifest, its signature, the AEGIS app image and the bundle
+--- [2026-12-18T06:47:11Z] $ bash -c ls -A '/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0'; [ "$(ls -A '/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0' | tr '\n' ' ')" = 'bundle.tar image.tar release.json release.json.sig ' ]
+bundle.tar
+image.tar
+release.json
+release.json.sig
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:47:11Z] $ python3 - /home/runner/work/_temp/deploy-work/releases/0.1.0.dev0
+format aegis-release/1 keys ['artifact', 'bundle', 'development', 'format', 'image', 'release']
+image.tar images: 1 tags [None]
+image.tar index manifests: 1
+bundle files: ['aegisctl', 'caddy/Caddyfile', 'caddy/site-integrated.caddy', 'caddy/site-relay.caddy', 'caddy/tls-acme-private.caddy', 'caddy/tls-acme.caddy', 'caddy/tls-files.caddy', 'caddy/tls-internal.caddy', 'compose.ipv6.yaml', 'compose.yaml', 'db-init/10-aegis-roles.sh']
+PASS app-only package: one AEGIS image, configuration and aegisctl; no third-party image or source archive
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:47:11Z] $ bash -c tar -xOf '/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/bundle.tar' compose.yaml | grep -nE '^ +(image|pull_policy):'
+27:    image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+28:    pull_policy: never
+54:    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+55:    pull_policy: never
+71:    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+72:    pull_policy: never
+93:    image: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+94:    pull_policy: never
+108:    image: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+109:    pull_policy: never
+--- exit=0 expected==0 ok
+--- [2026-12-18T06:47:11Z] $ bash -c for r in '/home/runner/work/_temp/deploy-work/releases'/*/release.json; do python3 -c 'import json,sys;m=json.load(open(sys.argv[1]));print(m["release"],m["image"]["id"],m["image"]["platform"],m["image"]["sha256"][:16],"development" if m["development"] else "")' "$r"; done
+0.1.0.dev0 sha256:ced22139975dfcab072a95881ebd7d4115853f93ce5e9d75144aaddac0e36f9e linux/arm64 7d0b06508ae3c754 
+f1 sha256:080954dffc1c45d0df42345572ec50a2ab9ca67d87386048d0e513539235e050 linux/arm64 554b261a8b9ea736 
+f2 sha256:4bdf111cb013784f21652a00a9242b17c6163e1c0bb67985ba9aa81ad4f3b17d linux/arm64 a203f6e5f7b4efbe 
+f2 sha256:fd4dae64d5a3c780a837c34d241ea4a8853ab45cbfffffd62327cc14bca45ffb linux/arm64 0e8bbf265c7e5fe5 
+fdbpin sha256:0f9e6620c34c27ad799d5c498386bdc467ec3d9062b8e633b0822f68d7e1a688 linux/arm64 d657009a2dab8cf2 
+ffail sha256:6c76f8520ae09d3eb45de441b2efa9297abf0d53845e9cb943f291db3a78faea linux/arm64 da8944a090731e6a 
+fnonatomic sha256:e33eb65be527d055e6fb79371302fd7e0caad3100fe076cf728345c63b183a03 linux/arm64 ac24e306eb44d57e 
+fpartial sha256:e9c1610a311d1af5397315961ceaadd297a277e21dfc9dba98161e82b0323222 linux/arm64 f36b79907b3f3b0f 
+fpartialbad sha256:229e6e49dbb2fa83ca9d25b0759a972c8f6e76240a7fed1583566197cc107d5e linux/arm64 5ecd1bf82c256b33 
+fpartialfix sha256:f80cb0cbac7538762d159329a9c5af2342ba874973f3e49784d74696d9d1f93f linux/arm64 7905a101e8c65e19 
+fpartialfix sha256:10d1493053d776fc18694850081cff5e68bdf18d3e968055475bf2267d16a853 linux/arm64 e32642be6c7be7f1 
+fslow sha256:22bc1f870923e72d171e189b2c7ad731158bb0120a172dbd691dc3bd3c18e23e linux/arm64 515daa1948785b49 
+--- exit=0 expected==0 ok

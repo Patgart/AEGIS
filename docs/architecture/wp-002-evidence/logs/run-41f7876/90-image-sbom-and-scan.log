@@ -1,0 +1,23 @@
+### 90-image-sbom-and-scan — started 2026-12-14T15:14:10Z
+docker save exit=0
+--- [2026-12-14T15:14:11Z] $ docker run --rm --network none -v /tmp/wp2final-scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+[0000] ERROR failed to fetch latest version: Get "https://toolbox-data.anchore.io/syft/releases/latest/VERSION": dial tcp: lookup toolbox-data.anchore.io on 10.255.255.53:53: dial udp 10.255.255.53:53: connect: network is unreachable
+--- exit=0
+--- [2026-12-14T15:14:13Z] $ python3 -c import json,sys;d=json.load(open('/tmp/wp2final-scratch/app-image.cdx.json'));c=d['components'];print(len(c),'components');[print(x.get('name'),x.get('version'),[l.get('license',{}).get('id') or l.get('license',{}).get('name') or l.get('expression') for l in x.get('licenses',[])]) for x in c if x.get('name') in ('psycopg','psycopg-binary','django','gunicorn','libpq5','openssl','libssl3t64','python')]
+2777 components
+django 6.1.4 ['BSD-3-Clause']
+gunicorn 27.0.1 ['MIT']
+libssl3t64 3.5.10-1~deb13u1 ['Apache-2.0', 'GPL-1.0-only', 'GPL-1.0-or-later', 'Artistic']
+openssl 3.5.10-1~deb13u1 ['Apache-2.0', 'GPL-1.0-only', 'GPL-1.0-or-later', 'Artistic']
+psycopg 3.3.10 ['LGPL-3.0-only']
+psycopg-binary 3.3.10 ['LGPL-3.0-only']
+python 3.14.11 []
+--- exit=0
+# Vulnerability scan attempt (needs a vulnerability database download)
+--- [2026-12-14T15:14:13Z] $ timeout 300 docker run --rm --network host -e HTTPS_PROXY -e https_proxy -e NO_PROXY -e no_proxy -e SSL_CERT_FILE=/ca.crt -v /root/.ccr/ca-bundle.crt:/ca.crt:ro -v /tmp/wp2final-scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c docker-archive:/work/app-image.tar -o table
+[0000] ERROR failed to fetch latest version: Get "https://toolbox-data.anchore.io/grype/releases/latest/VERSION": Forbidden (agent proxy: no rule or network setting allows this host)
+[0000]  WARN unable to check for vulnerability database update
+[0000]  WARN unable to check for vulnerability database update
+[0000]  WARN error updating db error=unable to download listing: Get "https://grype.anchore.io/databases/v6/latest.json": Forbidden (agent proxy: no rule or network setting allows this host)
+[0001] ERROR failed to load vulnerability db: database does not exist
+--- exit=1

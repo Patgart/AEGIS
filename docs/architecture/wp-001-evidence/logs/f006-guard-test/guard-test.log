@@ -1,0 +1,19 @@
+decoy project: aegisprobe-guardtest-1797250012-992
+decoy volume=aegisprobe-guardtest-1797250012-992_data container=435ffee3085c
+PASS no-disposable-flag (exit=64): REFUSED: set AEGIS_PROBE_DISPOSABLE=1 to confirm this Docker host is disposable
+PASS existing-project-resources (exit=64): REFUSED: existing container(s) already use Compose project aegisprobe-guardtest-1797250012-992: 435ffee3085c 
+PASS existing-project-volume-only (exit=64): REFUSED: existing volume(s) already use Compose project aegisprobe-guardtest-1797250012-992-vonly: aegisprobe-guardtest-1797250012-992-vonly_data 
+PASS bad-project-name (exit=64): REFUSED: project name must match ^aegisprobe-[a-z0-9-]+$
+PASS nonempty-scratch (exit=64): REFUSED: /tmp/guardtest.8O3F/nonempty exists and is not empty
+PASS scratch-in-checkout (exit=64): REFUSED: /home/user/AEGIS/docs/architecture/wp-001-evidence/scratch is inside the checkout /home/user/AEGIS
+PASS scratch-is-home (exit=64): REFUSED: unsafe path /root
+PASS scratch-symlink (exit=64): REFUSED: /tmp/guardtest.8O3F/link is a symlink
+PASS same-scratch-and-log (exit=64): REFUSED: scratch and log dirs must differ
+PASS volume-only decoy survived
+PASS decoy volume survived
+PASS decoy container survived
+PASS sentinel file survived
+PASS no scratch/log dirs created
+PASS nothing created in checkout
+decoys removed by ID
+RESULT: PASS

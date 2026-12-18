@@ -1,0 +1,102 @@
+### 60-upgrade-release-2 — started 2026-12-14T16:32:58Z
+# Pre-update known state and backup (host-side, administrator-initiated)
+schema_state exit=0
+pg_dump exit=0
+--- [2026-12-14T16:32:59Z] $ cat /home/runner/work/_temp/probe-scratch/records/pre-r2.state.json /home/runner/work/_temp/probe-scratch/records/pre-r2.rows /home/runner/work/_temp/probe-scratch/records/pre-r2.dump.sha256
+{
+ "applied": [
+  "probecore.0001_initial"
+ ],
+ "database": "aegis",
+ "release": "1",
+ "schema": "aegis",
+ "tables": {
+  "django_migrations": "34452c5c3f046ade5782a0bc9c4b9fe6e21f5d28602ec30a3279a2365ce5fd51",
+  "probecore_item": "b763deaabcd3086f554ece120d71878e0037faa7b09fd0bd5f73929c1e87be41"
+ }
+}
+ERROR:  relation "aegis.probeupgrade_tag" does not exist
+LINE 1: ...e_item)||' tags='||coalesce((select count(*) from aegis.prob...
+                                                             ^
+106f40bbccfa2b7a21e14352af72cc87e14b408ef622f0a40228669e8b3cf7ff  pre-r2.dump
+--- exit=0 expected==0 ok
+# Migrate first, then replace the app only if the migration job succeeded
+--- [2026-12-14T16:32:59Z] $ migrate_job 2 aegis
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Running
+migration lock acquired
+Operations to perform:
+  Apply all migrations: probecore, probeupgrade
+Running migrations:
+  Applying probeupgrade.0001_initial... OK
+migration lock released
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:01Z] $ C --profile caddy up -d --wait
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Running
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Recreate
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Recreated
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Recreate
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Recreated
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Running
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Starting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Started
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Starting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Started
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Starting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Started
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:08Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:08Z] $ psql_q select label from aegis.probeupgrade_tag order by id
+SYNTHETIC-0
+SYNTHETIC-1
+SYNTHETIC-2
+--- exit=0 expected==0 ok
+# The new table is covered by the runtime role's default privileges
+--- [2026-12-14T16:33:08Z] $ app_manage 2 aegis role_check --as app
+principal user=aegis_app session=aegis_app schema=aegis
+role flags superuser=False createrole=False createdb=False replication=False bypassrls=False memberships=0
+PASS select business table: expected ALLOWED, observed ALLOWED (00000)
+PASS insert business row: expected ALLOWED, observed ALLOWED (00000)
+PASS update business row: expected ALLOWED, observed ALLOWED (00000)
+PASS delete business row: expected ALLOWED, observed ALLOWED (00000)
+PASS read migration history: expected ALLOWED, observed ALLOWED (00000)
+PASS write migration history: expected DENIED, observed DENIED (42501 permission denied for table django_migrations)
+PASS truncate business table: expected DENIED, observed DENIED (42501 permission denied for table probecore_item)
+PASS create table in app schema: expected DENIED, observed DENIED (42501 permission denied for schema aegis)
+PASS create table in public: expected DENIED, observed DENIED (42501 permission denied for schema public)
+PASS alter business table: expected DENIED, observed DENIED (42501 must be owner of table probecore_item)
+PASS create index: expected DENIED, observed DENIED (42501 must be owner of table probecore_item)
+PASS drop business table: expected DENIED, observed DENIED (42501 must be owner of table probecore_item)
+PASS create schema: expected DENIED, observed DENIED (42501 permission denied for database aegis)
+PASS create temporary table: expected DENIED, observed DENIED (42501 permission denied to create temporary tables in database "aegis")
+PASS create role: expected DENIED, observed DENIED (42501 permission denied to create role)
+PASS assume migrator role: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_migrator")
+PASS assume runtime role: expected ALLOWED, observed ALLOWED (00000)
+PASS assume bootstrap superuser: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_bootstrap")
+PASS assume pg_read_server_files: expected DENIED, observed DENIED (42501 permission denied to set role "pg_read_server_files")
+PASS read server file: expected DENIED, observed DENIED (42501 permission denied for function pg_read_file)
+PASS run server program: expected DENIED, observed DENIED (42501 permission denied to COPY to or from an external program)
+PASS create untrusted extension: expected DENIED, observed DENIED (42501 permission denied to create extension "dblink")
+PASS alter system: expected DENIED, observed DENIED (42501 permission denied to set parameter "work_mem")
+PASS create database: expected DENIED, observed DENIED (42501 permission denied to create database)
+role_check app: PASS
+--- exit=0 expected==0 ok
