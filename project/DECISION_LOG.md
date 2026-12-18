@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-056 / SEC-009 — Browser execution approval and artifact boundary (2026-12-18 UTC)
+
+- **PO decision at `20aaa6071e1d44cbe72ae6c11a2c9a3b0ef6f8e6894333608c904e69d2dbf707`:** Accept hash-pinned browser staging and non-root sandboxed execution for the tested disposable CI setup. Close F-035. Require correction of the post-browser artifact handoff under F-036 before accepting preview CI.
+- **App-image applicability:** Carry forward the three existing decisions for the exact reverified candidate app images only. Keep the default registration and release gates. See [COORD-20261218-PO-002](AGENT_COORDINATION.md#coord-20261218-po-002--wp-003-browser-execution-approval-and-artifact-isolation).
+
 ### DEC-028 / DEC-056 / SEC-009 — Packaged preview and browser verification (2026-12-18 UTC)
 
 - **PO decision at `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe`:** Approve explicit refusal of invalid proxy mode while preserving absent-mode integrated throttling. Approve locked Playwright for tests only. Require F-035 browser privilege isolation and revalidation on both architectures before the preview slice is accepted.

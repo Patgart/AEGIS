@@ -54,3 +54,5 @@ The pinned frontend stack and TypeScript exception are approved. Preserve the sa
 - **Open item (superseded for the packaged preview by the entry above).** CI does not run a real browser. The Playwright smoke check is local evidence only, because adding Playwright would be a further consequential dev dependency. The PO can request it as a CI job.
 
 At `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe`, PO approved pinned Playwright as a CI-only browser harness. F-035 requires non-root and isolated browser execution before accepting the packaged preview CI. See [COORD-20261218-PO-001](../../project/AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation).
+
+At `20aaa6071e1d44cbe72ae6c11a2c9a3b0ef6f8e6894333608c904e69d2dbf707`, PO accepted the pinned non-root sandboxed browser execution and closed F-035 for the disposable CI setup. F-036 remains open on how the privileged suite collects browser artifacts. Preview CI acceptance awaits that correction. See [COORD-20261218-PO-002](../../project/AGENT_COORDINATION.md#coord-20261218-po-002--wp-003-browser-execution-approval-and-artifact-isolation).

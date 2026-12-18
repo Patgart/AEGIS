@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 browser execution and artifact handoff — 2026-12-18 UTC
+
+- **RSK-018 / RSK-036:** F-035 evidence confirms browser sandbox and runner privilege drop. F-036 tracks privileged reads of browser-owned screenshot paths; verify unprivileged, bounded artifact collection.
+- **RSK-019 / RSK-021 / RSK-034:** Both rebuilt app images support the three exact-image applicability decisions. Future default image, release notices and final route verification stay gated. F-018 and existing risk ratings remain in force. See [COORD-20261218-PO-002](AGENT_COORDINATION.md#coord-20261218-po-002--wp-003-browser-execution-approval-and-artifact-isolation).
+
 ### WP-003 packaged preview review — 2026-12-18 UTC
 
 - **RSK-018 / RSK-036:** F-035 tracks root browser execution without Chromium sandboxing in disposable CI. Separate browser execution from privileged fixture orchestration and verify sandboxing or equivalent isolation. Product routes and production privilege boundaries remain closed.
