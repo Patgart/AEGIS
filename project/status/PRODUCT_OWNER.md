@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-17T23:42:13Z |
+| Last updated (UTC) | 2026-12-18T06:01:17Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 In Progress on packaged frontend/API preview. WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-028](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7813955445) at `547f6b38c1705a60d7eb42d375f2d899d45ab42e0dd428f0a9f3eff87842cf72` (tested), submitted `21aeeca21a3ac30545051b8d478d4a8e3050f0c6553c53368143b4197a9b20ba` |
+| Active work | WP-003 Changes Requested on browser CI isolation (F-035). WP-002 blocked on F-018. |
+| Latest reviewed handoff | [DEV-029](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7831463044) at `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe` (tested), submitted `9af7df9d0371a1f76bda0c3815a604ab0fe6ac8591666043797fa844490c8b61` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-033 and F-034 are closed in the unregistered fixture scope. The contract is unchanged. The two Perl and one SQLite dispositions are approved for the exact rebuilt app images. Both deployment jobs failed. Local Docker access was denied and full deployment logs were unavailable through the connector. Default production routes and packaged acceptance remain gated.
+Reviewed the packaged preview and approved test-only Playwright and invalid-mode refusal. F-035 requires non-root browser execution and isolation. The three prior scanner applicability decisions are approved for the exact rebuilt app images. Both deployment jobs failed. Local Docker access was denied and full deployment logs were unavailable through the connector. Default registration and WP-003 packaged acceptance remain gated.
 
 ## Next action
 
-DEV executes [COORD-20261217-PO-011](../AGENT_COORDINATION.md#coord-20261217-po-011--wp-003-boundary-acceptance-and-packaged-preview-assignment) within PO-008 for the disposable packaged preview. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261218-PO-001](../AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation) within PO-008 for the browser CI correction. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

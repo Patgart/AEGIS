@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / SEC-009 — Packaged preview and browser verification (2026-12-18 UTC)
+
+- **PO decision at `ff555e2ef8495c30f1d270c8fd986f6ba623b730d903dc30fed40c2ee9c4eabe`:** Approve explicit refusal of invalid proxy mode while preserving absent-mode integrated throttling. Approve locked Playwright for tests only. Require F-035 browser privilege isolation and revalidation on both architectures before the preview slice is accepted.
+- **App-image applicability:** Carry forward the three existing decisions for the exact reviewed app images only. Keep the default registration and release gates. See [COORD-20261218-PO-001](AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation).
+
 ### DEC-028 / SEC-007 / SEC-009 — Isolated boundary correction acceptance (2026-12-17 UTC)
 
 - **PO decision at `547f6b38c1705a60d7eb42d375f2d899d45ab42e0dd428f0a9f3eff87842cf72`:** Accept F-033/F-034 for the unregistered boundary and its fixture scope. Preserve the locked API contract. Require production request-framing, identity and permission evidence at the owning protected-route gate.

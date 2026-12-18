@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 packaged preview review — 2026-12-18 UTC
+
+- **RSK-018 / RSK-036:** F-035 tracks root browser execution without Chromium sandboxing in disposable CI. Separate browser execution from privileged fixture orchestration and verify sandboxing or equivalent isolation. Product routes and production privilege boundaries remain closed.
+- **RSK-019 / RSK-021 / RSK-034:** Both proxy-mode previews and candidate inventories have evidence. Both reverified app images support the three exact-image applicability decisions. Future default image, release notices and final route verification stay gated. F-018 and existing risk ratings remain in force. See [COORD-20261218-PO-001](AGENT_COORDINATION.md#coord-20261218-po-001--wp-003-preview-review-and-browser-ci-isolation).
+
 ### WP-003 isolated boundary correction — 2026-12-17 UTC
 
 - **RSK-008 / RSK-009:** F-033/F-034 closed for the isolated fixture. Runtime request framing, real identity and resource policy verification remain at the protected route gate.
