@@ -130,7 +130,10 @@ jobs:
 
       - name: Print raw logs
         if: always()
+        # The suite keeps its work and log directories root-only while it runs (F-035); hand the
+        # logs back to the runner account for printing and upload once the suite has finished.
         run: |
+          [ ! -d "$RUNNER_TEMP/deploy-logs" ] || sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
           for f in "$RUNNER_TEMP"/deploy-logs/*; do
             [ -f "$f" ] || continue
             echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
