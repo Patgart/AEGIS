@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Packaged frontend/API preview (COORD-20261217-PO-011)
 
-Status: preview reviewed in COORD-20261218-PO-001 (Changes Requested on browser CI execution, F-035); the F-035 correction is submitted as COORD-20261218-DEV-030 (last section). Everything here is a disposable
+Status: preview reviewed in COORD-20261218-PO-001 (F-035) and COORD-20261218-PO-002 (F-035 closed; Changes Requested on the screenshot handoff, F-036); the F-036 correction is submitted as COORD-20261219-DEV-031 (last section). Everything here is a disposable
 preview. The release image, the release bundle, `aegis.urls`, `aegis.settings`, the production
 Compose file, the Caddy configuration and the forwarding trust are unchanged. Nothing was pushed,
 signed or published. The locked contract is unchanged (`1.0.0-proposal.5`, SHA-256
@@ -276,3 +276,93 @@ in-container tree listing, were already present at `ff555e2`, and do not affect 
 Extracted logs: `logs/run-20aaa60-amd64/`, `logs/run-20aaa60-arm64/`. These results are
 preview/test-tooling evidence, not product evidence: no route, Compose service or default is
 registered.
+
+## F-036 correction: screenshot handoff without privileged reads (COORD-20261218-PO-002)
+
+PO-002 found that, after the unprivileged browser run, the root suite enumerated and copied
+`*.png` paths straight from the browser-owned run directory, so a privileged read could follow a
+browser-controlled link. Correction (test tooling only; product code, contract, pinned browser
+and sandbox unchanged):
+
+- **Two halves, one stream.** `deploy/tests/browser/shots-send.py` runs as the browser account
+  (via the same `setpriv` drop; the suite feeds the script on stdin, so the account never runs a
+  file it could have changed). It opens the run directory with `O_NOFOLLOW`, sends only regular
+  files with one link, at most 4 MiB, re-checked with `fstat` after `O_NOFOLLOW|O_NONBLOCK`
+  open, and reports anything else as a refused entry. `shots-receive.py` runs in the suite and
+  reads only its standard input: header lines at most 256 bytes, stream at most 16 MiB, exactly
+  the three expected names once each, no refused entry, each file a PNG (signature, IHDR first,
+  1–8192 px). Nothing is written unless the whole stream is admitted; files are then created
+  in a new directory `logs/browser-preview/` (refused if it exists) with
+  `O_CREAT|O_EXCL|O_NOFOLLOW`, mode 0644, and each admitted file is logged with size,
+  dimensions and SHA-256.
+- **No browser process during the handoff.** After the browser script returns, the suite waits
+  up to 15 s until no process runs under the account (Chrome's helpers exit asynchronously);
+  anything left is a mismatch.
+- **Cleanup.** The account empties its own run directory (`find -mindepth 1 -delete`); the suite
+  then removes only the empty directory with `rmdir`. Work and log directories stay 0700 root.
+- **Refusal fixtures.** `shots-handoff-test.py` generates synthetic inputs and runs the same
+  sender and receiver: routine screenshots admitted byte-identical; refused with nothing written
+  and the synthetic secret never in the stream: link to a root-only synthetic file, link to a
+  directory, dangling link, hard link, FIFO, directory, oversize file, non-PNG content, oversized
+  PNG dimensions, extra file, missing file, misnamed file, too many entries, run directory
+  replaced by a link; crafted streams: traversal and absolute names, duplicate, truncated,
+  trailing data, wrong count, bad magic, declared and total size limits, non-ASCII and overlong
+  headers, empty stream; existing destination refused; sender refuses root. Section 38 runs it as
+  root with the sender under the browser account (29 cases); `ci.yml` runs it as the runner user
+  (28 cases, no root case).
+
+### Found while verifying (both fixed in `a1ba543`)
+
+- **Browser account UID shared with PostgreSQL.** The new leftover-process check failed on both
+  architectures at `d07ab86`: the processes under the account's UID were `postgres`.
+  `useradd --system` had given `aegis-browser` UID 999 on the runners, the UID of the postgres
+  user in the official PostgreSQL image, whose container processes share the host PID
+  namespace. This also applies to the F-035 runs at `20aaa60` (UID 999 recorded there): the
+  account could have signalled the fixture database processes. It had no Docker access and no
+  path to their volumes. `deploy.yml` now creates the account with fixed UID/GID 61999, and
+  section 38 checks that no process at all runs under the account's UID before anything starts
+  as the account; if one does, the browser checks are NOT RUN with a mismatch. The earlier
+  `pkill -u` cleanup step was removed, because with a shared UID it killed PostgreSQL processes
+  of the disposable installations (it ran in the `d07ab86` jobs after the check failed).
+- **New Grype findings in the app image.** The Grype DB built 2026-12-19T06:18:18Z reports two
+  High, not-fixed FTS5 heap overflows in `libsqlite3-0 3.46.1-7+deb13u2`
+  (CVE-2026-154739 `fts5ExprNearIsMatch()`, CVE-2026-154740 `fts5MergePrefixLists()`); both need
+  SQL execution on, or a crafted database file for, an SQLite connection. Section 35 now checks
+  in the running product app that no gunicorn process maps `libsqlite3` or `_sqlite3`, with a
+  positive control (the check sees the library after `import sqlite3`). Two DEV
+  `not-applicable` dispositions scoped to that package version, the app artifact and both
+  platforms are added for PO review (SEC-009); they are not a risk acceptance.
+
+Local run (working tree identical to `a1ba543`, binary variant): 344 ok, 0 mismatches; section 35
+17/0 (3 gunicorn processes, no SQLite mapping, control passed); section 38 87/0; browser 43/43;
+handoff admitted 3 screenshots; fixtures 29/29. Logs: `logs/local-a1ba543/`.
+
+### CI evidence for the F-036 correction (tested `a1ba543129cf…`)
+
+Tested revision `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`. The first
+CI run of the handoff at `d07ab863dfd0…` (deploy run 50488602683) passed the handoff and all
+fixtures on both architectures and exposed the two items above (section 38 85/1 and section 90
+45/4 on each architecture).
+
+| Item | amd64 (job 155795200887) | arm64 (job 155795200530) |
+| --- | --- | --- |
+| Runner image | ubuntu-24.04 20261129.29.1 | ubuntu-24.04-arm 20261213.212.1 |
+| Suite total | 706 ok, 2 mismatches | 706 ok, 2 mismatches |
+| Mismatches | `image-db.grype`, `image-proxy.grype` (F-018) | same |
+| Section 10 / 35 / 37 / 38 / 90 | 15/0, 17/0, 64/0, 87/0, 45/2 | same |
+| Browser account | `aegis-browser` uid 61999, no process under it before start | same |
+| Browser executable SHA-256 | `f97d08df3502…c764ad` (unchanged since staging) | `bbef7a14b8e2…dc5300` (unchanged) |
+| Browser checks | 43 passed, 0 failed; renderers `Seccomp: 2`, own user namespace | same |
+| Leftover browser processes | none after 1 check | none after 1 check |
+| Handoff | 3 admitted: overview 68,314 B `a7ccab11…`, settings 62,127 B `6768423e…`, compact menu 50,847 B `0315fb3b…` | identical sizes and hashes |
+| Refusal fixtures | 29/29 | 29/29 |
+| SQLite in the running app | 3 gunicorn processes, none maps it; control passed | same |
+| App image | `sha256:bccfda1063e94734a78bef553f2249acf23575bb3a26b7357c3b66a75b0d1640` | `sha256:71f555b90b55eb163a8cdcb3996e52be45da1371caf90c31254dea6817e13f46` |
+| Preview candidate | `sha256:ab1fe168ba8ed638a153a9c2fa0feefbddb45605eb898f31c803ea7cae054f4b` | `sha256:46ffd8fd49230f2d4daf86a27aada0107c851ee3cce9e86b190b2df39134201a` |
+| App gate (Grype DB 2026-12-19T06:18:18Z) | 0 fixable Critical/High, 0 without in-scope disposition | same |
+
+CI workflow run 50491594232 (push; lint, types, pytest 590 + 1 skipped, schema, PostgreSQL
+contention, DRF probe, fixtures 28/28 as the runner user) and PostgreSQL 19 comparison
+50491594215 passed. Deploy run 50491594203 fails only on the two official-image gates (F-018,
+unchanged). Extracted logs: `logs/run-a1ba543-amd64/`, `logs/run-a1ba543-arm64/`. Preview and
+test-tooling evidence only: no route, Compose service or default is registered.

@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-18T07:12:20Z |
+| Last updated (UTC) | 2026-12-19T13:35:48Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | WP-003 — Application shell, API and internationalisation (isolated development under DEC-058). WP-002 implementation blocked on F-018 for acceptance and release. WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | PO-001 (2026-12-18) reviewed DEV-029 (packaged preview), approved the invalid-mode refusal and test-only Playwright 1.66.1, approved SEC-009 for the `ff555e2` app digests and raised F-035 (browser ran inside the root suite, sandbox off). Submitted as COORD-20261218-DEV-030: pinned Chrome Headless Shell 161.0.8219.4 staged read-only by root, browser runner as unprivileged `aegis-browser` via `setpriv` with Chromium's sandbox on, suite work/log directories 0700. Default routes closed. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. |
-| Authorised scope | PO-001 2026-12-18: correct F-035 in CI and disposable preview tooling (done, in review); continue PO-008 release preparation in the same scope. Gated on WP-002 and PO review: default registration, release packaging, production Compose, proxy trust. Excluded: production protected routes, new mandatory services, merge, publication. |
+| Current state | PO-002 (2026-12-18) closed F-035, approved SEC-009 for the `20aaa60` app digests and raised F-036 (the root suite copied screenshots from the browser-owned directory). Submitted as COORD-20261219-DEV-031: the browser account streams the screenshots and the suite admits only the expected bounded PNGs from that stream; browser account on fixed UID 61999 with an exclusivity check (UID 999 had been shared with PostgreSQL containers, disclosed); SQLite FTS5 CVE-2026-154739/154740 assessed with a runtime check and DEV dispositions for PO review. Default routes closed. WP-002: F-018 open, manual survey due 2026-12-23 05:17 UTC. |
+| Authorised scope | PO-002 2026-12-18: correct F-036 in CI and disposable preview tooling (done, in review); continue PO-008 release preparation in the same scope. Gated on WP-002 and PO review: default registration, release packaging, production Compose, proxy trust. Excluded: production protected routes, new mandatory services, merge, publication. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `9af7df9`; PO commit `02f9359` (PO-001) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-001. |
-| Last implementation / tested revision | `20aaa6071e1d` (F-035 correction). ci 50242505911 green; deploy 50242505805: 698 ok per architecture (section 38 80/0, browser 43/43 as uid 999 with sandbox), only the two F-018 gates fail. |
-| Current objective | PO review of DEV-030; F-018 manual survey 2026-12-23 05:17 UTC |
-| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001, F-035 raised); DEV-030 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `4dcc863`; PO commit `77dac09` (PO-002) fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-002. |
+| Last implementation / tested revision | `a1ba543129cf` (F-036 correction). ci 50491594232 green; deploy 50491594203: 706 ok per architecture (section 38 87/0, browser 43/43 as uid 61999, handoff 3 admitted, fixtures 29/29), only the two F-018 gates fail. |
+| Current objective | PO review of DEV-031; F-018 manual survey 2026-12-23 05:17 UTC |
+| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); DEV-031 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -99,19 +99,20 @@
 - **Boundary corrections (PO-010 2026-12-17).** Acknowledged PO-010. F-033: `X-CSRFToken` is the only token source; non-empty non-JSON bodies are 415 after CSRF and before permission. F-034: CSRF rejections log only a fixed reason code and the request ID. 29 regressions. Submitted DEV-028.
 - **Packaged preview (PO-011 2026-12-18).** Acknowledged PO-011. `aegis.web.shell` (strict CSP, immutable hashed assets, navigation fallback that leaves API, asset, health and fixture paths alone) and `aegis.api.meta_policy` (option C by `AEGIS_PROXY_MODE`; invalid refuses start-up), both unregistered. Disposable candidate = app image + `frontend/dist`; suite section 38 with exact image scope, notices and inventory, HTTP and browser checks through Caddy and the relay, mode matrix with 429. 112 new unit tests. Evidence `docs/architecture/wp-003-evidence/packaged-preview.md`. Submitted DEV-029.
 - **F-035 browser isolation (PO-001 2026-12-18).** Acknowledged PO-001. Pinned Chrome Headless Shell 161.0.8219.4 by archive SHA-256 (`deploy/tests/browser/chromium.lock`, cross-checked against Playwright's CDN copy), staged root-owned and read-only by `stage-browser.sh` with a manifest; section 38 runs the browser script as `aegis-browser` via `setpriv` (no groups, capabilities or new privileges, no Docker access) with `chromiumSandbox: true` (AppArmor userns profile for that binary on Ubuntu runners); suite work/log directories 0700. Browser checks 43/43 on both architectures. Submitted DEV-030.
+- **F-036 screenshot handoff (PO-002 2026-12-18).** Acknowledged PO-002. `shots-send.py` (browser account, no link following, bounded) streams the screenshots; `shots-receive.py` (suite, stdin only) admits exactly the expected bounded PNGs into a new directory or nothing; 29 synthetic refusal fixtures. Verification found the browser account on UID 999 shared with PostgreSQL containers (now fixed UID 61999 plus exclusivity check) and two new High SQLite FTS5 findings (runtime check, DEV dispositions). Submitted DEV-031.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001 | PO-001 answered in DEV-030; F-018 survey due 2026-12-23 05:17 UTC |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029 (reviewed by PO), COORD-20261218-DEV-030 | DEV-030 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002 | PO-002 answered in DEV-031; F-018 survey due 2026-12-23 05:17 UTC |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031 | DEV-031 open; awaiting PO review |
 
 ## Required approvals and decisions
 
 | Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-003 / DEV-030 | Review the F-035 correction and decide closure; decide carry-forward of the Perl/SQLite applicability to the two new app image digests (`0ab54bf3…`, `ced22139…`) | PO (SEC-009) |
+| WP-003 / DEV-031 | Review the F-036 correction and decide closure; review the UID 999 disclosure for the F-035 evidence; decide the two SQLite FTS5 dispositions and the Perl/SQLite carry-forward for the new app digests (`bccfda10…`, `71f555b9…`) | PO (SEC-009) |
 | WP-002 / F-018 | Manual dual-architecture survey on 2026-12-23 05:17 UTC; re-pin only passing official digests | DEV runs; PO reviews; human owner for production dependency decisions |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
@@ -155,6 +156,7 @@
 | WP-003 pre-registration (section 37) at `5da001a` and `dd294b2` (GitHub amd64 and arm64, system libpq) | PASS: section 37 58 matched, 0 mismatched per architecture in deploy 50030229073 and 50034221719; at `dd294b2` 590 matched per architecture, only the two F-018 gates fail. ci 50034221559 green (pytest 231 + 1 skipped, schema 5, smoke, audits, PostgreSQL 36) | DEV-025 |
 | WP-003 boundary corrections F-033/F-034 at `547f6b3` (local and GitHub amd64/arm64) | PASS: pytest 478 + 1 skipped (29 new boundary regressions, 22 of them fail on `be620f7`), schema parity 5, runtime smoke; deploy 618 ok per architecture, only the two F-018 gates fail; ci 50104537236 green | DEV-028 |
 | WP-003 packaged frontend/API preview at `ff555e2` (local and GitHub amd64/arm64) | PASS: pytest 590 + 1 skipped (112 new), runtime smoke; deploy 690 ok per architecture, section 38 72/0, browser checks 36/36 (Chromium 161), only the two F-018 gates fail; ci 50230633754 green | DEV-029 |
+| WP-003 F-036 screenshot handoff at `a1ba543` (local and GitHub amd64/arm64) | PASS: handoff admitted 3 screenshots, fixtures 29/29 (28/28 in ci), browser 43/43 as uid 61999 with an exclusive-UID check, section 35 SQLite not loaded (with control), section 38 87/0; deploy 706 ok per architecture, only the two F-018 gates fail; ci 50491594232 green. At `d07ab86`: UID clash and two new SQLite findings (disclosed, fixed) | DEV-031 |
 | WP-003 F-035 browser isolation at `20aaa60` (local and GitHub amd64/arm64) | PASS: browser 43/43 per architecture as unprivileged `aegis-browser` (uid 999, no capabilities, no_new_privs, no Docker access), pinned archive and executable hashes, sandbox on (renderer seccomp 2, own user namespace); section 38 80/0; deploy 698 ok per architecture, only the two F-018 gates fail; ci 50242505911 green | DEV-030 |
 | WP-003 isolated API foundation at `be620f7` (local and GitHub amd64/arm64) | PASS: pytest 449 + 1 skipped (pager vs reference model, boundary with CSRF enforced), schema parity 5, runtime smoke incl. unregistered-module checks (also in the image, section 37 64/0); deploy 618 ok per architecture, only the two F-018 gates fail; ci 50077174251 green | DEV-027 |
 | WP-002/003 image corrections at `c03ea9b` (GitHub amd64 and arm64, system libpq, IPv6, scans) | PASS: 618 ok per architecture in `summary.txt` (DEV-026 reported 602, a counting error), only the two F-018 gates fail; section 10 15/0 (notice path, mode, digest, licence match), 37 64/0 (clean startup, 404/200/404), 90 app gate 0 undisposed with Perl evidence. ci 50045934169 green | DEV-026 |
@@ -177,7 +179,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261218-DEV-030 at the submitted head (F-035 correction, new app image digests); decide the main-target integration path.
+**PO:** review COORD-20261219-DEV-031 at the submitted head (F-036 correction, UID disclosure, SQLite dispositions, new app image digests); decide the main-target integration path.
 **DEV:** address review findings; run the manual F-018 survey on 2026-12-23 at 05:17 UTC and re-pin only to a passing official digest. Register no API operation in `aegis.urls` before packaged integration is authorised.
 
 ## Snapshot maintenance
