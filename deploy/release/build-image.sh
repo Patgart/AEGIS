@@ -29,6 +29,10 @@ mkdir -p "$CTX/src" "$CTX/wheels" "$CTX/binary-wheels" "$CTX/frontend"
 (cd "$DIST" && find . -type f ! -path './.vite/*' -print0 | sort -z | xargs -0 -r -I{} cp --parents {} "$CTX/frontend/")
 chmod -R u=rwX,go=rX "$CTX/frontend"
 (cd "$CTX/frontend" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$CTX/frontend.sha256"
+# CycloneDX fragment for the bundled npm packages (F-037): reconciled with the lock, the bundle's
+# inventory and notices; shipped as /app/frontend.cdx.json (outside the served directory).
+python3 -I "$REPO/deploy/release/frontend-sbom.py" generate "$CTX/frontend" "$REPO/frontend/package-lock.json" "$CTX/frontend.cdx.json"
+python3 -I "$REPO/deploy/release/frontend-sbom.py" digests "$CTX/frontend" "$REPO/frontend/package-lock.json"
 cp "$REPO/backend/manage.py" "$CTX/"
 cp -r "$REPO/backend/src/aegis" "$CTX/src/aegis"
 find "$CTX/src" -name '__pycache__' -prune -exec rm -rf {} +

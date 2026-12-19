@@ -56,6 +56,8 @@ COPY --chown=root:root --chmod=0444 THIRD-PARTY-NOTICES.txt /app/THIRD-PARTY-NOT
 # Static frontend (COORD-20261219-PO-002): root-owned, read-only to the app user (staged 0644
 # files / 0755 directories). It carries its own THIRD-PARTY-NOTICES.txt and inventory.
 COPY --chown=root:root frontend/ /app/frontend/
+# Component record of the bundled npm packages (CycloneDX 1.6, F-037); not served.
+COPY --chown=root:root --chmod=0444 frontend.cdx.json /app/frontend.cdx.json
 WORKDIR /app
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src DJANGO_SETTINGS_MODULE=aegis.settings AEGIS_PSYCOPG_IMPL=${PSYCOPG_IMPL} \

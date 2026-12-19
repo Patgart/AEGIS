@@ -254,6 +254,8 @@ The isolated foundation of PO-002/PO-003 (`backend/api_foundation/`, own lock) w
 
 `aegis.urls` registers `GET /api/v1/meta` (`getApiMeta`) next to `livez` and `readyz`; every other contract operation, the schema and all fixture routes stay unregistered and answer the 404 `not-found` problem. `aegis.settings` now applies the option C policy from the environment (`AEGIS_API_META_APP_LIMITER = meta_limit_policy(os.environ).app_limiter`), and `deploy/bundle/compose.yaml` passes the installation's `AEGIS_PROXY_MODE` (validated by `aegisctl` as `integrated` or `relay`) to the app, so relay installations run without the app-side limiter and integrated ones keep it. An empty or unknown value refuses start-up. Tests: `backend/tests/web/test_product_wiring.py` (fresh interpreter with the production settings), `tests/api/test_routes.py`, `tests/test_openapi_contract.py`; deployment suite sections 37 and 38. Evidence: `docs/architecture/wp-003-evidence/default-route-candidate.md`. Branch-local only; no merge, release or production deployment.
 
+PO review recorded by DEV: at `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189` the PO found the branch-local route and option C wiring consistent with the accepted public metadata and proxy policy (COORD-20261219-PO-004, DECISION_LOG 2026-12-19); the candidate as a whole is Changes Requested for the supply-chain findings F-037/F-038. Contract, proxy model and runtime service set unchanged.
+
 ## Implementation plan: proposed follow-on slice (after the PO locks the contract)
 
 **Slice A: API foundation, WP-003.** Only `meta` and `session` are served.

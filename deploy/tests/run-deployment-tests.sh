@@ -264,6 +264,9 @@ done
 section 10-build
 note "Frontend build packed into the app image: $DIST"
 step env AEGIS_FRONTEND_DIST="$DIST" bash "$REPO/deploy/release/build-image.sh" "$SCR/context" "$APP_TAG" "$VARIANT"
+note "Frontend identity recorded with the image (F-037): lock file, staged bundle manifest and the shipped component fragment"
+step python3 -I "$REPO/deploy/release/frontend-sbom.py" digests "$SCR/context/frontend" "$REPO/frontend/package-lock.json"
+step bash -c "sha256sum '$REPO/frontend/package-lock.json' '$SCR/context/frontend.cdx.json'; python3 -c 'import json,sys;[print(c[\"purl\"],c[\"licenses\"][0][\"license\"][\"id\"]) for c in json.load(open(sys.argv[1]))[\"components\"]]' '$SCR/context/frontend.cdx.json'"
 docker image inspect "$APP_TAG" >/dev/null 2>&1 || { echo "ABORT: product image was not built" | tee -a "$LOG"; echo "10-build: image build failed" >> "$LOGS/expectations.txt"; exit 1; }
 step docker image inspect "$APP_TAG" --format 'id={{.Id}} user={{.Config.User}} size={{.Size}} platform={{.Os}}/{{.Architecture}} labels={{json .Config.Labels}}'
 step docker run --rm --network none "$APP_TAG" python -c "import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)"
@@ -729,7 +732,7 @@ scope_check(){ tree_of "$APP_TAG" /app/frontend > "$SCR/tree-front.txt"
   echo "image /app/frontend entries: $(wc -l < "$SCR/tree-front.txt"); build files without .vite: $(wc -l < "$SCR/tree-want.txt")"
   diff <(sort "$SCR/tree-want.txt") <(sort "$SCR/tree-front.txt") && echo "PASS /app/frontend = frontend build without .vite (paths, modes, owners, SHA-256)"; }
 step scope_check
-step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'ls -A /app | tr "\n" " "; echo; [ "$(ls -A /app | tr "\n" " ")" = "THIRD-PARTY-NOTICES.txt bin frontend manage.py src " ] && echo "PASS /app holds code, entry point, notices and the frontend only"'
+step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'ls -A /app | tr "\n" " "; echo; [ "$(ls -A /app | tr "\n" " ")" = "THIRD-PARTY-NOTICES.txt bin frontend frontend.cdx.json manage.py src " ] && echo "PASS /app holds code, entry point, notices, the frontend and its component record only"'
 step docker image inspect "$APP_TAG" --format '{{range .Config.Env}}{{println .}}{{end}}'
 step bash -c "docker image inspect '$APP_TAG' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'AEGIS_FRONTEND_DIR=/app/frontend'"
 step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'for t in node npm npx corepack vite; do command -v $t && exit 1; done
@@ -1401,9 +1404,62 @@ print("executable sqlite3* files:", found)
 assert not found
 print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")'
 step bash -c "grep -i sqlite '$LOGS/app-image.syft.txt'"
-note "Frontend bundle in the app SBOM (COORD-20261219-PO-002): JavaScript components Syft catalogs from /app/frontend (informational;"
-note "the bundle ships its own third-party-inventory.json and notices, checked in section 38)"
+note "Syft's own JavaScript catalogue of /app/frontend (the bundle has no package manifest; the fragment below covers it)"
 step '~' bash -c "grep -iE ' (npm|javascript|node)| (react|react-dom|react-i18next|i18next|scheduler) ' '$LOGS/app-image.syft.txt' || echo 'no JavaScript component catalogued'"
+note "F-037: the frontend component fragment shipped in the image (/app/frontend.cdx.json) is reconciled with the image's"
+note "bundle, inventory and notices and the reviewed lock file, validated against the CycloneDX 1.6 schema, merged into"
+note "the app SBOM and scanned with the same scanner, database and gate (app-candidate)"
+FRX="$SCR/image-frontend"; mkdir -p "$FRX"
+FSBOM=(python3 -I "$REPO/deploy/release/frontend-sbom.py")
+fvalidate(){ uv run --project "$REPO/backend" --frozen --quiet python -I "$REPO/deploy/release/frontend-sbom.py" validate "$@"; }
+step bash -c "docker run --rm --network none --entrypoint tar '$APP_TAG' -C /app -cf - frontend frontend.cdx.json | tar -xf - -C '$FRX' && ls -l '$FRX' && sha256sum '$FRX/frontend.cdx.json'"
+step "${FSBOM[@]}" verify "$FRX/frontend.cdx.json" "$FRX/frontend" "$REPO/frontend/package-lock.json"
+step fvalidate "$FRX/frontend.cdx.json"
+note "Negative controls: a fragment that misses a bundled component, changes a version or lists a build-only tool fails"
+python3 - "$FRX/frontend.cdx.json" "$SCR/frag" <<'PY'
+import copy, json, sys
+src, out = sys.argv[1:]
+doc = json.load(open(src))
+missing = copy.deepcopy(doc); missing["components"] = missing["components"][1:]
+version = copy.deepcopy(doc); c = version["components"][0]; c["version"] += "9"; c["purl"] = c["bom-ref"] = c["purl"].rsplit("@", 1)[0] + "@" + c["version"]
+tool = copy.deepcopy(doc); t = copy.deepcopy(tool["components"][0]); t.update({"name": "vite", "version": "8.4.4", "purl": "pkg:npm/vite@8.4.4", "bom-ref": "pkg:npm/vite@8.4.4"}); tool["components"].append(t)
+for name, d in (("missing", missing), ("version", version), ("tool", tool)):
+    json.dump(d, open(f"{out}-{name}.cdx.json", "w"))
+PY
+for v in missing version tool; do step "=1" "${FSBOM[@]}" verify "$SCR/frag-$v.cdx.json" "$FRX/frontend" "$REPO/frontend/package-lock.json"; done
+note "Negative control: the shipped fragment against a bundle whose inventory lost a component fails"
+cp -R "$FRX/frontend" "$SCR/frontend-short"
+python3 -c 'import json,sys;p=sys.argv[1];d=json.load(open(p));json.dump(d[1:],open(p,"w"))' "$SCR/frontend-short/third-party-inventory.json"
+step "=1" "${FSBOM[@]}" verify "$FRX/frontend.cdx.json" "$SCR/frontend-short" "$REPO/frontend/package-lock.json"
+step "${FSBOM[@]}" merge "$SCR/app-image.cdx.json" "$FRX/frontend.cdx.json" "$SCR/app-candidate.cdx.json"
+step fvalidate "$SCR/app-candidate.cdx.json"
+step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-candidate.cdx.json" -o json --file "/work/app-candidate.grype.json"
+cp "$SCR/app-candidate.cdx.json" "$SCR/app-candidate.grype.json" "$LOGS/" 2>/dev/null
+step sha256sum "$LOGS/app-candidate.cdx.json" "$LOGS/app-candidate.grype.json"
+step python3 - "$SCR/app-candidate.cdx.json" "$SCR/app-candidate.grype.json" <<'PY'
+import json, sys
+sbom, scan = (json.load(open(p)) for p in sys.argv[1:])
+npm = sorted(c["purl"] for c in sbom["components"] if str(c.get("purl", "")).startswith("pkg:npm/"))
+print("npm components in the candidate SBOM:", npm)
+hits = [m for m in scan["matches"] if m["artifact"].get("type") == "npm" or str(m["artifact"].get("purl", "")).startswith("pkg:npm/")]
+print("npm matches:", [(m["vulnerability"]["id"], m["artifact"]["name"], m["artifact"]["version"], m["vulnerability"]["severity"]) for m in hits])
+print(len(scan["matches"]), "matches in the candidate report")
+assert len(npm) == 5, npm
+PY
+step "${GATE_WANT:-=0}" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-candidate.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" "$VARIANT" "$SCR/base-image.cdx.json"
+note "Positive control: the same scan and gate on the candidate SBOM plus a synthetic npm component with published"
+note "advisories (pkg:npm/lodash@4.17.15) reports npm matches and fails the gate, so the frontend scope is really scanned"
+python3 - "$SCR/app-candidate.cdx.json" "$SCR/app-control.cdx.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+d["components"].append({"type": "library", "bom-ref": "pkg:npm/lodash@4.17.15", "name": "lodash", "version": "4.17.15", "purl": "pkg:npm/lodash@4.17.15"})
+json.dump(d, open(sys.argv[2], "w"))
+PY
+step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-control.cdx.json" -o json --file "/work/app-control.grype.json"
+step python3 -c 'import json,sys;m=[x for x in json.load(open(sys.argv[1]))["matches"] if x["artifact"]["name"]=="lodash"];print(len(m),"lodash matches:",sorted({(x["vulnerability"]["id"],x["vulnerability"]["severity"],x["vulnerability"].get("fix",{}).get("state")) for x in m}));sys.exit(0 if m else 1)' "$SCR/app-control.grype.json"
+step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-control.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" "$VARIANT" "$SCR/base-image.cdx.json"
+note "Full app image component table (Syft) for the record"
+step cat "$LOGS/app-image.syft.txt"
 note "Perl Module::Load applicability (CVE-2026-151128, CVE-2026-151129) in this built app image: package, module search paths, raw scan points, gate"
 step docker image inspect "$APP_TAG" --format "app image id={{.Id}} platform={{.Os}}/{{.Architecture}} base=$BASE_REF"
 step docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh "$APP_TAG" -c '
@@ -1434,6 +1490,11 @@ note "Runtime images: the official pins exactly as deployed (DEC-057); scanned a
 scan_image image-db "$DB_REF" "$DB_REF"
 scan_image image-proxy "$PROXY_REF" "$PROXY_REF"
 scan_image image-proxy-init "$PI_REF" "$PI_REF"
+note "F-038: per-finding mapping of the two Perl Module::Load, the SQLite CLI and the two SQLite FTS5 findings in every report"
+note "of this run (runtime applicability: Perl and SQLite CLI checks above, the running app's library maps in section 35)"
+step python3 "$HERE/finding-map.py" "$DISP" "$PLATFORM" CVE-2026-151128,CVE-2026-151129,CVE-2026-119586,CVE-2026-154739,CVE-2026-154740 \
+     "app-image=$APP_ARTIFACT=$SCR/app-image.grype.json" "app-candidate=$APP_ARTIFACT=$SCR/app-candidate.grype.json" \
+     "image-db=$DB_REF=$SCR/image-db.grype.json" "image-proxy=$PROXY_REF=$SCR/image-proxy.grype.json" "image-proxy-init=$PI_REF=$SCR/image-proxy-init.grype.json"
 note "Scope enforcement: a disposition for another package version, artifact or platform does not pass"
 mutate_disp(){ # mutate_disp <artifact prefix> <out prefix>: three copies, each with one scope field of one disposition changed
   python3 - "$DISP" "$1" "$2" <<'PY'
