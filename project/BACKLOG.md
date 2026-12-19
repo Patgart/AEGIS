@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** In Progress. Disposable preview accepted. [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration) authorises branch-local default-route and package integration for a development candidate.
+- **Status:** Changes Requested. DEV-032 delivered the branch-local default-route candidate. Correct F-037 and F-038 under [COORD-20261219-PO-004](AGENT_COORDINATION.md#coord-20261219-po-004--wp-003-candidate-supply-chain-corrections).
 - **Dependencies:** Use the reviewed WP-002 implementation and keep its deployment controls. Branch-local integration may proceed under DEC-059. v0.1 acceptance requires WP-002 and exact candidate evidence. WP-075 completion is required for v1.0. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-031](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7868075477), tested `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`, submitted `9620bc95e8b0e443748bf31bf2c62fc401fb379b3bc74b7c420b31c10fffa642`.
-- **Verification evidence:** [CI 50491594232](https://github.com/Patgart/AEGIS/actions/runs/50491594232) passed 590 backend, 36 PostgreSQL, five parity and 13 DRF probe tests and the runtime-only smoke. Both architectures show 43 browser and 29 handoff fixture passes. Both deployment jobs failed.
-- **Review decision and revision:** F-036 and the disposable preview accepted at `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`. This revision supersedes the earlier browser UID evidence. Isolated API approvals and contract lock stand.
-- **Remaining risks / blockers:** Default registration and exact packaged product verification remain to be implemented and reviewed. WP-075 carries the F-018 gate for v1.0. Protected identity, permissions and jobs are owned by later packages.
+- **Implementation reference:** [DEV-032](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7872017901), tested `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`, submitted `5d1a0216d42603f2f146b1c07204448991d7afc28c7ee5382afdf6014728e334`.
+- **Verification evidence:** [evidence matrix](https://github.com/Patgart/AEGIS/blob/5d1a0216d42603f2f146b1c07204448991d7afc28c7ee5382afdf6014728e334/docs/architecture/wp-003-evidence/default-route-candidate.md). CI and PostgreSQL comparison succeeded. Dual-architecture deployment ran 725 matching checks and two failed official-image scans per architecture. Browser evidence shows 43/43 per architecture.
+- **Review decision and revision:** Changes Requested at `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`. Default routes, shell and option C wiring have supporting functional evidence. Prior disposable preview, F-036 and isolated API decisions stand.
+- **Remaining risks / blockers:** F-037 frontend SBOM/scan coverage and F-038 exact app-image dispositions. WP-075 carries the F-018 gate for v1.0 only. Candidate-specific SEC-009 still applies. Protected identity, permissions and jobs are owned by later packages.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
