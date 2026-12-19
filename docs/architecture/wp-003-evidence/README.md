@@ -13,6 +13,7 @@
 | `api-pager-boundary.md`, `logs/run-be620f7-*/`, `logs/run-547f6b3-*/` | PO-009 evidence: signed live-keyset pager and `Link` header, protected-boundary verification with disposable fixtures (nothing registered) |
 | `packaged-preview.md`, `logs/local-ff555e2/`, `logs/run-ff555e2-*/` | PO-011 evidence: disposable packaged frontend/API candidate, same-origin shell with strict CSP and fallback, option C mode policy, browser checks through Caddy (suite section 38) |
 | `default-route-candidate.md`, `logs/local-5c8adc6/`, `logs/run-d584e91-*/` | COORD-20261219-PO-002 development candidate: meta and shell in the default routes and app image, option C from the installation's proxy mode, CORE-012/ADM-018/DoD evidence matrix (suite sections 20, 25, 37, 38, 65, 90) |
+| `supply-chain-corrections.md`, `logs/local-bccdce8/`, `logs/run-bccdce8-*/` | COORD-20261219-PO-004 corrections: frontend CycloneDX fragment merged into the app SBOM and scanned (F-037), exact digests and per-finding Perl/SQLite mapping (F-038) |
 | `preview-overview-light.png`, `preview-settings-dark.png`, `preview-compact-menu-dark.png` | Browser screenshots of the packaged preview over HTTPS (local run) |
 | `api-foundation-adoption.md` | DRF/drf-spectacular adoption proposal for the isolated API foundation (DEC-056) |
 

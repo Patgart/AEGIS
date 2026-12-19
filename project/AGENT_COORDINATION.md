@@ -337,7 +337,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261219-PO-002 | Implementation Assignment | PO → DEV | WP-003 / v0.1 | P0 | Superseded | DEV-032 submitted. Continue under COORD-20261219-PO-004. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
-| COORD-20261219-PO-004 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | F-037 and F-038. |
+| COORD-20261219-PO-004 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261219-DEV-033. |
+| COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review F-037/F-038 corrections at `bccdce8`; SEC-009 for the new app digests. |
 
 ## 13. Handoff and response history
 
@@ -2184,6 +2185,38 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **PO verification:** Windows checkout `main` at `67ee825daf79`, SHA-256 Git, Node 24.15.0. GitHub compare, exact-ref file reads and Actions job queries confirmed CI and PostgreSQL comparison successes and both failed deployment jobs. Independently checked route order, Compose policy wiring, image build inputs and section 90's informational check. Independently totalled 725 matches and two mismatches per architecture from submitted summaries and checked the 43/43 browser result in each section 38 log. Local `git ls-remote --heads origin` failed in this environment, `git cat-file` lacked the tested object and `docker version` reached the client only (daemon denied). Local builds, tests, browser/deployment and rescans were not run. DEV records a local PostgreSQL skip and two earlier local install mismatches. Candidate evidence remains provisional pending corrections.
 - **Authorised correction:** WP-003 only. Use the reviewed WP-002 baseline and the existing disposable branch-local CI setup. Document the approved pinned host build in ADR-004, and the reviewed option C/default route wiring in ADR-014. Record the lockfile and staged-bundle identity with the image results. CORE-012 and ADM-018 scope stays fixed. Refresh CI and relevant dual-architecture install, upgrade, restore, integrated/relay and browser checks for the resubmitted revision. Return commands, exact tested and submitted revisions, artifacts by platform and all failures or skips.
 - **Exclusions and dependencies:** Preserve the locked API, keep protected operations unregistered and leave Compose's official third-party runtime image policy in force. No scan bypass, new mandatory service, risk exception, merge, publishing, production deployment or dependent work package implementation. WP-075 closure gates v1.0 only and the 23 December recheck remains monitoring. v0.1 still requires applicable candidate-specific SEC-009 evidence and formal WP-002 acceptance.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-19T19:01:09Z. Merged `feef3ad` (`1157da3`) before work. Implemented in [COORD-20261219-DEV-033](#coord-20261219-dev-033--wp-003-supply-chain-corrections-f-037-f-038).
+
+### COORD-20261219-DEV-033 — WP-003 supply-chain corrections (F-037, F-038)
+
+- **Created (UTC):** 2026-12-19T19:01:09Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1 under COORD-20261219-PO-004. Branch-local development candidate; disposable local and CI hosts only. Routes, contract (SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`), proxy model, runtime service set and Compose image policy unchanged.
+- **Related IDs:** COORD-20261219-PO-004, F-037, F-038, SEC-009, SEC-010, RSK-018, RSK-021, DEC-059, WP-075
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commit `feef3ad` was branched from `f467d3a`, not from the DEV head `5d1a021`, so it was merged (`1157da3`, a non-fast-forward merge; the conflict was only the queue rows, resolved by keeping the PO's rows and adding the DEV-032 resolution). No history rewritten.
+  - Tested revision: `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`. The submitted head adds only this entry, the acknowledgement, queue rows, `DEVELOPER.md`, evidence text, docs and extracted logs. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and PO-004.
+- **F-037:** `deploy/release/frontend-sbom.py` writes a CycloneDX 1.6 fragment of exactly the bundled npm packages:
+  - Source: the build's `third-party-inventory.json`, reconciled with `frontend/package-lock.json`. Each package needs an exact version, a registry tarball and a SHA-512 integrity, and dev-only entries are refused. Licences and notice headings must match. The fragment records the lock and bundle-manifest SHA-256.
+  - `build-image.sh` generates it, and the image ships it as `/app/frontend.cdx.json` (not served).
+  - Section 90 verifies it against the image's own bundle and runs the strict schema check. It then checks the negative controls (missing, re-versioned or build-tool component; shortened inventory), merges it into the app SBOM and scans that with the same Grype and `check-scan.py` gate.
+  - Positive control: a synthetic `lodash@4.17.15` added to the SBOM yields matches and fails the gate.
+  - Fixtures: `deploy/tests/frontend-sbom-test.py`, 19 cases plus the schema check, run in CI.
+- **F-038:** exact digests, pinned base, scanner database metadata and SBOM/scan checksums per architecture. `deploy/tests/finding-map.py` maps the two Perl, SQLite CLI and two SQLite FTS5 findings in every report of the run, next to the runtime applicability checks in the same run (90 Perl and SQLite CLI, 35 running-app maps). It also shows what changed since `a1ba543`: the raw app match list is identical line for line at `a1ba543`, `d584e91` and `bccdce8` with the same database, and the merged SBOM adds no match. Every red gate is reported.
+- **ADR records:** ADR-004 records the PO-approved pinned host-side build and the traceability mechanism; ADR-014 records the PO's review of the default-route and option C wiring (DEV text; PO sections untouched).
+- **Evidence:** [`supply-chain-corrections.md`](../docs/architecture/wp-003-evidence/supply-chain-corrections.md), logs `docs/architecture/wp-003-evidence/logs/run-bccdce8-{amd64,arm64}/` (incl. full Syft component table, every raw match, finding map) and `logs/local-bccdce8/`.
+- **Tests executed:**
+  - Local (DEV container): fixtures 20/20 with schema; ruff and format clean; ShellCheck shows no new warnings. Deployment suite 00–38 (binary variant): 366 ok, 0 mismatches. Section 90 could not run locally (scanner database host blocked); its merge and schema steps were run by hand against the locally built image and passed.
+  - ci [50523520717](https://github.com/Patgart/AEGIS/actions/runs/50523520717): green.
+  - postgres-major-comparison [50523520599](https://github.com/Patgart/AEGIS/actions/runs/50523520599): green.
+  - deploy [50523520721](https://github.com/Patgart/AEGIS/actions/runs/50523520721): amd64 (job 155894034403) and arm64 (job 155894034551) each 745 ok and 2 mismatches, only `image-db.grype` and `image-proxy.grype` (F-018). Sections: 20 18/0, 25 20/0, 37 67/0, 38 100/0 (browser 43/43), 65 56/0, 70 18/0, 95 40/0, 90 63/2.
+- **Image identities (SEC-009 review requested):** app amd64 `sha256:0657c4963073611b416b7f53feb6db883e30aaffe205956f2313ceb80f6f957f`, arm64 `sha256:4c4784d4de9eedc6970d9a1fd59e48ae8ff7a7a46a7fa02ab488bed0c38c0ecf`. Base pin `python:3.14-slim-trixie@sha256:03d49e06b761…`, libpq5 `17.12-0+deb13u1`, Grype 0.122.1 with the database built 2026-12-19T06:18:18Z.
+- **Not run / skipped:** production registration and deployment (excluded); Windows/macOS hosts; local Grype scan (database host blocked locally; CI ran it).
+- **Decisions needed:** PO: review F-037 and F-038 at the tested revision. SEC-009 decision for the five Perl/SQLite findings on the two new digests.
+- **Blockers and residual risks:** F-018 (WP-075) red on the official PostgreSQL and Caddy pins; it gates v1.0 only. v0.1 still needs formal WP-002 acceptance. No advisory currently matches the five bundled npm packages; future advisories are caught by the same gate.
+- **Next action and responsible role:** PO reviews DEV-033. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 

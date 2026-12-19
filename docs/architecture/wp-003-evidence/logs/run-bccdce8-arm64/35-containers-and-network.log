@@ -1,0 +1,119 @@
+### 35-containers-and-network — started 2026-12-19T18:30:26Z
+--- [2026-12-19T18:30:26Z] $ inspect_containers aegistest657ca584958d
+{"service": "app", "state": "running", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegistest657ca584958d_backend", "aegistest657ca584958d_edge"], "docker_sock": false, "mounts": ["/home/runner/work/_temp/deploy-work/home/secrets/aegis_secret_key->/run/secrets/aegis_secret_key", "/home/runner/work/_temp/deploy-work/home/secrets/db_app_password->/run/secrets/db_app_password"]}
+PASS app
+{"service": "db", "state": "running", "user": "999:999", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegistest657ca584958d_backend"], "docker_sock": false, "mounts": ["/home/runner/work/_temp/deploy-work/home/secrets/db_migrator_verifier->/run/secrets/db_migrator_verifier", "/home/runner/work/_temp/deploy-work/home/secrets/db_app_verifier->/run/secrets/db_app_verifier", "/var/lib/docker/volumes/aegistest657ca584958d_dbdata/_data->/var/lib/postgresql", "/home/runner/work/_temp/deploy-work/home/releases/f2/bundle/db-init->/docker-entrypoint-initdb.d", "/home/runner/work/_temp/deploy-work/home/secrets/db_bootstrap_password->/run/secrets/db_bootstrap_password"]}
+PASS db
+{"service": "proxy", "state": "running", "user": "10002:10002", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": {"net.ipv4.ip_unprivileged_port_start": "443"}, "published": {"443/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8443"}]}, "networks": ["aegistest657ca584958d_edge", "aegistest657ca584958d_ingress"], "docker_sock": false, "mounts": ["/home/runner/work/_temp/deploy-work/home/releases/f2/bundle/caddy->/etc/caddy", "/home/runner/work/_temp/deploy-work/home/certs->/certs", "/var/lib/docker/volumes/aegistest657ca584958d_caddydata/_data->/data", "/var/lib/docker/volumes/aegistest657ca584958d_caddyconfig/_data->/config"]}
+PASS proxy
+{"service": "proxy-init", "state": "exited", "user": "0:0", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": ["CAP_CHOWN"], "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["none"], "docker_sock": false, "mounts": ["/var/lib/docker/volumes/aegistest657ca584958d_caddydata/_data->/data", "/var/lib/docker/volumes/aegistest657ca584958d_caddyconfig/_data->/config"]}
+PASS proxy-init
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:26Z] $ docker network inspect aegistest657ca584958d_backend --format backend internal={{.Internal}} ipv6={{.EnableIPv6}}
+backend internal=true ipv6=false
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:26Z] $ docker network inspect aegistest657ca584958d_edge --format edge internal={{.Internal}} ipv6={{.EnableIPv6}}
+edge internal=true ipv6=false
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:26Z] $ docker network inspect aegistest657ca584958d_ingress --format ingress internal={{.Internal}} ipv6={{.EnableIPv6}}
+ingress internal=false ipv6=false
+--- exit=0 expected==0 ok
+# App and database egress boundary
+--- [2026-12-19T18:30:26Z] $ D f2 aegis exec -T app python3 - app
+v4 eth0 000012AC mask 0000FFFF flags 0001
+v4 eth1 000014AC mask 0000FFFF flags 0001
+v6 00000000000000000000000000000000 00 flags 00200200 lo
+v6 00000000000000000000000000000001 80 flags 80200001 lo
+v6 00000000000000000000000000000000 00 flags 00200200 lo
+app usable default routes: none
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:26Z] $ D f2 aegis exec -T app python3 -c import socket;socket.getaddrinfo('pypi.org',443)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.getaddrinfo('pypi.org',443)
+                  ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 993, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+               ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+--- exit=1 expected=!0 ok
+--- [2026-12-19T18:30:27Z] $ D f2 aegis exec -T app python3 -c import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 878, in create_connection
+    raise exceptions[0]
+  File "/usr/local/lib/python3.14/socket.py", line 863, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+OSError: [Errno 101] Network is unreachable
+--- exit=1 expected=!0 ok
+--- [2026-12-19T18:30:27Z] $ D f2 aegis exec -T app python3 -c import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 878, in create_connection
+    raise exceptions[0]
+  File "/usr/local/lib/python3.14/socket.py", line 863, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+OSError: [Errno 101] Network is unreachable
+--- exit=1 expected=!0 ok
+--- [2026-12-19T18:30:27Z] $ D f2 aegis exec -T db sh -c cat /proc/net/route; ! awk 'NR>1 && $2=="00000000"' /proc/net/route | grep -q .
+Iface	Destination	Gateway 	Flags	RefCnt	Use	Metric	Mask		MTU	Window	IRTT                                                       
+eth0	000012AC	00000000	0001	0	0	0	0000FFFF	0	0	0                                                                               
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:27Z] $ D f2 aegis exec -T db sh -c [ ! -e /proc/net/ipv6_route ] || { cat /proc/net/ipv6_route; ! awk '$1=="00000000000000000000000000000000" && $2=="00" && $10!="lo"' /proc/net/ipv6_route | grep -q .; }
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo
+00000000000000000000000000000001 80 00000000000000000000000000000000 00 00000000000000000000000000000000 00000000 00000005 00000000 80200001       lo
+00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:27Z] $ D f2 aegis exec -T db getent hosts pypi.org
+--- exit=2 expected=!0 ok
+--- [2026-12-19T18:30:27Z] $ D f2 aegis exec -T db timeout 5 bash -c exec 3<>/dev/tcp/1.1.1.1/443
+bash: connect: Network is unreachable
+bash: line 1: /dev/tcp/1.1.1.1/443: Network is unreachable
+--- exit=1 expected=!0 ok
+--- [2026-12-19T18:30:28Z] $ D f2 aegis port proxy 443
+127.0.0.1:8443
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:28Z] $ bash -c docker port 'aegistest657ca584958d-db-1' | grep .
+--- exit=1 expected=!0 ok
+--- [2026-12-19T18:30:28Z] $ bash -c docker port 'aegistest657ca584958d-app-1' | grep .
+--- exit=1 expected=!0 ok
+--- [2026-12-19T18:30:28Z] $ timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5432
+bash: connect: Connection refused
+bash: line 1: /dev/tcp/127.0.0.1/5432: Connection refused
+--- exit=1 expected=!0 ok
+# SQLite applicability (SEC-009; FTS5 CVE-2026-154739/154740 need SQL execution on an SQLite connection): no process
+# of the running product app (gunicorn master and workers, after serving readiness checks) has libsqlite3 or the
+# _sqlite3 extension mapped
+--- [2026-12-19T18:30:28Z] $ docker exec aegistest657ca584958d-app-1 python -I -c 
+import glob, os
+checked, hits = [], []
+for maps in sorted(glob.glob("/proc/[0-9]*/maps")):
+    pid = maps.split("/")[2]
+    if int(pid) == os.getpid():
+        continue
+    try:
+        with open(maps) as fh: data = fh.read()
+        with open(f"/proc/{pid}/cmdline", "rb") as fh: cmd = fh.read().replace(b"\0", b" ").decode(errors="replace").strip()
+    except OSError:
+        continue
+    if "gunicorn" not in cmd:
+        continue
+    checked.append(pid)
+    if "libsqlite3" in data or "_sqlite3" in data:
+        hits.append((pid, cmd))
+print(len(checked), "gunicorn processes checked; libsqlite3/_sqlite3 mapped in:", hits)
+assert len(checked) >= 3 and not hits
+import sqlite3  # positive control: the same check sees the library once it is loaded
+with open("/proc/self/maps") as fh: assert "libsqlite3" in fh.read() and sqlite3.sqlite_version
+print("control: libsqlite3 visible in this process after import sqlite3")
+print("PASS: SQLite library not loaded by the running product app")
+3 gunicorn processes checked; libsqlite3/_sqlite3 mapped in: []
+control: libsqlite3 visible in this process after import sqlite3
+PASS: SQLite library not loaded by the running product app
+--- exit=0 expected==0 ok
