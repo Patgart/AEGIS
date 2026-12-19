@@ -5,9 +5,10 @@
 # Builds the system-libpq image, signs it and the synthetic fixture releases with a per-run key
 # and drives aegisctl on hosted runners that are discarded after the job, on amd64 and arm64:
 # install, upgrade, failure and recovery, serialization, both proxy modes, every certificate
-# source, IPv6, SBOM and vulnerability scan. Section 38 adds the disposable packaged frontend/API
-# preview (frontend built here with the pinned Node.js; browser checks with test-only Playwright and
-# a pinned Chromium under an unprivileged, sandboxed account).
+# source, IPv6, SBOM and vulnerability scan. The app image carries the frontend build (built here
+# with the pinned Node.js; COORD-20261219-PO-002); section 38 checks the packaged shell and default
+# routes in both proxy modes (browser checks with test-only Playwright and a pinned Chromium under
+# an unprivileged, sandboxed account).
 # - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
 # - Synthetic data, synthetic keys and CAs and a local ACME fixture only; no public ACME call.
 # - Not a release job: nothing is pushed or published; the signing key exists only in the run.
@@ -84,7 +85,7 @@ jobs:
           tar -xJf "$tool_dir/$archive" -C "$tool_dir" --strip-components=1
           echo "$tool_dir/bin" >> "$GITHUB_PATH"
 
-      - name: Build the frontend for the packaged preview (section 38)
+      - name: Build the frontend packed into the app image
         working-directory: frontend
         env:
           npm_config_update_notifier: "false"

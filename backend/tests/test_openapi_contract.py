@@ -42,8 +42,11 @@ def test_only_the_meta_operation_is_public(spec: Spec) -> None:
     assert public == {"getApiMeta"}
 
 
-def test_no_api_endpoint_is_served_before_the_contract_is_locked() -> None:
-    for path in ("/api/v1/meta", "/api/v1/session", "/api/v1/jobs"):
+def test_only_the_public_meta_operation_is_served() -> None:
+    # COORD-20261219-PO-002 registers getApiMeta only; protected operations
+    # remain with their owning work packages.
+    assert resolve("/api/v1/meta").route == "api/v1/meta"
+    for path in ("/api/v1/session", "/api/v1/jobs", "/api/v1/jobs/x/cancel"):
         with pytest.raises(Resolver404):
             resolve(path)
 

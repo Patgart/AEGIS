@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Metadata rate-limit policy by proxy mode (ADR-014 option C, COORD-20261217-PO-007).
 
-Shipped but NOT wired into ``aegis.settings``: production adoption is gated on WP-002 and PO
-review. A disposable preview applies it through its own settings (COORD-20261217-PO-011).
+Applied by ``aegis.settings`` (``AEGIS_API_META_APP_LIMITER``) since the development candidate
+integration (COORD-20261219-PO-002); the deployment bundle passes the installation's proxy
+mode to the app.
 
 - ``integrated`` (the AEGIS Caddy proxy is the public endpoint): the app keeps its best-effort
   per-worker ``getApiMeta`` limiter (``REST_FRAMEWORK`` rate ``api-meta``, default 60/min).

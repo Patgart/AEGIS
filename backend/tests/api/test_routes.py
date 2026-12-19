@@ -46,8 +46,11 @@ def routes(urlconf: str) -> set[str]:
     return walk(get_resolver(urlconf).url_patterns, "")
 
 
-def test_production_urls_are_unchanged() -> None:
-    assert routes("aegis.urls") == {"livez", "readyz"}
+def test_production_urls_register_health_and_meta_only() -> None:
+    # COORD-20261219-PO-002: the public metadata route is part of the default
+    # route configuration; protected operations stay unregistered. Shell routes
+    # appear only when AEGIS_FRONTEND_DIR is set (tests/web/test_product_wiring.py).
+    assert routes("aegis.urls") == {"livez", "readyz", "api/v1/meta"}
 
 
 def test_apidev_adds_exactly_the_meta_operation() -> None:
@@ -62,9 +65,11 @@ def test_gated_and_schema_urls_are_unavailable(client: Client, method: str, path
     assert json.loads(response.content)["code"] == "not-found"
 
 
-def test_meta_is_not_served_by_the_production_urls(settings: object) -> None:
+def test_meta_is_served_by_the_production_urls(settings: object) -> None:
     settings.ROOT_URLCONF = "aegis.urls"  # type: ignore[attr-defined]
-    assert https_client().get("/api/v1/meta").status_code == 404
+    response = https_client().get("/api/v1/meta")
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/json"
 
 
 @pytest.mark.parametrize("urlconf", ["aegis.urls", "apidev.urls"])

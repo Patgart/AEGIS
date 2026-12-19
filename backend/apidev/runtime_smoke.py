@@ -134,7 +134,8 @@ def check_django() -> None:
     loaded = sorted(m for m in sys.modules if m.split(".")[0] in GENERATOR_MODULES + TEST_MODULES)
     check(not loaded and APIDEV_SCHEMA not in sys.modules, f"no schema module imported {loaded}")
     # Shipped but unregistered (PO-009, PO-011): not loaded by settings or URLs, importable
-    # from the runtime closure alone.
+    # from the runtime closure alone. The shell is registered by aegis.urls only when
+    # AEGIS_FRONTEND_DIR is set (COORD-20261219-PO-002); this smoke runs without it.
     unregistered = ("aegis.api.boundary", "aegis.api.pagination", "aegis.web", "aegis.web.shell")
     check(not set(unregistered) & set(sys.modules), f"{unregistered} are not loaded")
     for module in unregistered:

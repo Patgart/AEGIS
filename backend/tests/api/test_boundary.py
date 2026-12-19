@@ -469,8 +469,8 @@ def test_default_settings_load_no_boundary_or_paging_component(settings_module: 
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    expected_meta = 404 if settings_module == "aegis.settings" else 200
-    assert result.stdout.strip().startswith(f"[{expected_meta}, 404, 404]")
+    # Both URL configurations serve getApiMeta since the candidate integration (PO-002).
+    assert result.stdout.strip().startswith("[200, 404, 404]")
 
 
 # --- F-033: header-only token source and JSON-only bodies (COORD-20261217-PO-010) ----------

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Serves the built frontend shell from the application's own origin (ADR-004, ADR-014).
 
-Shipped but NOT registered: ``aegis.urls`` does not include these routes. A disposable
-preview (COORD-20261217-PO-011) adds them through its own URL configuration. Default
-registration is gated on WP-002 and PO review.
+Registered by ``aegis.urls`` when ``AEGIS_FRONTEND_DIR`` is set; the default app image sets
+it to ``/app/frontend`` (branch-local development candidate, COORD-20261219-PO-002). Without
+it (tests, ``apidev``) the shell routes are absent.
 
 The bundle is the static output of ``vite build`` (``frontend/dist``), copied read-only into
 the image. There is no Node.js at runtime. At start-up every file is read into memory and

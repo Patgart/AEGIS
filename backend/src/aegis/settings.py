@@ -12,15 +12,20 @@ peer is the AEGIS Caddy proxy. Caddy discards client-supplied forwarding headers
 ``X-Forwarded-Proto`` itself, so trusting that header is limited to that single hop.
 
 WP-003 (ADR-014, COORD-20261217-PO-004): every response carries a server-generated
-``X-Request-ID``. The API v1 configuration (``REST_FRAMEWORK``) is in place, but no API
-operation is registered in ``aegis.urls``; ``apidev.urls`` serves ``getApiMeta`` with these
-settings in development and CI only.
+``X-Request-ID``. Development candidate integration (COORD-20261219-PO-002, DEC-059):
+``aegis.urls`` serves the public ``getApiMeta`` operation and, when ``AEGIS_FRONTEND_DIR``
+names the built frontend (the app image sets ``/app/frontend``), the same-origin shell
+(``aegis.web.shell``). The metadata limiter follows ``AEGIS_PROXY_MODE`` (ADR-014 option C,
+``aegis.api.meta_policy``); an invalid value refuses start-up. Protected operations stay
+unregistered.
 """
 
 import os
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+
+from aegis.api.meta_policy import meta_limit_policy
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -142,6 +147,14 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_TOKEN": None,
     "URL_FORMAT_OVERRIDE": None,
 }
+
+# ADR-014 option C: integrated (or absent) keeps the per-worker limiter, relay leaves public
+# request limits to the operator's proxy. Evaluated here so that a bad value stops start-up.
+AEGIS_API_META_APP_LIMITER = meta_limit_policy(os.environ).app_limiter
+
+# The built frontend bundle (ADR-004), served same-origin by ``aegis.web.shell``. Unset: no
+# shell routes (development and tests). Set but missing or invalid: start-up fails.
+AEGIS_FRONTEND_DIR = os.environ.get("AEGIS_FRONTEND_DIR") or None
 
 LOGGING = {
     "version": 1,

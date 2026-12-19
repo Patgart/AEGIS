@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # AEGIS application image (WP-002, ADR-005, ADR-033). Built by deploy/release/build-image.sh
 # from a staged context: the backend source, a hash-locked requirements file exported from
-# backend/uv.lock, and the wheels it names (downloaded and hash-checked on the build host).
+# backend/uv.lock, the wheels it names (downloaded and hash-checked on the build host), and the
+# static frontend build (frontend/dist without .vite/, served same-origin by aegis.web.shell).
 #   PSYCOPG_IMPL=system (release builds): pure-Python psycopg loading Debian libpq5 at an exact
 #     version from the base image's signed Debian archive (APT verifies the signed InRelease).
 #   PSYCOPG_IMPL=binary: development builds without access to the Debian archive only. Refused
@@ -52,9 +53,13 @@ COPY --chown=root:root --chmod=0555 aegis-serve /app/bin/aegis-serve
 # Licence texts of the runtime closure (backend/THIRD-PARTY-NOTICES.txt, checked against the
 # installed distributions by the deployment suite; F-031).
 COPY --chown=root:root --chmod=0444 THIRD-PARTY-NOTICES.txt /app/THIRD-PARTY-NOTICES.txt
+# Static frontend (COORD-20261219-PO-002): root-owned, read-only to the app user (staged 0644
+# files / 0755 directories). It carries its own THIRD-PARTY-NOTICES.txt and inventory.
+COPY --chown=root:root frontend/ /app/frontend/
 WORKDIR /app
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src DJANGO_SETTINGS_MODULE=aegis.settings AEGIS_PSYCOPG_IMPL=${PSYCOPG_IMPL}
+    PYTHONPATH=/app/src DJANGO_SETTINGS_MODULE=aegis.settings AEGIS_PSYCOPG_IMPL=${PSYCOPG_IMPL} \
+    AEGIS_FRONTEND_DIR=/app/frontend
 LABEL org.opencontainers.image.title="AEGIS" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.revision="${AEGIS_REVISION}" \

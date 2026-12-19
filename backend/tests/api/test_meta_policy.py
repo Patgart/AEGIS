@@ -72,7 +72,7 @@ def statuses(n: int) -> list[int]:
 
 @pytest.mark.usefixtures("three_per_minute")
 def test_the_default_settings_keep_the_limiter(settings: Any) -> None:
-    assert not hasattr(settings, APP_LIMITER_SETTING)
+    assert getattr(settings, APP_LIMITER_SETTING) is True  # AEGIS_PROXY_MODE unset in tests
     assert statuses(5) == [200, 200, 200, 429, 429]
 
 

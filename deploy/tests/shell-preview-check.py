@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""TEST ONLY (COORD-20261217-PO-011): HTTP checks of the packaged preview through Caddy over
-HTTPS with normal certificate validation against the synthetic CA.
+"""TEST ONLY (COORD-20261217-PO-011; default routes since COORD-20261219-PO-002): HTTP checks of
+the packaged shell through Caddy over HTTPS with normal certificate validation against the
+synthetic CA.
 
 Usage: shell-preview-check.py <connect-host> <port> <ca.pem> <frontend-dir>
-<frontend-dir> is the bundle as staged into the candidate image; every file in it must be
-served byte-identical, and the navigation fallback must leave API, health and asset paths alone.
+<frontend-dir> is the bundle as staged into the app image (build-image.sh context); every file
+in it must be served byte-identical, and the navigation fallback must leave API, health and asset paths alone.
 Prints one PASS/FAIL line per check; exits 1 on any failure.
 """
 

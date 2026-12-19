@@ -5,7 +5,10 @@
 #   system (default; release builds): needs the Debian archive for the pinned libpq5.
 #   binary: development only (psycopg-binary wheel, offline build). Never a release artifact;
 #           build-release.sh refuses images built this way.
-# Requires: docker, uv (the version pinned in backend/pyproject.toml), python3 with pip.
+# Requires: docker, uv (the version pinned in backend/pyproject.toml), python3 with pip, and
+# AEGIS_FRONTEND_DIST naming a frontend build (`npm run build` output, frontend/dist). The
+# image serves it same-origin from /app/frontend (COORD-20261219-PO-002); there is no Node.js
+# at runtime.
 # Python packages are downloaded on the build host with pip --require-hashes from the hashes in
 # backend/uv.lock and installed inside the build stage with --no-index --require-hashes.
 set -euo pipefail
@@ -15,7 +18,17 @@ case "$IMPL" in system|binary) ;; *) echo "implementation must be system or bina
 HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 REPO=$(cd "$HERE/../.." && pwd -P)
 [ ! -e "$CTX" ] || { echo "context dir must not exist: $CTX" >&2; exit 64; }
-mkdir -p "$CTX/src" "$CTX/wheels" "$CTX/binary-wheels"
+DIST=${AEGIS_FRONTEND_DIST:-}
+[ -n "$DIST" ] && [ -d "$DIST" ] || { echo "AEGIS_FRONTEND_DIST must name a frontend build" >&2; exit 64; }
+for f in index.html appearance-init.js THIRD-PARTY-NOTICES.txt third-party-inventory.json; do
+  [ -f "$DIST/$f" ] && [ ! -L "$DIST/$f" ] || { echo "frontend build is incomplete: $f missing" >&2; exit 1; }
+done
+mkdir -p "$CTX/src" "$CTX/wheels" "$CTX/binary-wheels" "$CTX/frontend"
+# The Vite manifest (.vite/) is a build artefact, not served; the shell loader refuses dot
+# entries and links at start-up, so only regular files are staged.
+(cd "$DIST" && find . -type f ! -path './.vite/*' -print0 | sort -z | xargs -0 -r -I{} cp --parents {} "$CTX/frontend/")
+chmod -R u=rwX,go=rX "$CTX/frontend"
+(cd "$CTX/frontend" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$CTX/frontend.sha256"
 cp "$REPO/backend/manage.py" "$CTX/"
 cp -r "$REPO/backend/src/aegis" "$CTX/src/aegis"
 find "$CTX/src" -name '__pycache__' -prune -exec rm -rf {} +

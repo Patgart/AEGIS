@@ -3,7 +3,6 @@
 
 Runtime code: Django and Django REST framework only. The OpenAPI declarations of these
 views live outside the shipped source, in ``backend/apidev/`` (development/CI, F-028).
-The operations are not registered in the production URL configuration (``aegis.urls``)
-until packaged integration is authorised (WP-002 gate); ``apidev.urls`` serves them in
-development and CI with the production settings and middleware.
+``aegis.urls`` registers exactly ``getApiMeta`` (development candidate integration,
+COORD-20261219-PO-002); protected operations stay unregistered until their work packages.
 """
