@@ -133,12 +133,19 @@ def check_django() -> None:
     check(settings.ROOT_URLCONF == "apidev.urls", "only the URL configuration differs")
     loaded = sorted(m for m in sys.modules if m.split(".")[0] in GENERATOR_MODULES + TEST_MODULES)
     check(not loaded and APIDEV_SCHEMA not in sys.modules, f"no schema module imported {loaded}")
-    # Shipped but unregistered (PO-009, PO-011): not loaded by settings or URLs, importable
-    # from the runtime closure alone. The shell is registered by aegis.urls only when
-    # AEGIS_FRONTEND_DIR is set (COORD-20261219-PO-002); this smoke runs without it.
-    unregistered = ("aegis.api.boundary", "aegis.api.pagination", "aegis.web", "aegis.web.shell")
+    # Shipped but unregistered (PO-009): not loaded by settings or URLs, importable from the
+    # runtime closure alone. The shell (COORD-20261219-PO-002) is registered by aegis.urls exactly
+    # when AEGIS_FRONTEND_DIR is set: in the app image (/app/frontend), not in a checkout.
+    from django.urls import get_resolver
+
+    get_resolver().url_patterns  # noqa: B018 - load the URL configuration as a request would
+    shell = ("aegis.web", "aegis.web.shell")
+    frontend = getattr(settings, "AEGIS_FRONTEND_DIR", None)
+    loaded_shell = set(shell) <= set(sys.modules)
+    check(loaded_shell == bool(frontend), f"shell loaded={loaded_shell}, frontend dir {frontend}")
+    unregistered = ("aegis.api.boundary", "aegis.api.pagination")
     check(not set(unregistered) & set(sys.modules), f"{unregistered} are not loaded")
-    for module in unregistered:
+    for module in (*unregistered, *shell):
         importlib.import_module(module)
     loaded = sorted(m for m in sys.modules if m.split(".")[0] in GENERATOR_MODULES + TEST_MODULES)
     check(not loaded, f"{unregistered} import with the runtime closure only")

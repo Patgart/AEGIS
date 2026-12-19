@@ -1,0 +1,2 @@
+20-install: exit=35 expected==0 :: https_get /tmp/w38/scratch/server-ca.pem /readyz -D -
+20-install: exit=1 expected==0 :: shell_and_meta

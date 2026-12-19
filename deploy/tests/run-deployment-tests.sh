@@ -1401,6 +1401,9 @@ print("executable sqlite3* files:", found)
 assert not found
 print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")'
 step bash -c "grep -i sqlite '$LOGS/app-image.syft.txt'"
+note "Frontend bundle in the app SBOM (COORD-20261219-PO-002): JavaScript components Syft catalogs from /app/frontend (informational;"
+note "the bundle ships its own third-party-inventory.json and notices, checked in section 38)"
+step '~' bash -c "grep -iE ' (npm|javascript|node)| (react|react-dom|react-i18next|i18next|scheduler) ' '$LOGS/app-image.syft.txt' || echo 'no JavaScript component catalogued'"
 note "Perl Module::Load applicability (CVE-2026-151128, CVE-2026-151129) in this built app image: package, module search paths, raw scan points, gate"
 step docker image inspect "$APP_TAG" --format "app image id={{.Id}} platform={{.Os}}/{{.Architecture}} base=$BASE_REF"
 step docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh "$APP_TAG" -c '
