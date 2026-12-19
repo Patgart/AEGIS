@@ -766,8 +766,29 @@ if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
   step '!0' asbrowser touch "$BROOT/x"
   step '!0' asbrowser docker version
   step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE"
-  mkdir -p "$LOGS/browser-preview"; cp "$BRUN"/shots/*.png "$LOGS/browser-preview/" 2>/dev/null; rm -rf "$BRUN"
-  unset -f asbrowser
+  note "No process of the browser account is left before the handoff: Chrome's helpers may take a moment to exit"
+  note "after the script returns, so wait up to 15 s; anything still running then is a mismatch and is killed"
+  no_browser_procs(){ local i; for i in $(seq 30); do pgrep -u "$BUSER" >/dev/null || { echo "no process of $BUSER after ${i} check(s)"; return 0; }; sleep 0.5; done
+    pgrep -u "$BUSER" -l; return 1; }
+  step no_browser_procs
+  step '~' pkill -KILL -u "$BUSER"
+  note "Screenshot handoff (F-036): the suite never opens a path in the browser-owned run directory. The browser"
+  note "account reads it (no link following, regular single-link files only, bounded) and streams the files; the suite"
+  note "admits only the exact expected names as bounded PNGs into a new directory, or nothing at all"
+  shots_handoff(){ ( set -o pipefail
+    asbrowser timeout 60 python3 -I - "$BRUN/shots" < "$HERE/browser/shots-send.py" \
+      | timeout 60 python3 -I "$HERE/browser/shots-receive.py" "$LOGS/browser-preview" \
+          preview-overview-light.png preview-settings-dark.png preview-compact-menu-dark.png ); }
+  step shots_handoff
+  step bash -c "find '$LOGS/browser-preview' -mindepth 1 \\( ! -type f -o -links +1 \\) -print | grep . && exit 1; ls -ln '$LOGS/browser-preview'"
+  note "Handoff refusals with synthetic fixtures (sender under the same unprivileged account): links to a root-only"
+  note "synthetic file and directories, hard links, FIFOs, directories, oversize, non-PNG, extra, missing and"
+  note "misnamed files, a replaced run directory, and crafted streams (traversal, duplicates, truncation, limits)"
+  step python3 -I "$HERE/browser/shots-handoff-test.py" --as-user "$BUSER"
+  note "Cleanup: the browser account empties its own run directory; the suite then removes only the empty directory"
+  step asbrowser find "$BRUN" -mindepth 1 -delete
+  step rmdir "$BRUN"
+  unset -f asbrowser shots_handoff no_browser_procs
 else
   note "NOT RUN: AEGIS_TEST_BROWSER_ROOT (staged by deploy/tests/browser/stage-browser.sh) and AEGIS_TEST_BROWSER_USER are required"
   step '~' false
