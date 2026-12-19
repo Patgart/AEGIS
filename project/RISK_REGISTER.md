@@ -196,7 +196,7 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at current rating. DEV owns F-018 in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate). Branch-local WP-003 candidate integration may proceed under DEC-059. F-018 closure through WP-075 gates v1.0 only. Exact image evidence and SEC-009 stay mandatory for any affected release candidate. The existing exposure and mitigation status are unchanged. See [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration).
+RSK-018 remains open at current rating. DEV-032 shows a frontend inventory and notices in the image, while the app-image SBOM/scan misses the shipped npm components. The new app images also require exact-digest review of previously scoped dispositions. F-037 and F-038 track these verification gaps under [COORD-20261219-PO-004](AGENT_COORDINATION.md#coord-20261219-po-004--wp-003-candidate-supply-chain-corrections). RSK-021 is unchanged pending reconciliation of bundled components, inventory and notices. DEV owns F-018 in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate). Branch-local WP-003 candidate integration may proceed under DEC-059. F-018 closure through WP-075 gates v1.0 only. Exact image evidence and SEC-009 stay mandatory for any affected release candidate. The existing exposure and mitigation status are unchanged. See [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration).
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 

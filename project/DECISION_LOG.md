@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / SEC-009 — WP-003 default-route candidate review (2026-12-19 UTC)
+
+- **Decision at `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`:** Changes Requested. The branch-local route and option C wiring is consistent with the accepted public metadata and proxy policy. Approve a pinned host-side frontend build for candidate work under ADR-004, using the hash-verified toolchain, locked install and a traceable bundle from the same revision. DEV records this decision in ADR-004 and the default-route review in ADR-014. The contract, proxy model and runtime service set stay as approved.
+- **Supply-chain decision:** Include a validated CycloneDX frontend component fragment in the candidate SBOM and scan the bundled dependency scope. Keep inventory and notices. Prior app-image applicability approvals expire with the reviewed digests and are not renewed for DEV-032. F-037 and F-038 track the release evidence gaps. See [COORD-20261219-PO-004](AGENT_COORDINATION.md#coord-20261219-po-004--wp-003-candidate-supply-chain-corrections).
+- **Release:** F-018 closure through WP-075 gates v1.0 only. Each candidate still needs its own SEC-009 evidence. No change to release or material-risk authority.
+
 ### DEC-028 / DEC-056 / SEC-009 — Preview acceptance and integration gate (2026-12-19 UTC)
 
 - **PO decision at `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`:** Accept F-036 and disposable preview. Replace the earlier browser identity evidence with UID 61999 and the verified preflight. Accept the new SQLite FTS5 applicability determinations and renew the three earlier determinations for the two exact reviewed app images only.
