@@ -478,6 +478,32 @@ step D f2 aegis port proxy 443
 step '!0' bash -c "docker port '$PROJECT-db-1' | grep ."
 step '!0' bash -c "docker port '$PROJECT-app-1' | grep ."
 step '!0' timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/5432"
+note "SQLite applicability (SEC-009; FTS5 CVE-2026-154739/154740 need SQL execution on an SQLite connection): no process"
+note "of the running product app (gunicorn master and workers, after serving readiness checks) has libsqlite3 or the"
+note "_sqlite3 extension mapped"
+step docker exec "$PROJECT-app-1" python -I -c '
+import glob, os
+checked, hits = [], []
+for maps in sorted(glob.glob("/proc/[0-9]*/maps")):
+    pid = maps.split("/")[2]
+    if int(pid) == os.getpid():
+        continue
+    try:
+        with open(maps) as fh: data = fh.read()
+        with open(f"/proc/{pid}/cmdline", "rb") as fh: cmd = fh.read().replace(b"\0", b" ").decode(errors="replace").strip()
+    except OSError:
+        continue
+    if "gunicorn" not in cmd:
+        continue
+    checked.append(pid)
+    if "libsqlite3" in data or "_sqlite3" in data:
+        hits.append((pid, cmd))
+print(len(checked), "gunicorn processes checked; libsqlite3/_sqlite3 mapped in:", hits)
+assert len(checked) >= 3 and not hits
+import sqlite3  # positive control: the same check sees the library once it is loaded
+with open("/proc/self/maps") as fh: assert "libsqlite3" in fh.read() and sqlite3.sqlite_version
+print("control: libsqlite3 visible in this process after import sqlite3")
+print("PASS: SQLite library not loaded by the running product app")'
 
 if [ "$STOP_AFTER" -ge 37 ]; then
 section 37-api-preview
@@ -750,13 +776,23 @@ step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.p
 note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
 note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
 note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
-BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}
+BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}; BSTATE=unconfigured
 if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
   EXE=$(sed -n 's/^executable //p' "$BROOT/manifest.txt")
   step cat "$BROOT/manifest.txt"
   step bash -c "s=\$(sha256sum < '$EXE' | cut -d' ' -f1); echo \"executable sha256 \$s\"; [ \"\$s\" = \"\$(sed -n 's/^executable_sha256 //p' '$BROOT/manifest.txt')\" ] && echo 'unchanged since staging'"
   step bash -c "u=\$(id -u '$BUSER'); g=\$(id -nG '$BUSER'); echo \"$BUSER uid=\$u groups=\$g\"; [ \"\$u\" != 0 ] && ! echo \" \$g \" | grep -q ' docker '"
   step bash -c "find '$BROOT' ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -print | head -5 | grep . && exit 1; echo 'staged browser root-owned, not group/world-writable'"
+  note "The browser account's UID is exclusive on this host: no process (host or container, e.g. PostgreSQL's UID 999)"
+  note "runs under it before anything starts as that account, so it cannot signal or share identity with a fixture process"
+  uid_exclusive(){ local u; u=$(id -u "$BUSER"); echo "$BUSER uid=$u"; ps -e -o uid=,pid=,comm= | awk -v u="$u" '$1 == u' | grep . && return 1
+    echo "no process runs as uid $u"; }
+  step uid_exclusive
+  if uid_exclusive >/dev/null 2>&1; then BSTATE=run; else
+    BSTATE=uid-in-use; note "NOT RUN: the browser account's UID is in use by another process; browser checks and handoff skipped"; fi
+  unset -f uid_exclusive
+fi
+if [ "$BSTATE" = run ]; then
   BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots"; chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
   asbrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
       --reset-env env HOME="$BRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
@@ -767,11 +803,10 @@ if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
   step '!0' asbrowser docker version
   step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE"
   note "No process of the browser account is left before the handoff: Chrome's helpers may take a moment to exit"
-  note "after the script returns, so wait up to 15 s; anything still running then is a mismatch and is killed"
+  note "after the script returns, so wait up to 15 s; anything still running then is a mismatch (and is left alone)"
   no_browser_procs(){ local i; for i in $(seq 30); do pgrep -u "$BUSER" >/dev/null || { echo "no process of $BUSER after ${i} check(s)"; return 0; }; sleep 0.5; done
     pgrep -u "$BUSER" -l; return 1; }
   step no_browser_procs
-  step '~' pkill -KILL -u "$BUSER"
   note "Screenshot handoff (F-036): the suite never opens a path in the browser-owned run directory. The browser"
   note "account reads it (no link following, regular single-link files only, bounded) and streams the files; the suite"
   note "admits only the exact expected names as bounded PNGs into a new directory, or nothing at all"
@@ -789,7 +824,7 @@ if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
   step asbrowser find "$BRUN" -mindepth 1 -delete
   step rmdir "$BRUN"
   unset -f asbrowser shots_handoff no_browser_procs
-else
+elif [ "$BSTATE" = unconfigured ]; then
   note "NOT RUN: AEGIS_TEST_BROWSER_ROOT (staged by deploy/tests/browser/stage-browser.sh) and AEGIS_TEST_BROWSER_USER are required"
   step '~' false
 fi

@@ -106,7 +106,11 @@ jobs:
         run: |
           npm ci
           npm audit signatures
-          sudo useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin aegis-browser
+          # Fixed UID/GID outside the system range: `useradd --system` picked 999 here, the UID of the
+          # PostgreSQL containers' postgres user (F-036 follow-up). Section 38 re-checks exclusivity.
+          if getent passwd 61999 || getent group 61999; then echo 'UID/GID 61999 already in use' >&2; exit 1; fi
+          sudo groupadd --gid 61999 aegis-browser
+          sudo useradd --uid 61999 --gid 61999 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin aegis-browser
           id aegis-browser
           sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces || true
           sudo bash ./stage-browser.sh /opt/aegis-test-browser "$RUNNER_TEMP/node" aegis-browser
