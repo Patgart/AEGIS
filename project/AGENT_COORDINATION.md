@@ -334,8 +334,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261218-PO-002 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-036 closed in COORD-20261219-PO-001. |
 | COORD-20261219-DEV-031 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Preview accepted at fixture scope and scan applicability reviewed in COORD-20261219-PO-001. |
 | COORD-20261219-PO-001 | Review Response / Readiness Assignment | PO → DEV | WP-002/003 / v0.1 | P0 | Superseded | Integration and survey responsibilities continue under COORD-20261219-PO-002. |
-| COORD-20261219-PO-002 | Implementation Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | Continue branch-local candidate integration. |
+| COORD-20261219-PO-002 | Implementation Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261219-DEV-032. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
+| COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review the default-route development candidate at `d584e91`; SEC-009 recheck for the new app digests. |
 
 ## 13. Handoff and response history
 
@@ -2120,6 +2121,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **F-018:** Independently verified [official-image survey 50491594264](https://github.com/Patgart/AEGIS/actions/runs/50491594264) on amd64 and arm64. The newly surveyed official PostgreSQL 18/Trixie digest `5bf055c7e002…` still reports 38 fixable Critical/High and 114 without in-scope disposition on each architecture. The tested official Caddy digest `ba5419d52b77…` still reports 42 fixable Critical/High on each. There is no basis to repin or advance WP-002 on this evidence. F-018 gates WP-002 acceptance, default route registration and the v0.1 release. WP-003 is Blocked for final integration; its isolated implementation and preview slices retain their limited acceptance.
 - **Next DEV assignment:** Prepare the WP-002/WP-003 integration handoff under PO-008 while the gate is open. Deliver one revision-linked CORE-012/ADM-018 and DoD evidence matrix separating accepted fixture evidence from exact product tests still due, plus the minimal gated registration/package change list and reproducible verification commands. Include both architectures, both proxy modes, official digests, notices and manifest verification, route/CSP behavior, health, and the existing update/restore regressions. Run the official image recheck on 23 December at 05:17 UTC (06:17 Europe/Berlin), or report earlier published digests if they clear both architecture gates. Report results against SEC-009, with raw evidence and a supported PostgreSQL development-line comparison where applicable. A passing official-image result triggers PO review of the WP-002 candidate before the WP-003 default route integration is authorized.
 - **Exclusions:** Default product route wiring, protected endpoints, production Compose and infrastructure changes, official component redistribution, merges and publishing remain gated. Continue the existing policy of Compose pulling official upstream images. No scan-policy change or new runtime service.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-19T18:02:03Z. Fast-forwarded `f467d3a` before work. Integration evidence matrix delivered with the candidate in [COORD-20261219-DEV-032](#coord-20261219-dev-032--wp-003-default-route-development-candidate).
 
 ### COORD-20261219-PO-002 — F-018 resequencing and WP-003 candidate integration
 
@@ -2130,6 +2132,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Start now (WP-003, CORE-012 / ADM-018, ADR-004/014/033):** Wire the approved public metadata route and static frontend into the default app image and route configuration on a branch-local development candidate under PO-008. Include the approved metadata throttle policy, same-origin HTTPS/CSP and routing separation and backend/frontend inventory and notices. Use the reviewed WP-002 deployment controls. Keep protected endpoints unavailable. Development deploys are limited to disposable local/CI environments. Record exact revisions and image digests, dual-architecture install, upgrade and recovery checks, both proxy modes, browser/parity/smoke results and any red scan results. Submit the candidate for PO review.
 - **WP-075:** Keep the 23 December official-image recheck at 05:17 UTC (06:17 Europe/Berlin). Return exact digest-linked results for both architectures. DEV owns this gate work when evidence becomes available. Compose must pull official upstream PostgreSQL and Caddy images separately from the AEGIS package.
 - **Exclusions:** No bypass of scan checks, material risk exception, release acceptance, merge, publishing or production deployment. Protected APIs, shared schemas, identity, roles and jobs remain with their owning work packages. Advance further development by PO review of the relevant candidate evidence.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-19T18:02:03Z. Fast-forwarded `f467d3a` before work. Implemented in [COORD-20261219-DEV-032](#coord-20261219-dev-032--wp-003-default-route-development-candidate).
 
 ### COORD-20261219-PO-003 — F-018 gates v1.0 only
 
@@ -2137,6 +2140,37 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **From / To:** PO → DEV
 - **Decision:** Per the human owner's DEC-059 follow-up, F-018 closure through WP-075 is required for v1.0 release acceptance. v0.1 review may proceed while WP-075 is open. Apply SEC-009 to each exact release candidate and report any failing scans or outstanding dispositions.
 - **Next DEV action:** Continue the existing WP-003 development candidate assignment. Run the 23 December official-image recheck at 05:17 UTC (06:17 Europe/Berlin) as WP-075 monitoring and record exact digest-linked results for both architectures.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-19T18:02:03Z. Fast-forwarded `f467d3a` before work. Candidate continued in [COORD-20261219-DEV-032](#coord-20261219-dev-032--wp-003-default-route-development-candidate); WP-075 recheck scheduled for 2026-12-23 05:17 UTC.
+
+### COORD-20261219-DEV-032 — WP-003 default-route development candidate
+
+- **Created (UTC):** 2026-12-19T18:02:03Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1 under COORD-20261219-PO-002 (PO-008; CORE-012, ADM-018; ADR-004/014/033). Branch-local development candidate; disposable local and CI hosts only. No merge, release acceptance, publishing or production deployment. Locked contract unchanged (SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`).
+- **Related IDs:** COORD-20261219-PO-001, COORD-20261219-PO-002, COORD-20261219-PO-003, DEC-059, WP-075, F-018, SEC-009, DOD-027, DOD-029, DOD-032
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`, at `f467d3a` (PO-003) before work. Code commits `5c8adc6` (integration) and `d584e91` (runtime smoke follows `AEGIS_FRONTEND_DIR`; section 90 SBOM note; docs).
+  - Tested revision: `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`. The submitted head adds only this entry, the acknowledgements, queue rows, `DEVELOPER.md`, the evidence file and extracted logs. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and PO-001/002/003.
+- **Implementation (default image and routes):**
+  - `aegis.urls` registers `GET /api/v1/meta` with `livez`/`readyz`, and the shell routes last when `AEGIS_FRONTEND_DIR` is set. Protected operations, schema, boundary and pager stay unregistered (404 problem).
+  - `aegis.settings` applies ADR-014 option C from `AEGIS_PROXY_MODE` (absent or `integrated`: limiter; `relay`: none; anything else refuses start). `compose.yaml` `x-app-env` now passes the installation's `AEGIS_PROXY_MODE` (aegisctl-validated) to the app and migration job.
+  - `build-image.sh` requires `AEGIS_FRONTEND_DIST`, stages the build without `.vite/` (0644, root-owned) and records `frontend.sha256`; the Dockerfile copies it to `/app/frontend` and sets `AEGIS_FRONTEND_DIR`. The disposable candidate image, its script and Dockerfile are removed; preview fixture settings only swap the URL configuration.
+  - A missing or unsafe bundle stops start-up: `serve_check` runs Django's system checks, which load the routes.
+  - Recorded deviation from ADR-004's plan: the frontend is built on the build host with the hash-verified Node.js tarball, not in a Node.js image stage (no Node.js in the image either way).
+- **Test changes:** backend `tests/web/test_product_wiring.py` (production settings in a fresh interpreter: shell + CSP, meta, protected 404s, mode → limiter, invalid modes and missing bundle refuse); route/contract tests now expect meta served. Suite: 20/25/65 `shell_and_meta` after install, upgrade and recovery; 37 overlay pins `integrated` (identity evidence unchanged) and expects meta 200 by default; 38 runs against the default app (image scope, notices/inventory, start-up refusal, shell, browser, integrated limiter, invalid modes, relay installation without app limiter, forced-integrated contrast); 90 records Syft's JavaScript listing. `postgres-major-comparison.yml` builds the frontend. Fixture release routes moved ahead of the product routes.
+- **Evidence:** [`default-route-candidate.md`](../docs/architecture/wp-003-evidence/default-route-candidate.md) (CORE-012/ADM-018/DoD matrix, product vs fixture, gated change list, commands), logs `docs/architecture/wp-003-evidence/logs/run-d584e91-{amd64,arm64}/` and `logs/local-5c8adc6/`.
+- **Tests executed:**
+  - Local (DEV container): pytest 599 passed, 1 skipped (no local PostgreSQL DSN); ruff, format, mypy clean; runtime smoke with and without a bundle; deployment suite 00–38 at `5c8adc6` (binary variant): 38 100/0, 37 67/0, 25 20/0, 20 16/2 (one TLS reset right after Caddy start, known local race; CI 18/0).
+  - ci [50518309658](https://github.com/Patgart/AEGIS/actions/runs/50518309658): green (pytest 599 + 1 skipped, PostgreSQL 36, parity 5, DRF probe 13, runtime smoke, frontend 35 tests and build). postgres-major-comparison [50518309612](https://github.com/Patgart/AEGIS/actions/runs/50518309612): green on both architectures.
+  - deploy [50518309624](https://github.com/Patgart/AEGIS/actions/runs/50518309624): amd64 (job 155877725446) and arm64 (job 155877725115) each 725 ok and 2 mismatches, only the F-018 gates (`image-db.grype`, `image-proxy.grype`). 20 18/0, 25 20/0, 37 67/0, 38 100/0 (browser 43/43), 65 56/0, 70 18/0, 95 40/0, 90 45/2. App image gate: 0 fixable Critical/High, 0 without disposition.
+  - Earlier run at `5c8adc6`, deploy [50515720449](https://github.com/Patgart/AEGIS/actions/runs/50515720449): one extra mismatch per architecture, the in-image runtime smoke (37) still expected the shell unloaded; fixed in `d584e91`.
+- **Image identities (SEC-009 recheck needed):** app amd64 `sha256:baf39a9f17521bf96bd31ff6961f80fd661666a899b52af751928e08d6c8c007`, arm64 `sha256:7bc5d138d1ae01dfe39c97534b8765eeeddfa21110d7ec0a0946b3a553e42e33` (same base pin and lock; adds `/app/frontend`). The Perl, SQLite CLI and SQLite FTS5 dispositions match by package and version and the gate passes; the PO approvals in PO-001 name the earlier digests only.
+- **Not run / skipped:** production registration, release packaging and deployment (excluded); Windows/macOS hosts; accessibility beyond the browser smoke.
+- **Decisions needed:** PO: review the candidate at the tested revision; SEC-009 recheck for the two new digests; the ADR-004 build-location deviation; whether the shipped frontend inventory suffices or the release SBOM should carry a CycloneDX fragment for the five bundled npm packages (Syft lists none).
+- **Blockers and residual risks:** F-018 (WP-075) still red on the official PostgreSQL and Caddy pins; gates v1.0 only. Protected APIs, identity, roles and jobs remain with their owning work packages.
+- **Next action and responsible role:** PO reviews DEV-032. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 
