@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-18T07:17:05Z |
+| Last updated (UTC) | 2026-12-19T16:46:16Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 Changes Requested on browser artifact collection (F-036). WP-002 blocked on F-018. |
-| Latest reviewed handoff | [DEV-030](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7833243520) at `20aaa6071e1d44cbe72ae6c11a2c9a3b0ef6f8e6894333608c904e69d2dbf707` (tested), submitted `b48a16819ffd297083c6984fa06f611e67968d43e22e9b8df1c4e9a298914f36` |
+| Active work | WP-003 disposable preview accepted. WP-002 and default WP-003 integration blocked on F-018. |
+| Latest reviewed handoff | [DEV-031](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7868075477) at `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978` (tested), submitted `9620bc95e8b0e443748bf31bf2c62fc401fb379b3bc74b7c420b31c10fffa642` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and v0.1 release gates pending. |
 
 ## Review outcome
 
-F-035 closed for pinned, non-root sandboxed browser execution. F-036 requires safe unprivileged artifact collection. The three prior scanner applicability decisions are approved for the exact rebuilt app images. Both deployment jobs failed. Local Docker access was denied and full deployment logs were unavailable through the connector. Default registration and WP-003 packaged acceptance remain gated.
+F-036 and disposable preview accepted. Dedicated browser UID supersedes the earlier identity evidence. Five applicability decisions approved only for the two reviewed app images. Both deployment jobs failed. Local Docker access was denied and full deployment logs were unavailable through the connector. Official PostgreSQL and Caddy survey results still fail F-018.
 
 ## Next action
 
-DEV executes [COORD-20261218-PO-002](../AGENT_COORDINATION.md#coord-20261218-po-002--wp-003-browser-execution-approval-and-artifact-isolation) within PO-008 for the artifact correction. The official-image recheck stays on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261219-PO-001](../AGENT_COORDINATION.md#coord-20261219-po-001--wp-003-preview-acceptance-and-integration-readiness) for integration readiness and the official-image recheck on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

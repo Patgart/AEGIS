@@ -194,6 +194,11 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
+
+- **RSK-018 / RSK-036:** F-036 is closed in disposable CI. Exact-run evidence shows a distinct browser UID and bounded unprivileged source reads. The UID guard remains necessary on future fixture images.
+- **RSK-018 / RSK-021 / RSK-034:** Both rebuilt app images support the scoped Perl and SQLite decisions. The library's presence remains recorded. Reverify built-image package, runtime reachability and scanners on candidate changes. The new PostgreSQL survey digest and Caddy still fail F-018. Ratings remain in force. See [COORD-20261219-PO-001](AGENT_COORDINATION.md#coord-20261219-po-001--wp-003-preview-acceptance-and-integration-readiness).
+
 ### WP-003 browser execution and artifact handoff — 2026-12-18 UTC
 
 - **RSK-018 / RSK-036:** F-035 evidence confirms browser sandbox and runner privilege drop. F-036 tracks privileged reads of browser-owned screenshot paths; verify unprivileged, bounded artifact collection.

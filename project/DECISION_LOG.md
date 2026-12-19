@@ -196,6 +196,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / SEC-009 — Preview acceptance and integration gate (2026-12-19 UTC)
+
+- **PO decision at `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`:** Accept F-036 and disposable preview. Replace the earlier browser identity evidence with UID 61999 and the verified preflight. Accept the new SQLite FTS5 applicability determinations and renew the three earlier determinations for the two exact reviewed app images only.
+- **Sequencing:** F-018 still blocks WP-002. Default registration and exact packaged WP-003 acceptance await that gate. Authorise preparation and the existing official-image recheck. See [COORD-20261219-PO-001](AGENT_COORDINATION.md#coord-20261219-po-001--wp-003-preview-acceptance-and-integration-readiness).
+
 ### DEC-056 / SEC-009 — Browser execution approval and artifact boundary (2026-12-18 UTC)
 
 - **PO decision at `20aaa6071e1d44cbe72ae6c11a2c9a3b0ef6f8e6894333608c904e69d2dbf707`:** Accept hash-pinned browser staging and non-root sandboxed execution for the tested disposable CI setup. Close F-035. Require correction of the post-browser artifact handoff under F-036 before accepting preview CI.
