@@ -7,13 +7,13 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-19T16:56:31Z |
+| Last updated (UTC) | 2026-12-19T17:00:18Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 branch-local integration authorised. WP-075 owns F-018 and gates release acceptance. |
+| Active work | WP-003 branch-local integration authorised. WP-075 owns F-018 and gates v1.0 release acceptance only. |
 | Latest reviewed handoff | [DEV-031](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7868075477) at `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978` (tested), submitted `9620bc95e8b0e443748bf31bf2c62fc401fb379b3bc74b7c420b31c10fffa642` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
-| Release readiness | WP-002, main integration and v0.1 release gates pending. |
+| Release readiness | WP-002, main integration and exact-candidate v0.1 release verification pending. F-018 closure gates v1.0 only. |
 
 ## Review outcome
 
@@ -21,7 +21,7 @@ F-036 and disposable preview accepted. Dedicated browser UID supersedes the earl
 
 ## Next action
 
-DEV executes [COORD-20261219-PO-002](../AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration) for the WP-003 development candidate and runs the WP-075 official-image recheck on 23 December at 05:17 UTC (06:17 Europe/Berlin).
+DEV executes [COORD-20261219-PO-002](../AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration) for the WP-003 development candidate and follows [COORD-20261219-PO-003](../AGENT_COORDINATION.md#coord-20261219-po-003--f-018-gates-v10-only) for the WP-075 official-image recheck on 23 December at 05:17 UTC (06:17 Europe/Berlin).
 
 ## Snapshot maintenance
 

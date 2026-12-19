@@ -271,7 +271,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 - **Human direction:** Move F-018 to a new work package at the end so project development can continue.
 - **PO disposition:** Place F-018 in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate) and remove it from the development sequencing dependency. Authorise branch-local WP-003 product-shaped candidate integration under [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration). This supersedes the earlier requirement to wait for WP-002 acceptance before candidate integration.
-- **Release:** Preserve SEC-009, official upstream image retrieval under DEC-057 and all existing release authority. WP-075 applies to every affected release, including v0.1, despite its backlog position. The 23 December recheck remains scheduled. No material risk exception or publication approval.
+- **Release:** Preserve SEC-009, official upstream image retrieval under DEC-057 and all existing release authority. The initial gate applied to each affected release. The follow-up below supersedes that milestone assignment. The 23 December recheck remains scheduled. No material risk exception or publication approval.
+
+### DEC-059 follow-up — F-018 gates v1.0 only (2026-12-19 UTC)
+
+- **Human direction:** Remove F-018 as a v0.1 release gate and make its closure through WP-075 a v1.0 release gate. This supersedes the earlier F-018 release milestone assignments in DEC-058 and DEC-059.
+- **Release criteria:** Apply SEC-009 and the Definition of Done to the exact candidate at every milestone. A candidate with scan results that fail policy still needs passing evidence or a disposition authorised under that policy. Official upstream image retrieval under DEC-057 and release authority continue to apply.
+- **Execution:** Continue WP-003 candidate integration and retain the 23 December official-image recheck as monitoring for WP-075. See [COORD-20261219-PO-003](AGENT_COORDINATION.md#coord-20261219-po-003--f-018-gates-v10-only).
 
 ### DEC-058 — Continue development while F-018 is open
 

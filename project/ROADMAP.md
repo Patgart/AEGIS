@@ -233,6 +233,7 @@ The numbered slices below are sequencing guidance, not a second backlog or appro
 - All confirmed requirements accepted or explicitly deferred by authorised change; no unresolved release-blocking issues.
 - All applicable NFR, SEC and TGT criteria have recorded evidence and approved thresholds.
 - Signed artifacts, signature verification, SBOM, source availability, documentation and recovery evidence complete.
+- F-018 closed through [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate) with reviewed official-image evidence for the exact v1.0 candidate.
 - PO acceptance recorded; publication not assumed or performed by this roadmap.
 
 **Traceability:** 0 requirements assigned directly in REQUIREMENTS.md; see section 4. All applicable cross-cutting and earlier requirements remain binding.
@@ -331,9 +332,8 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is Blocked on the official PostgreSQL and Caddy scan gates. Compose pull and interrupted-update preflight corrections are verified.
-- Next DEV action: acknowledge COORD-20261214-PO-010 and resubmit the recovery record binding and compatibility policy with disposable verification.
-- Next action: DEV integrates the WP-003 default shell and public metadata in a branch-local development candidate under [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration). F-018 is tracked in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate), the last backlog package and a prerequisite for each affected release. The official image recheck remains on 23 December 2026.
+- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
+- Next action: DEV integrates the WP-003 default shell and public metadata in a branch-local development candidate under [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration). F-018 is tracked in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate), the last backlog package and a v1.0 release gate only. SEC-009 applies to each applicable release candidate. The official image recheck remains on 23 December 2026.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

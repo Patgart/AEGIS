@@ -334,6 +334,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261218-PO-002 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-036 closed in COORD-20261219-PO-001. |
 | COORD-20261219-DEV-031 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Preview accepted at fixture scope and scan applicability reviewed in COORD-20261219-PO-001. |
 | COORD-20261219-PO-001 | Review Response / Readiness Assignment | PO → DEV | WP-002/003 / v0.1 | P0 | Superseded | Integration and survey responsibilities continue under COORD-20261219-PO-002. |
+| COORD-20261219-PO-002 | Implementation Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | Continue branch-local candidate integration. |
+| COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 ## 13. Handoff and response history
 
@@ -2128,6 +2130,13 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Start now (WP-003, CORE-012 / ADM-018, ADR-004/014/033):** Wire the approved public metadata route and static frontend into the default app image and route configuration on a branch-local development candidate under PO-008. Include the approved metadata throttle policy, same-origin HTTPS/CSP and routing separation and backend/frontend inventory and notices. Use the reviewed WP-002 deployment controls. Keep protected endpoints unavailable. Development deploys are limited to disposable local/CI environments. Record exact revisions and image digests, dual-architecture install, upgrade and recovery checks, both proxy modes, browser/parity/smoke results and any red scan results. Submit the candidate for PO review.
 - **WP-075:** Keep the 23 December official-image recheck at 05:17 UTC (06:17 Europe/Berlin). Return exact digest-linked results for both architectures. DEV owns this gate work when evidence becomes available. Compose must pull official upstream PostgreSQL and Caddy images separately from the AEGIS package.
 - **Exclusions:** No bypass of scan checks, material risk exception, release acceptance, merge, publishing or production deployment. Protected APIs, shared schemas, identity, roles and jobs remain with their owning work packages. Advance further development by PO review of the relevant candidate evidence.
+
+### COORD-20261219-PO-003 — F-018 gates v1.0 only
+
+- **Created (UTC):** 2026-12-19T17:00:18Z
+- **From / To:** PO → DEV
+- **Decision:** Per the human owner's DEC-059 follow-up, F-018 closure through WP-075 is required for v1.0 release acceptance. v0.1 review may proceed while WP-075 is open. Apply SEC-009 to each exact release candidate and report any failing scans or outstanding dispositions.
+- **Next DEV action:** Continue the existing WP-003 development candidate assignment. Run the 23 December official-image recheck at 05:17 UTC (06:17 Europe/Berlin) as WP-075 monitoring and record exact digest-linked results for both architectures.
 
 ## 14. Maintenance rules
 
