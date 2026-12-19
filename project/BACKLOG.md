@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Blocked on passing official PostgreSQL and Caddy artifacts. DEV owns the recheck under [COORD-20261216-PO-004](AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
+- **Status:** Available as a branch-local integration baseline under DEC-059. Formal release acceptance remains pending.
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -160,8 +160,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
 - **Implementation reference:** [DEV-017](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7781075843) at `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`.
 - **Verification evidence:** [product deploy CI](https://github.com/Patgart/AEGIS/actions/runs/49861986940) and [compact evidence](https://github.com/Patgart/AEGIS/blob/f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660/docs/architecture/wp-002-evidence/logs/README-run-124e3c8.md). 548 checks matched on each architecture and both official runtime scan gates failed.
-- **Review decision and revision:** F-031/F-032 app-image candidate corrections accepted at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`. F-021/F-022 remain verified. Package blocked on F-018.
-- **Remaining risks / blockers:** F-018 requires passing official PostgreSQL and Caddy digests and complete exact-candidate deployment verification. [COORD-20261219-PO-001](AGENT_COORDINATION.md#coord-20261219-po-001--wp-003-preview-acceptance-and-integration-readiness) records scope-limited app-image applicability and the 23 December image recheck.
+- **Review decision and revision:** F-031/F-032 app-image candidate corrections accepted at `c03ea9b482581281c0ae59c435ce24eeb3a4ca09795312cc679694db5378622c`. F-021/F-022 remain verified. F-018 is owned by WP-075. No new acceptance decision.
+- **Remaining risks / blockers:** Complete exact-candidate deployment verification for acceptance. F-018 remediation and its release evidence are owned by [WP-075](#wp-075--official-runtime-image-release-gate).
 
 ### WP-003 — Application shell, API and internationalisation
 
@@ -170,8 +170,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Blocked for default registration, packaged integration and acceptance pending WP-002. Disposable preview accepted. [COORD-20261219-PO-001](AGENT_COORDINATION.md#coord-20261219-po-001--wp-003-preview-acceptance-and-integration-readiness) assigns integration readiness under PO-008.
-- **Dependencies:** WP-002 acceptance for default routing, packaged integration and final acceptance. Isolated API and shell candidate work proceeds under DEC-058. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
+- **Status:** In Progress. Disposable preview accepted. [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration) authorises branch-local default-route and package integration for a development candidate.
+- **Dependencies:** Use the reviewed WP-002 implementation and keep its deployment controls. Branch-local integration may proceed under DEC-059. Release acceptance requires WP-002, WP-075 and exact candidate evidence. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
   - ADM-018: Support English-first internationalisation, light/dark/system appearance and consistent navigation.
@@ -185,7 +185,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-031](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7868075477), tested `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`, submitted `9620bc95e8b0e443748bf31bf2c62fc401fb379b3bc74b7c420b31c10fffa642`.
 - **Verification evidence:** [CI 50491594232](https://github.com/Patgart/AEGIS/actions/runs/50491594232) passed 590 backend, 36 PostgreSQL, five parity and 13 DRF probe tests and the runtime-only smoke. Both architectures show 43 browser and 29 handoff fixture passes. Both deployment jobs failed.
 - **Review decision and revision:** F-036 and the disposable preview accepted at `a1ba543129cf33215323969f35d876b1c1f25417d84dcb2ba47b3519af8f2978`. This revision supersedes the earlier browser UID evidence. Isolated API approvals and contract lock stand.
-- **Remaining risks / blockers:** F-018, default registration and exact packaged product verification. Protected production identity, permissions and jobs are owned by later packages.
+- **Remaining risks / blockers:** Default registration and exact packaged product verification remain to be implemented and reviewed. WP-075 carries the F-018 release gate. Protected identity, permissions and jobs are owned by later packages.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
@@ -1970,7 +1970,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
 - **Status:** Proposed
-- **Dependencies:** WP-073
+- **Dependencies:** WP-073 and the [WP-075](#wp-075--official-runtime-image-release-gate) official-image gate for the exact stable candidate.
 - **In scope:**
   - Reconcile all requirements, verify signed artifacts/SBOM, documentation and all release-blocking controls; obtain human decisions for material residual risks.
 - **Out of scope:** Unlisted capabilities, later-milestone expansion and changes to production infrastructure; exceptions require PO approval.
@@ -1982,6 +1982,24 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Verification evidence:** Not executed.
 - **Review decision and revision:** Pending PO review.
 - **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+
+### WP-075 — Official runtime image release gate
+
+- **Milestone:** Cross-release validation, beginning with the first affected release.
+- **Requirement / epic references:** SEC-009, SEC-010, ADM-012, ADM-016, DEC-057/059, RSK-018/021.
+- **Owner:** DEV (PO verifies and accepts exact evidence)
+- **Priority:** P0 at the release gate
+- **Status:** Blocked pending passing official images. F-018 is open.
+- **Dependencies:** The reviewed WP-002 deployment controls and an identifiable candidate with exact image pins, on amd64 and arm64.
+- **In scope:** Track F-018, survey official PostgreSQL and Caddy digests, and validate selected pins through Docker Compose. Link scanner database version, SBOM, scanner output and applicable dispositions to each exact digest and platform. Rerun applicable install, upgrade, restore and proxy verification after image changes.
+- **Out of scope:** Shipping or deriving third-party runtime images, lowering scan policy, accepting a material risk exception, or publishing.
+- **Acceptance criteria:**
+  - [ ] Selected official PostgreSQL and Caddy images pass SEC-009 on both architectures. Fixable Critical/High findings fail the gate. Other gated findings have valid, scoped dispositions.
+  - [ ] Exact image identity and applicable deployment, migration and recovery results are independently reviewed before release acceptance.
+- **Required approvals / ADRs:** DEC-057 remains in force. PO reviews the exact candidate. Approval of a material risk exception is reserved to the human project owner.
+- **Implementation reference / verification evidence:** [Official-image survey 50491594264](https://github.com/Patgart/AEGIS/actions/runs/50491594264). Surveyed PostgreSQL and Caddy pins still fail. Next recheck is 23 December at 05:17 UTC (06:17 Europe/Berlin).
+- **Review decision and revision:** F-018 moved from the development dependency chain to this release gate in DEC-059. No release acceptance.
+- **Remaining risks / blockers:** Passing official digests and complete exact-candidate proof. This package sits last in the backlog, and applies before any release using the affected images, including v0.1.
 
 ## 5. Cross-cutting verification matrix
 

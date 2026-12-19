@@ -194,6 +194,10 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### F-018 release gate resequencing
+
+RSK-018 remains open at current rating. DEV owns F-018 in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate). Branch-local WP-003 candidate integration may proceed under DEC-059. Exact image evidence and SEC-009 stay mandatory for any affected release. See [COORD-20261219-PO-002](AGENT_COORDINATION.md#coord-20261219-po-002--f-018-resequencing-and-wp-003-candidate-integration).
+
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 
 - **RSK-018 / RSK-036:** F-036 is closed in disposable CI. Exact-run evidence shows a distinct browser UID and bounded unprivileged source reads. The UID guard remains necessary on future fixture images.

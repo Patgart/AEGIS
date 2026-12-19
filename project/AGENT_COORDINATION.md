@@ -333,7 +333,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261218-DEV-030 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Browser execution approved; artifact collection correction in COORD-20261218-PO-002. |
 | COORD-20261218-PO-002 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-036 closed in COORD-20261219-PO-001. |
 | COORD-20261219-DEV-031 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Preview accepted at fixture scope and scan applicability reviewed in COORD-20261219-PO-001. |
-| COORD-20261219-PO-001 | Review Response / Readiness Assignment | PO → DEV | WP-002/003 / v0.1 | P0 | Open | Prepare the integration handoff and submit the 23 December official-image recheck. |
+| COORD-20261219-PO-001 | Review Response / Readiness Assignment | PO → DEV | WP-002/003 / v0.1 | P0 | Superseded | Integration and survey responsibilities continue under COORD-20261219-PO-002. |
 
 ## 13. Handoff and response history
 
@@ -2118,6 +2118,16 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **F-018:** Independently verified [official-image survey 50491594264](https://github.com/Patgart/AEGIS/actions/runs/50491594264) on amd64 and arm64. The newly surveyed official PostgreSQL 18/Trixie digest `5bf055c7e002…` still reports 38 fixable Critical/High and 114 without in-scope disposition on each architecture. The tested official Caddy digest `ba5419d52b77…` still reports 42 fixable Critical/High on each. There is no basis to repin or advance WP-002 on this evidence. F-018 gates WP-002 acceptance, default route registration and the v0.1 release. WP-003 is Blocked for final integration; its isolated implementation and preview slices retain their limited acceptance.
 - **Next DEV assignment:** Prepare the WP-002/WP-003 integration handoff under PO-008 while the gate is open. Deliver one revision-linked CORE-012/ADM-018 and DoD evidence matrix separating accepted fixture evidence from exact product tests still due, plus the minimal gated registration/package change list and reproducible verification commands. Include both architectures, both proxy modes, official digests, notices and manifest verification, route/CSP behavior, health, and the existing update/restore regressions. Run the official image recheck on 23 December at 05:17 UTC (06:17 Europe/Berlin), or report earlier published digests if they clear both architecture gates. Report results against SEC-009, with raw evidence and a supported PostgreSQL development-line comparison where applicable. A passing official-image result triggers PO review of the WP-002 candidate before the WP-003 default route integration is authorized.
 - **Exclusions:** Default product route wiring, protected endpoints, production Compose and infrastructure changes, official component redistribution, merges and publishing remain gated. Continue the existing policy of Compose pulling official upstream images. No scan-policy change or new runtime service.
+
+### COORD-20261219-PO-002 — F-018 resequencing and WP-003 candidate integration
+
+- **Created (UTC):** 2026-12-19T16:56:31Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Sequencing Decision and Implementation Assignment / P0 / Open
+- **Decision:** The human project owner directed that F-018 move to a new work package at the end so development can continue. DEC-059 places it in [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate). This supersedes the requirement to wait for WP-002 release acceptance before WP-003 candidate integration. The accepted disposable preview is the baseline. SEC-009 still applies to every affected release.
+- **Start now (WP-003, CORE-012 / ADM-018, ADR-004/014/033):** Wire the approved public metadata route and static frontend into the default app image and route configuration on a branch-local development candidate under PO-008. Include the approved metadata throttle policy, same-origin HTTPS/CSP and routing separation and backend/frontend inventory and notices. Use the reviewed WP-002 deployment controls. Keep protected endpoints unavailable. Development deploys are limited to disposable local/CI environments. Record exact revisions and image digests, dual-architecture install, upgrade and recovery checks, both proxy modes, browser/parity/smoke results and any red scan results. Submit the candidate for PO review.
+- **WP-075:** Keep the 23 December official-image recheck at 05:17 UTC (06:17 Europe/Berlin). Return exact digest-linked results for both architectures. DEV owns this gate work when evidence becomes available. Compose must pull official upstream PostgreSQL and Caddy images separately from the AEGIS package.
+- **Exclusions:** No bypass of scan checks, material risk exception, release acceptance, merge, publishing or production deployment. Protected APIs, shared schemas, identity, roles and jobs remain with their owning work packages. Advance further development by PO review of the relevant candidate evidence.
 
 ## 14. Maintenance rules
 
