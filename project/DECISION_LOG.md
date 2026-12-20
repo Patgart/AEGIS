@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / DEC-057 / SEC-009 — WP-002 F-041 and recovery follow-up (2026-12-20 UTC)
+
+- **Decision at `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`:** Accept F-041 for disposable CI. The archive is imported into a new containerd namespace and compared strictly with the archive-derived manifest for the checked paths. The optional build-host comparison allows only the reviewed pair derived from the pinned base. Accept the tested fail-closed recovery behavior. The original engine stop anomaly was not reproduced in the bounded probe. No change to ADR-033, the production recipe or recovery logic. Defer optional production diagnostics and wait/retry changes pending a recurring issue and separate evidence.
+- **App-image applicability:** Renew the five `not-applicable` determinations (CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740) for amd64 `sha256:5b194c089486f1de6a9d777f2f2b22d3fbc440af7944573b8cecc3b70bb3bd4d` and arm64 `sha256:39d38c87a78cbbf5d5d773335df8f87ff7446d8e47866d9424840d1806fda17e` in the reviewed configuration only. This does not alter current official runtime image failures or extend to later builds.
+- **Throttling and release:** Retain ADR-014 option C and correct F-042 in test tooling only. WP-002 remains Blocked on exact-candidate SEC-009 and WP-003 formal acceptance remains dependent on WP-002. F-018 closure gates v1.0 only. No risk exception, integration, or release approval. See [COORD-20261220-PO-005](AGENT_COORDINATION.md#coord-20261220-po-005--wp-003-metadata-throttle-verification).
+
 ### DEC-056 / DEC-057 / SEC-009 — WP-002 F-040 and export follow-up (2026-12-20 UTC)
 
 - **Decision at `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d`:** Accept F-040 whiteout correction. WP-002 stays Blocked on exact-candidate SEC-009. Section 10's export check still accepts any difference at the known path (F-041). The initial arm64 deployment attempt also has two section 55 mismatches requiring a targeted replay. Renew the five app-image CVE applicability decisions (CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740) for amd64 `sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8` and arm64 `sha256:69b61b210c730b537362acee7f8123d19567852c73ef578820b0790f4e97c6ee` in the reviewed configuration only, based on the separate scan, finding-map and runtime evidence.
