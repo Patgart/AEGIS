@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / SEC-009 — WP-003 F-042 verification and section 37 follow-up (2026-12-20 UTC)
+
+- **Decision at `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`:** Accept F-042 for section 38. Its one-worker fixtures prove the identity behavior and the independent two-worker checks cover the agreed aggregate behavior. Both live negative controls fail as expected. Keep ADR-014 option C, forwarding trust and production worker defaults. Extend the deterministic verification approach to section 37 under F-043. Keep the independent `ident` checks.
+- **App-image applicability:** Defer renewal for amd64 `sha256:9f4504abf4e39763be208768eaff475b1a2d38f05640fb30e2c6b1e451398c86` and arm64 `sha256:ae28b2096a0394f29821466559f9a5e909e878cafefcc5d9dc56a2f626a98aa7` pending the exact per-platform mapping, scanner metadata and runtime checks. The summary and section 38 logs do not establish applicability for new digests. Earlier approvals remain limited to their reviewed images.
+- **Release:** WP-002 remains Blocked on exact-candidate SEC-009, and WP-003 remains blocked pending WP-002. F-018 closure gates v1.0 only. See [COORD-20261220-PO-006](AGENT_COORDINATION.md#coord-20261220-po-006--wp-003-preview-throttle-and-scan-evidence).
+
 ### DEC-028 / DEC-056 / DEC-057 / SEC-009 — WP-002 F-041 and recovery follow-up (2026-12-20 UTC)
 
 - **Decision at `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`:** Accept F-041 for disposable CI. The archive is imported into a new containerd namespace and compared strictly with the archive-derived manifest for the checked paths. The optional build-host comparison allows only the reviewed pair derived from the pinned base. Accept the tested fail-closed recovery behavior. The original engine stop anomaly was not reproduced in the bounded probe. No change to ADR-033, the production recipe or recovery logic. Defer optional production diagnostics and wait/retry changes pending a recurring issue and separate evidence.

@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Blocked for formal acceptance pending WP-002 and exact-candidate verification. F-039 remains closed. F-042 test-only work is authorised under [COORD-20261220-PO-005](AGENT_COORDINATION.md#coord-20261220-po-005--wp-003-metadata-throttle-verification).
+- **Status:** Blocked for formal acceptance pending WP-002 and exact-candidate verification. F-042 section 38 correction accepted. F-043 test-only work under [COORD-20261220-PO-006](AGENT_COORDINATION.md#coord-20261220-po-006--wp-003-preview-throttle-and-scan-evidence).
 - **Dependencies:** Use the reviewed WP-002 implementation and keep its deployment controls. Branch-local integration may proceed under DEC-059. v0.1 acceptance requires WP-002 and exact candidate evidence. WP-075 completion is required for v1.0. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-034](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7882954933), tested `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`, submitted `289e8ee101bf5591663f75dd39f04767c195d2d1efab56da6f29f641550384ae`.
-- **Verification evidence:** [F-039 evidence](https://github.com/Patgart/AEGIS/blob/289e8ee101bf5591663f75dd39f04767c195d2d1efab56da6f29f641550384ae/docs/architecture/wp-003-evidence/sbom-component-identity.md). PO passed 28 standard-library fixtures. CI and PostgreSQL comparison passed. Deployment recorded 749 matching checks, 43/43 browser checks and two failed official-image scans per architecture.
-- **Review decision and revision:** F-039 accepted at `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`. Five app-image applicability determinations renewed for the two exact DEV-034 digests. Formal WP-003 acceptance remains blocked.
-- **Remaining risks / blockers:** Formal WP-002 acceptance and exact-candidate SEC-009 remain outstanding. Correct F-042 (an intermittent verification assertion for the approved per-worker throttle). WP-075 carries the F-018 closure gate for v1.0 only. WP-004 and dependent implementation remain gated.
+- **Implementation reference:** [DEV-038](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7888976505), tested `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`, submitted `3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d`.
+- **Verification evidence:** [throttle contrast evidence](https://github.com/Patgart/AEGIS/blob/3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d/docs/architecture/wp-003-evidence/throttle-contrast.md). PO passed 18 fixtures. CI and PostgreSQL comparison passed. Both push deployment summaries recorded 784 matches, section 38 at 124/0 and two official-image scan failures per architecture.
+- **Review decision and revision:** F-042 accepted at `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704` for section 38. F-043 addresses section 37. Exact-digest applicability approval for the newly built app images is pending evidence review.
+- **Remaining risks / blockers:** Formal WP-002 acceptance and exact-candidate SEC-009 remain outstanding. Correct F-043 and supply digest-linked app evidence. F-039 remains closed. WP-075 carries the F-018 closure gate for v1.0 only.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1

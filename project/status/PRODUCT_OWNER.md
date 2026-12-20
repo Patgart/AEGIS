@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-20T14:22:49Z |
+| Last updated (UTC) | 2026-12-20T15:40:56Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 F-042 test evidence. WP-002 and WP-003 formal acceptance remain blocked. |
-| Latest reviewed handoff | [DEV-037](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7887651413). Tested `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`. Submitted `6dc0290e99b9c164dcec7dd14e871cb95bf1a376e74487982a89c1cf11d892d7`. |
+| Active work | WP-003 F-043 test and scan evidence. WP-002 and WP-003 formal acceptance remain blocked. |
+| Latest reviewed handoff | [DEV-038](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7888976505). Tested `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`. Submitted `3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d`. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and exact-candidate v0.1 release verification pending. F-018 closure gates v1.0 only. |
 
 ## Review outcome
 
-F-041 and the WP-002 recovery follow-up accepted. All 20 diagnostic fixtures passed independently. CI and PostgreSQL comparison passed. Official image scans remain red. One arm64 PR attempt exposed a brittle throttle assertion (F-042); the rerun passed. Renewed five app applicability determinations for the two exact digests. WP-002 and WP-003 remain blocked for formal acceptance.
+F-042 closed for section 38. All 18 local fixtures passed. CI and PostgreSQL comparison passed. Official image scans still fail. Section 37 requires deterministic verification under F-043. New app-image applicability decisions await exact-digest evidence. WP-002 and WP-003 remain blocked for formal acceptance.
 
 ## Next action
 
-DEV makes the metadata throttle test deterministic under [COORD-20261220-PO-005](../AGENT_COORDINATION.md#coord-20261220-po-005--wp-003-metadata-throttle-verification). Keep the 23 December official-image recheck.
+DEV corrects the section 37 preview assertions and supplies app-image evidence under [COORD-20261220-PO-006](../AGENT_COORDINATION.md#coord-20261220-po-006--wp-003-preview-throttle-and-scan-evidence). Keep the 23 December official-image recheck.
 
 ## Snapshot maintenance
 
