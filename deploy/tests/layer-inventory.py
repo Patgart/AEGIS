@@ -9,7 +9,10 @@ in manifest order, it prints:
 - byte and entry totals per directory, at most ``depth`` levels deep (default 3).
 
 Two builds whose contents differ only in timestamps give identical listing digests. When the digests
-differ, the directory table localises the difference.
+differ, the directory table localises the difference. Finally it applies the layers in order (OCI
+whiteouts and opaque directories honoured) and prints one digest of the resulting root filesystem:
+path, type, mode, owner, size, content SHA-256 and link target, without timestamps. Equal rootfs
+digests mean the image filesystems are identical, however the layers were split.
 
 Usage: docker save IMAGE | layer-inventory.py [depth]
 """
@@ -38,15 +41,47 @@ def layer_names(outer: tarfile.TarFile) -> list[str]:
         desc = blob["manifests"][0]
 
 
+def norm(name: str) -> str:
+    """Archive member name without a leading ``./`` or ``/`` and without a trailing ``/``."""
+    while name.startswith(("./", "/")):
+        name = name[1:] if name.startswith("/") else name[2:]
+    return name.rstrip("/")
+
+
 def kind(member: tarfile.TarInfo) -> str:
     return (
         "f" if member.isreg() else "d" if member.isdir() else "l" if member.issym() else "h" if member.islnk() else "o"
     )
 
 
+def apply(rootfs: dict[str, str], layer: tarfile.TarFile) -> None:
+    """Apply one layer to ``rootfs`` (path -> normalised entry) per the OCI whiteout rules."""
+    for m in layer:
+        path = norm(m.name)
+        head, _, base = path.rpartition("/")
+        if base == ".wh..wh..opq":
+            prefix = head + "/"
+            for key in [k for k in rootfs if k.startswith(prefix)]:
+                del rootfs[key]
+            continue
+        if base.startswith(".wh."):
+            gone = (head + "/" if head else "") + base[4:]
+            for key in [k for k in rootfs if k == gone or k.startswith(gone + "/")]:
+                del rootfs[key]
+            continue
+        if not m.isdir():
+            for key in [k for k in rootfs if k.startswith(path + "/")]:
+                del rootfs[key]
+        digest = ""
+        if m.isreg():
+            digest = hashlib.sha256(layer.extractfile(m).read()).hexdigest()  # type: ignore[union-attr]
+        rootfs[path] = f"{kind(m)}\t{m.mode:o}\t{m.uid}:{m.gid}\t{m.size if m.isreg() else 0}\t{digest}\t{m.linkname}"
+
+
 def main(argv: list[str]) -> int:
     depth = int(argv[1]) if len(argv) > 1 else 3
     data = sys.stdin.buffer.read()
+    rootfs: dict[str, str] = {}
     with tarfile.open(fileobj=io.BytesIO(data)) as outer:
         for number, name in enumerate(layer_names(outer)):
             raw = outer.extractfile(name).read()  # type: ignore[union-attr]
@@ -55,7 +90,7 @@ def main(argv: list[str]) -> int:
             total = whiteouts = 0
             with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as layer:
                 for m in layer:
-                    path = m.name.lstrip("./")
+                    path = norm(m.name)
                     if path.rsplit("/", 1)[-1].startswith(".wh."):
                         whiteouts += 1
                     size = m.size if m.isreg() else 0
@@ -71,6 +106,14 @@ def main(argv: list[str]) -> int:
             )
             for key in sorted(dirs):
                 print(f"  {number} {dirs[key][0]:>12} {dirs[key][1]:>7} {key}")
+            with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as layer:
+                apply(rootfs, layer)
+    merged = "\n".join(f"{k}\t{v}" for k, v in sorted(rootfs.items()))
+    files = sum(1 for v in rootfs.values() if v.startswith("f"))
+    size = sum(int(v.split("\t")[3]) for v in rootfs.values())
+    print(
+        f"rootfs entries={len(rootfs)} files={files} bytes={size} digest={hashlib.sha256(merged.encode()).hexdigest()}"
+    )
     return 0
 
 
