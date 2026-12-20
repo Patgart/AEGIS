@@ -120,11 +120,27 @@ def main() -> int:
             out[-160:],
         )
         flat.write_bytes(layer([*expect, ("etc/a", b"1")]))
+        known = run(layers, "--export", str(flat), "--known", "etc/a")
+        out = known.stdout.decode()
+        check(
+            "named known path is reported but does not fail",
+            known.returncode == 0 and "export-known etc/a" in out and "export-check MATCH" in out,
+            out[-160:],
+        )
+        flat.write_bytes(layer([*expect, ("etc/a", b"1")]))
         bad = run(layers, "--export", str(flat))
         out = bad.stdout.decode()
         check(
             "export check fails on a path the layers removed",
             bad.returncode == 1 and "export-mismatch etc/a" in out and "MISMATCH" in out,
+            out[-160:],
+        )
+        flat.write_bytes(layer([*expect, ("etc/a", b"1")]))
+        known = run(layers, "--export", str(flat), "--known", "etc/a")
+        out = known.stdout.decode()
+        check(
+            "named known path is reported but does not fail",
+            known.returncode == 0 and "export-known etc/a" in out and "export-check MATCH" in out,
             out[-160:],
         )
     print(f"{'FAILED' if failures else 'OK'}: {failures} failed")

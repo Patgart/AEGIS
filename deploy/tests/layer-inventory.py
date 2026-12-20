@@ -25,9 +25,11 @@ With ``--export FLAT.tar`` (``docker export`` of a container created from the sa
 started) it compares the layer-derived root filesystem with the engine's own flattened filesystem,
 entry by entry, leaving out only the paths the engine adds to every container (RUNTIME_PATHS). It
 prints "export-check MATCH" or each differing path, and then exits 1 (F-040 cross-check).
+A path named with ``--known PATH`` is still printed ("export-known" line) but does not fail the
+check; the suite names only ``etc/group-`` (see the WP-002 readiness packet, section 3).
 
 Usage: docker save IMAGE | layer-inventory.py [depth] [--base BASE.tar] [--skip PREFIX,...]
-       [--export FLAT.tar]
+       [--export FLAT.tar [--known PATH ...]]
 """
 
 from __future__ import annotations
@@ -163,6 +165,11 @@ def flatten(data: bytes) -> dict[str, str]:
 def main(argv: list[str]) -> int:
     args = argv[1:]
     base_path = skip = export_path = None
+    known: set[str] = set()
+    while "--known" in args:
+        i = args.index("--known")
+        known.add(args[i + 1])
+        del args[i : i + 2]
     if "--export" in args:
         i = args.index("--export")
         export_path = args[i + 1]
@@ -219,10 +226,13 @@ def main(argv: list[str]) -> int:
         theirs = {k: v for k, v in flat.items() if not runtime_path(k)}
         differ = sorted(k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k))
         for key in differ:
-            print(f"export-mismatch {key}\tlayers={mine.get(key, '<absent>')}\texport={theirs.get(key, '<absent>')}")
+            label = "export-known" if key in known else "export-mismatch"
+            print(f"{label} {key}\tlayers={mine.get(key, '<absent>')}\texport={theirs.get(key, '<absent>')}")
+        differ = [k for k in differ if k not in known]
         print(
             f"export-check {'MATCH' if not differ else 'MISMATCH'} compared={len(mine)} "
-            f"export-entries={len(flat)} excluded={','.join(RUNTIME_PATHS)} differences={len(differ)}"
+            f"export-entries={len(flat)} excluded={','.join(RUNTIME_PATHS)} "
+            f"known={','.join(sorted(known)) or '-'} differences={len(differ)}"
         )
         status = 1 if differ else 0
     if base_path:
