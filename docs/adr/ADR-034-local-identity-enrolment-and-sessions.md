@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed, revision 2** (design corrections under [COORD-20261220-PO-009](../../project/AGENT_COORDINATION.md#coord-20261220-po-009--wp-004-identity-design-corrections)). Registered as Proposed by the PO (DECISION_LOG.md section 4). Not approved. No production authentication or protected route is implemented. |
+| Status | **Proposed, revision 3** (admission and recovery corrections under [COORD-20261220-PO-010](../../project/AGENT_COORDINATION.md#coord-20261220-po-010--wp-004-admission-and-recovery-design); r2 under COORD-20261220-PO-009). Registered as Proposed by the PO (DECISION_LOG.md section 4). Not approved. No production authentication or protected route is implemented. |
 | Author / date | DEV, 2026-12-20 |
 | Decision gate | DEC-029 (UI sessions, API tokens, enrolment and MFA recovery) |
 | Requirements | ADM-001, ADM-002, ADM-020, SEC-007, NFR-001; risk RSK-023 |
 | Builds on | ADR-014 (same-origin boundary, `__Host-aegis_session`, CSRF, `AEGIS-Session` 401 challenge), ADR-033 (Caddy as the only path to the app, integrated and relay modes, controlled migrations, release gate), ADR-005 (database principals), ADR-017 (application-level credential encryption, WP-006) |
-| Companion design | [WP-004 identity design](../architecture/WP-004-identity-design.md), revision 2: threat model, acceptance and concurrency matrices, slices, contract draft, migration plan, evidence plan |
+| Companion design | [WP-004 identity design](../architecture/WP-004-identity-design.md), revision 3: threat model, acceptance and concurrency matrices, slices, contract draft, migration plan, evidence plan |
 | Probe evidence | [wp-004-evidence](../architecture/wp-004-evidence/README.md) (disposable; synthetic data) |
 
 ## Revision history
@@ -21,6 +21,12 @@
   - D9 gets the same versioned grant for recovery, a secret-free URL and keyed recovery-code digests.
   - The first operator-facing slice now includes host recovery, session expiry and both proxy modes (F-046).
   - The migration section is replaced by the verified Django graph (F-047).
+- **r3** (DEV-042, this revision). PO-010 closed F-044 and F-047 at design level and disposed DR-12 to DR-15.
+  - D6: admission rows are never reset inside their window, a completed sign-in included. This gives a hard limit per window. Every factor consumes an account slot, codes check their context first, the key budget is exact, and the failure streak is a separate state (F-045).
+  - D9: emergency recovery completes on the host terminal in one transaction, and the revocation point is that commit. The browser recovery grant and `/recover` are removed. Policy repair, key ring loss and aborted recovery are defined (F-046).
+  - D7 and D8 state what host recovery does not need.
+  - D4 records the K1 runtime-image evidence: the bundled OpenSSL is not visible to Syft, so an explicit inventory is proposed (DR-13).
+  - "r2" below still marks text unchanged since r2.
 
 ## Context
 
@@ -92,7 +98,20 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
   - pip-audit: no known vulnerabilities on 2026-12-20;
   - the wheel **bundles its own OpenSSL** (4.1.1 in 51.0.1), so OpenSSL fixes for this path arrive through `cryptography` releases, not Debian updates, and SEC-009 scanning must cover the wheel.
 
-  No pin or adoption is proposed in this revision. An adoption proposal goes to the human owner after PO review of this evidence.
+  - **Runtime-image evidence (P-10, r3).** A throwaway image from the product base contains the exact hash-locked wheels (downloaded on the host with `--require-hashes`, installed with `--no-index`). It runs as UID/GID 10001 with a read-only root filesystem, no capabilities and no network. Results:
+    - key ring created 0700/0600 by the runtime principal;
+    - seal, rotate, backup, rewrap, retire and restore work;
+    - fail closed for data restored without its ring, for a pre-rotation backup with the live (retired) ring, and for another non-root principal (UID 10002).
+  - **Visibility.** The pinned Syft catalogues `cryptography`, `cffi` and `pycparser`, but **not the OpenSSL statically linked into `_rust.abi3.so`**. It lists only the base image's Debian OpenSSL 3.5.10. Without correction, SEC-009 scanning would not assess the bundled OpenSSL. **Proposed explicit inventory:** at image build, a CycloneDX component `openssl` with the version read at runtime (`backend.openssl_version_text()`), `purl pkg:generic/openssl@<v>`, CPE `cpe:2.3:a:openssl:openssl:<v>`, licence Apache-2.0 and the `.so` location. It is merged into the image SBOM like the frontend fragment (`deploy/release/frontend-sbom.py` pattern) and scanned by the pinned Grype. A control with OpenSSL 3.0.0 shows whether Grype assesses such a component. CI results are in the DEV-042 handoff.
+  - **Notices and source obligations.** The wheel ships `LICENSE`, `LICENSE.APACHE` and `LICENSE.BSD`; `cffi` and `pycparser` ship `LICENSE`. All three must go into `THIRD-PARTY-NOTICES.txt` (ADR-004 notice path). OpenSSL 3+ is Apache-2.0, so its licence must also be listed for the bundled copy. None of these licences is copyleft, so there is no source-offer obligation. Apache-2.0 requires the licence and any NOTICE text to be kept. The wheel includes no separate NOTICE file.
+  - **Patch owner and triggers.** DEV owns updates, and the PO reviews the security disposition. Triggers:
+    - a `cryptography` release (OpenSSL fixes arrive only that way);
+    - an OpenSSL security advisory affecting the bundled version;
+    - a Grype match on the inventory component or on `cryptography`/`cffi`/`pycparser`;
+    - pip-audit findings;
+    - the weekly survey.
+
+  No pin or adoption is proposed in this revision. A mandatory production dependency decision is reserved to the human owner after PO recommendation (DR-13).
 
 ### D5. Sessions
 
@@ -106,25 +125,24 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
 - Registry `identity_sessionrecord` (account, SHA-256 of the session key, timestamps, authentication level, client address, coarse user-agent class) supports listing and revocation.
 - CSRF follows ADR-014. The anonymous `getAuthCsrf` covers sign-in (login CSRF).
 
-### D6. Attempt admission before verification (F-045)
+### D6. Attempt admission before verification (F-045, r3)
 
-- **Admission.** Before any password, TOTP or recovery-code verification, the request must reserve one attempt slot for every key that applies, in one statement per key: `INSERT … ON CONFLICT (kind, key_digest, window_start) DO UPDATE SET attempts = attempts + 1 WHERE attempts < limit RETURNING attempts`. No row returned means refused. The statement's row lock is the only lock, and it is released before any hashing. Therefore at most `limit` verifications can *start* per key and window, whatever the number of workers, processes or in-flight requests.
-- **Keys and limits** (15-minute windows aligned with `date_bin`):
-  - client address: 30 attempts;
-  - account: 10 attempts. The key is the HMAC of the folded username, whether or not the account exists;
-  - password-verified context: 5 second-factor attempts. This is a conditional `UPDATE` on the context row (`… WHERE mfa_attempts < 5 AND expires_at > now() RETURNING`).
+- **Hard limit.** Before any password, TOTP or recovery-code verification, the request reserves one slot on every key that applies, for the current 15-minute window aligned with `date_bin`. Nothing deletes, decrements or resets a row of the current or previous window, a completed sign-in included. The only statements that change `attempts` are the conditional increments below. So **at most `limit` verifications start per key and window**, whatever the number of workers, processes or in-flight requests, and whatever sign-ins complete. Windows are aligned, so the bound over any sliding 15-minute interval is `2 × limit`, and over 24 hours `96 × limit`. Both are finite and documented (P-8 part 5).
+- **Keys, limits and order:**
+  1. Second-factor context, for code attempts only, limit 5. `UPDATE pending_mfa SET attempts = attempts + 1 WHERE id = … AND attempts < 5 AND expires_at > now() RETURNING`. A code refused here takes no other slot.
+  2. Client address (IPv6 keyed by /64), limit 30.
+  3. Account, limit 10. The key is the HMAC of the folded username, whether or not the account exists.
 
-  The address is checked before the account, and a refusal at any key ends the request.
+  **Every factor** (password, TOTP code, recovery code) consumes one address slot and one account slot. Therefore the total verification work per account and window is at most 10, and a known password cannot be traded for more code guesses. A refusal at any key ends the request. Slots already reserved on earlier keys stay spent, which is conservative: reservations are always at least the verifications started (P-8 part 2 in CI: 30 address reservations, 28 starts).
+- **Statement per key.** `UPDATE … SET attempts = attempts + 1 WHERE key = … AND window = … AND attempts < limit RETURNING`. If the row exists and nothing is returned, the request is refused. Otherwise the key is new and goes through the key budget below, then `INSERT … ON CONFLICT DO UPDATE … WHERE attempts < limit RETURNING`. Each admission is one short transaction, and no lock is held while hashing.
+- **Key lifecycle and exact bound.**
+  - Keys of existing accounts are always their own, bounded by the number of accounts.
+  - Every other new key (unknown-username digest, client address) first takes one unit from a per-kind, per-window budget row with a conditional update (`used < budget`, proposed budget 10,000 per kind). When the budget is spent, the request uses that kind's single overflow key, which has the same limit. Races may spend a unit on a key that another request inserts, which only lowers the count. So distinct keys per kind and window are **at most budget + 1 (+ number of accounts for the account kind), exactly, under any concurrency** (P-8 part 4).
+  - Rows and budget rows of windows older than the previous window are deleted at admission (bounded batches) until WP-008 schedules the clean-up. Stored rows therefore stay at most `2 × (accounts + 2 × (budget + 1))`, plus live second-factor contexts, which expire after 5 minutes and are created only by admitted, successful password verifications.
+- **Failure state (separate).** `account.failed_streak` counts consecutive failed verifications of an existing account and is reset by a completed sign-in. It drives a security event (D10) at 5 and every 5 thereafter, and it is **never read by admission**. Unknown names run the same `UPDATE` (matching no row), so the write is no existence signal. No other per-account failure state exists.
 - **Responses.** Refused admission is 429 `too-many-attempts` with `Retry-After` set to the window's remaining seconds. Unknown and existing accounts get identical status, problem code and body, and the hasher also runs for unknown accounts. A failed verification is 401 `invalid-credentials` with the same body for every cause.
-- **Reset.** Only a completed sign-in (both factors) deletes that account's counter row. A password-only success resets nothing. Address counters are never reset early.
-- **Availability.** There is no permanent lockout: a refused key recovers when the window ends. The host recovery path (D9) is not subject to admission. Recovery-code redemption is subject to it, so codes cannot be brute-forced.
-- **Bounded state.** Rows older than two windows are deleted opportunistically at admission until WP-008 schedules the clean-up. Per window, new address keys beyond a cap (proposed 10,000) share one overflow key with the address limit. New account keys beyond a cap share one overflow key with the account limit. The cap check is a count before insert, so it is approximate under concurrency, bounded by cap plus in-flight requests. IPv6 addresses are keyed by their /64.
-- **Evidence.** Probe P-5 ([throttle-admission.py](../architecture/wp-004-evidence/probes/throttle-admission.py)):
-  - 64 concurrent attempts from 8 processes started exactly 10 verifications;
-  - 100 attempts from one address across 20 accounts started 30, while another address was still admitted;
-  - 32 concurrent codes on one context: 5 were checked;
-  - reset and retention behaved as specified, and 1,400 distinct addresses produced 1,000 rows plus 1 overflow row with cap 1,000;
-  - the naive control (count, verify, record) started 61.
+- **Availability.** There is no permanent lockout: a refused key recovers at the next window. An attacker who knows a username can hold that account at its limit while the attack lasts. This is the accepted cost of a hard limit. Mitigations are the admin source policy (D8), which applies before admission, and host recovery (D9), which is not subject to admission. Host recovery does not clear admission rows, so it does not reopen the window for the attacker either. The operator then signs in after the window, or from an allowed source.
+- **Evidence.** Probe P-8 ([admission-window.py](../architecture/wp-004-evidence/probes/admission-window.py)): a legitimate sign-in completes while 8 processes × 8 threads attack, and account starts stay at exactly 10. The r2 rule (delete on completion) over-admits. Also covered: address limit with a completion in flight; 32 codes on one context, of which 5 are checked and take 6 account slots in total; exact key bound under spraying by 8 processes; window lifecycle and retention; failure streak independent of admission. P-5 (r2) stays as evidence for the admission statements; its reset case is superseded.
 - The public metadata limiter (ADR-014 option C) plays no part in identity.
 
 ### D7. Client address and relay refusal
@@ -139,11 +157,12 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
 
   Only after validation does it render the Caddy servers block and pass `AEGIS_CLIENT_ADDRESS=relay-trusted` to the app. In relay mode without that attestation, the app does not register any identity operation, every protected operation answers 401, and readiness reports `identity: unavailable (relay client address not configured)`. Integrated mode passes `AEGIS_CLIENT_ADDRESS=peer`. An unknown or missing value with identity enabled refuses start-up.
 - **Upgrade.** `aegisctl update` on a relay installation without CIDRs completes the update and prints how to add them (`aegisctl configure --relay-trusted-cidrs …`). Identity stays unavailable until they are added.
+- **Recovery independence.** Host recovery (D9) does not use Caddy, the operator proxy or the client address. While relay identity is unavailable, an operator recovers credentials on the host and repairs the relay configuration with `aegisctl configure --relay-trusted-cidrs`, which validates as above. The web path stays refused until the attestation is valid (P-9 R1).
 - DRF's `NUM_PROXIES = 1` stays for the option C meta limiter only (integrated mode).
 
 ### D8. Administrator source-address policy
 
-`AEGIS_ADMIN_SOURCE_CIDRS` is optional (DR-6). Configured values are validated fail closed. If set, a request from outside it gets 403 `source-not-allowed` before admission and verification. This applies to setup, sign-in, second-factor steps, recovery redemption and every operation that needs the administrator capability, on every request. When it is unset, readiness reports it explicitly. Host recovery is not subject to it.
+`AEGIS_ADMIN_SOURCE_CIDRS` is optional (DR-6). Configured values are validated fail closed. If set, a request from outside it gets 403 `source-not-allowed` before admission and verification. This applies to setup, sign-in, second-factor steps, recovery redemption and every operation that needs the administrator capability, on every request. When it is unset, readiness reports it explicitly. Host recovery (D9) is not subject to it, because it does not use the web path. The policy is repaired only by `aegisctl configure --admin-source-cidrs`, which validates the change and refuses `0.0.0.0/0`, `::/0` and an empty value when the policy is enabled. No bypass exists on the web path (P-9 R2).
 
 ### D9. Revocation and emergency recovery
 
@@ -152,12 +171,19 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
   - administrator revocation;
   - password change (other sessions);
   - MFA reset, account deactivation and host recovery (all sessions).
-- **Host emergency recovery**, in the first operator-facing slice:
-  - `aegisctl identity recover <username>`, or `--new-admin`, generates the recovery token on the host like D1 and sends only its digest.
-  - Each account has one `identity_recoverygrant` row (version, digest, expiry 1 h). It follows D1's lock-and-version rules: a new grant supersedes the old one, and consumption clears it.
-  - Issuing a grant revokes all of the account's sessions in the same transaction.
-  - The printed URL `https://<site>/recover` carries no secret. The token is submitted once in a TLS request body. It allows setting a new password and enrolling a new TOTP device, and it replaces the recovery codes.
+- **Host emergency recovery (r3), in the first operator-facing slice.** Recovery completes **on the trusted host**. No browser route, proxy, client address, admin source policy or admission is involved. Host access is the authority (TB-8).
+  - `aegisctl identity recover <username>` (or `--new-admin`) runs the app image's management command as a one-off container (`docker compose run --rm`) on the private database network, attached to the operator's terminal.
+  - It reads the new password twice with echo off. The password is never in argv, environment, shell history, logs, telemetry or events.
+  - It shows a new TOTP secret and URI once and requires one current code from it.
+  - It generates 10 new recovery codes and shows them once.
+  - Then it commits **one transaction**: `SELECT … FOR UPDATE` on the account; replace the password hash, the sealed TOTP secret (current key) and the recovery-code digests; clear `needs_reenrolment`; increment `credential_version`; delete every session and pending second-factor context of the account; record `host-recovery-completed` with the number of sessions revoked.
+  - **Revocation point:** the commit. Sessions are revoked at the moment the new credentials become valid, never earlier and never separately.
+  - **If recovery cannot complete** (password mismatch or too short, code not verified, database error, interrupted terminal), the transaction is not committed. Password, TOTP, recovery codes and sessions all stay unchanged. The command prints `outcome: not changed (<reason>)` and records `host-recovery-aborted` with the reason class only (P-9 R5). Re-running it is safe.
+  - **In-flight sign-ins.** Session creation re-reads `credential_version` under `FOR SHARE` in the transaction that inserts the session, and refuses if it changed since verification. A sign-in that verified the old credentials before the commit cannot create a session after it (P-9 R6).
+  - **Key ring unavailable.** TOTP verification fails closed (503 `identity-unavailable`, with no password-only fallback). The operator either restores the backed-up key ring (`aegisctl restore` keeps ring and database together) or runs `aegisctl identity keyring reset`. That creates a new ring, marks every account `needs_reenrolment` (sealed secrets cleared), revokes every session in one transaction and records an event. Each account is then re-enrolled with `aegisctl identity recover` (P-9 R4).
+  - The browser recovery grant of r2 (`identity_recoverygrant`, `/recover`, `redeemRecoveryGrant`) is **removed**. It needed the web path, which is exactly what can be unavailable in relay mode (D7) or refused by the source policy (D8). Self-service for a lost authenticator remains through recovery codes in the browser (D4).
   - The flow depends on no identity provider. WP-055 must keep it available whatever SSO configuration exists.
+  - Probe P-9 ([host-recovery.py](../architecture/wp-004-evidence/probes/host-recovery.py)) verifies this design with PostgreSQL and a pseudo-terminal (R1 to R7). Sealing in P-9 is a stand-in; K1 is P-7/P-10.
 
 ### D10. Interim security events
 
@@ -175,7 +201,7 @@ Retention is 90 days, deleted opportunistically like the counters. WP-006 (ADM-0
 
 ### D11. API contract revision 6 (draft scope)
 
-The operations, bodies, problems and compatibility and parity plan are in the design's section 6. Nothing is registered or locked before PO review.
+The operations, bodies, problems and compatibility and parity plan are in the design's section 6. Nothing is registered or locked before PO review. r3: the additive YAML draft ([aegis-api-v1.rev6-draft.yaml](../architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml), DR-15) adds 9 operations and leaves every revision 5 element unchanged, including the CSRF policy keys (one key added: `token_source_pre_auth`). It contains no recovery operation (D9). Revision 5 stays authoritative until the PO locks revision 6 with O1.
 
 ## Migrations (F-047; verified by probe P-6)
 
@@ -201,7 +227,7 @@ The operations, bodies, problems and compatibility and parity plan are in the de
 - **Before release.** The user-model choice can be changed freely while no release ships `django.contrib.auth`. After that it is fixed.
 - **Image rollback after the identity migrations.** The previous release's manifest does not name them, so the ADR-033 gate refuses the previous image on the migrated database. The documented path is the pre-update backup plus the previous images, which loses identities created since the backup.
 - **Feature rollback without schema rollback.** A release without the identity operations leaves the tables unused, and every protected operation answers 401.
-- **Loss of the identity key ring (K1).** TOTP secrets and recovery-code digests become unusable, and verification fails closed. Each account then needs D9. The key ring is therefore part of the host backup procedure (DEC-031/034) and is backed up separately from database dumps.
+- **Loss of the identity key ring (K1).** TOTP secrets and recovery-code digests become unusable, and verification fails closed. The operator runs `aegisctl identity keyring reset` and then D9 host recovery for each account. The key ring is part of the host backup set (DEC-031/034). It is never inside the database dump, and it is restored together with the dump taken at the same time: a pre-rotation dump with a later ring fails closed (P-10).
 - **Relay without stable proxy addresses.** The fallback is attaching the operator proxy container to `edge` (WP-002 design section 7).
 
 ## Consequences

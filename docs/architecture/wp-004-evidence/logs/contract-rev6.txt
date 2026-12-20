@@ -1,0 +1,14 @@
+draft aegis-api-v1.rev6-draft.yaml: version 1.0.0-proposal.6-draft; 14 operations (revision 5: 5)
+PASS OpenAPI 3.1 validity
+PASS revision 5 unchanged (additive only)
+PASS revision 5 conventions on the draft (pre-auth and self sets declared)
+PASS revision 6 pre-authentication rules
+PASS revision 5 itself still passes its own rules
+PASS mutation caught: rev 5 operation edited
+PASS mutation caught: pre-auth POST without CSRF header
+PASS mutation caught: pre-auth POST without csrf-failed 403
+PASS mutation caught: open request body
+PASS mutation caught: unmarked public operation
+PASS mutation caught: recovery operation reintroduced
+PASS mutation caught: pre-auth 200 cacheable
+contract revision 6 draft check: PASS

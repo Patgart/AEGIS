@@ -225,6 +225,9 @@ jobs:
       - name: WP-004 probe - host recovery completion (F-046)
         run: uv run python -I ../docs/architecture/wp-004-evidence/probes/host-recovery.py "$AEGIS_TEST_PG_DSN"
 
+      - name: WP-004 contract revision 6 draft check (DR-15; not authoritative)
+        run: uv run python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
+
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked

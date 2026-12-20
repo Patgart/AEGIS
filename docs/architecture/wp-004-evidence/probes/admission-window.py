@@ -304,13 +304,20 @@ def part2(dsn: str) -> tuple[bool, str]:
     starts, completed, _ = flood_with_completion(dsn, "", "one", "r3-hard-window")
     n = len(starts)
     with psycopg.connect(dsn, autocommit=True) as c:
+        reserved = c.execute(
+            "SELECT attempts FROM wp004_adm.admission WHERE kind = 'address' AND key_digest = %s",
+            (digest("ip:203.0.113.9"),),
+        ).fetchone()[0]
         other = admit_request(c, "user1", "203.0.113.10", T0)
         per_account = c.execute("SELECT max(attempts) FROM wp004_adm.admission WHERE kind = 'account'").fetchone()[0]
-    ok = n == ADDRESS_LIMIT and completed and other and per_account <= ACCOUNT_LIMIT
+    # A slot reserved on the address stays spent when the account key then refuses, so
+    # verification starts can stay below the limit while the reservations reach it.
+    ok = n <= ADDRESS_LIMIT and reserved == ADDRESS_LIMIT and completed and other and per_account <= ACCOUNT_LIMIT
     return ok, (
         f"address limit with a completion in flight: 8 processes x 8 threads over 20 accounts from one "
-        f"address; legitimate completion={completed}; starts from the address={n} (limit {ADDRESS_LIMIT}); "
-        f"max per account={per_account}; another address admitted={other}"
+        f"address; legitimate completion={completed}; address reservations={reserved} (limit {ADDRESS_LIMIT}); "
+        f"verification starts from the address={n} (<= limit; slots taken before an account refusal stay "
+        f"spent); max per account={per_account}; another address admitted={other}"
     )
 
 

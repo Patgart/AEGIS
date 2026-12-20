@@ -177,10 +177,30 @@ expect 0 docker run --rm --network none -v "$out:/work" "$SYFT_IMAGE" docker-arc
 ART="aegis-app/base=$BASE;libpq5=$(cat "$REPO/deploy/image/libpq5.version")"
 echo "+ check-scan.py (merged SBOM, artifact scope of the app image's base; libpq5 is not installed in the probe image,"
 echo "  so libpq5-scoped dispositions are reported as stale; they do not fail the gate)"
+gated() { grep -E '^(Critical|High) .*(fix=fixed|disposition=-)|^fixable Critical/High|^artifact:|^grype db:' || true; }
 python3 "$REPO/deploy/security/check-scan.py" "$out/k1-image+openssl.grype.json" "$REPO/deploy/security/vulnerability-dispositions.json" \
-  "$ART" "$PLATFORM" system "$out/base.cdx.json" | tail -25
-gate=${PIPESTATUS[0]}
-echo "policy gate exit $gate"
+  "$ART" "$PLATFORM" system "$out/base.cdx.json" > "$out/gate-probe.txt"
+gate=$?
+gated < "$out/gate-probe.txt"
+echo "policy gate exit $gate (probe image, merged SBOM)"
+echo "+ the same gate on the unmodified base image, to attribute any gated finding"
+docker volume create "$P-grypedb" >/dev/null
+expect 0 "${G[@]}" sbom:/work/base.cdx.json -o json --file /work/base.grype.json
+docker volume rm -f "$P-grypedb" >/dev/null
+python3 "$REPO/deploy/security/check-scan.py" "$out/base.grype.json" "$REPO/deploy/security/vulnerability-dispositions.json" \
+  "$ART" "$PLATFORM" system "$out/base.cdx.json" > "$out/gate-base.txt"
+base_gate=$?
+gated < "$out/gate-base.txt"
+echo "policy gate exit $base_gate (base image alone)"
+python3 - "$out/gate-probe.txt" "$out/gate-base.txt" <<'PY'
+import sys
+def fixable(p):
+    return {l.split(" fix=")[0] for l in open(p) if l.startswith(("Critical", "High")) and "fix=fixed" in l}
+probe, base = fixable(sys.argv[1]), fixable(sys.argv[2])
+print("fixable Critical/High only in the probe image:", sorted(probe - base) or "none")
+print("fixable Critical/High inherited from the base image:", sorted(probe & base) or "none")
+print("(the product image installs deploy/image/debian-updates.txt over the base; this probe image does not)")
+PY
 python3 - "$out/k1-image+openssl.grype.json" "$out/base.cdx.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
