@@ -76,3 +76,19 @@ Only BusyBox 1.37 (the current pin) passes. No PostgreSQL or Caddy candidate pas
 2. From both job logs, record per platform: tag, index digest, platform manifest digest, image ID, Grype DB built time and schema, matches, Critical/High, undisposed Critical/High (exact list) and gate result.
 3. If a PostgreSQL and a Caddy candidate pass on both architectures, submit them with a compatibility plan (PostgreSQL 18.7 baseline: same major version, or a major upgrade plan; Caddy configuration unchanged) and a disposable smoke and recovery plan (deployment suite with the candidate pins, sections 00–99, plus the update and restore cases), for PO review. Do not change the pins before that review.
 4. If the gates still fail, keep the exact failed evidence in `docs/architecture/wp-075-evidence/` and report the next upstream trigger (the next survey, or the release of an upstream PostgreSQL/Caddy image built with a fixed Go toolchain).
+
+## 5. First survey in the new format (push of `36c0201`, 2026-12-20)
+
+Run [50655913249](https://github.com/Patgart/AEGIS/actions/runs/50655913249): amd64 job 156307687723 and arm64 job 156307687470, both passed (the workflow records gate results and does not fail on them). Grype DB built 2026-12-20T06:18:31Z (schema v6.1.11) on both platforms. The results equal the 2026-12-20 morning run, with platform manifest digests now recorded.
+
+- Summaries: [amd64](logs/survey-36c0201-amd64/summary.md) and [arm64](logs/survey-36c0201-arm64/summary.md), with the index digest, platform manifest digest, version, counts, gate result and DB for every candidate.
+- Platform manifest digests: `logs/survey-36c0201-<arch>/<image>.manifest.txt`.
+- Exact outstanding Critical/High findings for the tags behind the current pins: `postgres_18-trixie.outstanding.txt` (152 per platform), `caddy_2.outstanding.txt` (42 per platform) and `busybox_1.37.outstanding.txt` (none). The lists for the other candidates are in the job logs and artifacts.
+
+| Role | Tag (current index) | amd64 manifest | arm64 manifest | Undisposed Critical/High (amd64/arm64) | Gate |
+|---|---|---|---|---|---|
+| db | `postgres:18-trixie@sha256:5bf055c7…` | `sha256:07315615d76e…` | `sha256:3f8da32bcff2…` | 152 / 152 | fail |
+| proxy | `caddy:2@sha256:ba5419d52b77…` (= Compose pin) | `sha256:fc9cbc100585…` | `sha256:9ee998103a2b…` | 42 / 42 | fail |
+| proxy-init | `busybox:1.37@sha256:5b0da975d434…` (= Compose pin) | `sha256:aa0fa572d063…` | `sha256:049bef498eca…` | 0 / 0 | pass |
+
+The PostgreSQL Compose pin (`768da55b…`) is older than the current `18-trixie` index. The survey looks for a newer passing candidate. The deployment suite (section 90) scans the pinned image itself and fails it as F-018. No candidate PostgreSQL or Caddy image passes on either architecture, so F-018 stays open. Next trigger: the 2026-12-23 recheck.
