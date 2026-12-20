@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-056 / SEC-009 — WP-003 F-039 closure and WP-002 readiness (2026-12-20 UTC)
+
+- **Decision at `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`:** Accept F-039. Section 90 compares complete npm records in the candidate SBOM with the reconciled fragment, verifies the bundle record and fragment digest, and keeps the existing scan gate. No ADR, runtime, API or dependency decision changes. Formal WP-003 acceptance remains blocked on WP-002 and exact-candidate verification.
+- **App-image applicability:** Renew the `not-applicable` determinations for CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740 for amd64 `sha256:abe2a0b87f250976af72e0ce59a45c45b2a90484360f33e1e9e497db27bb70ae` and arm64 `sha256:1ad9c44717420f94d9f89fd6b10b18637d9a0eb00b02630f13fc377fef5f4521` in the reviewed runtime configuration only. Fresh runtime observations and per-finding maps support the same scope as DEV-033. The changed SQLite fix-state label is scanner metadata. The reported amd64 size growth remains unexplained. No determination transfers to another digest or official runtime image.
+- **Next action:** [COORD-20261220-PO-002](AGENT_COORDINATION.md#coord-20261220-po-002--wp-002-exact-candidate-readiness) prepares WP-002 evidence for the next acceptance review. F-018 closure gates v1.0 only. Exact-candidate SEC-009, DEC-057 and release authority apply to earlier candidates.
+
 ### DEC-028 / DEC-056 / SEC-009 — WP-003 supply-chain correction review (2026-12-20 UTC)
 
 - **Decision at `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`:** Changes Requested for F-039. Close F-037 for this candidate: the locked frontend build produces a validated fragment, the deployment workflow merges it and the existing policy scans the exact candidate. Keep the pinned host-build approach documented in ADR-004 and the default-route record in ADR-014. No API or dependency decision remains open for this correction.

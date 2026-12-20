@@ -196,7 +196,7 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at its current rating. DEV-033 verified the frontend SBOM/scan coverage and app-image dispositions for two exact digests. F-039 tracks a deployment verification assumption that would reject a legitimate change in bundle component count. WP-010 owns signed-candidate SBOM binding. Official runtime scans still fail. F-018 closure through WP-075 gates v1.0 only, and each release candidate still requires SEC-009 evidence. RSK-021 is unchanged. See [COORD-20261220-PO-001](AGENT_COORDINATION.md#coord-20261220-po-001--wp-003-frontend-sbom-regression-correction).
+RSK-018 remains open at its current rating. DEV-034 closes F-039 and supplies current applicability evidence for the two exact reviewed app images. The amd64 size increase remains unexplained. [COORD-20261220-PO-002](AGENT_COORDINATION.md#coord-20261220-po-002--wp-002-exact-candidate-readiness) asks DEV to attribute it and document the still-failing official runtime scans. WP-010 owns signed-candidate SBOM binding and WP-075 owns F-018 closure for v1.0 only. Each release candidate still requires SEC-009 evidence. RSK-021 is unchanged.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 

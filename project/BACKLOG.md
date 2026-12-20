@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Available as a branch-local integration baseline under DEC-059. Formal release acceptance remains pending.
+- **Status:** Blocked for formal acceptance by exact-candidate verification and failed official runtime image scans. [COORD-20261220-PO-002](AGENT_COORDINATION.md#coord-20261220-po-002--wp-002-exact-candidate-readiness) assigns an evidence and options handoff on the reviewed branch-local baseline.
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. F-037 and F-038 closed at the reviewed candidate. Correct F-039 under [COORD-20261220-PO-001](AGENT_COORDINATION.md#coord-20261220-po-001--wp-003-frontend-sbom-regression-correction).
+- **Status:** Blocked for formal acceptance pending WP-002 and exact-candidate verification. F-039 is closed. Next action is the WP-002 handoff under [COORD-20261220-PO-002](AGENT_COORDINATION.md#coord-20261220-po-002--wp-002-exact-candidate-readiness).
 - **Dependencies:** Use the reviewed WP-002 implementation and keep its deployment controls. Branch-local integration may proceed under DEC-059. v0.1 acceptance requires WP-002 and exact candidate evidence. WP-075 completion is required for v1.0. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-033](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7872960854), tested `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`, submitted `4af2e449fb7f80eee16185981eaddbaee7d8e2835b06e60b90c14d9cfcd56cab`.
-- **Verification evidence:** [supply-chain evidence](https://github.com/Patgart/AEGIS/blob/4af2e449fb7f80eee16185981eaddbaee7d8e2835b06e60b90c14d9cfcd56cab/docs/architecture/wp-003-evidence/supply-chain-corrections.md). PO ran 19 SBOM fixtures successfully. CI and PostgreSQL comparison passed. Dual-architecture deployment logged 745 matching checks and two failed official-image scans per architecture. Browser evidence shows 43/43 per architecture.
-- **Review decision and revision:** Changes Requested at `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`. F-037 candidate SBOM and F-038 exact-image dispositions accepted. Prior public route, preview and isolated API decisions stand.
-- **Remaining risks / blockers:** F-039 frontend guard assumes exactly five components. Formal WP-002 acceptance and exact-candidate verification remain dependencies. WP-075 carries the F-018 closure gate for v1.0 only. Protected identity, permissions and jobs are owned by later packages.
+- **Implementation reference:** [DEV-034](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7882954933), tested `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`, submitted `289e8ee101bf5591663f75dd39f04767c195d2d1efab56da6f29f641550384ae`.
+- **Verification evidence:** [F-039 evidence](https://github.com/Patgart/AEGIS/blob/289e8ee101bf5591663f75dd39f04767c195d2d1efab56da6f29f641550384ae/docs/architecture/wp-003-evidence/sbom-component-identity.md). PO passed 28 standard-library fixtures. CI and PostgreSQL comparison passed. Deployment recorded 749 matching checks, 43/43 browser checks and two failed official-image scans per architecture.
+- **Review decision and revision:** F-039 accepted at `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`. Five app-image applicability determinations renewed for the two exact DEV-034 digests. Formal WP-003 acceptance remains blocked.
+- **Remaining risks / blockers:** Formal WP-002 acceptance and exact-candidate SEC-009 evidence remain outstanding. WP-075 carries the F-018 closure gate for v1.0 only. WP-004 and dependent implementation remain gated.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
