@@ -1,0 +1,122 @@
+# F-038: per-finding mapping of the two Perl Module::Load, the SQLite CLI and the two SQLite FTS5 findings in every report
+# of this run (runtime applicability: Perl and SQLite CLI checks above, the running app's library maps in section 35)
+--- [2026-12-20T14:53:01Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/finding-map.py /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json linux/amd64 CVE-2026-151128,CVE-2026-151129,CVE-2026-119586,CVE-2026-154739,CVE-2026-154740 app-image=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1=/home/runner/work/_temp/deploy-work/scratch/app-image.grype.json app-candidate=aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1=/home/runner/work/_temp/deploy-work/scratch/app-candidate.grype.json image-db=docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1=/home/runner/work/_temp/deploy-work/scratch/image-db.grype.json image-proxy=docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7=/home/runner/work/_temp/deploy-work/scratch/image-proxy.grype.json image-proxy-init=docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028=/home/runner/work/_temp/deploy-work/scratch/image-proxy-init.grype.json
+report app-image: artifact aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report app-candidate: artifact aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report image-db: artifact docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report image-proxy: artifact docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report image-proxy-init: artifact docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028; scanner 0.122.1 db 2026-12-20T06:18:31Z
+== CVE-2026-151128
+  app-image: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/perl-base/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/perl-base.list layer sha256:57126596b199
+      at /var/lib/dpkg/info/perl-base.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  app-candidate: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/perl-base/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/perl-base.list layer sha256:57126596b199
+      at /var/lib/dpkg/info/perl-base.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  image-db: libperl5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/libperl5.40/copyright layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/libperl5.40:amd64.md5sums layer sha256:9b489198d6b1
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-db: perl 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/perl/copyright layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.conffiles layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.list layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.md5sums layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.postinst layer sha256:9b489198d6b1
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-db: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/perl-base/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/perl-base.list layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl-base.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-db: perl-modules-5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/perl-modules-5.40/copyright layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl-modules-5.40.list layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl-modules-5.40.md5sums layer sha256:9b489198d6b1
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-151129
+  app-image: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/perl-base/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/perl-base.list layer sha256:57126596b199
+      at /var/lib/dpkg/info/perl-base.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  app-candidate: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/perl-base/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/perl-base.list layer sha256:57126596b199
+      at /var/lib/dpkg/info/perl-base.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  image-db: libperl5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/libperl5.40/copyright layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/libperl5.40:amd64.md5sums layer sha256:9b489198d6b1
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-db: perl 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/perl/copyright layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.conffiles layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.list layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.md5sums layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl.postinst layer sha256:9b489198d6b1
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-db: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/perl-base/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/perl-base.list layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl-base.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-db: perl-modules-5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+      at /usr/share/doc/perl-modules-5.40/copyright layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl-modules-5.40.list layer sha256:9b489198d6b1
+      at /var/lib/dpkg/info/perl-modules-5.40.md5sums layer sha256:9b489198d6b1
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-119586
+  app-image: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  app-candidate: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  image-db: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=none in scope
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-154739
+  app-image: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  app-candidate: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  image-db: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=none in scope
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-154740
+  app-image: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  app-candidate: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:f1d8d8481d2c
+  image-db: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=none in scope
+      at /usr/share/doc/libsqlite3-0/copyright layer sha256:54ae9782e24f
+      at /var/lib/dpkg/info/libsqlite3-0:amd64.md5sums layer sha256:54ae9782e24f
+      at /var/lib/dpkg/status layer sha256:9b489198d6b1
+  image-proxy: not reported
+  image-proxy-init: not reported
+--- exit=0 expected==0 ok

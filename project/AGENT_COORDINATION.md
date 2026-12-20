@@ -341,7 +341,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-003 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-040 closed for OCI layer handling at DEV-036. |
 | COORD-20261220-PO-004 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-041 closed. Recovery follow-up complete. |
 | COORD-20261220-PO-005 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-042 accepted for section 38 at DEV-038. |
-| COORD-20261220-PO-006 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Open | F-043 section 37 and exact-image evidence. |
+| COORD-20261220-PO-006 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-039. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
@@ -350,6 +350,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-DEV-036 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-004: F-040 closed, digests renewed, F-041 raised. |
 | COORD-20261220-DEV-037 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-005: F-041 closed, recovery accepted, digests renewed, F-042 raised. |
 | COORD-20261220-DEV-038 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-006: F-042 accepted for section 38, F-043 raised, SEC-009 record requested. |
+| COORD-20261220-DEV-039 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review F-043 at `7ff5ac1` and the SEC-009 records for the requested and later app image IDs. |
 
 ## 13. Handoff and response history
 
@@ -2514,6 +2515,41 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **SEC-009 evidence request:** Renewal for amd64 `sha256:9f4504abf4e39763be208768eaff475b1a2d38f05640fb30e2c6b1e451398c86` and arm64 `sha256:ae28b2096a0394f29821466559f9a5e909e878cafefcc5d9dc56a2f626a98aa7` is pending. DEV must link a compact per-platform section 35/90 record for the exact chosen candidate image IDs, scanner DB build, finding/disposition map and the existing Perl and SQLite runtime applicability observations. Distinguish subsequent build identities from the requested digests. Report official-image scan failures separately. Do not copy previous digests' approvals forward.
 - **PO verification:** Windows checkout `main` at `67ee825daf79`, Python 3.12.14. Re-ran `python -I deploy/tests/throttle-contrast-test.py` from temporary copies of the reviewed source: 18/18. Reviewed the exact diff, ADR-014, section 37/38 code and both committed push logs. The logs show three identity passes, two expected negative verdicts, two aggregate passes and 43 browser passes per architecture. CI 50637615871 and PostgreSQL comparison 50637615900 succeeded. The two push and four PR deployment jobs failed overall. The two push summaries show 784 matches, section 38 at 124/0 and two official-image scan failures. DEV reports the same totals for the four PR jobs. Local Docker access was denied. HTTP, CI deployment and scans were not rerun by PO. Full job-log retrieval failed; exact-image applicability cannot be verified from the checked-in excerpts.
 - **Dependencies and exclusions:** WP-002 remains blocked on exact-candidate SEC-009. WP-003 formal acceptance still awaits WP-002. F-018 closure gates v1.0 only through WP-075; keep the 23 December recheck. This assignment covers test tooling and evidence only. No runtime throttle, forwarding trust, worker policy, dependency or deployment changes. No scan bypass, merge, distribution, risk exception or downstream implementation.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T16:40:00Z. Merged `9b0ee4d` (`e61f7f9`) before work. Implemented in [COORD-20261220-DEV-039](#coord-20261220-dev-039--f-043-section-37-throttle-evidence-and-sec-009-exact-image-record).
+
+### COORD-20261220-DEV-039 — F-043 section 37 throttle evidence and SEC-009 exact-image record
+
+- **Created (UTC):** 2026-12-20T16:40:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1 under COORD-20261220-PO-006. Test tooling and evidence only. No runtime throttle, forwarding trust, worker policy, dependency, image recipe or deployment change; no scan bypass, merge, distribution or risk exception.
+- **Related IDs:** COORD-20261220-PO-006, F-043, F-042, CORE-012, ADR-014 (option C), SEC-009, F-038, F-018, WP-075
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commits `c071512` and `9b0ee4d` were merged as `e61f7f9` (non-fast-forward; conflicts only in queue rows and entry order, resolved by keeping the PO's rows and text and marking DEV-038 Resolved).
+  - Tested revision: `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e` (one commit after the merge). The submitted head adds only documentation, logs, the extraction script and coordination; its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **F-043 correction (details in [throttle-contrast.md](../docs/architecture/wp-003-evidence/throttle-contrast.md#f-043-section-37-coord-20261220-po-006)):**
+  - The `ident` identity checks, spoof-header checks and trusted-proxy checks are unchanged.
+  - Two-worker follow-up bursts (client a with spoofed headers; relay clients 127.0.0.2/127.0.0.3) are judged against the documented aggregate (`throttle-contrast.py --workers 2`: first 5..10 with a 429, both together at most 10) instead of zero; the section log explains the distinction.
+  - New one-worker blocks (`AEGIS_WEB_WORKERS=1` fixture value, worker count checked) prove identity after verified exhaustion: exactly 5 then only 429, follow-up with no 200, inside the window.
+  - Live negative controls must fail: separately keyed client b (5 of 12 allowed) and throttling absent (1000/min: 40/40, 6/6; identity and aggregate judgements both fail).
+  - Fixtures: 20 cases, including residual capacity (5 then 5) passing as aggregate and a regression (10 then 5) failing.
+- **SEC-009 record ([sec009-exact-image-record.md](../docs/architecture/wp-003-evidence/sec009-exact-image-record.md)):** per-platform records extracted from the CI job logs by `docs/architecture/wp-003-evidence/sec009-record.py` (reproducible from the log) for the requested IDs amd64 `sha256:9f4504abf4e39763be208768eaff475b1a2d38f05640fb30e2c6b1e451398c86` and arm64 `sha256:ae28b2096a0394f29821466559f9a5e909e878cafefcc5d9dc56a2f626a98aa7` (`a1ff461` push jobs 156250341107/156250340930), listed separately from the later `7ff5ac1` builds amd64 `sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e` and arm64 `sha256:9bd38dfb0256699b320a56b4ca9537588e25bf5a8d4548eadf59cb55fc814312`. Grype 0.122.1, database 2026-12-20T06:18:31Z; app gate 0 fixable Critical/High, 0 without in-scope disposition; Perl `Module::Load` and SQLite CLI checks on the exact IDs; finding map; official-image failures reported separately (PostgreSQL 40 fixable / 114 without disposition, Caddy 42 fixable; BusyBox passes).
+- **Correction disclosed:** the section 35 SQLite library-map check, described in earlier DEV entries as on "the running product app", runs on the main installation while it runs fixture release f2 (product image plus fixture package). For the requested IDs the runtime map observation is therefore on the derived f2 image. From `7ff5ac1` the same check (`sqlite_maps`) also runs in section 38 on the product installation bound to the exact app image ID, and section 35 logs its container's image and fixture label.
+- **Tests executed:**
+  - ci [50646013305](https://github.com/Patgart/AEGIS/actions/runs/50646013305) green (fixtures 20/20, ruff, ShellCheck); PR duplicates 50646019593 and 50646016758 green.
+  - PG19 [50646013257](https://github.com/Patgart/AEGIS/actions/runs/50646013257) green.
+  - deploy push [50646013247](https://github.com/Patgart/AEGIS/actions/runs/50646013247) (amd64 156276659928, arm64 156276659616) and PR duplicates [50646019583](https://github.com/Patgart/AEGIS/actions/runs/50646019583), [50646016701](https://github.com/Patgart/AEGIS/actions/runs/50646016701): six jobs on their first attempt, no rerun, 807 ok each; sections 35 17/0, 37 89/0 (2 info), 38 125/0; only the two F-018 gates fail. Section 37 counts identical in all six jobs; judgements as required.
+  - Logs: `docs/architecture/wp-003-evidence/logs/run-7ff5ac1-{amd64,arm64}/` (35, 37, 38, summary, finding map, SEC-009 record) and the `a1ff461` records in `logs/run-a1ff461-{amd64,arm64}/`. The original F-042 failure stays at `docs/architecture/wp-002-evidence/logs/run-89ef653-arm64-pr-attempt1/`.
+  - Local: fixtures 20/20; ruff; ShellCheck 0.9.0. Full suite not run locally (Docker Hub limits).
+- **Not run / skipped:** exact-ID runtime library maps for `9f4504ab…`/`ae28b209…` (not observable after the fact; the images are not bit-reproducible); Windows/macOS; production deployment, publishing, merge and PR closure (excluded).
+- **Decisions needed:**
+  - PO: review F-043 at `7ff5ac1`.
+  - PO: SEC-009 determination for the requested IDs (static checks exact, runtime map on the derived f2 image) or for the `7ff5ac1` builds (all checks on the exact ID).
+- **Blockers and residual risks:**
+  - F-018 (WP-002 blocked; WP-003 formal acceptance awaits WP-002).
+  - Two-worker aggregates are upper bounds; identity is proved by `ident` and the one-worker checks.
+- **Next action and responsible role:** PO reviews DEV-039. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 

@@ -1,0 +1,248 @@
+# SEC-009 record: deployment job 156276659928 (run 50646013247), tested revision 7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e
+# Extracted from the CI job log (sections 35 and 90); full-length match tables omitted, raw lines quoted verbatim
+
+## Image identities
+id=sha256:4b302a36e2e5f3702c265b97b32bcc45fe0647c759ea0805e0a9ae593403cb4f platform=linux/amd64
+# app-image: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 on linux/amd64
+id=sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e platform=linux/amd64 repodigests=[]
+app image id=sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e platform=linux/amd64
+app image id=sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e platform=linux/amd64 base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+# image-db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 on linux/amd64
+id=sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df platform=linux/amd64 repodigests=["postgres@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"]
+# image-proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 on linux/amd64
+id=sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c platform=linux/amd64 repodigests=["caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7"]
+# image-proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 on linux/amd64
+id=sha256:6829467b9c16a1c6e24da47133fdfd63f0a297a39d39e3d642c3454b2d03ceb2 platform=linux/amd64 repodigests=["busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"]
+
+## Scanner and database
+anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+scanner 0.122.1 database built 2026-12-20T06:18:31Z schema v6.1.11
+
+## Gate per report (check-scan.py on the production dispositions; F-018 official-image results reported separately)
+app-image
+    253 matches in the raw report {'High': 79, 'Critical': 2, 'Medium': 86, 'Negligible': 73, 'Low': 13}
+    fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0  [exit=0 expected==0 ok]
+app-candidate
+    253 matches in the raw report {'High': 79, 'Critical': 2, 'Medium': 86, 'Negligible': 73, 'Low': 13}
+    fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0  [exit=0 expected==0 ok]
+app-control (negative control of the gate)
+    258 matches in the raw report {'High': 82, 'Medium': 88, 'Critical': 2, 'Negligible': 73, 'Low': 13}
+    fixable Critical/High: 3; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0  [exit=1 expected==1 ok]
+image-db
+    457 matches in the raw report {'Negligible': 118, 'High': 142, 'Critical': 12, 'Medium': 149, 'Low': 36}
+    fixable Critical/High: 40; without in-scope disposition: 114; out of scope: 172; stale: 0  [exit=1 expected==0 MISMATCH]
+image-proxy
+    69 matches in the raw report {'High': 42, 'Medium': 22, 'Critical': 1, 'Low': 1, 'Unknown': 3}
+    fixable Critical/High: 42; without in-scope disposition: 0; out of scope: 0; stale: 0  [exit=1 expected==0 MISMATCH]
+image-proxy-init
+    3 matches in the raw report {'Medium': 1, 'Low': 2}
+    fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0  [exit=0 expected==0 ok]
+app-image (negative control of the gate)
+    253 matches in the raw report {'High': 79, 'Critical': 2, 'Medium': 86, 'Negligible': 73, 'Low': 13}
+    fixable Critical/High: 0; without in-scope disposition: 6; out of scope: 9; stale: 0; layer scope mismatch: 6  [exit=1 expected==1 ok]
+
+## App image (app-image report): Critical/High findings and their dispositions
+High       CVE-2026-76642       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-102010      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-95619       gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54369       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54370       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146837      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146837      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-102010      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-95619       libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-107778      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-137717      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144713      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-107778      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-137717      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144713      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-107778      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-137717      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144713      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-107778      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-137717      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144713      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-76642       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2025-69720       libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-107161      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-107161      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-154739      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-154740      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-102010      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-95619       libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2025-69720       libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2025-69720       ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2025-69720       ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-148636      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-82560       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-9538        perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-76642       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+
+## Perl Module::Load applicability (section 90)
+# Perl Module::Load applicability (CVE-2026-151128, CVE-2026-151129) in this built app image: package, module search paths, raw scan points, gate
+app image id=sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e platform=linux/amd64 base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+set -u
+dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}\n" perl-base
+echo "perl packages installed:"; dpkg-query -W -f "\${Package} \${Version}\n" | grep -iE "^(perl|libperl)" 
+if dpkg -S "Module/Load.pm" 2>/dev/null; then echo "FAIL a package ships Module/Load.pm"; exit 1; fi; echo "dpkg -S Module/Load.pm: no package ships it"
+inc=$(perl -e "print qq{\$_\n} for @INC"); echo "perl @INC:"; echo "$inc"
+for d in $inc; do if [ -e "$d/Module/Load.pm" ] || [ -d "$d/Module/Load" ]; then echo "FAIL $d/Module/Load present"; exit 1; fi; done
+echo "Module/Load.pm absent from every @INC directory"
+found=$(find / -xdev -path "*/Module/Load*" -not -path "/proc/*" 2>/dev/null); if [ -n "$found" ]; then echo "FAIL found: $found"; exit 1; fi
+echo "no */Module/Load* path anywhere on the image file system"
+if perl -e "use Module::Load; 1" 2>/dev/null; then echo "FAIL Module::Load loads"; exit 1; fi; echo "perl -e \"use Module::Load\" fails: module not loadable"
+echo "PASS Module::Load is not installed in this app image"
+perl-base 5.40.1-6+deb13u1 amd64 source=perl
+perl packages installed:
+perl-base 5.40.1-6+deb13u1
+dpkg -S Module/Load.pm: no package ships it
+perl @INC:
+/etc/perl
+/usr/local/lib/x86_64-linux-gnu/perl/5.40.1
+/usr/local/share/perl/5.40.1
+/usr/lib/x86_64-linux-gnu/perl5/5.40
+/usr/share/perl5
+/usr/lib/x86_64-linux-gnu/perl-base
+/usr/lib/x86_64-linux-gnu/perl/5.40
+/usr/share/perl/5.40
+/usr/local/lib/site_perl
+Module/Load.pm absent from every @INC directory
+no */Module/Load* path anywhere on the image file system
+perl -e "use Module::Load" fails: module not loadable
+PASS Module::Load is not installed in this app image
+--- exit=0 expected==0 ok
+CVE-2026-151129 Critical not-fixed perl-base 5.40.1-6+deb13u1 deb pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=debian-13.8&upstream=perl ['/usr/share/doc/perl-base/copyright', '/var/lib/dpkg/info/perl-base.md5sums', '/var/lib/dpkg/info/perl-base.list', '/var/lib/dpkg/status'] [('dpkg-matcher', {'name': 'perl', 'version': '5.40.1-6+deb13u1'})]
+CVE-2026-151128 Critical not-fixed perl-base 5.40.1-6+deb13u1 deb pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=debian-13.8&upstream=perl ['/usr/share/doc/perl-base/copyright', '/var/lib/dpkg/info/perl-base.md5sums', '/var/lib/dpkg/info/perl-base.list', '/var/lib/dpkg/status'] [('dpkg-matcher', {'name': 'perl', 'version': '5.40.1-6+deb13u1'})]
+2 raw match points for the two Module::Load CVEs
+--- exit=0 expected==0 ok
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=0 expected==0 ok
+
+## SQLite CLI applicability (section 90)
+# SQLite applicability (CVE-2026-119586 is in the sqlite3 shell's .recover): the shipping app image has the library, no sqlite3 shell
+app image id=sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e platform=linux/amd64
+--- exit=0 expected==0 ok
+installed SQLite packages: ['libsqlite3-0 3.46.1-7+deb13u2']
+executable sqlite3* files: []
+PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image
+--- exit=0 expected==0 ok
+libsqlite3-0             3.46.1-7+deb13u2                   deb     
+--- exit=0 expected==0 ok
+
+## SQLite runtime applicability: library maps of the running app of the main installation (section 35; at this point it runs fixture release f2, the product image plus a fixture package)
+# SQLite applicability (SEC-009): no gunicorn process of the running app of this installation (after serving
+# readiness checks) has libsqlite3 or the _sqlite3 extension mapped. NOTE: this installation runs the fixture release
+# f2 here (the product image plus a fixture package; fixture=true below). The same check on the exact product app
+# image, bound by its image id, runs in section 38
+container /aegistestd8438b8df5d6-app-1 image sha256:59c8ea658c28f74ad75cb0038f7c0c8f5cc10b7ecf48053457b20d90437477f5 fixture=true version=f2
+3 gunicorn processes checked; libsqlite3/_sqlite3 mapped in: []
+control: libsqlite3 visible in this process after import sqlite3
+PASS: SQLite library not loaded by the running app
+--- exit=0 expected==0 ok
+
+## Finding map (F-038) for the Perl and SQLite findings, every report of this run
+report app-image: artifact aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report app-candidate: artifact aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report image-db: artifact docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report image-proxy: artifact docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7; scanner 0.122.1 db 2026-12-20T06:18:31Z
+report image-proxy-init: artifact docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028; scanner 0.122.1 db 2026-12-20T06:18:31Z
+== CVE-2026-151128
+  app-image: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  app-candidate: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  image-db: libperl5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-db: perl 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-db: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-db: perl-modules-5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-151129
+  app-image: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  app-candidate: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  image-db: libperl5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-db: perl 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-db: perl-base 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-db: perl-modules-5.40 5.40.1-6+deb13u1 type=deb severity=Critical fix=not-fixed disposition=none in scope
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-119586
+  app-image: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  app-candidate: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  image-db: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=none in scope
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-154739
+  app-image: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  app-candidate: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  image-db: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=none in scope
+  image-proxy: not reported
+  image-proxy-init: not reported
+== CVE-2026-154740
+  app-image: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  app-candidate: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=not-applicable (scope aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b76127…)
+  image-db: libsqlite3-0 3.46.1-7+deb13u2 type=deb severity=High fix=wont-fix disposition=none in scope
+  image-proxy: not reported
+  image-proxy-init: not reported
+
+## Exact product app image in a running installation (section 38: svc_image binding, SQLite library maps if run)
+svc_image app sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e aegistestd8438b8df5d6web
+app: sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e running (want sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e)
+--- exit=0 expected==0 ok
+sqlite_maps aegistestd8438b8df5d6web-app-1
+container /aegistestd8438b8df5d6web-app-1 image sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e fixture= version=0.1.0.dev0
+3 gunicorn processes checked; libsqlite3/_sqlite3 mapped in: []
+control: libsqlite3 visible in this process after import sqlite3
+PASS: SQLite library not loaded by the running app
+--- exit=0 expected==0 ok
+svc_image app sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e aegistestd8438b8df5d6web
+app: sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e running (want sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e)
+--- exit=0 expected==0 ok
