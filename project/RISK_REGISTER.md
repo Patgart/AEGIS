@@ -196,7 +196,7 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at its current rating. Section 38's F-042 verification is corrected. F-043 tracks the remaining two-worker exhaustion assumption in section 37. Independent identity checks remain valid, and no new runtime defect was established. The new app images lack reviewed digest-linked applicability evidence. Official PostgreSQL and Caddy scans remain red for the exact candidate. WP-010 owns signed-candidate SBOM binding and WP-075 owns F-018 closure for v1.0 only. See [COORD-20261220-PO-006](AGENT_COORDINATION.md#coord-20261220-po-006--wp-003-preview-throttle-and-scan-evidence). RSK-021 is unchanged.
+RSK-018 remains open at its current rating. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Retain the actual scan results and 23 December monitoring. WP-010 owns signed-candidate SBOM binding. The fixture-only evidence correction and exact-image dispositions from DEV-039 remain in force. See [COORD-20261220-PO-008](AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment).
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 

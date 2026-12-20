@@ -238,6 +238,7 @@ If the work is accepted:
 
 - Update its authoritative backlog status.
 - Check whether milestone exit criteria have been satisfied.
+- Apply DEC-060 before releasing a new package for development: confirm zero open Critical or High review findings, with F-018 scoped solely to WP-075 and v1.0 per the DEC-060 follow-up. Record ownership, disposition and verification for any Medium or Low findings carried forward.
 - Identify the next highest-priority eligible work package.
 - Verify dependencies and required approvals.
 - Confirm that the package is appropriately sized.
