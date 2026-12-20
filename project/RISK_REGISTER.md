@@ -196,7 +196,7 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at its current rating. DEV-034 closes F-039 and supplies current applicability evidence for the two exact reviewed app images. The amd64 size increase remains unexplained. [COORD-20261220-PO-002](AGENT_COORDINATION.md#coord-20261220-po-002--wp-002-exact-candidate-readiness) asks DEV to attribute it and document the still-failing official runtime scans. WP-010 owns signed-candidate SBOM binding and WP-075 owns F-018 closure for v1.0 only. Each release candidate still requires SEC-009 evidence. RSK-021 is unchanged.
+RSK-018 remains open at its current rating. DEV-035 supplies refreshed exact-image applicability evidence. F-040 limits confidence in the layer-based final filesystem comparison and attribution of the amd64 size variance. Official PostgreSQL and Caddy scans still fail for the exact candidate. Keep exact-candidate SEC-009 evidence, production signing/SBOM binding under WP-010 and F-018 closure under WP-075 for v1.0 only. See [COORD-20261220-PO-003](AGENT_COORDINATION.md#coord-20261220-po-003--wp-002-image-inventory-evidence-correction). RSK-021 is unchanged.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 

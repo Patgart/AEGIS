@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-056 / DEC-057 / SEC-009 — WP-002 readiness packet review (2026-12-20 UTC)
+
+- **Decision at `2dbe96527b2ca5bf42961119f4ae0496f6a0333e87a1dfc1ec92fbe2f3717528`:** WP-002 Blocked. DEV-035 provides reviewed evidence for exercised install, upgrade, recovery and proxy paths. The current official PostgreSQL and Caddy digests fail SEC-009 on both architectures. The survey identifies no passing PostgreSQL or Caddy option in its tested set. F-018 closure through WP-075 still gates v1.0 only. The v0.1 candidate's scan requirement is unchanged.
+- **App-image applicability:** Renew the five `not-applicable` determinations (CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740) for amd64 `sha256:521a0b1c8dd1b5eae64c1f51ae914e0637ab525fde0f30c1d36b1c2368bf538b` and arm64 `sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3` in the reviewed runtime configuration only. The app-image and merged SBOM evidence verify scope independently of the layer diagnostic. Re-review on a digest, configuration or applicability change.
+- **Build and integration:** Defer the image-recipe reproducibility proposal until F-040 corrects the filesystem evidence and identifies what must change. ADR-005/033 design decisions stand. Main ancestry is confirmed. Correct the integration proposal to describe the actual overlapping PRs and exact governing revision before seeking authorisation. No release risk exception or integration approval. See [COORD-20261220-PO-003](AGENT_COORDINATION.md#coord-20261220-po-003--wp-002-image-inventory-evidence-correction).
+
 ### DEC-056 / SEC-009 — WP-003 F-039 closure and WP-002 readiness (2026-12-20 UTC)
 
 - **Decision at `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`:** Accept F-039. Section 90 compares complete npm records in the candidate SBOM with the reconciled fragment, verifies the bundle record and fragment digest, and keeps the existing scan gate. No ADR, runtime, API or dependency decision changes. Formal WP-003 acceptance remains blocked on WP-002 and exact-candidate verification.
