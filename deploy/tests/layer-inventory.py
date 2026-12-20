@@ -14,7 +14,11 @@ whiteouts and opaque directories honoured) and prints one digest of the resultin
 path, type, mode, owner, size, content SHA-256 and link target, without timestamps. Equal rootfs
 digests mean the image filesystems are identical, however the layers were split.
 
-Usage: docker save IMAGE | layer-inventory.py [depth]
+With ``--base BASE.tar`` (``docker save`` of the base image) it also prints every root filesystem
+entry that differs from the base image ("delta" lines: added, changed or removed). Paths under the
+comma-separated ``--skip`` prefixes are left out of the delta lines, but never out of the digest.
+
+Usage: docker save IMAGE | layer-inventory.py [depth] [--base BASE.tar] [--skip PREFIX,...]
 """
 
 from __future__ import annotations
@@ -78,8 +82,27 @@ def apply(rootfs: dict[str, str], layer: tarfile.TarFile) -> None:
         rootfs[path] = f"{kind(m)}\t{m.mode:o}\t{m.uid}:{m.gid}\t{m.size if m.isreg() else 0}\t{digest}\t{m.linkname}"
 
 
+def flatten(data: bytes) -> dict[str, str]:
+    rootfs: dict[str, str] = {}
+    with tarfile.open(fileobj=io.BytesIO(data)) as outer:
+        for name in layer_names(outer):
+            with tarfile.open(fileobj=outer.extractfile(name), mode="r:*") as layer:  # type: ignore[arg-type]
+                apply(rootfs, layer)
+    return rootfs
+
+
 def main(argv: list[str]) -> int:
-    depth = int(argv[1]) if len(argv) > 1 else 3
+    args = argv[1:]
+    base_path = skip = None
+    if "--base" in args:
+        i = args.index("--base")
+        base_path = args[i + 1]
+        del args[i : i + 2]
+    if "--skip" in args:
+        i = args.index("--skip")
+        skip = tuple(p for p in args[i + 1].split(",") if p)
+        del args[i : i + 2]
+    depth = int(args[0]) if args else 3
     data = sys.stdin.buffer.read()
     rootfs: dict[str, str] = {}
     with tarfile.open(fileobj=io.BytesIO(data)) as outer:
@@ -114,6 +137,16 @@ def main(argv: list[str]) -> int:
     print(
         f"rootfs entries={len(rootfs)} files={files} bytes={size} digest={hashlib.sha256(merged.encode()).hexdigest()}"
     )
+    if base_path:
+        with open(base_path, "rb") as fh:
+            base = flatten(fh.read())
+        for key in sorted(set(base) | set(rootfs)):
+            if skip and key.startswith(skip):
+                continue
+            if key not in rootfs:
+                print(f"delta - {key}")
+            elif base.get(key) != rootfs[key]:
+                print(f"delta {'+' if key not in base else '~'} {key}\t{rootfs[key]}")
     return 0
 
 
