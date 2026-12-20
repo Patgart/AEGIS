@@ -24,6 +24,20 @@ survey_one(){ local role=$1 tag=$2 label full digest ref gate
   docker pull -q "$full" || return 1
   digest=$(docker image inspect "$full" --format '{{json .RepoDigests}}' | python3 -c 'import json,sys;print([d for d in json.load(sys.stdin) if d.startswith("docker.io/library/") or "/" not in d.split("@")[0]][0].split("@")[1])')
   ref="docker.io/library/$tag@$digest"
+  # The platform manifest inside the index (COORD-20261220-PO-007): the digest of what this
+  # runner actually pulled, next to the index digest that the Compose pin names.
+  docker buildx imagetools inspect --raw "$ref" > "$OUT/$label.index.json" || return 1
+  python3 - "$OUT/$label.index.json" "$PLATFORM" > "$OUT/$label.manifest.txt" <<'PY' || return 1
+import json, sys
+index, platform = json.load(open(sys.argv[1])), sys.argv[2]
+os_, arch = platform.split("/")
+hits = [m["digest"] for m in index.get("manifests", [])
+        if m.get("platform", {}).get("os") == os_ and m.get("platform", {}).get("architecture") == arch
+        and m.get("annotations", {}).get("vnd.docker.reference.type") != "attestation-manifest"]
+if len(hits) != 1:
+    sys.exit(f"expected one {platform} manifest in the index, found {len(hits)}")
+print(hits[0])
+PY
   docker image inspect "$full" --format "id={{.Id}} platform={{.Os}}/{{.Architecture}} created={{.Created}} env={{json .Config.Env}}" | tee "$OUT/$label.image.txt"
   docker run --rm --network none --entrypoint "" "$full" sh -c 'postgres --version 2>/dev/null || caddy version 2>/dev/null || busybox 2>/dev/null | head -n 1' > "$OUT/$label.version.txt" 2>&1 || true
   docker save -o "$OUT/$label.tar" "$full" || return 1
@@ -34,15 +48,21 @@ survey_one(){ local role=$1 tag=$2 label full digest ref gate
   gate=0
   python3 "$HERE/check-scan.py" "$OUT/$label.grype.json" "$DISP" "$ref" "$PLATFORM" system > "$OUT/$label.gate.txt" 2>&1 || gate=$?
   tail -n 1 "$OUT/$label.gate.txt"
-  python3 - "$OUT/$label.grype.json" "$OUT/$label.cdx.json" "$OUT/$label.image.txt" "$role" "$tag" "$ref" "$PLATFORM" "$gate" >> "$OUT/rows.jsonl" <<'PY'
+  # Exact outstanding Critical/High findings: those the gate found without a disposition.
+  grep -E '^(Critical|High) .* disposition=MISSING$' "$OUT/$label.gate.txt" > "$OUT/$label.outstanding.txt" || true
+  python3 - "$OUT/$label.grype.json" "$OUT/$label.cdx.json" "$OUT/$label.image.txt" "$role" "$tag" "$ref" "$PLATFORM" "$gate" \
+    "$(cat "$OUT/$label.manifest.txt")" "$OUT/$label.gate.txt" "$OUT/$label.outstanding.txt" >> "$OUT/rows.jsonl" <<'PY'
 import collections, json, sys
-scan, sbom, info, role, tag, ref, platform, gate = sys.argv[1:]
+scan, sbom, info, role, tag, ref, platform, gate, manifest, gate_txt, outstanding = sys.argv[1:]
+db = next((json.loads(line.split(":", 1)[1]) for line in open(gate_txt) if line.startswith("grype db:")), None)
+undisposed = sum(1 for line in open(outstanding) if line.strip())
 m = json.load(open(scan))["matches"]
 sev = collections.Counter(x["vulnerability"]["severity"] for x in m)
 gated = [x for x in m if x["vulnerability"]["severity"] in ("Critical", "High")]
 fixable = [x for x in gated if x["vulnerability"].get("fix", {}).get("state") == "fixed"]
 version = (open(info.replace(".image.txt", ".version.txt")).read().strip().splitlines() or ["?"])[0]
-print(json.dumps({"role": role, "tag": tag, "ref": ref, "platform": platform, "image": open(info).read().split()[0][3:],
+print(json.dumps({"role": role, "tag": tag, "ref": ref, "platform": platform, "manifest": manifest,
+                  "image": open(info).read().split()[0][3:], "grype_db": db, "undisposed_critical_high": undisposed,
                   "component_version": version, "matches": len(m), "by_severity": dict(sev), "critical_high": len(gated),
                   "fixable_critical_high": len(fixable),
                   "fixable": sorted({f'{x["vulnerability"]["id"]} {x["artifact"]["name"]} {x["artifact"]["version"]} -> {",".join(x["vulnerability"]["fix"].get("versions", []))}' for x in fixable}),
@@ -62,10 +82,11 @@ import json, sys
 rows = [json.loads(line) for line in open(sys.argv[1])]
 json.dump(rows, open(sys.argv[2], "w"), indent=1)
 with open(sys.argv[3], "w") as f:
-    f.write("| role | reference | platform | version | matches | Critical/High | fixable Critical/High | gate |\n|---|---|---|---|---|---|---|---|\n")
+    f.write("| role | reference (index digest) | platform | platform manifest | version | matches | Critical/High | undisposed Critical/High | fixable Critical/High | gate | Grype DB built |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
     for r in rows:
         if "error" in r:
-            f.write(f"| {r['role']} | {r['tag']} | {r['platform']} | - | - | - | - | {r['error']} |\n"); continue
-        f.write(f"| {r['role']} | `{r['ref']}` | {r['platform']} | {r['component_version']} | {r['matches']} | {r['critical_high']} | {r['fixable_critical_high']} | {'pass' if r['gate_exit'] == 0 else 'fail'} |\n")
+            f.write(f"| {r['role']} | {r['tag']} | {r['platform']} | - | - | - | - | - | - | {r['error']} | - |\n"); continue
+        db = (r.get("grype_db") or {}).get("built", "?")
+        f.write(f"| {r['role']} | `{r['ref']}` | {r['platform']} | `{r['manifest']}` | {r['component_version']} | {r['matches']} | {r['critical_high']} | {r['undisposed_critical_high']} | {r['fixable_critical_high']} | {'pass' if r['gate_exit'] == 0 else 'fail'} | {db} |\n")
 print(open(sys.argv[3]).read())
 PY

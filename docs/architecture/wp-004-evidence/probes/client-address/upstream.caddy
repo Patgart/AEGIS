@@ -1,0 +1,11 @@
+# Product (upstream) snippet from deploy/bundle/caddy/Caddyfile plus the proposed client address
+# header. header_up replaces any client-supplied X-Aegis-Client-Ip.
+(upstream) {
+	reverse_proxy app:8000 {
+		header_up X-Forwarded-Proto https
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up -X-Forwarded-Port
+		header_up X-Aegis-Client-Ip {client_ip}
+	}
+}

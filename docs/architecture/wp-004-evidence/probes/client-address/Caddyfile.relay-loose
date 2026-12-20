@@ -1,0 +1,20 @@
+# NEGATIVE CONTROL: as Caddyfile.relay but without trusted_proxies_strict (left-to-right parsing).
+# address, parse right to left, and require the operator client certificate (as today).
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	servers {
+		trusted_proxies static {$AEGIS_RELAY_TRUSTED_CIDRS}
+	}
+}
+import upstream.caddy
+aegis.test:443 {
+	tls /certs/server.pem /certs/server.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/operator-client-ca.pem
+		}
+	}
+	import upstream
+}

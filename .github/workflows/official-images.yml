@@ -50,7 +50,7 @@ jobs:
         run: |
           cat "$RUNNER_TEMP/survey/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
           cat "$RUNNER_TEMP/survey/summary.json" || true
-          for f in "$RUNNER_TEMP"/survey/*.gate.txt "$RUNNER_TEMP"/survey/*.image.txt "$RUNNER_TEMP"/survey/*.version.txt; do
+          for f in "$RUNNER_TEMP"/survey/*.gate.txt "$RUNNER_TEMP"/survey/*.outstanding.txt "$RUNNER_TEMP"/survey/*.manifest.txt "$RUNNER_TEMP"/survey/*.image.txt "$RUNNER_TEMP"/survey/*.version.txt; do
             [ -f "$f" ] || continue
             echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
           done
