@@ -772,15 +772,31 @@ cw(){ python3 "$WORK/bootstrap/aegisctl" --home "$HW" "$@"; }
 curW(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HW/state/current.json" "$1"; }
 DW(){ DC "$HW" "$PW" "$(curW release)" "$(curW db)" "$@"; }
 appenv(){ docker inspect "$PW-app-1" --format 'app image={{.Image}} env: {{range .Config.Env}}{{println .}}{{end}}' | grep -E 'image=|DJANGO_SETTINGS_MODULE|AEGIS_PROXY_MODE|AEGIS_API_META_RATE|AEGIS_FRONTEND_DIR'; }
-# envover <mode|inherit> <rate|default>: recreate only the app with an environment-only overlay
-# (inherit: the installation's own AEGIS_PROXY_MODE, passed by compose.yaml)
-envover(){ [ "$1$2" != inheritdefault ] || { echo "envover: nothing to override (use defapp)"; return 64; }
+# envover <mode|inherit> <rate|default> [workers]: recreate only the app with an environment-only overlay
+# (inherit: the installation's own AEGIS_PROXY_MODE, passed by compose.yaml; workers: AEGIS_WEB_WORKERS
+# for the fixture's gunicorn, default 2 as in the image's aegis-serve)
+envover(){ [ "$1$2${3:-}" != inheritdefault ] || { echo "envover: nothing to override (use defapp)"; return 64; }
   { echo "services:"; echo "  app:"; echo "    environment:"
     [ "$1" = inherit ] || echo "      AEGIS_PROXY_MODE: \"$1\""
-    [ "$2" = default ] || echo "      AEGIS_API_META_RATE: \"$2\""; } > "$SCR/env-overlay.yaml"
+    [ "$2" = default ] || echo "      AEGIS_API_META_RATE: \"$2\""
+    [ -z "${3:-}" ] || echo "      AEGIS_WEB_WORKERS: \"$3\""; } > "$SCR/env-overlay.yaml"
   cat "$SCR/env-overlay.yaml"
   DW -f "$SCR/env-overlay.yaml" up -d --no-deps --force-recreate --wait --wait-timeout 60 app && appenv; }
 defapp(){ DW up -d --no-deps --force-recreate --wait --wait-timeout 60 app && appenv; }
+# app_workers <n>: the running app has exactly one gunicorn master and <n> workers (its children)
+app_workers(){ docker top "$PW-app-1" -o pid,ppid,args | python3 -c '
+import sys
+rows = [l.split(None, 2) for l in sys.stdin.read().splitlines()[1:] if l.strip()]
+g = [r for r in rows if len(r) == 3 and "gunicorn" in r[2]]
+pids = {r[0] for r in g}
+masters = [r[0] for r in g if r[1] not in pids]
+workers = [r[0] for r in g if r[1] in pids]
+print("gunicorn master", masters, "workers", workers)
+sys.exit(0 if len(masters) == 1 and len(workers) == int(sys.argv[1]) else 1)' "$1"; }
+# burst_to <name> <client function and burst arguments>: run a burst, keep its JSON summary as $SCR/burst-<name>.json
+burst_to(){ local f="$SCR/burst-$1.json" rc; shift; "$@" > "$f"; rc=$?; cat "$f"; return "$rc"; }
+# contrast <first> <second> <workers>: throttle-contrast.py on two kept bursts at the fixture rate 5/min
+contrast(){ python3 -I "$HERE/throttle-contrast.py" "$SCR/burst-$1.json" "$SCR/burst-$2.json" --limit 5 --workers "$3"; }
 hostW(){ "${CLIENT[@]}" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$@"; }
 relayW(){ "${CLIENT[@]}" 127.0.0.1 "$OPORTW" "$SCR/server-ca.pem" "$@"; }
 netW(){ local n=$1; shift
@@ -870,10 +886,26 @@ elif [ "$BSTATE" = unconfigured ]; then
 fi
 note "Integrated limiter at the configured default (60/min, two workers, worker-local counters)"
 step netW c burst --n 150 --expect-allowed 60:120
-note "Environment overlay: fixture rate 5/min, the installation's mode (integrated): version-only 200s, then 429 with Retry-After"
+note "Identity proof (F-042), deterministic: fixture rate 5/min, ONE worker (AEGIS_WEB_WORKERS=1, a fixture value;"
+note "the image default stays 2), the installation's mode (integrated). Client a first exhausts the single bucket"
+note "(exactly 5 version-only 200s, then only 429 with Retry-After); the same client adding forwarding headers then gets"
+note "no 200 at all. throttle-contrast.py also requires both bursts to fit in the 60 s window (else FAIL, inconclusive)"
+step envover inherit 5/min 1
+step app_workers 1
+step burst_to int1-a netW a burst --n 40 --expect-allowed 5:5
+step burst_to int1-spoof netW a burst --n 6 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.67' --header 'Forwarded: for=203.0.113.68'
+step contrast int1-a int1-spoof 1
+note "Negative control (live): client b is another container address, keyed separately: its own full bucket of exactly"
+note "5, so the same identity judgement must FAIL for the pair a/b"
+step burst_to int1-b netW b burst --n 12 --expect-allowed 5:5
+step '!0' contrast int1-a int1-b 1
+note "Approved aggregate behaviour at the product default of two worker-local buckets (best effort, not an identity proof):"
+note "one identity gets 5..10 in the window across all its requests, each 429 with Retry-After"
 step envover inherit 5/min
-step netW a burst --n 40 --expect-allowed 5:10
-step netW a burst --n 3 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66'
+step app_workers 2
+step burst_to int2-a netW a burst --n 40 --expect-allowed 5:10
+step burst_to int2-spoof netW a burst --n 6 --header 'X-Forwarded-For: 203.0.113.66'
+step contrast int2-a int2-spoof 2
 step netW b burst --n 12 --expect-allowed 5:10
 step statusW 200 /settings
 
@@ -906,14 +938,33 @@ step appenv
 step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'AEGIS_PROXY_MODE=relay'"
 step relayW burst --n 150 --expect-allowed 150:150
 step relayW burst --n 40 --source 127.0.0.2 --expect-allowed 40:40
-note "A fixture rate does not switch it back on in relay mode"
+note "A fixture rate does not switch it back on in relay mode (two workers, then one worker). Negative control (live):"
+note "with no app-side throttling the identity judgement must FAIL for two relay clients"
 step envover inherit 5/min
 step relayW burst --n 40 --expect-allowed 40:40
-note "Contrast: the app forced to integrated behind the relay: one shared bucket for all public clients"
+step envover inherit 5/min 1
+step app_workers 1
+step burst_to rel1-a relayW burst --n 40 --expect-allowed 40:40
+step burst_to rel1-b relayW burst --n 6 --source 127.0.0.2 --expect-allowed 6:6
+step '!0' contrast rel1-a rel1-b 1
+note "Contrast (F-042), deterministic: the app forced to integrated behind the relay with ONE worker. Host client"
+note "127.0.0.1 exhausts the bucket of the relay's address (exactly 5); host client 127.0.0.2, through the same relay,"
+note "then gets no 200 at all, also when it sends a forwarding header: one shared bucket for all public clients"
+step envover integrated 5/min 1
+step app_workers 1
+step burst_to relint1-a relayW burst --n 40 --expect-allowed 5:5
+step burst_to relint1-b relayW burst --n 6 --source 127.0.0.2 --expect-allowed 0:0
+step burst_to relint1-c relayW burst --n 6 --source 127.0.0.3 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66'
+step contrast relint1-a relint1-b 1
+step contrast relint1-a relint1-c 1
+note "The same contrast at the product default of two workers: aggregate only (5..10 across both sources, 429 + Retry-After)"
 step envover integrated 5/min
-step relayW burst --n 40 --expect-allowed 5:10
-step relayW burst --n 6 --source 127.0.0.2 --expect-allowed 0:0
+step app_workers 2
+step burst_to relint2-a relayW burst --n 40 --expect-allowed 5:10
+step burst_to relint2-b relayW burst --n 6 --source 127.0.0.2
+step contrast relint2-a relint2-b 2
 step defapp
+step app_workers 2
 note "The shell through the operator proxy (same origin, strict CSP, fallback rules), default app"
 step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$OPORTW" "$SCR/server-ca.pem" "$FRONT"
 step '!0' hostW ident --n 1
@@ -931,7 +982,7 @@ step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --res
 step docker rm -f "$PW-client-a" "$PW-client-b" "$PW-client-c"
 step DW --profile jobs down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PW"
-unset -f cw curW DW envover defapp appenv hostW relayW netW statusW set_mode tree_of scope_check
+unset -f cw curW DW envover defapp app_workers burst_to contrast appenv hostW relayW netW statusW set_mode tree_of scope_check
 fi  # STOP_AFTER >= 38
 
 if [ "$STOP_AFTER" -gt 38 ]; then

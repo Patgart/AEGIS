@@ -3,7 +3,8 @@
 
 python3 api-preview-client.py <connect-host> <port> <ca-file> <mode> [options]
   mode ident   N requests to /__preview__/ident: identities and worker PIDs seen by the app
-  mode burst   N requests to /api/v1/meta: status counts, 429 problem and Retry-After checks
+  mode burst   N requests to /api/v1/meta: status counts, 429 problem and Retry-After checks;
+               the summary carries the burst's start and end (epoch seconds) for throttle-contrast.py
 Options: --n N, --header 'Name: value' (repeatable), --cert FILE --key FILE (client TLS),
          --source ADDR (local address to connect from, e.g. 127.0.0.2 for a second host client),
          --expect-ident ADDR|self (fail unless every identity equals ADDR or this client's address),
@@ -20,6 +21,7 @@ import json
 import socket
 import ssl
 import sys
+import time
 from collections import Counter
 from typing import Any
 
@@ -100,7 +102,9 @@ def main() -> int:
             if idents != [want]:
                 bad.append(f"identity {idents} is not [{want}]")
     else:
+        started = time.time()
         seen = [request(args, ctx, "/api/v1/meta") for _ in range(args.n)]
+        finished = time.time()
         statuses = [s["status"] for s in seen]
         limited = [s for s in seen if s["status"] == 429]
         ok = [s for s in seen if s["status"] == 200]
@@ -115,6 +119,8 @@ def main() -> int:
             "statuses_in_order": "".join("." if s == 200 else "x" if s == 429 else "?" for s in statuses),
             "retry_after_values": retry_after,
             "sent_headers": args.header,
+            "started": round(started, 3),
+            "finished": round(finished, 3),
         }
         if any(s not in (200, 429) for s in statuses):
             bad.append("status other than 200 or 429")
