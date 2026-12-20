@@ -269,6 +269,8 @@ step python3 -I "$REPO/deploy/release/frontend-sbom.py" digests "$SCR/context/fr
 step bash -c "sha256sum '$REPO/frontend/package-lock.json' '$SCR/context/frontend.cdx.json'; python3 -c 'import json,sys;[print(c[\"purl\"],c[\"licenses\"][0][\"license\"][\"id\"]) for c in json.load(open(sys.argv[1]))[\"components\"]]' '$SCR/context/frontend.cdx.json'"
 docker image inspect "$APP_TAG" >/dev/null 2>&1 || { echo "ABORT: product image was not built" | tee -a "$LOG"; echo "10-build: image build failed" >> "$LOGS/expectations.txt"; exit 1; }
 step docker image inspect "$APP_TAG" --format 'id={{.Id}} user={{.Config.User}} size={{.Size}} platform={{.Os}}/{{.Architecture}} labels={{json .Config.Labels}}'
+note "Layer inventory (COORD-20261220-PO-002): per-layer digest, file bytes, timestamp-free listing digest, per-directory totals"
+step bash -c "docker save '$APP_TAG' | python3 -I '$REPO/deploy/tests/layer-inventory.py' 3"
 step docker run --rm --network none "$APP_TAG" python -c "import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)"
 LIBPQ_WANT="=0"; [ "$VARIANT" = system ] || LIBPQ_WANT='!0'
 note "System libpq: Debian package, linked libraries and notice file (release builds only)"
