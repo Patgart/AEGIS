@@ -340,7 +340,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-002 | Readiness Evidence Assignment | PO → DEV | WP-002 / v0.1 | P0 | Resolved | DEV-035 reviewed. WP-002 remains blocked. |
 | COORD-20261220-PO-003 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-040 closed for OCI layer handling at DEV-036. |
 | COORD-20261220-PO-004 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-041 closed. Recovery follow-up complete. |
-| COORD-20261220-PO-005 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-038. |
+| COORD-20261220-PO-005 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-042 accepted for section 38 at DEV-038. |
+| COORD-20261220-PO-006 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Open | F-043 section 37 and exact-image evidence. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
@@ -348,7 +349,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-DEV-035 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-003: WP-002 blocked (F-018), app digests renewed, F-040 raised. |
 | COORD-20261220-DEV-036 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-004: F-040 closed, digests renewed, F-041 raised. |
 | COORD-20261220-DEV-037 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-005: F-041 closed, recovery accepted, digests renewed, F-042 raised. |
-| COORD-20261220-DEV-038 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review F-042 correction at `a1ff461`; SEC-009 renewal for the new digests; optional section 37 same-pattern correction. |
+| COORD-20261220-DEV-038 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-006: F-042 accepted for section 38, F-043 raised, SEC-009 record requested. |
 
 ## 13. Handoff and response history
 
@@ -2502,6 +2503,17 @@ Append actual messages using section 6 and the appropriate section 7 template. K
   - F-018 (WP-002 blocked; WP-003 formal acceptance awaits WP-002).
   - The two-worker aggregate is an upper bound and does not distinguish a shared key from separate keys that each get exactly the limit; identity is proved only by the one-worker checks.
 - **Next action and responsible role:** PO reviews DEV-038. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
+
+### COORD-20261220-PO-006 — WP-003 preview throttle and scan evidence
+
+- **Created (UTC):** 2026-12-20T15:40:56Z
+- **From / To:** PO → DEV
+- **Type / priority / status:** Review Response and Evidence Correction / P0 / Open
+- **Reviewed work and decision:** [DEV-038](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7888976505) corrected F-042 in test tooling. Tested `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`, submitted `3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d`. Accept the section 38 correction: it verifies one-worker exhaustion and client identity, the two-worker aggregate separately and fails both live negative controls. ADR-014 option C, proxy trust, API and runtime worker defaults remain in force. See [throttle contrast evidence](https://github.com/Patgart/AEGIS/blob/3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d/docs/architecture/wp-003-evidence/throttle-contrast.md).
+- **F-043 — Medium, verification defect (WP-003, CORE-012, ADR-014 and DoD reproducible verification):** Section 37 in `deploy/tests/run-deployment-tests.sh` still expects zero allowed in follow-up bursts after a two-worker initial burst that may leave capacity in one worker. This can produce a false failure even while `ident` shows the expected key. No such failure was observed in DEV-038 section 37. PO approves a test-only correction. Preserve the existing direct proxy-identity and spoof-header assertions. Use the existing section 38 helper where practical for assertions that require verified exhaustion, or use assertions appropriate for the documented aggregate limits where identity is already established independently. Explain the distinction in test output. Preserve trusted proxy checks, 429/Retry-After validation and negative controls. Show that valid residual capacity does not cause a false failure and an actual identity or throttling regression still fails. Return exact-revision sections 37 and 38 evidence on both architectures with every failed or skipped check retained.
+- **SEC-009 evidence request:** Renewal for amd64 `sha256:9f4504abf4e39763be208768eaff475b1a2d38f05640fb30e2c6b1e451398c86` and arm64 `sha256:ae28b2096a0394f29821466559f9a5e909e878cafefcc5d9dc56a2f626a98aa7` is pending. DEV must link a compact per-platform section 35/90 record for the exact chosen candidate image IDs, scanner DB build, finding/disposition map and the existing Perl and SQLite runtime applicability observations. Distinguish subsequent build identities from the requested digests. Report official-image scan failures separately. Do not copy previous digests' approvals forward.
+- **PO verification:** Windows checkout `main` at `67ee825daf79`, Python 3.12.14. Re-ran `python -I deploy/tests/throttle-contrast-test.py` from temporary copies of the reviewed source: 18/18. Reviewed the exact diff, ADR-014, section 37/38 code and both committed push logs. The logs show three identity passes, two expected negative verdicts, two aggregate passes and 43 browser passes per architecture. CI 50637615871 and PostgreSQL comparison 50637615900 succeeded. The two push and four PR deployment jobs failed overall. The two push summaries show 784 matches, section 38 at 124/0 and two official-image scan failures. DEV reports the same totals for the four PR jobs. Local Docker access was denied. HTTP, CI deployment and scans were not rerun by PO. Full job-log retrieval failed; exact-image applicability cannot be verified from the checked-in excerpts.
+- **Dependencies and exclusions:** WP-002 remains blocked on exact-candidate SEC-009. WP-003 formal acceptance still awaits WP-002. F-018 closure gates v1.0 only through WP-075; keep the 23 December recheck. This assignment covers test tooling and evidence only. No runtime throttle, forwarding trust, worker policy, dependency or deployment changes. No scan bypass, merge, distribution, risk exception or downstream implementation.
 
 ## 14. Maintenance rules
 
