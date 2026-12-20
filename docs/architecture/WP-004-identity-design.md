@@ -1,194 +1,243 @@
-# WP-004 — Secure enrolment and local identity: design discovery
+# WP-004 — Secure enrolment and local identity: design (revision 2)
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO review** under [COORD-20261220-PO-008](../../project/AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment). Design only: no production authentication, no protected route, no contract change is implemented. |
+| Status | **Draft for PO review, revision 2** under [COORD-20261220-PO-009](../../project/AGENT_COORDINATION.md#coord-20261220-po-009--wp-004-identity-design-corrections) (F-044 to F-047). Design only: no production authentication, no protected route, no contract change, no dependency adoption. |
 | Author / date | DEV, 2026-12-20 |
 | Requirements | ADM-001, ADM-002, ADM-020 (AC-ADM-001/002/020), SEC-007 (AC-SEC-007), NFR-001; RSK-023; DEC-029 |
-| Decisions | [ADR-034 (draft)](../adr/ADR-034-local-identity-enrolment-and-sessions.md), D1–D11 |
-| Baseline | Reviewed WP-003 development baseline: DEV-039 tested `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e` (ADR-014 boundary, ADR-033 proxy modes) |
-| Probe evidence | [wp-004-evidence](wp-004-evidence/README.md) |
+| Decisions | [ADR-034 r2 (Proposed)](../adr/ADR-034-local-identity-enrolment-and-sessions.md), D1–D11 |
+| Baseline | Reviewed WP-003 development baseline (DEV-039 tested `7ff5ac13099b…`); ADR-014 boundary; ADR-033 proxy modes and release gate |
+| Evidence | [wp-004-evidence](wp-004-evidence/README.md): probes P-1 to P-7 |
 
-## 1. Scope of this document
+Revision 2 changes: §3 threat rows T-20 to T-24; §4 acceptance matrix renumbered against the new slices; §5 concurrency matrix (new, F-045); §6 contract draft (DR-5); §7 migration and suite plan (F-047); §8 operator procedures with upgrade; §9 slices (F-046); §10 every command marked **EXECUTED** or **PLANNED**. Correction: r1 said the TOTP reference had "36/36" checks. It has **35** checks plus one overall verdict line; the PO counted the same.
 
-The PO asked for six deliverables (COORD-20261220-PO-008):
+## 1. Scope
 
-- a draft ADR with alternatives and rollback: [ADR-034](../adr/ADR-034-local-identity-enrolment-and-sessions.md);
-- a threat model and trust boundaries (sections 2 and 3);
-- a traceable acceptance matrix (section 4);
-- migrations, operator procedures and dependencies (sections 5 to 7);
-- staged slices with acceptance criteria and an evidence plan (sections 8 and 9);
-- exact commands for clean enrolment, concurrent enrolment, MFA recovery, session revocation and trusted-proxy source address handling (section 9).
+This revision answers COORD-20261220-PO-009:
 
-Every command in section 9 that names a file under `backend/tests/identity/`, `deploy/tests/identity-client.py` or a deployment-suite section 40 or 41 is **planned**: the file or section does not exist yet. Only the three probes in section 10 were run.
+- **F-044:** one transaction boundary for issue, reissue and completion (ADR-034 D1; P-4).
+- **F-045:** admission before verification, with a concurrency matrix (D6; §5; P-5).
+- **F-046:** a first operator-facing slice that includes host recovery, session expiry and both proxy behaviours, with incomplete increments kept inaccessible (§9; D5, D7, D9).
+- **F-047:** the verified migration graph, fresh/upgrade/restore plan, collision-free suite entry points, manifest mapping and command status (§7, §10; P-6).
+- **K1 evidence** for DR-2 (D4; P-7).
 
 ## 2. Trust boundaries (additions to [trust-boundaries.md](trust-boundaries.md))
 
-| # | Boundary | Crossing | WP-004 controls |
-|---|---|---|---|
-| TB-1 | Browser → Caddy | HTTPS | Unchanged. In relay mode, browser → operator proxy → Caddy (mTLS, operator client CA). |
-| TB-2 | Caddy → app | HTTP on `edge` | The app trusts exactly one client-address header, `X-Aegis-Client-Ip`, which Caddy always overwrites (D7). In relay mode Caddy derives it from `X-Forwarded-For` only for connections from `AEGIS_RELAY_TRUSTED_CIDRS`, parsing right to left. |
-| TB-8 | Host operator → stack | `aegisctl`, one-shot containers | Enrolment and emergency-recovery tokens are created on the host and shown only on the host terminal (D1, D9). Host access is a trusted path and bypasses the admin source policy. |
-| TB-10 (new) | Browser session → app | `__Host-aegis_session` cookie, CSRF token | Server-side session, rotation, idle and absolute expiry, registry and revocation (D5, D9). ADR-014 CSRF on every unsafe method, including sign-in (login CSRF, D11). |
-| TB-11 (new) | Authenticator → user | TOTP codes typed into the browser | 30 s step, ±1 window, replay refusal, attempt limits (D4, D6). Secrets are encrypted at rest under a key outside the database (DR-2). |
-| TB-7 | Keys → processes | Identity key file (K1) | Mounted read-only like the other secrets. Never in the image, database or logs. Backed up separately (DEC-031/034). |
+| # | Boundary | WP-004 controls |
+|---|---|---|
+| TB-1 | Browser → Caddy (relay: → operator proxy → Caddy over mTLS) | Unchanged. Setup and recovery URLs carry no secret; tokens travel only in TLS request bodies. |
+| TB-2 | Caddy → app | Exactly one trusted client-address header, `X-Aegis-Client-Ip`, always overwritten by Caddy. In relay mode it is derived from `X-Forwarded-For` only for connections from validated `AEGIS_RELAY_TRUSTED_CIDRS`, parsing right to left. The app refuses identity in relay mode unless `AEGIS_CLIENT_ADDRESS=relay-trusted` (D7). |
+| TB-8 | Host operator → stack | Enrolment and recovery tokens are generated on the host. Containers receive only digests (on stdin). Host access is trusted and bypasses admission and the admin source policy. |
+| TB-10 | Browser session → app | Server-side sessions, rotation, idle and absolute expiry, registry, revocation; ADR-014 CSRF including login CSRF. |
+| TB-11 | Authenticator → user | TOTP with ±1 step, replay refusal, admission limits; secrets sealed under the K1 key ring. |
+| TB-7 | Identity key ring → app | Read-only mount like the other secrets, files 0600, never in image, database or logs, backed up separately. |
 
 ## 3. Threat model
 
-Assets: the first administrator account, session cookies, TOTP secrets, recovery codes, enrolment and recovery tokens, password hashes, the client address that policy and throttling rely on, and security events.
-
-| ID | Threat (STRIDE) | Where | Control (ADR-034) | Verified by (section 4) |
-|---|---|---|---|---|
-| T-01 | Attacker completes setup before the operator (S/E) | `/setup` on a fresh install | Host-issued token; nothing is possible without it (D1) | AC-01, AC-02 |
-| T-02 | Two completions race; two administrators or a half-created one (T/E) | Setup completion | Singleton completion row, token delete and account creation in one transaction (D1); probe P-1 | AC-03 |
-| T-03 | Token leaks (logs, process list, shell history, database dump) (I) | Host, container logs, DB | Printed once to the terminal, never logged, never an argument; only a SHA-256 digest is stored; TTL; replaced on reissue | AC-04 |
-| T-04 | Setup reopened after enrolment (E) | Setup routes | Completion row; setup answers 404; issuance refuses | AC-05 |
-| T-05 | Online password guessing or credential stuffing (S) | Sign-in | PostgreSQL counters per account and per client address, shared by all workers; generic responses; no permanent lockout (D6) | AC-10, AC-11 |
-| T-06 | Account enumeration through responses or timing (I) | Sign-in, throttling | Same status and problem code for unknown and existing accounts; Django runs the hasher for unknown users too; throttle keyed on the username digest whether or not the account exists | AC-12 |
-| T-07 | TOTP brute force or code replay (S) | MFA step | 5 attempts per password-verified context, account counter, last-step replay refusal under row lock (D4); probe P-3 | AC-13, AC-14 |
-| T-08 | Session fixation, theft or reuse after sign-out (S/E) | Session cookie | `__Host-` cookie, HttpOnly, Secure, SameSite=Lax; rotation at each step; server-side delete on sign-out; idle and absolute expiry (D5) | AC-20 to AC-23 |
-| T-09 | CSRF, including login CSRF (T) | Unsafe methods | ADR-014 strict Origin/Referer and header token; anonymous CSRF token for sign-in (D5, D11) | AC-24 |
-| T-10 | Revoked session still accepted (E) | Every request | Database lookup per request; revocation deletes both rows in one transaction (D9) | AC-25, AC-26 |
-| T-11 | Spoofed client address bypasses source policy or throttling (S/E) | TB-2 | Single Caddy-written header; strict right-to-left relay parsing from trusted CIDRs only (D7); probe P-2 | AC-30 to AC-34 |
-| T-12 | All relay users share one address, so one attacker locks out everyone (D) | Relay mode | Relay requires `AEGIS_RELAY_TRUSTED_CIDRS` (D7, DR-6); probe controls C2/C3 show the hazard | AC-33 |
-| T-13 | Lost authenticator or administrator lock-out (D) | Recovery | Recovery codes; host-side emergency recovery independent of SSO (D9) | AC-40 to AC-43 |
-| T-14 | Recovery path abused to take over an account (E) | Recovery codes, host recovery | Codes are single use, stored as digests and force TOTP re-enrolment. Host recovery requires host access, revokes all sessions and records an event | AC-41, AC-43 |
-| T-15 | MFA secrets exposed through a database backup (I) | DB, backups | AES-GCM with a key outside the database (K1, DR-2) | AC-15 |
-| T-16 | Secrets or codes written to logs or events (I) | Logs, event table | Bounded event codes; tests scan logs for synthetic secrets (D10) | AC-50 |
-| T-17 | Repudiation of administrative identity actions (R) | Events | `identity_security_event` until WP-006 (D10) | AC-51 |
-| T-18 | XSS in the wizard steals the session or CSRF token (I/E) | Frontend | HttpOnly session; no HTML injection paths (React escaping); CSP from WP-003 | AC-24, AC-52 |
-| T-19 | Clock skew makes TOTP fail or widens its window (D) | Containers use the host clock | Fixed ±1 step; readiness reports host clock unsynchronised if detectable (S4) | AC-14 |
+| ID | Threat | Control (ADR-034) | Acceptance |
+|---|---|---|---|
+| T-01 | Attacker completes setup before the operator | Host-generated token (D1) | AC-01, AC-02 |
+| T-02 | Concurrent completions create two administrators or a partial one | Locked versioned state row; single transaction (D1); P-1, P-4 | AC-03 |
+| T-03 | Token leaks through logs, process list, shell history, container input or URL | Generated on host; digest only to containers; TTY or new 0600 file only; secret-free URL; body-only submission | AC-04 |
+| T-04 | Setup reopens after enrolment | `completed` state with no token (constraint); setup answers 404; issuance refused | AC-05 |
+| T-05 | Password guessing or credential stuffing | Admission before verification per address and account (D6); P-5 | AC-10, AC-11, §5 |
+| T-06 | Enumeration through responses or timing | Identical responses; hasher runs for unknown accounts; account key from the folded name whether or not the account exists | AC-12 |
+| T-07 | TOTP brute force or replay | Context limit of 5 (conditional update); last-step replay refusal under row lock (D4) | AC-13, AC-14 |
+| T-08 | Session fixation, theft or reuse | `__Host-` cookie; rotation; server-side delete; idle 30 min and absolute 12 h (D5) | AC-20 to AC-23 |
+| T-09 | CSRF and login CSRF | ADR-014; `getAuthCsrf` | AC-24 |
+| T-10 | Revoked session still accepted | Database lookup on every request; one-transaction revocation (D9) | AC-25, AC-26 |
+| T-11 | Spoofed client address | Single Caddy-written header; strict relay parsing; P-2 | AC-30 to AC-32 |
+| T-12 | Relay users share one address (lockout of all) | Relay identity refused without validated CIDRs (D7) | AC-33, AC-35 |
+| T-13 | Lost authenticator or locked-out administrator | Recovery codes; host recovery in the first operator-facing slice (D9) | AC-40 to AC-43 |
+| T-14 | Recovery path abused | Keyed code digests, admission on redemption, forced re-enrolment; host grant versioned, 1 h, single use, revokes sessions | AC-41, AC-43, AC-44 |
+| T-15 | MFA secrets exposed through a database dump | AES-256-GCM under the K1 key ring; associated data binds account and key (D4); P-7 | AC-15 |
+| T-16 | Secrets in logs or events | Bounded event codes; canary scan | AC-50 |
+| T-17 | Repudiation | Interim security events (D10) | AC-51 |
+| T-18 | XSS steals session or CSRF token | HttpOnly; React escaping; WP-003 CSP | AC-24, AC-52 |
+| T-19 | Clock skew | Fixed ±1 step; host time sync documented | AC-14 |
+| T-20 (new) | Reissue races completion: superseded token accepted, or a valid token orphaned after completion | One lock and version domain for issue, reissue and completion (D1); P-4 controls reproduce both anomalies in the r1 shape | AC-06, AC-07 |
+| T-21 (new) | In-flight verifications exceed the limit across workers | Reservation before verification (D6); P-5 control over-admits (57 of 10 locally, 64 in CI) | §5 |
+| T-22 (new) | Counter table growth through address or username spraying | Window retention plus per-window caps with overflow keys; IPv6 keyed by /64 (D6) | AC-16 |
+| T-23 (new) | Identity served in relay mode without a trusted client address | Attestation `AEGIS_CLIENT_ADDRESS`; identity unregistered otherwise (D7) | AC-33, AC-35 |
+| T-24 (new) | Upgrade from the baseline opens setup to anyone | Migration creates `open` with no token; nothing completes without `aegisctl enrol` | AC-60, AC-61 |
 
 ## 4. Acceptance matrix
 
-T = automated test, I = inspection, D = demonstration in the deployment suite. "Command" refers to section 9.
+Type: T = automated test, I = inspection, D = deployment-suite demonstration. "Slice" refers to §9. Commands are in §10.
 
-| AC | Requirement / risk | Threat | Statement | Slice | Type | Command |
-|---|---|---|---|---|---|---|
-| AC-01 | ADM-001, NFR-001 | T-01 | A fresh installation has no account and no default password. Every operation except setup state, meta and health answers 401 or 404. | S1 | T, D | C-1, C-2 |
-| AC-02 | ADM-001 | T-01 | Setup cannot advance without a valid, unexpired token. Wrong and expired tokens get the same refusal. | S1 | T | C-1 |
-| AC-03 | ADM-001, RSK-023 | T-02 | N ≥ 16 concurrent completions with the same token over 50 rounds give exactly one administrator and one completion row. The naive-control fixture shows that the test detects a race. | S1 | T, D | C-3, C-4 |
-| AC-04 | ADM-001 | T-03 | The token appears only on the issuing terminal. It is absent from container logs, `docker inspect` and the database (only the digest is stored). | S1 | T, I | C-2 |
-| AC-05 | ADM-001 | T-04 | After completion, setup answers 404 and reissue refuses. A restart does not reopen setup. | S1 | T, D | C-1, C-2 |
-| AC-06 | ADM-001 | — | The wizard works end to end in a real browser (pinned Chrome Headless Shell, synthetic operator). | S1 | D | C-2 |
-| AC-10 | ADM-020, SEC-007 | T-05 | The 11th failed attempt on one account in 15 min is 429 with `Retry-After`, across 2 workers and across app restarts. | S1 | T, D | C-5 |
-| AC-11 | ADM-020 | T-05 | The 31st failure from one client address in 15 min is 429. Another address is unaffected. | S1/S3 | T, D | C-5, C-9 |
-| AC-12 | SEC-007 | T-06 | Unknown and existing accounts get the same status, problem code and throttling. | S1 | T | C-5 |
-| AC-13 | ADM-002 | T-07 | TOTP codes: current ±1 step accepted; replay, older step, wrong code and a 6th attempt refused. | S1 | T | C-6 |
-| AC-14 | ADM-002 | T-07, T-19 | The implementation matches the RFC 4226/6238 vectors. | S1 | T | C-6 |
-| AC-15 | ADM-002 | T-15 | TOTP secrets are stored only encrypted. A database dump contains no usable secret. Without the key file, verification fails closed. | S1 | T, I | C-6 |
-| AC-20 | ADM-002, SEC-007 | T-08 | The session cookie has the `__Host-` name and Secure, HttpOnly, SameSite=Lax, Path=/ and no Domain. | S1 | T, D | C-7 |
-| AC-21 | SEC-007 | T-08 | The session key changes at the password step, at MFA completion and at password change. An old key gets 401. | S1/S2 | T | C-7 |
-| AC-22 | ADM-002 | T-08 | Idle and absolute expiry are enforced, tested with a controlled clock. | S2 | T | C-7 |
-| AC-23 | SEC-007 | T-08 | A password-verified session cannot call anything except the MFA step. | S1 | T | C-7 |
-| AC-24 | SEC-007 | T-09 | Sign-in and all unsafe identity operations need the ADR-014 CSRF conditions. Login CSRF is refused. | S1 | T | C-7 |
-| AC-25 | ADM-002 | T-10 | Sign-out, sign out everywhere and administrator revocation make the revoked cookie get 401 on the next request, on every worker. | S1/S2 | T, D | C-8 |
-| AC-26 | ADM-002 | T-10 | A password change revokes other sessions. An MFA reset or deactivation revokes all of them. | S2 | T | C-8 |
-| AC-30 | ADM-020 | T-11 | Integrated mode: the client address is the TCP peer. Spoofed `X-Forwarded-For`, `X-Aegis-Client-Ip` and `Forwarded` have no effect. | S1/S3 | D | C-9 |
-| AC-31 | ADM-020 | T-11 | Relay mode: the client address is the client the operator proxy appended. Spoofed headers have no effect. | S3 | D | C-9 |
-| AC-32 | ADM-020 | T-11 | Relay mode: a holder of the operator certificate outside the trusted CIDRs is keyed on its own address. No certificate or a rogue certificate fails TLS. | S3 | D | C-9 |
-| AC-33 | ADM-020 | T-12 | The installer refuses relay mode without trusted CIDRs, and refuses over-broad CIDRs. | S3 | T, D | C-10 |
-| AC-34 | ADM-020 | T-11 | `AEGIS_ADMIN_SOURCE_CIDRS`: allowed address admitted; other address gets 403 before any credential check, in both modes, IPv4 and IPv6. An invalid value refuses start-up. | S3 | T, D | C-9, C-10 |
-| AC-40 | ADM-002 | T-13 | Each recovery code works once. A sign-in with one forces TOTP re-enrolment, then the old device and codes are invalid. | S2 | T | C-11 |
-| AC-41 | ADM-002 | T-14 | Recovery codes are stored as digests and shown once. Regeneration invalidates the old set. | S2 | T | C-11 |
-| AC-42 | ADM-002 | T-13 | `aegisctl identity recover` restores access with no external identity provider. All of the account's sessions are revoked first. | S2 | D | C-12 |
-| AC-43 | ADM-002 | T-14 | The recovery token has the same handling as the enrolment token (AC-04), expires after 1 h and is single use. | S2 | T, D | C-12 |
-| AC-50 | SEC-007 | T-16 | No password, code, token or secret appears in application logs or events in the whole suite (synthetic canary values). | S1–S4 | T | C-13 |
-| AC-51 | ADM-002 (WP-006 later) | T-17 | Every identity action in D10 writes one bounded event. | S1/S2 | T | C-13 |
-| AC-52 | SEC-007 | T-18 | Wizard and sign-in pages pass the WP-003 CSP and accessibility checks. | S1 | T | C-2 |
-| AC-60 | DEC-028/033 | — | Migrations apply from the WP-003 baseline, the release manifest lists them as expand-safe, and the rollback procedure is demonstrated. | S1 | D | C-14 |
+| AC | Requirement / risk | Statement | Slice | Type | Command |
+|---|---|---|---|---|---|
+| AC-01 | ADM-001, NFR-001 | A fresh or upgraded installation has no account and no default password. Everything except setup state, `getAuthCsrf`, meta and health answers 401 or 404. | O1 | T, D | C-1, C-2 |
+| AC-02 | ADM-001 | Setup does not advance without the current, unexpired token. Wrong, expired and superseded tokens get the same refusal. | O1 | T | C-1 |
+| AC-03 | ADM-001, RSK-023 | N ≥ 16 concurrent completions give exactly one administrator per round. The naive control races. | O1 | T, D | C-3, C-4 |
+| AC-04 | ADM-001 | The token is absent from container logs, `docker inspect`, process arguments, environment, shell history and the database (digest only). | O1 | T, I | C-2 |
+| AC-05 | ADM-001 | After completion, setup answers 404, issue is refused and no digest remains. A restart does not reopen setup. | O1 | T, D | C-1, C-2 |
+| AC-06 | ADM-001 (F-044) | Reissue concurrent with completion never accepts a superseded token or leaves a valid token after completion. | O1 | T | C-3a |
+| AC-07 | ADM-001 (F-044) | A completion that fails after the lock rolls back everything. The same token remains valid. | O1 | T | C-3a |
+| AC-10 | ADM-020, SEC-007 | Per account, no more than 10 verifications start in a window, across 2 workers, app restarts and concurrent requests. Then 429 with `Retry-After`. | O1 | T, D | C-5, C-5d |
+| AC-11 | ADM-020 | Per client address, no more than 30 verifications start in a window. Other addresses are unaffected. | O1 | T, D | C-5, C-9 |
+| AC-12 | SEC-007 | Unknown and existing accounts are indistinguishable in status, body, admission and timing class. | O1 | T | C-5 |
+| AC-13 | ADM-002 | At most 5 second-factor checks per password-verified context, under concurrency. Replay and older steps are refused. | O1 | T | C-6 |
+| AC-14 | ADM-002 | The TOTP implementation matches the RFC 4226/6238 vectors, the window and the replay rule. | O1 | T | C-6 |
+| AC-15 | ADM-002 | TOTP secrets are only sealed. A dump without the key ring opens nothing. A wrong account or tampering fails. | O1 | T, I | C-6, C-15 |
+| AC-16 | SEC-007 | Counter state stays bounded under address and username spraying. Expired windows are removed. | O1 | T | C-5 |
+| AC-20 | SEC-007 | Cookie name and attributes as ADR-014. | O1 | T, D | C-7 |
+| AC-21 | SEC-007 | Rotation at password step, second factor and password change. Old keys get 401. | O1 | T | C-7 |
+| AC-22 | ADM-002 | Idle (30 min) and absolute (12 h) expiry are enforced with a controlled clock. The expired session row is deleted. | O1 | T, D | C-7, C-8d |
+| AC-23 | SEC-007 | Password-verified and restricted-recovery sessions can call only their next step. | O1 | T | C-7 |
+| AC-24 | SEC-007 | Sign-in and all unsafe identity operations need the ADR-014 CSRF conditions. Login CSRF is refused. | O1 | T | C-7 |
+| AC-25 | ADM-002 | Sign-out and host recovery make the revoked cookie get 401 on every worker. | O1 | T, D | C-8, C-8d |
+| AC-26 | ADM-002 | Password change revokes other sessions; administrator revocation; sign out everywhere. | O2 | T | C-8 |
+| AC-30 | ADM-020 | Integrated: the client address is the TCP peer. Spoofed headers have no effect. | O1 | D | C-9 |
+| AC-31 | ADM-020 | Relay with validated CIDRs: the client address is the client the operator proxy appended. Spoofed headers have no effect. | O1 | D | C-9 |
+| AC-32 | ADM-020 | Relay: a holder of the operator certificate outside the CIDRs is keyed on its own address. No certificate or a rogue certificate fails TLS. | O1 | D | C-9 |
+| AC-33 | ADM-020 | Relay without validated CIDRs: identity unregistered, readiness says why, and protected operations answer 401. | O1 | T, D | C-9, C-10 |
+| AC-34 | ADM-020 | `AEGIS_ADMIN_SOURCE_CIDRS`: allowed address admitted; other addresses get 403 before admission, in both modes, IPv4 and IPv6. Invalid values refuse start-up. | O2 | T, D | C-9, C-10 |
+| AC-35 | ADM-020 | The installer refuses empty, invalid and over-broad relay CIDRs and renders `trusted_proxies_strict`. | O1 | T | C-10 |
+| AC-40 | ADM-002 | Each recovery code works once and forces TOTP re-enrolment. The old device and codes are then invalid. | O1 | T | C-11 |
+| AC-41 | ADM-002 | Codes are stored as keyed digests and shown once. Redemption passes admission. | O1 | T | C-11 |
+| AC-42 | ADM-002 | `aegisctl identity recover` restores access without any identity provider, with a secret-free URL and a body-only token. | O1 | D | C-12 |
+| AC-43 | ADM-002 | The recovery grant is versioned, single use and expires after 1 h. A new grant supersedes the old one. Issuing it revokes all of the account's sessions. | O1 | T, D | C-12 |
+| AC-44 | ADM-002 | The recovery token has the same leak properties as AC-04. | O1 | T, I | C-12 |
+| AC-50 | SEC-007 | No password, code, token, secret or key appears in any log or event over the whole suite (per-run canaries). | O1 | T | C-13 |
+| AC-51 | ADM-002 | Every identity action in D10 writes one bounded event. Retention is enforced. | O1 | T | C-13 |
+| AC-52 | SEC-007 | Setup, sign-in and recovery pages pass the WP-003 CSP and accessibility checks. | O1 | T | C-2 |
+| AC-60 | DEC-028/033 | The migration plan equals the manifest (16 names, all expand-safe). Ownership and privileges as ADR-034. Fresh, upgrade and restore pass. | O1 | T, D | C-14, C-14d |
+| AC-61 | NFR-001 | An upgrade from the WP-003 baseline yields `open` with no token. A relay installation without CIDRs upgrades with identity unavailable. | O1 | D | C-14d |
 
-## 5. Migrations
+## 5. Concurrency acceptance matrix (F-045, D6)
 
-See ADR-034 "Migrations". The order within S1 is contenttypes → auth → identity 0001 (custom user, which must exist before any auth data) → sessions → identity 0002 (devices, codes, tokens, completion, registry, counters, events). `release_manifest.json` lists each migration as expand-safe. `aegis_app` gets DML on the new tables through the existing default privileges, so no grant change is needed. The migration job is the only DDL path (ADR-005). Recovery from a failed or unwanted WP-004 update is the ADR-033 procedure: pre-update backup plus previous images.
+"Bound" is what must hold under any interleaving of workers, processes and requests.
 
-## 6. Operator procedures (to be written in docs/administration with S1–S3)
+| ID | Scenario | Bound | Response | Evidence |
+|---|---|---|---|---|
+| CC-1 | N concurrent sign-ins on one account | ≤ 10 verifications start per window | 429 + `Retry-After` for the rest | P-5: 64 attempts from 8 processes → 10 (**EXECUTED**); C-5, C-5d (**PLANNED**) |
+| CC-2 | N concurrent sign-ins from one address over many accounts | ≤ 30 start per window | 429 | P-5: 100 → 30; another address admitted (**EXECUTED**) |
+| CC-3 | N concurrent second-factor codes on one context | ≤ 5 checked | 401 (context discarded after the 5th) | P-5: 32 → 5 (**EXECUTED**) |
+| CC-4 | Recovery-code redemptions | Count against CC-1/CC-2 keys and the context | As CC-1 | C-11 (**PLANNED**) |
+| CC-5 | Admitted attempts racing a successful sign-in | Reset only after both factors; admitted attempts remain bounded by the reservation | — | P-5 reset case (**EXECUTED**); C-5 (**PLANNED**) |
+| CC-6 | Concurrent TOTP submissions of the same valid code | At most one accepted (last-step under row lock) | 401 for the others | C-6 (**PLANNED**) |
+| CC-7 | Counter growth from spraying | Rows ≤ cap per kind and window, plus 1 overflow key, approximate by in-flight count | Overflow key shares the limit | P-5: 1,400 addresses → 1,000 + 1 (**EXECUTED**, sequential) |
+| CC-8 | Hashing under load | No lock held during verification | — | P-5 design (**EXECUTED**); C-5d (**PLANNED**, 2 workers) |
+| CC-9 | Naive count-then-record (control) | Must exceed the limit | — | P-5: 57 of 10 locally, 64 in CI (**EXECUTED**) |
 
-1. **First start.** `aegisctl install` and `aegisctl up` as today. Then run `aegisctl enrol` and open `https://<site>/setup` within the token's lifetime.
-2. **Lost or expired token before enrolment.** Run `aegisctl enrol` again. The earlier token stops working.
+## 6. Contract revision 6 draft (DR-5; not registered, not locked)
+
+All operations: `application/json` request and response, `Cache-Control: no-store`, `X-Request-ID`. Unsafe methods need ADR-014 CSRF (403 `csrf-failed` before anything else). The problem codes `too-many-attempts` (429 with `Retry-After`), `source-not-allowed` (403), `setup-unavailable` (404 for setup after completion; 409 for refused setup), `invalid-credentials` (401 with the `AEGIS-Session` challenge) and `identity-unavailable` (503, relay without attestation, only if the operation is registered) are added to the problem catalogue.
+
+| operationId | Method and path | Session state | Request | Success | Errors |
+|---|---|---|---|---|---|
+| `getAuthCsrf` | GET `/api/v1/auth/csrf` | any | — | 200 `{csrf_token}` | 429 |
+| `getSetupState` | GET `/api/v1/setup` | none | — | 200 `{state: "open"}` | 404 after completion |
+| `verifySetupToken` | POST `/api/v1/setup/token` | none | `{token}` | 200 `{context_expires_at, totp: {secret, uri}}` (setup context in the session) | 409 `setup-unavailable`, 429, 403 |
+| `completeSetup` | POST `/api/v1/setup/complete` | setup context | `{username, display_name, password, totp_code}` | 201 `Session` plus `{recovery_codes: [...]}` once | 409, 422 (password policy), 429 |
+| `createSession` | POST `/api/v1/session` | none | `{username, password}` | 202 `{next: "second-factor", expires_at}` | 401 `invalid-credentials`, 429, 403 |
+| `verifySessionSecondFactor` | POST `/api/v1/session/second-factor` | password-verified | `{totp_code}` or `{recovery_code}` | 200 `Session` (or `{next: "enrol-totp"}` after a recovery code) | 401, 429 |
+| `startTotpEnrolment` / `confirmTotpEnrolment` | POST `/api/v1/session/totp`, POST `/api/v1/session/totp/confirm` | restricted-recovery or authenticated | — / `{totp_code}` | 200 `{secret, uri}` / 200 `{recovery_codes}` | 401, 429 |
+| `redeemRecoveryGrant` | POST `/api/v1/recovery` | none | `{token, new_password}` | 200 `{next: "enrol-totp"}` (restricted-recovery session) | 409 `setup-unavailable`, 422, 429, 403 |
+| `getCurrentSession` | GET `/api/v1/session` | authenticated | — | 200 `Session` (unchanged from rev 5) | 401 |
+| `deleteSession` | DELETE `/api/v1/session` | any | — | 204 | — |
+
+The account-management slice (O2) adds `listSessions`, `revokeSession`, `deleteOtherSessions`, `changePassword` and the account operations. They are not in this draft.
+
+**Compatibility and parity plan.**
+
+- Revision 6 only adds operations, schemas and problem codes. Every revision 5 operation and schema is unchanged, so the contract's compatibility rules (open responses, open enums) hold.
+- Existing contract tests run unchanged. New mutation tests cover each new operation's CSRF policy, `no-store` and problems.
+- Schema parity (`schema_tests`) compares the drf-spectacular output with revision 6 for registered operations only. During the internal increments (§9) the operations are registered only in `apidev.urls`, and parity runs there. `aegis.urls` gains them only in O1.
+- The digest file is updated with the PO lock.
+
+## 7. Migrations, release manifest and suite entry points (F-047)
+
+- **Graph and principals.** Verified by P-6 (**EXECUTED** on PostgreSQL 18.7, Compose pin): 16 migrations, ownership and privileges as in ADR-034 "Migrations". The probe's model shapes are the starting point for `identity.0001`. Further identity tables (TOTP device, recovery codes and grants, counters, events) are added to the same initial migration before the first release.
+- **Manifest.** The first identity release lists all 16 in `migrations` and `expand_safe`, with `non_atomic` empty. A CI check compares the manifest with `MigrationLoader.disk_migrations` (as `aegis.ops.state.artifact_migrations` does) and with `showmigrations --plan`.
+- **Fresh, upgrade and restore plan:**
+  1. Fresh install of the O1 release, the default for every suite section.
+  2. Upgrade from the WP-003 baseline release (no migrations) to O1 through `aegisctl update`, with gate classification "expand-safe forward".
+  3. Restore: `aegisctl` backup after enrolment, then restore into a fresh installation. The administrator signs in, recovery codes still work with the restored key ring, and fail closed without the key ring.
+  4. Rollback refusal: the baseline image on the O1 database is refused by the gate; the recovery path is the pre-update backup.
+- **Suite entry points.** These numbers are free in `run-deployment-tests.sh`, whose existing sections are 00, 10, 15, 20, 25, 30, 35, 37, 38, 40, 45, 50, 55, 60, 65, 66, 68, 69, 70, 75, 80, 85, 90, 95 and 99:
+  - `39-identity` (integrated mode: C-2, C-4, C-5d, C-8d, C-12, C-13), with `AEGIS_TEST_STOP_AFTER=39` added to the accepted values;
+  - `67-identity-upgrade-restore` (C-14d);
+  - `71-identity-relay` (after `70-relay-mode`: C-9 and C-10 in relay mode).
+
+## 8. Operator procedures (to be written in docs/administration with O1)
+
+1. **First start.** Run `aegisctl install` and `aegisctl up`. Then run `aegisctl enrol`, which prints the token on the terminal and the URL `https://<site>/setup`. Open the URL and type the token.
+2. **Token lost or expired before enrolment.** Run `aegisctl enrol` again. The earlier token stops working at once.
 3. **Lost authenticator.** Sign in with a recovery code and enrol a new device.
-4. **Lost authenticator and recovery codes, or a locked-out administrator.** Run `aegisctl identity recover <username>` and open the printed recovery link within 1 h.
+4. **Lost authenticator and codes, or locked-out administrator.** Run `aegisctl identity recover <username>`, open `https://<site>/recover` within 1 h and type the token.
 5. **No usable administrator left.** Run `aegisctl identity recover --new-admin`.
-6. **Suspected session theft.** Sign out everywhere, or have an administrator revoke the sessions. On the host, `aegisctl identity revoke-sessions --all` revokes every session.
-7. **Relay mode.** Configure `AEGIS_RELAY_TRUSTED_CIDRS` with the source addresses of the operator proxy (as seen by Caddy). The proxy must append to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`). Verify with `aegisctl check` (S3).
-8. **Admin source restriction.** Set `AEGIS_ADMIN_SOURCE_CIDRS`, then run `aegisctl up`. Keep host access as the fallback.
-9. **Backups.** Back up the identity key file (K1) separately from database backups, with the same protection as the other secrets.
+6. **Relay mode.** Run `aegisctl configure --relay-trusted-cidrs <cidrs>` with the operator proxy's source addresses as Caddy sees them. The proxy must append to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`). Readiness shows `identity: available` afterwards.
+7. **Upgrade from a pre-identity release.** Run `aegisctl update` as usual (pre-update backup included). Setup is then open but needs `aegisctl enrol`. In relay mode without CIDRs, identity stays unavailable until step 6.
+8. **Admin source restriction (O2).** `aegisctl configure --admin-source-cidrs <cidrs>`.
+9. **Backups.** Back up the identity key ring separately from database dumps, with the same protection as other secrets. A restore needs both.
 
-## 7. Dependencies
+## 9. Slices (F-046)
 
-| Depends on / affects | What | Handling |
-|---|---|---|
-| WP-003 (reviewed baseline) | ADR-014 boundary, `boundary.py`, problems, request ID, shell | S1 implements `resolve_session` and registers identity operations after contract revision 6 is locked |
-| ADR-014 contract | Revision 6 operations and problem codes (D11) | DR-5 |
-| WP-002/ADR-033 | Caddy configuration (`X-Aegis-Client-Ip`, relay trusted proxies), `aegisctl` commands, release manifest | Changes stay in the existing bundle. The deployment suite gains sections 40 and 41 |
-| WP-005 (ADM-004/005) | Administrator capability → RBAC; service accounts and API tokens; groups and permissions tables | S1 uses one built-in administrator capability behind a single predicate that WP-005 replaces. No bearer scheme in WP-004 |
-| WP-006 (ADM-019/021, DEC-031, ADR-017) | Audit store; key lifecycle and rotation | D10 interim event table; K1 key identifier lets WP-006 rewrap |
-| WP-008 | Scheduler for `clearsessions` and counter expiry | Opportunistic clean-up at sign-in until then |
-| WP-055 (DEC-048) | SSO must never disable the local emergency path | Carry AC-42 into WP-055 acceptance |
-| WP-075 / F-018 | Official runtime images | Not a WP-004 gate (DEC-060 follow-up) |
+**Internal increments I1–I3 (disposable, inaccessible to operators).** These carry the identity app, models, migrations, services and API views:
 
-## 8. Slices
+- I1: enrolment and accounts;
+- I2: sessions, second factor and admission;
+- I3: recovery and the client address.
 
-| Slice | Scope | Acceptance (section 4) | Gate before start |
+They are registered only in the development URL configuration (`apidev.urls`, not shipped in the image) and exercised by unit, PostgreSQL and schema tests. `aegis.urls` stays unchanged, so the packaged image exposes no identity operation. The release manifest does not change during the increments. Migrations exist only on the branch, and no image built for operators contains them. Each increment is submitted for review, but none is operator-facing.
+
+| Slice | Scope | Acceptance (§4) | Gate |
 |---|---|---|---|
-| **S1 — Enrolment and first administrator** (first implementation slice) | Identity app and migrations; `enrol issue` command and `aegisctl enrol`; contract revision 6 subset (`getAuthCsrf`, setup, `createSession`, `verifySessionMfa`, `deleteSession`); wizard pages; password policy; mandatory TOTP enrolment and verification; recovery code generation; DB sessions with registry; sign-in/out; `getCurrentSession` registered; PostgreSQL login counters; `X-Aegis-Client-Ip` in Caddy (integrated mode); security events | AC-01–06, 10–15, 20, 21, 23–25, 30, 50–52, 60 | PO approval of ADR-034 D1–D11 and DR-2, DR-3, DR-5, DR-7, DR-10; lock of contract revision 6 (S1 subset) |
-| **S2 — Session lifecycle and recovery** | Configurable password and session policies; idle and absolute expiry; list and revoke sessions; sign out everywhere; password change; recovery-code sign-in with forced re-enrolment; `aegisctl identity recover` and `revoke-sessions`; additional local accounts by invitation token | AC-21, 22, 25, 26, 40–43, 51 | S1 accepted |
-| **S3 — Source-address policy and relay client address** | Relay `trusted_proxies` + `trusted_proxies_strict`; installer validation of `AEGIS_RELAY_TRUSTED_CIDRS` and `AEGIS_ADMIN_SOURCE_CIDRS`; admin source policy; IPv6 overlay | AC-11, 30–34 | S1 accepted; DR-6 |
-| **S4 — Evidence and documentation** | Deployment-suite sections in both modes on amd64 and arm64; security regression set for SEC-007; operator documentation | All, re-run on the candidate | S1–S3 |
+| **O1 — first operator-facing slice** | I1–I3 registered in `aegis.urls`; contract revision 6 (§6); enrolment (D1); accounts and passwords (D2, D3); mandatory TOTP and recovery codes (D4, K1 subject to adoption); sessions with idle and absolute expiry (D5); admission (D6); client address in both modes with relay refusal (D7); host emergency recovery (D9); interim events (D10); `aegisctl enrol`, `identity recover`, `configure --relay-trusted-cidrs`; suite sections 39, 67, 71; operator documentation | AC-01–AC-07, AC-10–AC-16, AC-20–AC-25, AC-30–AC-33, AC-35, AC-40–AC-44, AC-50–AC-52, AC-60, AC-61 | PO approval of ADR-034 r2; contract revision 6 lock; K1 dependency decision (human owner) or an approved alternative; I1–I3 reviewed |
+| **O2 — account and session management** | Additional accounts by invitation; password change; list and revoke sessions; sign out everywhere; configurable policy bounds; admin source CIDRs (D8) | AC-26, AC-34 | O1 accepted |
+| **O3 — evidence consolidation** | SEC-007 regression set; both architectures; IPv6 overlay for sections 39 and 71; performance of per-request session lookup | All, on the candidate | O1, O2 |
 
-S1 is the smallest slice that gives a usable, secure instance: one administrator protected by password and TOTP, with throttled sign-in. Recovery codes are issued in S1 but can be redeemed only from S2. Until S2 is accepted, the documented fallback for a lost authenticator is reinstalling from backup. DR-11 asks whether the PO accepts that, or wants the host recovery path (AC-42) moved into S1.
+## 10. Evidence plan and commands
 
-## 9. Evidence plan and exact commands
+**EXECUTED** = run for this revision, with the result. **PLANNED** = the file, test or section does not exist yet.
 
-Unit and integration tests run in `ci.yml`, `backend-postgres` (official PostgreSQL 18.7 service) and the PG19 comparison job. The deployment suite runs on amd64 and arm64. All data is synthetic; tokens and passwords are generated per run and redacted from committed logs with the existing redaction step.
+| ID | Purpose | Status | Command and result |
+|---|---|---|---|
+| P-1 | Completion race | **EXECUTED** (DEV-040; again in CI) | `uv run --locked python -I ../docs/architecture/wp-004-evidence/probes/enrolment-race.py "<DSN>" 16 20`: PASS |
+| P-2 | Client address, both modes | **EXECUTED** (DEV-040) | `bash docs/architecture/wp-004-evidence/probes/client-address/run.sh <caddy pin> nginx:1.29-alpine python:3.14-slim-trixie`: 11/11 PASS |
+| P-3 | TOTP reference | **EXECUTED** | `python3 -I docs/architecture/wp-004-evidence/probes/totp-reference.py`: 35 checks PASS plus the overall PASS line |
+| P-4 | F-044 issue/reissue/completion | **EXECUTED** (local; CI `backend-postgres`) | `uv run --locked python -I ../docs/architecture/wp-004-evidence/probes/enrolment-lifecycle.py "<DSN>" 50`: 50/50 rounds PASS (40 ended completed: 20 before any reissue, 2 between reissues with later reissues refused, 18 after all reissues; 10 ended open with only the last token valid); 3 design interleavings PASS; 2 controls reproduced the anomalies |
+| P-5 | F-045 admission | **EXECUTED** (local; CI) | `uv run --locked python -I ../docs/architecture/wp-004-evidence/probes/throttle-admission.py "<DSN>"`: 5 PASS plus the control over-admitting (57 of 10 locally, 64 in CI; the count varies per run) |
+| P-6 | F-047 migration graph | **EXECUTED** (local; CI) | `bash ../docs/architecture/wp-004-evidence/migration-probe/run.sh <postgres container>` from `backend/`: 12 checks PASS (makemigrations check, manifest names, fresh, baseline, upgrade, ownership, privileges, restore; the plan is printed) |
+| P-7 | K1 lifecycle and packaging | **EXECUTED** locally (amd64); CI `k1-probe` on amd64 and arm64 | `pip install --only-binary=:all: --require-hashes -r k1-probe/requirements.txt && python3 -I k1-probe/k1_probe.py` in the product base image: 14 checks PASS (amd64). `pip-audit --strict --require-hashes --disable-pip -r k1-probe/requirements.txt`: no known vulnerabilities |
+| C-1 | Setup API | **PLANNED** | `cd backend && uv run --locked pytest tests/identity/test_enrolment.py tests/identity/test_setup_api.py` |
+| C-2 | Clean enrolment, browser, leak scan | **PLANNED** | `AEGIS_TEST_STOP_AFTER=39 bash deploy/tests/run-deployment-tests.sh` (section `39-identity`; browser variables as section 38) |
+| C-3 | Completion race in product code | **PLANNED** | `AEGIS_TEST_PG_DSN=<DSN> uv run --locked pytest tests/identity/test_enrolment_race.py` (32 threads × 50 rounds plus naive control) |
+| C-3a | Reissue and rollback in product code | **PLANNED** | `AEGIS_TEST_PG_DSN=<DSN> uv run --locked pytest tests/identity/test_enrolment_lifecycle.py` (P-4 scenarios against the product service functions) |
+| C-4 | Completion race over HTTP | **PLANNED** | Section 39: `deploy/tests/identity-client.py race --workers 16 --rounds 10` |
+| C-5 | Admission in product code | **PLANNED** | `AEGIS_TEST_PG_DSN=<DSN> uv run --locked pytest tests/identity/test_admission.py` (CC-1 to CC-8) |
+| C-5d | Admission over HTTP, 2 workers | **PLANNED** | Section 39: `identity-client.py burst --account <synthetic> --attempts 64 --concurrency 16`, judged as at most 10 started per window via event counts |
+| C-6 | TOTP and sealing | **PLANNED** | `uv run --locked pytest tests/identity/test_totp.py tests/identity/test_sealing.py` |
+| C-7 | Sessions and CSRF | **PLANNED** | `uv run --locked pytest tests/identity/test_sessions.py tests/api/test_boundary.py` |
+| C-8 / C-8d | Revocation and expiry | **PLANNED** | `uv run --locked pytest tests/identity/test_revocation.py`; section 39 `identity-client.py revoke-check --workers 2` and expiry with a test-only short idle limit |
+| C-9 | Client address | **PLANNED** | Section 39 (integrated) and section 71 (relay): the P-2 matrix against the product Caddyfile, address-keyed admission and (O2) admin source policy |
+| C-10 | Installer validation and relay refusal | **PLANNED** | `python3 -I deploy/tests/aegisctl-test.py -k relay_cidrs`; section 71 without CIDRs: identity unavailable, readiness reason |
+| C-11 | Recovery codes | **PLANNED** | `uv run --locked pytest tests/identity/test_recovery_codes.py` |
+| C-12 | Host emergency recovery | **PLANNED** | Section 39: `aegisctl identity recover <synthetic>` → `identity-client.py recover --token-file …`; earlier sessions 401; leak scan |
+| C-13 | Leak scan and events | **PLANNED** | Section 39 canary grep over all container logs; `uv run --locked pytest tests/identity/test_events.py` |
+| C-14 / C-14d | Migrations | **PLANNED** | CI manifest-vs-graph check; section 67 fresh/upgrade/restore/rollback-refusal |
+| C-15 | K1 in product | **PLANNED** (after a dependency decision) | Section 90 scans the app image including the wheel's bundled OpenSSL; restore with and without the key ring in section 67 |
 
-| ID | Purpose | Command (planned unless marked run) |
-|---|---|---|
-| C-1 | Clean enrolment, unit and API level | `cd backend && uv run --locked pytest tests/identity/test_enrolment.py tests/identity/test_setup_api.py` |
-| C-2 | Clean enrolment on a fresh installation, both proxy modes, with browser | `AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser AEGIS_TEST_STOP_AFTER=40 bash deploy/tests/run-deployment-tests.sh` (new section `40-identity`: install, `aegisctl enrol`, `deploy/tests/identity-client.py setup`, browser wizard, sign-in, log scan for the token) |
-| C-3 | Concurrent enrolment at database level | `cd backend && AEGIS_TEST_PG_DSN=<disposable DSN> uv run --locked pytest tests/identity/test_enrolment_race.py` (32 threads × 50 rounds with barrier start, plus the naive control). Probe already run: `uv run --locked python -I ../docs/architecture/wp-004-evidence/probes/enrolment-race.py "<DSN>" 16 20` (**run**, PASS) |
-| C-4 | Concurrent enrolment through Caddy and gunicorn | Section 40: `deploy/tests/identity-client.py race --workers 16 --rounds 10` with a fresh installation per round. Expect one 201 and 15 identical refusals, and one account in the database |
-| C-5 | Login throttling | `uv run --locked pytest tests/identity/test_throttle.py` (with PostgreSQL); section 40: `identity-client.py burst --account <synthetic> --attempts 12` and `--address-spread`, judged by a contrast script like `throttle-contrast.py` with 2 workers and after an app restart |
-| C-6 | TOTP | `uv run --locked pytest tests/identity/test_totp.py` (RFC vectors, window, replay, attempt limit, encrypted storage, key missing). Reference probe: `python3 -I docs/architecture/wp-004-evidence/probes/totp-reference.py` (**run**, 36/36 PASS) |
-| C-7 | Session and CSRF | `uv run --locked pytest tests/identity/test_sessions.py tests/api/test_boundary.py` (cookie attributes, rotation, pre-MFA restriction, expiry with a controlled clock, login CSRF) |
-| C-8 | Session revocation | `uv run --locked pytest tests/identity/test_revocation.py`; section 40: two sessions, revoke one, the next request on each worker gets 401 (`identity-client.py revoke-check --workers 2`) |
-| C-9 | Trusted-proxy source address | Section 41 (`41-identity-proxy`), both modes: the probe matrix (I1–I2, R1–R6, C1–C3) against the **product** Caddyfile, then the admin source policy allow/deny and address-keyed throttling. IPv6 with `compose.ipv6.yaml` in CI. Probe already run: `bash docs/architecture/wp-004-evidence/probes/client-address/run.sh <caddy pin> nginx:1.29-alpine python:3.14-slim-trixie` (**run**, 11/11 PASS) |
-| C-10 | Installer validation | `python3 -I deploy/tests/aegisctl-test.py -k relay_cidrs` and `-k admin_cidrs` (refusals for missing, invalid and over-broad CIDRs) |
-| C-11 | MFA recovery with codes | `uv run --locked pytest tests/identity/test_recovery_codes.py` |
-| C-12 | Emergency local administrator | Section 40: `aegisctl identity recover <synthetic admin>`, then `identity-client.py recover --token-file …`. Earlier sessions get 401; new password and new TOTP work; no identity provider configured |
-| C-13 | No secrets in logs; events | Section 40 greps all container logs for the per-run canary token, password and TOTP secret (must be absent); `pytest tests/identity/test_events.py` |
-| C-14 | Migration and rollback | Section 40 (update case): from the WP-003 baseline release to the S1 release; then the ADR-033 restore to the previous release |
+Not verified in this revision: product identity code (none exists), IPv6 identity, browser flows, operator proxies other than nginx, more than one app replica, and Syft/Grype detection of the OpenSSL bundled in the `cryptography` wheel.
 
-## 10. Probes run for this design (disposable, synthetic)
+## 11. Decision status
 
-| Probe | What it shows | Result |
-|---|---|---|
-| P-1 [enrolment-race.py](wp-004-evidence/probes/enrolment-race.py) on official PostgreSQL 18.7 (Compose pin `768da55b…`) | 20 rounds × 16 concurrent completions: exactly one administrator and one completion row each round. Naive control: 16 administrators. Replay and wrong token refused | PASS ([log](wp-004-evidence/logs/enrolment-race.txt)) |
-| P-2 [client-address/run.sh](wp-004-evidence/probes/client-address/run.sh) with the Caddy Compose pin (v2.11.9) and nginx 1.29.8 as operator proxy | D7 in both modes, mTLS refusals, and the hazards without `trusted_proxies_strict` or without trusted proxies | PASS 11/11 ([log](wp-004-evidence/logs/client-address.txt)) |
-| P-3 [totp-reference.py](wp-004-evidence/probes/totp-reference.py) | RFC 4226/6238 vectors and the window and replay rule with the standard library only | PASS 36/36 ([log](wp-004-evidence/logs/totp-reference.txt)) |
-
-Not verified: IPv6 client addresses (no IPv6 in the DEV container), Django integration of any of this, browser flows, behaviour under more than one app replica, and operator proxies other than nginx.
-
-## 11. Decision requests
+PO dispositions (DECISION_LOG.md, "DEC-029 — WP-004 identity discovery reviewed") are reflected in ADR-034 r2: DR-1/5, DR-2 (K1 preferred, not adopted), DR-3/4/8/9, DR-6/7 and DR-10/11. Open requests:
 
 | ID | Question | DEV recommendation |
 |---|---|---|
-| DR-1 | Approve the ADR-034 direction (D1–D11) and register ADR-034 | Approve for S1 |
-| DR-2 | TOTP secret protection: K1 (`cryptography`, dedicated key file), K2 (HKDF from `SECRET_KEY`) or K3 (plaintext) | K1, and approve `cryptography` as a runtime dependency |
-| DR-3 | Password hasher: PBKDF2 (P1) or Argon2id (P2) | P1 now; P2 can follow later as a non-breaking change |
-| DR-4 | TOTP implementation: standard library (M1), `django-otp` (M2) or `pyotp` (M3) | M1 |
-| DR-5 | Contract revision 6 scope (D11); S1 subset first | Approve the scope; DEV submits the revision with S1 for locking |
-| DR-6 | Require `AEGIS_RELAY_TRUSTED_CIDRS` in relay mode; leave `AEGIS_ADMIN_SOURCE_CIDRS` optional with a readiness notice, or make it mandatory | Require the relay CIDRs; keep the admin CIDRs optional |
-| DR-7 | Interim `identity_security_event` table before WP-006 | Approve |
-| DR-8 | Mandatory TOTP for every interactive local account | Approve |
-| DR-9 | QR code during TOTP enrolment: S1 shows the secret and URI only; QR via a frontend package or server-side `segno` later | Secret and URI in S1; decide QR with S2 |
-| DR-10 | Custom user model `identity.Account` from the first migration (cannot be changed later) | Approve |
-| DR-11 | Lost-authenticator fallback before S2 (reinstall from backup), or move host recovery (AC-42) into S1 | Move AC-42 into S1 if the PO considers S1 releasable on its own; otherwise keep it in S2 |
+| DR-12 | Approve ADR-034 r2 (D1–D11) for the internal increments I1–I3 | Approve |
+| DR-13 | K1: with P-7 evidence, recommend `cryptography` 51.0.1 to the human owner as a runtime dependency (bundled OpenSSL, scan coverage to be shown in C-15) | Recommend; the alternative is to keep TOTP secrets unsealed, which DR-2 rejected |
+| DR-14 | Suite entry points 39, 67 and 71 and `AEGIS_TEST_STOP_AFTER=39` | Approve |
+| DR-15 | Contract revision 6 draft scope (§6) for formal YAML submission with I1 | Approve the scope |
 
 ## 12. Remaining risks
 
-- RSK-023 stays High until S1–S3 evidence is reviewed.
-- Relay deployments with dynamic proxy addresses cannot express stable trusted CIDRs. The fallback is attaching the operator proxy to `edge` (ADR-034 rollback considerations).
-- The design trusts the host operator completely (TB-8): anyone with host access can issue recovery tokens. That matches ADR-019/029, and every use is recorded as an event.
-- Database-only revocation adds one indexed lookup per request. This is acceptable for the target workload; it is to be measured in S4.
-- External review: authentication and cryptography design require explicit PO review, and independent expert review where warranted (AGENTS.md section 6). DEV cannot provide independent review.
+- RSK-023 stays High until O1 evidence is reviewed.
+- The P-4 random rounds hit the "completion between reissues" interleaving 2 times in 50. The deterministic interleavings cover that ordering exactly. The product tests (C-3a) repeat both.
+- The admission cap check is approximate under concurrency (count before insert). The bound is cap plus in-flight requests.
+- The `cryptography` wheel bundles OpenSSL. Its fixes follow `cryptography` releases, and scanner coverage is unverified.
+- Host trust (TB-8) covers recovery. Every use is recorded.
+- Independent expert review of the authentication and cryptography design is not available to DEV (AGENTS.md section 6).

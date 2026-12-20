@@ -2,109 +2,211 @@
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO review** (WP-004 design discovery, [COORD-20261220-PO-008](../../project/AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment)). Not approved. No production authentication or protected route is implemented. |
+| Status | **Proposed, revision 2** (design corrections under [COORD-20261220-PO-009](../../project/AGENT_COORDINATION.md#coord-20261220-po-009--wp-004-identity-design-corrections)). Registered as Proposed by the PO (DECISION_LOG.md section 4). Not approved. No production authentication or protected route is implemented. |
 | Author / date | DEV, 2026-12-20 |
-| Decision gate | DEC-029 (UI sessions, API tokens, enrolment and MFA recovery). The ADR number is proposed; the PO registers it in DECISION_LOG.md section 4. |
+| Decision gate | DEC-029 (UI sessions, API tokens, enrolment and MFA recovery) |
 | Requirements | ADM-001, ADM-002, ADM-020, SEC-007, NFR-001; risk RSK-023 |
-| Builds on | ADR-014 (same-origin boundary, `__Host-aegis_session`, CSRF, `AEGIS-Session` 401 challenge), ADR-033 (Caddy as the only path to the app, integrated and relay modes, controlled migrations), ADR-005 (database principals), ADR-017 (application-level credential encryption, WP-006) |
-| Companion design | [WP-004 identity design](../architecture/WP-004-identity-design.md): threat model, trust boundaries, acceptance matrix, slices, evidence plan and exact commands |
+| Builds on | ADR-014 (same-origin boundary, `__Host-aegis_session`, CSRF, `AEGIS-Session` 401 challenge), ADR-033 (Caddy as the only path to the app, integrated and relay modes, controlled migrations, release gate), ADR-005 (database principals), ADR-017 (application-level credential encryption, WP-006) |
+| Companion design | [WP-004 identity design](../architecture/WP-004-identity-design.md), revision 2: threat model, acceptance and concurrency matrices, slices, contract draft, migration plan, evidence plan |
 | Probe evidence | [wp-004-evidence](../architecture/wp-004-evidence/README.md) (disposable; synthetic data) |
+
+## Revision history
+
+- **r1** (DEV-040, `ab4c2d8`): first draft. PO review (PO-009) raised F-044 to F-047 and disposed DR-1 to DR-11 in DECISION_LOG.md ("DEC-029 — WP-004 identity discovery reviewed").
+- **r2** (DEV-041, this revision):
+  - D1 becomes one versioned state row shared by issue, reissue and completion (F-044).
+  - The host generates tokens, so containers see only digests (F-046).
+  - D6 becomes admission before verification (F-045).
+  - D7 makes relay mode refuse identity without validated trusted CIDRs.
+  - D9 gets the same versioned grant for recovery, a secret-free URL and keyed recovery-code digests.
+  - The first operator-facing slice now includes host recovery, session expiry and both proxy modes (F-046).
+  - The migration section is replaced by the verified Django graph (F-047).
 
 ## Context
 
-AEGIS has no identity yet. The WP-003 baseline serves `getApiMeta`, the shell, `livez` and `readyz`; ADR-014 fixes the cookie, CSRF and 401 contract that protected operations will use, and `aegis.api.boundary` ships the boundary steps unregistered. WP-004 must add the first account without a default password or an unauthenticated setup race (NFR-001, VISION section 7), local accounts with TOTP and an emergency local administrator independent of SSO (ADM-002), and source-address restriction plus login throttling that hold in both proxy modes (ADM-020).
+AEGIS has no identity yet. The WP-003 baseline serves `getApiMeta`, the shell, `livez` and `readyz`. ADR-014 fixes the cookie, CSRF and 401 contract, and `aegis.api.boundary` ships the boundary steps unregistered. WP-004 must add the first account with no default password and no unauthenticated setup race (NFR-001). It must provide local accounts with TOTP and an emergency local administrator that does not depend on SSO (ADM-002). It must also provide source-address restriction and login throttling that hold in both proxy modes (ADM-020).
 
-Facts from the existing system that constrain the design:
+Constraints from the existing system:
 
-1. The app's only peer is the AEGIS Caddy proxy (TB-2). Caddy discards client forwarding headers. In integrated mode the client address Caddy sees is the real client. In relay mode every request arrives from the operator proxy, so today the app sees one address for all users (WP-002 design section 3.1; reproduced by probe control C2/C3).
-2. The app runs several gunicorn workers (default 2). Anything kept in worker memory, such as DRF's locmem throttle history, is per worker (F-042/F-043). Login throttling therefore cannot use the process-local cache.
-3. Schema changes run only in the one-shot migration job as `aegis_migrator`; the app principal `aegis_app` has DML on schema `aegis` only (ADR-005, `db-init/10-aegis-roles.sh`). Rolling back images never reverses a migration (ADR-033).
-4. The host operator is trusted (TB-8): they run `aegisctl`, hold backups, and can start one-shot containers. No Docker socket reaches any AEGIS container.
-5. The API contract revision 5 is locked (digest `9040bd78f1bb…`). It declares only `GET /api/v1/session` for identity. Sign-in, setup and MFA operations need a contract revision.
+1. The app's only peer is the AEGIS Caddy proxy (TB-2). In integrated mode Caddy sees the real client. In relay mode every request arrives from the operator proxy (probe controls C2/C3).
+2. Gunicorn runs several workers (default 2), so worker-local state is not shared (F-042/F-043). Identity state, including attempt counters, lives in PostgreSQL.
+3. DDL runs only in the migration job as `aegis_migrator`. `aegis_app` has DML on schema `aegis` through default privileges (ADR-005). The release gate compares the image's migration files with its release manifest (ADR-033).
+4. The host operator is trusted (TB-8). There is no Docker socket in any AEGIS container.
+5. API contract revision 5 is locked (`9040bd78f1bb…`). Identity operations need revision 6.
 
 ## Decisions proposed
 
-### D1. Enrolment: host-issued one-time token, atomic completion
+### D1. Enrolment: host-generated token, one versioned state row (F-044)
 
-- `aegisctl enrol` runs a one-shot command in the app image (`docker compose run --rm --no-deps app python -m aegis.identity.enrol issue`, database principal `aegis_app`). It creates a 256-bit random token, stores only its SHA-256 digest with an expiry (default 24 h, allowed 1–72 h) and prints the token once to the host terminal. It never appears in container logs, command-line arguments or the database. Issuing again replaces the earlier digest. Once enrolment has completed, issuing refuses.
-- The browser wizard (`/setup`) asks for the token, then the administrator's username, display name and password, then TOTP enrolment, then shows the recovery codes once. The token is checked at the first step without consuming it, which binds a short-lived (15 min) server-side setup context to the token digest.
-- Completion is a single transaction: verify that the token digest is still present and unexpired, insert the singleton `enrolment_completion` row (primary key on a constant `true`), delete the token, create the account, TOTP device and recovery-code digests, then issue the authenticated session. Concurrent completions with the same token: exactly one commits. Later ones see either the unique violation or the deleted token and get the same generic refusal. Probe: 20 rounds × 16 concurrent completions on PostgreSQL 18.7 produced exactly one administrator each time. A check-then-insert control created 16.
-- After completion, every setup operation answers 404 `not-found`, as an unregistered route does.
+- **State.** A singleton row `identity_enrolmentstate` holds:
+  - `state`: `open` or `completed`;
+  - `token_version`: increases on every issue;
+  - `token_sha256` and `expires_at`: describe the only valid token.
 
-Alternatives: **E2** first visitor becomes administrator (rejected: the unauthenticated race NFR-001 forbids); **E3** CLI-only account creation by the operator (meets security, but not ADM-001's browser wizard; kept as the break-glass path in D9); **E4** token written to the container log at first start (rejected: logs are collected and retained); **E5** token stored by the installer in installer-owned schema `aegis_ops` (written by `aegis_bootstrap`, read-only for the app). E5 keeps issuance outside the app principal but needs installer-managed schema changes outside Django migrations, and the app would still need its own completion record. E5 is a fallback if the PO wants issuance separated from the app principal.
+  A check constraint forbids a digest or expiry once the state is `completed`. The migration creates the row as `open` with no token.
+- **One transaction boundary.** Issue, reissue and completion each start with `SELECT … FOR UPDATE` on that row and decide only on what they read under the lock. They are therefore serialised in commit order:
+  - *Issue / reissue*: refused if `completed`. Otherwise `token_version + 1`, the new digest and a new expiry (default 24 h, allowed 1–72 h). The earlier token stops working when this commits.
+  - *Begin setup*: an unlocked read that validates the token and binds the 15-minute server-side setup context to `token_version`. It consumes nothing.
+  - *Completion*: refused unless `open`, the version equals the context's version, the digest matches and the token has not expired. In the same transaction it creates the administrator, TOTP device and recovery-code digests, sets `completed` and clears digest and expiry. It then issues the authenticated session.
+- **Outcomes.** A superseded context, an expired token, a wrong token, a completed state and a lost race all get the same generic refusal (`setup-unavailable`). Any error after the lock rolls back the whole transaction. Nothing is consumed, and the same token stays valid until it expires or is replaced. After completion every setup operation answers 404.
+- **Host generation.** `aegisctl enrol` generates the token on the host (256 bits from the OS CSPRNG) and sends only its SHA-256 digest to a one-shot command in the app image (`docker compose run --rm --no-deps -T app python -m aegis.identity.enrol issue`, digest on stdin, principal `aegis_app`). It prints the token once to the controlling terminal. It refuses when stdout is not a TTY unless `--output-file` names a new file, which it creates with mode 0600. The token is never a command-line argument, environment variable, container input or log line. The printed setup URL (`https://<site>/setup`) carries no secret. The browser sends the token once, in a TLS request body.
+- **Evidence.** Probe P-4 ([enrolment-lifecycle.py](../architecture/wp-004-evidence/probes/enrolment-lifecycle.py), PostgreSQL 18.7):
+  - 50 randomised concurrent rounds of reissuers and retrying completers passed all invariants.
+  - The deterministic interleavings passed: superseded context refused, reissue during completion refused, and a failed completion rolled back.
+  - The DEV-040 shape reproduces both anomalies: it accepted a superseded token and left an orphaned valid setup token.
+- **Alternatives.**
+  - **E2** first visitor wins: rejected (NFR-001).
+  - **E3** CLI-only account creation: kept for emergency recovery, D9.
+  - **E4** token in the container log: rejected.
+  - **E5** token record in installer-owned `aegis_ops`: needs installer-managed DDL and a second lock domain; not proposed.
+  - **E6** separate token table plus singleton completion (r1): rejected by P-4's controls.
 
-### D2. Accounts: custom user model from the first migration
+### D2. Accounts: custom user model from the first identity migration (F-047)
 
-`AUTH_USER_MODEL = "identity.Account"`, UUID primary key (the contract's `Principal.id` is a UUID), case-insensitively unique username, display name, no email requirement, `is_active`. `django.contrib.contenttypes`, `django.contrib.auth` and `django.contrib.sessions` join `INSTALLED_APPS`. Django fixes the user model at the first `auth` migration, so this choice cannot be changed later without a data migration (decision request DR-10). Until WP-005, every local account holds the single built-in administrator capability. WP-005 replaces that capability check with RBAC.
+`AUTH_USER_MODEL = "identity.Account"` with:
+
+- a UUID primary key;
+- `username` unique and stored case-folded (check constraint `username = lower(username)`, because Django requires `USERNAME_FIELD` to be unique);
+- display name and `is_active`;
+- no `PermissionsMixin`: authorisation is WP-005's, so `identity.0001` does not depend on auth's group and permission tables.
+
+`django.contrib.contenttypes`, `django.contrib.auth` (needed for `authenticate`, `login` and the password machinery) and `django.contrib.sessions` join `INSTALLED_APPS`. The verified graph and the manifest consequences are in "Migrations" below. Until WP-005, every local account holds the single built-in administrator capability, checked through one predicate that WP-005 replaces.
 
 ### D3. Passwords
 
-- Hasher **P1** (proposed): Django's default PBKDF2-SHA256 at the iteration count of the pinned Django release (no new dependency). **P2**: Argon2id through `argon2-cffi` 25.1.0 (memory-hard, adds a native dependency). Django can rehash on next sign-in, so P1 → P2 later is a non-breaking change.
-- Policy: minimum 12 characters (all accounts also need TOTP; NIST SP 800-63B allows a shorter minimum with MFA, so 12 keeps a margin), maximum 256 characters to bound hashing cost, Django's common-password and similarity validators, no composition rules and no periodic expiry. ADM-002's configurable policies (minimum length 12–64, idle and absolute session limits within the bounds in D5) arrive in slice S2.
+PBKDF2-SHA256 at the iteration count of the pinned Django release is accepted for the MFA-only design (DR-3). Policy:
 
-### D4. TOTP MFA, mandatory for every interactive local account
+- minimum 12 and maximum 256 characters;
+- Django's common-password and similarity validators;
+- no composition rules or periodic expiry.
 
-- RFC 6238 with HMAC-SHA-1, 6 digits and a 30 s step, for compatibility with common authenticator apps. Accept the current step and one step either side. Compare in constant time. Store the last accepted step per device and refuse any step at or below it (replay), under `SELECT … FOR UPDATE`. Allow at most 5 code attempts per password-verified sign-in context.
-- Implementation **M1** (proposed): about 30 lines over `hmac`/`struct` from the standard library. The probe reproduces all RFC 4226 and RFC 6238 test vectors and the window and replay rule. **M2** `django-otp` 1.8.1 brings its own device models and key storage, which conflict with D4's secret protection. **M3** `pyotp` 2.12.5 is an extra dependency for the same few lines.
-- Secret protection (decision request DR-2): **K1** (proposed) AES-256-GCM with a dedicated key file mounted like the existing secrets (`AEGIS_IDENTITY_KEY_FILE`, generated by the installer, backed up separately), with a key identifier stored per secret so that ADR-017/WP-006 can rewrap. Needs `cryptography` (51.0.1) as a new runtime dependency. **K2** derive the key from `SECRET_KEY` with HKDF: no new file, but rotating `SECRET_KEY` would then invalidate every MFA device. **K3** store plaintext secrets in the database: backups would then carry usable MFA secrets (rejected).
-- Enrolment display (decision request DR-9): S1 shows the base32 secret and the `otpauth://` URI. A QR code needs either a frontend package or a server-side renderer such as `segno`.
+Configurable policy bounds (minimum length 12–64; session limits as in D5) arrive with the account-management slice.
+
+### D4. TOTP, recovery codes and secret protection
+
+- **TOTP.** RFC 6238 with SHA-1, 6 digits and a 30 s step; ±1 step; constant-time comparison. The last accepted step is stored per device, and any step at or below it is refused, under `SELECT … FOR UPDATE`. TOTP is mandatory for every interactive local account (DR-8). Enrolment shows the base32 secret and the `otpauth://` URI, with no QR dependency (DR-9). The implementation uses the standard library (P-3 reference: RFC 4226/6238 vectors plus window and replay rule, 35 checks).
+- **Recovery codes.** 10 codes of 16 base32 characters (80 bits), shown once and grouped for typing. Each is stored as HMAC-SHA-256 under an HKDF subkey of the identity key (`info = aegis/identity/recovery-code/v1`), so a database dump alone does not allow offline guessing. Each code is consumed at most once under a row lock. A redemption passes the same admission as any other second-factor attempt (D6).
+- **Secret protection (K1, preferred direction per DR-2, not adopted).** TOTP secrets use AES-256-GCM with a 96-bit random nonce. The associated data binds purpose, account and key ID. Keys live in a key-ring directory mounted read-only like the other secrets: one 32-byte file per key, mode 0600, file name = key ID (first 16 hex digits of the SHA-256 of the key). There is one active key. Rotation adds a key, rewraps every secret and then retires the old key. Probe P-7 shows this lifecycle and fail-closed restore without the key ring in the product base image (amd64 locally; CI on amd64 and arm64). Dependency facts for the PO and the human owner:
+  - `cryptography` 51.0.1, licence Apache-2.0 OR BSD-3-Clause, with `cffi` 2.1.1 (MIT-0) and `pycparser` 3.12 (BSD-3-Clause);
+  - abi3 manylinux wheels for x86_64 and aarch64;
+  - pip-audit: no known vulnerabilities on 2026-12-20;
+  - the wheel **bundles its own OpenSSL** (4.1.1 in 51.0.1), so OpenSSL fixes for this path arrive through `cryptography` releases, not Debian updates, and SEC-009 scanning must cover the wheel.
+
+  No pin or adoption is proposed in this revision. An adoption proposal goes to the human owner after PO review of this evidence.
 
 ### D5. Sessions
 
-- Server-side Django database sessions (`django.contrib.sessions.backends.db`) in cookie `__Host-aegis_session` (Secure, HttpOnly, SameSite=Lax, Path=/, no Domain; ADR-014). App containers stay stateless (ADR-028).
-- States: `password-verified` (5 min, can only submit a TOTP or recovery code) and `authenticated`. The session key rotates at the password step, at MFA completion, on privilege change and on password change. Django's `login()` also rotates the CSRF token.
-- Expiry: idle 30 min (S2 makes it configurable from 5 to 240 min), absolute 12 h (configurable from 1 to 24 h). `last_seen` is written at most once a minute.
-- Registry table `identity_session` (account, digest of the session key, created, last seen, authentication level, client address, coarse user-agent class) so that sessions can be listed and revoked. **S-alt** signed cookie sessions are rejected because the server could not revoke them.
-- CSRF follows ADR-014 unchanged. Sign-in also needs a token before any session exists (login CSRF): contract revision 6 adds an anonymous `GET /api/v1/auth/csrf` (DR-5).
-- API tokens and service accounts are WP-005 (ADM-005). Nothing here declares a bearer scheme.
+- Server-side Django database sessions in `__Host-aegis_session` (Secure, HttpOnly, SameSite=Lax, Path=/, no Domain; ADR-014).
+- States:
+  - `password-verified`: 5 min, can only submit a TOTP or recovery code;
+  - `restricted-recovery`: can only enrol a new TOTP device;
+  - `authenticated`.
+- The key rotates at the password step, at second-factor completion, on privilege change and on password change. Django's `login()` also rotates the CSRF token.
+- **Expiry in the first operator-facing slice:** idle 30 min and absolute 12 h. Both are enforced on every request from the registry row (`last_seen_at`, written at most once a minute, and `absolute_expiry`). An expired session is deleted and answers 401 with the challenge.
+- Registry `identity_sessionrecord` (account, SHA-256 of the session key, timestamps, authentication level, client address, coarse user-agent class) supports listing and revocation.
+- CSRF follows ADR-014. The anonymous `getAuthCsrf` covers sign-in (login CSRF).
 
-### D6. Login throttling in PostgreSQL
+### D6. Attempt admission before verification (F-045)
 
-- Counters live in one table keyed by `(kind, key_digest, window_start)` and are incremented with `INSERT … ON CONFLICT … DO UPDATE … RETURNING`. They are shared by all workers and app replicas. Kinds: account (HMAC of the normalised username, whether or not the account exists) and client address (from D7).
-- Proposed limits: 10 failed password or MFA attempts per account in 15 min, then the account is refused for the rest of the window; 30 failures per client address in 15 min. A refusal is 429 `too-many-attempts` with `Retry-After`, the same for existing and unknown accounts. Success resets the account counter. There is no permanent lockout, which an attacker could use to lock the administrator out (recovery is D9).
-- Alternatives: DRF/Django cache throttles (rejected: worker-local, F-042); `django-axes` 9.1.1 (an extra dependency with its own address resolution, which would bypass D7); Valkey counters (no broker before WP-008).
+- **Admission.** Before any password, TOTP or recovery-code verification, the request must reserve one attempt slot for every key that applies, in one statement per key: `INSERT … ON CONFLICT (kind, key_digest, window_start) DO UPDATE SET attempts = attempts + 1 WHERE attempts < limit RETURNING attempts`. No row returned means refused. The statement's row lock is the only lock, and it is released before any hashing. Therefore at most `limit` verifications can *start* per key and window, whatever the number of workers, processes or in-flight requests.
+- **Keys and limits** (15-minute windows aligned with `date_bin`):
+  - client address: 30 attempts;
+  - account: 10 attempts. The key is the HMAC of the folded username, whether or not the account exists;
+  - password-verified context: 5 second-factor attempts. This is a conditional `UPDATE` on the context row (`… WHERE mfa_attempts < 5 AND expires_at > now() RETURNING`).
 
-### D7. One client address, set by Caddy
+  The address is checked before the account, and a refusal at any key ends the request.
+- **Responses.** Refused admission is 429 `too-many-attempts` with `Retry-After` set to the window's remaining seconds. Unknown and existing accounts get identical status, problem code and body, and the hasher also runs for unknown accounts. A failed verification is 401 `invalid-credentials` with the same body for every cause.
+- **Reset.** Only a completed sign-in (both factors) deletes that account's counter row. A password-only success resets nothing. Address counters are never reset early.
+- **Availability.** There is no permanent lockout: a refused key recovers when the window ends. The host recovery path (D9) is not subject to admission. Recovery-code redemption is subject to it, so codes cannot be brute-forced.
+- **Bounded state.** Rows older than two windows are deleted opportunistically at admission until WP-008 schedules the clean-up. Per window, new address keys beyond a cap (proposed 10,000) share one overflow key with the address limit. New account keys beyond a cap share one overflow key with the account limit. The cap check is a count before insert, so it is approximate under concurrency, bounded by cap plus in-flight requests. IPv6 addresses are keyed by their /64.
+- **Evidence.** Probe P-5 ([throttle-admission.py](../architecture/wp-004-evidence/probes/throttle-admission.py)):
+  - 64 concurrent attempts from 8 processes started exactly 10 verifications;
+  - 100 attempts from one address across 20 accounts started 30, while another address was still admitted;
+  - 32 concurrent codes on one context: 5 were checked;
+  - reset and retention behaved as specified, and 1,400 distinct addresses produced 1,000 rows plus 1 overflow row with cap 1,000;
+  - the naive control (count, verify, record) started 61.
+- The public metadata limiter (ADR-014 option C) plays no part in identity.
 
-- Caddy sets `X-Aegis-Client-Ip: {client_ip}` on every proxied request (`header_up` replaces any client-supplied value). The app reads the client address only through one function that reads this header. The app trusts it because its only peer is Caddy (TB-2). This header, not `X-Forwarded-For`, keys login throttling, the admin source policy and the session registry.
-- Integrated mode: no `trusted_proxies`, so `{client_ip}` is the TCP peer. Probe I1/I2: spoofed `X-Forwarded-For`, `X-Aegis-Client-Ip` and `Forwarded` have no effect.
-- Relay mode: `servers { trusted_proxies static <AEGIS_RELAY_TRUSTED_CIDRS>; trusted_proxies_strict }`. Mutual TLS still admits only the operator proxy. Strict right-to-left parsing takes the first untrusted address, which is the client the operator proxy appended. Probe R1–R6: correct client in every case. A holder of the operator client certificate connecting from outside the trusted CIDRs is keyed on its own address. Control C1 shows that without `trusted_proxies_strict` the left-most, client-supplied value wins. That setting is therefore mandatory.
-- The installer refuses relay mode without `AEGIS_RELAY_TRUSTED_CIDRS` once WP-004 ships (DR-6), and refuses `0.0.0.0/0`, `::/0` and any CIDR broader than /16 for IPv4 or /48 for IPv6. Without it, every user would share one throttle key, and an attacker could lock everyone out (controls C2/C3).
-- DRF's `NUM_PROXIES = 1` stays for the option C meta limiter. It is active only in integrated mode, where `X-Forwarded-For` holds the single value Caddy wrote, so nothing changes for ADR-014 option C.
+### D7. Client address and relay refusal
+
+- **Header.** Caddy sets `X-Aegis-Client-Ip: {client_ip}` on every proxied request, replacing any client value (P-2 I1/I2, R2). The app reads the client address only through this header. A request without the header, or with an unparsable value, gets 400 on identity operations (fail closed).
+- **Integrated mode:** no `trusted_proxies`.
+- **Relay mode:** `servers { trusted_proxies static <AEGIS_RELAY_TRUSTED_CIDRS>; trusted_proxies_strict }`. The strict option is mandatory (control C1).
+- **Relay refusal.** `aegisctl` validates `AEGIS_RELAY_TRUSTED_CIDRS`:
+  - it must not be empty;
+  - each entry must be a valid CIDR;
+  - nothing wider than IPv4 /16 or IPv6 /48 is allowed, and no `0.0.0.0/0` or `::/0`.
+
+  Only after validation does it render the Caddy servers block and pass `AEGIS_CLIENT_ADDRESS=relay-trusted` to the app. In relay mode without that attestation, the app does not register any identity operation, every protected operation answers 401, and readiness reports `identity: unavailable (relay client address not configured)`. Integrated mode passes `AEGIS_CLIENT_ADDRESS=peer`. An unknown or missing value with identity enabled refuses start-up.
+- **Upgrade.** `aegisctl update` on a relay installation without CIDRs completes the update and prints how to add them (`aegisctl configure --relay-trusted-cidrs …`). Identity stays unavailable until they are added.
+- DRF's `NUM_PROXIES = 1` stays for the option C meta limiter only (integrated mode).
 
 ### D8. Administrator source-address policy
 
-`AEGIS_ADMIN_SOURCE_CIDRS` (installer configuration, comma-separated IPv4/IPv6 CIDRs, IPv4-mapped IPv6 normalised). If set, a request whose client address (D7) is outside it is refused with 403 `source-not-allowed` before any credential check, for: every setup operation, sign-in and MFA steps, and every operation that needs the administrator capability. The check runs on every request, not only at sign-in. An invalid value refuses start-up. Unset means unrestricted, and readiness reports it as informational (DR-6 asks whether to make it mandatory instead). The host-side recovery path (D9) is not subject to it.
+`AEGIS_ADMIN_SOURCE_CIDRS` is optional (DR-6). Configured values are validated fail closed. If set, a request from outside it gets 403 `source-not-allowed` before admission and verification. This applies to setup, sign-in, second-factor steps, recovery redemption and every operation that needs the administrator capability, on every request. When it is unset, readiness reports it explicitly. Host recovery is not subject to it.
 
-### D9. Revocation and recovery
+### D9. Revocation and emergency recovery
 
-- Revocation deletes the registry row and the Django session row in one transaction. The next request with that cookie gets 401 with the `AEGIS-Session` challenge (database lookup on every request, no cache). Triggers: sign-out, sign out everywhere, an administrator revoking another account's sessions, password change (other sessions), MFA reset and account deactivation (all sessions).
-- Recovery codes: 10 single-use codes of 12 base32 characters (60 bits each), stored as SHA-256 digests and shown once. They are consumed under a row lock. A recovery-code sign-in yields a restricted session that must enrol a new TOTP device, after which the old device and the remaining codes are replaced.
-- Emergency local administrator: `aegisctl identity recover <username>` (or `--new-admin`), run on the host, issues a one-time recovery token exactly like D1 (TTL 1 h). It revokes all sessions of that account immediately. The browser then sets a new password and enrols a new TOTP device. This path does not depend on any identity provider. WP-055 must keep it available whatever SSO configuration exists. That is an acceptance condition carried forward.
+- **Revocation** deletes the registry row and the Django session row in one transaction. The next request gets 401. Triggers:
+  - sign-out and sign out everywhere;
+  - administrator revocation;
+  - password change (other sessions);
+  - MFA reset, account deactivation and host recovery (all sessions).
+- **Host emergency recovery**, in the first operator-facing slice:
+  - `aegisctl identity recover <username>`, or `--new-admin`, generates the recovery token on the host like D1 and sends only its digest.
+  - Each account has one `identity_recoverygrant` row (version, digest, expiry 1 h). It follows D1's lock-and-version rules: a new grant supersedes the old one, and consumption clears it.
+  - Issuing a grant revokes all of the account's sessions in the same transaction.
+  - The printed URL `https://<site>/recover` carries no secret. The token is submitted once in a TLS request body. It allows setting a new password and enrolling a new TOTP device, and it replaces the recovery codes.
+  - The flow depends on no identity provider. WP-055 must keep it available whatever SSO configuration exists.
 
-### D10. Security events before WP-006
+### D10. Interim security events
 
-Slice S1 writes bounded security events (enrolment, sign-in success and failure class, MFA, recovery, revocation, policy refusal) to an `identity_security_event` table and the application log: actor, action code, target, outcome, client address, request ID and time. Passwords, codes, tokens and secrets are never recorded. WP-006 (ADM-019) adopts this table or migrates it into the audit store (DR-7).
+`identity_securityevent` records the following, and never passwords, codes, tokens, secrets or user-agent strings:
 
-### D11. API contract revision 6
+- actor (account UUID or `host`);
+- action code (bounded enumeration);
+- target;
+- outcome;
+- client address;
+- request ID;
+- time.
 
-Contract revision 6 adds only these operations (all `Cache-Control: no-store`, CSRF on unsafe methods): `getAuthCsrf`, `getSetupState`, `verifySetupToken`, `completeSetup`, `createSession` (password step), `verifySessionMfa`, `recoverSessionMfa`, `deleteSession` (sign out), `deleteOtherSessions`, `listSessions`, `revokeSession`, `startMfaEnrolment` and `confirmMfaEnrolment`. It also adds the problem codes `too-many-attempts`, `source-not-allowed` and `setup-unavailable`. `getCurrentSession` is unchanged. Revision 6 is proposed in S1 and locked by the PO before any of these operations is registered (DR-5).
+Retention is 90 days, deleted opportunistically like the counters. WP-006 (ADM-019) owns the durable audit store and migrates or replaces this table (DR-7).
 
-## Migrations
+### D11. API contract revision 6 (draft scope)
 
-All migrations are additive and run in the migration job as `aegis_migrator`. The existing default privileges give `aegis_app` DML on the new tables. The new tables are contenttypes, auth (WP-005 decides whether groups and permissions are used), sessions, and identity: `account`, `totp_device`, `recovery_code`, `enrolment_token`, `enrolment_completion`, `identity_session`, `login_counter`, `identity_security_event`. Each is listed in `release_manifest.json` as expand-safe. Expired sessions and counters are deleted opportunistically at sign-in until WP-008 provides a scheduler (`clearsessions`).
+The operations, bodies, problems and compatibility and parity plan are in the design's section 6. Nothing is registered or locked before PO review.
+
+## Migrations (F-047; verified by probe P-6)
+
+- **Django's plan for the proposed `INSTALLED_APPS`.** The steps are `contenttypes.0001`, `contenttypes.0002`, `auth.0001`–`auth.0012`, `identity.0001_initial` and `sessions.0001_initial`, 16 migrations in total.
+  - `identity.0001` declares no dependencies, because it uses `AbstractBaseUser` without `PermissionsMixin`.
+  - `auth.0001_initial` is swappable. With `AUTH_USER_MODEL = identity.Account` it creates no `auth_user` table. The tables are `auth_group`, `auth_group_permissions`, `auth_permission`, `django_content_type`, `django_migrations`, `django_session` and the `identity_*` tables.
+  - r1's written "auth before identity" order was not a graph dependency and is withdrawn.
+- **The custom model must ship in the first release that installs `django.contrib.auth`.** Django does not support switching `AUTH_USER_MODEL` after its tables exist, and `check_consistent_history` would not flag it, because only declared dependencies are checked.
+- **Release manifest.**
+  - `aegis.ops.state.artifact_migrations()` lists every migration file on disk, including Django's contrib migrations. The first identity release's `release_manifest.json` therefore names all 16, and marks all 16 `expand_safe`: they only create tables, indexes and constraints. Their file hashes belong to the pinned Django release.
+  - A Django update that adds a contrib migration needs a manifest update and an expand-safe classification in the same change. The release gate already refuses a mismatch.
+  - Ownership: the contrib migrations come from Django, and their classification and manifest entries are DEV's. `identity.*` migrations are DEV's.
+- **Principals.** Migrating as `aegis_migrator` with the db-init default privileges leaves every new table owned by `aegis_migrator` in schema `aegis`. `aegis_app` has SELECT, INSERT, UPDATE and DELETE, and nothing else (no TRUNCATE, REFERENCES or TRIGGER). No tables are created outside `aegis`.
+- **Install, upgrade and restore** (P-6):
+  - a fresh install applies the plan;
+  - the current baseline (only `aegis.ops`, no `django_migrations` table) upgrades to the full plan;
+  - `pg_dump`/`pg_restore` of the upgraded schema restores the same applied set and privileges.
+
+  Deployment-suite coverage is in the design's section 9.
 
 ## Rollback considerations
 
-- Before the first release containing D2, the user-model choice is reversible by editing migrations. After it, it is fixed (DR-10).
-- Image rollback after the WP-004 migrations: the previous release does not know them, so the ADR-033 release gate refuses to start the previous image on the migrated database. The documented path is the pre-update backup plus the previous images (ADR-033 section 5), which loses identities created since the backup.
-- Feature rollback without schema rollback: the setup and auth operations are registered only when the release includes them. A release that removes them leaves the tables unused, and every protected operation answers 401.
-- Losing the identity key file (K1) makes every MFA secret unusable. Recovery is D9 for each account. The key file is therefore part of the host backup procedure (DEC-031/034).
-- If relay operators cannot provide stable source CIDRs for their proxy, the fallback is to attach their proxy container to `edge` (WP-002 design section 7), with the coupling noted there.
+- **Before release.** The user-model choice can be changed freely while no release ships `django.contrib.auth`. After that it is fixed.
+- **Image rollback after the identity migrations.** The previous release's manifest does not name them, so the ADR-033 gate refuses the previous image on the migrated database. The documented path is the pre-update backup plus the previous images, which loses identities created since the backup.
+- **Feature rollback without schema rollback.** A release without the identity operations leaves the tables unused, and every protected operation answers 401.
+- **Loss of the identity key ring (K1).** TOTP secrets and recovery-code digests become unusable, and verification fails closed. Each account then needs D9. The key ring is therefore part of the host backup procedure (DEC-031/034) and is backed up separately from database dumps.
+- **Relay without stable proxy addresses.** The fallback is attaching the operator proxy container to `edge` (WP-002 design section 7).
 
 ## Consequences
 
-- New runtime dependency only under K1 (`cryptography`), subject to DEC-056 and SEC-009 per image.
-- The deployment suite gains identity sections in both proxy modes (evidence plan in the companion design).
-- `aegisctl` gains `enrol` and `identity recover`, and validates `AEGIS_RELAY_TRUSTED_CIDRS` and `AEGIS_ADMIN_SOURCE_CIDRS`.
-- RSK-023 stays High until S1–S3 evidence is reviewed.
+- Possible new runtime dependency only under K1 (`cryptography`, with bundled OpenSSL), subject to DEC-056, SEC-009 per image and human authority.
+- New deployment-suite sections in both proxy modes, with new numbers that do not collide with existing sections (design section 9).
+- `aegisctl` gains `enrol`, `identity recover`, `configure --relay-trusted-cidrs` and validation of both CIDR settings.
+- RSK-023 stays High until the first operator-facing slice's evidence is reviewed.
