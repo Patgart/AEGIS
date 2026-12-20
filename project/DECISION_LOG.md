@@ -200,7 +200,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 - **Human direction:** The PO may release the next work package once there are no open Critical or High review findings. Release here means marking the package Ready and assigning development. PO verifies the finding register and records the result before issuing a package. A reassignment, milestone deferral or checklist change alone does not close an open finding.
 - **Readiness:** Existing dependency and approval requirements remain in force. A Medium or Low finding may carry forward with recorded PO disposition, owner and required verification if mandatory security, dependency and acceptance gates are satisfied. Previously authorised corrections and evidence work may continue while issuance is held. This decision does not change implementation acceptance, publication authority or exact-candidate SEC-009.
-- **Current application:** F-018 is open and High (40 fixable Critical/High findings on the current PostgreSQL pin and 42 on Caddy per architecture), so do not mark WP-004 or another new package Ready. DEC-059 still reserves WP-075 closure as a v1.0 release gate. The open severity controls work-package issuance under DEC-060.
+- **Current application:** The human owner's clarification below supersedes the earlier global hold based on F-018.
+
+### DEC-060 / DEC-059 follow-up — Scope F-018 to WP-075 and v1.0 (2026-12-20 UTC)
+
+- **Human direction:** F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Earlier development, work-package issuance, acceptance and milestones may proceed while F-018 is open. The Critical/High issuance threshold continues to apply to other open findings. Keep F-018 open at its current severity in WP-075.
+- **Verification:** Keep reporting actual official-image scan failures and their scope. Other applicable criteria and evidence must still be reviewed. Release and integration authority remains with the existing decision owners.
+- **Action:** Restore WP-002 and WP-003 to readiness for formal PO review and use their reviewed development baseline for bounded WP-004 design discovery under [COORD-20261220-PO-008](AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment). Protected implementation is gated on DEC-029 and its prerequisites.
 
 ### DEC-028 / DEC-056 / SEC-009 — WP-003 F-043 and exact-image disposition (2026-12-20 UTC)
 

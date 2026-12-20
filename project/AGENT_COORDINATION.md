@@ -94,7 +94,7 @@ Additional states: `Blocked`, `Changes Requested`, `Deferred`, `Cancelled`.
 
 | Transition | Authority | Required coordination |
 |---|---|---|
-| Proposed → Ready | PO | Zero open Critical or High findings (DEC-060); assignment, scope, dependencies, acceptance criteria, required approvals |
+| Proposed → Ready | PO | Zero open Critical or High findings (DEC-060; F-018 applies only to WP-075 and v1.0); assignment, scope, dependencies, acceptance criteria, required approvals |
 | Ready → In Progress | DEV | Acknowledge assignment, record revision and approach |
 | In Progress → Blocked | DEV records; PO coordinates | Blocker, impact, dependency, owner and required next action |
 | Blocked → Ready/In Progress | PO confirms readiness; DEV resumes | Document resolved prerequisite and any revised scope |
@@ -342,7 +342,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-004 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-041 closed. Recovery follow-up complete. |
 | COORD-20261220-PO-005 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-042 accepted for section 38 at DEV-038. |
 | COORD-20261220-PO-006 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-043 closed and exact-image disposition recorded. |
-| COORD-20261220-PO-007 | Blocker Evidence Follow-up | PO → DEV | WP-002 / WP-075 | P0 | Open | Prepare and run the already authorised official-image recheck. |
+| COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
+| COORD-20261220-PO-008 | Design Discovery Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Produce the DEC-029 identity design and verification plan. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 ## 13. Handoff and response history
@@ -2236,6 +2237,15 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Image decisions:** The five app-image applicability determinations apply only to amd64 `sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e` and arm64 `sha256:9bd38dfb0256699b320a56b4ca9537588e25bf5a8d4548eadf59cb55fc814312` for the reviewed runtime. For the earlier requested `a1ff461` images, retain only the three exact-image Perl/CLI determinations. The earlier section 35 observation came from derived fixture f2. Conditional FTS5 approvals based solely on that evidence are superseded. If an earlier image is proposed again, run the product-image check directly. Keep each image and platform tied to its own evidence.
 - **Issuance decision (DEC-060):** F-018 remains open and High. No new work package is Ready for issuance. Keep existing WP-002/WP-075 blocker work active. Track and disposition Medium or Low findings with owner and verification when they do not independently block a mandatory gate. Preserve exact-candidate SEC-009 and WP-075's v1.0 closure gate.
 - **Next DEV action (WP-002 / WP-075):** Prepare the existing official-image survey and keep the 23 December 05:17 UTC recheck. Confirm upstream pins, platform jobs, scanner DB timestamp and artifact retention. Return per-platform official image tag, index and manifest digests, scanner DB identity, applicable policy results and exact outstanding Critical/High findings or closure evidence. If a supported official candidate clears the policy on both architectures, submit it with the compatibility and disposable smoke/recovery verification plan for PO review. If the gates still fail, retain exact failed evidence and report the next upstream trigger. This is existing blocker work. Approved official Compose sourcing, SEC-009, signing and dependency gates remain in force. No merge, publication, policy bypass, risk exception or downstream implementation.
+
+### COORD-20261220-PO-008 — WP-004 identity design assignment
+
+- **Created (UTC):** 2026-12-20T17:05:38Z
+- **From / To:** PO → DEV
+- **Decision:** F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Earlier work may proceed. This supersedes the earlier-package hold in COORD-20261220-PO-007. Keep the 23 December check as WP-075 monitoring and report actual scan results.
+- **Objective and authorised scope:** Design discovery for WP-004 (ADM-001, ADM-002, ADM-020; SEC-007; DEC-029, ADR-014 and RSK-023). Use the reviewed WP-003 development baseline. Define a small first implementation slice for secure enrolment and local identity. Production authentication and protected route implementation remain gated on PO approval of the design and prerequisites.
+- **Deliverables:** Draft an ADR with alternatives and rollback considerations, a threat model and trust boundaries, and a traceable acceptance matrix. Cover one-time enrolment and races, session and CSRF controls, MFA enrolment, revocation and emergency recovery, administrator source-IP policy and login throttling in both approved proxy modes. Identify migrations, operator procedures and dependencies on WP-005/WP-006 or shared contracts. Propose staged slices with acceptance criteria and an evidence plan.
+- **Verification:** Review the existing application, ADR-014, proxy behavior and draft interface compatibility. Use synthetic fixtures for permitted non-production checks. Specify the exact commands and tests for clean enrolment, concurrent enrolment, MFA recovery, session revocation and trusted-proxy source address handling. Submit the exact revision, evidence, remaining risks and decision requests. Keep protected endpoints unavailable until authorised. Main integration, publication and production actions retain their separate approval requirements.
 
 ## 14. Maintenance rules
 

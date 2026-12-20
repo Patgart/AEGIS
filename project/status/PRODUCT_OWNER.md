@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-20T16:59:27Z |
+| Last updated (UTC) | 2026-12-20T17:05:38Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | Existing WP-002 / WP-075 official-image evidence. DEC-060 holds new-package issuance while F-018 is open High. |
+| Active work | WP-004 design discovery. WP-002/WP-003 ready for formal review. WP-075 monitoring. |
 | Latest reviewed handoff | [DEV-039](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7890214230). Tested `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e`. Submitted `913ff755cf54ae5ecdb7749462e43419d0274ea4cf4d1f440f249a05b0266661`. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
-| Release readiness | WP-002, main integration and exact-candidate v0.1 release verification pending. F-018 closure gates v1.0 only. |
+| Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-F-043 closed. PO passed 20 local fixtures. CI and PostgreSQL comparison passed. Both push deployment jobs recorded 807 matching checks and failed only at the two official-image scans. The five app-image determinations apply to the two exact test image IDs reviewed in DEV-039. Prior fixture-only FTS5 determinations are superseded. WP-002 and WP-003 formal acceptance remains blocked.
+F-043 closed. PO passed 20 local fixtures. CI and PostgreSQL comparison passed. Both push deployment jobs recorded 807 matching checks and failed only at the two official-image scans. The five app-image determinations apply to the two exact test image IDs reviewed in DEV-039. Prior fixture-only FTS5 determinations are superseded. WP-002 and WP-003 are ready for formal review on their scoped evidence under the DEC-060 follow-up.
 
 ## Next action
 
-DEV prepares and runs the existing official-image recheck under [COORD-20261220-PO-007](../AGENT_COORDINATION.md#coord-20261220-po-007--official-image-gate-follow-up). The 23 December check stays scheduled. The PO will issue the next package after zero open Critical or High review findings and satisfied dependencies and approvals.
+DEV starts WP-004 design discovery under [COORD-20261220-PO-008](../AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment). Keep the 23 December official-image recheck as WP-075 monitoring. F-018 does not gate earlier development or acceptance.
 
 ## Snapshot maintenance
 

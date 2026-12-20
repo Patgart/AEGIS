@@ -58,7 +58,7 @@ Do not treat acknowledgement as approval.
 
 ## 3. Establish the authorised work scope
 
-Under DEC-060, start a new work package only after the PO confirms zero open Critical or High review findings and marks it Ready in the backlog. Continue existing authorised correction and evidence work while issuance is held.
+Under DEC-060, start a new work package only after the PO confirms zero open Critical or High review findings and marks it Ready in the backlog. F-018 applies solely to WP-075 and v1.0 under the DEC-060 follow-up. Continue existing authorised correction and evidence work while issuance is held.
 
 Determine:
 
