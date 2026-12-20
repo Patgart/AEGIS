@@ -201,6 +201,47 @@ jobs:
       - name: Contention tests (two connections, synchronised transactions)
         run: uv run pytest -v -rA -p no:cacheprovider tests/test_pg_contention.py
 
+      # WP-004 design discovery (COORD-20261220-PO-009, F-044/F-045/F-047): disposable probes
+      # on the same throwaway service; synthetic data, no product code.
+      - name: WP-004 probe - enrolment issue/reissue/completion (F-044)
+        run: uv run python -I ../docs/architecture/wp-004-evidence/probes/enrolment-lifecycle.py "$AEGIS_TEST_PG_DSN" 50
+
+      - name: WP-004 probe - enrolment completion race
+        run: uv run python -I ../docs/architecture/wp-004-evidence/probes/enrolment-race.py "$AEGIS_TEST_PG_DSN" 16 20
+
+      - name: WP-004 probe - attempt admission before verification (F-045)
+        run: uv run python -I ../docs/architecture/wp-004-evidence/probes/throttle-admission.py "$AEGIS_TEST_PG_DSN"
+
+      - name: WP-004 probe - Django migration graph, upgrade and restore (F-047)
+        env:
+          SERVICE_ID: ${{ job.services.postgres.id }}
+          PROBE_PG_PORT: "5432"
+        run: bash ../docs/architecture/wp-004-evidence/migration-probe/run.sh "$SERVICE_ID"
+
+  k1-probe:
+    name: WP-004 K1 probe (${{ matrix.runner }})
+    # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked
+    # cryptography wheel into the product base image on each platform and runs the key
+    # lifecycle probe. Not a product dependency; the product lock is unchanged.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install the locked wheels in the product base image and run the probe
+        run: |
+          base=$(sed -n 's/^ARG BASE=//p' deploy/image/Dockerfile)
+          echo "HEAD: $(git rev-parse HEAD); base: $base"
+          docker run --rm -v "$PWD/docs/architecture/wp-004-evidence/k1-probe:/p:ro" "$base" sh -c \
+            'pip install -q --disable-pip-version-check --root-user-action=ignore --only-binary=:all: --require-hashes -r /p/requirements.txt && python3 -I /p/k1_probe.py'
+
   frontend:
     name: frontend checks
     runs-on: ubuntu-24.04

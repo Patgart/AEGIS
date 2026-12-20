@@ -1,0 +1,7 @@
+PASS account admission across processes: 64 concurrent attempts from 8 processes: verifications started=10 (limit 10)
+PASS address admission: 100 concurrent attempts, 20 accounts, one address: started=30 (limit 30); another address: verified
+PASS MFA context attempts: 32 concurrent codes on one context: checked=5 (limit 5)
+PASS reset only after completed sign-in: 11th attempt: refused; after reset: verified
+PASS retention and address cap: expired rows deleted=500; after 1400 distinct addresses: {'account': 50, 'address': 1000, 'address-overflow': 1}
+PASS (over-admission reproduced) control: naive count-then-record: naive count-then-record: verifications started=57 (limit 10)
+throttle admission probe: PASS
