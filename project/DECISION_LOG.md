@@ -99,7 +99,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-030 | Primary policy group to resolve inheritance ambiguity | Proposed | WP-014 |
 | ADR-031 | Explicit active assessment scope enforcement | Confirmed | WP-014 |
 | ADR-032 | Phased release strategy | Confirmed | WP-001 |
-| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | Proposed, design changes requested. [draft ADR-034](https://github.com/Patgart/AEGIS/blob/ab4c2d890f193ce739ae9982f6a7d5137f721b7b779e765ff573004bda27dfb1/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
+| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | Proposed, r2 reviewed. F-045/F-046 require design corrections. [ADR-034 r2](https://github.com/Patgart/AEGIS/blob/c40a96b7e451eefe0d749c3f80e08a468c6de1dfc058113c543dfd45bba27a40/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
 
 ## 5. Outstanding engineering decisions and gates
 
@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### DEC-029 — WP-004 corrected discovery review (2026-12-20 UTC)
+
+- **DR-12:** Discovery reviewed at `91623ffa10368fe82ae638153979899db49a68dd88ceadbb68618b2bb34b9c00`. Accept the F-044 versioned bootstrap state boundary and the F-047 migration graph direction for design. Defer approval of ADR-034 r2 and I1–I3 until F-045 and F-046 are resolved. Product migration classifications, privileges, restore and release-manifest evidence remain implementation acceptance criteria.
+- **DR-13:** Keep K1 as the preferred design. Both architecture probe jobs passed. Defer the recommendation for mandatory `cryptography` adoption until exact-wheel and disposable candidate SBOM and scan evidence cover bundled OpenSSL, licensing/notices and update ownership, and non-root key access and restore are verified. No production pin approval at this review. A mandatory production dependency decision is reserved to the human owner.
+- **DR-14:** Approve reserved suite sections 39, 67, 71 and the bounded test stop point 39 for the test plan. Verify on the implementation revision.
+- **DR-15:** Approve drafting the revision 6 YAML additively for PO review. Keep revision 5 authoritative until the contract is locked. Include recovery semantics and compatibility/parity evidence and preserve existing CSRF and same-origin contracts. No route registration approved. See [COORD-20261220-PO-010](AGENT_COORDINATION.md#coord-20261220-po-010--wp-004-admission-and-recovery-design).
 
 ### DEC-029 — WP-004 identity discovery reviewed (2026-12-20 UTC)
 
