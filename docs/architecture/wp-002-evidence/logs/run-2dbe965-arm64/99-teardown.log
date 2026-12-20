@@ -1,0 +1,24 @@
+### 99-teardown — started 2026-12-20T09:39:09Z
+--- [2026-12-20T09:39:09Z] $ docker rm -f aegistest5eb2985fb0cc-operator-proxy aegistest5eb2985fb0cc-acme-ca aegistest5eb2985fb0cc-holder aegistest5eb2985fb0ccapi-operator-proxy aegistest5eb2985fb0ccapi-client-a aegistest5eb2985fb0ccapi-client-b aegistest5eb2985fb0ccapi-client-c aegistest5eb2985fb0ccapi-client-d aegistest5eb2985fb0ccweb-operator-proxy aegistest5eb2985fb0ccweb-client-a aegistest5eb2985fb0ccweb-client-b
+Error response from daemon: No such container: aegistest5eb2985fb0cc-operator-proxy
+Error response from daemon: No such container: aegistest5eb2985fb0cc-acme-ca
+Error response from daemon: No such container: aegistest5eb2985fb0cc-holder
+Error response from daemon: No such container: aegistest5eb2985fb0ccapi-operator-proxy
+Error response from daemon: No such container: aegistest5eb2985fb0ccapi-client-a
+Error response from daemon: No such container: aegistest5eb2985fb0ccapi-client-b
+Error response from daemon: No such container: aegistest5eb2985fb0ccapi-client-c
+Error response from daemon: No such container: aegistest5eb2985fb0ccapi-client-d
+Error response from daemon: No such container: aegistest5eb2985fb0ccweb-operator-proxy
+Error response from daemon: No such container: aegistest5eb2985fb0ccweb-client-a
+Error response from daemon: No such container: aegistest5eb2985fb0ccweb-client-b
+--- exit=0 expected=~ info
+--- [2026-12-20T09:39:09Z] $ bash -c for p in aegistest5eb2985fb0ccapi aegistest5eb2985fb0ccweb; do docker ps -aq --filter label=com.docker.compose.project=$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=$p | xargs -r docker volume rm; done
+--- exit=0 expected=~ info
+--- [2026-12-20T09:39:09Z] $ D fpartialfix aegis_ra2edd6b8_1 --profile jobs down -v --remove-orphans
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:39:09Z] $ DC /home/runner/work/_temp/deploy-work/home6 aegistest65eb2985fb0cc f1 aegis down -v --remove-orphans
+--- exit=0 expected=~ info
+--- [2026-12-20T09:39:09Z] $ docker ps -aq --filter label=com.docker.compose.project=aegistest5eb2985fb0cc
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:39:09Z] $ docker volume ls -q --filter label=com.docker.compose.project=aegistest5eb2985fb0cc
+--- exit=0 expected==0 ok

@@ -1,0 +1,547 @@
+### 15-release-verification — started 2026-12-20T09:17:50Z
+# Bootstrap: the operator verifies the signed manifest and the bundle digest, then extracts aegisctl
+--- [2026-12-20T09:17:50Z] $ ssh-keygen -Y verify -f /home/runner/work/_temp/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s /home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/release.json.sig
+Good "aegis-release" signature for aegis-release with ED25519 key SHA256:AaFKFQZ28P0/S/sIvG+lEPyCQkZEovgzjU7Mog3tJzY
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:17:50Z] $ python3 -c import hashlib,json,sys;m=json.load(open('/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/release.json'));d=hashlib.sha256(open('/home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)
+65bc566270e9474b9b1f0f5ef43102a4a46f466127b9b1bd3f153db65884786a
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:17:50Z] $ tar -xf /home/runner/work/_temp/deploy-work/releases/0.1.0.dev0/bundle.tar -C /home/runner/work/_temp/deploy-work/bootstrap aegisctl
+--- exit=0 expected==0 ok
+# Initialise: integrated proxy with an operator-supplied certificate (synthetic CA)
+--- [2026-12-20T09:17:50Z] $ ctl init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /home/runner/work/_temp/deploy-work/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8443 --project aegistest5eb2985fb0cc
+[aegisctl 2026-12-20T09:17:50Z] initialised /home/runner/work/_temp/deploy-work/home; add the certificate source to /home/runner/work/_temp/deploy-work/home/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:17:50Z] $ stat -c %n uid=%u mode=%a /home/runner/work/_temp/deploy-work/home/secrets/aegis_secret_key /home/runner/work/_temp/deploy-work/home/secrets/db_bootstrap_password /home/runner/work/_temp/deploy-work/home/secrets/db_migrator_password /home/runner/work/_temp/deploy-work/home/secrets/db_app_password /home/runner/work/_temp/deploy-work/home/secrets/db_migrator_verifier /home/runner/work/_temp/deploy-work/home/secrets/db_app_verifier /home/runner/work/_temp/deploy-work/home/state /home/runner/work/_temp/deploy-work/home/evidence /home/runner/work/_temp/deploy-work/home/config/aegis.env
+/home/runner/work/_temp/deploy-work/home/secrets/aegis_secret_key uid=10001 mode=400
+/home/runner/work/_temp/deploy-work/home/secrets/db_bootstrap_password uid=999 mode=400
+/home/runner/work/_temp/deploy-work/home/secrets/db_migrator_password uid=10001 mode=400
+/home/runner/work/_temp/deploy-work/home/secrets/db_app_password uid=10001 mode=400
+/home/runner/work/_temp/deploy-work/home/secrets/db_migrator_verifier uid=999 mode=400
+/home/runner/work/_temp/deploy-work/home/secrets/db_app_verifier uid=999 mode=400
+/home/runner/work/_temp/deploy-work/home/state uid=0 mode=700
+/home/runner/work/_temp/deploy-work/home/evidence uid=0 mode=700
+/home/runner/work/_temp/deploy-work/home/config/aegis.env uid=0 mode=600
+--- exit=0 expected==0 ok
+# Refused: a release signed by an untrusted key
+--- [2026-12-20T09:17:50Z] $ ctl release-add /home/runner/work/_temp/deploy-work/scratch/rel-untrusted
+[aegisctl 2026-12-20T09:17:50Z] REFUSED: release signature is invalid or not from a trusted signer: 
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:17:50Z] $ expect_in_log not from a trusted signer
+found: not from a trusted signer
+--- exit=0 expected==0 ok
+# Refused: manifest edited after signing (different image id)
+--- [2026-12-20T09:17:50Z] $ ctl release-add /home/runner/work/_temp/deploy-work/scratch/rel-edited
+[aegisctl 2026-12-20T09:17:50Z] REFUSED: release signature is invalid or not from a trusted signer: Signature verification failed: incorrect signature
+--- exit=5 expected==5 ok
+# Refused: a correctly signed manifest with an altered image archive
+--- [2026-12-20T09:17:50Z] $ ctl release-add /home/runner/work/_temp/deploy-work/scratch/rel-image
+[aegisctl 2026-12-20T09:17:50Z] REFUSED: image archive does not match the signed digest
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:17:50Z] $ expect_in_log image archive does not match the signed digest
+found: image archive does not match the signed digest
+--- exit=0 expected==0 ok
+# Refused: altered deployment bundle
+--- [2026-12-20T09:17:50Z] $ ctl release-add /home/runner/work/_temp/deploy-work/scratch/rel-bundle
+[aegisctl 2026-12-20T09:17:50Z] REFUSED: deployment bundle does not match the signed digest
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:17:50Z] $ expect_in_log deployment bundle does not match the signed digest
+found: deployment bundle does not match the signed digest
+--- exit=0 expected==0 ok
+# Refused: signature made for another namespace
+--- [2026-12-20T09:17:50Z] $ ctl release-add /home/runner/work/_temp/deploy-work/scratch/rel-ns
+[aegisctl 2026-12-20T09:17:50Z] REFUSED: release signature is invalid or not from a trusted signer: Couldn't verify signature: namespace does not match
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:17:50Z] $ bash -c ls '/home/runner/work/_temp/deploy-work/home/releases' | wc -l
+0
+--- exit=0 expected==0 ok
+# F-016: release-add verifies and loads only its own staged copies
+# Refused: the staged copy changed after staging (paused at the staging point); nothing is loaded
+--- [2026-12-20T09:17:50Z] $ paused_add /home/runner/work/_temp/deploy-work/releases/f1 tamper_staged
+[aegisctl 2026-12-20T09:17:51Z] TEST FAULT: stop at staged
+release-add paused after staging: state T
+tampering staged copy /home/runner/work/_temp/deploy-work/home/releases/.add.pxusr_23/image.tar
+[aegisctl 2026-12-20T09:17:51Z] REFUSED: image archive does not match the signed digest
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:17:51Z] $ expect_in_log image archive does not match the signed digest
+found: image archive does not match the signed digest
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:17:51Z] $ bash -c r=$(sed -n '/^tampering staged copy/,/REFUSED/{p;/REFUSED/q;}' '/home/runner/work/_temp/deploy-logs/15-release-verification.log'); echo "$r"; case "$r" in *'loading it'*) exit 1 ;; esac; echo 'refused before docker load'
+tampering staged copy /home/runner/work/_temp/deploy-work/home/releases/.add.pxusr_23/image.tar
+[aegisctl 2026-12-20T09:17:51Z] REFUSED: image archive does not match the signed digest
+refused before docker load
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:17:51Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* 2>/dev/null && ! test -e '/home/runner/work/_temp/deploy-work/home/releases/f1' && echo 'no staging left, f1 not registered'
+no staging left, f1 not registered
+--- exit=0 expected==0 ok
+# Accepted: changing the source directory after staging has no effect (the staged, verified bytes are loaded)
+--- [2026-12-20T09:17:51Z] $ paused_add /home/runner/work/_temp/deploy-work/scratch/rel-src tamper_source
+[aegisctl 2026-12-20T09:17:51Z] TEST FAULT: stop at staged
+release-add paused after staging: state T
+tampering source /home/runner/work/_temp/deploy-work/scratch/rel-src/image.tar after staging
+[aegisctl 2026-12-20T09:17:51Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:17:52Z] pulling the db image docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 through Compose (service db)
+[aegisctl 2026-12-20T09:17:52Z] pulling the proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 through Compose (service proxy-init)
+[aegisctl 2026-12-20T09:18:02Z] release f2 verified from staged copies: signature, image sha256:466a5e05a079, bundle, artifact
+[aegisctl 2026-12-20T09:18:02Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:02Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:02Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ python3 -c import json,sys;m=json.load(open('/home/runner/work/_temp/deploy-work/releases/f2/release.json'));l=json.load(open('/home/runner/work/_temp/deploy-work/home/releases/f2/local.json'))['image_id'];print(l, m['image']['ids']);sys.exit(0 if l in m['image']['ids'] else 1)
+sha256:466a5e05a0795e2d2193b3b1abf68d918b6daa04c87b23ccceb0427dcf7d19dd ['sha256:28f6d31f5b984f95d33755bbdf414243c0fdc9e15736eff494c5a7349bd704ce', 'sha256:466a5e05a0795e2d2193b3b1abf68d918b6daa04c87b23ccceb0427dcf7d19dd']
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ stat -c %n %U mode=%a /home/runner/work/_temp/deploy-work/home/releases /home/runner/work/_temp/deploy-work/home/releases/f2/release.json /home/runner/work/_temp/deploy-work/home/releases/f2/bundle.tar
+/home/runner/work/_temp/deploy-work/home/releases root mode=700
+/home/runner/work/_temp/deploy-work/home/releases/f2/release.json root mode=400
+/home/runner/work/_temp/deploy-work/home/releases/f2/bundle.tar root mode=400
+--- exit=0 expected==0 ok
+# DEC-057 refusals (validly re-signed copies of f1): runtime images must be official Docker Hub pins by digest
+--- [2026-12-20T09:18:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-db-unpinned /home/runner/work/_temp/deploy-work/scratch/release-key service-ref db docker.io/library/postgres:18-trixie
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-db-unpinned from /home/runner/work/_temp/deploy-work/releases/f1: service-ref db docker.io/library/postgres:18-trixie (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-db-unpinned
+[aegisctl 2026-12-20T09:18:02Z] REFUSED: release bundle service db image is not docker.io/library/postgres:<tag>@sha256:<digest>: docker.io/library/postgres:18-trixie
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:02Z] $ expect_in_log service db image is not docker.io/library/postgres:<tag>@sha256:<digest>
+found: service db image is not docker.io/library/postgres:<tag>@sha256:<digest>
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-db-short-name /home/runner/work/_temp/deploy-work/scratch/release-key service-ref db postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-db-short-name from /home/runner/work/_temp/deploy-work/releases/f1: service-ref db postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-db-short-name
+[aegisctl 2026-12-20T09:18:02Z] REFUSED: release bundle service db image is not docker.io/library/postgres:<tag>@sha256:<digest>: postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:02Z] $ expect_in_log service db image is not docker.io/library/postgres
+found: service db image is not docker.io/library/postgres
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-db-other-registry /home/runner/work/_temp/deploy-work/scratch/release-key service-ref db ghcr.io/aegis-test/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-db-other-registry from /home/runner/work/_temp/deploy-work/releases/f1: service-ref db ghcr.io/aegis-test/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-db-other-registry
+[aegisctl 2026-12-20T09:18:02Z] REFUSED: release bundle service db image is not docker.io/library/postgres:<tag>@sha256:<digest>: ghcr.io/aegis-test/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:02Z] $ expect_in_log service db image is not docker.io/library/postgres
+found: service db image is not docker.io/library/postgres
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-db-other-repo /home/runner/work/_temp/deploy-work/scratch/release-key service-ref db docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-db-other-repo from /home/runner/work/_temp/deploy-work/releases/f1: service-ref db docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-db-other-repo
+[aegisctl 2026-12-20T09:18:02Z] REFUSED: release bundle service db image is not docker.io/library/postgres:<tag>@sha256:<digest>: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:02Z] $ expect_in_log service db image is not docker.io/library/postgres
+found: service db image is not docker.io/library/postgres
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-proxy-local-id /home/runner/work/_temp/deploy-work/scratch/release-key service-ref proxy sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-proxy-local-id from /home/runner/work/_temp/deploy-work/releases/f1: service-ref proxy sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-proxy-local-id
+[aegisctl 2026-12-20T09:18:02Z] REFUSED: release bundle service proxy image is not docker.io/library/caddy:<tag>@sha256:<digest>: sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:02Z] $ expect_in_log service proxy image is not docker.io/library/caddy
+found: service proxy image is not docker.io/library/caddy
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-extra-image /home/runner/work/_temp/deploy-work/scratch/release-key extra-image docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-extra-image from /home/runner/work/_temp/deploy-work/releases/f1: extra-image docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:02Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-extra-image
+[aegisctl 2026-12-20T09:18:03Z] REFUSED: release bundle compose.yaml uses an image that is not an approved pin: docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:03Z] $ expect_in_log uses an image that is not an approved pin: docker.io/library/nginx
+found: uses an image that is not an approved pin: docker.io/library/nginx
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-pull-policy /home/runner/work/_temp/deploy-work/scratch/release-key pull-policy proxy-init
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-pull-policy from /home/runner/work/_temp/deploy-work/releases/f1: pull-policy proxy-init (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-pull-policy
+[aegisctl 2026-12-20T09:18:03Z] REFUSED: release bundle service proxy-init lacks pull_policy: never
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:03Z] $ expect_in_log service proxy-init lacks pull_policy: never
+found: service proxy-init lacks pull_policy: never
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-multi-format /home/runner/work/_temp/deploy-work/scratch/release-key format aegis-release/2
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-multi-format from /home/runner/work/_temp/deploy-work/releases/f1: format aegis-release/2 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-multi-format
+[aegisctl 2026-12-20T09:18:03Z] REFUSED: release manifest has an unknown format 'aegis-release/2'
+docker calls made:
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:03Z] $ expect_in_log unknown format 'aegis-release/2'
+found: unknown format 'aegis-release/2'
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-services /home/runner/work/_temp/deploy-work/scratch/release-key services
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-services from /home/runner/work/_temp/deploy-work/releases/f1: services  (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-services
+[aegisctl 2026-12-20T09:18:03Z] REFUSED: release manifest lists service images; runtime images are pulled by the bundle's pins
+docker calls made:
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:03Z] $ expect_in_log release manifest lists service images
+found: release manifest lists service images
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ no_pull
+no pull call of any kind
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+# Refused (F-021): a correctly pinned official reference whose digest the registry does not have; Compose's pull fails, nothing registered
+--- [2026-12-20T09:18:03Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-db-absent-digest /home/runner/work/_temp/deploy-work/scratch/release-key service-ref db docker.io/library/postgres:18-trixie@sha256:0000000000000000000000000000000000000000000000000000000000000001
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-db-absent-digest from /home/runner/work/_temp/deploy-work/releases/f1: service-ref db docker.io/library/postgres:18-trixie@sha256:0000000000000000000000000000000000000000000000000000000000000001 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:03Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-db-absent-digest
+[aegisctl 2026-12-20T09:18:03Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:03Z] pulling the db image docker.io/library/postgres:18-trixie@sha256:0000000000000000000000000000000000000000000000000000000000000001 through Compose (service db)
+[aegisctl 2026-12-20T09:18:04Z] REFUSED: db image docker.io/library/postgres:18-trixie@sha256:0000000000000000000000000000000000000000000000000000000000000001 is not present and cannot be pulled through Compose: Error response from daemon: manifest for postgres@sha256:0000000000000000000000000000000000000000000000000000000000000001 not found: manifest unknown: manifest unknown
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.kzdwbqrz/image.tar
+  docker image inspect --format {{.Id}} sha256:44bdfa0d5229e17195df0cd59ea144f144870237a2dac17971d200ab94fefe43
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:0000000000000000000000000000000000000000000000000000000000000001
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistest5eb2985fb0cc --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/.add.kzdwbqrz/bundle/compose.yaml pull --quiet --policy missing db
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:0000000000000000000000000000000000000000000000000000000000000001
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:04Z] $ expect_in_log db image docker.io/library/postgres:18-trixie@sha256:0{63}1 is not present and cannot be pulled through Compose
+found: db image docker.io/library/postgres:18-trixie@sha256:0{63}1 is not present and cannot be pulled through Compose
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:04Z] $ compose_pulled db
+compose -p aegistest5eb2985fb0cc --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/.add.kzdwbqrz/bundle/compose.yaml pull --quiet --policy missing db
+runtime images pulled only through Compose: db
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:04Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+# Refused (F-021): a wrong digest, the official Caddy digest under the PostgreSQL repository; not found locally or in the registry
+--- [2026-12-20T09:18:04Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/tests/craft-release.py /home/runner/work/_temp/deploy-work/releases/f1 /home/runner/work/_temp/deploy-work/scratch/neg-db-wrong-digest /home/runner/work/_temp/deploy-work/scratch/release-key service-ref db docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+crafted /home/runner/work/_temp/deploy-work/scratch/neg-db-wrong-digest from /home/runner/work/_temp/deploy-work/releases/f1: service-ref db docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 (re-signed)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:04Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/scratch/neg-db-wrong-digest
+[aegisctl 2026-12-20T09:18:04Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:04Z] pulling the db image docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 through Compose (service db)
+[aegisctl 2026-12-20T09:18:05Z] REFUSED: db image docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 is not present and cannot be pulled through Compose: Error response from daemon: manifest for postgres@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 not found: manifest unknown: manifest unknown
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.6k41pywk/image.tar
+  docker image inspect --format {{.Id}} sha256:44bdfa0d5229e17195df0cd59ea144f144870237a2dac17971d200ab94fefe43
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistest5eb2985fb0cc --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/.add.6k41pywk/bundle/compose.yaml pull --quiet --policy missing db
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+--- exit=5 expected==5 ok
+--- [2026-12-20T09:18:05Z] $ expect_in_log db image docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 is not present and cannot be pulled through Compose
+found: db image docker.io/library/postgres:18-trixie@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 is not present and cannot be pulled through Compose
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:05Z] $ compose_pulled db
+compose -p aegistest5eb2985fb0cc --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/.add.6k41pywk/bundle/compose.yaml pull --quiet --policy missing db
+runtime images pulled only through Compose: db
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:05Z] $ bash -c ! ls -d '/home/runner/work/_temp/deploy-work/home'/releases/.add.* '/home/runner/work/_temp/deploy-work/home/releases/f1' 2>/dev/null && echo 'nothing staged or registered'
+nothing staged or registered
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:05Z] $ bash -c ! docker image inspect 'docker.io/library/postgres@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7' >/dev/null 2>&1 && echo 'no PostgreSQL image under that digest on the host'
+no PostgreSQL image under that digest on the host
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:05Z] $ bash -c ! docker image inspect 'docker.io/library/postgres@sha256:0000000000000000000000000000000000000000000000000000000000000001' >/dev/null 2>&1 && echo 'no such image on the host'
+no such image on the host
+--- exit=0 expected==0 ok
+# Accepted: every genuine signed release; release-add has Compose pull each missing official runtime pin by digest
+--- [2026-12-20T09:18:05Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/0.1.0.dev0
+[aegisctl 2026-12-20T09:18:05Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:06Z] release 0.1.0.dev0 verified from staged copies: signature, image sha256:79fb34ea39d8, bundle, artifact
+[aegisctl 2026-12-20T09:18:06Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:06Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:06Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.7dserqpf/image.tar
+  docker image inspect --format {{.Id}} sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:06Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/f1
+[aegisctl 2026-12-20T09:18:07Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:08Z] release f1 verified from staged copies: signature, image sha256:44bdfa0d5229, bundle, artifact
+[aegisctl 2026-12-20T09:18:08Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:08Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:08Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.c7v94ekk/image.tar
+  docker image inspect --format {{.Id}} sha256:44bdfa0d5229e17195df0cd59ea144f144870237a2dac17971d200ab94fefe43
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:44bdfa0d5229e17195df0cd59ea144f144870237a2dac17971d200ab94fefe43 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:08Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/ffail
+[aegisctl 2026-12-20T09:18:08Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:09Z] release ffail verified from staged copies: signature, image sha256:01825ff45368, bundle, artifact
+[aegisctl 2026-12-20T09:18:09Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:09Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:09Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.x0uq5xjz/image.tar
+  docker image inspect --format {{.Id}} sha256:01825ff4536859eb0e147801c2eaf88c7253576ee35027cb0bf7393d50e5b145
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:01825ff4536859eb0e147801c2eaf88c7253576ee35027cb0bf7393d50e5b145 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:09Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/fpartial
+[aegisctl 2026-12-20T09:18:09Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:10Z] release fpartial verified from staged copies: signature, image sha256:d72b8ad244f1, bundle, artifact
+[aegisctl 2026-12-20T09:18:10Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:10Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:10Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.stq4pjob/image.tar
+  docker image inspect --format {{.Id}} sha256:d72b8ad244f137f0b966b3dcca0309d19a712de2387862c83ab8f194e2324b43
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:d72b8ad244f137f0b966b3dcca0309d19a712de2387862c83ab8f194e2324b43 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:10Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/fpartialfix
+[aegisctl 2026-12-20T09:18:11Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:12Z] release fpartialfix verified from staged copies: signature, image sha256:85430a913742, bundle, artifact
+[aegisctl 2026-12-20T09:18:12Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:12Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:12Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.1bx0rm_g/image.tar
+  docker image inspect --format {{.Id}} sha256:85430a913742315655b61ce0fcd15927cb18d8be33181d885e23d31387f7fddf
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:85430a913742315655b61ce0fcd15927cb18d8be33181d885e23d31387f7fddf python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:12Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/fpartialbad
+[aegisctl 2026-12-20T09:18:12Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:13Z] release fpartialbad verified from staged copies: signature, image sha256:99c1fd1d7b60, bundle, artifact
+[aegisctl 2026-12-20T09:18:13Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:13Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:13Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.kxgie0n0/image.tar
+  docker image inspect --format {{.Id}} sha256:99c1fd1d7b60484dfb9a9e9012be18c832d6b7c1414649e19853be8d2dcfca54
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:99c1fd1d7b60484dfb9a9e9012be18c832d6b7c1414649e19853be8d2dcfca54 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:13Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/fnonatomic
+[aegisctl 2026-12-20T09:18:13Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:14Z] release fnonatomic verified from staged copies: signature, image sha256:b1d5e51c5db9, bundle, artifact
+[aegisctl 2026-12-20T09:18:14Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:14Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:14Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.z5f75kou/image.tar
+  docker image inspect --format {{.Id}} sha256:b1d5e51c5db9d412afdecd3ef2de4dcd9175b6b5c4302ece3a4ee7e3cc669da1
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:b1d5e51c5db9d412afdecd3ef2de4dcd9175b6b5c4302ece3a4ee7e3cc669da1 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:14Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/fslow
+[aegisctl 2026-12-20T09:18:15Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:16Z] release fslow verified from staged copies: signature, image sha256:d1a32b2c6d0b, bundle, artifact
+[aegisctl 2026-12-20T09:18:16Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:16Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:16Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.vtmotfd3/image.tar
+  docker image inspect --format {{.Id}} sha256:d1a32b2c6d0b7416893e2bb241dbd2d27ce952230d6b251cdb21b6e512ca6e0c
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:d1a32b2c6d0b7416893e2bb241dbd2d27ce952230d6b251cdb21b6e512ca6e0c python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:16Z] $ traced ctl release-add /home/runner/work/_temp/deploy-work/releases/fdbpin
+[aegisctl 2026-12-20T09:18:16Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:16Z] pulling the db image docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 through Compose (service db)
+[aegisctl 2026-12-20T09:18:22Z] release fdbpin verified from staged copies: signature, image sha256:c4e265ca3546, bundle, artifact
+[aegisctl 2026-12-20T09:18:22Z]   db: docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 present as sha256:69e7693b7e20
+[aegisctl 2026-12-20T09:18:22Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:22Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker load -q -i /home/runner/work/_temp/deploy-work/home/releases/.add.su6_yqw4/image.tar
+  docker image inspect --format {{.Id}} sha256:c4e265ca35461d26b1e65034d94de5b070a1bbe070a729a1c9fc069cba027247
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistest5eb2985fb0cc --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/.add.su6_yqw4/bundle/compose.yaml pull --quiet --policy missing db
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true -e AEGIS_SECRET_KEY=<redacted> sha256:c4e265ca35461d26b1e65034d94de5b070a1bbe070a729a1c9fc069cba027247 python /app/manage.py schema_state --artifact
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:22Z] $ python3 - /home/runner/work/_temp/deploy-work/home/releases docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+0.1.0.dev0 {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+f1 {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+f2 {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+fdbpin {'db': ('docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328', 'sha256:69e7693b7e20'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+ffail {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+fnonatomic {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+fpartial {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+fpartialbad {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+fpartialfix {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+fslow {'db': ('docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1', 'sha256:f25b9aaeb9e8'), 'proxy': ('docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7', 'sha256:6e5bf6e6409f'), 'proxy-init': ('docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028', 'sha256:a820ce839666')}
+--- exit=0 expected==0 ok
+# The pinned official images on the host: content digests as pinned
+--- [2026-12-20T09:18:22Z] $ bash -c for r in 'docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1' 'docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7' 'docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028' "$(cat '/home/runner/work/_temp/deploy-work/releases/fdbpin.db-ref')"; do docker image inspect "$r" --format "$r -> id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}" || exit 1; done
+docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 -> id=sha256:f25b9aaeb9e85352b99b8362c08b64ff875366cbca7d3b3bfebd444a2946e666 platform=linux/arm64 repodigests=["postgres@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1"]
+docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 -> id=sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df platform=linux/arm64 repodigests=["caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7"]
+docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 -> id=sha256:a820ce839666adbdb54a031b78aee98577c9156cafbe011c8fd0589b12ead7f5 platform=linux/arm64 repodigests=["busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028"]
+docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 -> id=sha256:69e7693b7e20729cd21cdb936b66c8128533cfc143759aa5a8e450d575981d1c platform=linux/arm64 repodigests=["postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"]
+--- exit=0 expected==0 ok
+# Runtime image ids: db sha256:f25b9aaeb9e85352b99b8362c08b64ff875366cbca7d3b3bfebd444a2946e666 proxy sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df; fdbpin db sha256:69e7693b7e20729cd21cdb936b66c8128533cfc143759aa5a8e450d575981d1c
+# Twin releases (same names and migrations, other images) registered in a separate test home only
+--- [2026-12-20T09:18:22Z] $ ctl2 init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /home/runner/work/_temp/deploy-work/scratch/allowed_signers --project aegistest5eb2985fb0cctwin
+[aegisctl 2026-12-20T09:18:22Z] initialised /home/runner/work/_temp/deploy-work/home-twin; add the certificate source to /home/runner/work/_temp/deploy-work/home-twin/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:22Z] $ ctl2 release-add /home/runner/work/_temp/deploy-work/releases/f2-twin
+[aegisctl 2026-12-20T09:18:22Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:23Z] release f2 verified from staged copies: signature, image sha256:7d52d24966f9, bundle, artifact
+[aegisctl 2026-12-20T09:18:23Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:23Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:23Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:23Z] $ ctl2 release-add /home/runner/work/_temp/deploy-work/releases/fpartialfix-twin
+[aegisctl 2026-12-20T09:18:23Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T09:18:24Z] release fpartialfix verified from staged copies: signature, image sha256:0d53614a5e58, bundle, artifact
+[aegisctl 2026-12-20T09:18:24Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T09:18:24Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T09:18:24Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:18:24Z] $ python3 -c import json;[print(r, json.load(open('/home/runner/work/_temp/deploy-work/releases/'+r+'/release.json'))['image']['id']) for r in ('f2','f2-twin','fpartialfix','fpartialfix-twin')]
+f2 sha256:466a5e05a0795e2d2193b3b1abf68d918b6daa04c87b23ccceb0427dcf7d19dd
+f2-twin sha256:7d52d24966f95ec721b8e77a0beff0667fc34eededb4ba63927a43718c9e6330
+fpartialfix sha256:85430a913742315655b61ce0fcd15927cb18d8be33181d885e23d31387f7fddf
+fpartialfix-twin sha256:0d53614a5e58689b32ba95003a061fcfa7132a4feb7a9430fe6e7083736ead3f
+--- exit=0 expected==0 ok
+# Refused: installing or updating to a release that is not registered
+--- [2026-12-20T09:18:24Z] $ ctl install not-a-release
+[aegisctl 2026-12-20T09:18:24Z] REFUSED: certificate source incomplete, missing in /home/runner/work/_temp/deploy-work/home/certs: ['cert.pem', 'key.pem']
+--- exit=5 expected==5 ok

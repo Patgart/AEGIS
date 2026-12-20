@@ -1,0 +1,137 @@
+### 80-acme-local-ca — started 2026-12-20T09:28:15Z
+# Each mode names exactly one certificate source (offline caddy adapt of the shipped configuration)
+--- [2026-12-20T09:28:16Z] $ python3 -c import json,sys;d=json.load(open('/home/runner/work/_temp/deploy-work/scratch/adapt-files.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('files','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)
+files load_files []
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:16Z] $ python3 -c import json,sys;d=json.load(open('/home/runner/work/_temp/deploy-work/scratch/adapt-internal.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('internal','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)
+internal  [{'module': 'internal'}]
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:16Z] $ python3 -c import json,sys;d=json.load(open('/home/runner/work/_temp/deploy-work/scratch/adapt-acme.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('acme','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)
+acme  [{'ca': 'https://acme.test:9000/acme/local/directory', 'email': 'ops@aegis.test', 'module': 'acme'}]
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:16Z] $ python3 -c import json,sys;d=json.load(open('/home/runner/work/_temp/deploy-work/scratch/adapt-acme-private.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('acme-private','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)
+acme-private  [{'ca': 'https://acme.test:9000/acme/local/directory', 'email': 'ops@aegis.test', 'module': 'acme', 'trusted_roots_pem_files': ['/certs/acme-root.pem']}]
+--- exit=0 expected==0 ok
+# F-018 (GHSA-mgcc-cww5-fp2q): go-jose v3 parses client-supplied JWKs only in Caddy's ACME server (acme_server handler, smallstep acme/api); no shipped mode configures it
+--- [2026-12-20T09:28:16Z] $ python3 - /home/runner/work/_temp/deploy-work/scratch
+adapt-acme-private.json http handlers: ['headers', 'reverse_proxy', 'subroute'] pki: ['local']
+adapt-acme.json http handlers: ['headers', 'reverse_proxy', 'subroute'] pki: ['local']
+adapt-files.json http handlers: ['headers', 'reverse_proxy', 'subroute'] pki: ['local']
+adapt-internal.json http handlers: ['headers', 'reverse_proxy', 'subroute'] pki: ['local']
+adapt-relay-files.json http handlers: ['headers', 'reverse_proxy', 'subroute'] pki: ['local']
+acme_server handlers in shipped configurations: 0
+--- exit=0 expected==0 ok
+# Refused configuration: ACME without an explicit directory
+--- [2026-12-20T09:28:16Z] $ ctl start
+[aegisctl 2026-12-20T09:28:16Z] REFUSED: ACME needs an explicit https directory URL and an account email
+--- exit=5 expected==5 ok
+# Local ACME CA fixture on the ingress network (no public CA)
+--- [2026-12-20T09:28:16Z] $ docker run -d --name aegistest9cdb73203150-acme-ca --network aegistest9cdb73203150_ingress --network-alias acme.test --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 10003:10003 --tmpfs /data:uid=10003,gid=10003,mode=0700 --tmpfs /config:uid=10003,gid=10003,mode=0700 -v /home/runner/work/AEGIS/AEGIS/deploy/tests/fixtures/acme-ca:/etc/acme-fixture:ro docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 caddy run --config /etc/acme-fixture/Caddyfile --adapter caddyfile
+c43df0902590d824614503fb70109bf9a105e13a9e238116ed917da743d23a36
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:16Z] $ openssl x509 -in /home/runner/work/_temp/deploy-work/scratch/acme-root.pem -noout -subject -fingerprint -sha256
+subject=CN = AEGIS test ACME fixture CA - 2026 ECC Root
+sha256 Fingerprint=BB:35:1C:80:55:0A:6C:86:A8:A3:0B:DD:F8:66:4B:8B:E0:07:7F:0C:2C:11:15:A2:D5:2B:26:15:83:32:78:44
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:16Z] $ ctl start
+ Container aegistest9cdb73203150-db-1  Running
+ Container aegistest9cdb73203150-app-1  Running
+ Container aegistest9cdb73203150-proxy-1  Recreate
+ Container aegistest9cdb73203150-proxy-1  Recreated
+ Container aegistest9cdb73203150-db-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Starting
+ Container aegistest9cdb73203150-proxy-init-1  Started
+ Container aegistest9cdb73203150-db-1  Healthy
+ Container aegistest9cdb73203150-app-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Exited
+ Container aegistest9cdb73203150-app-1  Healthy
+ Container aegistest9cdb73203150-proxy-1  Starting
+ Container aegistest9cdb73203150-proxy-1  Started
+ Container aegistest9cdb73203150-proxy-1  Waiting
+ Container aegistest9cdb73203150-db-1  Waiting
+ Container aegistest9cdb73203150-app-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Exited
+ Container aegistest9cdb73203150-app-1  Healthy
+ Container aegistest9cdb73203150-db-1  Healthy
+ Container aegistest9cdb73203150-proxy-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:18Z] $ svc_image proxy sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c
+proxy: sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c running (want sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c)
+--- exit=0 expected==0 ok
+# ACME issuance observed: 1
+--- [2026-12-20T09:28:19Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/acme-root.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:19Z] $ bash -c openssl s_client -connect 127.0.0.1:8443 -servername aegis.test -CAfile '/home/runner/work/_temp/deploy-work/scratch/acme-root.pem' -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName -dates
+subject=
+issuer=CN = AEGIS test ACME fixture CA - ECC Intermediate
+X509v3 Subject Alternative Name: critical
+    DNS:aegis.test
+notBefore=Dec 20 09:27:18 2026 GMT
+notAfter=Dec 20 21:28:18 2026 GMT
+--- exit=0 expected==0 ok
+# No fallback: the served certificate is not from Caddy's internal CA or the operator CA
+--- [2026-12-20T09:28:19Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/caddy-root.pem /readyz
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+ http=000
+--- exit=60 expected=!0 ok
+--- [2026-12-20T09:28:19Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+ http=000
+--- exit=60 expected=!0 ok
+--- [2026-12-20T09:28:19Z] $ bash -c docker logs 'aegistest9cdb73203150-proxy-1' 2>&1 | grep -iE 'obtain|certificate obtained|acme' | cut -c1-400 | tail -12
+{"level":"info","ts":1797758898.4846342,"logger":"http","msg":"ACME account has empty status; registering account with ACME server","contact":["mailto:ops@aegis.test"],"location":""}
+{"level":"info","ts":1797758898.4849238,"logger":"http","msg":"creating new account because no account for configured email is known to us","email":"ops@aegis.test","ca":"https://acme.test:9000/acme/local/directory","error":"open /data/caddy/acme/acme.test-9000-acme-local-directory/users/ops@aegis.test/ops.json: no such file or directory"}
+{"level":"info","ts":1797758898.4892404,"logger":"http","msg":"new ACME account registered","contact":["mailto:ops@aegis.test"],"status":"valid"}
+{"level":"info","ts":1797758898.4902935,"logger":"http","msg":"waiting on internal rate limiter","identifiers":["aegis.test"],"ca":"https://acme.test:9000/acme/local/directory","account":"ops@aegis.test"}
+{"level":"info","ts":1797758898.4903035,"logger":"http","msg":"done waiting on internal rate limiter","identifiers":["aegis.test"],"ca":"https://acme.test:9000/acme/local/directory","account":"ops@aegis.test"}
+{"level":"info","ts":1797758898.4903212,"logger":"http","msg":"using ACME account","account_id":"https://acme.test:9000/acme/local/account/i7rsoLeHsdvPXHwZ2JwPTGp3D6LOGwU6","account_contact":["mailto:ops@aegis.test"]}
+{"level":"info","ts":1797758898.4920964,"logger":"http.acme_client","msg":"trying to solve challenge","identifier":"aegis.test","challenge_type":"tls-alpn-01","ca":"https://acme.test:9000/acme/local/directory"}
+{"level":"info","ts":1797758898.7464437,"logger":"http.acme_client","msg":"authorization finalized","identifier":"aegis.test","authz_status":"valid"}
+{"level":"info","ts":1797758898.746468,"logger":"http.acme_client","msg":"validations succeeded; finalizing order","order":"https://acme.test:9000/acme/local/order/gzKtNYAglXuWgorBU6z5CUdiAWahmb2Y"}
+{"level":"info","ts":1797758898.7487702,"logger":"http.acme_client","msg":"successfully downloaded available certificate chains","count":1,"first_url":"https://acme.test:9000/acme/local/certificate/wd5keEPadtP3ptoeBT9VGvVV4Mw06vlL"}
+{"level":"info","ts":1797758898.7499065,"logger":"tls.obtain","msg":"certificate obtained successfully","identifier":"aegis.test","issuer":"acme.test:9000-acme-local-directory"}
+{"level":"info","ts":1797758898.7499566,"logger":"tls.obtain","msg":"releasing lock","identifier":"aegis.test"}
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:19Z] $ docker rm -f aegistest9cdb73203150-acme-ca
+aegistest9cdb73203150-acme-ca
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:19Z] $ ctl start
+ Container aegistest9cdb73203150-db-1  Running
+ Container aegistest9cdb73203150-app-1  Running
+ Container aegistest9cdb73203150-proxy-1  Recreate
+ Container aegistest9cdb73203150-proxy-1  Recreated
+ Container aegistest9cdb73203150-proxy-init-1  Starting
+ Container aegistest9cdb73203150-db-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Started
+ Container aegistest9cdb73203150-db-1  Healthy
+ Container aegistest9cdb73203150-app-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Exited
+ Container aegistest9cdb73203150-app-1  Healthy
+ Container aegistest9cdb73203150-proxy-1  Starting
+ Container aegistest9cdb73203150-proxy-1  Started
+ Container aegistest9cdb73203150-app-1  Waiting
+ Container aegistest9cdb73203150-proxy-init-1  Waiting
+ Container aegistest9cdb73203150-proxy-1  Waiting
+ Container aegistest9cdb73203150-db-1  Waiting
+ Container aegistest9cdb73203150-proxy-1  Healthy
+ Container aegistest9cdb73203150-proxy-init-1  Exited
+ Container aegistest9cdb73203150-app-1  Healthy
+ Container aegistest9cdb73203150-db-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:28:21Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok

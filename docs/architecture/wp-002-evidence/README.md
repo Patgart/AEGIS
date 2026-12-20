@@ -17,6 +17,7 @@ Discovery evidence for COORD-20261214-PO-007, the corrections in COORD-20261214-
 | `logs/run-71a811c-amd64/`, `logs/run-71a811c-arm64/` | Raw logs of the recorded r3 runs (sections 00–99 including 73), `console.txt` and the Syft package table |
 | `logs/run-9d8dfd0-amd64/`, `logs/run-9d8dfd0-arm64/` | Raw logs of the r2 runs reviewed in PO-010 (kept for history) |
 | `logs/run-41f7876/` | Raw logs of the r1 run reviewed in PO-008 (kept for history) |
+| `exact-candidate-readiness.md`, `logs/run-2dbe965-{amd64,arm64}/`, `logs/run-2dbe965-amd64-rerun/`, `logs/run-2dbe965-pg19-amd64/` | COORD-20261220-PO-002 readiness packet for the product deployment suite at `2dbe965`: candidate identity, criteria map, amd64 image-size account (layer inventory), official-image gate results and survey. Per-run generated keys redacted. |
 | `../../../.github/workflows/wp002-deployment-probe.yml` | Discovery-only workflow that runs the probe on disposable GitHub-hosted runners |
 
 ## Recorded r3 runs (F-014)

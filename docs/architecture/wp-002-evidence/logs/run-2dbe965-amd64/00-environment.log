@@ -1,0 +1,41 @@
+### 00-environment — started 2026-12-20T09:16:54Z
+--- [2026-12-20T09:16:54Z] $ git -C /home/runner/work/AEGIS/AEGIS rev-parse HEAD
+2dbe96527b2ca5bf42961119f4ae0496f6a0333e87a1dfc1ec92fbe2f3717528
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ git -C /home/runner/work/AEGIS/AEGIS status --porcelain
+--- exit=0 expected=~ info
+--- [2026-12-20T09:16:54Z] $ uname -a
+Linux ip-10-0-135-144 7.0.0-1018-aws #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ docker version --format {{.Server.Version}} / client {{.Client.Version}} / {{.Server.Os}}/{{.Server.Arch}}
+28.0.4 / client 28.0.4 / linux/amd64
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ docker info --format storage={{.Driver}} {{.DriverStatus}} ipv6-iptables={{.SecurityOptions}}
+storage=overlay2 [[Backing Filesystem extfs] [Supports d_type true] [Using metacopy false] [Native Overlay Diff true] [userxattr false]] ipv6-iptables=[name=apparmor name=seccomp,profile=builtin name=cgroupns]
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ docker compose version
+Docker Compose version v2.38.2
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ openssl version
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ ssh -V
+OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:54Z] $ python3 --version
+Python 3.12.3
+--- exit=0 expected==0 ok
+# Psycopg variant: system; stop after section: 99
+# Product runtime pins: db docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 proxy docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 proxy-init docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+--- [2026-12-20T09:16:54Z] $ bash -c docker image inspect 'nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de'
+docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:57Z] $ bash -c docker image inspect 'docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7'
+docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:16:58Z] $ bash -c docker image inspect 'anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a'
+docker.io/anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+--- exit=0 expected==0 ok
+--- [2026-12-20T09:17:00Z] $ bash -c docker image inspect 'anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c'
+docker.io/anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+--- exit=0 expected==0 ok

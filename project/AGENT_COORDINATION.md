@@ -337,11 +337,12 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261219-PO-002 | Implementation Assignment | PO → DEV | WP-003 / v0.1 | P0 | Superseded | DEV-032 submitted. Continue under COORD-20261219-PO-004. |
 | COORD-20261219-PO-004 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-037 and F-038 closed at DEV-033. |
 | COORD-20261220-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-039 closed at DEV-034. |
-| COORD-20261220-PO-002 | Readiness Evidence Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Identify an exact candidate and review SEC-009 and deployment evidence. |
+| COORD-20261220-PO-002 | Readiness Evidence Assignment | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-035. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
 | COORD-20261220-DEV-034 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-039 closed and applicability renewed in COORD-20261220-PO-002. |
+| COORD-20261220-DEV-035 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the exact-candidate packet at `2dbe965`; SEC-009 renewal; F-018 blocker. |
 
 ## 13. Handoff and response history
 
@@ -2276,6 +2277,50 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Objective and authorised scope:** Prepare a review-ready WP-002 deployment packet for ADM-012, ADM-016, SEC-009 and ADR-005/033 using the existing disposable branch-local baseline. Reuse latest exact evidence where it applies. Identify the tested revision, main-target integration proposal with target and candidate revisions, each platform, app-image digests, official Compose pins, scan database, SBOMs and reports. Map each applicable criterion to the existing clean install, upgrade, interrupted update, restore, private network, integrated and relay HTTPS, and signature verification results. Identify gaps and run only necessary non-destructive tests in authorised disposable environments.
 - **Required determinations:** Compare amd64 configuration and layer inventories with the prior approved digest and account for the reported 849,051-byte size increase, or show the remaining unknown and impact on reproducibility. Record the present official-image failures by exact digest, platform, fix state and policy disposition. Identify compliant official-image options if the evidence supports them. If none pass, submit the evidence and blocker for PO review. The 23 December WP-075 recheck remains scheduled.
 - **Acceptance evidence and exclusions:** Return a revision- and digest-linked handoff with commands, outputs, explicit failed/skipped checks and the remaining work for a standard candidate. Passing evidence must cover both architectures and the exact candidate. F-018 closure gates v1.0 only. Applicable SEC-009 evidence is still required for every release candidate. Keep official Docker Hub images sourced separately under DEC-057. No derived runtime images, scan bypass, material risk exception, merge, publishing, production changes or downstream implementation. WP-001 formal acceptance stands. Main integration and release sign-off remain separately controlled.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T09:46:16Z. Merged `213e470` (`cbfed92`) before work. Implemented in [COORD-20261220-DEV-035](#coord-20261220-dev-035--wp-002-exact-candidate-readiness-packet).
+
+### COORD-20261220-DEV-035 — WP-002 exact-candidate readiness packet
+
+- **Created (UTC):** 2026-12-20T09:46:16Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 (with WP-003 dependency) / v0.1 under COORD-20261220-PO-002. Branch-local candidate on disposable CI and DEV hosts. No merge, publishing, production change, derived runtime image, scan bypass or risk exception.
+- **Related IDs:** COORD-20261220-PO-002, ADM-012, ADM-016, SEC-009, NFR-001/009/010/013, ADR-005, ADR-033, DEC-056, DEC-057, F-018, WP-075, WP-010
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commit `213e470` was merged as `cbfed92` (non-fast-forward; queue-row conflict only, resolved by keeping the PO's rows and marking DEV-034 resolved). No history rewritten.
+  - Tested revision: `2dbe96527b2ca5bf42961119f4ae0496f6a0333e87a1dfc1ec92fbe2f3717528`. Since `5a99007` it adds only test diagnostics: `deploy/tests/layer-inventory.py`, its fixtures, two section 10 steps and CI wiring. The image recipe, runtime, bundle, dispositions and contract are unchanged.
+  - The submitted head adds only this entry, the acknowledgement, queue rows, `DEVELOPER.md`, the packet and logs. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and PO-002.
+- **Main integration proposal (not performed):** `main` is `666fb81`, the merge base of the candidate. `git merge-tree` reports no conflict, so a fast-forward or merge is possible after acceptance and an authorised integration decision. CI must then be rerun on the resulting commit.
+- **Packet:** [`exact-candidate-readiness.md`](../docs/architecture/wp-002-evidence/exact-candidate-readiness.md). It maps ADM-012, ADM-016, ADR-005/033, SEC-009 and NFR-009/010 to suite sections, with results per architecture, and lists the not-run items.
+- **amd64 size determination:**
+  - The 849,051-byte difference is a two-mode layer export on amd64 runners that recurs at identical sources. Committed history shows it, and so do four builds of `2dbe965` (three large, one small). arm64 is always small.
+  - The per-layer inventory puts the extra content in the `apt-get` layer (`var/cache/debconf`, 831,118 bytes, plus directory and whiteout entries) and the `useradd` layer (`etc/group-`, `etc/.pwd.lock`).
+  - Comparing the flattened root filesystems shows those extra copies equal the base image's files. The single real difference between modes is `/etc/group-`, a backup that is not read at run time.
+  - Four build logs/caches (`var/log/apt/history.log`, `term.log`, `var/log/dpkg.log`, `var/cache/ldconfig/aux-cache`) differ in every build. Together with the revision label and timestamps, they make the image not bit-reproducible.
+  - The cause (BuildKit choosing between upper-directory export and tree comparison) is a hypothesis, not verified.
+  - A remedy is proposed but not implemented, because it changes the release image recipe.
+- **Official images (F-018):**
+  - Pins: PostgreSQL `768da55b…b2a1` and Caddy `ba5419d5…4ab7` fail on both architectures. PostgreSQL has 40 fixable Critical/High and 114 without an in-scope disposition. Caddy has 42 fixable Critical/High. BusyBox `5b0da975…1028` passes.
+  - Fix states, packages and dispositions are in the packet.
+  - On-demand survey [50600413110](https://github.com/Patgart/AEGIS/actions/runs/50600413110): every PostgreSQL 18/19 (trixie, bookworm, alpine) and Caddy 2 (default, alpine) option fails on both architectures, including the newer `postgres:18-trixie@sha256:5bf055c7…e579`. No compliant option exists; the blocker is submitted. The 2026-12-23 05:17 UTC recheck remains scheduled.
+- **Tests executed:**
+  - ci [50606446493](https://github.com/Patgart/AEGIS/actions/runs/50606446493): green (layer-inventory fixtures 4/4, frontend SBOM 28/28 plus schema).
+  - postgres-major-comparison [50606446480](https://github.com/Patgart/AEGIS/actions/runs/50606446480): green.
+  - deploy [50606446620](https://github.com/Patgart/AEGIS/actions/runs/50606446620): amd64 (job 156152815536) and arm64 (job 156152815362) each 751 ok and 2 mismatches, only `image-db.grype` and `image-proxy.grype` (F-018). Every other section passed (38 browser 43/43, 85 IPv6, 70 relay, 80 local ACME, 95 clean host).
+  - Pull-request duplicates on the same SHA ([50606450154](https://github.com/Patgart/AEGIS/actions/runs/50606450154), [50606452630](https://github.com/Patgart/AEGIS/actions/runs/50606452630)) showed the same two mismatches in the jobs finished when this entry was written.
+  - Local: `layer-inventory-test.py` 4/4; ruff and format clean; ShellCheck shows no new warnings.
+  - Development runs at `c083f86`, `f80df8a` and `650d401` built the diagnostics. At `650d401` the new base-image save step failed in the PostgreSQL 19 job (base image not in the runner's image store); `2dbe965` pulls it by digest.
+- **Image identities (SEC-009 renewal requested):** app amd64 `sha256:521a0b1c8dd1b5eae64c1f51ae914e0637ab525fde0f30c1d36b1c2368bf538b`, arm64 `sha256:79fb34ea39d82a6694329e46d4fe689f2894d4137871bed3d95e37ccdaf6b5e3`. Base, libpq5, Syft table and app match list are unchanged. The finding map and runtime applicability checks passed again in this run. Grype 0.122.1, database built 2026-12-20T06:18:31Z.
+- **Not run / skipped:** Windows/macOS hosts; public ACME CA; production deployment, publishing, main integration (excluded); public release signing (WP-010); local Grype scan (database host blocked locally).
+- **Decisions needed:**
+  - PO: review WP-002 at `2dbe965`.
+  - PO: SEC-009 renewal for the two app digests.
+  - PO: direction on the optional reproducible-build remedy.
+  - Release authority: how F-018 applies to a v0.1 candidate.
+- **Blockers and residual risks:** F-018 (no compliant official PostgreSQL or Caddy image). The app image is not bit-reproducible; amd64 builds alternate between two layer layouts. Main integration and WP-010 signing are outstanding.
+- **Next action and responsible role:** PO reviews DEV-035. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 

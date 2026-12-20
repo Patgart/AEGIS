@@ -8,16 +8,16 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-20T07:55:23Z |
+| Last updated (UTC) | 2026-12-20T09:46:16Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-003 — Application shell, API and internationalisation (branch-local development candidate under COORD-20261219-PO-002 / DEC-059). WP-075 carries F-018 (gates v1.0 only). WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | PO-001 (2026-12-20, `5b27843`) closed F-037/F-038 for the `bccdce8` digests and raised F-039 (section 90 asserted a fixed count of 5 npm components). Submitted as COORD-20261220-DEV-034: `frontend-sbom.py included` verifies the merged SBOM's npm components equal the verified fragment by full identity at any bundle size, with missing/substituted/extra controls. Evidence: `docs/architecture/wp-003-evidence/sbom-component-identity.md`. |
-| Authorised scope | PO-001 2026-12-20: correct F-039 only in WP-003 (disposable local/CI hosts). Excluded: new runtime dependency, protected routes, scan bypass, risk exceptions, merge, publishing, production deployment and dependent work packages. |
+| Primary work package | WP-002 — Container deployment and controlled migrations (exact-candidate readiness under COORD-20261220-PO-002), with WP-003 blocked on it. WP-075 carries F-018 (gates v1.0 only). WP-001 Accepted at `75b44e1dd490` (PO-007). |
+| Current state | PO-002 (2026-12-20, `213e470`) closed F-039, renewed SEC-009 for the `5a99007` digests and assigned the WP-002 exact-candidate packet. Submitted as COORD-20261220-DEV-035 at tested `2dbe965`: criteria-to-evidence map, the amd64 size account (two-mode layer export; only `/etc/group-` and four build logs/caches differ), the F-018 gate results and an options survey (no compliant PostgreSQL/Caddy). Packet: `docs/architecture/wp-002-evidence/exact-candidate-readiness.md`. |
+| Authorised scope | PO-002 2026-12-20: WP-002 readiness evidence on the branch-local baseline; necessary non-destructive tests in disposable environments. Excluded: derived runtime images, scan bypass, risk exceptions, merge, publishing, production changes and downstream implementation. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `4af2e44` (DEV-033); PO commit `5b27843` (PO-001, not a descendant of the DEV head) merged as `5897973` (queue-row conflict only). `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-001. |
-| Last implementation / tested revision | `5a9900705c4d` (F-039). ci 50596281224 green; PG19 50596281271 green; deploy 50596281232: 749 ok per architecture (90 67/2, 38 100/0, browser 43/43), only the two F-018 gates fail. App images amd64 `sha256:abe2a0b8…70ae`, arm64 `sha256:1ad9c447…4521` (same package inventory and match list as `bccdce8`). |
-| Current objective | PO review of DEV-034 (F-039; SEC-009 renewal for the new digests); WP-075 official-image recheck 2026-12-23 05:17 UTC |
-| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); DEV-034 submitted, not reviewed. |
+| Working-tree status at session start | Branch at `289e8ee` (DEV-034); PO commit `213e470` merged as `cbfed92` (queue-row conflict only). `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-002. |
+| Last implementation / tested revision | `2dbe96527b2c` (test diagnostics only since `5a99007`). ci 50606446493 green; PG19 50606446480 green; deploy 50606446620: 751 ok per architecture, only the two F-018 gates fail. App images amd64 `sha256:521a0b1c…538b`, arm64 `sha256:79fb34ea…b5e3`. |
+| Current objective | PO review of DEV-035 (WP-002 packet, SEC-009 renewal for the new digests, F-018 blocker); WP-075 official-image recheck 2026-12-23 05:17 UTC |
+| Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 (WP-002 readiness) submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
 ## Completed this session (with evidence)
@@ -103,13 +103,14 @@
 - **WP-003 default-route candidate (PO-002, 2026-12-19, DEV-032).** Meta and shell registered in `aegis.urls`; frontend in the app image; option C from the installation proxy mode via Compose; suite 20/25/37/38/65/90 and the PG19 workflow updated; candidate image removed. Tested `d584e91`: 725 ok per architecture, only the F-018 gates fail. Evidence `docs/architecture/wp-003-evidence/default-route-candidate.md`.
 - **WP-003 supply-chain corrections (PO-004, DEV-033).** Frontend CycloneDX fragment (lock-reconciled, shipped, merged and gated in section 90, negative and positive controls, 19 fixtures + schema in CI); per-finding Perl/SQLite map and digests. Tested `bccdce8`: 745 ok per architecture, only F-018 gates fail. Evidence `docs/architecture/wp-003-evidence/supply-chain-corrections.md`.
 - **WP-003 F-039 (PO-001 2026-12-20, DEV-034).** Section 90 count assertion replaced by `frontend-sbom.py included` (merged SBOM npm components = verified fragment by full identity, any bundle size); missing/substituted/extra controls on the real SBOM; 28 fixtures + schema in CI. Tested `5a99007`: 749 ok per architecture, only F-018 gates fail. Evidence `docs/architecture/wp-003-evidence/sbom-component-identity.md`.
+- **WP-002 exact-candidate packet (PO-002 2026-12-20, DEV-035).** Layer-inventory diagnostics (`deploy/tests/layer-inventory.py`, 4 CI fixtures) explain the amd64 size modes; criteria map, official-image gate results and survey (no compliant PostgreSQL/Caddy). Tested `2dbe965`: 751 ok per architecture, only F-018 gates fail. Evidence `docs/architecture/wp-002-evidence/exact-candidate-readiness.md`.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001 | PO-001 (2026-12-20) answered in DEV-034; WP-075 recheck due 2026-12-23 05:17 UTC (PO-003) |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034 | DEV-034 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001/002 | PO-002 (2026-12-20) answered in DEV-035; WP-075 recheck due 2026-12-23 05:17 UTC (PO-003) |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034 (reviewed by PO), COORD-20261220-DEV-035 | DEV-035 open; awaiting PO review |
 
 ## Required approvals and decisions
 
