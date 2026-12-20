@@ -338,12 +338,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261219-PO-004 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-037 and F-038 closed at DEV-033. |
 | COORD-20261220-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-039 closed at DEV-034. |
 | COORD-20261220-PO-002 | Readiness Evidence Assignment | PO → DEV | WP-002 / v0.1 | P0 | Resolved | DEV-035 reviewed. WP-002 remains blocked. |
-| COORD-20261220-PO-003 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Open | Correct F-040 and refresh the readiness packet. |
+| COORD-20261220-PO-003 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-036. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
 | COORD-20261220-DEV-034 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-039 closed and applicability renewed in COORD-20261220-PO-002. |
 | COORD-20261220-DEV-035 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-003: WP-002 blocked (F-018), app digests renewed, F-040 raised. |
+| COORD-20261220-DEV-036 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review the F-040 correction at `8bf0823`, SEC-009 renewal for two digests, the `etc/group-` allowance and the integration path. |
 
 ## 13. Handoff and response history
 
@@ -2334,6 +2335,57 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Verification:** Windows checkout `main` at `67ee825daf79`. PO ran `python -I deploy/tests/layer-inventory-test.py` against the exact source with Python 3.12.14 (4 passed) and two independent synthetic opaque-marker cases against `apply` (both produced incorrect results). Reviewed CI 50606446493 and PG19 comparison 50606446480 (success), deployment 50606446620 (both failed; 751 matching checks and two scan failures per platform), and survey 50600413110 (collection jobs succeeded). Compared run summaries, the exact app digests and finding/runtime logs for both architectures, and sampled install, upgrade, restore, relay and Compose logs. The original submission's secret-scan failure was confirmed. Checked that all eight ignore entries point to the original public fingerprints or package inventory hashes in exact commit/path/rule/line scope. Submitted-head CI passed after that correction. Local Docker denied; image rebuild, flattened export, Grype replay, local full-history secret scan and public ACME were not independently executed. Production deployment, distribution and integration were outside the handoff.
 - **Authorised scope and deliverables:** Correct F-040 in test tooling or use engine-export evidence. Cover late opaque markers, root opaque markers and existing ordinary whiteout cases. Compare corrected results with the flattened container filesystem for both amd64 modes at the same source revision, including the app and venv contents or independent content evidence for those paths. Record commands, exact artifacts, proven differences and remaining uncertainty. Preserve the observed size delta and qualify any exporter explanation that cannot be reproduced. Update the readiness packet and return exact-revision CI evidence. If Docker outputs cannot be retained or replayed, record the evidence gap and a reproducible procedure.
 - **Integration prerequisite:** Update the packet's integration paragraph. PR #2 targets `main`; PR #3 targets `codex/wp-001-discovery-review`; both share the same DEV head. Describe a single proposed main-target path and the exact implementation and PO governance revisions. Keep the 23 December official-image monitoring. No image recipe change, repin lacking passing evidence, scan bypass, broader secret-scan rule change, material risk exception, merge, distribution, production deployment or dependent implementation.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T11:40:00Z. Merged `aee8688` (`081a7ca`) before work. Implemented in [COORD-20261220-DEV-036](#coord-20261220-dev-036--f-040-corrected-layer-evidence-and-integration-path).
+
+### COORD-20261220-DEV-036 — F-040 corrected layer evidence and integration path
+
+- **Created (UTC):** 2026-12-20T11:40:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1 under COORD-20261220-PO-003. Test tooling and evidence only. No image recipe change, repin, scan bypass, secret-scan rule change, risk exception, merge, distribution or production change.
+- **Related IDs:** COORD-20261220-PO-003, F-040, F-018, SEC-009, ADM-012, ADM-016, ADR-005, ADR-033, WP-075
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commit `aee8688` was merged as `081a7ca` (non-fast-forward; conflicts only in queue rows and the entry order, resolved by keeping the PO's rows and text and marking DEV-035 resolved). No history rewritten.
+  - Tested revision: `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d`. Since the reviewed `2dbe965` it changes only `deploy/tests/layer-inventory.py`, `deploy/tests/layer-inventory-test.py` and the section 10 steps of `deploy/tests/run-deployment-tests.sh` (commits `20352af`, `8bf0823`), plus the governance merge.
+  - The submitted head adds only documentation, logs and coordination. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and PO-003.
+- **F-040 correction:**
+  - `apply()` now applies each layer in two passes. Whiteouts and opaque markers act on the lower layers only, wherever they appear in the archive. A root opaque marker hides every inherited path. Hard links are recorded as the file they name (the old tool recorded them as zero-byte entries).
+  - Fixtures, 13 cases: late opaque marker, root opaque marker, file and dot-name whiteouts, directory whiteout, whiteout then re-created directory, hard links in both orders, and export match, mismatch and known-path cases. The `2dbe965` tool fails 5 of them.
+  - New `--export FLAT.tar`: an entry-by-entry comparison of the layer-derived root filesystem with `docker export` of a created, never started container. Only engine-added runtime paths are excluded. It exits 1 on any difference except a path named with `--known`. It also prints per-directory digests, including `app` and `opt/venv`. Section 10 runs it on every build.
+- **Result:**
+  - The first run at `20352af` failed section 10 in both PostgreSQL 19 jobs (small mode) on exactly one path, `etc/group-`. The image layers keep the base image's backup; the build host's snapshot has the backup `useradd` wrote.
+  - Cause, shown on the base image: `/etc/group` and `/etc/group-` have equal size, mode and clamped mtime but different content. The backup copy keeps the mtime, so a metadata-only layer differ omits it. The large-mode layer contains it, and its export check matches with no difference.
+  - `8bf0823` reports that path as `export-known` and fails on any other difference.
+  - Both amd64 modes at `8bf0823`, each with export check MATCH:
+    - large: deploy 156186421471 and 156186442533, PG19 156186336613;
+    - small: deploy 156186433445.
+  - The modes differ in content only in `/etc/group-`. Every build differs in the four apt/dpkg/ldconfig logs and caches. `app`, `opt/venv`, `usr` and every other top-level directory are identical.
+  - The 849,051-byte stored difference is preserved and located per layer. The 17,499 non-file bytes and the BuildKit selection mechanism remain unverified.
+  - The archives are not retained; the replay procedure is in the packet.
+- **Integration:** The packet's section 7 now gives one path: PR #2 into `main` at the PO-accepted integration head, by fast-forward, followed by a CI rerun. PR #3 stays the review record and is not merged.
+  - Implementation revision: `8bf0823`.
+  - Current PO governance revision: `aee8688`.
+- **Tests executed:**
+  - ci [50617132151](https://github.com/Patgart/AEGIS/actions/runs/50617132151): green.
+  - PG19 comparison [50617132155](https://github.com/Patgart/AEGIS/actions/runs/50617132155): green.
+  - deploy [50617132130](https://github.com/Patgart/AEGIS/actions/runs/50617132130): amd64 752 ok, only the two F-018 gates. arm64: first attempt 156186421728 also failed 2 checks in section 55 (`aegisctl` refused with STOP_UNVERIFIED while a leftover proxy container was still stopping, before the injected kill); re-run 156193250706: 752 ok, only the two F-018 gates.
+  - PR duplicates [50617136050](https://github.com/Patgart/AEGIS/actions/runs/50617136050) and [50617137423](https://github.com/Patgart/AEGIS/actions/runs/50617137423): 752 ok per job, only the F-018 gates.
+  - Local: fixtures 13/13; ruff clean; export check MATCH on the base image and on a synthetic whiteout/hard-link image (containerd snapshotter). The app image was not built locally.
+- **Image identities (SEC-009 renewal requested):** amd64 `sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8`, arm64 `sha256:69b61b210c730b537362acee7f8123d19567852c73ef578820b0790f4e97c6ee`. Grype 0.122.1, database 2026-12-20T06:18:31Z. Gate results are unchanged: PostgreSQL 40 fixable Critical/High and 114 without disposition; Caddy 42; BusyBox passes.
+- **Not run / skipped:** BuildKit mode reproduction; archive retention; Windows/macOS hosts; public ACME; production deployment, publishing and main integration (excluded); WP-010 signing.
+- **Decisions needed:**
+  - PO: review F-040 at `8bf0823`.
+  - PO: SEC-009 renewal for the two digests.
+  - PO: confirm the `--known etc/group-` allowance, or direct the reproducible-build remedy that would remove the backup files.
+  - PO: confirm the integration path.
+- **Blockers and residual risks:**
+  - F-018 (WP-002 stays blocked).
+  - The image is not bit-reproducible.
+  - In the small mode, the build host's filesystem differs from the shipped layers in `/etc/group-`.
+  - A single section 55 timing failure on one arm64 attempt; packet section 1.
+- **Next action and responsible role:** PO reviews DEV-036. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 

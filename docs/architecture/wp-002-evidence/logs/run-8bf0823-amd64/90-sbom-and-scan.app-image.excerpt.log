@@ -1,0 +1,1074 @@
+### 90-sbom-and-scan — started 2026-12-20T11:19:02Z
+# Pinned base image of the app (its SBOM decides which app components are inherited)
+--- [2026-12-20T11:19:02Z] $ docker pull -q python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:19:02Z] $ docker image inspect python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e --format id={{.Id}} platform={{.Os}}/{{.Architecture}}
+id=sha256:4b302a36e2e5f3702c265b97b32bcc45fe0647c759ea0805e0a9ae593403cb4f platform=linux/amd64
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:19:02Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/base-image.tar python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:19:03Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/base-image.tar -o cyclonedx-json=/work/base-image.cdx.json
+[0000] ERROR failed to fetch latest version: Get "https://toolbox-data.anchore.io/syft/releases/latest/VERSION": dial tcp: lookup toolbox-data.anchore.io on 10.0.0.2:53: dial udp 10.0.0.2:53: connect: network is unreachable
+--- exit=0 expected==0 ok
+# app-image: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 on linux/amd64
+--- [2026-12-20T11:19:04Z] $ docker image inspect aegis-app-test:e18e383cdea6 --format id={{.Id}} platform={{.Os}}/{{.Architecture}} repodigests={{json .RepoDigests}}
+id=sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8 platform=linux/amd64 repodigests=[]
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:19:04Z] $ docker save -o /home/runner/work/_temp/deploy-work/scratch/app-image.tar aegis-app-test:e18e383cdea6
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:19:05Z] $ docker run --rm --network none -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+[0000] ERROR failed to fetch latest version: Get "https://toolbox-data.anchore.io/syft/releases/latest/VERSION": dial tcp: lookup toolbox-data.anchore.io on 10.0.0.2:53: dial udp 10.0.0.2:53: connect: network is unreachable
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:19:06Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-image.cdx.json -o json --file /work/app-image.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:04Z] $ sha256sum /home/runner/work/_temp/deploy-logs/app-image.cdx.json /home/runner/work/_temp/deploy-logs/app-image.grype.json
+c913f245d60a0725a2423c2ceeb7306cdd08db06bf28ac0ebcdb12c9f176bb68  /home/runner/work/_temp/deploy-logs/app-image.cdx.json
+3c91d5410c2f28e85bf7ab645314567e91f9d4d62e4c62feecd6a0fe61ce0136  /home/runner/work/_temp/deploy-logs/app-image.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:04Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));print(len(d['matches']),'matches in the raw report');db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'), 'schema', db.get('schemaVersion') or db.get('status',{}).get('schemaVersion')) /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json
+253 matches in the raw report
+scanner 0.122.1 database built 2026-12-20T06:18:31Z schema v6.1.11
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:04Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/amd64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+base image SBOM: /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 platform: linux/amd64
+grype db: {"built": "2026-12-20T06:18:31Z", "schemaVersion": "v6.1.11", "valid": true}
+253 matches in the raw report {'High': 79, 'Critical': 2, 'Medium': 86, 'Negligible': 73, 'Low': 13}
+Negligible CVE-2011-3374        apt 3.0.4 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2017-18018       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-5278        coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56391       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56392       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102473      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102474      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-53910       diffutils 1:3.10-4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-91094       dpkg 1.22.22 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54369       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54370       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2011-3374        libapt-pkg7.0 3.0.4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54371       libattr1 1:2.5.2-3 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libblkid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-42250       libbz2-1.0 1.0.8-6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2018-5709        libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2015-3276        libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-14159       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-17740       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2020-15719       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-22185       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libmount1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-137898      libpam-modules 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-modules-bin 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules-bin 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-runtime 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-runtime 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam0g 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam0g 1.7.0-5 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107161      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+High       CVE-2026-107161      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-152923      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-154739      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-154740      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-154741      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-154742      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2025-6141        libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libuuid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2022-0563        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2007-5686        login.defs 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       login.defs 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        mount 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-121481      openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2007-5686        passwd 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       passwd 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2011-4116        perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139841      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139842      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139843      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139845      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+High       CVE-2026-148636      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-15534       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-40558       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-82560       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-9538        perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-15367       python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-103995      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-107784      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115559      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115791      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-116566      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-147483      python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-16052       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2026-19552       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2005-2541        tar 1.35+dfsg-3.1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-18477       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-18508       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-5704        tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        util-linux 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=0 expected==0 ok
+# SQLite applicability (CVE-2026-119586 is in the sqlite3 shell's .recover): the shipping app image has the library, no sqlite3 shell
+--- [2026-12-20T11:20:04Z] $ docker image inspect aegis-app-test:e18e383cdea6 --format app image id={{.Id}} platform={{.Os}}/{{.Architecture}}
+app image id=sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8 platform=linux/amd64
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:04Z] $ docker run --rm --network none --read-only --cap-drop ALL --entrypoint python aegis-app-test:e18e383cdea6 -I -c 
+import os, shutil, stat, subprocess
+pkgs = subprocess.run(["dpkg-query", "-W", "-f", "${Package} ${Version}\n"], capture_output=True, text=True, check=True).stdout
+print("installed SQLite packages:", [p for p in pkgs.splitlines() if "sqlite" in p.lower()])
+assert not any(p.split()[0] in ("sqlite3", "sqlite3-tools") for p in pkgs.splitlines()), "sqlite3 shell package installed"
+assert shutil.which("sqlite3") is None, "sqlite3 on PATH"
+found = []
+for top in ("/usr", "/bin", "/sbin", "/opt", "/app", "/usr/local"):
+    for root, dirs, files in os.walk(top):
+        for f in files:
+            p = os.path.join(root, f)
+            st = os.lstat(p)
+            if f.startswith("sqlite3") and stat.S_ISREG(st.st_mode) and st.st_mode & 0o111 and not f.endswith((".so", ".py")) and ".so." not in f:
+                found.append(p)
+print("executable sqlite3* files:", found)
+assert not found
+print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")
+installed SQLite packages: ['libsqlite3-0 3.46.1-7+deb13u2']
+executable sqlite3* files: []
+PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:05Z] $ bash -c grep -i sqlite '/home/runner/work/_temp/deploy-logs/app-image.syft.txt'
+libsqlite3-0             3.46.1-7+deb13u2                   deb     
+--- exit=0 expected==0 ok
+# Syft's own JavaScript catalogue of /app/frontend (the bundle has no package manifest; the fragment below covers it)
+--- [2026-12-20T11:20:05Z] $ bash -c grep -iE ' (npm|javascript|node)| (react|react-dom|react-i18next|i18next|scheduler) ' '/home/runner/work/_temp/deploy-logs/app-image.syft.txt' || echo 'no JavaScript component catalogued'
+no JavaScript component catalogued
+--- exit=0 expected=~ info
+# F-037: the frontend component fragment shipped in the image (/app/frontend.cdx.json) is reconciled with the image's
+# bundle, inventory and notices and the reviewed lock file, validated against the CycloneDX 1.6 schema, merged into
+# the app SBOM and scanned with the same scanner, database and gate (app-candidate)
+--- [2026-12-20T11:20:05Z] $ bash -c docker run --rm --network none --entrypoint tar 'aegis-app-test:e18e383cdea6' -C /app -cf - frontend frontend.cdx.json | tar -xf - -C '/home/runner/work/_temp/deploy-work/scratch/image-frontend' && ls -l '/home/runner/work/_temp/deploy-work/scratch/image-frontend' && sha256sum '/home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json'
+total 12
+drwxr-xr-x 3 root root 4096 Dec 20 11:07 frontend
+-r--r--r-- 1 root root 5949 Dec 20 11:07 frontend.cdx.json
+a9fffb6d1581faf77ecb0cc8ac4725b4d29b70bafa8fb54aa35fb315e98382e5  /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:05Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py verify /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend /home/runner/work/AEGIS/AEGIS/frontend/package-lock.json
+PASS fragment = bundle inventory = lock: 5 components, notices present, none dev-only
+bundle manifest sha256 72c642019bd39472c0995f9224e348a593364cc00a9f52aa310879014db036c8
+package-lock sha256 549c4f5de4860792105e91afb01f830d77e78c4b960b78294ac55d8f65e7a31a
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:05Z] $ fvalidate /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json
+PASS CycloneDX 1.6 strict schema: frontend.cdx.json
+--- exit=0 expected==0 ok
+# Negative controls: a fragment that misses a bundled component, changes a version or lists a build-only tool fails
+--- [2026-12-20T11:20:07Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py verify /home/runner/work/_temp/deploy-work/scratch/frag-missing.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend /home/runner/work/AEGIS/AEGIS/frontend/package-lock.json
+FAIL missing from the fragment: pkg:npm/i18next@27.2.13
+--- exit=1 expected==1 ok
+--- [2026-12-20T11:20:07Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py verify /home/runner/work/_temp/deploy-work/scratch/frag-version.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend /home/runner/work/AEGIS/AEGIS/frontend/package-lock.json
+FAIL missing from the fragment: pkg:npm/i18next@27.2.13
+FAIL in the fragment but not bundled: pkg:npm/i18next@27.2.139
+--- exit=1 expected==1 ok
+--- [2026-12-20T11:20:07Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py verify /home/runner/work/_temp/deploy-work/scratch/frag-tool.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend /home/runner/work/AEGIS/AEGIS/frontend/package-lock.json
+FAIL in the fragment but not bundled: pkg:npm/vite@8.4.4
+--- exit=1 expected==1 ok
+# Negative control: the shipped fragment against a bundle whose inventory lost a component fails
+--- [2026-12-20T11:20:08Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py verify /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json /home/runner/work/_temp/deploy-work/scratch/frontend-short /home/runner/work/AEGIS/AEGIS/frontend/package-lock.json
+FAIL in the fragment but not bundled: pkg:npm/i18next@27.2.13
+FAIL bundle identity (manifest or lock SHA-256) differs
+--- exit=1 expected==1 ok
+--- [2026-12-20T11:20:08Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py merge /home/runner/work/_temp/deploy-work/scratch/app-image.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json /home/runner/work/_temp/deploy-work/scratch/app-candidate.cdx.json
+merged: 2804 image components + 6 frontend components -> app-candidate.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:08Z] $ fvalidate /home/runner/work/_temp/deploy-work/scratch/app-candidate.cdx.json
+PASS CycloneDX 1.6 strict schema: app-candidate.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:20:12Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-candidate.cdx.json -o json --file /work/app-candidate.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:21:12Z] $ sha256sum /home/runner/work/_temp/deploy-logs/app-candidate.cdx.json /home/runner/work/_temp/deploy-logs/app-candidate.grype.json
+3e3d8f2ac00415907202c4b24a8177ea9f683e47e090d4f1e98ed26271b0e7b9  /home/runner/work/_temp/deploy-logs/app-candidate.cdx.json
+0bf7f39f46eb017a8f6e0402148ef473cdf35fcac06b35ab94e0a0b412214c37  /home/runner/work/_temp/deploy-logs/app-candidate.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:21:12Z] $ python3 - /home/runner/work/_temp/deploy-work/scratch/app-candidate.cdx.json /home/runner/work/_temp/deploy-work/scratch/app-candidate.grype.json
+npm components in the candidate SBOM: ['pkg:npm/i18next@27.2.13', 'pkg:npm/react-dom@19.3.1', 'pkg:npm/react-i18next@18.0.3', 'pkg:npm/react@19.3.1', 'pkg:npm/scheduler@0.28.0']
+npm matches: []
+253 matches in the candidate report
+--- exit=0 expected==0 ok
+# F-039: the merged SBOM's npm components are exactly the verified fragment's (identity, not count)
+--- [2026-12-20T11:21:12Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py included /home/runner/work/_temp/deploy-work/scratch/app-candidate.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json
+PASS merged SBOM npm components = fragment: 5 (pkg:npm/i18next@27.2.13, pkg:npm/react-dom@19.3.1, pkg:npm/react-i18next@18.0.3, pkg:npm/react@19.3.1, pkg:npm/scheduler@0.28.0)
+--- exit=0 expected==0 ok
+# Negative controls: a merged SBOM that lost a frontend component or carries a substituted one fails
+--- [2026-12-20T11:21:12Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py included /home/runner/work/_temp/deploy-work/scratch/merged-missing.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json
+FAIL fragment component missing from the merged SBOM: pkg:npm/i18next@27.2.13
+--- exit=1 expected==1 ok
+--- [2026-12-20T11:21:12Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py included /home/runner/work/_temp/deploy-work/scratch/merged-substituted.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json
+FAIL fragment component missing from the merged SBOM: pkg:npm/i18next@27.2.13
+FAIL npm component in the merged SBOM but not in the fragment: pkg:npm/i18next@27.2.139
+--- exit=1 expected==1 ok
+--- [2026-12-20T11:21:12Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-candidate.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/amd64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+base image SBOM: /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 platform: linux/amd64
+grype db: {"built": "2026-12-20T06:18:31Z", "schemaVersion": "v6.1.11", "valid": true}
+253 matches in the raw report {'High': 79, 'Critical': 2, 'Medium': 86, 'Negligible': 73, 'Low': 13}
+Negligible CVE-2011-3374        apt 3.0.4 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2017-18018       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-5278        coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56391       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56392       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102473      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102474      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-53910       diffutils 1:3.10-4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-91094       dpkg 1.22.22 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54369       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54370       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2011-3374        libapt-pkg7.0 3.0.4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54371       libattr1 1:2.5.2-3 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libblkid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-42250       libbz2-1.0 1.0.8-6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2018-5709        libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2015-3276        libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-14159       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-17740       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2020-15719       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-22185       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libmount1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-137898      libpam-modules 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-modules-bin 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules-bin 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-runtime 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-runtime 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam0g 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam0g 1.7.0-5 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107161      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+High       CVE-2026-107161      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-152923      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-154739      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-154740      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-154741      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-154742      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2025-6141        libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libuuid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2022-0563        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2007-5686        login.defs 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       login.defs 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        mount 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-121481      openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2007-5686        passwd 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       passwd 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2011-4116        perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139841      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139842      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139843      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139845      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+High       CVE-2026-148636      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-15534       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-40558       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-82560       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-9538        perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-15367       python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-103995      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-107784      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115559      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115791      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-116566      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-147483      python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-16052       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2026-19552       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2005-2541        tar 1.35+dfsg-3.1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-18477       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-18508       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-5704        tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        util-linux 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=0 expected==0 ok
+# Positive control: the same scan and gate on the candidate SBOM plus a synthetic npm component with published
+# advisories (pkg:npm/lodash@4.17.15) reports npm matches and fails the gate, so the frontend scope is really scanned
+--- [2026-12-20T11:21:12Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-control.cdx.json -o json --file /work/app-control.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:22:11Z] $ python3 -c import json,sys;m=[x for x in json.load(open(sys.argv[1]))["matches"] if x["artifact"]["name"]=="lodash"];print(len(m),"lodash matches:",sorted({(x["vulnerability"]["id"],x["vulnerability"]["severity"],x["vulnerability"].get("fix",{}).get("state")) for x in m}));sys.exit(0 if m else 1) /home/runner/work/_temp/deploy-work/scratch/app-control.grype.json
+5 lodash matches: [('GHSA-29mw-wpgm-hmr9', 'Medium', 'fixed'), ('GHSA-35jh-r3h4-6jhm', 'High', 'fixed'), ('GHSA-p6mc-m468-83gw', 'High', 'fixed'), ('GHSA-r5fr-rjxr-66jc', 'High', 'fixed'), ('GHSA-xxjr-mmjv-4gpg', 'Medium', 'fixed')]
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:22:11Z] $ python3 -I /home/runner/work/AEGIS/AEGIS/deploy/release/frontend-sbom.py included /home/runner/work/_temp/deploy-work/scratch/app-control.cdx.json /home/runner/work/_temp/deploy-work/scratch/image-frontend/frontend.cdx.json
+FAIL npm component in the merged SBOM but not in the fragment: pkg:npm/lodash@4.17.15
+--- exit=1 expected==1 ok
+--- [2026-12-20T11:22:11Z] $ python3 /home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py /home/runner/work/_temp/deploy-work/scratch/app-control.grype.json /home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/amd64 system /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json
+base image SBOM: /home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 platform: linux/amd64
+grype db: {"built": "2026-12-20T06:18:31Z", "schemaVersion": "v6.1.11", "valid": true}
+258 matches in the raw report {'High': 82, 'Medium': 88, 'Critical': 2, 'Negligible': 73, 'Low': 13}
+Negligible CVE-2011-3374        apt 3.0.4 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2017-18018       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-5278        coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56391       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56392       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102473      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102474      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-53910       diffutils 1:3.10-4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-91094       dpkg 1.22.22 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54369       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54370       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2011-3374        libapt-pkg7.0 3.0.4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54371       libattr1 1:2.5.2-3 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libblkid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-42250       libbz2-1.0 1.0.8-6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2018-5709        libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2015-3276        libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-14159       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-17740       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2020-15719       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-22185       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libmount1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-137898      libpam-modules 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-modules-bin 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules-bin 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-runtime 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-runtime 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam0g 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam0g 1.7.0-5 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107161      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+High       CVE-2026-107161      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-152923      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-154739      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-154740      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-154741      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-154742      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2025-6141        libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libuuid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     GHSA-29mw-wpgm-hmr9  lodash 4.17.15 type=npm fix=fixed disposition=-
+High       GHSA-35jh-r3h4-6jhm  lodash 4.17.15 type=npm fix=fixed disposition=MISSING
+High       GHSA-p6mc-m468-83gw  lodash 4.17.15 type=npm fix=fixed disposition=MISSING
+High       GHSA-r5fr-rjxr-66jc  lodash 4.17.15 type=npm fix=fixed disposition=MISSING
+Medium     GHSA-xxjr-mmjv-4gpg  lodash 4.17.15 type=npm fix=fixed disposition=-
+Negligible CVE-2022-0563        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2007-5686        login.defs 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       login.defs 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        mount 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-121481      openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2007-5686        passwd 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       passwd 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2011-4116        perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139841      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139842      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139843      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139845      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+High       CVE-2026-148636      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-15534       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-40558       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-82560       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-9538        perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-15367       python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-103995      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-107784      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115559      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115791      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-116566      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-147483      python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-16052       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2026-19552       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2005-2541        tar 1.35+dfsg-3.1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-18477       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-18508       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-5704        tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        util-linux 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+fixable Critical/High: 3; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+# Full app image component table (Syft) for the record
+--- [2026-12-20T11:22:11Z] $ cat /home/runner/work/_temp/deploy-logs/app-image.syft.txt
+NAME                     VERSION                            TYPE    
+adduser                  3.152                              deb     
+apt                      3.0.4                              deb     
+asgiref                  3.14.0                             python  
+base-files               13.8+deb13u8                       deb     
+base-passwd              3.6.7                              deb     
+bash                     5.2.37-2+b10                       deb     
+bsdutils                 1:2.41.5-0+deb13u1                 deb     
+ca-certificates          20250419+deb13u1                   deb     
+coreutils                9.7-3                              deb     
+dash                     0.5.12-12                          deb     
+debconf                  1.5.91                             deb     
+debian-archive-keyring   2025.1                             deb     
+debianutils              5.23.2                             deb     
+diffutils                1:3.10-4                           deb     
+django                   6.1.4                              python  
+djangorestframework      3.18.3                             python  
+dpkg                     1.22.22                            deb     
+findutils                4.10.0-3                           deb     
+gcc-14-base              14.2.0-19                          deb     
+grep                     3.11-4                             deb     
+gunicorn                 27.0.1                             python  
+gzip                     1.13-1+deb13u1                     deb     
+hostname                 3.25                               deb     
+init-system-helpers      1.69~deb13u1                       deb     
+libacl1                  2.3.2-2+b1                         deb     
+libapt-pkg7.0            3.0.4                              deb     
+libattr1                 1:2.5.2-3                          deb     
+libaudit-common          1:4.0.2-2+deb13u1                  deb     
+libaudit1                1:4.0.2-2+deb13u1                  deb     
+libblkid1                2.41.5-0+deb13u1                   deb     
+libbsd0                  0.12.2-2                           deb     
+libbz2-1.0               1.0.8-6                            deb     
+libc-bin                 2.41-12+deb13u6                    deb     
+libc6                    2.41-12+deb13u6                    deb     
+libcap-ng0               0.8.5-4+b1                         deb     
+libcap2                  1:2.75-10+deb13u1+b3               deb     
+libcom-err2              1.47.2-3+b12                       deb     
+libcrypt1                1:4.4.38-1                         deb     
+libdb5.3t64              5.3.28+dfsg2-9                     deb     
+libdebconfclient0        0.280                              deb     
+libffi8                  3.4.8-2                            deb     
+libgcc-s1                14.2.0-19                          deb     
+libgdbm6t64              1.24-2                             deb     
+libgmp10                 2:6.3.0+dfsg-3                     deb     
+libgssapi-krb5-2         1.21.3-5+deb13u2                   deb     
+libhogweed6t64           3.10.1-1                           deb     
+libk5crypto3             1.21.3-5+deb13u2                   deb     
+libkeyutils1             1.6.3-6                            deb     
+libkrb5-3                1.21.3-5+deb13u2                   deb     
+libkrb5support0          1.21.3-5+deb13u2                   deb     
+liblastlog2-2            2.41.5-0+deb13u1                   deb     
+libldap2                 2.6.10+dfsg-1                      deb     
+liblz4-1                 1.10.0-4                           deb     
+liblzma5                 5.8.1-1+deb13u2                    deb     
+libmd0                   1.1.0-2+b1                         deb     
+libmount1                2.41.5-0+deb13u1                   deb     
+libncursesw6             6.5+20250216-2                     deb     
+libnettle8t64            3.10.1-1                           deb     
+libpam-modules           1.7.0-5                            deb     
+libpam-modules-bin       1.7.0-5                            deb     
+libpam-runtime           1.7.0-5                            deb     
+libpam0g                 1.7.0-5                            deb     
+libpcre2-8-0             10.46-1~deb13u3                    deb     
+libpq5                   17.12-0+deb13u1                    deb     
+libreadline8t64          8.2-6                              deb     
+libsasl2-2               2.1.28+dfsg1-9                     deb     
+libsasl2-modules-db      2.1.28+dfsg1-9                     deb     
+libseccomp2              2.6.0-2                            deb     
+libselinux1              3.8.1-1                            deb     
+libsemanage-common       3.8.1-1                            deb     
+libsemanage2             3.8.1-1                            deb     
+libsepol2                3.8.1-1                            deb     
+libsmartcols1            2.41.5-0+deb13u1                   deb     
+libsqlite3-0             3.46.1-7+deb13u2                   deb     
+libssl3t64               3.5.10-1~deb13u1                   deb     
+libstdc++6               14.2.0-19                          deb     
+libsystemd0              257.13-1~deb13u1                   deb     
+libtinfo6                6.5+20250216-2                     deb     
+libudev1                 257.13-1~deb13u1                   deb     
+libuuid1                 2.41.5-0+deb13u1                   deb     
+libxxhash0               0.8.3-2                            deb     
+libzstd1                 1.5.7+dfsg-1+deb13u1               deb     
+login                    1:4.16.0-2+really2.41.5-0+deb13u1  deb     
+login.defs               1:4.17.5-0+deb13u1                 deb     
+mawk                     1.3.4.20250131-1                   deb     
+mount                    2.41.5-0+deb13u1                   deb     
+ncurses-base             6.5+20250216-2                     deb     
+ncurses-bin              6.5+20250216-2                     deb     
+netbase                  6.5                                deb     
+openssl                  3.5.10-1~deb13u1                   deb     
+openssl-provider-legacy  3.5.10-1~deb13u1                   deb     
+passwd                   1:4.17.5-0+deb13u1                 deb     
+perl-base                5.40.1-6+deb13u1                   deb     
+psycopg                  3.3.10                             python  
+python                   3.14.11                            binary  
+readline-common          8.2-6                              deb     
+sed                      4.9-2+deb13u1                      deb     
+sqlparse                 0.6.1                              python  
+sqv                      1.3.0-3+b2                         deb     
+sysvinit-utils           3.14-4                             deb     
+tar                      1.35+dfsg-3.1                      deb     
+tzdata                   2026f-0+deb13u1                    deb     
+util-linux               2.41.5-0+deb13u1                   deb     
+zlib1g                   1:1.3.dfsg+really1.3.1-1+deb13u1   deb     
+--- exit=0 expected==0 ok
+# Perl Module::Load applicability (CVE-2026-151128, CVE-2026-151129) in this built app image: package, module search paths, raw scan points, gate
+--- [2026-12-20T11:22:11Z] $ docker image inspect aegis-app-test:e18e383cdea6 --format app image id={{.Id}} platform={{.Os}}/{{.Architecture}} base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+app image id=sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8 platform=linux/amd64 base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:22:11Z] $ docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh aegis-app-test:e18e383cdea6 -c 
+set -u
+dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}\n" perl-base
+echo "perl packages installed:"; dpkg-query -W -f "\${Package} \${Version}\n" | grep -iE "^(perl|libperl)" 
+if dpkg -S "Module/Load.pm" 2>/dev/null; then echo "FAIL a package ships Module/Load.pm"; exit 1; fi; echo "dpkg -S Module/Load.pm: no package ships it"
+inc=$(perl -e "print qq{\$_\n} for @INC"); echo "perl @INC:"; echo "$inc"
+for d in $inc; do if [ -e "$d/Module/Load.pm" ] || [ -d "$d/Module/Load" ]; then echo "FAIL $d/Module/Load present"; exit 1; fi; done
+echo "Module/Load.pm absent from every @INC directory"
+found=$(find / -xdev -path "*/Module/Load*" -not -path "/proc/*" 2>/dev/null); if [ -n "$found" ]; then echo "FAIL found: $found"; exit 1; fi
+echo "no */Module/Load* path anywhere on the image file system"
+if perl -e "use Module::Load; 1" 2>/dev/null; then echo "FAIL Module::Load loads"; exit 1; fi; echo "perl -e \"use Module::Load\" fails: module not loadable"
+echo "PASS Module::Load is not installed in this app image"
+perl-base 5.40.1-6+deb13u1 amd64 source=perl
+perl packages installed:
+perl-base 5.40.1-6+deb13u1
+dpkg -S Module/Load.pm: no package ships it
+perl @INC:
+/etc/perl
+/usr/local/lib/x86_64-linux-gnu/perl/5.40.1
+/usr/local/share/perl/5.40.1
+/usr/lib/x86_64-linux-gnu/perl5/5.40
+/usr/share/perl5
+/usr/lib/x86_64-linux-gnu/perl-base
+/usr/lib/x86_64-linux-gnu/perl/5.40
+/usr/share/perl/5.40
+/usr/local/lib/site_perl
+Module/Load.pm absent from every @INC directory
+no */Module/Load* path anywhere on the image file system
+perl -e "use Module::Load" fails: module not loadable
+PASS Module::Load is not installed in this app image
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:22:11Z] $ python3 - /home/runner/work/_temp/deploy-work/scratch/app-image.grype.json
+CVE-2026-151129 Critical not-fixed perl-base 5.40.1-6+deb13u1 deb pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=debian-13.8&upstream=perl ['/var/lib/dpkg/status', '/usr/share/doc/perl-base/copyright', '/var/lib/dpkg/info/perl-base.md5sums', '/var/lib/dpkg/info/perl-base.list'] [('dpkg-matcher', {'name': 'perl', 'version': '5.40.1-6+deb13u1'})]
+CVE-2026-151128 Critical not-fixed perl-base 5.40.1-6+deb13u1 deb pkg:deb/debian/perl-base@5.40.1-6%2Bdeb13u1?arch=amd64&distro=debian-13.8&upstream=perl ['/var/lib/dpkg/status', '/usr/share/doc/perl-base/copyright', '/var/lib/dpkg/info/perl-base.md5sums', '/var/lib/dpkg/info/perl-base.list'] [('dpkg-matcher', {'name': 'perl', 'version': '5.40.1-6+deb13u1'})]
+2 raw match points for the two Module::Load CVEs
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:22:11Z] $ bash -c python3 '/home/runner/work/AEGIS/AEGIS/deploy/security/check-scan.py' '/home/runner/work/_temp/deploy-work/scratch/app-image.grype.json' '/home/runner/work/AEGIS/AEGIS/deploy/security/vulnerability-dispositions.json' 'aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1' 'linux/amd64' 'system' '/home/runner/work/_temp/deploy-work/scratch/base-image.cdx.json' | grep -E 'CVE-2026-15112[89]|^fixable'
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=0 expected==0 ok

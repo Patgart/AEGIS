@@ -1,0 +1,46 @@
+### 75-internal-ca — started 2026-12-20T11:18:39Z
+--- [2026-12-20T11:18:39Z] $ ctl start
+ Container aegisteste18e383cdea6-db-1  Running
+ Container aegisteste18e383cdea6-app-1  Recreate
+ Container aegisteste18e383cdea6-app-1  Recreated
+ Container aegisteste18e383cdea6-proxy-1  Recreate
+ Container aegisteste18e383cdea6-proxy-1  Recreated
+ Container aegisteste18e383cdea6-proxy-init-1  Starting
+ Container aegisteste18e383cdea6-db-1  Waiting
+ Container aegisteste18e383cdea6-proxy-init-1  Started
+ Container aegisteste18e383cdea6-db-1  Healthy
+ Container aegisteste18e383cdea6-app-1  Starting
+ Container aegisteste18e383cdea6-app-1  Started
+ Container aegisteste18e383cdea6-app-1  Waiting
+ Container aegisteste18e383cdea6-proxy-init-1  Waiting
+ Container aegisteste18e383cdea6-proxy-init-1  Exited
+ Container aegisteste18e383cdea6-app-1  Healthy
+ Container aegisteste18e383cdea6-proxy-1  Starting
+ Container aegisteste18e383cdea6-proxy-1  Started
+ Container aegisteste18e383cdea6-proxy-init-1  Waiting
+ Container aegisteste18e383cdea6-proxy-1  Waiting
+ Container aegisteste18e383cdea6-db-1  Waiting
+ Container aegisteste18e383cdea6-app-1  Waiting
+ Container aegisteste18e383cdea6-proxy-init-1  Exited
+ Container aegisteste18e383cdea6-proxy-1  Healthy
+ Container aegisteste18e383cdea6-app-1  Healthy
+ Container aegisteste18e383cdea6-db-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:18:44Z] $ svc_image proxy sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c
+proxy: sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c running (want sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c)
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:18:44Z] $ openssl x509 -in /home/runner/work/_temp/deploy-work/scratch/caddy-root.pem -noout -subject
+subject=CN = Caddy Local Authority - 2026 ECC Root
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:18:44Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/caddy-root.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:18:44Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+ http=000
+--- exit=60 expected=!0 ok

@@ -1,0 +1,223 @@
+### 40-serialization-and-interruption — started 2026-12-20T11:36:26Z
+# A slow update is interrupted (aegisctl killed while the migration job runs)
+--- [2026-12-20T11:36:28Z] $ journal_step
+migrating
+--- exit=0 expected==0 ok
+# Concurrent operations are refused while the update holds the lock
+--- [2026-12-20T11:36:28Z] $ ctl update ffail
+[aegisctl 2026-12-20T11:36:28Z] REFUSED: another aegisctl operation is running on this installation
+--- exit=5 expected==5 ok
+--- [2026-12-20T11:36:28Z] $ expect_in_log another aegisctl operation is running
+found: another aegisctl operation is running
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:28Z] $ ctl start
+[aegisctl 2026-12-20T11:36:28Z] REFUSED: another aegisctl operation is running on this installation
+--- exit=5 expected==5 ok
+# A second open update marker is refused by the database
+--- [2026-12-20T11:36:28Z] $ psql_q insert into aegis_ops.update_marker (update_id) values (gen_random_uuid())
+Error response from daemon: container f1a36de97fb05499a631a2cfff4995a99d5375b3505deed4270ba8f2960be551 is not running
+--- exit=1 expected=!0 ok
+--- [2026-12-20T11:36:28Z] $ pkill -9 -f bootstrap/aegisctl --home /home/runner/work/_temp/deploy-work/home update fslow
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:28Z] $ cat /home/runner/work/_temp/deploy-work/scratch/fslow.out
+[aegisctl 2026-12-20T11:36:26Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: stopping-writers
+ Container aegistestad53adf2a420-app-1  Stopping
+ Container aegistestad53adf2a420-app-1  Stopped
+[aegisctl 2026-12-20T11:36:26Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: capturing
+[aegisctl 2026-12-20T11:36:28Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: captured
+[aegisctl 2026-12-20T11:36:28Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: migrating
+ Container aegistestad53adf2a420-db-1  Recreate
+ Container aegistestad53adf2a420-db-1  Recreated
+ Container aegistestad53adf2a420-db-1  Starting
+deploy/tests/run-deployment-tests.sh: line 76: 37563 Killed                  python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:28Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "f2",
+  "db": "aegis"
+ },
+ "journal": {
+  "db": "aegis",
+  "previous": "f2",
+  "record_sha256": "62656af69834ea870f066e051ed9dc711a269473a24e5e23f7725e196131154d",
+  "runtime_sessions": 0,
+  "step": "migrating",
+  "steps": [
+   [
+    "stopping-writers",
+    "2026-12-20T11:36:26.429823+00:00"
+   ],
+   [
+    "capturing",
+    "2026-12-20T11:36:26.923369+00:00"
+   ],
+   [
+    "captured",
+    "2026-12-20T11:36:28.147594+00:00"
+   ],
+   [
+    "migrating",
+    "2026-12-20T11:36:28.148505+00:00"
+   ]
+  ],
+  "target": "fslow",
+  "update_id": "614bb301-4d7d-47f1-bebc-5d6cee063690"
+ }
+}
+--- exit=0 expected==0 ok
+# After the interruption: every normal command refuses, and a plain compose start of the app is refused by the app itself
+--- [2026-12-20T11:36:28Z] $ ctl update ffail
+[aegisctl 2026-12-20T11:36:28Z] REFUSED: update 614bb301-4d7d-47f1-bebc-5d6cee063690 is open at step 'migrating'; run `aegisctl resolve` (or `aegisctl recover` if a restore is required)
+--- exit=5 expected==5 ok
+--- [2026-12-20T11:36:28Z] $ expect_in_log is open at step 'migrating'
+found: is open at step 'migrating'
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:28Z] $ ctl start
+[aegisctl 2026-12-20T11:36:28Z] REFUSED: update 614bb301-4d7d-47f1-bebc-5d6cee063690 is open at step 'migrating'; run `aegisctl resolve` (or `aegisctl recover` if a restore is required)
+--- exit=5 expected==5 ok
+--- [2026-12-20T11:36:28Z] $ D f2 aegis up -d --no-deps --wait --wait-timeout 25 app
+ Container aegistestad53adf2a420-app-1  Starting
+ Container aegistestad53adf2a420-app-1  Started
+ Container aegistestad53adf2a420-app-1  Waiting
+container aegistestad53adf2a420-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-20T11:36:31Z] $ bash -c docker logs 'aegistestad53adf2a420-app-1' 2>&1 | grep -m1 'refusing to serve'
+CommandError: refusing to serve: update 614bb301-4d7d-47f1-bebc-5d6cee063690 is open (maintenance)
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:31Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+curl: (22) The requested URL returned error: 502
+ http=502
+--- exit=22 expected=!0 ok
+--- [2026-12-20T11:36:31Z] $ D f2 aegis stop app
+ Container aegistestad53adf2a420-app-1  Stopping
+ Container aegistestad53adf2a420-app-1  Stopped
+--- exit=0 expected==0 ok
+# F-016: the previous release f2 replaced by a validly signed twin is refused before the gate runs
+--- [2026-12-20T11:36:31Z] $ swap_release f2 /home/runner/work/_temp/deploy-work/home-twin/releases/f2
+swapped f2
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:31Z] $ ctl resolve
+[aegisctl 2026-12-20T11:36:31Z] STOP_UNVERIFIED: registered previous release f2 is not the artifact recorded for this update (signed_image_id); restore the recorded release registration
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:36:31Z] $ expect_in_log is not the artifact recorded for this update
+found: is not the artifact recorded for this update
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:31Z] $ journal_step
+migrating
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:31Z] $ unswap_release f2
+restored f2
+--- exit=0 expected==0 ok
+# F-015: a writer session that aegisctl cannot stop keeps resolve from classifying or starting; the journal is kept
+--- [2026-12-20T11:36:31Z] $ foreign_writer
+418dcb28b1e3e6a44b1b2ab516f33fd7ee3cb2d32b2c20217de441ca2d13c5e5
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:36:32Z] $ ctl resolve
+[aegisctl 2026-12-20T11:36:32Z] stopping leftover migrate container 757ae6daa98a
+[aegisctl 2026-12-20T11:37:02Z] stopping leftover proxy container 5d9d3371a394
+[aegisctl 2026-12-20T11:37:02Z] terminated 2 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:03Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:04Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:06Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:07Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:08Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:09Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:10Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:11Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:12Z] terminated 1 leftover database writer session(s)
+[aegisctl 2026-12-20T11:37:18Z] STOP_UNVERIFIED: 1 database writer session(s) keep reconnecting after their containers stopped (a writer outside this installation's containers); the journal is kept. Stop that writer, then run `aegisctl resolve` again
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:37:18Z] $ expect_in_log keep reconnecting after their containers stopped
+found: keep reconnecting after their containers stopped
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:18Z] $ journal_step
+migrating
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:18Z] $ bash -c ! ls '/home/runner/work/_temp/deploy-work/home/evidence/614bb301-4d7d-47f1-bebc-5d6cee063690'/gate-update-* 2>/dev/null && echo 'no gate decision recorded'
+no gate decision recorded
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:18Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+curl: (7) Failed to connect to aegis.test port 8443 after 0 ms: Couldn't connect to server
+ http=000
+--- exit=7 expected=!0 ok
+# Cleanup confirmed: the writer is gone; resolve completes
+--- [2026-12-20T11:37:18Z] $ docker rm -f aegistestad53adf2a420-foreign-writer
+aegistestad53adf2a420-foreign-writer
+--- exit=0 expected==0 ok
+# Resolve: stop the leftover job, check the target did not finish, run the release gate on the recorded evidence
+--- [2026-12-20T11:37:18Z] $ ctl resolve
+[aegisctl 2026-12-20T11:37:19Z] terminated 1 leftover database writer session(s)
+ Container aegistestad53adf2a420-db-1  Recreate
+ Container aegistestad53adf2a420-db-1  Recreated
+ Container aegistestad53adf2a420-db-1  Starting
+ Container aegistestad53adf2a420-db-1  Started
+ Container aegistestad53adf2a420-db-1  Waiting
+ Container aegistestad53adf2a420-db-1  Healthy
+{
+ "complete": false,
+ "mismatched": [],
+ "pending": [
+  "fx_slow.0001_initial"
+ ],
+ "release": "fslow"
+}
+[aegisctl 2026-12-20T11:37:24Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: gate
+{
+ "action": "previous release f2 may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "f2",
+ "reasons": [],
+ "release": "fslow",
+ "target_pending": [
+  "fx_slow.0001_initial"
+ ],
+ "update_id": "614bb301-4d7d-47f1-bebc-5d6cee063690"
+}
+[aegisctl 2026-12-20T11:37:25Z] allow decision: restarting previous release f2
+[aegisctl 2026-12-20T11:37:25Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: finalizing
+ Container aegistestad53adf2a420-db-1  Running
+ Container aegistestad53adf2a420-db-1  Waiting
+ Container aegistestad53adf2a420-db-1  Healthy
+ Container aegistestad53adf2a420-db-1  Running
+ Container aegistestad53adf2a420-proxy-init-1  Starting
+ Container aegistestad53adf2a420-db-1  Waiting
+ Container aegistestad53adf2a420-proxy-init-1  Started
+ Container aegistestad53adf2a420-db-1  Healthy
+ Container aegistestad53adf2a420-app-1  Starting
+ Container aegistestad53adf2a420-app-1  Started
+ Container aegistestad53adf2a420-proxy-init-1  Waiting
+ Container aegistestad53adf2a420-app-1  Waiting
+ Container aegistestad53adf2a420-proxy-init-1  Exited
+ Container aegistestad53adf2a420-app-1  Healthy
+ Container aegistestad53adf2a420-proxy-1  Starting
+ Container aegistestad53adf2a420-proxy-1  Started
+ Container aegistestad53adf2a420-db-1  Waiting
+ Container aegistestad53adf2a420-app-1  Waiting
+ Container aegistestad53adf2a420-proxy-init-1  Waiting
+ Container aegistestad53adf2a420-proxy-1  Waiting
+ Container aegistestad53adf2a420-proxy-init-1  Exited
+ Container aegistestad53adf2a420-app-1  Healthy
+ Container aegistestad53adf2a420-proxy-1  Healthy
+ Container aegistestad53adf2a420-db-1  Healthy
+[aegisctl 2026-12-20T11:37:31Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690: closed
+[aegisctl 2026-12-20T11:37:31Z] update 614bb301-4d7d-47f1-bebc-5d6cee063690 finalized: previous-allowed; release f2 on database aegis running
+--- exit=2 expected==2 ok
+--- [2026-12-20T11:37:31Z] $ expect_in_log "complete": false
+found: "complete": false
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:31Z] $ expect_in_log "decision": "PREVIOUS_EXACT"
+found: "decision": "PREVIOUS_EXACT"
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:31Z] $ psql_q select to_regclass('aegis.fx_slow_t') is null as slow_table_absent, (select count(*) from aegis.django_migrations where app = 'fx_slow') as recorded
+t|0
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:31Z] $ psql_q select outcome from aegis_ops.update_marker order by created_at desc limit 1
+previous-allowed
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:37:31Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma"]} http=200
+--- exit=0 expected==0 ok
