@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-20T15:40:56Z |
+| Last updated (UTC) | 2026-12-20T15:43:04Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Active work | WP-003 F-043 test and scan evidence. WP-002 and WP-003 formal acceptance remain blocked. |
 | Latest reviewed handoff | [DEV-038](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7888976505). Tested `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`. Submitted `3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d`. |
@@ -18,6 +18,10 @@
 ## Review outcome
 
 F-042 closed for section 38. All 18 local fixtures passed. CI and PostgreSQL comparison passed. Official image scans still fail. Section 37 requires deterministic verification under F-043. New app-image applicability decisions await exact-digest evidence. WP-002 and WP-003 remain blocked for formal acceptance.
+
+## Follow-up check
+
+PRs #2 and #3 still share the DEV-038 head. The DEV branch and main target have no new revision since the last reviewed handoff. The exact submitted head is one documentation and evidence commit ahead of the tested revision. [Submitted-head CI](https://github.com/Patgart/AEGIS/actions/runs/50641169705) passed. Both [submitted-head deployment jobs](https://github.com/Patgart/AEGIS/actions/runs/50641169690) failed at the deployment-suite step. Job status alone does not establish scan applicability. Local Docker access was denied. No F-043 correction or new digest-linked applicability evidence is in the reviewed handoff. PO-006 remains the active assignment.
 
 ## Next action
 
