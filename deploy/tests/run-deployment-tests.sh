@@ -1039,7 +1039,7 @@ refusal_state(){ echo "journal $(sha256sum < "$H/state/journal.json" | cut -c1-6
 J55=$(refusal_state); echo "$J55" >> "$LOG"
 step bash -c "[ '$(running_of proxy)' = 1 ] && echo 'proxy running before the replay'"
 step "=4" stuck_resolve
-step expect_in_log "STOP_UNVERIFIED: writer container(s) still running (proxy"
+step expect_in_log "STOP_UNVERIFIED: writer container.s. still running .proxy [0-9a-f]+.; the journal is kept"
 step bash -c "[ \"\$1\" = \"\$2\" ] && echo \"unchanged: \$1\"" _ "$J55" "$(refusal_state)"
 step bash -c "[ '$(journal_step)' = migrating ] && [ '$(marker_of "$(cur db)")' = '<open>' ] && [ '$(running_of app)' = 0 ] && echo 'journal step migrating, marker open, app not started'"
 step "=137" ctlf kill:finalize-before-marker resolve
