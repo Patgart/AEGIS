@@ -2,7 +2,9 @@
 
 Answers [COORD-20261220-PO-002](../../../project/AGENT_COORDINATION.md#coord-20261220-po-002--wp-002-exact-candidate-readiness),
 refreshed under [COORD-20261220-PO-003](../../../project/AGENT_COORDINATION.md#coord-20261220-po-003--wp-002-image-inventory-evidence-correction)
-(F-040 corrected diagnostics, exact-revision CI evidence, single main-integration path).
+(F-040 corrected diagnostics, exact-revision CI evidence, single main-integration path) and under
+[COORD-20261220-PO-004](../../../project/AGENT_COORDINATION.md#coord-20261220-po-004--wp-002-export-evidence-and-recovery-verification)
+(F-041 strict export evidence, arm64 recovery verification in [section 8](#8-recovery-verification-arm64-section-55-refusal)).
 
 This is a disposable, branch-local development candidate. Evidence comes from GitHub-hosted CI and
 the DEV container only. Nothing was merged, published or deployed to production. This packet asks
@@ -12,28 +14,38 @@ for review; it does not claim acceptance.
 
 | Item | Value |
 |---|---|
-| Tested revision | `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d` (branch `claude/project-thread-phgq1p`, [PR #3](https://github.com/Patgart/AEGIS/pull/3)) |
-| Changes since the PO-reviewed `2dbe965` | Test-only (F-040): `deploy/tests/layer-inventory.py` (two-pass whiteouts, root opaque, hard links, `--export` engine cross-check, subtree digests, `--known`), its fixtures (13 cases) and the section 10 export step. Plus the PO governance merge `081a7ca` (PO commit `aee8688`). The image recipe, runtime code, Compose bundle, dispositions and contract are unchanged. |
+| Tested revision | `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e` (branch `claude/project-thread-phgq1p`, [PR #3](https://github.com/Patgart/AEGIS/pull/3)) |
+| Changes since the PO-reviewed `8bf0823` | Test-only (F-041 and PO-004 recovery evidence): `deploy/tests/layer-inventory.py` (`--known` removed; strict `--export`; `--host-export` with the base-bound `--stale-backup`; `--manifest`; archive digest), its fixtures (20 cases), new `deploy/tests/clean-store-export.sh` (clean containerd namespace), the section 10 steps, the section 55 refusal replay, new `deploy/tests/stop-probe.sh` and workflow `stop-probe.yml`. Plus the PO governance merge `ac4fc52` (PO commits `6514928`, `7b21c4f`). The image recipe, runtime code (`aegisctl` included), Compose bundle, dispositions and contract are unchanged. |
 | Main target | `main` at `666fb81a58cfa38abd2bdbaebbe55c4a7799c3480af689c94e0978834420a9f1`, an ancestor of the candidate. `git merge-tree --write-tree origin/main HEAD` reports no conflicts. |
-| Integration proposal (not performed; corrected under PO-003) | See [section 7](#7-proposed-main-integration-path). Single path: PR #2 (`claude/project-thread-phgq1p` → `main`) at the PO-accepted head; PR #3 stays a review vehicle and is not merged. |
-| ci | [50617132151](https://github.com/Patgart/AEGIS/actions/runs/50617132151): success, including layer-inventory fixtures 13/13 and frontend SBOM fixtures 28/28 plus the schema check. |
-| postgres-major-comparison | [50617132155](https://github.com/Patgart/AEGIS/actions/runs/50617132155): success (PostgreSQL 19, sections 00–35, amd64 and arm64; export check MATCH on both). |
-| deploy | [50617132130](https://github.com/Patgart/AEGIS/actions/runs/50617132130) (push): amd64 job 156186421471, 752 ok and 2 mismatches, only the F-018 gates `image-db.grype` and `image-proxy.grype`. arm64 job 156186421728 first attempt: the same two plus 2 in section 55 (timing; see below); re-run 156193250706: 752 ok, only the two F-018 gates. Pull-request duplicates on the same SHA: [50617136050](https://github.com/Patgart/AEGIS/actions/runs/50617136050) (amd64 156186433445, arm64 156186433190) and [50617137423](https://github.com/Patgart/AEGIS/actions/runs/50617137423) (amd64 156186442533, arm64 156186442865): each 752 ok, only the two F-018 mismatches. |
+| Integration proposal (not performed) | See [section 7](#7-proposed-main-integration-path). Single path: PR #2 (`claude/project-thread-phgq1p` → `main`) at the PO-accepted head; PR #3 stays a review vehicle and is not merged or closed by DEV. |
+| ci | [50626427640](https://github.com/Patgart/AEGIS/actions/runs/50626427640): success, including layer-inventory fixtures 20/20, frontend SBOM fixtures 28/28, the schema check and ShellCheck. |
+| postgres-major-comparison | [50626427578](https://github.com/Patgart/AEGIS/actions/runs/50626427578): success (PostgreSQL 19, sections 00–35, amd64 156215277134 and arm64 156215277453; both export checks MATCH). |
+| deploy | [50626427620](https://github.com/Patgart/AEGIS/actions/runs/50626427620) (push): amd64 156215277066 and arm64 156215277450, each 760 ok and 2 mismatches, only the F-018 gates `image-db.grype` and `image-proxy.grype`. Pull-request duplicates: [50626432193](https://github.com/Patgart/AEGIS/actions/runs/50626432193) (amd64 156215427816: only F-018; arm64 156215428072 first attempt: F-018 plus one section 38 throttle check, see below; re-run re-run 156223012240: 760 ok, only the two F-018 gates (image `dda4640d…`, strict and build-host checks MATCH)) and [50626433765](https://github.com/Patgart/AEGIS/actions/runs/50626433765) (amd64 156215427201, arm64 156215427340: only F-018). |
+| stop-probe | [50623821999](https://github.com/Patgart/AEGIS/actions/runs/50623821999) at `edbd1b7` (the probe script and workflow are unchanged since): amd64 and arm64, 150 iterations each, see section 8. |
 
-**Section 55 on the first arm64 attempt (not caused by this change).** In job 156186421728 the
+**Section 38 on one arm64 attempt at `89ef653` (not caused by this change).** In job 156215428072 the
+relay throttle step `relayW burst --n 6 --source 127.0.0.2 --expect-allowed 0:0` saw 1 of 6 requests
+allowed (`xxxx.x`) right after a 40-request burst that allowed 7. The meta throttle is the accepted
+best-effort, per-worker design (option C, PO-007): with two workers each keeps its own bucket, so a
+request that lands on the less-used worker can still pass. Nothing in this submission touches section
+38, the throttle or the app. The section passed in the other five `89ef653` builds. DEV re-ran the
+single job. Log: `logs/run-89ef653-arm64-pr-attempt1/`. The assertion's sensitivity to worker
+distribution is a test-fixture weakness; DEV proposes, for PO direction, to make the relay check
+assert the shared-identity result over both workers (for example by draining both buckets first).
+
+**Section 55 on the first arm64 attempt at `8bf0823` (DEV-036 record, kept as reviewed; analysed in
+[section 8](#8-recovery-verification-arm64-section-55-refusal)).** In job 156186421728 the
 fault-injection step `ctlf kill:finalize-before-marker resolve` expected the injected kill (exit 137)
 but `aegisctl` exited 4 first: `STOP_UNVERIFIED: writer container(s) still running (proxy
 e6a3c0bf3632); the journal is kept`. The proxy container left over from the previous fault step
 was still stopping, so `aegisctl` refused to continue, as designed (fail closed), and the following
 log assertion failed with it. The section passed in the other five builds of `8bf0823` and in
-`2dbe965`. DEV re-ran that single job. Log: `logs/run-8bf0823-arm64-push-attempt1/`. If it recurs,
-DEV will propose a wait for the leftover container in the test step; nothing in this submission
-changes section 55 or `aegisctl`.
+`2dbe965`. DEV re-ran that single job. Log: `logs/run-8bf0823-arm64-push-attempt1/`.
 
 Per-section results (identical on both architectures):
 
 - 00: 12/0
-- 10: 20/0
+- 10: 22/0
 - 15: 94/0
 - 20: 18/0
 - 25: 20/0
@@ -44,7 +56,7 @@ Per-section results (identical on both architectures):
 - 40: 33/0
 - 45: 7/0
 - 50: 23/0
-- 55: 24/0
+- 55: 30/0 (6 refusal-replay checks added)
 - 60: 11/0
 - 65: 56/0
 - 66: 18/0
@@ -64,17 +76,16 @@ The suite records 7 informational lines and no skipped section.
 
 | | amd64 | arm64 |
 |---|---|---|
-| App image | `sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8` (push job 156186421471, large mode) | `sha256:69b61b210c730b537362acee7f8123d19567852c73ef578820b0790f4e97c6ee` (push job 156193250706, re-run; small mode) |
+| App image | `sha256:5b194c089486f1de6a9d777f2f2b22d3fbc440af7944573b8cecc3b70bb3bd4d` (push job 156215277066, small mode) | `sha256:39d38c87a78cbbf5d5d773335df8f87ff7446d8e47866d9424840d1806fda17e` (push job 156215277450, small mode) |
 | App base pin | `python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e`, libpq5 `17.12-0+deb13u1` | same |
 | Compose `db` | `docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1` | same index digest |
 | Compose `proxy` | `docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7` | same |
 | Compose `proxy-init` | `docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028` | same |
 | Scanner | Grype 0.122.1, DB built 2026-12-20T06:18:31Z, schema v6.1.11; Syft per `deploy/security/scanners.env` | same |
-| SBOMs and reports | Run artifact `deploy-logs-*`: `app-image.cdx.json`, `app-candidate.cdx.json`, `image-{db,proxy,proxy-init}.cdx.json` and `*.grype.json`. The compact logs in `logs/run-8bf0823-<arch>/` include the full Syft table, every raw match and the finding map. | same |
+| SBOMs and reports | Run artifact `deploy-logs-*`: `app-image.cdx.json`, `app-candidate.cdx.json`, `image-{db,proxy,proxy-init}.cdx.json` and `*.grype.json`. The compact logs in `logs/run-89ef653-<arch>/` include the full Syft table, every raw match and the finding map. | same |
 
 The app digests are new again (every build gives a new digest; section 3). The other builds of
-`8bf0823` have their own digests: amd64 `a0257a93…a9a9` (156186442533), `d2dc5068…b904`
-(156186433445), arm64 `3749d3be…2c83` (156186433190); see each `10-build.log`. Two things follow for
+`89ef653` have their own digests (table in section 3 and each `10-build.log`). Two things follow for
 the two candidate digests:
 
 - The F-038 finding map was rerun and is in `90-sbom-and-scan.finding-map.excerpt.log`.
@@ -157,8 +168,9 @@ recorded hard links as zero-byte entries. DEV corrected the tool and repeated th
 - Section 10 now also runs `docker create` + `docker export` on the built image and compares the
   layer-derived root filesystem with that export, entry by entry (type, mode, owner, size, content
   SHA-256, link target). Only engine-added runtime paths are excluded: `.dockerenv`, `dev`, `proc`,
-  `sys`, `etc/hosts`, `etc/hostname`, `etc/resolv.conf`, `etc/mtab`. Any difference fails section 10,
-  except a path named with `--known`; the suite names only `etc/group-` (next point).
+  `sys`, `etc/hosts`, `etc/hostname`, `etc/resolv.conf`, `etc/mtab`. At `8bf0823` any difference failed
+  section 10 except a path named with `--known` (only `etc/group-`). PO-004 found that path-only
+  exception too broad (F-041); it is replaced at `89ef653`, see "F-041" below.
 - It prints entry count, bytes and a content digest per top-level directory and for `opt/venv`, so
   `app/` and `opt/venv/` are compared too.
 
@@ -183,8 +195,53 @@ see section 6), not the app image.
 
 Consequence: in the small mode, the shipped image (the layers) and the build host's own container
 filesystem differ in `/etc/group-`. Nothing reads `/etc/group-` at run time; `/etc/group`,
-`/etc/passwd` and `/etc/shadow` are identical in all builds. `8bf0823` reports this path as
-`export-known` and does not fail on it; every other path must match.
+`/etc/passwd` and `/etc/shadow` are identical in all builds. `8bf0823` reported this path as
+`export-known` and did not fail on it, whatever its content (F-041).
+
+**F-041 (COORD-20261220-PO-004): strict round trip and a bound build-host exception, at `89ef653`.**
+
+- *Strict round trip of the shipped archive.* Section 10 saves the image (`docker save`), imports
+  that archive with `ctr` into a new, empty containerd namespace, checks that the imported image is
+  the built one (config digest equals Docker's image ID), mounts it read-only and archives the
+  filesystem (`deploy/tests/clean-store-export.sh`). Nothing comes from the build host's layer store
+  or BuildKit snapshots; containerd's unpacker rebuilds the filesystem from the archive's layer blobs.
+  `layer-inventory.py --export` compares that with the layer-derived filesystem with **no exception**:
+  any difference fails section 10.
+- *Build-host comparison, kept.* `--host-export` compares `docker export` on the build host.
+  `--stale-backup etc/group-:etc/group` accepts exactly one pair at `etc/group-`: the layers must
+  hold the pinned base image's `/etc/group-` and the host export the base image's `/etc/group`.
+  Both values are taken from the base image archive at run time and are printed (`stale-backup
+  bound`); the binding is refused unless both base entries are regular files with the same mode,
+  owner and size and different content. Other content, an absent entry, or a difference at any other
+  path fails. The binding never applies to the strict comparison.
+- *Fixtures* (`layer-inventory-test.py`, 20/20 in CI): the bound pair passes; a changed file of the
+  same size at the bound path fails (the benign regression case PO-004 asked for); an absent entry
+  fails; without `--stale-backup` the difference fails; the binding does not relax `--export`; a
+  binding whose base entries do not qualify is refused; a difference at another path still fails.
+- *Rejected approach.* A second `dockerd` with its own data root was tried first in the DEV
+  container. Started with `--bridge none`, it deleted the host engine's `docker0` interface, so
+  every later suite section would have lost its network. DEV switched to containerd namespaces.
+- *Retained evidence.* Each run prints the saved archive's SHA-256, the clean-store and host export
+  archive SHA-256s, per-directory digests (including `app` and `opt/venv`) and the SHA-256 of the full
+  layer-derived listing, which is written to `app-rootfs-manifest.txt` in the run's log artifact.
+  The archives themselves are still not retained.
+
+**All builds of `89ef653` (strict clean-store check MATCH and build-host check MATCH in every one):**
+
+| Job | Arch / mode | Size (bytes) | Image ID | `export-expected etc/group-` | Archive SHA-256 | Listing SHA-256 |
+|---|---|---|---|---|---|---|
+| deploy push 156215277066 | amd64 small | 183,609,350 | `5b194c08…bd4d` | yes | `2470b3b8…e938` | `1a308de3…cb5a` |
+| deploy PR 156215427816 | amd64 large | 184,458,401 | `2b5429a5…1b68` | no | `c9f05296…7351` | `b158f0ba…e43c` |
+| deploy PR 156215427201 | amd64 large | 184,458,401 | `4dfbb16a…2857` | no | `e592aa43…4249` | `a0b072b6…3d38` |
+| PG19 156215277134 | amd64 large | 184,458,401 | `8d3c3005…62db` | no | `650613ac…f99d` | `1b4c6fc7…f162` |
+| deploy push 156215277450 | arm64 small | 220,444,265 | `39d38c87…a17e` | yes | `4563eb5e…03af6` | `163f992a…d3d7` |
+| deploy PR 156215427340 | arm64 small | 220,444,265 | `67b83bea…cff1` | yes | `dd40aebc…d1d5` | `75108471…5229` |
+| PG19 156215277453 | arm64 small | 220,444,265 | `047cfbc5…43ef` | yes | `10b1b428…9600` | `0351049f…fb13` |
+
+In every build `app` has digest `57e8f43e…7d07` and `opt/venv` `c061c6e1…0276` (6,789 entries,
+28,637,103 bytes), the same values as at `8bf0823`. `usr` is `bd962453…` on amd64 and `d6339ec5…` on
+arm64 in every build of that architecture. Listing digests differ per build because of the four
+build logs/caches (below). Both amd64 modes and arm64 are covered at one revision.
 
 **Both amd64 modes at the same revision `8bf0823` (corrected tool, export check MATCH in each):**
 
@@ -219,11 +276,17 @@ follows; all digests are in the committed `10-build.log` files:
   not in file content are attributed to tar headers of the 31 extra entries by inference only.
 - Open: the mechanism that makes BuildKit on the amd64 runners choose one differ or the other. DEV
   has no reproduction; arm64 runners always give the small mode.
-- Evidence gap: the exported and saved archives (~180 MB each) are deleted after the step and are not
-  retained as artifacts. The logs keep every per-entry digest that differs from the base and the
-  per-directory digests. To replay: build the image at the revision, then
-  `docker save IMAGE | python3 -I deploy/tests/layer-inventory.py 3 --base BASE.tar --skip opt/venv/,app/ --export FLAT.tar --known etc/group-`
-  with `FLAT.tar` from `docker export` of `docker create IMAGE`.
+- Proven at `89ef653` (F-041): the saved archive round-trips exactly through a clean store on both
+  architectures and both amd64 modes; the build host differs only by the bound `etc/group-` pair, and
+  only in the small mode.
+- Evidence gap: the saved and exported archives (150–220 MB each) are deleted after the step and not
+  retained. The committed logs keep their SHA-256s, every entry that differs from the base, the
+  per-directory digests and the listing digest; the full listing is in the run's log artifact. To
+  replay at a revision: build the image, then
+  `AEGIS_TEST_DISPOSABLE=1 deploy/tests/clean-store-export.sh APP.tar "$(docker image inspect -f '{{.Id}}' IMAGE)" CLEAN.tar WORKDIR`
+  and `python3 -I deploy/tests/layer-inventory.py 3 --base BASE.tar --skip opt/venv/,app/ --export CLEAN.tar --host-export HOST.tar --stale-backup etc/group-:etc/group --manifest LIST.txt < APP.tar`
+  (`APP.tar` from `docker save IMAGE`, `HOST.tar` from `docker export` of `docker create IMAGE`,
+  `BASE.tar` from `docker save` of the pinned base).
 
 **What the final filesystem looks like (DEV-035 statement, kept for the record).** At `2dbe965` DEV
 reported the same three groups of differences with the uncorrected tool. The corrected tool and the
@@ -236,7 +299,7 @@ hypothesis (which component chooses, and why) is not verified. Evidence that the
 closure, app code and frontend are identical in both modes:
 
 - The Syft table and the raw match list are identical at `bccdce8`, `5a99007`, `2dbe965` and `8bf0823`.
-- The `app` and `opt/venv` subtree digests are identical in the three `8bf0823` amd64 deploy builds.
+- The `app` and `opt/venv` subtree digests are identical in all builds of `8bf0823` and `89ef653`.
 
 **Impact on reproducibility.**
 
@@ -256,6 +319,11 @@ direction because it alters the release image recipe.
 
 **Raw data:**
 
+- `89ef653`: `logs/run-89ef653-amd64/` (small, push job 156215277066, all sections),
+  `logs/run-89ef653-arm64/` (push job 156215277450, all sections),
+  `logs/run-89ef653-amd64-pr-large/10-build.log` (156215427816),
+  `logs/run-89ef653-pg19-{amd64,arm64}/10-build.log`, `logs/run-89ef653-arm64-pr-attempt1/`
+  (section 38 attempt);
 - `8bf0823`: `logs/run-8bf0823-amd64/` (large, job 156186421471, full sections),
   `logs/run-8bf0823-amd64-pr-large/10-build.log` (156186442533),
   `logs/run-8bf0823-amd64-pr-small/10-build.log` (156186433445), `logs/run-8bf0823-arm64/`;
@@ -326,10 +394,15 @@ deploy.yml: AEGIS_TEST_FRONTEND_DIST=frontend/dist bash deploy/tests/run-deploym
   section 10 (F-040): cid=$(docker create --network none IMAGE); docker export "$cid" -o FLAT.tar; docker rm "$cid"
                       docker save BASE -o BASE.tar
                       docker save IMAGE | python3 -I deploy/tests/layer-inventory.py 3 --base BASE.tar \
-                          --skip opt/venv/,app/ --export FLAT.tar --known etc/group-
+                          --skip opt/venv/,app/ --export CLEAN.tar --host-export HOST.tar \
+                          --stale-backup etc/group-:etc/group --manifest app-rootfs-manifest.txt
+                      CLEAN.tar: deploy/tests/clean-store-export.sh APP.tar IMAGE_ID CLEAN.tar WORKDIR
+stop-probe.yml (push/workflow_dispatch): AEGIS_TEST_DISPOSABLE=1 deploy/tests/stop-probe.sh 150 OUTDIR
 official-images.yml (workflow_dispatch): deploy/security/survey-official-images.sh
 # DEV container
-python3 -I deploy/tests/layer-inventory-test.py                       # 13/13 PASS (the 2dbe965 tool fails 5)
+python3 -I deploy/tests/layer-inventory-test.py                       # 20/20 PASS
+AEGIS_TEST_DISPOSABLE=1 deploy/tests/clean-store-export.sh wtest.tar ID wclean.tar /tmp/csw   # identity ok, MATCH
+AEGIS_TEST_DISPOSABLE=1 deploy/tests/stop-probe.sh 5 /tmp/probe        # NOT REPRODUCED (0 of 5)
 # synthetic image with whiteouts and hard links (python base + rm/mkdir/useradd/ln layers):
 docker save wtest | python3 -I deploy/tests/layer-inventory.py 1 --export wflat.tar   # export-check MATCH, 0 differences
 docker run --rm BASE stat -c '%n %s %y' /etc/group /etc/group-; sha256sum /etc/group /etc/group-
@@ -347,7 +420,7 @@ bases:
 | [#3](https://github.com/Patgart/AEGIS/pull/3) | `codex/wp-001-discovery-review` at `1b511aea84b45904b4b7f1d21930a384edc9dfe260ee982ecda0f60c809d3700` | `claude/project-thread-phgq1p` |
 
 `main`, `codex/wp-001-discovery-review` and `codex/wp-002-design-review` (PO governance head
-`aee8688f68eb2529f53cb7c73778d4904f3a62ecd8195c63041b70ff6b46a615`) are all ancestors of the DEV
+`7b21c4fe7c9a63467775b627b9e09a498ba1791446c95ce59364a4815192b29c`) are all ancestors of the DEV
 head, so the DEV head contains every commit of both bases. `git merge-tree --write-tree origin/main
 HEAD` reports no conflict.
 
@@ -366,10 +439,61 @@ HEAD` reports no conflict.
 
 Revisions for this submission (the governance revision changes when the PO records acceptance):
 
-- implementation revision (tested): `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d`;
-- PO governance revision currently merged: `aee8688f68eb2529f53cb7c73778d4904f3a62ecd8195c63041b70ff6b46a615`
-  (merge `081a7ca`);
-- submitted DEV head: posted on PR #3 (documentation, logs and coordination on top of `8bf0823`).
+- implementation revision (tested): `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`;
+- PO governance revision currently merged: `7b21c4fe7c9a63467775b627b9e09a498ba1791446c95ce59364a4815192b29c`
+  (merge `ac4fc52`; includes the F-041 review commit `6514928`);
+- submitted DEV head: posted on PR #3 (documentation, logs and coordination on top of `89ef653`).
 
 The WP-002 blocker (F-018) and WP-010 signing still stand; this path only describes how an accepted
 head would reach `main`.
+
+## 8. Recovery verification: arm64 section 55 refusal
+
+Answers the recovery item of COORD-20261220-PO-004 (ADM-012, ADR-033). The failed attempt stays on
+record: `logs/run-8bf0823-arm64-push-attempt1/55-partial-and-resume.log` (job 156186421728).
+
+**What happened.** After `kill:migrated` (the update was killed right after its migration job), the
+next `resolve` must quiesce: stop any leftover writer (here the proxy) and prove none runs. It logged
+`stopping leftover proxy container e6a3c0bf3632`, ran `docker stop -t 30`, listed the project's
+running proxy containers again within the same second, still found it, and refused:
+`STOP_UNVERIFIED: writer container(s) still running (proxy e6a3c0bf3632); the journal is kept`
+(exit 4). The test expected the injected kill (137) at the next point, so it and the following log
+check mismatched. The next `resolve` in the same job found no running proxy, finished the
+interrupted update ("the migration job had completed; finalizing the update") and the section's
+later checks passed.
+
+**Invariants on refusal: deterministic replay, every run (new in section 55).** Right after
+`kill:migrated`, a test-only `docker` shim on `PATH` turns `docker stop` into a no-op, so the proxy
+really keeps running. Checks, all passing on amd64 and arm64 at `89ef653` (and at `19cc240`):
+
+- `resolve` exits 4 with `STOP_UNVERIFIED: writer container(s) still running (proxy <id>); the
+  journal is kept`;
+- the journal file's SHA-256, its step (`migrating`), the update marker (`<open>`) and the running
+  app/proxy/migrate container counts (0/1/0) are identical before and after the refusal: nothing was
+  started, selected, restored or finalized;
+- with the shim gone, the next `resolve` stops the proxy (`stopping leftover proxy container`), takes
+  the recovery path ("the migration job had completed") and the existing finalization fault and
+  resume checks pass, ending with the update marker `completed`.
+
+So the refusal path is the supported, fail-closed behaviour, and recovery succeeds once quiescence
+is established.
+
+**Engine probe (bounded, disposable; workflow `stop-probe`, run 50623821999).** It repeats the exact
+`docker stop -t 30` then `docker ps` pair against a container shaped like the Compose proxy (official
+Caddy pin, restart unless-stopped, published loopback port, read-only, no capabilities, UID 10002,
+Compose labels), 150 times per runner on Docker 28.0.4:
+
+| Runner | Iterations | Stop time (ms) min / median / max | Still listed, not exited or stop error |
+|---|---|---|---|
+| ubuntu-24.04 (amd64) | 150 | 74 / 100 / 123 | 0 |
+| ubuntu-24.04-arm (arm64) | 150 | 152 / 178 / 303 | 0 |
+
+**Classification.** The refusal is supported recovery behaviour, not a defect: `aegisctl` must not
+continue while a writer may still run, and it kept the journal and recovered on the next run. The
+trigger, a proxy still listed as running after `docker stop` returned, is not reproduced: 0 of 300
+engine iterations, and no other section 55 run at `8bf0823`, `19cc240` or `89ef653` refused. Its cause is unknown. `aegisctl` discards the
+exit status and output of that `docker stop`, so the original run has no further diagnostics. DEV
+requests no production change. For PO direction, two optional `aegisctl` changes would improve
+diagnosis without weakening the refusal: log the `docker stop` exit status and error output when the
+re-listing still finds the container, and re-list for a short bounded time before refusing. Both
+would change product code and are not implemented.

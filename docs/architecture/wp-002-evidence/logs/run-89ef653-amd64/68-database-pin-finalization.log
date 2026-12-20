@@ -1,0 +1,195 @@
+### 68-database-pin-finalization — started 2026-12-20T12:51:26Z
+# F-015: update to a release whose bundle pins another database image; finalization interrupted after the selection and after the start
+# fdbpin database image: sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63 (docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328); product: sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+--- [2026-12-20T12:51:26Z] $ bash -c [ 'sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63' != 'sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df' ] && echo 'two different official PostgreSQL images'
+two different official PostgreSQL images
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:26Z] $ db_container
+768b2b74f0ff4167d461085c0d65d44eaf408e7289d65bf04e6b12717317f046 sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:26Z] $ ctlf kill:finalize-after-select update fdbpin
+[aegisctl 2026-12-20T12:51:26Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5: stopping-writers
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+[aegisctl 2026-12-20T12:51:27Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5: capturing
+[aegisctl 2026-12-20T12:51:28Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5: captured
+[aegisctl 2026-12-20T12:51:28Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5: migrating
+ Container aegistestc06d27758d44-db-1  Recreate
+ Container aegistestc06d27758d44-db-1  Recreated
+ Container aegistestc06d27758d44-db-1  Starting
+ Container aegistestc06d27758d44-db-1  Started
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-20T12:51:32Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5: finalizing
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:34Z] TEST FAULT: kill at finalize-after-select
+deploy/tests/run-deployment-tests.sh: line 78: 71067 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:51:34Z] $ journal_step
+finalizing
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:34Z] $ db_container
+7226850888abf7d61b496d32e1143d69076bafe78b5f517049d6aee8a7b634d4 sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:34Z] $ ctlf kill:finalize-after-start resolve
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-app-1  Recreate
+ Container aegistestc06d27758d44-app-1  Recreated
+ Container aegistestc06d27758d44-proxy-1  Recreate
+ Container aegistestc06d27758d44-proxy-1  Recreated
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Starting
+ Container aegistestc06d27758d44-proxy-1  Started
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-1  Healthy
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:40Z] TEST FAULT: kill at finalize-after-start
+deploy/tests/run-deployment-tests.sh: line 78: 72705 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:51:40Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# serving database container: 7226850888abf7d61b496d32e1143d69076bafe78b5f517049d6aee8a7b634d4 sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63
+--- [2026-12-20T12:51:40Z] $ psql_q insert into aegis.fx_core_item (name) values ('written-after-start-68') returning id
+7
+--- exit=0 expected==0 ok
+# A late retry must keep the database container that serves the selected release
+--- [2026-12-20T12:51:40Z] $ ctl resolve
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-app-1  Running
+ Container aegistestc06d27758d44-proxy-1  Running
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-proxy-1  Healthy
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:43Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5: closed
+[aegisctl 2026-12-20T12:51:43Z] update c2c8bcf2-8476-4778-8671-46821fc2e1c5 finalized: completed; release fdbpin on database aegis_rbdb3c9f1_1 running
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:43Z] $ bash -c [ "$(docker inspect 'aegistestc06d27758d44-db-1' --format '{{.Id}} {{.Image}}')" = '7226850888abf7d61b496d32e1143d69076bafe78b5f517049d6aee8a7b634d4 sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63' ] && [ 'sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63' = 'sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63' ] && echo 'same database container, fdbpin database image'
+same database container, fdbpin database image
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:43Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "fdbpin",
+  "db": "aegis_rbdb3c9f1_1"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:43Z] $ psql_q select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-68'
+1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:43Z] $ psql_q select outcome from aegis_ops.update_marker order by created_at desc limit 1
+completed
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:43Z] $ storage_compare /home/runner/work/_temp/deploy-work/scratch/storage-official.txt
+storage settings identical to storage-official.txt
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:43Z] $ storage_verify
+amcheck (heap, all indexes, heapallindexed, rootdescend):    0 20000 
+collation versions: recorded = actual for every database that records one (template0 records none)
+checksum failures: 0
+--- exit=0 expected==0 ok
+# Back to the fixtures' database pin; the data stays
+--- [2026-12-20T12:51:43Z] $ ctl update fpartialfix
+[aegisctl 2026-12-20T12:51:44Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368: stopping-writers
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+[aegisctl 2026-12-20T12:51:44Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368: capturing
+[aegisctl 2026-12-20T12:51:46Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368: captured
+[aegisctl 2026-12-20T12:51:46Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368: migrating
+ Container aegistestc06d27758d44-db-1  Recreate
+ Container aegistestc06d27758d44-db-1  Recreated
+ Container aegistestc06d27758d44-db-1  Starting
+ Container aegistestc06d27758d44-db-1  Started
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-20T12:51:50Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368: finalizing
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-app-1  Recreate
+ Container aegistestc06d27758d44-app-1  Recreated
+ Container aegistestc06d27758d44-proxy-1  Recreate
+ Container aegistestc06d27758d44-proxy-1  Recreated
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Starting
+ Container aegistestc06d27758d44-proxy-1  Started
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-proxy-1  Healthy
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Healthy
+[aegisctl 2026-12-20T12:51:56Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368: closed
+[aegisctl 2026-12-20T12:51:56Z] update d5c6d6ab-f30d-4f57-86f7-5d4b37b3f368 finalized: completed; release fpartialfix on database aegis_rbdb3c9f1_1 running
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:56Z] $ db_container
+0e410fbaceede64ca29a630c80ca98a3a724be1a88efcc61bb168dec2bfa494c sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:56Z] $ svc_image db sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+db: sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df running (want sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df)
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:56Z] $ psql_q select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-68'
+1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:56Z] $ storage_compare /home/runner/work/_temp/deploy-work/scratch/storage-official.txt
+storage settings identical to storage-official.txt
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:56Z] $ storage_verify
+amcheck (heap, all indexes, heapallindexed, rootdescend):    0 20000 
+collation versions: recorded = actual for every database that records one (template0 records none)
+checksum failures: 0
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:57Z] $ psql_q delete from aegis.fx_core_item where name = 'written-after-start-68'
+--- exit=0 expected==0 ok

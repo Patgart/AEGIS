@@ -1,0 +1,375 @@
+### 69-resolve-preflight — started 2026-12-20T12:51:57Z
+# Interrupted update: journal at 'migrating', the migration job not started
+--- [2026-12-20T12:51:57Z] $ ctlf kill:migrating update fdbpin
+[aegisctl 2026-12-20T12:51:57Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc: stopping-writers
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+[aegisctl 2026-12-20T12:51:58Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc: capturing
+[aegisctl 2026-12-20T12:51:59Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc: captured
+[aegisctl 2026-12-20T12:51:59Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc: migrating
+[aegisctl 2026-12-20T12:51:59Z] TEST FAULT: kill at migrating
+deploy/tests/run-deployment-tests.sh: line 78: 76671 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:51:59Z] $ journal_step
+migrating
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:59Z] $ bash -c [ "$(python3 -c 'import json;print(json.load(open("/home/runner/work/_temp/deploy-work/home/state/journal.json"))["step"])')" = migrating ]
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:59Z] $ svc_image db sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+db: sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df running (want sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df)
+--- exit=0 expected==0 ok
+# Registry unreachable; the target's PostgreSQL pin (fdbpin only) is removed
+--- [2026-12-20T12:51:59Z] $ registry_block
+daemon proxy: none
+Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp 127.0.0.9:443: connect: connection refused
+pull failed: registry unreachable
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:05Z] $ docker rmi docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+Untagged: postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+Deleted: sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63
+Deleted: sha256:566aa30ffa30eeb42f16a278b253bb5f3f9daea1cf045d89c2bb40639eef8d58
+Deleted: sha256:396837a69fac8c9f15e0f622f6cf7be46e3a5c9c8852d9d7ee25a4eb6c9822fa
+Deleted: sha256:3c3b085ee5fd801896410f89d6428b020e09cc259664d30800ebf792f0853045
+Deleted: sha256:aec502a43983ed0877b1b7f488dfc6dcdc8ca8f1e0cae418d8fea4089a7d0a0b
+Deleted: sha256:940ef5958f06859b2f6cdda2f6af403be15a64e881e35889c5713055c1a767ff
+Deleted: sha256:4f151e9ac65ddbb39a9fa469290e0c1a5768c9ae7191c8c6463dd6c67ab541f8
+Deleted: sha256:a70e0ee43e03234e0a708c84466b2817261e6952585cf7c40d1d0f5c74bcb05e
+Deleted: sha256:69055d5d515ee016774c49e002f9330b92b6ec4c5829fa1ad2068387043df96c
+Deleted: sha256:e9977d832300a5a8644786d2823b52eaab648d61d3ce757e1b6eb6384babadff
+Deleted: sha256:28735da2178b4f31d4d8d5324b9d78685932578bdf9c6d8e79bbfffbbdf70fdf
+Deleted: sha256:754461d457fc0cd06718a6b19652ea344063aa04a71928c61574f1756d601c57
+--- exit=0 expected==0 ok
+{
+ "release": "fpartialfix",
+ "db": "aegis_rbdb3c9f1_1"
+}
+{
+ "db": "aegis_rbdb3c9f1_1",
+ "previous": "fpartialfix",
+ "record_sha256": "044caa6fdfbc4bce894cd98fd6aaa4d8e620d673c0c01e023015d458b8517309",
+ "runtime_sessions": 0,
+ "step": "migrating",
+ "steps": [
+  [
+   "stopping-writers",
+   "2026-12-20T12:51:57.704266+00:00"
+  ],
+  [
+   "capturing",
+   "2026-12-20T12:51:58.281596+00:00"
+  ],
+  [
+   "captured",
+   "2026-12-20T12:51:59.852313+00:00"
+  ],
+  [
+   "migrating",
+   "2026-12-20T12:51:59.853229+00:00"
+  ]
+ ],
+ "target": "fdbpin",
+ "update_id": "2b4b6ed4-8d62-4030-90d3-f01a391450fc"
+}
+0e410fbaceed aegistestc06d27758d44-db-1 postgres:18-trixie running
+28f88978e910 aegistestc06d27758d44-proxy-init-1 busybox:1.37 exited
+a1d1bd97b5ef aegistestc06d27758d44-app-1 2e58e1b09eda exited
+a670e69d1785 aegistestc06d27758d44-proxy-1 caddy:2 running
+--- [2026-12-20T12:52:07Z] $ traced ctl resolve
+[aegisctl 2026-12-20T12:52:07Z] pulling the db image docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 through Compose (service db)
+[aegisctl 2026-12-20T12:52:07Z] REFUSED: db image docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 is not present and cannot be pulled through Compose: Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp 127.0.0.9:443: connect: connection refused
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:2e58e1b09eda2d2acdcc528b822ab62303ddd1c1a291170165910bd08cef4455
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:4b25d64b55ee668f25506be76afeaa6104e7c19069064ea6245107cf2d361c57
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml pull --quiet --policy missing db
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:52:07Z] $ expect_in_log db image docker.io/library/postgres:.*@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 is not present and cannot be pulled through Compose
+found: db image docker.io/library/postgres:.*@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 is not present and cannot be pulled through Compose
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:07Z] $ compose_pulled db
+compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml pull --quiet --policy missing db
+runtime images pulled only through Compose: db
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:07Z] $ read_only_calls
+only inspections and the Compose pull preflight
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:07Z] $ same69
+journal, selected release and database, containers unchanged
+--- exit=0 expected==0 ok
+# A pin both releases need is removed too: refused at the previous release's preflight
+--- [2026-12-20T12:52:07Z] $ bash -c ids=$(docker ps -aq --filter 'label=com.docker.compose.project=aegistestc06d27758d44' --filter 'label=com.docker.compose.service=proxy-init'); [ -z "$ids" ] || docker rm $ids
+28f88978e910
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:07Z] $ docker rmi docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+Untagged: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+Deleted: sha256:6829467b9c16a1c6e24da47133fdfd63f0a297a39d39e3d642c3454b2d03ceb2
+Deleted: sha256:ea8550c13ce542bb43d1ec1204c003cbcb6dfa4a02c99829ce029a9e97993212
+--- exit=0 expected==0 ok
+{
+ "release": "fpartialfix",
+ "db": "aegis_rbdb3c9f1_1"
+}
+{
+ "db": "aegis_rbdb3c9f1_1",
+ "previous": "fpartialfix",
+ "record_sha256": "044caa6fdfbc4bce894cd98fd6aaa4d8e620d673c0c01e023015d458b8517309",
+ "runtime_sessions": 0,
+ "step": "migrating",
+ "steps": [
+  [
+   "stopping-writers",
+   "2026-12-20T12:51:57.704266+00:00"
+  ],
+  [
+   "capturing",
+   "2026-12-20T12:51:58.281596+00:00"
+  ],
+  [
+   "captured",
+   "2026-12-20T12:51:59.852313+00:00"
+  ],
+  [
+   "migrating",
+   "2026-12-20T12:51:59.853229+00:00"
+  ]
+ ],
+ "target": "fdbpin",
+ "update_id": "2b4b6ed4-8d62-4030-90d3-f01a391450fc"
+}
+0e410fbaceed aegistestc06d27758d44-db-1 postgres:18-trixie running
+a1d1bd97b5ef aegistestc06d27758d44-app-1 2e58e1b09eda exited
+a670e69d1785 aegistestc06d27758d44-proxy-1 caddy:2 running
+--- [2026-12-20T12:52:07Z] $ traced ctl resolve
+[aegisctl 2026-12-20T12:52:07Z] pulling the proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 through Compose (service proxy-init)
+[aegisctl 2026-12-20T12:52:08Z] REFUSED: proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 is not present and cannot be pulled through Compose: Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp 127.0.0.9:443: connect: connection refused
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:2e58e1b09eda2d2acdcc528b822ab62303ddd1c1a291170165910bd08cef4455
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml pull --quiet --policy missing proxy-init
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:52:08Z] $ expect_in_log proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose
+found: proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:08Z] $ compose_pulled proxy-init
+compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml pull --quiet --policy missing proxy-init
+runtime images pulled only through Compose: proxy-init
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:08Z] $ read_only_calls
+only inspections and the Compose pull preflight
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:08Z] $ same69
+journal, selected release and database, containers unchanged
+--- exit=0 expected==0 ok
+# Registry reachable again: resolve pulls both pins through Compose, finds the target's migrations complete and finalizes
+--- [2026-12-20T12:52:08Z] $ registry_unblock
+registry reachable again
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:14Z] $ traced ctl resolve
+[aegisctl 2026-12-20T12:52:14Z] pulling the proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 through Compose (service proxy-init)
+[aegisctl 2026-12-20T12:52:15Z] pulling the db image docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 through Compose (service db)
+[aegisctl 2026-12-20T12:52:21Z] stopping leftover proxy container a670e69d1785
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+{
+ "complete": true,
+ "mismatched": [],
+ "pending": [],
+ "release": "fdbpin"
+}
+[aegisctl 2026-12-20T12:52:23Z] the migration job had completed; finalizing the update
+[aegisctl 2026-12-20T12:52:23Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc: finalizing
+ Container aegistestc06d27758d44-db-1  Recreate
+ Container aegistestc06d27758d44-db-1  Recreated
+ Container aegistestc06d27758d44-db-1  Starting
+ Container aegistestc06d27758d44-db-1  Started
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-app-1  Recreate
+ Container aegistestc06d27758d44-proxy-init-1  Creating
+ Container aegistestc06d27758d44-proxy-init-1  Created
+ Container aegistestc06d27758d44-app-1  Recreated
+ Container aegistestc06d27758d44-proxy-1  Recreate
+ Container aegistestc06d27758d44-proxy-1  Recreated
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Starting
+ Container aegistestc06d27758d44-proxy-1  Started
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Healthy
+[aegisctl 2026-12-20T12:52:31Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc: closed
+[aegisctl 2026-12-20T12:52:31Z] update 2b4b6ed4-8d62-4030-90d3-f01a391450fc finalized: completed; release fdbpin on database aegis_rbdb3c9f1_1 running
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:2e58e1b09eda2d2acdcc528b822ab62303ddd1c1a291170165910bd08cef4455
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml pull --quiet --policy missing proxy-init
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:4b25d64b55ee668f25506be76afeaa6104e7c19069064ea6245107cf2d361c57
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml pull --quiet --policy missing db
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=migrate
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=True
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=False
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=proxy
+  docker stop -t 30 a670e69d1785
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=migrate
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=True
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=False
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=proxy
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=db --filter label=com.docker.compose.oneoff=False
+  docker exec 0e410fbaceed psql -X -q -At -U aegis_bootstrap -d aegis -c SELECT count(*) FROM pg_stat_activity WHERE usename IN ('aegis_migrator', 'aegis_app') AND pid <> pg_backend_pid()
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml up -d --wait --wait-timeout 180 db
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml run --rm -T --no-deps app python /app/manage.py migration_status
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:2e58e1b09eda2d2acdcc528b822ab62303ddd1c1a291170165910bd08cef4455
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:4b25d64b55ee668f25506be76afeaa6104e7c19069064ea6245107cf2d361c57
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=migrate
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=True
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=migrate
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=app --filter label=com.docker.compose.oneoff=True
+  docker ps -q --filter label=com.docker.compose.project=aegistestc06d27758d44 --filter label=com.docker.compose.service=db --filter label=com.docker.compose.oneoff=False
+  docker exec 0e410fbaceed psql -X -q -At -U aegis_bootstrap -d aegis -c SELECT count(*) FROM pg_stat_activity WHERE usename IN ('aegis_migrator') AND pid <> pg_backend_pid()
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml up -d --wait --wait-timeout 180 db
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml exec -T db psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d aegis_rbdb3c9f1_1 -Atc SELECT coalesce(outcome, '<open>') FROM aegis_ops.update_marker WHERE update_id = '2b4b6ed4-8d62-4030-90d3-f01a391450fc'
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml exec -T db psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d aegis_rbdb3c9f1_1 -Atc UPDATE aegis_ops.update_marker SET outcome = 'completed', closed_at = now() WHERE update_id = '2b4b6ed4-8d62-4030-90d3-f01a391450fc' AND outcome IS NULL RETURNING 1
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml up -d --wait --wait-timeout 180 db app proxy-init proxy
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:31Z] $ bash -c grep -cE '^compose -p .* pull --quiet --policy missing (proxy-init|db)$' '/home/runner/work/_temp/deploy-work/scratch/docker-calls.log' | grep -qx 2 && grep -E ' pull ' '/home/runner/work/_temp/deploy-work/scratch/docker-calls.log'
+compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml pull --quiet --policy missing proxy-init
+compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fdbpin/bundle/compose.yaml pull --quiet --policy missing db
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:31Z] $ expect_in_log finalized: completed
+found: finalized: completed
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:31Z] $ selected_is fdbpin
+no open journal; selected: {
+ "release": "fdbpin",
+ "db": "aegis_rbdb3c9f1_1"
+}
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:31Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:32Z] $ svc_image db sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63
+db: sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63 running (want sha256:71351f08f4be0e8675d0c8c35c7613b37a8e247e1a346e87ae06592cfa6e2b63)
+--- exit=0 expected==0 ok
+# Back to fpartialfix for the following sections
+--- [2026-12-20T12:52:32Z] $ ctl update fpartialfix
+[aegisctl 2026-12-20T12:52:32Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0: stopping-writers
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+[aegisctl 2026-12-20T12:52:33Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0: capturing
+[aegisctl 2026-12-20T12:52:34Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0: captured
+[aegisctl 2026-12-20T12:52:34Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0: migrating
+ Container aegistestc06d27758d44-db-1  Recreate
+ Container aegistestc06d27758d44-db-1  Recreated
+ Container aegistestc06d27758d44-db-1  Starting
+ Container aegistestc06d27758d44-db-1  Started
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-20T12:52:38Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0: finalizing
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-app-1  Recreate
+ Container aegistestc06d27758d44-app-1  Recreated
+ Container aegistestc06d27758d44-proxy-1  Recreate
+ Container aegistestc06d27758d44-proxy-1  Recreated
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Starting
+ Container aegistestc06d27758d44-proxy-1  Started
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-proxy-1  Healthy
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:52:44Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0: closed
+[aegisctl 2026-12-20T12:52:44Z] update 15384cf7-7a2d-431b-817d-988d69ab0bb0 finalized: completed; release fpartialfix on database aegis_rbdb3c9f1_1 running
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:52:44Z] $ svc_image db sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+db: sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df running (want sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df)
+--- exit=0 expected==0 ok

@@ -339,13 +339,14 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-039 closed at DEV-034. |
 | COORD-20261220-PO-002 | Readiness Evidence Assignment | PO → DEV | WP-002 / v0.1 | P0 | Resolved | DEV-035 reviewed. WP-002 remains blocked. |
 | COORD-20261220-PO-003 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-040 closed for OCI layer handling at DEV-036. |
-| COORD-20261220-PO-004 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Open | F-041 and arm64 recovery verification. |
+| COORD-20261220-PO-004 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-037. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
 | COORD-20261220-DEV-034 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-039 closed and applicability renewed in COORD-20261220-PO-002. |
 | COORD-20261220-DEV-035 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-003: WP-002 blocked (F-018), app digests renewed, F-040 raised. |
 | COORD-20261220-DEV-036 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-004: F-040 closed, digests renewed, F-041 raised. |
+| COORD-20261220-DEV-037 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Open | Review F-041 and the arm64 recovery classification at `89ef653`; SEC-009 renewal for two digests. |
 
 ## 13. Handoff and response history
 
@@ -2398,6 +2399,63 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Recovery evidence (ADM-012, ADR-033):** The initial arm64 section 55 job refused with STOP_UNVERIFIED while the proxy was still running. The expected kill and next resume checks both mismatched. Reruns passed the section. Confirm that the journal and quiescence invariants hold on refusal and that recovery succeeds once quiescence is established. Use bounded, disposable CI verification. Determine whether the mismatch belongs to fixture timing or supported recovery behavior before requesting any production change. Preserve fail-closed behavior and preserve the failed attempt in the readiness packet.
 - **PO verification:** Windows checkout `main` at `67ee825daf79`, Python 3.12.14. Ran `python -I deploy/tests/layer-inventory-test.py` from temporary copies of the reviewed files (13 checks passed) and a separate two-way synthetic check for F-041. CI 50617132151 and PostgreSQL comparison 50617132155 succeeded. Reviewed deployment 50617132130, PR runs 50617136050 and 50617137423, and committed source-linked logs. The selected amd64/arm64 logs each show 752 matches and two official-image failures. The initial arm64 log shows 750 matches and four mismatches including section 55. Verified both findings maps and runtime checks for the exact app digests and the per-mode export outcomes. Submitted-head CI passed. Local Docker access was denied. Image builds, image loads and Grype were not rerun by PO. Saved/exported archives were not retained. Public ACME, rollout and production signing are outside this review.
 - **Assignment and acceptance evidence:** Correct F-041 in disposable test tooling and return exact-revision dual-architecture evidence and the focused arm64 replay. Report failed and skipped checks. Keep the 23 December WP-075 monitoring check and use official Docker Hub images sourced separately under DEC-057. Keep the single main-target path through PR #2 as a proposal. No production image recipe change, repin lacking passing evidence, scan bypass, merge, PR closure, production deployment, distribution, risk exception or dependent implementation. F-018 closure gates v1.0 only. The exact candidate still requires passing applicable SEC-009 evidence.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T13:20:00Z. Merged `7b21c4f` (`ac4fc52`) before work. Implemented in [COORD-20261220-DEV-037](#coord-20261220-dev-037--f-041-strict-export-evidence-and-arm64-recovery-verification).
+
+### COORD-20261220-DEV-037 — F-041 strict export evidence and arm64 recovery verification
+
+- **Created (UTC):** 2026-12-20T13:20:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 / v0.1 under COORD-20261220-PO-004. Disposable test tooling and CI evidence only. No production image recipe change, repin, scan bypass, merge, PR closure, production deployment, distribution, risk exception or dependent implementation. `aegisctl` is unchanged.
+- **Related IDs:** COORD-20261220-PO-004, F-041, F-040, F-018, SEC-009, ADM-012, ADR-033, DEC-057, WP-075
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commits `6514928` and `7b21c4f` were merged as `ac4fc52`. The merge was non-fast-forward; conflicts were only in queue rows and the entry order, resolved by keeping the PO's rows and text and marking DEV-036 resolved. No history rewritten.
+  - Tested revision: `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`. Commits since `8bf0823`:
+    - `edbd1b7`: implementation;
+    - `19cc240`: ShellCheck 0.9.0 SC2120 fix;
+    - `89ef653`: the refusal-message regex in the test.
+  - The submitted head adds only documentation, logs, coordination and scoped `.gitleaksignore` entries. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` now exists (PO commit `7b21c4f`) and was followed.
+- **F-041 correction:**
+  - `--known` is removed. `--export` is strict: any difference fails section 10. It is applied to the saved archive after `deploy/tests/clean-store-export.sh` has imported it into a new, empty containerd namespace, checked the image identity, mounted it read-only and archived the filesystem.
+  - `--host-export` keeps the build-host comparison. `--stale-backup etc/group-:etc/group` accepts only the exact pair taken from the pinned base image: the layers hold the base `/etc/group-`, the host holds the base `/etc/group`. The binding is refused unless both base entries are regular files with equal mode, owner and size and different content. Other content, an absence or any other path fails.
+  - `--manifest` writes the full listing to the run's log artifact. The archive, clean-store and host export SHA-256s are logged.
+  - Fixtures: 20 cases, including the benign regression (a changed file of the same size at the bound path fails).
+  - A second `dockerd` was tried and rejected: with `--bridge none` it deleted the host's `docker0` in the DEV container.
+- **Result (all builds of `89ef653`):**
+  - Strict clean-store check MATCH and build-host check MATCH in 4 amd64 builds (1 small, 3 large) and 3 arm64 builds.
+  - `export-expected etc/group-` appears exactly in the small-mode and arm64 builds.
+  - `app` (`57e8f43e…`) and `opt/venv` (`c061c6e1…`) digests are identical in every build. Per-build image IDs, archive and listing digests are in packet section 3.
+  - The BuildKit mode-selection mechanism remains unproven.
+- **Recovery verification (packet section 8):**
+  - New deterministic replay in section 55. A docker shim ignores `stop`, so `resolve` must refuse with exit 4 and STOP_UNVERIFIED, leaving the journal file SHA-256, step, marker and container counts unchanged. The next `resolve` recovers and finalizes. This passes on amd64 and arm64.
+  - Engine probe (`stop-probe.yml`, run [50623821999](https://github.com/Patgart/AEGIS/actions/runs/50623821999)): 150 `docker stop`/`docker ps` iterations per architecture, 0 reproductions.
+  - Classification: the refusal is supported fail-closed recovery behaviour. Its trigger (a proxy still listed after `docker stop` returned) is unreproduced and of unknown cause, because `aegisctl` discards that stop's output.
+  - No production change is requested. Two optional diagnostics are offered for PO direction. The failed attempt stays in the packet.
+- **Tests executed:**
+  - ci [50626427640](https://github.com/Patgart/AEGIS/actions/runs/50626427640): green (fixtures 20/20, ShellCheck).
+  - PG19 [50626427578](https://github.com/Patgart/AEGIS/actions/runs/50626427578): green.
+  - deploy [50626427620](https://github.com/Patgart/AEGIS/actions/runs/50626427620): amd64 156215277066 and arm64 156215277450, each 760 ok, only the two F-018 gates.
+  - PR duplicates [50626432193](https://github.com/Patgart/AEGIS/actions/runs/50626432193) and [50626433765](https://github.com/Patgart/AEGIS/actions/runs/50626433765): only F-018, except arm64 156215428072 first attempt. That attempt also failed one section 38 relay throttle check: 1 of 6 allowed, best-effort per-worker throttle, unrelated to this change. Re-run: re-run 156223012240: 760 ok, only the two F-018 gates (image `dda4640d…`, strict and build-host checks MATCH).
+  - Development runs at `edbd1b7` (ci failed on ShellCheck SC2120) and `19cc240` (section 55 failed on the test's own unescaped regex) are superseded.
+  - Local:
+    - fixtures 20/20; ruff; ShellCheck 0.9.0;
+    - clean-store export of a synthetic image: identity ok, MATCH; host bridge intact; namespace removed;
+    - stop probe: 0 of 5.
+- **Image identities (SEC-009 renewal requested):** amd64 `sha256:5b194c089486f1de6a9d777f2f2b22d3fbc440af7944573b8cecc3b70bb3bd4d`, arm64 `sha256:39d38c87a78cbbf5d5d773335df8f87ff7446d8e47866d9424840d1806fda17e`. Gate results are unchanged: PostgreSQL and Caddy fail (F-018), BusyBox passes.
+- **Not run / skipped:** BuildKit mode reproduction; archive retention (digests and listing only); Windows/macOS; public ACME; production deployment, publishing, merge and PR closure (excluded); WP-010 signing.
+- **Decisions needed:**
+  - PO: review F-041 and the recovery classification at `89ef653`.
+  - PO: SEC-009 renewal for the two digests.
+  - PO: optional `aegisctl` stop diagnostics.
+  - PO: optional section 38 relay-check hardening.
+- **Blockers and residual risks:**
+  - F-018 (WP-002 blocked).
+  - Unknown trigger of the one-off arm64 refusal.
+  - The image is not bit-reproducible.
+  - Section 38 relay check sensitivity to worker distribution.
+- **Next action and responsible role:** PO reviews DEV-037. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 

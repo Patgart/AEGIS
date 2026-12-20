@@ -1,0 +1,170 @@
+### 85-ipv6 — started 2026-12-20T12:53:27Z
+# A second, dual-stack installation: IPv6 subnets on all networks, HTTPS published on ::1
+--- [2026-12-20T12:53:27Z] $ python3 /home/runner/work/_temp/deploy-work/bootstrap/aegisctl --home /home/runner/work/_temp/deploy-work/home6 init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /home/runner/work/_temp/deploy-work/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8444 --ipv6 --https-bind6 ::1 --project aegistest6545086410e8d
+[aegisctl 2026-12-20T12:53:27Z] initialised /home/runner/work/_temp/deploy-work/home6; add the certificate source to /home/runner/work/_temp/deploy-work/home6/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:27Z] $ python3 /home/runner/work/_temp/deploy-work/bootstrap/aegisctl --home /home/runner/work/_temp/deploy-work/home6 release-add /home/runner/work/_temp/deploy-work/releases/f1
+[aegisctl 2026-12-20T12:53:28Z] staged app image archive verified; loading it
+[aegisctl 2026-12-20T12:53:29Z] release f1 verified from staged copies: signature, image sha256:4d85d261eda5, bundle, artifact
+[aegisctl 2026-12-20T12:53:29Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:f25b9aaeb9e8
+[aegisctl 2026-12-20T12:53:29Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:6e5bf6e6409f
+[aegisctl 2026-12-20T12:53:29Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:a820ce839666
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:29Z] $ python3 /home/runner/work/_temp/deploy-work/bootstrap/aegisctl --home /home/runner/work/_temp/deploy-work/home6 install f1
+ Network aegistest6545086410e8d_backend  Creating
+ Network aegistest6545086410e8d_backend  Created
+ Volume "aegistest6545086410e8d_dbdata"  Creating
+ Volume "aegistest6545086410e8d_dbdata"  Created
+ Container aegistest6545086410e8d-db-1  Creating
+ Container aegistest6545086410e8d-db-1  Created
+ Container aegistest6545086410e8d-db-1  Starting
+ Container aegistest6545086410e8d-db-1  Started
+ Container aegistest6545086410e8d-db-1  Waiting
+ Container aegistest6545086410e8d-db-1  Healthy
+[aegisctl 2026-12-20T12:53:32Z] database ready; running the locked migration job
+ Container aegistest6545086410e8d-db-1  Running
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_core
+Running migrations:
+  Applying fx_core.0001_initial... OK
+integrity recorded fx_core.0001_initial 2a2ac284c3e7
+migration lock released
+ Network aegistest6545086410e8d_ingress  Creating
+ Network aegistest6545086410e8d_ingress  Created
+ Network aegistest6545086410e8d_edge  Creating
+ Network aegistest6545086410e8d_edge  Created
+ Volume "aegistest6545086410e8d_caddydata"  Creating
+ Volume "aegistest6545086410e8d_caddydata"  Created
+ Volume "aegistest6545086410e8d_caddyconfig"  Creating
+ Volume "aegistest6545086410e8d_caddyconfig"  Created
+ Container aegistest6545086410e8d-db-1  Running
+ Container aegistest6545086410e8d-proxy-init-1  Creating
+ Container aegistest6545086410e8d-app-1  Creating
+ Container aegistest6545086410e8d-proxy-init-1  Created
+ Container aegistest6545086410e8d-app-1  Created
+ Container aegistest6545086410e8d-proxy-1  Creating
+ Container aegistest6545086410e8d-proxy-1  Created
+ Container aegistest6545086410e8d-proxy-init-1  Starting
+ Container aegistest6545086410e8d-db-1  Waiting
+ Container aegistest6545086410e8d-proxy-init-1  Started
+ Container aegistest6545086410e8d-db-1  Healthy
+ Container aegistest6545086410e8d-app-1  Starting
+ Container aegistest6545086410e8d-app-1  Started
+ Container aegistest6545086410e8d-proxy-init-1  Waiting
+ Container aegistest6545086410e8d-app-1  Waiting
+ Container aegistest6545086410e8d-proxy-init-1  Exited
+ Container aegistest6545086410e8d-app-1  Healthy
+ Container aegistest6545086410e8d-proxy-1  Starting
+ Container aegistest6545086410e8d-proxy-1  Started
+ Container aegistest6545086410e8d-proxy-1  Waiting
+ Container aegistest6545086410e8d-db-1  Waiting
+ Container aegistest6545086410e8d-app-1  Waiting
+ Container aegistest6545086410e8d-proxy-init-1  Waiting
+ Container aegistest6545086410e8d-proxy-1  Healthy
+ Container aegistest6545086410e8d-proxy-init-1  Exited
+ Container aegistest6545086410e8d-app-1  Healthy
+ Container aegistest6545086410e8d-db-1  Healthy
+[aegisctl 2026-12-20T12:53:39Z] installed release f1
+--- exit=0 expected==0 ok
+# A new data directory initialised by the fixtures' PostgreSQL image (in candidate mode: the candidate, as 999:999)
+--- [2026-12-20T12:53:39Z] $ svc_image db sha256:f25b9aaeb9e85352b99b8362c08b64ff875366cbca7d3b3bfebd444a2946e666 aegistest6545086410e8d
+db: sha256:f25b9aaeb9e85352b99b8362c08b64ff875366cbca7d3b3bfebd444a2946e666 running (want sha256:f25b9aaeb9e85352b99b8362c08b64ff875366cbca7d3b3bfebd444a2946e666)
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ svc_image proxy sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df aegistest6545086410e8d
+proxy: sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df running (want sha256:6e5bf6e6409f03049c41cf4b4c29fbd27b21c8551a900bdbceef3c3a5890b9df)
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ docker network inspect aegistest6545086410e8d_backend --format backend internal={{.Internal}} ipv6={{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}
+backend internal=true ipv6=true fd00:ae91:5450:1::/64 172.21.0.0/16 
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ docker network inspect aegistest6545086410e8d_edge --format edge internal={{.Internal}} ipv6={{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}
+edge internal=true ipv6=true fd00:ae91:5450:2::/64 172.23.0.0/16 
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ docker network inspect aegistest6545086410e8d_ingress --format ingress internal={{.Internal}} ipv6={{.EnableIPv6}} {{range .IPAM.Config}}{{.Subnet}} {{end}}
+ingress internal=false ipv6=true fd00:ae91:5450:3::/64 172.22.0.0/16 
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ curl -sS --fail-with-body --noproxy * -6 --cacert /home/runner/work/_temp/deploy-work/scratch/server-ca.pem --resolve aegis.test:8444:[::1] -w  http=%{http_code}\n https://aegis.test:8444/items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma"]} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ curl -sS --fail-with-body --noproxy * -4 --cacert /home/runner/work/_temp/deploy-work/scratch/server-ca.pem --resolve aegis.test:8444:127.0.0.1 -w  http=%{http_code}\n https://aegis.test:8444/readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:39Z] $ docker inspect aegistest6545086410e8d-app-1 --format {{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{$v.GlobalIPv6Address}}; {{end}}
+aegistest6545086410e8d_backend 172.21.0.3 fd00:ae91:5450:1::3; aegistest6545086410e8d_edge 172.23.0.2 fd00:ae91:5450:2::2; 
+--- exit=0 expected==0 ok
+# The app reaches the database over IPv6 on the internal network
+--- [2026-12-20T12:53:39Z] $ DC /home/runner/work/_temp/deploy-work/home6 aegistest6545086410e8d f1 aegis exec -T app python3 -c import socket;a=[i[4][0] for i in socket.getaddrinfo('db',5432,socket.AF_INET6)];print(a);s=socket.create_connection((a[0],5432),timeout=5);print('connected over IPv6')
+['fd00:ae91:5450:1::2', 'fd00:ae91:5450:1::2', 'fd00:ae91:5450:1::2']
+connected over IPv6
+--- exit=0 expected==0 ok
+# No IPv6 egress from the app
+--- [2026-12-20T12:53:39Z] $ DC /home/runner/work/_temp/deploy-work/home6 aegistest6545086410e8d f1 aegis exec -T app python3 - app
+v4 eth0 000015AC mask 0000FFFF flags 0001
+v4 eth1 000017AC mask 0000FFFF flags 0001
+v6 fd00ae91545000010000000000000000 40 flags 00000001 eth0
+v6 fd00ae91545000020000000000000000 40 flags 00000001 eth1
+v6 fe800000000000000000000000000000 40 flags 00000001 eth0
+v6 fe800000000000000000000000000000 40 flags 00000001 eth1
+v6 00000000000000000000000000000000 00 flags 00200200 lo
+v6 00000000000000000000000000000001 80 flags 80200001 lo
+v6 fd00ae91545000010000000000000003 80 flags 80200001 eth0
+v6 fd00ae91545000020000000000000002 80 flags 80200001 eth1
+v6 fe800000000000002cffd7fffef601ad 80 flags 80200001 eth1
+v6 fe8000000000000040d56ffffe9e7248 80 flags 80200001 eth0
+v6 ff000000000000000000000000000000 08 flags 00000001 eth0
+v6 ff000000000000000000000000000000 08 flags 00000001 eth1
+v6 00000000000000000000000000000000 00 flags 00200200 lo
+app usable default routes: none
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:40Z] $ DC /home/runner/work/_temp/deploy-work/home6 aegistest6545086410e8d f1 aegis exec -T app python3 -c import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 878, in create_connection
+    raise exceptions[0]
+  File "/usr/local/lib/python3.14/socket.py", line 863, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+OSError: [Errno 101] Network is unreachable
+--- exit=1 expected=!0 ok
+--- [2026-12-20T12:53:40Z] $ inspect_containers aegistest6545086410e8d
+{"service": "app", "state": "running", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegistest6545086410e8d_backend", "aegistest6545086410e8d_edge"], "docker_sock": false, "mounts": ["/home/runner/work/_temp/deploy-work/home6/secrets/aegis_secret_key->/run/secrets/aegis_secret_key", "/home/runner/work/_temp/deploy-work/home6/secrets/db_app_password->/run/secrets/db_app_password"]}
+PASS app
+{"service": "db", "state": "running", "user": "999:999", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["aegistest6545086410e8d_backend"], "docker_sock": false, "mounts": ["/var/lib/docker/volumes/aegistest6545086410e8d_dbdata/_data->/var/lib/postgresql", "/home/runner/work/_temp/deploy-work/home6/releases/f1/bundle/db-init->/docker-entrypoint-initdb.d", "/home/runner/work/_temp/deploy-work/home6/secrets/db_bootstrap_password->/run/secrets/db_bootstrap_password", "/home/runner/work/_temp/deploy-work/home6/secrets/db_migrator_verifier->/run/secrets/db_migrator_verifier", "/home/runner/work/_temp/deploy-work/home6/secrets/db_app_verifier->/run/secrets/db_app_verifier"]}
+PASS db
+{"service": "proxy", "state": "running", "user": "10002:10002", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "sysctls": {"net.ipv4.ip_unprivileged_port_start": "443"}, "published": {"443/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8444"}, {"HostIp": "::1", "HostPort": "8444"}]}, "networks": ["aegistest6545086410e8d_edge", "aegistest6545086410e8d_ingress"], "docker_sock": false, "mounts": ["/home/runner/work/_temp/deploy-work/home6/certs->/certs", "/var/lib/docker/volumes/aegistest6545086410e8d_caddydata/_data->/data", "/var/lib/docker/volumes/aegistest6545086410e8d_caddyconfig/_data->/config", "/home/runner/work/_temp/deploy-work/home6/releases/f1/bundle/caddy->/etc/caddy"]}
+PASS proxy
+{"service": "proxy-init", "state": "exited", "user": "0:0", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": ["CAP_CHOWN"], "security_opt": ["no-new-privileges:true"], "sysctls": null, "published": {}, "networks": ["none"], "docker_sock": false, "mounts": ["/var/lib/docker/volumes/aegistest6545086410e8d_caddydata/_data->/data", "/var/lib/docker/volumes/aegistest6545086410e8d_caddyconfig/_data->/config"]}
+PASS proxy-init
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:53:40Z] $ DC /home/runner/work/_temp/deploy-work/home6 aegistest6545086410e8d f1 aegis down -v
+ Container aegistest6545086410e8d-proxy-1  Stopping
+ Container aegistest6545086410e8d-proxy-1  Stopped
+ Container aegistest6545086410e8d-proxy-1  Removing
+ Container aegistest6545086410e8d-proxy-1  Removed
+ Container aegistest6545086410e8d-proxy-init-1  Stopping
+ Container aegistest6545086410e8d-app-1  Stopping
+ Container aegistest6545086410e8d-proxy-init-1  Stopped
+ Container aegistest6545086410e8d-proxy-init-1  Removing
+ Container aegistest6545086410e8d-proxy-init-1  Removed
+ Container aegistest6545086410e8d-app-1  Stopped
+ Container aegistest6545086410e8d-app-1  Removing
+ Container aegistest6545086410e8d-app-1  Removed
+ Container aegistest6545086410e8d-db-1  Stopping
+ Container aegistest6545086410e8d-db-1  Stopped
+ Container aegistest6545086410e8d-db-1  Removing
+ Container aegistest6545086410e8d-db-1  Removed
+ Volume aegistest6545086410e8d_caddydata  Removing
+ Volume aegistest6545086410e8d_dbdata  Removing
+ Volume aegistest6545086410e8d_caddyconfig  Removing
+ Network aegistest6545086410e8d_edge  Removing
+ Network aegistest6545086410e8d_ingress  Removing
+ Network aegistest6545086410e8d_backend  Removing
+ Volume aegistest6545086410e8d_dbdata  Removed
+ Volume aegistest6545086410e8d_caddyconfig  Removed
+ Volume aegistest6545086410e8d_caddydata  Removed
+ Network aegistest6545086410e8d_ingress  Removed
+ Network aegistest6545086410e8d_backend  Removed
+ Network aegistest6545086410e8d_edge  Removed
+--- exit=0 expected==0 ok

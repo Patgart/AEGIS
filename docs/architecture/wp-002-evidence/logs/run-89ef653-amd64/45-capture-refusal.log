@@ -1,0 +1,54 @@
+### 45-capture-refusal — started 2026-12-20T12:48:52Z
+# An application database session that survives stopping the writers makes capture refuse
+--- [2026-12-20T12:48:52Z] $ D f2 aegis run -d --no-deps --name aegistestc06d27758d44-holder app python -c import django,time;django.setup();from django.db import connection;connection.ensure_connection();print('holding');time.sleep(600)
+e58878085f945997b59215a4613f89ed001a31f5a81ae3c40174550f984b0125
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:48:53Z] $ ctl update ffail
+[aegisctl 2026-12-20T12:48:54Z] update e0f1afe1-6d3c-4911-9b85-0dde2dfd579e: stopping-writers
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+[aegisctl 2026-12-20T12:48:54Z] refusing capture: 1 application database session(s) still active
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-proxy-1  Running
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Healthy
+[aegisctl 2026-12-20T12:48:59Z] REFUSED: capture refused: application sessions are still connected; previous release restarted
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:48:59Z] $ expect_in_log application sessions are still connected
+found: application sessions are still connected
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:48:59Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "f2",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:48:59Z] $ psql_q select count(*) as open_markers from aegis_ops.update_marker where outcome is null
+0
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:48:59Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:48:59Z] $ docker rm -f aegistestc06d27758d44-holder
+aegistestc06d27758d44-holder
+--- exit=0 expected==0 ok
