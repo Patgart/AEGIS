@@ -196,7 +196,9 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at its current rating. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Retain the actual scan results and 23 December monitoring. WP-010 owns signed-candidate SBOM binding. The fixture-only evidence correction and exact-image dispositions from DEV-039 remain in force. See [COORD-20261220-PO-008](AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment).
+RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Confirm a viable trigger for the 23 December monitoring check. WP-010 owns signed-candidate SBOM binding.
+
+RSK-023 remains High. DEV-040 demonstrates isolated mechanisms. Reissue/consumption, admission limits, recovery, expiry and both proxy modes require product-level design and subsequent evidence. Keep authenticators and protected operations gated. See [COORD-20261220-PO-009](AGENT_COORDINATION.md#coord-20261220-po-009--wp-004-identity-design-corrections). RSK-021 is unchanged pending any dependency proposal.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 
