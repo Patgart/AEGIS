@@ -271,6 +271,8 @@ docker image inspect "$APP_TAG" >/dev/null 2>&1 || { echo "ABORT: product image 
 step docker image inspect "$APP_TAG" --format 'id={{.Id}} user={{.Config.User}} size={{.Size}} platform={{.Os}}/{{.Architecture}} labels={{json .Config.Labels}}'
 note "Layer inventory (COORD-20261220-PO-002): per-layer digest, file bytes, timestamp-free listing digest, per-directory totals"
 LI_BASE=$(sed -n 's/^ARG BASE=//p' "$REPO/deploy/image/Dockerfile")
+note "Base image for the delta (BuildKit does not keep it in the image store; pulled by its pinned digest)"
+step bash -c "docker image inspect '$LI_BASE' >/dev/null 2>&1 || docker pull -q '$LI_BASE'"
 step bash -c "docker save '$LI_BASE' -o '$SCR/li-base.tar' && docker save '$APP_TAG' | python3 -I '$REPO/deploy/tests/layer-inventory.py' 3 --base '$SCR/li-base.tar' --skip opt/venv/,app/ && rm -f '$SCR/li-base.tar'"
 step docker run --rm --network none "$APP_TAG" python -c "import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)"
 LIBPQ_WANT="=0"; [ "$VARIANT" = system ] || LIBPQ_WANT='!0'
