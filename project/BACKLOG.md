@@ -146,7 +146,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Blocked for formal acceptance. The candidate's official PostgreSQL and Caddy scans fail SEC-009. F-040 evidence correction is active under [COORD-20261220-PO-003](AGENT_COORDINATION.md#coord-20261220-po-003--wp-002-image-inventory-evidence-correction).
+- **Status:** Blocked for formal acceptance. F-040 is closed. Official PostgreSQL and Caddy scans fail SEC-009. F-041 and recovery evidence are assigned under [COORD-20261220-PO-004](AGENT_COORDINATION.md#coord-20261220-po-004--wp-002-export-evidence-and-recovery-verification).
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -158,10 +158,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve deployment and migration ADR; verify clean install, private ports and failure recovery.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** ADR-005 and ADR-033 accepted at design level. Gunicorn approved under DEC-053. DEC-028 approved for WP-002 migration ownership and recovery. Material deviations require renewed review.
-- **Implementation reference:** [DEV-035](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7884456678), tested `2dbe96527b2ca5bf42961119f4ae0496f6a0333e87a1dfc1ec92fbe2f3717528`, submitted `9a50e20aa55e6b21f663e1962883754702264f484f9b9bb25e27b297c603043a`.
-- **Verification evidence:** [readiness packet](https://github.com/Patgart/AEGIS/blob/9a50e20aa55e6b21f663e1962883754702264f484f9b9bb25e27b297c603043a/docs/architecture/wp-002-evidence/exact-candidate-readiness.md). CI and PostgreSQL comparison passed. Deployment recorded 751 matching checks and two failed official-image scans per architecture. Four local diagnostic fixtures passed and two independent OCI checks failed.
-- **Review decision and revision:** Blocked at `2dbe96527b2ca5bf42961119f4ae0496f6a0333e87a1dfc1ec92fbe2f3717528`. Exercised deployment paths reviewed. App applicability decisions renewed for two exact digests. F-040 affects filesystem comparison evidence. Previously accepted F-021/F-022 and F-031/F-032 decisions stand.
-- **Remaining risks / blockers:** Correct F-040 and supply passing exact-candidate SEC-009 evidence. F-018 closure through [WP-075](#wp-075--official-runtime-image-release-gate) applies to v1.0 only.
+- **Implementation reference:** [DEV-036](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7886211075), tested `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d`, submitted `bc34259968379dc5d448d04887126879256759615e49423c213b4d7a056ab97a`.
+- **Verification evidence:** [readiness packet](https://github.com/Patgart/AEGIS/blob/bc34259968379dc5d448d04887126879256759615e49423c213b4d7a056ab97a/docs/architecture/wp-002-evidence/exact-candidate-readiness.md). CI and PostgreSQL comparison passed. Selected deployment logs show 752 matches and two official-image scan failures per architecture. The initial arm64 run had two additional recovery mismatches. PO reran 13 diagnostic checks and reproduced F-041 with a separate synthetic control.
+- **Review decision and revision:** Blocked at `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d`. F-040 OCI whiteout correction accepted. Five app-image applicability decisions renewed for two exact digests. F-041 limits interpretation of the engine-export check. Previously accepted F-021/F-022 and F-031/F-032 decisions stand.
+- **Remaining risks / blockers:** Resolve F-041 and the initial arm64 recovery verification discrepancy, and provide passing exact-candidate SEC-009 evidence. F-018 closure through [WP-075](#wp-075--official-runtime-image-release-gate) applies to v1.0 only.
 
 ### WP-003 — Application shell, API and internationalisation
 
