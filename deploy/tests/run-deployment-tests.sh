@@ -273,9 +273,11 @@ note "Layer inventory (COORD-20261220-PO-002): per-layer digest, file bytes, tim
 LI_BASE=$(sed -n 's/^ARG BASE=//p' "$REPO/deploy/image/Dockerfile")
 note "Base image for the delta (BuildKit does not keep it in the image store; pulled by its pinned digest)"
 step bash -c "docker image inspect '$LI_BASE' >/dev/null 2>&1 || docker pull -q '$LI_BASE'"
-note "Engine cross-check (F-040): the layer-derived root filesystem must equal docker export of a created, never started container (engine-added runtime paths excluded); subtree digests cover app/ and opt/venv/. Known: etc/group- is absent from the useradd layer in the small amd64 mode (same size, mode and mtime as the base copy, different content), so the build host's snapshot differs there; it is reported, not failed"
-step bash -c "cid=\$(docker create --network none '$APP_TAG') && docker export \"\$cid\" -o '$SCR/li-flat.tar'; rc=\$?; docker rm \"\$cid\" >/dev/null; [ \$rc = 0 ] && sha256sum '$SCR/li-flat.tar' && ls -l '$SCR/li-flat.tar'"
-step bash -c "docker save '$LI_BASE' -o '$SCR/li-base.tar' && docker save '$APP_TAG' | python3 -I '$REPO/deploy/tests/layer-inventory.py' 3 --base '$SCR/li-base.tar' --skip opt/venv/,app/ --export '$SCR/li-flat.tar' --known etc/group-; rc=\$?; rm -f '$SCR/li-base.tar' '$SCR/li-flat.tar'; exit \$rc"
+note "Engine cross-checks (F-040, F-041): (1) strict round trip: the saved archive, loaded into an isolated empty engine store, must export exactly the layer-derived filesystem (no exception); (2) build host: docker export on the build host must match too, except one bound difference at etc/group- (layers keep the base image's etc/group-, the host holds the base image's etc/group; any other value, absence or path fails). Subtree digests cover app/ and opt/venv/; the full listing goes to app-rootfs-manifest.txt"
+step bash -c "docker save '$APP_TAG' -o '$SCR/li-app.tar' && sha256sum '$SCR/li-app.tar'"
+step bash -c "cid=\$(docker create --network none '$APP_TAG') && docker export \"\$cid\" -o '$SCR/li-host.tar'; rc=\$?; docker rm \"\$cid\" >/dev/null; [ \$rc = 0 ] && sha256sum '$SCR/li-host.tar'"
+step env AEGIS_TEST_DISPOSABLE=1 bash "$REPO/deploy/tests/clean-store-export.sh" "$SCR/li-app.tar" "$(docker image inspect --format '{{.Id}}' "$APP_TAG")" "$SCR/li-clean.tar" "$SCR"
+step bash -c "docker save '$LI_BASE' -o '$SCR/li-base.tar' && python3 -I '$REPO/deploy/tests/layer-inventory.py' 3 --base '$SCR/li-base.tar' --skip opt/venv/,app/ --export '$SCR/li-clean.tar' --host-export '$SCR/li-host.tar' --stale-backup etc/group-:etc/group --manifest '$LOGS/app-rootfs-manifest.txt' < '$SCR/li-app.tar'; rc=\$?; rm -f '$SCR/li-base.tar' '$SCR/li-host.tar' '$SCR/li-clean.tar' '$SCR/li-app.tar'; exit \$rc"
 step docker run --rm --network none "$APP_TAG" python -c "import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)"
 LIBPQ_WANT="=0"; [ "$VARIANT" = system ] || LIBPQ_WANT='!0'
 note "System libpq: Debian package, linked libraries and notice file (release builds only)"
@@ -1024,7 +1026,24 @@ note "Resume: corrected release with a byte-identical applied migration applies 
 note "F-015: interrupted right after the migration job succeeded, and at each finalization point"
 step "=137" ctlf kill:migrated update fpartialfix
 step journal_step; step marker_of
+note "Refusal replay (COORD-20261220-PO-004): a docker shim turns 'docker stop' into a no-op, so the proxy that"
+note "resolve must stop keeps running. resolve must refuse (exit 4, STOP_UNVERIFIED) with the journal file, its"
+note "step and the update marker unchanged and without starting anything; the next resolve, with the shim gone,"
+note "must recover (it is the interrupted finalization below)"
+mkdir -p "$SCR/stuckshim"
+printf '#!/bin/sh\n[ "$1" = stop ] && { echo "TEST SHIM: docker stop ignored: $*" >&2; exit 0; }\nexec "%s" "$@"\n' "$REAL_DOCKER" > "$SCR/stuckshim/docker"; chmod 755 "$SCR/stuckshim/docker"
+stuck_resolve(){ PATH="$SCR/stuckshim:$PATH" ctl resolve; }
+proj_of(){ sed -n 's/^AEGIS_PROJECT=//p' "$H/config/aegis.env"; }
+running_of(){ docker ps -q --filter "label=com.docker.compose.project=$(proj_of)" --filter "label=com.docker.compose.service=$1" | wc -l; }
+refusal_state(){ echo "journal $(sha256sum < "$H/state/journal.json" | cut -c1-64) step=$(journal_step) marker=$(marker_of) app=$(running_of app) proxy=$(running_of proxy) migrate=$(running_of migrate)"; }
+J55=$(refusal_state); echo "$J55" >> "$LOG"
+step bash -c "[ '$(running_of proxy)' = 1 ] && echo 'proxy running before the replay'"
+step "=4" stuck_resolve
+step expect_in_log "STOP_UNVERIFIED: writer container(s) still running (proxy"
+step bash -c "[ \"\$1\" = \"\$2\" ] && echo \"unchanged: \$1\"" _ "$J55" "$(refusal_state)"
+step bash -c "[ '$(journal_step)' = migrating ] && [ '$(marker_of)' = '<open>' ] && [ '$(running_of app)' = 0 ] && echo 'journal step migrating, marker open, app not started'"
 step "=137" ctlf kill:finalize-before-marker resolve
+step expect_in_log "stopping leftover proxy container"
 step expect_in_log "the migration job had completed"
 step "=137" ctlf kill:finalize-after-select resolve
 step marker_of
