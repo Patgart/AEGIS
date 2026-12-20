@@ -3,3 +3,15 @@
 # key fingerprint, not a secret; redacted in the following commit, kept here because history is not rewritten.
 f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architecture/wp-002-evidence/logs/run-124e3c8-arm64/15-release-verification.log:generic-api-key:4
 f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architecture/wp-002-evidence/logs/run-124e3c8-amd64/15-release-verification.log:generic-api-key:4
+# False positives reviewed by DEV (COORD-20261220-DEV-035), commit 56f26e1:
+# - 15-release-verification.log:4 is the disposable CI test key's public fingerprint (redacted in the following commit);
+# - the 10-build.log lines are layer-inventory "delta" entries: dpkg info file paths ("libgssapi-krb5-2:amd64...",
+#   "libkeyutils1:amd64...") followed by the file's SHA-256 content digest. Neither is a secret.
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/15-release-verification.log:generic-api-key:4
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-arm64/15-release-verification.log:generic-api-key:4
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64-rerun/10-build.log:generic-api-key:2008
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64-rerun/10-build.log:generic-api-key:2018
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/10-build.log:generic-api-key:2011
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/10-build.log:generic-api-key:2021
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-pg19-amd64/10-build.log:generic-api-key:1998
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-pg19-amd64/10-build.log:generic-api-key:2008
