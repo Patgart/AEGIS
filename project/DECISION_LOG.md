@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-056 / DEC-057 / SEC-009 — WP-002 F-040 and export follow-up (2026-12-20 UTC)
+
+- **Decision at `8bf0823a865f5d4671425d687f6657868fe0fb6c29f292f6e183d059f300698d`:** Accept F-040 whiteout correction. WP-002 stays Blocked on exact-candidate SEC-009. Section 10's export check still accepts any difference at the known path (F-041). The initial arm64 deployment attempt also has two section 55 mismatches requiring a targeted replay. Renew the five app-image CVE applicability decisions (CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740) for amd64 `sha256:25d20e6b698be6736de11add1b6c427ccd1197a8f6e35e7a57eb2ac154513cd8` and arm64 `sha256:69b61b210c730b537362acee7f8123d19567852c73ef578820b0790f4e97c6ee` in the reviewed configuration only, based on the separate scan, finding-map and runtime evidence.
+- **Architecture:** Maintain ADR-005/033 and app-only packaging with official Compose runtime images under DEC-057. Defer the image-recipe reproducibility proposal pending strict clean-load evidence. Confirm PR #2 as the single proposed main-target PR and PR #3 as the review record. The current head is a development candidate. An exact accepted integration revision and CI, an authorised GitHub merge method, and post-integration verification are required. No merge, close, distribution or material risk decision.
+- **Release:** F-018 closure gates v1.0 only. Earlier candidates still require exact-candidate SEC-009. See [COORD-20261220-PO-004](AGENT_COORDINATION.md#coord-20261220-po-004--wp-002-export-evidence-and-recovery-verification).
+
 ### DEC-056 / DEC-057 / SEC-009 — WP-002 readiness packet review (2026-12-20 UTC)
 
 - **Decision at `2dbe96527b2ca5bf42961119f4ae0496f6a0333e87a1dfc1ec92fbe2f3717528`:** WP-002 Blocked. DEV-035 provides reviewed evidence for exercised install, upgrade, recovery and proxy paths. The current official PostgreSQL and Caddy digests fail SEC-009 on both architectures. The survey identifies no passing PostgreSQL or Caddy option in its tested set. F-018 closure through WP-075 still gates v1.0 only. The v0.1 candidate's scan requirement is unchanged.

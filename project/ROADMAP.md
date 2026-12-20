@@ -333,7 +333,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
-- Next action: DEV corrects WP-002 filesystem comparison evidence under [COORD-20261220-PO-003](AGENT_COORDINATION.md#coord-20261220-po-003--wp-002-image-inventory-evidence-correction). The standard candidate remains blocked by failed official-image scans. WP-003 formal acceptance awaits WP-002. F-018 closure through WP-075 gates v1.0 only. The 23 December official-image recheck remains scheduled.
+- Next action: DEV corrects the WP-002 export comparison and verifies the arm64 interruption/recovery case under [COORD-20261220-PO-004](AGENT_COORDINATION.md#coord-20261220-po-004--wp-002-export-evidence-and-recovery-verification). F-040 is closed. The standard candidate remains blocked by failed official-image scans and WP-003 formal acceptance awaits WP-002. F-018 closure through WP-075 gates v1.0 only. The 23 December recheck remains scheduled.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.
