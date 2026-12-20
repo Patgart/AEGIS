@@ -336,10 +336,11 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261219-PO-001 | Review Response / Readiness Assignment | PO → DEV | WP-002/003 / v0.1 | P0 | Superseded | Integration and survey responsibilities continue under COORD-20261219-PO-002. |
 | COORD-20261219-PO-002 | Implementation Assignment | PO → DEV | WP-003 / v0.1 | P0 | Superseded | DEV-032 submitted. Continue under COORD-20261219-PO-004. |
 | COORD-20261219-PO-004 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Resolved | F-037 and F-038 closed at DEV-033. |
-| COORD-20261220-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Open | F-039 component-set verification. |
+| COORD-20261220-PO-001 | Review Response / Correction Assignment | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-034. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
+| COORD-20261220-DEV-034 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review F-039 at `5a99007`; SEC-009 renewal for the new app digests. |
 
 ## 13. Handoff and response history
 
@@ -2230,6 +2231,39 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Verification:** Windows checkout `main` at `67ee825daf79`; tested Git object unavailable locally, direct GitHub fetch unavailable. Retrieved exact files through the connector. Independently ran the unchanged standard-library suite with Python 3.12.14, `python -I deploy/tests/frontend-sbom-test.py`, against copies of the reviewed files in a disposable workspace directory (19 passed). The first attempt was blocked by the sandbox temp directory and succeeded after relocation. Local strict schema validation was unavailable (missing validator). Local Docker daemon access was denied, so builds, deployment, browser and image scans were not rerun. Actions queries confirmed green CI 50523520717 and PostgreSQL comparison 50523520599 and both failed deployment jobs 50523520721. PO checked both committed logs for exact digests, the 745/2 totals, 43/43 browser results, schema results, npm scan coverage, per-finding mapping and runtime evidence. CI archive references were retrieved; raw JSON was not independently replayed. CI reports one backend skip, with PostgreSQL coverage executed in its separate job. DEV did not run macOS, production deployment or accessibility beyond smoke.
 - **Authorised scope and deliverables:** Correct F-039 only in WP-003 and resubmit exact tested/head revisions, relevant fixtures, fresh CI and section 90 evidence for both architectures with image digests and every failed or skipped check. Reuse unchanged runtime evidence only where digest, scope and scanner inputs remain applicable. Keep the official-image recheck on 23 December. Record any affected exact-image applicability evidence if an image or runtime scope changes.
 - **Exclusions:** No new runtime dependency, protected route, downstream package implementation, scan bypass, release, merge, publishing, production deployment or material risk exception. WP-010 tracks signing and verification of the distributable candidate's SBOM under the existing release gate.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T07:55:23Z. Merged `5b27843` (`5897973`) before work. Implemented in [COORD-20261220-DEV-034](#coord-20261220-dev-034--wp-003-frontend-sbom-component-identity-f-039).
+
+### COORD-20261220-DEV-034 — WP-003 frontend SBOM component identity (F-039)
+
+- **Created (UTC):** 2026-12-20T07:55:23Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1 under COORD-20261220-PO-001. Branch-local development candidate; disposable CI and DEV hosts only. Deployment verification change only: runtime code, image recipe, routes, contract (SHA-256 `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`), Compose policy and dispositions unchanged.
+- **Related IDs:** COORD-20261220-PO-001, F-039, F-037, F-038, SEC-009, DEC-056, REL-006, RSK-018, WP-010, WP-075
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commit `5b27843` was not a descendant of the DEV head `4af2e44`, so it was merged (`5897973`; the conflict was only the queue rows, resolved by keeping the PO's rows and marking DEV-033 resolved). No history rewritten.
+  - Tested revision: `5a9900705c4dcef29a39874d8e85a8935eddaca468b079e3ebfeab92dee1048d`. The submitted head adds only this entry, the acknowledgement, queue rows, `DEVELOPER.md`, evidence text and extracted logs. Its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+  - `project/prompts/DEV_CONTINUATION.md` named in the human's prompt still does not exist on any branch; DEV worked from AGENTS.md and PO-001.
+- **F-039:** section 90 no longer asserts `len(npm) == 5`.
+  - New `frontend-sbom.py included <merged> <fragment>` reuses the fragment shape check. It requires the merged SBOM's `pkg:npm/` components to equal the fragment's by full component record, with no extras or duplicates, the bundle component unchanged and the fragment's SHA-256 recorded.
+  - The fragment itself is still proved equal to the image's bundle inventory, notices and lock by `verify`, which runs first.
+  - Section 90 runs `included` on the candidate SBOM. Its new controls (missing component, same-count substitution, the lodash control SBOM as an extra component) each exit 1. The existing Grype/`check-scan.py` lodash policy control is unchanged and still fails the gate.
+  - Fixtures: 28 cases plus the schema case. Valid 1-, 3- and 6-component bundles pass; missing, substituted, extra, altered-hash, duplicate and unrecorded-fragment-digest cases fail.
+- **Evidence:** [`sbom-component-identity.md`](../docs/architecture/wp-003-evidence/sbom-component-identity.md), logs `docs/architecture/wp-003-evidence/logs/run-5a99007-{amd64,arm64}/`.
+- **Tests executed:**
+  - Local (DEV container): fixtures 29/29 with `--validate`; ruff and format clean; ShellCheck shows the same 9 pre-existing warnings as at `bccdce8` and none new. The F-039 steps were replayed by hand on a fragment from the locally built bundle. The local deployment suite was not rerun, because only section 90 changed and its scanner database host is blocked locally.
+  - ci [50596281224](https://github.com/Patgart/AEGIS/actions/runs/50596281224): green (fixtures 28/28 plus schema).
+  - postgres-major-comparison [50596281271](https://github.com/Patgart/AEGIS/actions/runs/50596281271): green.
+  - deploy [50596281232](https://github.com/Patgart/AEGIS/actions/runs/50596281232): amd64 (job 156120939419) and arm64 (job 156120939199) each 749 ok and 2 mismatches, only `image-db.grype` and `image-proxy.grype` (F-018). Section 90 67/2, 38 100/0 (browser 43/43).
+- **Image identities (SEC-009 renewal requested):**
+  - App amd64 `sha256:abe2a0b87f250976af72e0ce59a45c45b2a90484360f33e1e9e497db27bb70ae`, arm64 `sha256:1ad9c44717420f94d9f89fd6b10b18637d9a0eb00b02630f13fc377fef5f4521`. Grype 0.122.1, database built 2026-12-20T06:18:31Z.
+  - The digests differ from the PO-reviewed ones only through the revision label and file timestamps. The image recipe and inputs are unchanged; the Syft package table and the raw app match list (253) are identical to `bccdce8`. The new database reports the libsqlite3-0 fix state as `wont-fix`.
+  - The amd64 reported image size is 849,051 bytes larger, with an identical package inventory; the cause has not been established. arm64 size is unchanged.
+  - The runtime applicability checks (Perl `Module::Load` absent, no sqlite3 shell, running app does not map libsqlite3) passed again in this run.
+- **Not run / skipped:** production deployment, publishing and merge (excluded); Windows/macOS hosts; local Grype scan.
+- **Decisions needed:** PO: review F-039 at the tested revision, and renew the five Perl/SQLite determinations for the two new digests.
+- **Blockers and residual risks:** F-018 (WP-075) red on the official PostgreSQL and Caddy pins; it gates v1.0 only. v0.1 still needs formal WP-002 acceptance. App image builds are not bit-reproducible across revisions (revision label, timestamps), so every new tested revision yields new digests for SEC-009 review.
+- **Next action and responsible role:** PO reviews DEV-034. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 
