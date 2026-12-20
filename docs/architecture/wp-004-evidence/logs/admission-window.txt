@@ -1,0 +1,8 @@
+PASS hard account limit with a completion in flight: legitimate sign-in completed=True while 8 processes x 8 threads attacked for 1.5 s; verification starts on the account (password + code)=10 (limit 10); row attempts=10; later legitimate attempt in the same window admitted=False
+PASS (over-admission reproduced) control, r2 rule deleting the row on completion: completed=True, starts=13 (limit 10)
+PASS address limit with a completion in flight: 8 processes x 8 threads over 20 accounts from one address; legitimate completion=True; starts from the address=30 (limit 30); max per account=4; another address admitted=True
+PASS second factor on one context: 32 concurrent codes, checked=5 (limit 5); account slots used=6 (1 password + 5 codes; refused codes take none)
+PASS exact key bound: 1400 unknown usernames and 1400 addresses sprayed by 8 processes; rows={'account-overflow': 1, 'account': 201, 'address': 200, 'address-overflow': 1}; budget used={'address': 200, 'account': 200} (budget {'account': 200, 'address': 200}); existing account keyed on its own row=True
+PASS window lifecycle: last second of window 0 admitted 10, first second of window 1 admitted 10 (2 x limit within 2 s, the documented worst case); after retention in window 2 the kept windows are ['2026-12-21T10:15:00+00:00']
+PASS failure state separate from admission: streak after 3 failures=3; completed sign-in=True; streak after=0; account slots used (unchanged by completion)=5; further admissions in the window=5 (= limit - used)
+admission window probe: PASS

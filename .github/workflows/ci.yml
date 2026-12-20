@@ -218,6 +218,13 @@ jobs:
           PROBE_PG_PORT: "5432"
         run: bash ../docs/architecture/wp-004-evidence/migration-probe/run.sh "$SERVICE_ID"
 
+      # COORD-20261220-PO-010: F-045 window invariant and F-046 host recovery.
+      - name: WP-004 probe - hard admission window with completions (F-045)
+        run: uv run python -I ../docs/architecture/wp-004-evidence/probes/admission-window.py "$AEGIS_TEST_PG_DSN"
+
+      - name: WP-004 probe - host recovery completion (F-046)
+        run: uv run python -I ../docs/architecture/wp-004-evidence/probes/host-recovery.py "$AEGIS_TEST_PG_DSN"
+
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked
@@ -241,6 +248,27 @@ jobs:
           echo "HEAD: $(git rev-parse HEAD); base: $base"
           docker run --rm -v "$PWD/docs/architecture/wp-004-evidence/k1-probe:/p:ro" "$base" sh -c \
             'pip install -q --disable-pip-version-check --root-user-action=ignore --only-binary=:all: --require-hashes -r /p/requirements.txt && python3 -I /p/k1_probe.py'
+
+  k1-image-probe:
+    name: WP-004 K1 runtime image probe (${{ matrix.runner }})
+    # Disposable evidence for DR-13 (COORD-20261220-PO-010): the exact hash-locked wheels in a
+    # throwaway image from the product base, run as UID 10001 (read-only, no capabilities, no
+    # network); SBOM and scan with the pinned Syft/Grype; explicit OpenSSL inventory; SEC-009
+    # gate. Nothing is pushed or published; the product image, lock and runtime are unchanged.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build and probe
+        run: bash docs/architecture/wp-004-evidence/k1-image/run.sh "$RUNNER_TEMP/k1-image"
 
   frontend:
     name: frontend checks
