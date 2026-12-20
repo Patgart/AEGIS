@@ -1,0 +1,142 @@
+CI job 156349022177 (run 50669136232, tested revision f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5), linux/arm64. Extract of the job log: pull progress and stale-disposition lines removed.
+## build (linux/arm64, base python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e, HEAD f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5)
++ pip download (hash-checked, binary only) for cp314 on aarch64
+58acb8ab8e295e6c5ea12f888cbb13cf21511ef2a3303a23f4325c29d17fe5c1  ./cffi-2.1.1-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl
+5aab91224c3816f77309554a2ffa0d00df12c335fee028e17d448678a2bd71c3  ./cryptography-51.0.1-cp311-abi3-manylinux_2_34_aarch64.whl
+a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e  ./pycparser-3.12-py3-none-any.whl
++ docker build -q -f /tmp/tmp.00AzctrLo9/Dockerfile --build-arg BASE=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e -t aegis-k1-probe:local /tmp/tmp.00AzctrLo9
+sha256:c21f24d1c07ad50deb477a27ca6c570636ad2bd122c6ccc4f02914e6c2688d8a
+PASS exit 0 (expected 0)
+image sha256:c21f24d1c07ad50deb477a27ca6c570636ad2bd122c6ccc4f02914e6c2688d8a user 10001:10001 platform linux/arm64
+
+## A. key lifecycle as the non-root runtime principal
++ k1 k1p2120-keys k1p2120-data report
+principal uid=10001 gid=10001 euid=10001
+cryptography 51.0.1; wheel tags ['cp311-abi3-manylinux_2_34_aarch64']; bundled OpenSSL 4.1.1 1 Dec 2026; machine aarch64
+distribution cryptography 51.0.1: licence Apache-2.0 OR BSD-3-Clause; licence/notice files ['cryptography-51.0.1.dist-info/licenses/LICENSE', 'cryptography-51.0.1.dist-info/licenses/LICENSE.APACHE', 'cryptography-51.0.1.dist-info/licenses/LICENSE.BSD']
+distribution cffi 2.1.1: licence MIT-0; licence/notice files ['cffi-2.1.1.dist-info/licenses/LICENSE']
+distribution pycparser 3.12: licence BSD-3-Clause; licence/notice files ['pycparser-3.12.dist-info/licenses/LICENSE']
+native modules in cryptography: ['cryptography/hazmat/bindings/_rust.abi3.so']
+PASS runs as the non-root product principal
+PASS binary wheel (no local build)
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data init
+PASS key file created 0600 by the runtime principal: 0o600 uid 10001
+PASS ring directory 0700
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data seal 20
+PASS sealed 20 secrets with key 7c57dd3bbdfee274
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data open
+PASS opened 20/20 secrets: keys in ring ['7c57dd3bbdfee274'], keys referenced ['7c57dd3bbdfee274']
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data rotate
+PASS rotation added a key and made it current: 7c57dd3bbdfee274 -> 1502a5f3ab98bece
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data seal 5
+PASS sealed 5 secrets with key 1502a5f3ab98bece
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data open
+PASS opened 25/25 secrets: keys in ring ['1502a5f3ab98bece', '7c57dd3bbdfee274'], keys referenced ['1502a5f3ab98bece', '7c57dd3bbdfee274']
+PASS exit 0 (expected 0)
++ backup: key ring and data copied together by the runtime principal
++ k1 k1p2120-keys k1p2120-data rewrap
+PASS rewrapped every secret to the current key
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data retire
+PASS retired unreferenced keys: removed ['7c57dd3bbdfee274']
+PASS exit 0 (expected 0)
++ k1 k1p2120-keys k1p2120-data open
+PASS opened 25/25 secrets: keys in ring ['1502a5f3ab98bece'], keys referenced ['1502a5f3ab98bece']
+PASS exit 0 (expected 0)
++ restore the backup into new volumes
++ k1 k1p2120-keys-res k1p2120-data-res open
+PASS opened 25/25 secrets: keys in ring ['1502a5f3ab98bece', '7c57dd3bbdfee274'], keys referenced ['1502a5f3ab98bece', '7c57dd3bbdfee274']
+PASS exit 0 (expected 0)
++ restored data without its key ring: must fail closed
++ k1 k1p2120-empty k1p2120-data-res open
+FAIL-CLOSED key ring unavailable: FileNotFoundError
+PASS exit 3 (expected 3)
++ restored (pre-rotation) data with the live, retired ring: must fail closed
++ k1 k1p2120-keys k1p2120-data-res open
+rows refused by error type: {'KeyError': 20}
+FAIL-CLOSED 20 of 25 rows did not open
+PASS exit 3 (expected 3)
++ another non-root principal (10002) cannot read the ring: must fail closed
++ docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --network none --user 10002:10002 -v k1p2120-keys:/run/aegis-k1 -v k1p2120-data:/data aegis-k1-probe:local open
+FAIL-CLOSED key ring unavailable: PermissionError
+PASS exit 3 (expected 3)
+total 8
+-rw------- 1 10001 10001 32 Dec 20 19:23 1502a5f3ab98bece.key
+-rw------- 1 10001 10001 16 Dec 20 19:23 current
+
+## B. SBOM of the probe image with the pinned Syft
++ docker run --rm --network none -v /home/runner/work/_temp/k1-image:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/k1-image.tar -o cyclonedx-json=/work/k1-image.cdx.json -o syft-table=/work/k1-image.syft.txt
+PASS exit 0 (expected 0)
+NAME                     VERSION                            TYPE                     
+cffi                     2.1.1                              python                   
+cryptography             51.0.1                             python                   
+libssl3t64               3.5.10-1~deb13u1                   deb                      
+openssl                  3.5.10-1~deb13u1                   deb                      
+openssl-provider-legacy  3.5.10-1~deb13u1                   deb                      
+pycparser                3.12                               python                   
+cryptography components: [('cryptography', '51.0.1', 'pkg:pypi/cryptography@51.0.1')]
+openssl/libssl components: [('libssl3t64', '3.5.10-1~deb13u1', ['/var/lib/dpkg/status']), ('openssl', '3.5.10-1~deb13u1', ['/var/lib/dpkg/status']), ('openssl-provider-legacy', '3.5.10-1~deb13u1', ['/var/lib/dpkg/status']), ('/etc/ssl/openssl.cnf', None, []), ('/usr/bin/openssl', None, []), ('/usr/lib/aarch64-linux-gnu/libssl.so.3', None, []), ('/usr/share/doc/libssl3t64/copyright', None, []), ('/usr/share/doc/openssl-provider-legacy/copyright', None, []), ('/usr/share/doc/openssl/copyright', None, []), ('/var/lib/dpkg/info/libssl3t64:arm64.md5sums', None, []), ('/var/lib/dpkg/info/openssl-provider-legacy.list', None, []), ('/var/lib/dpkg/info/openssl-provider-legacy.md5sums', None, []), ('/var/lib/dpkg/info/openssl.conffiles', None, []), ('/var/lib/dpkg/info/openssl.list', None, []), ('/var/lib/dpkg/info/openssl.md5sums', None, []), ('/var/lib/dpkg/info/openssl.postinst', None, [])]
+components located in the cryptography native module: []
+VISIBILITY: bundled OpenSSL NOT catalogued by Syft (only the Debian libssl of the base, if any, is listed)
+
+## C. explicit inventory of the bundled OpenSSL, merged and scanned
++ k1 k1p2120-keys k1p2120-data inventory /data/openssl.cdx.json
+PASS OpenSSL inventory fragment written: openssl 4.1.1 at /opt/k1/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so
+PASS exit 0 (expected 0)
+inventory component: openssl 4.1.1 pkg:generic/openssl@4.1.1 cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
++ docker run --rm -e GRYPE_DB_CACHE_DIR=/cache -v k1p2120-grypedb:/cache -v /home/runner/work/_temp/k1-image:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/k1-image.cdx.json -o json --file /work/k1-image.grype.json
+PASS exit 0 (expected 0)
++ docker run --rm -e GRYPE_DB_CACHE_DIR=/cache -v k1p2120-grypedb:/cache -v /home/runner/work/_temp/k1-image:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/k1-image+openssl.cdx.json -o json --file /work/k1-image+openssl.grype.json
+PASS exit 0 (expected 0)
++ docker run --rm -e GRYPE_DB_CACHE_DIR=/cache -v k1p2120-grypedb:/cache -v /home/runner/work/_temp/k1-image:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/control-openssl-3.0.0.cdx.json -o json --file /work/control.grype.json
+PASS exit 0 (expected 0)
+k1-image.grype.json: 200 matches {'High': 63, 'Critical': 2, 'Medium': 68, 'Negligible': 54, 'Low': 13}; grype 0.122.1; db built 2026-12-20T06:18:31Z
+  openssl: 2 matches [('CVE-2026-121481', 'Medium', '3.5.10-1~deb13u1'), ('CVE-2026-95690', 'Medium', '3.5.10-1~deb13u1')]
+k1-image+openssl.grype.json: 200 matches {'High': 63, 'Critical': 2, 'Medium': 68, 'Negligible': 54, 'Low': 13}; grype 0.122.1; db built 2026-12-20T06:18:31Z
+  openssl: 2 matches [('CVE-2026-121481', 'Medium', '3.5.10-1~deb13u1'), ('CVE-2026-95690', 'Medium', '3.5.10-1~deb13u1')]
+control.grype.json: 83 matches {'High': 40, 'Critical': 7, 'Medium': 33, 'Low': 3}; grype 0.122.1; db built 2026-12-20T06:18:31Z
+  openssl: 83 matches [('CVE-2021-4044', 'High', '3.0.0'), ('CVE-2021-4160', 'Medium', '3.0.0'), ('CVE-2022-0778', 'High', '3.0.0'), ('CVE-2022-1292', 'High', '3.0.0'), ('CVE-2022-1343', 'Medium', '3.0.0'), ('CVE-2022-1434', 'Medium', '3.0.0'), ('CVE-2022-1473', 'High', '3.0.0'), ('CVE-2022-2068', 'High', '3.0.0'), ('CVE-2022-2097', 'Medium', '3.0.0'), ('CVE-2022-3358', 'High', '3.0.0'), ('CVE-2022-3602', 'High', '3.0.0'), ('CVE-2022-3786', 'High', '3.0.0')]
+CONTROL: PASS scanner matches the inventory component by CPE
+
+## D. SEC-009 policy gate on the merged scan
++ docker run --rm --network none -v /home/runner/work/_temp/k1-image:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/base.tar -o cyclonedx-json=/work/base.cdx.json
+PASS exit 0 (expected 0)
++ check-scan.py (merged SBOM, artifact scope of the app image's base; libpq5 is not installed in the probe image,
+  so libpq5-scoped dispositions are reported as stale; they do not fail the gate)
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 platform: linux/arm64
+grype db: {"built": "2026-12-20T06:18:31Z", "schemaVersion": "v6.1.11", "valid": true}
+High       CVE-2026-150246      login.defs 1:4.17.4-2 type=deb fix=fixed disposition=MISSING
+High       CVE-2026-150246      passwd 1:4.17.4-2 type=deb fix=fixed disposition=MISSING
+fixable Critical/High: 2; without in-scope disposition: 0; out of scope: 0; stale: 18; layer scope mismatch: 0
+policy gate exit 1 (probe image, merged SBOM)
++ the same gate on the unmodified base image, to attribute any gated finding
++ docker run --rm -e GRYPE_DB_CACHE_DIR=/cache -v k1p2120-grypedb:/cache -v /home/runner/work/_temp/k1-image:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/base.cdx.json -o json --file /work/base.grype.json
+PASS exit 0 (expected 0)
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 platform: linux/arm64
+grype db: {"built": "2026-12-20T06:18:31Z", "schemaVersion": "v6.1.11", "valid": true}
+High       CVE-2026-150246      login.defs 1:4.17.4-2 type=deb fix=fixed disposition=MISSING
+High       CVE-2026-150246      passwd 1:4.17.4-2 type=deb fix=fixed disposition=MISSING
+fixable Critical/High: 2; without in-scope disposition: 0; out of scope: 0; stale: 18; layer scope mismatch: 0
+policy gate exit 1 (base image alone)
+fixable Critical/High only in the probe image: none
+fixable Critical/High inherited from the base image: ['High       CVE-2026-150246      login.defs 1:4.17.4-2 type=deb', 'High       CVE-2026-150246      passwd 1:4.17.4-2 type=deb']
+(the product image installs deploy/image/debian-updates.txt over the base; this probe image does not)
+matches on components the probe adds to the base: 0 []
+ae80ba8f5a3acc6a87ab756e60a4a3868c13522b95bb0247958d806705717b3a  /home/runner/work/_temp/k1-image/base.cdx.json
+31237a575deb64b01b09128901a71f8347163a98a4dda4573480149aeb0b2dda  /home/runner/work/_temp/k1-image/base.grype.json
+0c477211b3c9d67c88564c759b175d955c372fb6bcf96c435b6815508307abf4  /home/runner/work/_temp/k1-image/control-openssl-3.0.0.cdx.json
+0024bda02ec9ebe3cbfe53c9c50a2da8bc066a666dc0726922a073ce59a2ce09  /home/runner/work/_temp/k1-image/control.grype.json
+f3a9f61a2ea4eaeaa51b800549e318ec04f7404e23942150146f3414804b404a  /home/runner/work/_temp/k1-image/k1-image+openssl.cdx.json
+b9429232676840c02e8433c378c4516bc04db8c2f53eaaef2c03768f774c5c07  /home/runner/work/_temp/k1-image/k1-image+openssl.grype.json
+ac7ac2049ef30e81dea121401e8e0b70a9d5458f9840083708146fca2cb9700a  /home/runner/work/_temp/k1-image/k1-image.cdx.json
+f12dc0ba834ed30eae8305952c9d9273ca859e2fbba0e428b0e96210e60bf5a5  /home/runner/work/_temp/k1-image/k1-image.grype.json
+f5b5d1a3fbd24aaa9e508b3e55b57713ae73e09cfb75935b82066996ee888316  /home/runner/work/_temp/k1-image/openssl.cdx.json
+
+## result
+k1 image probe: PASS (policy gate exit 1 reported separately)

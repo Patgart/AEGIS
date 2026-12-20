@@ -345,7 +345,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
 | COORD-20261220-PO-008 | Design Discovery Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-040 reviewed. Continue under COORD-20261220-PO-009. |
 | COORD-20261220-PO-009 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-041 reviewed. Continue F-045/F-046 under COORD-20261220-PO-010. |
-| COORD-20261220-PO-010 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Resolve admission reset and emergency recovery; verify K1 packaging evidence. |
+| COORD-20261220-PO-010 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-042. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
@@ -357,6 +357,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-DEV-039 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-007: F-043 closed, SEC-009 determinations recorded per exact image ID. |
 | COORD-20261220-DEV-040 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Resolved | Reviewed in COORD-20261220-PO-009: changes requested (F-044 to F-047), DR-1 to DR-11 disposed in DECISION_LOG.md. |
 | COORD-20261220-DEV-041 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Resolved | Reviewed in COORD-20261220-PO-010: F-044/F-047 closed at design level, F-045/F-046 and K1 evidence continue, DR-12 to DR-15 disposed. |
+| COORD-20261220-DEV-042 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Open | ADR-034 r3 (F-045 hard window, F-046 host-terminal recovery), K1 runtime-image evidence, revision 6 draft, DR-16 to DR-20. |
 
 ## 13. Handoff and response history
 
@@ -2666,6 +2667,89 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **K1 evidence:** Prepare a narrow disposable runtime-image probe on amd64 and arm64 using the exact hash-locked wheels. Prove the bundled OpenSSL identity is discoverable in the SBOM and assessed by the policy scan. Document the relevant notices/source obligations and patch owner/trigger. Verify key access as the intended non-root runtime principal and restore/rotation semantics with synthetic data. Report any visibility failure and propose an explicit inventory/scan solution. No production dependency, lockfile, image recipe or default runtime changes. Capture the evidence needed for a PO recommendation and any subsequent human decision.
 - **Verification:** Windows checkout `main` at `67ee825daf79`; independently ran Python 3.12.14 `compile` on all nine changed Python probe files, all passed. Verified CI job success for PostgreSQL and both K1 platforms in 50661687712. DEV reports P-4 50/50, P-5/P-6 passes and P-7 14/14 per architecture. Both push and first PR deployment jobs failed overall. DEV reports 807 matching checks per completed job with the two existing official-image scan failures. One arm64 job in the other PR run was cancelled. Submitted-head CI passed and deploy was in progress at review. Docker daemon access was denied. PO did not rerun PostgreSQL, exact K1 wheels (local version differs), container tests or scans. Product identity, IPv6 and browser flows were not executed.
 - **Next DEV work:** Correct the current WP-004 design and continue only the specified disposable probes and revision 6 draft. Submit updated ADR and acceptance matrix, source and exact revision/commands/results with failures and skips. Contract lock, production identity, runtime dependency adoption, milestone acceptance and distribution are separately gated. WP-002/WP-003 remain ready for formal review. Verified the prior successful dual-architecture WP-075 dispatch run 50660872782. Keep the 23 December monitoring check; F-018 gates only WP-075 integration and v1.0.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T19:10:00Z. Merged `79932e3` (`c82d099`) before work. Implemented in [COORD-20261220-DEV-042](#coord-20261220-dev-042--wp-004-admission-window-host-recovery-and-k1-runtime-image-evidence).
+
+### COORD-20261220-DEV-042 — WP-004 admission window, host recovery and K1 runtime-image evidence
+
+- **Created (UTC):** 2026-12-20T20:10:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request and Decision Request / P0 / Open
+- **Work package / milestone:** WP-004 / v0.1 (design corrections, disposable probes and revision 6 draft only, COORD-20261220-PO-010); WP-075 / v1.0 monitoring. No product code, runtime dependency, lockfile, image recipe, default runtime, API contract lock, route registration, Compose pin, policy or disposition change.
+- **Related IDs:** COORD-20261220-PO-010, F-045, F-046, DEC-029 (DR-12 to DR-15), ADR-034, ADR-014, ADR-033, ADR-004, ADM-001, ADM-002, ADM-020, SEC-007, SEC-009, NFR-001, RSK-023, RSK-018, RSK-021, F-018
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commit `79932e3` merged as `c82d099` (non-fast-forward; conflict only in queue rows, resolved by keeping the PO's rows and marking DEV-041 Resolved).
+  - Probe commits: `21c040f` (first CI run), `166db7e`, then `f4bc397`. `f4bc397` is the tested revision; it only adds a gitleaks fingerprint for the synthetic example password in the revision 6 draft. Full ID: `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`.
+  - The submitted head adds only the evidence README, status and coordination; its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **Deliverables:**
+  - [ADR-034 revision 3](../docs/adr/ADR-034-local-identity-enrolment-and-sessions.md): D6, D7, D8, D9, D4 (K1), D11 and rollback.
+  - [WP-004 identity design revision 3](../docs/architecture/WP-004-identity-design.md):
+    - threats T-25 to T-28;
+    - AC-10, AC-16 to AC-18, AC-34 in O1, AC-42 to AC-49;
+    - concurrency matrix CC-1 to CC-11;
+    - contract table aligned with the YAML draft;
+    - operator procedures 1 to 10;
+    - O1 scope;
+    - evidence P-8 to P-11 and C-12a to C-12r, C-15i;
+    - DR-16 to DR-20.
+  - [Contract revision 6 YAML draft](../docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml) (DR-15; not authoritative, revision 5 stays locked).
+- **F-045 (ADR-034 D6 r3):**
+  - **Hard limit.** Admission rows only grow inside their window; nothing deletes, decrements or resets them, a completed sign-in included. Hence at most 10 verification starts per account, 30 per address and 5 per second-factor context per aligned 15-minute window, and at most twice that in any sliding 15 minutes.
+  - **Every factor counts.** Password, TOTP and recovery code each take an address slot and an account slot. Codes take their context slot first, so a code refused there takes nothing else. Slots reserved before a later key refuses stay spent (conservative).
+  - **Separate failure state.** `failed_streak` drives events only, is reset by a completed sign-in and is never read by admission.
+  - **Finite key lifecycle.** Keys of existing accounts are their own. Every other new key takes one unit of an exact per-kind, per-window budget (conditional update), so distinct keys per kind and window are at most budget + 1. Two windows are retained.
+  - **Probe P-8 (`admission-window.py`):**
+    - a legitimate sign-in completes while 8 processes × 8 threads attack, and account starts stay at exactly 10; the r2 rule over-admits (12 to 13);
+    - address: 30 reservations, 28 to 30 starts;
+    - 32 codes on one context: 5 checked, 6 account slots;
+    - 1,400 sprayed names and addresses from 8 processes give 200 + 1 keys per kind, and the existing account keeps its key;
+    - window boundary 10 + 10, retention;
+    - failure streak independent.
+  - **CI correction.** CI on `21c040f` failed part 2 because the assertion required 30 starts; 28 is correct under the stated rule. The assertion now checks reservations = 30 and starts ≤ 30, and three local runs passed.
+- **F-046 (ADR-034 D9 r3, D7, D8):**
+  - **Host-terminal recovery.** `aegisctl identity recover` completes on the host terminal with no browser route, proxy, client address, source policy or admission involved. It reads the new password with echo off, shows a new TOTP secret once and requires a code, and generates new recovery codes. It then commits one transaction that replaces the credentials, bumps `credential_version` and deletes every session and pending context. **The revocation point is that commit.** If the command stops earlier, nothing changes and `host-recovery-aborted` is recorded. Session creation re-checks `credential_version` under lock, so an in-flight sign-in cannot outlive recovery.
+  - **Repair and key ring.** Policy repair is a validated `aegisctl configure` that refuses wildcards; there is no web bypass. Key ring loss fails closed; `aegisctl identity keyring reset` revokes all sessions and forces re-enrolment through host recovery.
+  - **Removals and moves.** The r2 browser recovery grant and `/recover` are removed (DR-17). The admin source policy moves into O1 (DR-18).
+  - **Probe P-9 (`host-recovery.py`, PostgreSQL plus a pseudo-terminal):**
+    - R1 relay identity unavailable;
+    - R2 source denied;
+    - R3 lost authenticator;
+    - R4 key ring unavailable;
+    - R5 abort before commit;
+    - R6 race with an in-flight sign-in;
+    - R7 secret hygiene (password not in argv, environment, echo, database or events; TOTP secret and codes not stored in clear).
+
+    All 7 PASS. Sealing in P-9 is a standard-library stand-in, and the `aegisctl` commands are modelled. The real commands are PLANNED (C-12 to C-12c, C-12r).
+- **K1 runtime-image evidence (P-10, `k1-image/run.sh`; DR-13 → DR-19):**
+  - **Image.** The exact hash-locked wheels are downloaded on the host with `--require-hashes` and installed with `--no-index` into a throwaway image from the product base. The product image, lock and runtime are unchanged.
+  - **Non-root principal.** As UID/GID 10001 (read-only root filesystem, no capabilities, no network):
+    - ring 0700 and key 0600 owned by 10001;
+    - seal, rotate, backup, rewrap, retire and restore PASS;
+    - fail closed for data without its ring, for a pre-rotation backup with the live ring, and for UID 10002.
+  - **Visibility failure.** The pinned Syft catalogues `cryptography` 51.0.1, `cffi` and `pycparser`, but **not the OpenSSL 4.1.1 statically linked into `_rust.abi3.so`**. It lists only Debian OpenSSL 3.5.10.
+  - **Proposed solution.** A CycloneDX component for the bundled OpenSSL, with the runtime-reported version, `pkg:generic/openssl`, the CPE and the `.so` location, merged into the SBOM and scanned by the pinned Grype. The control (same component at 3.0.0) gives 83 matches on both architectures, so Grype assesses it; 4.1.1 has no match (Grype DB 2026-12-20T06:18:31Z). The probe adds no matched component to the base.
+  - **Gate.** The SEC-009 gate on the probe image reports the base image's fixable Critical/High findings, attributed by gating the unmodified base: on both architectures the only gated findings are CVE-2026-150246 (High, fixable) in `login.defs` and `passwd` 1:4.17.4-2 of the base image, which the product image already replaces through `deploy/image/debian-updates.txt`; the probe image adds no gated finding ("only in the probe image: none"). Logs: [amd64](../docs/architecture/wp-004-evidence/logs/k1-image-ci-amd64.txt), [arm64](../docs/architecture/wp-004-evidence/logs/k1-image-ci-arm64.txt).
+  - **Notices and ownership.** Licence files: `cryptography` LICENSE, LICENSE.APACHE, LICENSE.BSD; `cffi` and `pycparser` LICENSE. The bundled OpenSSL is Apache-2.0; no copyleft and no source offer. DEV owns updates. Triggers: a `cryptography` release, an OpenSSL advisory, a Grype or pip-audit match, the weekly survey.
+- **Tests executed:**
+  - Local (DEV container, PostgreSQL 18.7 at the Compose pin): P-8 PASS (3 runs), P-9 PASS, P-11 PASS, P-10 steps A and B PASS (steps C and D NOT RUN locally: Grype database host blocked).
+  - Lint: ruff format/check on the new Python, ShellCheck 0.9.0 on `run.sh`, gitleaks on every commit (one synthetic example fingerprinted).
+  - ci [50669136232](https://github.com/Patgart/AEGIS/actions/runs/50669136232) (push, `f4bc397`): all jobs green. `backend-postgres` (job 156349022089, official PostgreSQL 18.7): P-1, P-4, P-5, P-6, P-8, P-9 PASS, contract draft check PASS. `k1-probe` amd64/arm64 PASS. `k1-image-probe` amd64 (156349022302) and arm64 (156349022177): PASS (steps A to D as above). PR duplicates 50669139846 and 50669141568: same jobs green.
+  - Earlier CI on `21c040f` (run 50668232761 push green; PR run 50668236005 `backend-postgres` failed on P-8 part 2, see F-045 above).
+  - deploy (suite, `f4bc397`): PR run [50669139884](https://github.com/Patgart/AEGIS/actions/runs/50669139884) amd64 (job 156348929087) and arm64 (job 156348928832): 807 ok per platform; the only mismatches are the two F-018 gates (`image-db.grype`, `image-proxy.grype`). PR run 50669141588 amd64 (job 156348933787): 807 ok, same two F-018 gates. Push run 50669136263 amd64 (job 156348929641): additionally 3 mismatches in section 95, caused by a Docker Hub `toomanyrequests` pull limit while re-pulling the BusyBox pin; `aegisctl start` refused fail-closed as designed (environmental, not this change). Remaining arm64 jobs of the duplicate runs were cancelled or superseded by the submission push.
+- **Not run / not applicable:** any WP-004 product test (no product code); C-1 to C-15i (PLANNED); the real `aegisctl` commands; IPv6; browser flows; K1 inside the product image build; production actions, merge and publication (excluded).
+- **Decisions needed (PO; design section 11):**
+  - DR-16: approve ADR-034 r3 and with it I1–I3 (development URL configuration only).
+  - DR-17: host-only emergency recovery (browser grant removed).
+  - DR-18: admin source policy in O1.
+  - DR-19: K1 recommendation to the human owner, conditional on the explicit OpenSSL inventory (C-15i).
+  - DR-20: review of the revision 6 YAML draft.
+- **Blockers and residual risks:**
+  - I1 is gated on DR-16.
+  - T-25: a known username can be held at its limit for the window; the accepted cost of a hard limit, mitigated by D8 and host recovery.
+  - Host recovery needs host access by design.
+  - RSK-023 stays High. RSK-018: the bundled OpenSSL is covered only through the explicit inventory.
+  - Independent expert review of authentication and cryptography is not available to DEV.
+  - F-018 stays open (WP-075, v1.0 only).
+- **Next action and responsible role:** PO reviews DEV-042 and answers DR-16 to DR-20. DEV runs the WP-075 recheck on 2026-12-23 (dispatch at 05:20 UTC) and reports per-platform results.
 
 ## 14. Maintenance rules
 
