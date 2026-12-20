@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-19T18:12:38Z |
+| Last updated (UTC) | 2026-12-20T07:20:56Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 Changes Requested (F-037/F-038). WP-075 gates v1.0 only. |
-| Latest reviewed handoff | [DEV-032](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7872017901). Tested `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`. Submitted `5d1a0216d42603f2f146b1c07204448991d7afc28c7ee5382afdf6014728e334`. |
+| Active work | WP-003 Changes Requested (F-039). F-037/F-038 closed for reviewed candidate. WP-075 gates v1.0 only. |
+| Latest reviewed handoff | [DEV-033](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7872960854). Tested `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`. Submitted `4af2e449fb7f80eee16185981eaddbaee7d8e2835b06e60b90c14d9cfcd56cab`. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and exact-candidate v0.1 release verification pending. F-018 closure gates v1.0 only. |
 
 ## Review outcome
 
-Default application routes and packaged shell reviewed. CI and PostgreSQL comparison succeeded. Deployment failed on the two official-image gates per architecture. F-037 blocks on frontend SBOM/scan coverage. F-038 blocks exact app-image disposition approval. The pinned host build is approved for development candidates. No change to prior preview acceptance or release authority.
+Accepted frontend component coverage and renewed five app-image applicability decisions for the two reviewed digests. PO independently passed 19 fixtures. CI and PostgreSQL comparison succeeded. Both deployment jobs failed on the official image gates. F-039 requires a component-set check driven by the validated fragment. WP-002 and v0.1 candidate verification remain outstanding.
 
 ## Next action
 
-DEV corrects F-037/F-038 under [COORD-20261219-PO-004](../AGENT_COORDINATION.md#coord-20261219-po-004--wp-003-candidate-supply-chain-corrections) and returns exact-revision dual-architecture evidence. Keep the 23 December WP-075 monitoring check.
+DEV corrects F-039 under [COORD-20261220-PO-001](../AGENT_COORDINATION.md#coord-20261220-po-001--wp-003-frontend-sbom-regression-correction) and returns exact-revision dual-architecture evidence. Keep the 23 December WP-075 monitoring check.
 
 ## Snapshot maintenance
 

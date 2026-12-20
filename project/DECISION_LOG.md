@@ -196,6 +196,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-028 / DEC-056 / SEC-009 — WP-003 supply-chain correction review (2026-12-20 UTC)
+
+- **Decision at `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`:** Changes Requested for F-039. Close F-037 for this candidate: the locked frontend build produces a validated fragment, the deployment workflow merges it and the existing policy scans the exact candidate. Keep the pinned host-build approach documented in ADR-004 and the default-route record in ADR-014. No API or dependency decision remains open for this correction.
+- **App-image applicability:** Close F-038. Renew the five `not-applicable` determinations (CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740) only for amd64 `sha256:0657c4963073611b416b7f53feb6db883e30aaffe205956f2313ceb80f6f957f` and arm64 `sha256:4c4784d4de9eedc6970d9a1fd59e48ae8ff7a7a46a7fa02ab488bed0c38c0ecf` and the inspected deployment configuration. Evidence shows the pertinent Perl module and SQLite shell are absent, and the running app does not load SQLite under the exercised configuration. Re-review for changed images, runtime scope or advisory applicability. These decisions do not transfer to the official runtime images.
+- **Release:** The merged SBOM is currently produced by the deployment verification path. WP-010 owns exact signed-candidate association and verification for distribution. Official runtime image checks and existing release authority still apply. See [COORD-20261220-PO-001](AGENT_COORDINATION.md#coord-20261220-po-001--wp-003-frontend-sbom-regression-correction).
+
 ### DEC-028 / DEC-056 / SEC-009 — WP-003 default-route candidate review (2026-12-19 UTC)
 
 - **Decision at `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`:** Changes Requested. The branch-local route and option C wiring is consistent with the accepted public metadata and proxy policy. Approve a pinned host-side frontend build for candidate work under ADR-004, using the hash-verified toolchain, locked install and a traceable bundle from the same revision. DEV records this decision in ADR-004 and the default-route review in ADR-014. The contract, proxy model and runtime service set stay as approved.

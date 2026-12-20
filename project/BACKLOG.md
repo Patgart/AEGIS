@@ -170,7 +170,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-007, NFR-015, NFR-016
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. DEV-032 delivered the branch-local default-route candidate. Correct F-037 and F-038 under [COORD-20261219-PO-004](AGENT_COORDINATION.md#coord-20261219-po-004--wp-003-candidate-supply-chain-corrections).
+- **Status:** Changes Requested. F-037 and F-038 closed at the reviewed candidate. Correct F-039 under [COORD-20261220-PO-001](AGENT_COORDINATION.md#coord-20261220-po-001--wp-003-frontend-sbom-regression-correction).
 - **Dependencies:** Use the reviewed WP-002 implementation and keep its deployment controls. Branch-local integration may proceed under DEC-059. v0.1 acceptance requires WP-002 and exact candidate evidence. WP-075 completion is required for v1.0. WP-004/005 own production identity and permissions; WP-008/015 own jobs under ADR-014.
 - **In scope:**
   - CORE-012: Provide public documented versioned REST API, pagination, filters, consistent errors and async job references.
@@ -182,10 +182,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve API contract and same-origin authentication design before exposing protected endpoints.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-032](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7872017901), tested `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`, submitted `5d1a0216d42603f2f146b1c07204448991d7afc28c7ee5382afdf6014728e334`.
-- **Verification evidence:** [evidence matrix](https://github.com/Patgart/AEGIS/blob/5d1a0216d42603f2f146b1c07204448991d7afc28c7ee5382afdf6014728e334/docs/architecture/wp-003-evidence/default-route-candidate.md). CI and PostgreSQL comparison succeeded. Dual-architecture deployment ran 725 matching checks and two failed official-image scans per architecture. Browser evidence shows 43/43 per architecture.
-- **Review decision and revision:** Changes Requested at `d584e91654bf03f8963d5c87d73cc248a73aea4d003ea9a71d230d19c7ccd189`. Default routes, shell and option C wiring have supporting functional evidence. Prior disposable preview, F-036 and isolated API decisions stand.
-- **Remaining risks / blockers:** F-037 frontend SBOM/scan coverage and F-038 exact app-image dispositions. WP-075 carries the F-018 gate for v1.0 only. Candidate-specific SEC-009 still applies. Protected identity, permissions and jobs are owned by later packages.
+- **Implementation reference:** [DEV-033](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7872960854), tested `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`, submitted `4af2e449fb7f80eee16185981eaddbaee7d8e2835b06e60b90c14d9cfcd56cab`.
+- **Verification evidence:** [supply-chain evidence](https://github.com/Patgart/AEGIS/blob/4af2e449fb7f80eee16185981eaddbaee7d8e2835b06e60b90c14d9cfcd56cab/docs/architecture/wp-003-evidence/supply-chain-corrections.md). PO ran 19 SBOM fixtures successfully. CI and PostgreSQL comparison passed. Dual-architecture deployment logged 745 matching checks and two failed official-image scans per architecture. Browser evidence shows 43/43 per architecture.
+- **Review decision and revision:** Changes Requested at `bccdce8f1adb506abdd1429b3ce3c9c0b36d3b903c53f0ba5832cf39b688d147`. F-037 candidate SBOM and F-038 exact-image dispositions accepted. Prior public route, preview and isolated API decisions stand.
+- **Remaining risks / blockers:** F-039 frontend guard assumes exactly five components. Formal WP-002 acceptance and exact-candidate verification remain dependencies. WP-075 carries the F-018 closure gate for v1.0 only. Protected identity, permissions and jobs are owned by later packages.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
@@ -346,7 +346,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Out of scope:** Unlisted capabilities, later-milestone expansion and changes to production infrastructure; exceptions require PO approval.
 - **Acceptance criteria:**
   - [ ] PO reviews every v0.1 requirement and applicable cross-cutting controls. Evidence covers fresh-instance recovery and core-only SC-19 with independent lab mail and DNS services.
-  - [ ] DEC-050 signing trust is approved by this gate or before first public distribution, whichever occurs first. Release candidates satisfy applicable signed-artifact, SBOM and verification gates.
+  - [ ] DEC-050 signing trust is approved by this gate or before first public distribution, whichever occurs first. Release candidates satisfy applicable signed-artifact, SBOM and verification gates. For the exact distributed image on each platform, associate the reviewed merged SBOM and its verification evidence with the signed candidate and verify the binding.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.
