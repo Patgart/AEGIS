@@ -102,6 +102,20 @@ CASES: list[tuple[str, dict[str, Any], dict[str, Any], tuple[str, ...], int]] = 
         ONE,
         1,
     ),
+    (
+        "F-043 residual capacity: 5 then 5 as aggregate",
+        burst("....." + "x" * 35, 100.0, 101.0),
+        burst(".....x", 101.1, 101.4),
+        TWO,
+        0,
+    ),
+    (
+        "F-043 regression: both buckets full, then 5 more",
+        burst("." * 10 + "x" * 30, 100.0, 101.0),
+        burst(".....x", 101.1, 101.4),
+        TWO,
+        1,
+    ),
     ("two workers, both buckets full", burst("." * 10 + "x" * 30, 100.0, 101.0), burst("x" * 6, 101.1, 101.4), TWO, 0),
     (
         "two workers, aggregate exceeded",

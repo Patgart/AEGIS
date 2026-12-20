@@ -89,6 +89,49 @@ tamper_source(){ echo "tampering source $SCR/rel-src/image.tar after staging"; p
 # swap_release <release> <registered-dir>: replace a registered release directory (operator error or tampering)
 swap_release(){ mv "$H/releases/$1" "$SCR/$1.registered"; cp -a "$2" "$H/releases/$1"; echo "swapped $1"; }
 unswap_release(){ rm -rf "$H/releases/$1"; mv "$SCR/$1.registered" "$H/releases/$1"; echo "restored $1"; }
+# sqlite_maps <container>: no gunicorn process of the running app has libsqlite3 or the _sqlite3 extension mapped
+# (SEC-009 applicability of the FTS5 findings CVE-2026-154739/154740, which need SQL execution on an SQLite connection);
+# positive control: the same check sees the library in its own process once sqlite3 is imported
+sqlite_maps(){ docker inspect "$1" --format 'container {{.Name}} image {{.Image}} fixture={{index .Config.Labels "org.aegis.test-fixture"}} version={{index .Config.Labels "org.opencontainers.image.version"}}'
+  docker exec "$1" python -I -c '
+import glob, os
+checked, hits = [], []
+for maps in sorted(glob.glob("/proc/[0-9]*/maps")):
+    pid = maps.split("/")[2]
+    if int(pid) == os.getpid():
+        continue
+    try:
+        with open(maps) as fh: data = fh.read()
+        with open(f"/proc/{pid}/cmdline", "rb") as fh: cmd = fh.read().replace(b"\0", b" ").decode(errors="replace").strip()
+    except OSError:
+        continue
+    if "gunicorn" not in cmd:
+        continue
+    checked.append(pid)
+    if "libsqlite3" in data or "_sqlite3" in data:
+        hits.append((pid, cmd))
+print(len(checked), "gunicorn processes checked; libsqlite3/_sqlite3 mapped in:", hits)
+assert len(checked) >= 3 and not hits
+import sqlite3  # positive control: the same check sees the library once it is loaded
+with open("/proc/self/maps") as fh: assert "libsqlite3" in fh.read() and sqlite3.sqlite_version
+print("control: libsqlite3 visible in this process after import sqlite3")
+print("PASS: SQLite library not loaded by the running app")'; }
+# Metadata throttle evidence helpers (sections 37 and 38; F-042, F-043)
+# gunicorn_workers <container> <n>: exactly one gunicorn master and <n> workers (its children) run in the container
+gunicorn_workers(){ docker top "$1" -o pid,ppid,args | python3 -c '
+import sys
+rows = [l.split(None, 2) for l in sys.stdin.read().splitlines()[1:] if l.strip()]
+g = [r for r in rows if len(r) == 3 and "gunicorn" in r[2]]
+pids = {r[0] for r in g}
+masters = [r[0] for r in g if r[1] not in pids]
+workers = [r[0] for r in g if r[1] in pids]
+print("gunicorn master", masters, "workers", workers)
+sys.exit(0 if len(masters) == 1 and len(workers) == int(sys.argv[1]) else 1)' "$2"; }
+# burst_to <name> <client function and burst arguments>: run a burst, keep its JSON summary as $SCR/burst-<name>.json
+burst_to(){ local f="$SCR/burst-$1.json" rc; shift; "$@" > "$f"; rc=$?; cat "$f"; return "$rc"; }
+# contrast <first> <second> <workers>: throttle-contrast.py on two kept bursts at the fixture rate 5/min
+# (workers 1: identity proof, exhaustion then no 200 for the second source; workers 2: aggregate <= 2 x 5 only)
+contrast(){ python3 -I "$HERE/throttle-contrast.py" "$SCR/burst-$1.json" "$SCR/burst-$2.json" --limit 5 --workers "$3"; }
 # foreign_writer: a migrator client in a container that is not this installation's (aegisctl cannot
 # stop it) and reconnects when its session is ended: resolve must refuse while it runs (F-015)
 foreign_writer(){ docker run -d --name "$PROJECT-foreign-writer" --network "${PROJECT}_backend" --read-only \
@@ -507,32 +550,11 @@ step D f2 aegis port proxy 443
 step '!0' bash -c "docker port '$PROJECT-db-1' | grep ."
 step '!0' bash -c "docker port '$PROJECT-app-1' | grep ."
 step '!0' timeout 5 bash -c "exec 3<>/dev/tcp/127.0.0.1/5432"
-note "SQLite applicability (SEC-009; FTS5 CVE-2026-154739/154740 need SQL execution on an SQLite connection): no process"
-note "of the running product app (gunicorn master and workers, after serving readiness checks) has libsqlite3 or the"
-note "_sqlite3 extension mapped"
-step docker exec "$PROJECT-app-1" python -I -c '
-import glob, os
-checked, hits = [], []
-for maps in sorted(glob.glob("/proc/[0-9]*/maps")):
-    pid = maps.split("/")[2]
-    if int(pid) == os.getpid():
-        continue
-    try:
-        with open(maps) as fh: data = fh.read()
-        with open(f"/proc/{pid}/cmdline", "rb") as fh: cmd = fh.read().replace(b"\0", b" ").decode(errors="replace").strip()
-    except OSError:
-        continue
-    if "gunicorn" not in cmd:
-        continue
-    checked.append(pid)
-    if "libsqlite3" in data or "_sqlite3" in data:
-        hits.append((pid, cmd))
-print(len(checked), "gunicorn processes checked; libsqlite3/_sqlite3 mapped in:", hits)
-assert len(checked) >= 3 and not hits
-import sqlite3  # positive control: the same check sees the library once it is loaded
-with open("/proc/self/maps") as fh: assert "libsqlite3" in fh.read() and sqlite3.sqlite_version
-print("control: libsqlite3 visible in this process after import sqlite3")
-print("PASS: SQLite library not loaded by the running product app")'
+note "SQLite applicability (SEC-009): no gunicorn process of the running app of this installation (after serving"
+note "readiness checks) has libsqlite3 or the _sqlite3 extension mapped. NOTE: this installation runs the fixture release"
+note "f2 here (the product image plus a fixture package; fixture=true below). The same check on the exact product app"
+note "image, bound by its image id, runs in section 38"
+step sqlite_maps "$PROJECT-app-1"
 
 if [ "$STOP_AFTER" -ge 37 ]; then
 section 37-api-preview
@@ -547,14 +569,17 @@ cp "$HERE/api-preview-client.py" "$PREV/client.py"; find "$PREV" -name __pycache
 ca(){ python3 "$WORK/bootstrap/aegisctl" --home "$HA" "$@"; }
 curA(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HA/state/current.json" "$1"; }
 DA(){ DC "$HA" "$PA" "$(curA release)" "$(curA db)" "$@"; }
-# preview <rate|default>: recreate only the app with the overlay (fresh worker-local counters)
+# preview <rate|default> [workers]: recreate only the app with the overlay (fresh worker-local counters);
+# workers: fixture AEGIS_WEB_WORKERS (unset: the image default, 2)
 preview(){ { echo "services:"; echo "  app:"; echo "    environment:"
     echo "      DJANGO_SETTINGS_MODULE: api_preview_settings"; echo "      PYTHONPATH: /app/src:/preview:/preview/fixture"
     echo "      AEGIS_PROXY_MODE: integrated"
     [ "$1" = default ] || echo "      AEGIS_API_META_RATE: \"$1\""
+    [ -z "${2:-}" ] || echo "      AEGIS_WEB_WORKERS: \"$2\""
     echo "    volumes:"; echo "      - $PREV/apidev:/preview/apidev:ro"; echo "      - $PREV/fixture:/preview/fixture:ro"; } > "$SCR/api-preview.yaml"
   cat "$SCR/api-preview.yaml"
-  DA -f "$SCR/api-preview.yaml" up -d --no-deps --force-recreate --wait app && docker inspect "$PA-app-1" --format 'app env: {{range .Config.Env}}{{println .}}{{end}}' | grep -E 'DJANGO_SETTINGS_MODULE|AEGIS_API_META_RATE|AEGIS_PROXY_MODE|PYTHONPATH'; }
+  DA -f "$SCR/api-preview.yaml" up -d --no-deps --force-recreate --wait app && docker inspect "$PA-app-1" --format 'app env: {{range .Config.Env}}{{println .}}{{end}}' | grep -E 'DJANGO_SETTINGS_MODULE|AEGIS_API_META_RATE|AEGIS_PROXY_MODE|AEGIS_WEB_WORKERS|PYTHONPATH'; }
+workersA(){ gunicorn_workers "$PA-app-1" "$1"; }
 hostA(){ "${CLIENT[@]}" 127.0.0.1 "$PORTA" "$SCR/server-ca.pem" "$@"; }   # host clients through the published loopback port
 relayA(){ "${CLIENT[@]}" 127.0.0.1 "$OPORTA" "$SCR/server-ca.pem" "$@"; } # public clients of the operator's proxy
 # netA <name> <args>: an independent client on the ingress network. Each client is a long-running
@@ -596,18 +621,42 @@ hostA ident --n 3 --source 127.0.0.2 > "$SCR/id-host2.json"; step cat "$SCR/id-h
 note "Independent clients on the ingress network: each presents its own address"
 step netA a ident --n 5 --expect-ident self
 step netA b ident --n 5 --expect-ident self
-note "Burst from client a: version-only 200s, then 429 rate-limited problems with Retry-After"
-netA a burst --n 40 --expect-allowed "$FIXALLOWED" > "$SCR/burst-a.json"; step cat "$SCR/burst-a.json"; step grep -q '"checks": "PASS"' "$SCR/burst-a.json"
-note "Client a again with spoofed forwarding headers: still limited (no new bucket)"
-step netA a burst --n 6 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.67' --header 'Forwarded: for=203.0.113.68'
+note "F-043: two kinds of burst assertion. With the default two workers each worker counts on its own, so a burst can"
+note "leave capacity in one of them: follow-up bursts are judged only against the documented AGGREGATE limit"
+note "(at most 2 x 5 for one identity in the window, throttle-contrast.py --workers 2); the identity itself is shown by the"
+note "ident checks above. With ONE worker (fixture AEGIS_WEB_WORKERS=1) exhaustion is verified first (exactly 5, then only"
+note "429), so a follow-up must get no 200 at all: an IDENTITY proof (--workers 1). Every 429 is checked for the"
+note "rate-limited problem and Retry-After 1..60 by the client"
+note "Two workers: burst from client a: version-only 200s, then 429 rate-limited problems with Retry-After"
+step burst_to a2 netA a burst --n 40 --expect-allowed "$FIXALLOWED"
+note "Client a again with spoofed forwarding headers: aggregate only (residual capacity in the other worker is valid)"
+step burst_to a2-spoof netA a burst --n 6 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.67' --header 'Forwarded: for=203.0.113.68'
+step contrast a2 a2-spoof 2
 note "Client b is unaffected by client a's bucket"
 step netA b burst --n 40 --expect-allowed "$FIXALLOWED"
 note "After the largest Retry-After, client a is allowed again"
-step retry_wait "$SCR/burst-a.json"
+step retry_wait "$SCR/burst-a2.json"
 step netA a burst --n 1 --expect-allowed 1:1
 note "Host client burst through the published port (all loopback host clients share this identity)"
 step hostA burst --n 40 --expect-allowed "$FIXALLOWED"
 step '~' hostA burst --n 3 --source 127.0.0.2 --expect-allowed 0:0
+
+note "(A1) One worker: identity proofs after verified exhaustion, and a live negative control"
+step preview "${FIXRATE}/min" 1
+step workersA 1
+step burst_to a1 netA a burst --n 40 --expect-allowed "$FIXRATE:$FIXRATE"
+step burst_to a1-spoof netA a burst --n 6 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66' --header 'X-Real-IP: 203.0.113.67' --header 'Forwarded: for=203.0.113.68'
+step contrast a1 a1-spoof 1
+note "Negative control (identity regression): client b has its own address and key, so the same judgement must FAIL"
+step burst_to b1 netA b burst --n 12 --expect-allowed "$FIXRATE:$FIXRATE"
+step '!0' contrast a1 b1 1
+note "Negative control (throttling absent): at a fixture rate of 1000/min nothing is limited, so both judgements must FAIL"
+step preview 1000/min 1
+step workersA 1
+step burst_to a1-open netA a burst --n 40 --expect-allowed 40:40
+step burst_to a1-open-spoof netA a burst --n 6 --expect-allowed 6:6 --header 'X-Forwarded-For: 203.0.113.66'
+step '!0' contrast a1-open a1-open-spoof 1
+step '!0' contrast a1-open a1-open-spoof 2
 
 note "(B) Integrated mode, configured default (AEGIS_API_META_RATE unset: 60/min), two workers"
 step preview default
@@ -646,10 +695,20 @@ step cat "$SCR/id-relay1.json" "$SCR/id-relay2.json" "$SCR/id-relay3.json"
 step same_ident "$SCR/id-relay1.json" "$SCR/id-relay2.json"; step same_ident "$SCR/id-relay1.json" "$SCR/id-relay3.json"
 note "The operator client certificate with spoofed headers directly at the relay port: same proxy-chosen identity rules"
 step hostA ident --n 3 --cert "$FIXA/operator-client.pem" --key "$FIXA/operator-client.key" --header 'X-Forwarded-For: 203.0.113.66'
-note "Independent public clients share one bucket behind the relay"
-step relayA burst --n 40 --expect-allowed "$FIXALLOWED"
-step relayA burst --n 6 --source 127.0.0.2 --expect-allowed 0:0
-step relayA burst --n 6 --source 127.0.0.3 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66'
+note "Independent public clients share one bucket behind the relay. Two workers: aggregate only (identity: ident above)"
+step burst_to r2 relayA burst --n 40 --expect-allowed "$FIXALLOWED"
+step burst_to r2-b relayA burst --n 6 --source 127.0.0.2
+step burst_to r2-c relayA burst --n 6 --source 127.0.0.3 --header 'X-Forwarded-For: 203.0.113.66'
+step contrast r2 r2-b 2
+step contrast r2 r2-c 2
+note "One worker: identity proof behind the relay after verified exhaustion (second and third public client get no 200)"
+step preview "${FIXRATE}/min" 1
+step workersA 1
+step burst_to r1 relayA burst --n 40 --expect-allowed "$FIXRATE:$FIXRATE"
+step burst_to r1-b relayA burst --n 6 --source 127.0.0.2 --expect-allowed 0:0
+step burst_to r1-c relayA burst --n 6 --source 127.0.0.3 --expect-allowed 0:0 --header 'X-Forwarded-For: 203.0.113.66'
+step contrast r1 r1-b 1
+step contrast r1 r1-c 1
 note "Relay mode, configured default (60/min): one burst stands for all public clients together"
 step preview default
 step relayA burst --n 150 --expect-allowed 60:120
@@ -710,7 +769,7 @@ sys.exit(bad)'
 step docker rm -f "$PA-client-a" "$PA-client-b" "$PA-client-c" "$PA-client-d"
 step DA --profile jobs down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PA"
-unset -f ca curA DA preview hostA relayA netA field same_ident retry_wait status_is clean_start
+unset -f ca curA DA preview workersA hostA relayA netA field same_ident retry_wait status_is clean_start
 fi  # STOP_AFTER >= 37
 
 if [ "$STOP_AFTER" -ge 38 ]; then
@@ -784,19 +843,7 @@ envover(){ [ "$1$2${3:-}" != inheritdefault ] || { echo "envover: nothing to ove
   DW -f "$SCR/env-overlay.yaml" up -d --no-deps --force-recreate --wait --wait-timeout 60 app && appenv; }
 defapp(){ DW up -d --no-deps --force-recreate --wait --wait-timeout 60 app && appenv; }
 # app_workers <n>: the running app has exactly one gunicorn master and <n> workers (its children)
-app_workers(){ docker top "$PW-app-1" -o pid,ppid,args | python3 -c '
-import sys
-rows = [l.split(None, 2) for l in sys.stdin.read().splitlines()[1:] if l.strip()]
-g = [r for r in rows if len(r) == 3 and "gunicorn" in r[2]]
-pids = {r[0] for r in g}
-masters = [r[0] for r in g if r[1] not in pids]
-workers = [r[0] for r in g if r[1] in pids]
-print("gunicorn master", masters, "workers", workers)
-sys.exit(0 if len(masters) == 1 and len(workers) == int(sys.argv[1]) else 1)' "$1"; }
-# burst_to <name> <client function and burst arguments>: run a burst, keep its JSON summary as $SCR/burst-<name>.json
-burst_to(){ local f="$SCR/burst-$1.json" rc; shift; "$@" > "$f"; rc=$?; cat "$f"; return "$rc"; }
-# contrast <first> <second> <workers>: throttle-contrast.py on two kept bursts at the fixture rate 5/min
-contrast(){ python3 -I "$HERE/throttle-contrast.py" "$SCR/burst-$1.json" "$SCR/burst-$2.json" --limit 5 --workers "$3"; }
+app_workers(){ gunicorn_workers "$PW-app-1" "$1"; }
 hostW(){ "${CLIENT[@]}" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$@"; }
 relayW(){ "${CLIENT[@]}" 127.0.0.1 "$OPORTW" "$SCR/server-ca.pem" "$@"; }
 netW(){ local n=$1; shift
@@ -829,6 +876,9 @@ step statusW 200 /
 step statusW 200 /api/v1/meta
 for p in /api/v1/session /api/v1/jobs /__preview__/ident /__test__/boundary/session; do step statusW 404 "$p"; done
 step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$FRONT"
+note "SQLite applicability (SEC-009) on the EXACT product app image (svc_image above binds the container to the image id"
+note "of this build): after serving the shell, metadata and 404 problems, no gunicorn process has libsqlite3 mapped"
+step sqlite_maps "$PW-app-1"
 note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
 note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
 note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
@@ -982,7 +1032,7 @@ step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --res
 step docker rm -f "$PW-client-a" "$PW-client-b" "$PW-client-c"
 step DW --profile jobs down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PW"
-unset -f cw curW DW envover defapp app_workers burst_to contrast appenv hostW relayW netW statusW set_mode tree_of scope_check
+unset -f cw curW DW envover defapp app_workers appenv hostW relayW netW statusW set_mode tree_of scope_check
 fi  # STOP_AFTER >= 38
 
 if [ "$STOP_AFTER" -gt 38 ]; then
