@@ -325,7 +325,7 @@ A development milestone can be accepted without public publication. Do not prese
 
 ## 8. Prioritisation and change control
 
-PO maintains BACKLOG.md and selects the next smallest dependency-ready work package. DEV estimates complexity and reports blockers, test evidence and trade-offs. Prefer security and dependency blockers, then milestone-critical vertical slices, then operational improvements and lower-priority capabilities. Do not open unrelated future epics simply to increase visible activity.
+PO maintains BACKLOG.md and selects the next smallest dependency-ready work package. Under DEC-060, issuance requires zero open Critical or High review findings and the usual dependencies and approvals. Document disposition and follow-up for remaining Medium or Low findings, and retain mandatory acceptance and release gates. DEV estimates complexity and reports blockers, test evidence and trade-offs. Prefer security and dependency blockers, then milestone-critical vertical slices, then operational improvements and lower-priority capabilities. Do not open unrelated future epics simply to increase visible activity.
 
 Changes to milestone assignments require the affected requirement IDs, rationale, risk, dependency impact, new acceptance conditions and decision reference. Update REQUIREMENTS.md, ROADMAP.md, BACKLOG.md and acceptance criteria consistently where appropriate; preserve historical decisions. Human owner approval is required for material scope, licence or risk changes. Do not silently drop P2 or optional-to-enable features from stable scope.
 
@@ -333,7 +333,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
-- Next action: DEV corrects the WP-003 section 37 preview checks and supplies exact-image evidence under [COORD-20261220-PO-006](AGENT_COORDINATION.md#coord-20261220-po-006--wp-003-preview-throttle-and-scan-evidence). F-042 is closed for section 38. WP-002 and WP-003 formal acceptance remain blocked. F-018 closure through WP-075 gates v1.0 only. The 23 December official-image recheck remains scheduled.
+- Next action: DEV prepares the already authorised official-image recheck under [COORD-20261220-PO-007](AGENT_COORDINATION.md#coord-20261220-po-007--official-image-gate-follow-up). F-043 is closed. F-018 remains High and open, so DEC-060 holds issuance of the next package. WP-002/WP-003 acceptance remains pending. F-018 closure through WP-075 gates v1.0 only.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

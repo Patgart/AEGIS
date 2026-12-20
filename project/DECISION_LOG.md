@@ -196,6 +196,19 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-060 — Gate issuance of the next work package on finding severity (2026-12-20 UTC)
+
+- **Human direction:** The PO may release the next work package once there are no open Critical or High review findings. Release here means marking the package Ready and assigning development. PO verifies the finding register and records the result before issuing a package. A reassignment, milestone deferral or checklist change alone does not close an open finding.
+- **Readiness:** Existing dependency and approval requirements remain in force. A Medium or Low finding may carry forward with recorded PO disposition, owner and required verification if mandatory security, dependency and acceptance gates are satisfied. Previously authorised corrections and evidence work may continue while issuance is held. This decision does not change implementation acceptance, publication authority or exact-candidate SEC-009.
+- **Current application:** F-018 is open and High (40 fixable Critical/High findings on the current PostgreSQL pin and 42 on Caddy per architecture), so do not mark WP-004 or another new package Ready. DEC-059 still reserves WP-075 closure as a v1.0 release gate. The open severity controls work-package issuance under DEC-060.
+
+### DEC-028 / DEC-056 / SEC-009 — WP-003 F-043 and exact-image disposition (2026-12-20 UTC)
+
+- **Decision at `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e`:** Accept F-043. Section 37 keeps independent identity checks and verifies one-worker exhaustion separately from the two-worker aggregate. CI logs support both live negative controls. ADR-014 option C, forwarding trust and production worker defaults remain in force. No new implementation defect found.
+- **Selected development images:** Approve the five app-image `not-applicable` determinations (CVE-2026-151128/151129, CVE-2026-119586 and CVE-2026-154739/154740) for amd64 `sha256:2e84b65762d3cc72d95fde552cf1a7219aef19ba4c8a9a04ac48f9ad326b594e` and arm64 `sha256:9bd38dfb0256699b320a56b4ca9537588e25bf5a8d4548eadf59cb55fc814312` in the reviewed configuration only. Section 38 confirms the product image ID and the SQLite library-map observation. Section 90 confirms the exact-image Perl and CLI checks and the app-only scope.
+- **Earlier request:** For amd64 `sha256:9f4504abf4e39763be208768eaff475b1a2d38f05640fb30e2c6b1e451398c86` and arm64 `sha256:ae28b2096a0394f29821466559f9a5e909e878cafefcc5d9dc56a2f626a98aa7`, approve the two Perl and one SQLite CLI determinations only. The two FTS5 determinations remain unverified for those images; section 35 used derived fixture f2. Supersede prior FTS5 approvals wherever they relied only on section 35 fixture evidence. Leave the Perl and SQLite CLI approvals scoped as recorded. This evidence correction does not establish exposure in the old images. Reuse an older candidate only after establishing its exact-image applicability.
+- **Release:** WP-002 and WP-003 remain Blocked. Exact app-image determinations do not resolve the official runtime image gates. See [COORD-20261220-PO-007](AGENT_COORDINATION.md#coord-20261220-po-007--official-image-gate-follow-up).
+
 ### DEC-028 / DEC-056 / SEC-009 — WP-003 F-042 verification and section 37 follow-up (2026-12-20 UTC)
 
 - **Decision at `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`:** Accept F-042 for section 38. Its one-worker fixtures prove the identity behavior and the independent two-worker checks cover the agreed aggregate behavior. Both live negative controls fail as expected. Keep ADR-014 option C, forwarding trust and production worker defaults. Extend the deterministic verification approach to section 37 under F-043. Keep the independent `ident` checks.

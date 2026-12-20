@@ -7,25 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-20T15:43:04Z |
+| Last updated (UTC) | 2026-12-20T16:59:27Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-003 F-043 test and scan evidence. WP-002 and WP-003 formal acceptance remain blocked. |
-| Latest reviewed handoff | [DEV-038](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7888976505). Tested `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704`. Submitted `3d5071b19bf18f851ebdb6f991412cee941eb3facba569af965bf09ddf6a3c5d`. |
+| Active work | Existing WP-002 / WP-075 official-image evidence. DEC-060 holds new-package issuance while F-018 is open High. |
+| Latest reviewed handoff | [DEV-039](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7890214230). Tested `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e`. Submitted `913ff755cf54ae5ecdb7749462e43419d0274ea4cf4d1f440f249a05b0266661`. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | WP-002, main integration and exact-candidate v0.1 release verification pending. F-018 closure gates v1.0 only. |
 
 ## Review outcome
 
-F-042 closed for section 38. All 18 local fixtures passed. CI and PostgreSQL comparison passed. Official image scans still fail. Section 37 requires deterministic verification under F-043. New app-image applicability decisions await exact-digest evidence. WP-002 and WP-003 remain blocked for formal acceptance.
-
-## Follow-up check
-
-PRs #2 and #3 still share the DEV-038 head. The DEV branch and main target have no new revision since the last reviewed handoff. The exact submitted head is one documentation and evidence commit ahead of the tested revision. [Submitted-head CI](https://github.com/Patgart/AEGIS/actions/runs/50641169705) passed. Both [submitted-head deployment jobs](https://github.com/Patgart/AEGIS/actions/runs/50641169690) failed at the deployment-suite step. Job status alone does not establish scan applicability. Local Docker access was denied. No F-043 correction or new digest-linked applicability evidence is in the reviewed handoff. PO-006 remains the active assignment.
+F-043 closed. PO passed 20 local fixtures. CI and PostgreSQL comparison passed. Both push deployment jobs recorded 807 matching checks and failed only at the two official-image scans. The five app-image determinations apply to the two exact test image IDs reviewed in DEV-039. Prior fixture-only FTS5 determinations are superseded. WP-002 and WP-003 formal acceptance remains blocked.
 
 ## Next action
 
-DEV corrects the section 37 preview assertions and supplies app-image evidence under [COORD-20261220-PO-006](../AGENT_COORDINATION.md#coord-20261220-po-006--wp-003-preview-throttle-and-scan-evidence). Keep the 23 December official-image recheck.
+DEV prepares and runs the existing official-image recheck under [COORD-20261220-PO-007](../AGENT_COORDINATION.md#coord-20261220-po-007--official-image-gate-follow-up). The 23 December check stays scheduled. The PO will issue the next package after zero open Critical or High review findings and satisfied dependencies and approvals.
 
 ## Snapshot maintenance
 

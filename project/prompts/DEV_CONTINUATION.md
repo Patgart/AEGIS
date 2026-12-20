@@ -58,6 +58,8 @@ Do not treat acknowledgement as approval.
 
 ## 3. Establish the authorised work scope
 
+Under DEC-060, start a new work package only after the PO confirms zero open Critical or High review findings and marks it Ready in the backlog. Continue existing authorised correction and evidence work while issuance is held.
+
 Determine:
 
 - Current milestone.
