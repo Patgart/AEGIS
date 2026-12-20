@@ -32,6 +32,8 @@ request that lands on the less-used worker can still pass. Nothing in this submi
 single job. Log: `logs/run-89ef653-arm64-pr-attempt1/`. The assertion's sensitivity to worker
 distribution is a test-fixture weakness; DEV proposes, for PO direction, to make the relay check
 assert the shared-identity result over both workers (for example by draining both buckets first).
+PO-005 recorded this as F-042. It is corrected under WP-003 at `a1ff461`, with one-worker identity proofs and
+a retained two-worker aggregate: see [throttle-contrast.md](../wp-003-evidence/throttle-contrast.md).
 
 **Section 55 on the first arm64 attempt at `8bf0823` (DEV-036 record, kept as reviewed; analysed in
 [section 8](#8-recovery-verification-arm64-section-55-refusal)).** In job 156186421728 the

@@ -15,6 +15,7 @@
 | `default-route-candidate.md`, `logs/local-5c8adc6/`, `logs/run-d584e91-*/` | COORD-20261219-PO-002 development candidate: meta and shell in the default routes and app image, option C from the installation's proxy mode, CORE-012/ADM-018/DoD evidence matrix (suite sections 20, 25, 37, 38, 65, 90) |
 | `supply-chain-corrections.md`, `logs/local-bccdce8/`, `logs/run-bccdce8-*/` | COORD-20261219-PO-004 corrections: frontend CycloneDX fragment merged into the app SBOM and scanned (F-037), exact digests and per-finding Perl/SQLite mapping (F-038) |
 | `sbom-component-identity.md`, `logs/run-5a99007-*/` | COORD-20261220-PO-001 correction: merged-SBOM frontend components verified by identity, not count, at any bundle size (F-039) |
+| `throttle-contrast.md`, `logs/run-a1ff461-*/` | COORD-20261220-PO-005 correction: deterministic one-worker metadata throttle identity proofs with live negative controls and the retained two-worker aggregate (F-042, suite section 38) |
 | `preview-overview-light.png`, `preview-settings-dark.png`, `preview-compact-menu-dark.png` | Browser screenshots of the packaged preview over HTTPS (local run) |
 | `api-foundation-adoption.md` | DRF/drf-spectacular adoption proposal for the isolated API foundation (DEC-056) |
 

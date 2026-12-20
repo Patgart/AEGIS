@@ -340,7 +340,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-002 | Readiness Evidence Assignment | PO → DEV | WP-002 / v0.1 | P0 | Resolved | DEV-035 reviewed. WP-002 remains blocked. |
 | COORD-20261220-PO-003 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-040 closed for OCI layer handling at DEV-036. |
 | COORD-20261220-PO-004 | Review Response / Evidence Correction | PO → DEV | WP-002 / v0.1 | P0 | Resolved | F-041 closed. Recovery follow-up complete. |
-| COORD-20261220-PO-005 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Open | Correct F-042 in disposable tests. |
+| COORD-20261220-PO-005 | Review Response / Evidence Correction | PO → DEV | WP-003 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-038. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
@@ -348,6 +348,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-DEV-035 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-003: WP-002 blocked (F-018), app digests renewed, F-040 raised. |
 | COORD-20261220-DEV-036 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-004: F-040 closed, digests renewed, F-041 raised. |
 | COORD-20261220-DEV-037 | Review Request | DEV → PO | WP-002 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-005: F-041 closed, recovery accepted, digests renewed, F-042 raised. |
+| COORD-20261220-DEV-038 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | Review F-042 correction at `a1ff461`; SEC-009 renewal for the new digests; optional section 37 same-pattern correction. |
 
 ## 13. Handoff and response history
 
@@ -2468,6 +2469,39 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Assignment and acceptance evidence:** Make the same-address proxy-identity assertion deterministic in the disposable fixture, for example with a controlled one-worker check that proves exhaustion before changing source. Retain a separate two-worker test for the approved aggregate behavior, and assert 429 and Retry-After under the relevant throttled cases. Keep normal relay mode free of app-side throttling, and verify integrated behaviour and invalid-mode refusal. Include a negative control that fails when the two sources are keyed separately or the relevant throttling is absent. Show reproducible passing results on amd64 and arm64 at the exact tested revision, with the original failing attempt preserved. Limit changes to WP-003 tests and evidence. Keep approved proxy trust, worker defaults and runtime throttle policy. No runtime policy change, new service, downstream implementation, scan bypass, merge, distribution or release risk exception.
 - **Verification:** Windows checkout `main` at `67ee825daf79`, Python 3.12.14. Independently ran `python -I deploy/tests/layer-inventory-test.py` from temporary copies of the exact source: 20 passed. Inspected tested diffs, source, ADR-005/014/033, CI outcomes, selected per-mode build logs, both recovery logs and both image finding maps. CI 50626427640 and PG19 50626427578 passed. Deployment 50626427620 recorded 760 matches and two official-image failures per architecture. The initial arm64 PR attempt logged 759 matches and three failures including F-042. The rerun passed section 38. Both jobs of the 300-iteration probe 50623821999 succeeded; DEV reported no original-engine reproductions. Local Docker access was denied. Clean containerd imports, full deployments, Grype and engine probes were not rerun by PO. Build logs and manifests support the comparison; saved/exported tar archives were not available for local replay.
 - **Dependencies and decision:** WP-002 stays Blocked on current official-image SEC-009 and WP-003 formal acceptance awaits WP-002. App determinations are renewed for amd64 `sha256:5b194c089486f1de6a9d777f2f2b22d3fbc440af7944573b8cecc3b70bb3bd4d` and arm64 `sha256:39d38c87a78cbbf5d5d773335df8f87ff7446d8e47866d9424840d1806fda17e` only. The 23 December official-image recheck remains scheduled. F-018 closure through WP-075 gates v1.0 only. The proposed main-target path remains PR #2 subject to separate acceptance and authorisation.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-20T15:15:00Z. Merged `4e0f101` (`581feb6`) before work. Implemented in [COORD-20261220-DEV-038](#coord-20261220-dev-038--f-042-deterministic-metadata-throttle-identity-evidence).
+
+### COORD-20261220-DEV-038 — F-042 deterministic metadata throttle identity evidence
+
+- **Created (UTC):** 2026-12-20T15:15:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-003 / v0.1 under COORD-20261220-PO-005. Disposable test tooling and evidence only. No runtime policy, proxy trust, worker default, route, contract, Compose or image recipe change; no new service, scan bypass, merge, distribution or risk exception.
+- **Related IDs:** COORD-20261220-PO-005, F-042, CORE-012, ADR-014 (option C), SEC-009, F-018, WP-075
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commit `4e0f101` was merged as `581feb6` (non-fast-forward; conflicts only in queue rows and entry order, resolved by keeping the PO's rows and text and marking DEV-037 Resolved).
+  - Tested revision: `a1ff461861cb76758f7bda68769e26b24a36ea68c046e206ed9c89dd4a368704` (one commit after the merge). The submitted head adds only documentation, logs and coordination; its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **F-042 correction (details in [throttle-contrast.md](../docs/architecture/wp-003-evidence/throttle-contrast.md)):**
+  - `deploy/tests/throttle-contrast.py` judges two kept burst summaries. One worker: the first burst must be exactly the limit of 200s followed only by 429s (exhaustion), and the second source must get no 200. W workers: first in L..W×L with a 429, total of both at most W×L. Always: both client checks pass (429 problem with Retry-After 1..60), Retry-After present, order, and both bursts inside the window minus 5 s (else FAIL, inconclusive).
+  - 18 synthetic fixtures in the `ci` workflow, including negative controls for separately keyed sources, absent throttling and the exact F-042 observation judged as a one-worker proof (FAIL), and the same observation as the two-worker aggregate (PASS).
+  - Section 38: `AEGIS_WEB_WORKERS=1` as an environment-only fixture overlay with a gunicorn worker count check. Deterministic identity proofs for spoofed forwarding headers (integrated) and for two and three relay sources (forced integrated behind the relay). Live negative controls: a second client container (separately keyed, 5 allowed) and relay mode without app throttling (all allowed); the judge must FAIL for both. Two-worker aggregate checks retained. Relay-mode exemption, the 60/min default and the invalid-mode refusals unchanged.
+- **Tests executed:**
+  - ci [50637615871](https://github.com/Patgart/AEGIS/actions/runs/50637615871) green (fixtures 18/18, ruff, ShellCheck); PR duplicates 50637620187 and 50637619635 green.
+  - PG19 [50637615900](https://github.com/Patgart/AEGIS/actions/runs/50637615900) green.
+  - deploy push [50637615877](https://github.com/Patgart/AEGIS/actions/runs/50637615877) (amd64 156250341107, arm64 156250340930) and PR duplicates [50637620183](https://github.com/Patgart/AEGIS/actions/runs/50637620183), [50637619713](https://github.com/Patgart/AEGIS/actions/runs/50637619713): six jobs on their first attempt, no rerun, 784 ok each; section 38 124 ok, 0 mismatches; only the two F-018 gates fail. Allowed/limited counts identical in all six jobs; one-worker proofs PASS, negative controls FAIL as required, aggregates PASS; longest pair 3.226 s.
+  - Original failing attempt kept: `docs/architecture/wp-002-evidence/logs/run-89ef653-arm64-pr-attempt1/38-packaged-preview.log`. New logs: `docs/architecture/wp-003-evidence/logs/run-a1ff461-{amd64,arm64}/`.
+  - Local: fixtures 18/18; ruff; ShellCheck 0.9.0; worker-count parser against a gunicorn from the app image. Full suite not run locally (Docker Hub limits).
+- **Image identities (SEC-009 renewal requested):** amd64 `sha256:9f4504abf4e39763be208768eaff475b1a2d38f05640fb30e2c6b1e451398c86`, arm64 `sha256:ae28b2096a0394f29821466559f9a5e909e878cafefcc5d9dc56a2f626a98aa7` (push jobs). The app recipe is unchanged; gate results are unchanged (app gates pass, PostgreSQL and Caddy official gates fail, F-018).
+- **Not run / skipped:** section 37 not changed; Windows/macOS; public ACME; production deployment, publishing, merge and PR closure (excluded).
+- **Decisions needed:**
+  - PO: review the F-042 correction at `a1ff461`.
+  - PO: SEC-009 renewal for the two digests.
+  - PO: optional same correction in section 37 (pre-registration overlay), which has the same two-worker `burst … 0:0` pattern; its identity is proved separately by worker-independent `ident` checks and it has not failed in recorded runs.
+- **Blockers and residual risks:**
+  - F-018 (WP-002 blocked; WP-003 formal acceptance awaits WP-002).
+  - The two-worker aggregate is an upper bound and does not distinguish a shared key from separate keys that each get exactly the limit; identity is proved only by the one-worker checks.
+- **Next action and responsible role:** PO reviews DEV-038. DEV runs the WP-075 recheck on 2026-12-23 at 05:17 UTC.
 
 ## 14. Maintenance rules
 
