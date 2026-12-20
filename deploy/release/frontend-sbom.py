@@ -13,6 +13,7 @@ Usage:
   frontend-sbom.py generate <frontend-dir> <package-lock.json> <out.cdx.json>
   frontend-sbom.py verify   <fragment.cdx.json> <frontend-dir> <package-lock.json>
   frontend-sbom.py merge    <image.cdx.json> <fragment.cdx.json> <out.cdx.json>
+  frontend-sbom.py included <merged.cdx.json> <fragment.cdx.json>
   frontend-sbom.py validate <file.cdx.json>...   (needs cyclonedx-python-lib: strict JSON schema)
   frontend-sbom.py digests  <frontend-dir> <package-lock.json>
 
@@ -290,6 +291,52 @@ def cmd_merge(image: Path, fragment: Path, out: Path) -> int:
     return 0
 
 
+def cmd_included(merged: Path, fragment: Path) -> int:
+    """The merged SBOM's npm components are exactly the fragment's, unchanged (F-039).
+
+    Identity is the full component record (name, version, purl, bom-ref, hashes, licences,
+    references), not a count, so any bundle size verifies once ``verify`` accepted the fragment.
+    """
+    doc = load_json(merged)
+    frag = load_json(fragment)
+    errors = structure(frag)
+    comps = doc.get("components") if isinstance(doc, dict) else None
+    if not isinstance(comps, list):
+        errors.append("merged SBOM has no components list")
+        comps = []
+    have: dict[str, dict[str, Any]] = {}
+    for c in comps:
+        ref = str(c.get("purl", "")) if isinstance(c, dict) else ""
+        if ref.startswith("pkg:npm/"):
+            if ref in have:
+                errors.append(f"listed twice in the merged SBOM: {ref}")
+            have[ref] = c
+    need = {c.get("purl"): c for c in frag.get("components") or [] if isinstance(c, dict)}
+    for ref in sorted(set(need) - set(have), key=str):
+        errors.append(f"fragment component missing from the merged SBOM: {ref}")
+    for ref in sorted(set(have) - set(need), key=str):
+        errors.append(f"npm component in the merged SBOM but not in the fragment: {ref}")
+    for ref in sorted(set(have) & set(need), key=str):
+        if have[ref] != need[ref]:
+            errors.append(f"differs between the merged SBOM and the fragment: {ref}")
+    bundle = frag.get("metadata", {}).get("component")
+    if not any(isinstance(c, dict) and c == bundle for c in comps):
+        errors.append(f"bundle component {BUNDLE_REF} missing or changed in the merged SBOM")
+    props = {
+        p.get("name"): p.get("value")
+        for p in (doc.get("metadata", {}).get("properties") or [] if isinstance(doc, dict) else [])
+        if isinstance(p, dict)
+    }
+    if props.get("aegis:frontend:fragment-sha256") != sha256_file(fragment):
+        errors.append("merged SBOM does not record this fragment's SHA-256")
+    for reason in errors:
+        print(f"FAIL {reason}")
+    if errors:
+        return 1
+    print(f"PASS merged SBOM npm components = fragment: {len(need)} ({', '.join(sorted(map(str, need)))})")
+    return 0
+
+
 def cmd_validate(paths: list[Path]) -> int:
     try:
         from cyclonedx.schema import SchemaVersion
@@ -316,6 +363,8 @@ def main(argv: list[str]) -> int:
         return cmd_verify(*args)
     if cmd == "merge" and len(args) == 3:
         return cmd_merge(*args)
+    if cmd == "included" and len(args) == 2:
+        return cmd_included(*args)
     if cmd == "validate" and args:
         return cmd_validate(args)
     if cmd == "digests" and len(args) == 2:

@@ -1444,8 +1444,21 @@ print("npm components in the candidate SBOM:", npm)
 hits = [m for m in scan["matches"] if m["artifact"].get("type") == "npm" or str(m["artifact"].get("purl", "")).startswith("pkg:npm/")]
 print("npm matches:", [(m["vulnerability"]["id"], m["artifact"]["name"], m["artifact"]["version"], m["vulnerability"]["severity"]) for m in hits])
 print(len(scan["matches"]), "matches in the candidate report")
-assert len(npm) == 5, npm
 PY
+note "F-039: the merged SBOM's npm components are exactly the verified fragment's (identity, not count)"
+step "${FSBOM[@]}" included "$SCR/app-candidate.cdx.json" "$FRX/frontend.cdx.json"
+note "Negative controls: a merged SBOM that lost a frontend component or carries a substituted one fails"
+python3 - "$SCR/app-candidate.cdx.json" "$SCR/merged" <<'PY'
+import copy, json, sys
+src, out = sys.argv[1:]
+doc = json.load(open(src))
+npm = [c for c in doc["components"] if str(c.get("purl", "")).startswith("pkg:npm/")]
+missing = copy.deepcopy(doc); missing["components"] = [c for c in missing["components"] if c.get("purl") != npm[0]["purl"]]
+sub = copy.deepcopy(doc); c = next(c for c in sub["components"] if c.get("purl") == npm[0]["purl"]); c["version"] += "9"; c["purl"] = c["bom-ref"] = c["purl"].rsplit("@", 1)[0] + "@" + c["version"]
+for name, d in (("missing", missing), ("substituted", sub)):
+    json.dump(d, open(f"{out}-{name}.cdx.json", "w"))
+PY
+for v in missing substituted; do step "=1" "${FSBOM[@]}" included "$SCR/merged-$v.cdx.json" "$FRX/frontend.cdx.json"; done
 step "${GATE_WANT:-=0}" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-candidate.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" "$VARIANT" "$SCR/base-image.cdx.json"
 note "Positive control: the same scan and gate on the candidate SBOM plus a synthetic npm component with published"
 note "advisories (pkg:npm/lodash@4.17.15) reports npm matches and fails the gate, so the frontend scope is really scanned"
@@ -1457,6 +1470,7 @@ json.dump(d, open(sys.argv[2], "w"))
 PY
 step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-control.cdx.json" -o json --file "/work/app-control.grype.json"
 step python3 -c 'import json,sys;m=[x for x in json.load(open(sys.argv[1]))["matches"] if x["artifact"]["name"]=="lodash"];print(len(m),"lodash matches:",sorted({(x["vulnerability"]["id"],x["vulnerability"]["severity"],x["vulnerability"].get("fix",{}).get("state")) for x in m}));sys.exit(0 if m else 1)' "$SCR/app-control.grype.json"
+step "=1" "${FSBOM[@]}" included "$SCR/app-control.cdx.json" "$FRX/frontend.cdx.json"
 step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-control.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" "$VARIANT" "$SCR/base-image.cdx.json"
 note "Full app image component table (Syft) for the record"
 step cat "$LOGS/app-image.syft.txt"
