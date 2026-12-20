@@ -1035,13 +1035,13 @@ printf '#!/bin/sh\n[ "$1" = stop ] && { echo "TEST SHIM: docker stop ignored: $*
 stuck_resolve(){ PATH="$SCR/stuckshim:$PATH" ctl resolve; }
 proj_of(){ sed -n 's/^AEGIS_PROJECT=//p' "$H/config/aegis.env"; }
 running_of(){ docker ps -q --filter "label=com.docker.compose.project=$(proj_of)" --filter "label=com.docker.compose.service=$1" | wc -l; }
-refusal_state(){ echo "journal $(sha256sum < "$H/state/journal.json" | cut -c1-64) step=$(journal_step) marker=$(marker_of) app=$(running_of app) proxy=$(running_of proxy) migrate=$(running_of migrate)"; }
+refusal_state(){ echo "journal $(sha256sum < "$H/state/journal.json" | cut -c1-64) step=$(journal_step) marker=$(marker_of "$(cur db)") app=$(running_of app) proxy=$(running_of proxy) migrate=$(running_of migrate)"; }
 J55=$(refusal_state); echo "$J55" >> "$LOG"
 step bash -c "[ '$(running_of proxy)' = 1 ] && echo 'proxy running before the replay'"
 step "=4" stuck_resolve
 step expect_in_log "STOP_UNVERIFIED: writer container(s) still running (proxy"
 step bash -c "[ \"\$1\" = \"\$2\" ] && echo \"unchanged: \$1\"" _ "$J55" "$(refusal_state)"
-step bash -c "[ '$(journal_step)' = migrating ] && [ '$(marker_of)' = '<open>' ] && [ '$(running_of app)' = 0 ] && echo 'journal step migrating, marker open, app not started'"
+step bash -c "[ '$(journal_step)' = migrating ] && [ '$(marker_of "$(cur db)")' = '<open>' ] && [ '$(running_of app)' = 0 ] && echo 'journal step migrating, marker open, app not started'"
 step "=137" ctlf kill:finalize-before-marker resolve
 step expect_in_log "stopping leftover proxy container"
 step expect_in_log "the migration job had completed"
