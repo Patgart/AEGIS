@@ -196,7 +196,7 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at its current rating. DEV-036 corrected whiteout handling and supplied exact-digest app evidence. F-041 tracks a path-only exception that can mask further filesystem differences in the build evidence. Official PostgreSQL and Caddy scans still fail. The first arm64 section 55 run refused while a container remained active and did not verify the subsequent requested interruption path. DEV must verify recovery without weakening quiescence. WP-010 owns signed-candidate SBOM binding and WP-075 owns F-018 closure for v1.0 only. See [COORD-20261220-PO-004](AGENT_COORDINATION.md#coord-20261220-po-004--wp-002-export-evidence-and-recovery-verification). RSK-021 is unchanged.
+RSK-018 remains open at its current rating. DEV-037 corrects F-041 and provides scoped app-image evidence. Official PostgreSQL and Caddy scans remain red for the exact candidate. The controlled recovery replay preserved journal and quiescence invariants; the initiating engine anomaly remains unexplained. F-042 concerns repeatable throttle verification; actual excess acceptance beyond the approved per-worker behavior is unestablished. WP-010 owns signed-candidate SBOM binding and WP-075 owns F-018 closure for v1.0 only. See [COORD-20261220-PO-005](AGENT_COORDINATION.md#coord-20261220-po-005--wp-003-metadata-throttle-verification). RSK-021 is unchanged.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 
