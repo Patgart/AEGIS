@@ -99,6 +99,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-030 | Primary policy group to resolve inheritance ambiguity | Proposed | WP-014 |
 | ADR-031 | Explicit active assessment scope enforcement | Confirmed | WP-014 |
 | ADR-032 | Phased release strategy | Confirmed | WP-001 |
+| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | Proposed, design changes requested. [draft ADR-034](https://github.com/Patgart/AEGIS/blob/ab4c2d890f193ce739ae9982f6a7d5137f721b7b779e765ff573004bda27dfb1/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
 
 ## 5. Outstanding engineering decisions and gates
 
@@ -195,6 +196,14 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### DEC-029 — WP-004 identity discovery reviewed (2026-12-20 UTC)
+
+- **DR-1 and DR-5:** Register ADR-034 as Proposed. Revise S1 and provide the narrowly scoped revision 6 contract draft and compatibility/parity plan for review before locking. No registration of protected routes.
+- **DR-2:** Prefer K1 as a design direction (dedicated key and established authenticated-encryption library). Reject plaintext and binding identity recovery to the Django signing key. Require lifecycle, backup/restore, dependency, licence, vulnerability and both-platform packaging evidence. No `cryptography` pin or adoption approval. Human authority applies if a new mandatory production dependency is proposed after evidence review.
+- **DR-3/4/8/9:** Accept the pinned Django PBKDF2 baseline for the revised MFA-only design and a standards-conformant TOTP reference approach. Require production integration and replay/attempt-limit evidence. Retain mandatory MFA and keep secret/URI enrolment in scope without adding a QR dependency.
+- **DR-6/7:** Require explicit trusted relay CIDRs and validated address handling before serving identity in relay mode. Keep admin CIDRs optional with an explicit readiness indication and validate configured values fail closed. Allow design of bounded interim identity events only with retention, data minimisation and WP-006 ownership/migration documented.
+- **DR-10/11:** Prefer the custom Account direction once the actual Django migration graph is verified. Bring tested host-side recovery and minimum session expiration into the first operator-facing slice, or leave the incomplete slice disposable. See [COORD-20261220-PO-009](AGENT_COORDINATION.md#coord-20261220-po-009--wp-004-identity-design-corrections).
 
 ### DEC-060 — Gate issuance of the next work package on finding severity (2026-12-20 UTC)
 

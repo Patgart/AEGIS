@@ -193,7 +193,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready for design discovery only under [COORD-20261220-PO-008](AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment).
+- **Status:** Changes Requested (discovery reviewed). Correct the design under [COORD-20261220-PO-009](AGENT_COORDINATION.md#coord-20261220-po-009--wp-004-identity-design-corrections).
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -207,10 +207,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve enrolment/session design; test setup race, MFA recovery and source-IP handling.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [COORD-20261220-PO-008](AGENT_COORDINATION.md#coord-20261220-po-008--wp-004-identity-design-assignment) (design discovery).
-- **Verification evidence:** Not executed.
-- **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Implementation reference:** [DEV-040](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7891556702), tested discovery `36c020182a59cef9f312561a1fe63172545df0e988d9b1b03e850eebcc713139`, submitted `ab4c2d890f193ce739ae9982f6a7d5137f721b7b779e765ff573004bda27dfb1`.
+- **Verification evidence:** PO passed 35 TOTP reference assertions. Reviewed PostgreSQL race and Caddy/nginx probe logs, CI status and WP-075 survey. Product identity integration is unimplemented.
+- **Review decision and revision:** Discovery reviewed, design changes requested at `36c020182a59cef9f312561a1fe63172545df0e988d9b1b03e850eebcc713139`. ADR-034 remains Proposed. DEC-029 and protected implementation are gated.
+- **Remaining risks / blockers:** F-044 through F-047 in the discovery review. Resolve the transaction, recovery, proxy and migration boundaries. New mandatory runtime dependency adoption requires evidence and human authority. F-018 is scoped to WP-075/v1.0.
 
 ### WP-005 — Scoped roles and service accounts
 
