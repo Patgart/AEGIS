@@ -15,3 +15,15 @@ f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architectu
 56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/10-build.log:generic-api-key:2021
 56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-pg19-amd64/10-build.log:generic-api-key:1998
 56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-pg19-amd64/10-build.log:generic-api-key:2008
+# COORD-20261220-DEV-036 (commit 37db3d61): the same two layer-inventory delta lines (dpkg info paths + content SHA-256) in the
+# new 10-build.log copies for 8bf0823 and 20352af. Exact commit/path/rule/line scope; no rule change.
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-large/10-build.log:generic-api-key:2036
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-large/10-build.log:generic-api-key:2046
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-small/10-build.log:generic-api-key:2027
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-small/10-build.log:generic-api-key:2037
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-20352af-pg19-amd64/10-build.log:generic-api-key:2027
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-20352af-pg19-amd64/10-build.log:generic-api-key:2037
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64/10-build.log:generic-api-key:2034
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64/10-build.log:generic-api-key:2044
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-pg19-amd64/10-build.log:generic-api-key:2043
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-pg19-amd64/10-build.log:generic-api-key:2053
