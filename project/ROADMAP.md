@@ -333,7 +333,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
-- Next action: DEV corrects WP-004 I3a recovery reporting and lock ordering under [COORD-20261221-PO-008](AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). WP-005 design is Ready under [COORD-20261221-PO-009](AGENT_COORDINATION.md#coord-20261221-po-009--wp-005-design-assignment) and may proceed without waiting for correction acceptance. I1 and I2 accepted in isolation. Remaining I3 and O1 stay gated. WP-002/WP-003 remain ready for formal review. WP-075 monitoring remains scheduled for 23 December.
+- Next action: DEV implements WP-004 I3b under [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy). I1, I2 and I3a accepted in isolation. WP-005 design remains Ready under PO-009. Key-ring reset and O1 stay gated. WP-002/WP-003 remain ready for formal review. WP-075 monitoring remains scheduled for 23 December.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.
