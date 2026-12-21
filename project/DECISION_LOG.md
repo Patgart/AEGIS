@@ -197,6 +197,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — WP-004 I1 implementation review (2026-12-21 UTC)
+
+- **Decision at `533cbc67e6135e9c0405e126a9448c03c7e58f70503a9d5496099a96e01db518`:** I1 Changes Requested (F-048/F-049). Preserve the production isolation. Approve the temporary internal module path `identity.enrol` through I1; revisit packaging with the O1 decision. The released contract stays at revision 5, and ADR-034 r3 remains accepted for bounded I1 only.
+- **Contract and failure handling:** Retain one browser submission of the setup token and a server-held context for completion. Reconcile validation limits before any revision 6 lock. Keep successful audit events atomic with enrolment and record a safe failure outcome without replacing the original result. See [COORD-20261221-PO-003](AGENT_COORDINATION.md#coord-20261221-po-003--wp-004-i1-completion-and-audit-corrections).
+- **K1:** Human approval under DR-19 stands. Exact-image C-15i coverage for the bundled OpenSSL remains an O1 requirement. I2, O1, main integration and release acceptance remain separate.
+
 ### DEC-029 — WP-004 revision 3 and isolated I1 (2026-12-21 UTC)
 
 - **DR-16:** Accept the design disposition of F-045/F-046 at `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`. Authorise I1 only, as scoped in [COORD-20261221-PO-001](AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice). I2, I3 and O1 remain separate decisions. The admission counter must survive sign-in completion within its aligned window. Use precise aligned versus sliding-window wording and preserve both accounting and verification evidence.
