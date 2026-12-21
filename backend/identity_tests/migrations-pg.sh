@@ -1,0 +1,123 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-004 I1 migration evidence with the real identity app (COORD-20261221-PO-001; ADR-034
+# "Migrations"; design section 7). Successor of the disposable P-6 probe: the same cases,
+# but with the product settings (apidev.settings = aegis.settings) for the baseline and
+# apidev.identity_settings for I1, the real principals (db-init shape: aegis_migrator owns
+# schema "aegis", aegis_app gets DML through default privileges) and the real enrolment
+# command run as aegis_app.
+# Cases: migration plan and makemigrations --check; fresh install; upgrade from the
+# baseline (aegis.ops only, no django_migrations table); ownership and privileges; enrolment
+# row "open" with no token after fresh install and upgrade (AC-61); issue as aegis_app;
+# dump and restore with the same applied set, privileges and enrolment state; planned
+# release-manifest reconciliation (the shipped manifest stays unchanged).
+# Synthetic, disposable databases only. Usage (from backend/): migrations-pg.sh <pg container>
+# Optional: PG_PORT (default 55433), PLAN_OUT (planned manifest JSON output path).
+set -euo pipefail
+PG=$1
+PORT=${PG_PORT:-55433}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+printf 'probe-only' > "$work/pw"  # throwaway password of the throwaway roles below
+export PYTHONPATH=src:. AEGIS_DB_HOST=127.0.0.1 AEGIS_DB_PORT=$PORT AEGIS_DB_PASSWORD_FILE=$work/pw
+export AEGIS_SECRET_KEY=${AEGIS_SECRET_KEY:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')}
+psql_su(){ docker exec -i "$PG" psql -v ON_ERROR_STOP=1 -qAtX -U postgres "$@"; }
+# dj <settings> <db> <principal> django-admin args...
+dj(){ local s=$1 db=$2 who=$3; shift 3; DJANGO_SETTINGS_MODULE=$s AEGIS_DB_NAME=$db AEGIS_DB_USER=$who uv run -q --locked django-admin "$@"; }
+py(){ local s=$1 db=$2 who=$3; shift 3; DJANGO_SETTINGS_MODULE=$s AEGIS_DB_NAME=$db AEGIS_DB_USER=$who uv run -q --locked python "$@"; }
+I=apidev.identity_settings
+B=apidev.settings
+fails=0
+check(){ if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: got [$2] want [$3]"; fails=$((fails + 1)); fi; }
+enrolment_row(){ psql_su -d "$1" -c "SELECT state || ':' || token_version || ':' || coalesce(token_sha256, '-') || ':' || coalesce(expires_at::text, '-') FROM aegis.identity_enrolmentstate"; }
+
+psql_su -d postgres <<'SQL'
+DROP DATABASE IF EXISTS i1_fresh; DROP DATABASE IF EXISTS i1_upgrade; DROP DATABASE IF EXISTS i1_restore;
+DROP ROLE IF EXISTS aegis_app; DROP ROLE IF EXISTS aegis_migrator;
+CREATE ROLE aegis_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'probe-only';
+CREATE ROLE aegis_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'probe-only';
+ALTER ROLE aegis_migrator SET search_path = aegis;
+ALTER ROLE aegis_app SET search_path = aegis;
+SQL
+for db in i1_fresh i1_upgrade i1_restore; do
+  psql_su -d postgres -c "CREATE DATABASE $db"
+  psql_su -d "$db" <<'SQL'
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+CREATE SCHEMA aegis AUTHORIZATION aegis_migrator;
+GRANT USAGE ON SCHEMA aegis TO aegis_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE aegis_migrator IN SCHEMA aegis GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO aegis_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE aegis_migrator IN SCHEMA aegis GRANT USAGE, SELECT ON SEQUENCES TO aegis_app;
+SQL
+done
+
+echo "== migration plan (I1 settings, fresh database)"
+dj $I i1_fresh aegis_migrator showmigrations --plan -v 2 | tee "$work/plan.txt"
+echo "== makemigrations --check (committed migrations match the models)"
+if dj $I i1_fresh aegis_migrator makemigrations --check --dry-run; then echo "PASS no missing migration"; else echo "FAIL missing migration"; fails=$((fails + 1)); fi
+
+echo "== planned release manifest (artifact_migrations with the I1 apps; NOT applied to the shipped manifest)"
+py $I i1_fresh aegis_migrator -c '
+import json, sys, django
+django.setup()
+from aegis.ops import state
+migrations = state.artifact_migrations()
+shipped = state.release_manifest()
+print(json.dumps({
+    "planned_migrations": migrations,
+    "planned_manifest_entries": {"migrations": sorted(migrations), "expand_safe": sorted(migrations), "non_atomic": []},
+    "shipped_manifest": {k: shipped[k] for k in ("release", "migrations", "expand_safe", "non_atomic")},
+}, indent=1))' > "$work/planned-manifest.json"
+[ -z "${PLAN_OUT:-}" ] || cp "$work/planned-manifest.json" "$PLAN_OUT"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(f"  {k} {v}" for k, v in d["planned_migrations"].items()))' "$work/planned-manifest.json"
+check "planned manifest names = plan" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "$(grep -c '^\[' "$work/plan.txt")"
+check "planned manifest count" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "16"
+check "shipped manifest unchanged (no migrations)" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["shipped_manifest"]; print(s["migrations"], s["expand_safe"], s["non_atomic"])' "$work/planned-manifest.json")" "[] [] []"
+check "product settings: no migrations shipped" "$(py $B i1_fresh aegis_migrator -c 'import django; django.setup(); from aegis.ops import state; print(len(state.artifact_migrations()))')" "0"
+
+echo "== fresh install"
+dj $I i1_fresh aegis_migrator migrate --noinput | tail -3
+check "fresh: unapplied" "$(dj $I i1_fresh aegis_migrator showmigrations --plan | grep -c '^\[ \]' || true)" "0"
+check "fresh: enrolment open, no token" "$(enrolment_row i1_fresh)" "open:0:-:-"
+
+echo "== upgrade from the baseline (product settings: aegis.ops only, as today)"
+dj $B i1_upgrade aegis_migrator migrate --noinput | tail -2
+check "baseline: no django_migrations table" "$(psql_su -d i1_upgrade -c "SELECT coalesce(to_regclass('aegis.django_migrations')::text, 'absent')")" "absent"
+dj $I i1_upgrade aegis_migrator migrate --noinput | tail -3
+check "upgrade: applied = plan" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "16"
+check "upgrade: enrolment open, no token (AC-61)" "$(enrolment_row i1_upgrade)" "open:0:-:-"
+check "upgrade: no account" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.identity_account')" "0"
+
+echo "== ownership and privileges after upgrade"
+check "tables not owned by aegis_migrator" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM pg_tables WHERE schemaname = 'aegis' AND tableowner <> 'aegis_migrator'")" "0"
+check "tables without app DML" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM (SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' OFFSET 0) t WHERE NOT has_table_privilege('aegis_app', 'aegis.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')")" "0"
+check "tables where app has TRUNCATE/REFERENCES/TRIGGER" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM (SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' OFFSET 0) t WHERE has_table_privilege('aegis_app', 'aegis.' || tablename, 'TRUNCATE,REFERENCES,TRIGGER')")" "0"
+check "app cannot create in schema aegis" "$(psql_su -d i1_upgrade -c "SELECT has_schema_privilege('aegis_app', 'aegis', 'CREATE')")" "f"
+check "no tables outside schema aegis" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM pg_tables WHERE tableowner = 'aegis_migrator' AND schemaname <> 'aegis'")" "0"
+check "identity check constraints present" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'aegis' AND t.relname LIKE 'identity_%' AND c.contype = 'c'")" "11"
+psql_su -d i1_upgrade -c "SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' ORDER BY 1" | tr '\n' ' '; echo
+
+echo "== enrolment command as aegis_app (digest on stdin; the token never leaves this script)"
+token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+digest=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
+out=$(printf '%s\n' "$digest" | py $I i1_upgrade aegis_app -m identity.enrol issue 2>&1)
+echo "$out"
+check "issue as aegis_app: version 1" "$(printf '%s' "$out" | tail -1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["token_version"])')" "1"
+check "output carries neither token nor digest" "$(printf '%s' "$out" | grep -c -e "$token" -e "$digest" || true)" "0"
+check "row holds the digest" "$(psql_su -d i1_upgrade -c 'SELECT token_sha256 FROM aegis.identity_enrolmentstate')" "$digest"
+check "state as aegis_app" "$(py $I i1_upgrade aegis_app -m identity.enrol state)" "open"
+check "event recorded without digest" "$(psql_su -d i1_upgrade -c "SELECT action || ':' || target || ':' || actor FROM aegis.identity_securityevent")" "enrolment-token-issued:token-version:1:host"
+
+echo "== dump and restore of the upgraded database"
+docker exec "$PG" pg_dump -U postgres -Fc -n aegis -f /tmp/i1.dump i1_upgrade
+docker exec "$PG" pg_restore -U postgres -d i1_restore --clean --if-exists -n aegis /tmp/i1.dump 2>/dev/null || true
+docker exec "$PG" rm -f /tmp/i1.dump
+check "restore: unapplied" "$(dj $I i1_restore aegis_migrator showmigrations --plan | grep -c '^\[ \]' || true)" "0"
+check "restore: same applied set" "$(psql_su -d i1_restore -c "SELECT count(*) || ':' || md5(string_agg(app || '.' || name, '|')) FROM (SELECT app, name FROM aegis.django_migrations ORDER BY 1, 2) s")" "$(psql_su -d i1_upgrade -c "SELECT count(*) || ':' || md5(string_agg(app || '.' || name, '|')) FROM (SELECT app, name FROM aegis.django_migrations ORDER BY 1, 2) s")"
+check "restore: app DML kept" "$(psql_su -d i1_restore -c "SELECT count(*) FROM (SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' OFFSET 0) t WHERE NOT has_table_privilege('aegis_app', 'aegis.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')")" "0"
+check "restore: same enrolment state" "$(enrolment_row i1_restore)" "$(enrolment_row i1_upgrade)"
+check "restore: state as aegis_app" "$(py $I i1_restore aegis_app -m identity.enrol state)" "open"
+
+for db in i1_fresh i1_upgrade i1_restore; do psql_su -d postgres -c "DROP DATABASE $db"; done
+psql_su -d postgres -c "DROP ROLE aegis_app" -c "DROP ROLE aegis_migrator"
+echo "I1 migration evidence: $([ $fails -eq 0 ] && echo PASS || echo "FAIL ($fails)")"
+[ $fails -eq 0 ]
