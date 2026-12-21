@@ -1,6 +1,11 @@
-# DEV-047 local run at ffad928f599f0791c793f6ba33e8d5c7b5d093e40f624c5e0aed88b8a69d385f
-# 2026-12-21T11:11:00Z; PostgreSQL 18.7 (Compose pin) in container wp004pg; K1 env from identity_tests/k1-env.sh; Python 3.14.6
-# command: AEGIS_TEST_PG_REQUIRED=1 UV_PROJECT_ENVIRONMENT=<k1 env> uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- <tmp>
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 186 items
+
 identity_tests/test_admission.py::test_cc1_account_bound_holds_across_processes_with_a_completion PASSED [  0%]
 identity_tests/test_admission.py::test_cc5_completed_sign_in_changes_no_admission_row PASSED [  1%]
 identity_tests/test_admission.py::test_cc2_address_bound_over_many_names PASSED [  1%]
@@ -187,4 +192,5 @@ identity_tests/test_totp_keyring.py::test_invalid_rings_are_refused[short] PASSE
 identity_tests/test_totp_keyring.py::test_invalid_rings_are_refused[wrong-id] PASSED [ 98%]
 identity_tests/test_totp_keyring.py::test_sealing_binds_purpose_owner_and_key PASSED [ 99%]
 identity_tests/test_totp_keyring.py::test_recovery_digest_is_keyed_and_bound_to_the_account PASSED [100%]
-======================== 186 passed in 90.66s (0:01:30) ========================
+
+======================== 186 passed in 86.82s (0:01:26) ========================

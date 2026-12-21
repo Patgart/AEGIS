@@ -4,7 +4,7 @@
 |---|---|
 | Assignment | [COORD-20261221-PO-006](../../../../project/AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery): I3a, a development-only host command and service for existing-account recovery and new-administrator recovery when no account is usable (ADR-034 D9/D10; design AC-42 to AC-44, AC-48, AC-49) |
 | Base | PO commit `75758f8` merged as `99b9faf` |
-| Tested revision | `ffad928f599f0791c793f6ba33e8d5c7b5d093e40f624c5e0aed88b8a69d385f` (diff: `git diff 99b9faf ffad928`, 9 files, +1432/−8) |
+| Tested revision | `a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15` (diff: `git diff 99b9faf a3579df`, 9 files). `ffad928` was the first tested revision; `a3579df` adds only a test timing fix (section 4). |
 | Scope | Internal package `backend/identity` and its tests, `migrations-pg.sh`, one CI step rename and `K1_ENV`. No product setting, runtime dependency, lockfile, product route, image, installer, `aegisctl` or contract change. K1 stays in the separate hash-locked test environment. |
 | Schema change for PO review | **Yes, one: `identity.0003_host_recovery_events`** (section 2). |
 | Status | Ready for PO review. Not accepted. |
@@ -80,12 +80,15 @@ All tests use synthetic data: PostgreSQL 18.7 (the Compose pin), a real K1 ring 
 | `migrations-pg.sh` | local [migrations-pg-local.txt](logs/migrations-pg-local.txt), plan [planned-manifest.json](logs/planned-manifest.json); CI (same extract) | 40 PASS, summary "PASS (I1, I2 and I3a)" (both) |
 | ruff, format (106 files), mypy (product and K1 environments, 105 files), backend pytest without database, schema parity, `uv lock --check`, fresh `k1-env.sh`, revision 6 draft check | local [baseline-local.txt](logs/baseline-local.txt); CI | clean; 611 passed + 1 skipped (no DSN); 5 passed; draft check PASS |
 
-CI at the tested revision `ffad928`:
+**Window-boundary flake and fix.** At `ffad928` the push `ci` run 50787614627 was green, but the pull-request `ci` run 50787622618 (job 156729555700) failed one I2 test, `test_workers.py::test_two_workers_share_sessions_revocation_and_the_admission_bound`, with 18 started verifications instead of 10 ([excerpt](logs/ci-pr-window-flake.txt)). Its server started at 11:14:55 UTC, and the 40-request attack crossed the aligned window boundary at 11:15:00, so the second window legitimately allowed more starts. That is the designed behaviour (D6 aligned 15-minute windows), not an admission defect. Commit `a3579df` makes the test wait for the next window when fewer than 30 seconds remain; nothing else changed. Identity tests were re-run locally (186 passed) and in all CI runs below.
 
-- `ci` push run [50787614627](https://github.com/Patgart/AEGIS/actions/runs/50787614627): the backend PostgreSQL job (156729530631) ran the draft check (PASS), the identity tests (186 passed), mypy with K1 (105 files) and `migrations-pg.sh` (40 PASS).
+CI at the tested revision `a3579df`:
+
+- `ci` push run [50792334813](https://github.com/Patgart/AEGIS/actions/runs/50792334813) and pull-request runs 50792340976 and 50792344475: success. The backend PostgreSQL job of the push run (156745600401) ran the draft check (PASS), the identity tests (186 passed), mypy with K1 (105 files) and `migrations-pg.sh` (40 PASS).
 - All eight `ci` jobs succeeded (backend checks, secret scan, frontend checks, K1 probe and K1 runtime image probe on amd64 and arm64).
-- `deploy` push run [50787614642](https://github.com/Patgart/AEGIS/actions/runs/50787614642): 807 ok per platform (amd64 job 156729530222, arm64 job 156729530736). The only mismatches are the F-018 official-image gates in `90-sbom-and-scan` (`image-db.grype`, `image-proxy.grype`), so both jobs conclude failure, as on every head since F-018. This increment changes no image input.
-- `postgres-major-comparison` push run [50787614776](https://github.com/Patgart/AEGIS/actions/runs/50787614776): success on both platforms.
+- `deploy` push run [50792334708](https://github.com/Patgart/AEGIS/actions/runs/50792334708): 807 ok per platform (amd64 job 156745598462, arm64 job 156745598962); the pull-request deploy runs 50792340948 and 50792344419 show the same. The only mismatches are the F-018 official-image gates in `90-sbom-and-scan` (`image-db.grype`, `image-proxy.grype`), so both jobs conclude failure, as on every head since F-018. This increment changes no image input.
+- `postgres-major-comparison` push run [50792334693](https://github.com/Patgart/AEGIS/actions/runs/50792334693): success on both platforms.
+- At `ffad928`: ci 50787614627 success, deploy 50787614642 807 ok per platform with only the F-018 gates, PG19 50787614776 success.
 
 **How to reproduce** (from `backend/`, uv 0.13.15, a disposable PostgreSQL 18.7 container):
 
@@ -106,7 +109,7 @@ Do not run two identity test runs at the same time: they share the test database
 - **Caddy, proxy, deployment suite sections 39, 67 and 71:** not applicable (no route, no image change).
 - **Specialist security review and load measurement:** not done.
 
-No test was skipped or failed at the tested revision, apart from the single backend test that is skipped without a DSN, as in every earlier run.
+No test was skipped or failed at the tested revision `a3579df`, apart from the single backend test that is skipped without a DSN, as in every earlier run.
 
 ## 6. Residual risks
 

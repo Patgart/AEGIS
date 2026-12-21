@@ -1,4 +1,4 @@
-# ci push run 50787614627, job 156729530631 (backend PostgreSQL contention), tested revision ffad928f599f; extract: draft check, identity tests, mypy, migrations-pg.sh
+# ci push run 50792334813, job 156745600401 (backend PostgreSQL contention), tested revision a3579df755cc; extract: draft check, K1 env, identity tests, mypy, migrations-pg.sh
 ##[group]Run uv run python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
 uv run python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
 shell: /usr/bin/bash -e {0}
@@ -32,6 +32,26 @@ PASS mutation caught: 429 on an operation without a limiter
 PASS mutation caught: admission operation without 429
 PASS mutation caught: admission 429 as generic rate-limited
 contract revision 6 draft check: PASS
+##[group]Run bash identity_tests/k1-env.sh "$RUNNER_TEMP/identity-k1"
+bash identity_tests/k1-env.sh "$RUNNER_TEMP/identity-k1"
+shell: /usr/bin/bash -e {0}
+env:
+  UV_PYTHON_DOWNLOADS: never
+  UV_NO_PROGRESS: 1
+  PIP_DISABLE_PIP_VERSION_CHECK: 1
+  AEGIS_TEST_PG_DSN: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+  AEGIS_TEST_PG_REQUIRED: 1
+  pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+  PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+  Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+  Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+  Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+  LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+##[endgroup]
+k1-env: cryptography 51.0.1 ['cp311-abi3-manylinux_2_34_x86_64']
+k1-env: cffi 2.1.1 ['cp314-cp314-manylinux_2_17_x86_64', 'cp314-cp314-manylinux2014_x86_64']
+k1-env: pycparser 3.12 ['py3-none-any']
+k1-env: bundled OpenSSL 4.1.1 1 Dec 2026
 ##[group]Run uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
 uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
 shell: /usr/bin/bash -e {0}
@@ -629,45 +649,45 @@ INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[0] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
-identity: enrolment completed (token version 1)
-identity: enrolment completion refused
-identity: enrolment token issue refused (enrolment completed)
-identity: enrolment token issue refused (enrolment completed)
-identity: enrolment completion refused
-identity: enrolment completion refused
-identity: enrolment token issue refused (enrolment completed)
-identity: enrolment completion refused
------------------------------- Captured log call -------------------------------
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
-INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-______ test_reissue_racing_completion_never_accepts_a_superseded_token[1] ______
------------------------------ Captured stderr call -----------------------------
-identity: enrolment token issued (version 1)
 identity: enrolment token issued (version 2)
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment completion refused
+identity: enrolment completion refused
 identity: enrolment token issued (version 3)
-identity: enrolment completion refused
-identity: enrolment completion refused
 identity: enrolment token issued (version 4)
+identity: enrolment completion refused
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+______ test_reissue_racing_completion_never_accepts_a_superseded_token[1] ______
+----------------------------- Captured stderr call -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment token issued (version 2)
+identity: enrolment token issued (version 3)
+identity: enrolment completion refused
+identity: enrolment token issued (version 4)
+identity: enrolment completion refused
+identity: enrolment completion refused
+identity: enrolment completion refused
+identity: enrolment completion refused
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[2] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
@@ -676,9 +696,9 @@ identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment token issue refused (enrolment completed)
+identity: enrolment completion refused
+identity: enrolment completion refused
 identity: enrolment token issue refused (enrolment completed)
-identity: enrolment completion refused
-identity: enrolment completion refused
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
@@ -686,134 +706,134 @@ INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[3] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
-identity: enrolment token issued (version 2)
-identity: enrolment token issued (version 3)
+identity: enrolment completed (token version 1)
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment completion refused
-identity: enrolment token issued (version 4)
-identity: enrolment completion refused
+identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[4] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
-identity: enrolment token issued (version 2)
-identity: enrolment completion refused
-identity: enrolment token issued (version 3)
-identity: enrolment completion refused
-identity: enrolment token issued (version 4)
+identity: enrolment completed (token version 1)
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment completion refused
+identity: enrolment completion refused
+identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issue refused (enrolment completed)
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[5] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
-identity: enrolment token issued (version 2)
-identity: enrolment token issued (version 3)
-identity: enrolment completion refused
-identity: enrolment token issued (version 4)
+identity: enrolment completed (token version 1)
+identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment completion refused
+identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issue refused (enrolment completed)
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[6] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
-identity: enrolment token issued (version 2)
+identity: enrolment completed (token version 1)
+identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
+identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
-identity: enrolment completion refused
-identity: enrolment token issued (version 3)
-identity: enrolment token issued (version 4)
 identity: enrolment completion refused
 identity: enrolment completion refused
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
-INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[7] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
 identity: enrolment completed (token version 1)
-identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
 identity: enrolment completion refused
 identity: enrolment token issue refused (enrolment completed)
-identity: enrolment completion refused
+identity: enrolment token issue refused (enrolment completed)
 identity: enrolment completion refused
 identity: enrolment token issue refused (enrolment completed)
+identity: enrolment completion refused
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
-INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
+INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[8] ______
 ----------------------------- Captured stderr call -----------------------------
 identity: enrolment token issued (version 1)
-identity: enrolment completed (token version 1)
+identity: enrolment token issued (version 2)
 identity: enrolment completion refused
 identity: enrolment completion refused
-identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issued (version 3)
 identity: enrolment completion refused
-identity: enrolment token issue refused (enrolment completed)
-identity: enrolment token issue refused (enrolment completed)
+identity: enrolment token issued (version 4)
+identity: enrolment completion refused
 identity: enrolment completion refused
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
-INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 2)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 3)
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
-INFO     aegis.identity:enrolment.py:220 identity: enrolment token issue refused (enrolment completed)
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 4)
+INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 INFO     aegis.identity:enrolment.py:321 identity: enrolment completion refused
 ______ test_reissue_racing_completion_never_accepts_a_superseded_token[9] ______
 ----------------------------- Captured stderr call -----------------------------
@@ -1349,11 +1369,11 @@ identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 ----------------------------- Captured stderr call -----------------------------
-csrf-failed reason=token-header-missing request_id=5b299d535bf3500c7dcd90faa5e22dbc
+csrf-failed reason=token-header-missing request_id=656145b497a1fab551ac849085be21b5
 Forbidden: /api/v1/session
 Unauthorized: /api/v1/session
 ------------------------------ Captured log call -------------------------------
-WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=token-header-missing request_id=5b299d535bf3500c7dcd90faa5e22dbc
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=token-header-missing request_id=656145b497a1fab551ac849085be21b5
 WARNING  django.request:log.py:283 Forbidden: /api/v1/session
 WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
 _____ test_changed_credentials_refuse_in_flight_sign_in_and_live_sessions ______
@@ -1405,10 +1425,10 @@ identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 ----------------------------- Captured stderr call -----------------------------
-csrf-failed reason=token-header-missing request_id=54a7f328bf3d40762e1accdca5872eaa
+csrf-failed reason=token-header-missing request_id=db4fa3e9495b2de7adf48817a472e2e9
 Forbidden: /api/v1/session
 ------------------------------ Captured log call -------------------------------
-WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=token-header-missing request_id=54a7f328bf3d40762e1accdca5872eaa
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=token-header-missing request_id=db4fa3e9495b2de7adf48817a472e2e9
 WARNING  django.request:log.py:283 Forbidden: /api/v1/session
 _____ test_pre_authentication_steps_need_the_csrf_conditions[cross-origin] _____
 ---------------------------- Captured stderr setup -----------------------------
@@ -1418,10 +1438,10 @@ identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 ----------------------------- Captured stderr call -----------------------------
-csrf-failed reason=origin-mismatch request_id=4e4262fa25b4da65653b7a8140c4fd43
+csrf-failed reason=origin-mismatch request_id=3ef4948eccabcb4b5f18aa23559400cf
 Forbidden: /api/v1/session
 ------------------------------ Captured log call -------------------------------
-WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=origin-mismatch request_id=4e4262fa25b4da65653b7a8140c4fd43
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=origin-mismatch request_id=3ef4948eccabcb4b5f18aa23559400cf
 WARNING  django.request:log.py:283 Forbidden: /api/v1/session
 ______ test_pre_authentication_steps_need_the_csrf_conditions[no-cookie] _______
 ---------------------------- Captured stderr setup -----------------------------
@@ -1431,10 +1451,10 @@ identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 ----------------------------- Captured stderr call -----------------------------
-csrf-failed reason=cookie-missing request_id=0798cf51e4592bc4842dc221d8935c81
+csrf-failed reason=cookie-missing request_id=66c6842351322f10f1caf1cb3706ed58
 Forbidden: /api/v1/session
 ------------------------------ Captured log call -------------------------------
-WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=cookie-missing request_id=0798cf51e4592bc4842dc221d8935c81
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=cookie-missing request_id=66c6842351322f10f1caf1cb3706ed58
 WARNING  django.request:log.py:283 Forbidden: /api/v1/session
 ___ test_pre_authentication_steps_need_the_csrf_conditions[cross-site-fetch] ___
 ---------------------------- Captured stderr setup -----------------------------
@@ -1444,10 +1464,10 @@ identity: enrolment completed (token version 1)
 INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 ----------------------------- Captured stderr call -----------------------------
-csrf-failed reason=fetch-site-not-same-origin request_id=2f8f5b0c73ae766bd34d4a95a83972c8
+csrf-failed reason=fetch-site-not-same-origin request_id=35e75fa77a0b3b84a0d3d7e9706b29d3
 Forbidden: /api/v1/session
 ------------------------------ Captured log call -------------------------------
-WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=fetch-site-not-same-origin request_id=2f8f5b0c73ae766bd34d4a95a83972c8
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=fetch-site-not-same-origin request_id=35e75fa77a0b3b84a0d3d7e9706b29d3
 WARNING  django.request:log.py:283 Forbidden: /api/v1/session
 _____________________ test_bodies_are_closed_and_json_only _____________________
 ---------------------------- Captured stderr setup -----------------------------
@@ -1526,11 +1546,11 @@ INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (versi
 INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
 WARNING  django.request:log.py:283 Unauthorized: /api/v1/session/second_factor
 --------------------------- Captured stdout teardown ---------------------------
-[2026-12-21 11:13:35 +0000] [14939] [INFO] Starting gunicorn 27.0.1
-[2026-12-21 11:13:35 +0000] [14939] [INFO] Listening at: http://127.0.0.1:43393 (14939)
-[2026-12-21 11:13:35 +0000] [14939] [INFO] Using worker: sync
-[2026-12-21 11:13:35 +0000] [14940] [INFO] Booting worker with pid: 14940
-[2026-12-21 11:13:35 +0000] [14941] [INFO] Booting worker with pid: 14941
+[2026-12-21 11:42:54 +0000] [15528] [INFO] Starting gunicorn 27.0.1
+[2026-12-21 11:42:54 +0000] [15528] [INFO] Listening at: http://127.0.0.1:57151 (15528)
+[2026-12-21 11:42:54 +0000] [15528] [INFO] Using worker: sync
+[2026-12-21 11:42:54 +0000] [15551] [INFO] Booting worker with pid: 15551
+[2026-12-21 11:42:54 +0000] [15552] [INFO] Booting worker with pid: 15552
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
@@ -1552,6 +1572,7 @@ Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
+Too Many Requests: /api/v1/session
 Unauthorized: /api/v1/session
 Too Many Requests: /api/v1/session
 Too Many Requests: /api/v1/session
@@ -1582,22 +1603,21 @@ Too Many Requests: /api/v1/session
 Too Many Requests: /api/v1/session
 Too Many Requests: /api/v1/session
 Too Many Requests: /api/v1/session
-Too Many Requests: /api/v1/session
-[2026-12-21 11:13:38 +0000] [14939] [INFO] Handling signal: term
-[2026-12-21 11:13:38 +0000] [14941] [INFO] Worker exiting (pid: 14941)
-[2026-12-21 11:13:38 +0000] [14940] [INFO] Worker exiting (pid: 14940)
-[2026-12-21 11:13:39 +0000] [14939] [INFO] Shutting down: Master
+[2026-12-21 11:43:00 +0000] [15528] [INFO] Handling signal: term
+[2026-12-21 11:43:00 +0000] [15552] [INFO] Worker exiting (pid: 15552)
+[2026-12-21 11:43:00 +0000] [15551] [INFO] Worker exiting (pid: 15551)
+[2026-12-21 11:43:00 +0000] [15528] [INFO] Shutting down: Master
 _______ test_host_recovery_revokes_sessions_and_contexts_on_every_worker _______
 ----------------------------- Captured stderr call -----------------------------
 identity: host recovery completed (sessions revoked: 1)
 ------------------------------ Captured log call -------------------------------
 INFO     aegis.identity:recovery.py:270 identity: host recovery completed (sessions revoked: 1)
 --------------------------- Captured stdout teardown ---------------------------
-[2026-12-21 11:13:39 +0000] [15121] [INFO] Starting gunicorn 27.0.1
-[2026-12-21 11:13:39 +0000] [15121] [INFO] Listening at: http://127.0.0.1:56717 (15121)
-[2026-12-21 11:13:39 +0000] [15121] [INFO] Using worker: sync
-[2026-12-21 11:13:39 +0000] [15122] [INFO] Booting worker with pid: 15122
-[2026-12-21 11:13:39 +0000] [15123] [INFO] Booting worker with pid: 15123
+[2026-12-21 11:43:00 +0000] [15730] [INFO] Starting gunicorn 27.0.1
+[2026-12-21 11:43:00 +0000] [15730] [INFO] Listening at: http://127.0.0.1:50511 (15730)
+[2026-12-21 11:43:00 +0000] [15730] [INFO] Using worker: sync
+[2026-12-21 11:43:00 +0000] [15732] [INFO] Booting worker with pid: 15732
+[2026-12-21 11:43:00 +0000] [15745] [INFO] Booting worker with pid: 15745
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
@@ -1607,10 +1627,10 @@ Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session
 Unauthorized: /api/v1/session/second_factor
-[2026-12-21 11:14:00 +0000] [15121] [INFO] Handling signal: term
-[2026-12-21 11:14:00 +0000] [15123] [INFO] Worker exiting (pid: 15123)
-[2026-12-21 11:14:00 +0000] [15122] [INFO] Worker exiting (pid: 15122)
-[2026-12-21 11:14:00 +0000] [15121] [INFO] Shutting down: Master
+[2026-12-21 11:43:30 +0000] [15730] [INFO] Handling signal: term
+[2026-12-21 11:43:30 +0000] [15732] [INFO] Worker exiting (pid: 15732)
+[2026-12-21 11:43:30 +0000] [15745] [INFO] Worker exiting (pid: 15745)
+[2026-12-21 11:43:30 +0000] [15730] [INFO] Shutting down: Master
 --------------------------- Captured stderr teardown ---------------------------
 Destroying test database for alias 'default'...
 =========================== short test summary info ============================
@@ -1800,7 +1820,7 @@ PASSED identity_tests/test_totp_keyring.py::test_invalid_rings_are_refused[short
 PASSED identity_tests/test_totp_keyring.py::test_invalid_rings_are_refused[wrong-id]
 PASSED identity_tests/test_totp_keyring.py::test_sealing_binds_purpose_owner_and_key
 PASSED identity_tests/test_totp_keyring.py::test_recovery_digest_is_keyed_and_bound_to_the_account
-======================= 186 passed in 108.33s (0:01:48) ========================
+======================= 186 passed in 187.65s (0:03:07) ========================
 ##[group]Run uv run --no-sync mypy
 uv run --no-sync mypy
 shell: /usr/bin/bash -e {0}
@@ -1834,7 +1854,7 @@ env:
   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
-  SERVICE_ID: dd86edd74984452ee8123a47547f7165e5d919ec6aecc05edcca943f88bcd08f
+  SERVICE_ID: ccacfbdd53c1aa4339344071cd9b56f793d6b62022af490b4d308c4a060fcd0e
   PG_PORT: 5432
   K1_ENV: /home/runner/work/_temp/identity-k1
 ##[endgroup]
@@ -1919,7 +1939,7 @@ PASS identity check constraints present
 auth_group auth_group_permissions auth_permission django_content_type django_migrations django_session identity_account identity_admissionbudget identity_admissioncounter identity_enrolmentstate identity_pendingsecondfactor identity_recoverycode identity_securityevent identity_sessionrecord identity_totpdevice 
 == enrolment command as aegis_app (digest on stdin; the token never leaves this script)
 identity: enrolment token issued (version 1)
-{"outcome": "issued", "token_version": 1, "expires_at": "2026-12-22T11:14:11.441619+00:00"}
+{"outcome": "issued", "token_version": 1, "expires_at": "2026-12-22T11:43:46.169340+00:00"}
 PASS issue as aegis_app: version 1
 PASS output carries neither token nor digest
 PASS row holds the digest
@@ -1955,4 +1975,3 @@ PASS restore: app DML kept
 PASS restore: same enrolment state
 PASS restore: state as aegis_app
 I1 migration evidence: PASS (I1, I2 and I3a)
-Post job cleanup.
