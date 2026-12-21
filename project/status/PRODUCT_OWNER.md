@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T07:46:32Z |
+| Last updated (UTC) | 2026-12-21T08:43:48Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 isolated I1 correction F-048/F-049. O1 remains gated. |
-| Latest reviewed handoff | [DEV-043](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7905205165). Tested `533cbc67e6135e9c0405e126a9448c03c7e58f70503a9d5496099a96e01db518`. Submitted `8180e9a8da3b53ef06955226696944c316402147fc3e4551f729d60a3e8204b6`. |
+| Active work | WP-004 isolated I2. I1 accepted. O1 remains gated. |
+| Latest reviewed handoff | [DEV-044](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7906448692). Tested `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`. Submitted `a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674`. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-DEV-043 I1 Changes Requested. Product isolation is supported by source and CI. Fifteen local Python compile checks passed. CI PostgreSQL and migration evidence passed. Correct the failure outcome and one-submission context before I2. The K1 approval and bundled OpenSSL evidence requirement stand.
+Accepted isolated I1 at DEV-044 and closed F-048/F-049. Four local compile checks and the context signature check passed. CI PostgreSQL and migration evidence passed. Deployment still records F-018 failures. K1 approval and bundled OpenSSL evidence remain in force.
 
 ## Next action
 
-DEV corrects isolated I1 under [COORD-20261221-PO-003](../AGENT_COORDINATION.md#coord-20261221-po-003--wp-004-i1-completion-and-audit-corrections). Keep the 23 December WP-075 monitoring check.
+DEV implements isolated I2 under [COORD-20261221-PO-004](../AGENT_COORDINATION.md#coord-20261221-po-004--wp-004-internal-sessions-and-mfa). Keep the 23 December WP-075 monitoring check.
 
 ## Snapshot maintenance
 
