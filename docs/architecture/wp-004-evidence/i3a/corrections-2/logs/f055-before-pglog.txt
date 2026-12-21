@@ -1,0 +1,12 @@
+ [40] ERROR:  deadlock detected
+ [40] DETAIL:  Process 40 waits for ShareLock on transaction 156862; blocked by process 39.
+	Process 39 waits for ShareLock on transaction 156863; blocked by process 40.
+	Process 40: DELETE FROM "identity_totpdevice" WHERE "identity_totpdevice"."account_id" = '71eb51ae956043ecb8df1c730ee9b988'::uuid
+ [44] ERROR:  deadlock detected
+ [44] DETAIL:  Process 44 waits for ShareLock on transaction 156895; blocked by process 43.
+	Process 43 waits for ShareLock on transaction 156896; blocked by process 44.
+	Process 44: DELETE FROM "identity_recoverycode" WHERE "identity_recoverycode"."account_id" = '42074e19ca90403e802f4e5788343130'::uuid
+ [64] ERROR:  deadlock detected
+ [64] DETAIL:  Process 64 waits for ShareLock on transaction 157076; blocked by process 63.
+	Process 63 waits for ShareLock on transaction 157080; blocked by process 64.
+	Process 64: UPDATE "identity_account" SET "failed_streak" = 0 WHERE "identity_account"."id" = 'c4bdcab92e304a8a91eccfe1020cd724'::uuid

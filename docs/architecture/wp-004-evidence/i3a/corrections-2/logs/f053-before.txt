@@ -1,0 +1,72 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- /tmp/idk1/bin/python
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: /home/user/AEGIS/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 3 items
+
+identity_tests/test_f053_before_probe.py::test_unresolved_commit_is_not_reported_as_not_changed FAILED [ 33%]
+identity_tests/test_f053_before_probe.py::test_cli_records_no_false_abort_while_unresolved FAILED [ 66%]
+identity_tests/test_f053_before_probe.py::test_rolled_back_attempt_is_not_confirmed_by_another FAILED [100%]
+
+=================================== FAILURES ===================================
+____________ test_unresolved_commit_is_not_reported_as_not_changed _____________
+identity_tests/test_f053_before_probe.py:53: in test_unresolved_commit_is_not_reported_as_not_changed
+    assert check.status != "not-changed", "reported not changed while A was unresolved"
+E   AssertionError: reported not changed while A was unresolved
+E   assert 'not-changed' != 'not-changed'
+E    +  where 'not-changed' = Check(status='not-changed', credential_version=1, sessions_revoked=None).status
+---------------------------- Captured stderr setup -----------------------------
+Creating test database for alias 'default'...
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery completed (sessions revoked: 0)
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 0)
+_______________ test_cli_records_no_false_abort_while_unresolved _______________
+identity_tests/test_f053_before_probe.py:81: in test_cli_records_no_false_abort_while_unresolved
+    assert code != 1 and "not changed" not in out, "CLI reported not changed"
+E   AssertionError: CLI reported not changed
+E   assert (1 != 1)
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery aborted (database-error)
+identity: host recovery completed (sessions revoked: 0)
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:recovery.py:427 identity: host recovery aborted (database-error)
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 0)
+_____________ test_rolled_back_attempt_is_not_confirmed_by_another _____________
+identity_tests/test_f053_before_probe.py:96: in test_rolled_back_attempt_is_not_confirmed_by_another
+    assert check.status != "recovered", "attempt B's commit confirmed rolled-back attempt A"
+E   AssertionError: attempt B's commit confirmed rolled-back attempt A
+E   assert 'recovered' != 'recovered'
+E    +  where 'recovered' = Check(status='recovered', credential_version=2, sessions_revoked=0).status
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery commit not acknowledged (error=OperationalError)
+identity: host recovery completed (sessions revoked: 0)
+------------------------------ Captured log call -------------------------------
+WARNING  aegis.identity:recovery.py:330 identity: host recovery commit not acknowledged (error=OperationalError)
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 0)
+--------------------------- Captured stderr teardown ---------------------------
+Destroying test database for alias 'default'...
+=========================== short test summary info ============================
+FAILED identity_tests/test_f053_before_probe.py::test_unresolved_commit_is_not_reported_as_not_changed
+FAILED identity_tests/test_f053_before_probe.py::test_cli_records_no_false_abort_while_unresolved
+FAILED identity_tests/test_f053_before_probe.py::test_rolled_back_attempt_is_not_confirmed_by_another
+============================== 3 failed in 2.89s ===============================

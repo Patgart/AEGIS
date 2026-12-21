@@ -1,0 +1,62 @@
+diff --git a/backend/identity/signin.py b/backend/identity/signin.py
+index ab9b2d3..00cacda 100644
+--- a/backend/identity/signin.py
++++ b/backend/identity/signin.py
+@@ -9,11 +9,18 @@ Two-stage sign-in:
+    fail exactly like a wrong password. Success creates a password-verified context
+    (``PendingSecondFactor``: 5 minutes, 5 code attempts, the account's credential version).
+ 2. ``second_factor_step``: admission on the context first (a code refused there takes no other
+-   slot), then address and account, then the TOTP code (device row locked, replay rule) or a
+-   recovery code (row locked, consumed once). In the same transaction the account's
+-   ``credential_version`` is re-read ``FOR SHARE`` and compared with the context, and the
+-   caller's ``create_session`` inserts the session; so a sign-in that verified credentials
+-   which changed meanwhile cannot create a session (D9, P-9 R6).
++   slot), then address and account; admission holds no credential lock. Then ONE transaction
++   that locks the account row first (``FOR NO KEY UPDATE``, F-055) and compares its
++   ``credential_version`` with the context, and only then the TOTP code (device row locked,
++   replay rule) or a recovery code (row locked, consumed once); the caller's
++   ``create_session`` inserts the session in the same transaction. So a sign-in that verified
++   credentials which changed meanwhile cannot create a session (D9, P-9 R6).
++
++Lock order (F-055): account row, then TOTP device or recovery-code rows, then pending
++contexts and sessions. Host recovery (``FOR UPDATE``) and re-enrolment (``FOR SHARE``) take
++the account first as well. The account lock of the second factor is taken in a mode that
++already covers its own later write (``failed_streak``), so two second-factor steps of one
++account queue instead of each waiting for the other's shared lock.
+ 
+ A TOTP code gives an ``authenticated`` session; a recovery code gives a
+ ``restricted-recovery`` session that can only enrol a new TOTP device (D5). Every verification
+@@ -266,9 +273,13 @@ def _redeem_recovery(ring: keyring.KeyRing, account: Account, raw: str, now: dat
+ 
+ 
+ def _credentials_unchanged(account_id: str, version: int) -> bool:
++    """Lock the account row first (F-055) and compare its credential version with the
++    context. ``FOR NO KEY UPDATE`` conflicts with recovery's ``FOR UPDATE``, re-enrolment's
++    ``FOR SHARE`` and another second-factor step, and covers the ``failed_streak`` write."""
+     with connection.cursor() as cursor:
+         cursor.execute(
+-            "SELECT credential_version, is_active FROM identity_account WHERE id = %s FOR SHARE",
++            "SELECT credential_version, is_active FROM identity_account WHERE id = %s "
++            "FOR NO KEY UPDATE",
+             [account_id],
+         )
+         row = cursor.fetchone()
+@@ -306,13 +317,15 @@ def second_factor_step(
+     ring = _ring()
+     verified: Verified | None = None
+     with transaction.atomic():
++        # Account first, then the factor rows (F-055); a changed account consumes nothing.
++        current = _credentials_unchanged(str(account.id), pending.credential_version)
+         if totp_code is not None:
+-            ok = _verify_totp(ring, account, totp_code, now)
++            ok = current and _verify_totp(ring, account, totp_code, now)
+             level = SessionLevel.AUTHENTICATED
+         else:
+-            ok = _redeem_recovery(ring, account, recovery_code or "", now)
++            ok = current and _redeem_recovery(ring, account, recovery_code or "", now)
+             level = SessionLevel.RESTRICTED_RECOVERY
+-        if ok and _credentials_unchanged(str(account.id), pending.credential_version):
++        if ok:
+             deleted, _ = PendingSecondFactor.objects.filter(id=pending.id).delete()
+             if deleted:
+                 Account.objects.filter(id=account.id).update(failed_streak=0)
