@@ -99,7 +99,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-030 | Primary policy group to resolve inheritance ambiguity | Proposed | WP-014 |
 | ADR-031 | Explicit active assessment scope enforcement | Confirmed | WP-014 |
 | ADR-032 | Phased release strategy | Confirmed | WP-001 |
-| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | Proposed, r2 reviewed. F-045/F-046 require design corrections. [ADR-034 r2](https://github.com/Patgart/AEGIS/blob/c40a96b7e451eefe0d749c3f80e08a468c6de1dfc058113c543dfd45bba27a40/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
+| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | Revision 3 accepted for bounded internal I1 only; operator-facing approval pending. [ADR-034 r3](https://github.com/Patgart/AEGIS/blob/86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
 
 ## 5. Outstanding engineering decisions and gates
 
@@ -196,6 +196,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### DEC-029 — WP-004 revision 3 and isolated I1 (2026-12-21 UTC)
+
+- **DR-16:** Accept the design disposition of F-045/F-046 at `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`. Authorise I1 only, as scoped in [COORD-20261221-PO-001](AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice). I2, I3 and O1 remain separate decisions. The admission counter must survive sign-in completion within its aligned window. Use precise aligned versus sliding-window wording and preserve both accounting and verification evidence.
+- **DR-17/18:** Accept host-only emergency recovery direction and move the admin source policy into O1. Operator-facing acceptance requires transactional session/credential behavior and fail-closed, restart-safe key-ring reset across filesystem and database. Keep API emergency recovery absent and self-service recovery subject to its own policy.
+- **DR-19:** Recommend `cryptography` 51.0.1 for human approval as a mandatory runtime dependency subject to DEC-056 and C-15i. Probe evidence demonstrates a coverage gap in Syft and a workable explicit CycloneDX component scanned by Grype. Candidate verification must bind the component to the installed wheel and platform, cover notices and ongoing patch responsibility, and fail closed on missing or inconsistent inventory. Record human approval before runtime adoption. Product exact-image verification remains required before O1.
+- **DR-20:** Review the additive revision 6 draft as an internal design input. Its static check passed. Revision 5 remains authoritative. Require runtime parity, same-origin and CSRF evidence before locking revision 6 and registering any route.
 
 ### DEC-029 — WP-004 corrected discovery review (2026-12-20 UTC)
 
