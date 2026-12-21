@@ -197,6 +197,11 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — WP-004 I1 acceptance and isolated I2 (2026-12-21 UTC)
+
+- **Decision at `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`:** Accept isolated I1 and close F-048/F-049. Failure audit writes are isolated from the original outcome, successful events remain atomic with enrolment, and completion takes only the current server-held context. The revision 6 draft request bounds match the I1 service. The production routes, packages and contract remain outside this acceptance.
+- **ADR-034:** Authorise I2 only for disposable internal sessions, second factor and admission under D4–D6 and existing safeguards. Keep context creation and retrieval server-controlled. The human-approved K1 dependency may be exercised via a separate hash-locked development/test environment. Keep runtime dependency packaging and C-15i exact candidate acceptance under O1. Revision 5 remains authoritative. No new dependency decision or protected route activation. See [COORD-20261221-PO-004](AGENT_COORDINATION.md#coord-20261221-po-004--wp-004-internal-sessions-and-mfa).
+
 ### DEC-029 — WP-004 I1 implementation review (2026-12-21 UTC)
 
 - **Decision at `533cbc67e6135e9c0405e126a9448c03c7e58f70503a9d5496099a96e01db518`:** I1 Changes Requested (F-048/F-049). Preserve the production isolation. Approve the temporary internal module path `identity.enrol` through I1; revisit packaging with the O1 decision. The released contract stays at revision 5, and ADR-034 r3 remains accepted for bounded I1 only.
