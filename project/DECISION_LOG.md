@@ -197,6 +197,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-060 — Readiness after any review outcome (2026-12-21 UTC)
+
+Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. The human owner reaffirmed the severity threshold. A prior Changes Requested status alone cannot hold the queue. Where a dependency is incomplete, record why the authorised scope can proceed independently. Acceptance, security controls, integration and publication retain their own gates.
+
+At DEV-048, zero applicable Critical and zero applicable High findings remain. F-018 remains High solely for WP-075 implementation commit acceptance/integration and v1.0 release. F-053 and F-055 are Medium and remain DEV corrections under PO-008. Release WP-005 for design under [COORD-20261221-PO-009](AGENT_COORDINATION.md#coord-20261221-po-009--wp-005-design-assignment). The reviewed I1/I2 identity model is sufficient to specify permissions and service-account boundaries. Recovery outcomes and locking remain outside this design dependency. No WP-004 acceptance or protected implementation approval.
+
 ### DEC-029 — WP-004 recovery corrections (2026-12-21 UTC)
 
 - **PO review of [DEV-048](https://github.com/Patgart/AEGIS/blob/14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b/docs/architecture/wp-004-evidence/i3a/corrections/README.md), tested `15b53b43e23c5138dfd29ea99d6b10f79a872e7ad3352f52355aaa49f1c3de1f`, submitted `14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b`.** Changes Requested under [COORD-20261221-PO-008](AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). Close F-052 and F-054 for isolated recovery. Accept identity.0003 preservation evidence and the confirmed-success wording. Keep F-053 open and assign F-055. The absence of an applicable High finding permits readiness consideration under DEC-060, but recovery remains incomplete and the next dependent slice stays gated.

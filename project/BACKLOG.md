@@ -13,7 +13,7 @@
 
 This backlog translates the approved product scope into ordered, reviewable work packages. The PO owns readiness, priority, acceptance and changes; DEV owns implementation and evidence. Only one primary implementation package is active at a time by default. Entries remain **Proposed** until readiness prerequisites are met. The bounded WP-001 discovery assignment is recorded in [AGENT_COORDINATION.md](AGENT_COORDINATION.md).
 
-Use `Proposed → Ready → In Progress → Ready for Review → Accepted`; additional states: Blocked, Changes Requested, Deferred, Cancelled. Under DEC-060, PO marks a new package Ready and assigns it only after confirming zero open Critical or High review findings, defined acceptance criteria, satisfied dependencies and required ADRs/approvals. Record an owner, PO disposition and verification plan for any remaining Medium or Low findings. Mandatory acceptance, security and dependency gates still apply. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. DEV may split oversized packages into smaller vertical slices with PO agreement and persistent IDs; retain parent traceability. Dependencies below require acceptance unless PO records a justified alternative. All prior milestone gates apply. P0 = blocking foundation/security/release gate, P1 = planned capability, P2 = lower sequencing priority, not optional scope. No dates or effort estimates are assumed.
+Use `Proposed → Ready → In Progress → Ready for Review → Accepted`; additional states: Blocked, Changes Requested, Deferred, Cancelled. Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. Define acceptance criteria and record the PO disposition before assignment. Mandatory acceptance, security and dependency gates still apply. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. DEV may split oversized packages into smaller vertical slices with PO agreement and persistent IDs; retain parent traceability. Dependencies below require acceptance unless PO records a justified alternative. All prior milestone gates apply. P0 = blocking foundation/security/release gate, P1 = planned capability, P2 = lower sequencing priority, not optional scope. No dates or effort estimates are assumed.
 
 The WP identifiers in this document supersede the illustrative work-package numbering in the earlier conversation; requirement IDs and roadmap milestones are unchanged. Do not reuse IDs. Record changes in the decision log and update requirement/roadmap links together.
 
@@ -43,7 +43,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Blocked (official-image scan gate) |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Changes Requested (contract review) |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
-| WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |
+| WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (design only) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
 | WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Proposed |
 | WP-008 | v0.1 | Worker and operational health foundation | P0 | WP-007 | Proposed |
@@ -221,9 +221,9 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** SEC-006, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Proposed
-- **Dependencies:** WP-004
-- **In scope:**
+- **Status:** Ready (design only) under [COORD-20261221-PO-009](AGENT_COORDINATION.md#coord-20261221-po-009--wp-005-design-assignment).
+- **Dependencies:** WP-004 for implementation. DEC-060 permits design against reviewed I1/I2 because the permission matrix and token lifecycle do not require completed recovery.
+- **In scope:** Current assignment covers design and negative test specifications only. Full package scope follows.
   - ADM-004: Enforce granular RBAC, default roles, custom roles and domain-group scope in all UI/API/data paths.
   - ADM-005: Support scoped non-interactive API service accounts and token revocation.
 - **Out of scope:** Unlisted capabilities, later-milestone expansion and changes to production infrastructure; exceptions require PO approval.
@@ -235,8 +235,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.
 - **Verification evidence:** Not executed.
-- **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Review decision and revision:** Design released after DEV-048. ADR-018 and DEC-030 application require PO review before implementation.
+- **Remaining risks / blockers:** Cross-group disclosure, privilege expansion and stale tokens. Address in the design and verification matrix.
 
 ### WP-006 — Audit and secrets foundation
 

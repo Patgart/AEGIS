@@ -7,9 +7,9 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T14:02:08Z |
+| Last updated (UTC) | 2026-12-21T16:11:26Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 I3a Changes Requested. I1/I2 accepted in isolation. O1 gated. |
+| Active work | WP-005 Ready for design. WP-004 I3a Changes Requested. I1/I2 accepted in isolation. O1 gated. |
 | Latest reviewed handoff | [DEV-048](https://github.com/Patgart/AEGIS/blob/14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b/docs/architecture/wp-004-evidence/i3a/corrections/README.md), tested `15b53b43e23c5138dfd29ea99d6b10f79a872e7ad3352f52355aaa49f1c3de1f`, submitted `14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -21,7 +21,7 @@ DEV-048 closes F-052/F-054. F-053/F-055 Medium block I3a. Migration preservation
 
 ## Next action
 
-DEV corrects I3a under [COORD-20261221-PO-008](../AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). PO rechecks exact evidence before further I3 work. No human decision pending. Keep 23 December WP-075 monitoring.
+DEV may start WP-005 design under [COORD-20261221-PO-009](../AGENT_COORDINATION.md#coord-20261221-po-009--wp-005-design-assignment) with zero applicable Critical/High findings. DEV retains I3a implementation corrections under [COORD-20261221-PO-008](../AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). PO rechecks exact evidence before further I3 work. No human decision pending. Keep 23 December WP-075 monitoring.
 
 ## Snapshot maintenance
 

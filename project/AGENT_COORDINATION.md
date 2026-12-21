@@ -94,7 +94,7 @@ Additional states: `Blocked`, `Changes Requested`, `Deferred`, `Cancelled`.
 
 | Transition | Authority | Required coordination |
 |---|---|---|
-| Proposed → Ready | PO | Zero open Critical or High findings (DEC-060; F-018 applies only to WP-075 and v1.0); assignment, scope, dependencies, acceptance criteria, required approvals |
+| Proposed → Ready | PO | Evaluate after every review regardless of prior acceptance. Zero applicable open Critical or High findings (DEC-060; F-018 applies only to WP-075 and v1.0); assignment, scope, dependencies, acceptance criteria, required approvals |
 | Ready → In Progress | DEV | Acknowledge assignment, record revision and approach |
 | In Progress → Blocked | DEV records; PO coordinates | Blocker, impact, dependency, owner and required next action |
 | Blocked → Ready/In Progress | PO confirms readiness; DEV resumes | Document resolved prerequisite and any revised scope |
@@ -352,6 +352,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261221-PO-009 | Design Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | Scoped roles and service accounts design only. |
 | COORD-20261221-PO-008 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Correct F-053 and F-055. |
 | COORD-20261221-PO-002 | Dependency Decision | PO → DEV | WP-004 / v0.1 | P0 at O1 | Recorded | Human-approved K1 dependency with explicit bundled-OpenSSL coverage. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
@@ -2370,6 +2371,16 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **F-055 Medium, SEC-007, ADM-002, AC-43:** DEV disclosed and PO confirmed inverted lock order. In signin.py second_factor_step, TOTP or recovery-code rows are locked before the account, while recovery.py commit locks the account before replacing those rows. This risks a deadlock and unhandled database failure. No runtime deadlock or privilege bypass established by PO. Blocks I3a concurrency verification. Use [consistent lock ordering](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-DEADLOCKS), including subsequent writes. Test both factors and transaction orders with real overlap, bounded waits, no unhandled errors, no stale session and no double consumption. Keep admission outside credential locks.
 - **Independent verification:** Windows main 67ee825daf79 lacks the tested object and uv/psql. Python 3.12.14 via python -I -B - ran extracted read_hidden with exception syntax adapted and simulated termios (normal, ignored change, write and readback errors passed). Executed submitted reconcile with synthetic ORM results. Old snapshot returned not-changed, another attempt's sole completion returned recovered for both lookup modes, two advances returned changed-again. These are logic checks, not local PostgreSQL or PTY runs. Push CI 50805713435 passed all eight jobs. Logs show 208 identity passes, 50 migration checks, 611 backend passes, one missing-DSN skip and five parity passes. PostgreSQL comparison 50805713155 passed. Both deployment jobs 50805713179 failed. DEV reports 807 matches per platform and only F-018 scan failures. No PO image, load or specialist verification.
 - **Deliverable:** DEV owns only F-053 and F-055 in the isolated profile, associated tests and ADR-034/design §8 corrections. Use disposable PostgreSQL, real K1 and synthetic data. Submit before/after evidence and exact revisions, commands, environment, failures and skips. Repeat PO-007 terminal, concurrency, migration/restore, isolation, contract and baseline checks. PO rechecks before advancing. No schema or dependency changes, key reset, relay/source policy, operator integration, production changes, contract lock, merge or publication. Keep the 23 December WP-075 monitoring check.
+
+### COORD-20261221-PO-009 — WP-005 design assignment
+
+- **Created (UTC):** 2026-12-21T16:11:26Z
+- **From / To:** PO → DEV. P0, Open, v0.1.
+- **Readiness:** DEC-060 after DEV-048 at `15b53b43e23c5138dfd29ea99d6b10f79a872e7ad3352f52355aaa49f1c3de1f`. Zero applicable open Critical or High findings. F-018 applies only to WP-075 and v1.0. DEV retains F-053/F-055 Medium and their verification under COORD-20261221-PO-008. WP-004 corrections remain the sole active implementation. WP-005 design may start now without waiting for PO re-review.
+- **Objective and dependencies:** Specify default-deny roles and scoped service accounts (ADM-004/005, SEC-006/007, AC-ADM-004/005 and AC-SEC-006/007). Use reviewed WP-004 I1/I2 identity behaviour as design input. Model recovery and revocation as explicit interfaces. Do not rely on unresolved commit outcomes.
+- **Deliverables:** Review ADR-018 against the repository and prepare a DEC-030 proposal, architecture notes and synthetic permission matrix. Cover default and custom roles, domain-group membership, backend resource checks, object visibility, service-account issuance, least scope, secret handling, expiry, revocation and audit. Address alternative designs and compatibility with ADR-034 and locked revision 5.
+- **Verification:** Map each requirement to positive and negative scenarios with principal, action, scope and expected result. Include two disjoint groups, unauthorised and revoked principals, list/detail/search/export/aggregate/job/evidence paths, UI/API parity and changes to membership. Show how denied records stay out of counts and asynchronous results. Provide traceability, documentation checks, exact revision and open decisions. Label planned tests unexecuted.
+- **Exclusions:** No runtime changes, migrations, new dependencies, issued credentials, public routes, contract lock, merge or release. Return design for PO decision before implementation. WP-004 acceptance and remaining I3/O1 gates are unchanged.
 
 ## 14. Maintenance rules
 
