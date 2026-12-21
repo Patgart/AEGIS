@@ -213,3 +213,62 @@ def test_two_workers_share_sessions_revocation_and_the_admission_bound(server: S
 
     pids = {line.split()[0] for line in server.log.read_text().splitlines() if line.strip()}
     assert len(pids) >= 2, "requests were not served by both workers"
+
+
+def test_host_recovery_revokes_sessions_and_contexts_on_every_worker(server: Server) -> None:
+    """I3a (D9, AC-43): sessions and a password-verified context created through the workers
+    are refused on every worker after the recovery commit; the new credentials work."""
+    from django.utils import timezone
+
+    from identity import recovery
+
+    now = timezone.now()
+    _, secret = make_account("operator", PASSWORD, now)
+
+    def browser() -> Server:
+        client = Server(server.port, server.log)
+        status, cookies, _ = client.request("GET", "/api/v1/auth/csrf")
+        assert status == 200
+        client.cookies.update(cookies)
+        return client
+
+    def password_step(client: Server, password: str) -> None:
+        status, cookies, body = client.request(
+            "POST", "/api/v1/session", {"username": "operator", "password": password}
+        )
+        assert (status, body["next"]) == (200, "second_factor"), body
+        client.cookies.update(cookies)
+
+    signed_in = browser()
+    password_step(signed_in, PASSWORD)
+    status, cookies, _ = signed_in.request(
+        "POST", "/api/v1/session/second_factor", {"totp_code": code_at(secret, timezone.now())}
+    )
+    assert status == 200
+    signed_in.cookies.update(cookies)
+    in_flight = browser()
+    password_step(in_flight, PASSWORD)  # verified the old password; no second factor yet
+    assert concurrently(8, lambda i: signed_in.request("GET", "/api/v1/session")[0]) == [200] * 8
+
+    new_password = "synthetic-recovered-" + secrets.token_hex(8)
+    prepared = recovery.prepare("operator")
+    recovery.set_password(prepared, new_password, new_password)
+    assert recovery.verify_code(prepared, code_at(prepared.secret, timezone.now()))
+    assert recovery.commit(prepared).sessions_revoked == 1
+
+    assert concurrently(8, lambda i: signed_in.request("GET", "/api/v1/session")[0]) == [401] * 8
+    status, _, _ = in_flight.request(
+        "POST", "/api/v1/session/second_factor", {"totp_code": code_at(secret, timezone.now())}
+    )
+    assert status == 401  # the stale context is gone on every worker
+    fresh = browser()
+    password_step(fresh, new_password)
+    time.sleep(max(0.0, 30 - time.time() % 30) + 0.5)  # the recovery step is used: next step
+    status, cookies, body = fresh.request(
+        "POST",
+        "/api/v1/session/second_factor",
+        {"totp_code": code_at(prepared.secret, timezone.now())},
+    )
+    assert (status, body["next"]) == (200, "done"), body
+    fresh.cookies.update(cookies)
+    assert concurrently(8, lambda i: fresh.request("GET", "/api/v1/session")[0]) == [200] * 8

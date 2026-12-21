@@ -13,11 +13,16 @@
 # release-manifest reconciliation (the shipped manifest stays unchanged). I2 (DEV-045): the
 # plan has 17 migrations (identity.0002 adds the session, second-factor and admission tables);
 # upgrade from the accepted I1 state (identity.0001 applied, a token issued) to I2 keeps the
-# enrolment row and events; the I2 admission statements run as aegis_app.
+# enrolment row and events; the I2 admission statements run as aegis_app. I3a (DEV-047): the plan
+# has 18 migrations (identity.0003 widens the event-action enumeration with the two D9 host
+# recovery actions); 0003 reversed and re-applied with data kept; host recovery commits as
+# aegis_app with a real K1 ring.
 # Synthetic, disposable databases only. Usage (from backend/): migrations-pg.sh <pg container>
+# Required: K1_ENV (the separate hash-locked K1 environment of identity_tests/k1-env.sh).
 # Optional: PG_PORT (default 55433), PLAN_OUT (planned manifest JSON output path).
 set -euo pipefail
 PG=$1
+: "${K1_ENV:?set K1_ENV to the K1 test environment (identity_tests/k1-env.sh)}"
 PORT=${PG_PORT:-55433}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -73,7 +78,7 @@ print(json.dumps({
 [ -z "${PLAN_OUT:-}" ] || cp "$work/planned-manifest.json" "$PLAN_OUT"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(f"  {k} {v}" for k, v in d["planned_migrations"].items()))' "$work/planned-manifest.json"
 check "planned manifest names = plan" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "$(grep -c '^\[' "$work/plan.txt")"
-check "planned manifest count" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "17"
+check "planned manifest count" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "18"
 check "shipped manifest unchanged (no migrations)" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["shipped_manifest"]; print(s["migrations"], s["expand_safe"], s["non_atomic"])' "$work/planned-manifest.json")" "[] [] []"
 check "product settings: no migrations shipped" "$(py $B i1_fresh aegis_migrator -c 'import django; django.setup(); from aegis.ops import state; print(len(state.artifact_migrations()))')" "0"
 
@@ -89,7 +94,7 @@ for target in "identity 0001" auth sessions; do dj $I i1_upgrade aegis_migrator 
 check "upgrade to I1: applied" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "16"
 check "upgrade to I1: enrolment open, no token (AC-61)" "$(enrolment_row i1_upgrade)" "open:0:-:-"
 dj $I i1_upgrade aegis_migrator migrate --noinput | tail -3
-check "upgrade: applied = plan" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "17"
+check "upgrade: applied = plan" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "18"
 check "upgrade: enrolment open, no token (AC-61)" "$(enrolment_row i1_upgrade)" "open:0:-:-"
 check "upgrade: no account" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.identity_account')" "0"
 
@@ -122,7 +127,40 @@ before=$(enrolment_row i1_fresh)
 dj $I i1_fresh aegis_migrator migrate --noinput | tail -2
 check "I1->I2: enrolment row kept" "$(enrolment_row i1_fresh)" "$before"
 check "I1->I2: event kept" "$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent WHERE action = 'enrolment-token-issued'")" "1"
-check "I1->I2: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "17"
+check "I1->I2: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "18"
+
+echo "== I2 -> I3a with data: identity.0003 reversed (host recovery actions refused), applied again"
+dj $I i1_fresh aegis_migrator migrate identity 0002 --noinput | tail -2
+check "I3a reversed: applied" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "17"
+check "I3a reversed: host recovery action refused" "$(psql_su -d i1_fresh -c "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(), 'host', 'host-recovery-aborted', 'interrupted', 'refused', '')" >/dev/null 2>&1 && echo inserted || echo refused)" "refused"
+before=$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent")
+dj $I i1_fresh aegis_migrator migrate --noinput | tail -2
+check "I2->I3a: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "18"
+check "I2->I3a: events kept" "$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent")" "$before"
+
+echo "== I3a host recovery as aegis_app (DML only), real K1 ring"
+ring="$work/ring"
+rec=$(DJANGO_SETTINGS_MODULE=$I AEGIS_DB_NAME=i1_fresh AEGIS_DB_USER=aegis_app AEGIS_IDENTITY_KEYRING_DIR=$ring UV_PROJECT_ENVIRONMENT=$K1_ENV uv run -q --no-sync python -c 'import os, django
+ring = os.environ["AEGIS_IDENTITY_KEYRING_DIR"]
+os.mkdir(ring, 0o700)
+key = os.urandom(32)
+from identity import keyring
+fd = os.open(os.path.join(ring, keyring.key_id_of(key) + ".key"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+os.write(fd, key); os.close(fd)
+django.setup()
+from django.utils import timezone
+from identity import recovery, totp
+from identity.models import Account, SecurityEvent
+a = Account(username="operator", display_name="Operator", created_at=timezone.now())  # synthetic fixture
+a.set_password("synthetic-old-" + os.urandom(6).hex()); a.save(force_insert=True)
+p = recovery.prepare("operator")
+pw = "synthetic-new-" + os.urandom(6).hex()
+recovery.set_password(p, pw, pw)
+assert recovery.verify_code(p, totp.totp(p.secret, timezone.now()))
+r = recovery.commit(p)
+a.refresh_from_db()
+print(a.credential_version, a.check_password(pw), r.sessions_revoked, SecurityEvent.objects.filter(action="host-recovery-completed").count())' 2>&1 | tail -1)
+check "host recovery as aegis_app: version 2, new password, event" "$rec" "2 True 0 1"
 
 echo "== I2 admission statements as aegis_app (DML only)"
 adm=$(py $I i1_upgrade aegis_app -c 'import django; django.setup()
@@ -152,5 +190,5 @@ check "restore: state as aegis_app" "$(py $I i1_restore aegis_app -m identity.en
 
 for db in i1_fresh i1_upgrade i1_restore; do psql_su -d postgres -c "DROP DATABASE $db"; done
 psql_su -d postgres -c "DROP ROLE aegis_app" -c "DROP ROLE aegis_migrator"
-echo "I1 migration evidence: $([ $fails -eq 0 ] && echo PASS || echo "FAIL ($fails)") (I1 and I2)"
+echo "I1 migration evidence: $([ $fails -eq 0 ] && echo PASS || echo "FAIL ($fails)") (I1, I2 and I3a)"
 [ $fails -eq 0 ]

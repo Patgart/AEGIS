@@ -1,0 +1,522 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""WP-004 I3a: host emergency recovery (ADR-034 r3 D9, COORD-20261221-PO-006) on PostgreSQL
+with the real K1 key ring, through ``identity.recovery`` and the internal HTTP views.
+
+AC-42 (credentials replaced in one transaction), AC-43 (revocation point is the commit; an
+in-flight sign-in cannot create a session afterwards; an abort changes nothing and records
+``host-recovery-aborted``), AC-44 (no secret in events or the database in clear), AC-48 (lost
+authenticator: sessions revoked, old TOTP and recovery codes refused, new codes work once),
+AC-49 (``--new-admin`` only when no account is usable). The terminal command is tested in
+``test_recovery_terminal.py``; recovery across gunicorn workers in ``test_workers.py``.
+Synthetic data only.
+"""
+
+from __future__ import annotations
+
+import secrets
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.contrib.sessions.models import Session
+from django.db import connection
+
+from identity import recovery, signin
+from identity.enrolment import Origin
+from identity.models import (
+    Account,
+    PendingSecondFactor,
+    RecoveryCode,
+    SecurityEvent,
+    SessionRecord,
+    TotpDevice,
+)
+from identity_tests.conftest import Clock
+from identity_tests.support import (
+    Admin,
+    Browser,
+    code_at,
+    database_text,
+    enrol_admin,
+    secret_bytes,
+)
+
+pytestmark = pytest.mark.usefixtures("fresh_state", "key_ring")
+
+
+def new_password() -> str:
+    return "synthetic-recovered-" + secrets.token_hex(8)
+
+
+def sign_in(browser: Browser, username: str, password: str, **second: str) -> Any:
+    first = browser.send("POST", "/api/v1/session", {"username": username, "password": password})
+    if first.status_code != 200 or not second:
+        return first
+    return browser.send("POST", "/api/v1/session/second_factor", second)
+
+
+@pytest.fixture
+def admin(view_clock: Clock) -> Admin:
+    browser = Browser("192.0.2.1")
+    enrolled = enrol_admin(browser, view_clock())
+    assert browser.send("DELETE", "/api/v1/session").status_code == 204
+    view_clock.advance(seconds=30)
+    return enrolled
+
+
+def recover(
+    username: str, password: str, clock: Clock, **kwargs: Any
+) -> tuple[recovery.Prepared, recovery.Result]:
+    prepared = recovery.prepare(username, **kwargs)
+    recovery.set_password(prepared, password, password)
+    assert recovery.verify_code(prepared, code_at(prepared.secret, clock()), clock=clock)
+    return prepared, recovery.commit(prepared, clock=clock)
+
+
+def snapshot() -> tuple[Any, ...]:
+    """Everything recovery may change, to prove that an abort changed nothing."""
+    return (
+        sorted(
+            Account.objects.values_list(
+                "id", "password", "credential_version", "needs_reenrolment", "failed_streak"
+            )
+        ),
+        sorted(TotpDevice.objects.values_list("id", "state", "sealed_secret", "last_step")),
+        sorted(RecoveryCode.objects.values_list("digest", "used_at")),
+        sorted(SessionRecord.objects.values_list("session_key_sha256", flat=True)),
+        sorted(Session.objects.values_list("session_key", flat=True)),
+        sorted(PendingSecondFactor.objects.values_list("id", flat=True)),
+    )
+
+
+def aborted_reasons() -> list[str]:
+    return list(
+        SecurityEvent.objects.filter(action="host-recovery-aborted").values_list(
+            "target", flat=True
+        )
+    )
+
+
+# --- AC-42, AC-43, AC-48: success ------------------------------------------------------------
+
+
+def test_recovery_replaces_everything_and_revokes_every_session(
+    admin: Admin, view_clock: Clock
+) -> None:
+    signed = []
+    for i in range(2):
+        browser = Browser(f"192.0.2.{20 + i}")
+        assert (
+            sign_in(
+                browser,
+                admin.username,
+                admin.password,
+                totp_code=code_at(admin.secret, view_clock()),
+            ).status_code
+            == 200
+        )
+        view_clock.advance(seconds=30)
+        signed.append(browser)
+    restricted = Browser("192.0.2.25")
+    assert (
+        sign_in(
+            restricted, admin.username, admin.password, recovery_code=admin.recovery_codes[0]
+        ).status_code
+        == 200
+    )
+    pending = Browser("192.0.2.26")
+    assert sign_in(pending, admin.username, admin.password).status_code == 200  # in flight
+    account = Account.objects.get()
+    version = account.credential_version
+    assert SessionRecord.objects.count() == 3 and PendingSecondFactor.objects.count() == 1
+
+    password = new_password()
+    prepared, result = recover(admin.username, password, view_clock)
+
+    assert (result.sessions_revoked, result.created) == (3, False)
+    account.refresh_from_db()
+    assert account.credential_version == version + 1 and not account.needs_reenrolment
+    assert not SessionRecord.objects.exists()
+    keys = {b.session_key() for b in [*signed, restricted]}
+    assert not Session.objects.filter(session_key__in=keys).exists()  # Django rows too
+    assert not PendingSecondFactor.objects.exists()
+    for browser in [*signed, restricted]:
+        assert browser.get("/api/v1/session").status_code == 401
+    # The in-flight context verified the old password: its second factor is refused.
+    late = pending.send(
+        "POST", "/api/v1/session/second_factor", {"totp_code": code_at(admin.secret, view_clock())}
+    )
+    assert late.status_code == 401
+    device = TotpDevice.objects.get()
+    assert device.state == "active" and device.last_step == prepared.step
+    assert RecoveryCode.objects.filter(used_at=None).count() == 10
+    event = SecurityEvent.objects.get(action="host-recovery-completed")
+    assert (event.actor, event.outcome, event.target) == (
+        "host",
+        "success",
+        f"{account.id}:sessions=3",
+    )
+
+    view_clock.advance(minutes=15)  # a new admission window: the checks below are not throttled
+    old_password = sign_in(Browser("192.0.2.30"), admin.username, admin.password)
+    assert old_password.status_code == 401
+    old_totp = sign_in(
+        Browser("192.0.2.31"),
+        admin.username,
+        password,
+        totp_code=code_at(admin.secret, view_clock()),
+    )
+    assert old_totp.status_code == 401
+    old_code = sign_in(
+        Browser("192.0.2.32"), admin.username, password, recovery_code=admin.recovery_codes[1]
+    )
+    assert old_code.status_code == 401
+    view_clock.advance(minutes=15)  # and another window for the new credentials
+    fresh = Browser("192.0.2.33")
+    ok = sign_in(fresh, admin.username, password, totp_code=code_at(prepared.secret, view_clock()))
+    assert ok.status_code == 200, ok.content
+    assert fresh.get("/api/v1/session").status_code == 200
+    once = sign_in(
+        Browser("192.0.2.34"), admin.username, password, recovery_code=prepared.recovery_codes[0]
+    )
+    assert once.status_code == 200 and once.json() == {"next": "enrol_totp"}
+    again = sign_in(
+        Browser("192.0.2.35"), admin.username, password, recovery_code=prepared.recovery_codes[0]
+    )
+    assert again.status_code == 401  # each new code works once
+
+
+def test_the_confirmation_code_cannot_be_replayed_at_sign_in(
+    admin: Admin, view_clock: Clock
+) -> None:
+    password = new_password()
+    prepared, _ = recover(admin.username, password, view_clock)
+    code = code_at(prepared.secret, view_clock())
+    replay = sign_in(Browser("192.0.2.40"), admin.username, password, totp_code=code)
+    assert replay.status_code == 401  # the recovery step is the device's last step
+    view_clock.advance(seconds=30)
+    later = sign_in(
+        Browser("192.0.2.41"),
+        admin.username,
+        password,
+        totp_code=code_at(prepared.secret, view_clock()),
+    )
+    assert later.status_code == 200
+
+
+def test_recovery_needs_no_admission_slot_and_no_client_address(
+    admin: Admin, view_clock: Clock
+) -> None:
+    for i in range(10):
+        sign_in(Browser(f"203.0.113.{i}"), admin.username, "wrong-" + str(i))
+    refused = sign_in(Browser("203.0.113.50"), admin.username, admin.password)
+    assert refused.status_code == 429  # the account key is spent for this window
+    password = new_password()
+    _, result = recover(admin.username, password, view_clock)
+    assert result.sessions_revoked == 0  # the host path is independent of admission (D9)
+
+
+# --- AC-49: a new administrator ---------------------------------------------------------------
+
+
+def test_new_admin_only_when_no_account_is_usable(admin: Admin, view_clock: Clock) -> None:
+    with pytest.raises(recovery.RecoveryAbortedError) as busy:
+        recovery.prepare("second-admin", new_admin=True)
+    assert busy.value.reason == "usable-admin-exists"
+    TotpDevice.objects.all().delete()  # the only account lost its authenticator
+    with pytest.raises(recovery.RecoveryAbortedError) as taken:
+        recovery.prepare(admin.username, new_admin=True)
+    assert taken.value.reason == "username-taken"
+    password = new_password()
+    prepared, result = recover(
+        "second-admin", password, view_clock, new_admin=True, display_name="Second Admin"
+    )
+    assert result.created and result.sessions_revoked == 0
+    created = Account.objects.get(username="second-admin")
+    assert (created.display_name, created.credential_version) == ("Second Admin", 1)
+    view_clock.advance(seconds=30)
+    ok = sign_in(
+        Browser("192.0.2.50"),
+        "second-admin",
+        password,
+        totp_code=code_at(prepared.secret, view_clock()),
+    )
+    assert ok.status_code == 200, ok.content
+    with pytest.raises(recovery.RecoveryAbortedError) as again:
+        recovery.prepare("third-admin", new_admin=True)
+    assert again.value.reason == "usable-admin-exists"
+
+
+def test_new_admin_is_refused_while_setup_is_open(view_clock: Clock) -> None:
+    with pytest.raises(recovery.RecoveryAbortedError) as refused:
+        recovery.prepare("first-admin", new_admin=True)
+    assert refused.value.reason == "setup-open"
+    assert not Account.objects.exists()
+
+
+def test_new_admin_rechecks_under_the_lock(admin: Admin, view_clock: Clock) -> None:
+    TotpDevice.objects.all().delete()
+    first = recovery.prepare("admin-one", new_admin=True)
+    second = recovery.prepare("admin-two", new_admin=True)
+    for prepared in (first, second):
+        recovery.set_password(prepared, "synthetic-pass-" + "x" * 8, "synthetic-pass-" + "x" * 8)
+        assert recovery.verify_code(
+            prepared, code_at(prepared.secret, view_clock()), clock=view_clock
+        )
+    recovery.commit(first, clock=view_clock)
+    with pytest.raises(recovery.RecoveryAbortedError) as late:
+        recovery.commit(second, clock=view_clock)
+    assert late.value.reason == "usable-admin-exists"
+    assert not Account.objects.filter(username="admin-two").exists()
+
+
+# --- AC-43: aborts change nothing --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("step", "reason"),
+    [
+        ("mismatch", "password-mismatch"),
+        ("policy", "password-policy"),
+        ("wrong-code", "code-not-verified"),
+        ("unknown", "unknown-account"),
+        ("no-ring", "key-ring-unavailable"),
+        ("bad-marker", "key-ring-unavailable"),
+    ],
+)
+def test_aborted_recovery_changes_nothing(
+    admin: Admin, view_clock: Clock, key_ring: Path, step: str, reason: str
+) -> None:
+    browser = Browser("192.0.2.60")
+    signed = sign_in(
+        browser, admin.username, admin.password, totp_code=code_at(admin.secret, view_clock())
+    )
+    assert signed.status_code == 200, signed.content
+    before = snapshot()
+    with pytest.raises(recovery.RecoveryAbortedError) as stopped:
+        if step == "unknown":
+            recovery.prepare("nobody")
+        if step == "no-ring":
+            for path in key_ring.iterdir():
+                path.unlink()
+        if step == "bad-marker":
+            (key_ring / "active").write_bytes(b"\xff\xfe")
+            (key_ring / "active").chmod(0o600)
+        prepared = recovery.prepare(admin.username)
+        if step == "mismatch":
+            recovery.set_password(prepared, "synthetic-pass-aaaa", "synthetic-pass-bbbb")
+        if step == "policy":
+            recovery.set_password(prepared, "password1234", "password1234")
+        recovery.set_password(prepared, "synthetic-pass-cccc", "synthetic-pass-cccc")
+        if step == "wrong-code":
+            wrong = f"{(int(code_at(prepared.secret, view_clock())) + 1) % 10**6:06d}"
+            assert not recovery.verify_code(prepared, wrong, clock=view_clock)
+        recovery.commit(prepared, clock=view_clock)
+    assert stopped.value.reason == reason
+    recovery.abort(stopped.value.reason, clock=view_clock)
+    assert snapshot() == before
+    assert browser.get("/api/v1/session").status_code == 200  # the session still works
+    assert aborted_reasons() == [reason]
+    assert not SecurityEvent.objects.filter(action="host-recovery-completed").exists()
+
+
+@pytest.mark.parametrize("failure", ["audit", "database", "interrupt"])
+def test_failure_inside_the_transaction_rolls_everything_back(
+    admin: Admin, view_clock: Clock, failure: str
+) -> None:
+    browser = Browser("192.0.2.61")
+    signed = sign_in(
+        browser, admin.username, admin.password, totp_code=code_at(admin.secret, view_clock())
+    )
+    assert signed.status_code == 200, signed.content
+    prepared = recovery.prepare(admin.username)
+    recovery.set_password(prepared, "synthetic-pass-dddd", "synthetic-pass-dddd")
+    assert recovery.verify_code(prepared, code_at(prepared.secret, view_clock()), clock=view_clock)
+    before = snapshot()
+
+    with pytest.MonkeyPatch.context() as patch:  # undone before the checks; view_clock stays
+        if failure == "audit":
+            original = SecurityEvent.objects.create
+
+            def failing_create(**kwargs: Any) -> Any:
+                if kwargs.get("action") == "host-recovery-completed":
+                    raise RuntimeError("audit sink down (synthetic)")
+                return original(**kwargs)
+
+            patch.setattr(SecurityEvent.objects, "create", failing_create)
+        else:
+            error: BaseException = (
+                KeyboardInterrupt()
+                if failure == "interrupt"
+                else RuntimeError("synthetic db error")
+            )
+
+            def failing_revoke(records: list[SessionRecord]) -> int:
+                raise error
+
+            patch.setattr(recovery, "revoke", failing_revoke)
+
+        if failure == "interrupt":
+            with pytest.raises(KeyboardInterrupt):
+                recovery.commit(prepared, clock=view_clock)
+        else:
+            with pytest.raises(recovery.RecoveryAbortedError) as stopped:
+                recovery.commit(prepared, clock=view_clock)
+            assert stopped.value.reason == "database-error"
+    assert snapshot() == before
+    assert browser.get("/api/v1/session").status_code == 200
+    assert not SecurityEvent.objects.filter(action="host-recovery-completed").exists()
+
+
+def test_a_second_run_on_a_changed_account_is_refused(admin: Admin, view_clock: Clock) -> None:
+    first = recovery.prepare(admin.username)
+    second = recovery.prepare(admin.username)
+    for prepared in (first, second):
+        recovery.set_password(prepared, "synthetic-pass-eeee", "synthetic-pass-eeee")
+        assert recovery.verify_code(
+            prepared, code_at(prepared.secret, view_clock()), clock=view_clock
+        )
+    recovery.commit(first, clock=view_clock)
+    after_first = snapshot()
+    with pytest.raises(recovery.RecoveryAbortedError) as stale:
+        recovery.commit(second, clock=view_clock)
+    assert stale.value.reason == "account-changed"
+    assert snapshot() == after_first
+
+
+def test_abort_reason_is_bounded_and_the_event_failure_is_contained(
+    view_clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recovery.abort("free text with a secret-ish value", clock=view_clock)
+    assert aborted_reasons() == ["database-error"]
+
+    def broken(**kwargs: Any) -> Any:
+        raise RuntimeError("audit sink down (synthetic)")
+
+    monkeypatch.setattr(SecurityEvent.objects, "create", broken)
+    recovery.abort("interrupted", clock=view_clock)  # does not raise
+
+
+# --- AC-43: races with sign-in and re-enrolment ---------------------------------------------
+
+
+def test_sign_in_holding_the_credential_check_is_revoked_by_the_later_commit(
+    admin: Admin, view_clock: Clock
+) -> None:
+    """The session transaction holds ``FOR SHARE`` on the account; recovery's ``FOR UPDATE``
+    waits for it, then revokes the session it created (commit order, D9)."""
+    pending = signin.password_step(
+        admin.username, admin.password, address="192.0.2.70", clock=view_clock, origin=Origin()
+    )
+    prepared = recovery.prepare(admin.username)
+    recovery.set_password(prepared, "synthetic-pass-ffff", "synthetic-pass-ffff")
+    assert recovery.verify_code(prepared, code_at(prepared.secret, view_clock()), clock=view_clock)
+    inside = threading.Event()
+    release = threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def create_session(verified: signin.Verified) -> None:
+        signin.register_session(
+            verified.account,
+            "synthetic-session-key-" + secrets.token_hex(8),
+            verified.level,
+            now=view_clock(),
+            address="192.0.2.70",
+            agent="other",
+        )
+        inside.set()
+        assert release.wait(30)
+
+    def sign_in_thread() -> None:
+        try:
+            outcome["verified"] = signin.second_factor_step(
+                str(pending.id),
+                totp_code=code_at(admin.secret, view_clock()),
+                recovery_code=None,
+                address="192.0.2.70",
+                clock=view_clock,
+                origin=Origin(),
+                create_session=create_session,
+            )
+        finally:
+            connection.close()
+
+    def recovery_thread() -> None:
+        try:
+            outcome["result"] = recovery.commit(prepared, clock=view_clock)
+        finally:
+            connection.close()
+
+    a = threading.Thread(target=sign_in_thread)
+    a.start()
+    assert inside.wait(30)
+    b = threading.Thread(target=recovery_thread)
+    b.start()
+    b.join(1.0)
+    assert b.is_alive(), "recovery did not wait for the sign-in transaction"
+    release.set()
+    a.join(30)
+    b.join(30)
+    assert "verified" in outcome and outcome["result"].sessions_revoked == 1
+    assert not SessionRecord.objects.exists()
+
+
+def test_sign_in_that_verified_before_the_commit_cannot_finish_after_it(
+    admin: Admin, view_clock: Clock
+) -> None:
+    pending = signin.password_step(
+        admin.username, admin.password, address="192.0.2.71", clock=view_clock, origin=Origin()
+    )
+    recover(admin.username, new_password(), view_clock)
+    with pytest.raises(signin.InvalidCredentialsError):
+        signin.second_factor_step(
+            str(pending.id),
+            totp_code=code_at(admin.secret, view_clock()),
+            recovery_code=None,
+            address="192.0.2.71",
+            clock=view_clock,
+            origin=Origin(),
+            create_session=lambda verified: None,
+        )
+    assert not SessionRecord.objects.exists()
+
+
+def test_reenrolment_in_progress_is_cancelled_by_recovery(admin: Admin, view_clock: Clock) -> None:
+    browser = Browser("192.0.2.72")
+    restricted = sign_in(
+        browser, admin.username, admin.password, recovery_code=admin.recovery_codes[0]
+    )
+    assert restricted.status_code == 200
+    start = browser.send("POST", "/api/v1/session/totp")
+    assert start.status_code == 200
+    pending_secret = secret_bytes(start.json()["secret"])
+    recover(admin.username, new_password(), view_clock)
+    confirm = browser.send(
+        "POST", "/api/v1/session/totp/confirm", {"totp_code": code_at(pending_secret, view_clock())}
+    )
+    assert confirm.status_code == 401
+    assert list(TotpDevice.objects.values_list("state", flat=True)) == ["active"]
+
+
+# --- AC-44: secrets stay out of events, logs and the database --------------------------------
+
+
+def test_recovery_secrets_appear_nowhere(
+    admin: Admin, view_clock: Clock, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    password = new_password()
+    prepared, _ = recover(admin.username, password, view_clock)
+    recovery.abort("interrupted", clock=view_clock)
+    canaries = [password, prepared.secret_text, prepared.secret.hex()]
+    canaries += prepared.recovery_codes + [c.replace("-", "") for c in prepared.recovery_codes]
+    logs = "\n".join(r.getMessage() for r in caplog.records)
+    stored = database_text()
+    for canary in canaries:
+        assert canary not in logs
+        assert canary not in stored
+    assert "secret=" not in repr(prepared) and password not in repr(prepared)
+    assert prepared.secret_text not in repr(prepared)

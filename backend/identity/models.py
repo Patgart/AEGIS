@@ -154,6 +154,9 @@ class EventAction(models.TextChoices):
     SESSION_EXPIRED = "session-expired"
     SESSION_REVOKED = "session-revoked"
     IDENTITY_UNAVAILABLE = "identity-unavailable"
+    # I3a (D9): host emergency recovery on the trusted terminal.
+    HOST_RECOVERY_COMPLETED = "host-recovery-completed"
+    HOST_RECOVERY_ABORTED = "host-recovery-aborted"
 
 
 class EventOutcome(models.TextChoices):
