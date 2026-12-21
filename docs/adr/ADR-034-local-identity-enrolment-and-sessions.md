@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed, revision 3** (admission and recovery corrections under [COORD-20261220-PO-010](../../project/AGENT_COORDINATION.md#coord-20261220-po-010--wp-004-admission-and-recovery-design); r2 under COORD-20261220-PO-009). Registered as Proposed by the PO (DECISION_LOG.md section 4). Not approved. No production authentication or protected route is implemented. |
+| Status | **Revision 3 accepted for the bounded internal increment I1 only** (PO, [COORD-20261221-PO-001](../../project/AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice), DECISION_LOG "DEC-029 — WP-004 revision 3 and isolated I1", DR-16 to DR-20, reviewed at `f4bc397689dd…`). Operator-facing approval (O1), I2, I3 and the revision 6 contract lock are separate, pending decisions. I1 is implemented in the internal `identity` package (DEV-043); no production authentication, protected route or product URL exists. K1 dependency approved by the human owner subject to C-15i ([COORD-20261221-PO-002](../../project/AGENT_COORDINATION.md#coord-20261221-po-002--k1-dependency-approval-and-image-verification)); not yet adopted in the product lock or image. |
 | Author / date | DEV, 2026-12-20 |
 | Decision gate | DEC-029 (UI sessions, API tokens, enrolment and MFA recovery) |
 | Requirements | ADM-001, ADM-002, ADM-020, SEC-007, NFR-001; risk RSK-023 |
@@ -27,6 +27,10 @@
   - D7 and D8 state what host recovery does not need.
   - D4 records the K1 runtime-image evidence: the bundled OpenSSL is not visible to Syft, so an explicit inventory is proposed (DR-13).
   - "r2" below still marks text unchanged since r2.
+- **r3, I1 implementation note** (DEV-043, after PO-001/PO-002 of 2026-12-21): the design decisions are unchanged.
+  - Status line: r3 accepted for I1 only (DR-16); host-only recovery direction and admin source policy in O1 accepted (DR-17/18); K1 approved by the human owner with C-15i (DR-19, D4 below); revision 6 draft reviewed as design input only (DR-20).
+  - D1/D2 record where I1 lives: the internal package `backend/identity` (app label `identity`), outside `src/aegis`, so the app image does not contain it; it moves to `aegis.identity` at O1 with the same label and migration names. The one-shot command is `python -m identity.enrol` until then.
+  - D4 records the K1 approval and the C-15i verification it requires.
 
 ## Context
 
@@ -60,6 +64,7 @@ Constraints from the existing system:
   - 50 randomised concurrent rounds of reissuers and retrying completers passed all invariants.
   - The deterministic interleavings passed: superseded context refused, reissue during completion refused, and a failed completion rolled back.
   - The DEV-040 shape reproduces both anomalies: it accepted a superseded token and left an orphaned valid setup token.
+- **I1 implementation (DEV-043).** `identity.enrolment` implements issue, reissue, begin and completion exactly as above, with an injectable clock and `lock_timeout` 5 s on the row lock. Completion takes a `SecondFactorProvisioner`; the TOTP device and recovery codes are I2, so in I1 only labelled test doubles implement it. Session issuance after completion is I2. The command `python -m identity.enrol issue [--ttl-hours N]` reads the digest from stdin and prints only the version and expiry; `aegisctl enrol` (host token generation) is O1. Tests: [identity_tests](../../backend/identity_tests/) and [I1 evidence](../architecture/wp-004-evidence/i1/README.md).
 - **Alternatives.**
   - **E2** first visitor wins: rejected (NFR-001).
   - **E3** CLI-only account creation: kept for emergency recovery, D9.
@@ -77,6 +82,8 @@ Constraints from the existing system:
 - no `PermissionsMixin`: authorisation is WP-005's, so `identity.0001` does not depend on auth's group and permission tables.
 
 `django.contrib.contenttypes`, `django.contrib.auth` (needed for `authenticate`, `login` and the password machinery) and `django.contrib.sessions` join `INSTALLED_APPS`. The verified graph and the manifest consequences are in "Migrations" below. Until WP-005, every local account holds the single built-in administrator capability, checked through one predicate that WP-005 replaces.
+
+I1 (DEV-043) adds `created_at` and the columns later increments need on the same table, so the first release ships one account table: `credential_version` (≥ 1, I3 revocation point), `failed_streak` (≥ 0, I2, never read by admission) and `needs_reenrolment` (I3). Usernames are folded with NFKC and lower case and limited to `^[a-z0-9][a-z0-9._-]*$` (at most 150 characters); two database constraints keep that form, so case variants cannot coexist and no Unicode confusables are accepted. A later account-management slice may widen the character set with a new constraint.
 
 ### D3. Passwords
 
@@ -112,6 +119,16 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
     - the weekly survey.
 
   No pin or adoption is proposed in this revision. A mandatory production dependency decision is reserved to the human owner after PO recommendation (DR-13).
+
+  - **Approval record (2026-12-21).** The human project owner approved `cryptography` 51.0.1 as a mandatory runtime dependency for K1, with explicit SBOM and scan coverage for the OpenSSL bundled in the wheels (DR-19, [COORD-20261221-PO-002](../../project/AGENT_COORDINATION.md#coord-20261221-po-002--k1-dependency-approval-and-image-verification)), under DEC-056 and SEC-009. The approval does not by itself change the product lock, pins or image: adoption happens in its assigned scoped integration (with O1 at the latest).
+  - **C-15i (required before O1, on amd64 and arm64).** For the exact candidate image:
+    1. bind the explicit OpenSSL component to the installed, hash-locked `cryptography` wheel (name, version, wheel file hash, platform tag) and to the version the installed backend reports at runtime;
+    2. merge the component into the candidate's SBOM and scan it with the pinned Grype; record image digest, wheel identity, scanner database and gate result;
+    3. positive control: the same component at a known-vulnerable version must be matched by the scanner;
+    4. negative controls: a missing component, a version different from the runtime report, or a component not bound to the installed wheel must fail the gate (fail closed);
+    5. keep the notices (`LICENSE`, `LICENSE.APACHE`, `LICENSE.BSD`, cffi, pycparser, OpenSSL Apache-2.0) in `THIRD-PARTY-NOTICES.txt` and the patch ownership and triggers above.
+
+    The P-10 probe already demonstrates steps 2 and 3 in a throwaway image; steps 1 and 4 and the exact product image are not yet implemented.
 
 ### D5. Sessions
 
@@ -232,7 +249,7 @@ The operations, bodies, problems and compatibility and parity plan are in the de
 
 ## Consequences
 
-- Possible new runtime dependency only under K1 (`cryptography`, with bundled OpenSSL), subject to DEC-056, SEC-009 per image and human authority.
+- New runtime dependency under K1 (`cryptography`, with bundled OpenSSL): approved by the human owner on 2026-12-21 subject to C-15i, DEC-056 and SEC-009 per image; not yet in the product lock.
 - New deployment-suite sections in both proxy modes, with new numbers that do not collide with existing sections (design section 9).
 - `aegisctl` gains `enrol`, `identity recover`, `configure --relay-trusted-cidrs` and validation of both CIDR settings.
 - RSK-023 stays High until the first operator-facing slice's evidence is reviewed.

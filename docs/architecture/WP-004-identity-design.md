@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO review, revision 3** under [COORD-20261220-PO-010](../../project/AGENT_COORDINATION.md#coord-20261220-po-010--wp-004-admission-and-recovery-design) (F-045, F-046, K1 evidence); r2 under COORD-20261220-PO-009. Design only: no production authentication, no protected route, no contract change, no dependency adoption. |
+| Status | **Revision 3 accepted for the bounded internal increment I1 only** ([COORD-20261221-PO-001](../../project/AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice), DR-16 to DR-20). I1 is implemented (DEV-043, [I1 evidence](wp-004-evidence/i1/README.md)). I2, I3, O1 and the revision 6 lock need separate decisions. No production authentication, protected product route or runtime dependency adoption; K1 approved by the human owner subject to C-15i (COORD-20261221-PO-002). r3 was drafted under COORD-20261220-PO-010; r2 under COORD-20261220-PO-009. |
 | Author / date | DEV, 2026-12-20 |
 | Requirements | ADM-001, ADM-002, ADM-020 (AC-ADM-001/002/020), SEC-007 (AC-SEC-007), NFR-001; RSK-023; DEC-029 |
 | Decisions | [ADR-034 r3 (Proposed)](../adr/ADR-034-local-identity-enrolment-and-sessions.md), D1–D11 |
@@ -206,7 +206,9 @@ The account-management slice (O2) adds `listSessions`, `revokeSession`, `deleteO
 - I2: sessions, second factor and admission;
 - I3: host recovery, key ring handling, the admin source policy and the client address.
 
-They are registered only in the development URL configuration (`apidev.urls`, not shipped in the image) and exercised by unit, PostgreSQL and schema tests. `aegis.urls` stays unchanged, so the packaged image exposes no identity operation. The release manifest does not change during the increments. Migrations exist only on the branch, and no image built for operators contains them. Each increment is submitted for review, but none is operator-facing.
+They are registered only in a development URL configuration (since I1: `apidev.identity_urls` with `apidev.identity_settings`, so that `apidev.urls` stays the revision 5 parity set; neither is shipped in the image) and exercised by unit, PostgreSQL and schema tests. `aegis.urls` stays unchanged, so the packaged image exposes no identity operation. The release manifest does not change during the increments. Migrations exist only on the branch, and no image built for operators contains them. Each increment is submitted for review, but none is operator-facing.
+
+**I1 as implemented (DEV-043).** The app lives in the internal package `backend/identity` (label `identity`), outside `src/aegis`, so the image's `COPY src/aegis/` cannot include it; it moves to `aegis.identity` at O1 with unchanged migration names. I1 delivers `identity.0001_initial` (account, enrolment row, interim events), the D1 services with rollback, the D3 password policy, the one-shot `python -m identity.enrol` command and the internal `getSetupState` view. The second-factor step of completion is an interface that only labelled test doubles implement until I2. Evidence and the revision-linked acceptance table: [wp-004-evidence/i1](wp-004-evidence/i1/README.md).
 
 | Slice | Scope | Acceptance (§4) | Gate |
 |---|---|---|---|

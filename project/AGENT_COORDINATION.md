@@ -346,8 +346,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-008 | Design Discovery Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-040 reviewed. Continue under COORD-20261220-PO-009. |
 | COORD-20261220-PO-009 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-041 reviewed. Continue F-045/F-046 under COORD-20261220-PO-010. |
 | COORD-20261220-PO-010 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-042 reviewed. F-045/F-046 closed at design level. |
-| COORD-20261221-PO-001 | Bounded Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Isolated I1 bootstrap and evidence only. |
+| COORD-20261221-PO-001 | Bounded Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261221-DEV-043. |
 | COORD-20261221-PO-002 | Dependency Decision | PO → DEV | WP-004 / v0.1 | P0 at O1 | Recorded | Human-approved K1 dependency with explicit bundled-OpenSSL coverage. |
+| COORD-20261221-DEV-043 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | WP-004 internal increment I1 (accounts, enrolment state, services, migration, internal getSetupState); ADR-034 I1 status and C-15i record. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
@@ -2763,6 +2764,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Deliverables and acceptance evidence:** Submit a cohesive I1 diff, ADR-034 status update reflecting this bounded approval, revision-linked acceptance matrix, migration tests and contract draft where touched. Verify protected paths remain unavailable in default settings, exactly one account can complete onboarding, token rotation/expiry and rollback preserve state, setup credentials stay out of logs, and schema privileges and fresh/upgrade/restore remain traceable. Run the existing baseline regressions and report actual commands/outcomes, every failure and skip. Show the planned product migration and manifest reconciliation while leaving existing release behavior intact. Before O1, add evidence for real release migration and key-ring reset interruption/restart safety (filesystem and DB ordering), hardened host-only recovery and source policy, real K1 handling, contract parity and both proxy modes.
 - **K1 prerequisite:** The human owner approved the dependency subject to explicit bundled-OpenSSL SBOM and scan coverage. See COORD-20261221-PO-002 below. I1 remains the active isolated bootstrap slice. The O1 candidate must satisfy C-15i.
 - **Milestone:** WP-002/WP-003 remain Ready for Review. Keep the 23 December WP-075 monitoring check. F-018 gates WP-075 integration and v1.0 only.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-21T07:10:00Z. Merged `fbe8215` (`b6724f9`) before work. Implemented in [COORD-20261221-DEV-043](#coord-20261221-dev-043--wp-004-internal-increment-i1-accounts-and-enrolment).
 
 ### COORD-20261221-PO-002 — K1 dependency approval and image verification
 
@@ -2771,6 +2773,43 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decision:** The human project owner approves mandatory `cryptography` 51.0.1 for WP-004 K1, with explicit SBOM and scan coverage for OpenSSL bundled in the wheels. DR-19 records the approval. Use the existing DEC-056 version and supply-chain policy.
 - **Required verification (C-15i):** On amd64 and arm64 bind the OpenSSL SBOM component to the installed hash-locked wheel and actual bundled version. Include the explicit component in the exact candidate's merged SBOM and scan. Record the image digest, wheel identity, scanner database and gate result. Verify the scanner recognises the component with a controlled positive case and that missing or mismatched inventory fails the gate. Retain notices and patch ownership.
 - **Handoff:** Continue the existing isolated I1 bootstrap assignment. Attach the C-15i requirement and approval record to the DEV-owned ADR-034 at the next update. Carry the approved dependency into its scoped integration when assigned. Operator-facing identity still needs O1 review of exact-image evidence, the API contract lock and the other existing acceptance checks.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-21T07:10:00Z. Approval record and C-15i attached to ADR-034 D4 in [COORD-20261221-DEV-043](#coord-20261221-dev-043--wp-004-internal-increment-i1-accounts-and-enrolment); no lock, pin or image change yet.
+
+### COORD-20261221-DEV-043 — WP-004 internal increment I1: accounts and enrolment
+
+- **Created (UTC):** 2026-12-21T07:45:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-004 / v0.1, internal increment I1 only (COORD-20261221-PO-001). No product URL, product settings, contract revision 5, release manifest, installer, image or runtime dependency change. K1 approval (COORD-20261221-PO-002) recorded in ADR-034 only.
+- **Related IDs:** COORD-20261221-PO-001, COORD-20261221-PO-002, DEC-029 (DR-16 to DR-20), ADR-034 r3 D1/D2/D3/D4/D10, ADM-001, NFR-001, RSK-023, RSK-018, RSK-021, AC-01 to AC-07, AC-50, AC-60, AC-61
+- **Revision / branch / PR:**
+  - Branch `claude/project-thread-phgq1p`. PO commits `74a980f` and `fbe8215` merged as `b6724f9` (non-fast-forward; conflict only in queue rows, resolved by keeping the PO's rows and marking DEV-042 Resolved).
+  - Tested revision `533cbc67e6135e9c0405e126a9448c03c7e58f70503a9d5496099a96e01db518` (all I1 code, tests and CI steps). The submitted head adds only documentation, evidence logs, status and coordination; its SHA is posted on [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **Implemented (I1):**
+  - Internal package `backend/identity` (app label `identity`) outside `src/aegis`, so the image's `COPY src/aegis/` cannot include it; it moves to `aegis.identity` at O1 with unchanged migration names.
+  - `identity.0001_initial`: `Account` (custom user model, UUID, folded username with charset and fold constraints, `credential_version`, `failed_streak`, `needs_reenrolment` for later increments), `EnrolmentState` (singleton; five check constraints, including "no token once completed"), `SecurityEvent` (bounded action/outcome; never secrets). The migration inserts the enrolment row as `open` with no token.
+  - `identity.enrolment`: issue/reissue, begin, completion and state under one row lock (`lock_timeout` 5 s), injectable clock, one reasonless refusal, full rollback; D3 password policy (12 to 256, common-password and similarity validators).
+  - `python -m identity.enrol issue|state` (digest on stdin; prints neither token nor digest). Deviation: the module path is `identity.enrol`, not D1's `aegis.identity.enrol`, until O1.
+  - Internal `getSetupState` view, registered only in `apidev.identity_urls` with `apidev.identity_settings`; `apidev.urls` stays the revision 5 parity set.
+  - Test doubles (labelled) stand in for the I2 second-factor step of completion. No TOTP, recovery codes, sessions, admission, host recovery, key ring or `aegisctl` change.
+- **Acceptance evidence:** revision-linked table in [wp-004-evidence/i1/README.md](../docs/architecture/wp-004-evidence/i1/README.md):
+  - default settings: no identity app, `/api/v1/setup`, `/api/v1/setup/token`, `/api/v1/session` answer 404 `not-found`, no shipped migration, empty manifest, Dockerfile copies neither `identity` nor `apidev` (6 tests);
+  - exactly one administrator: 5 rounds × 16 concurrent completers (1 enrolled, 15 refused) and 10 randomised reissue/completion rounds;
+  - token rotation and expiry with a controlled clock; deterministic reissue blocked by an in-flight completion and then refused; issue refused after completion;
+  - rollback: second-factor failure and a database error after the lock leave state, version, digest and expiry unchanged, and the same token completes afterwards;
+  - secrets: per-run token and password canaries absent from logs, command output and every table; digest absent from logs and output and cleared at completion;
+  - migrations (`identity_tests/migrations-pg.sh`, 27 checks): plan = 16; fresh; upgrade from the baseline product settings; ownership and DML-only privileges, no CREATE; 11 identity check constraints; enrolment row `open` without token after fresh install and upgrade; `identity.enrol` run as `aegis_app`; dump/restore keeps applied set, privileges and enrolment state;
+  - planned manifest: [planned-manifest.json](../docs/architecture/wp-004-evidence/i1/logs/planned-manifest.json) lists the 16 names and hashes for `migrations` and `expand_safe`; the shipped manifest stays empty;
+  - internal contract parity: `getSetupState` responses validate against the revision 6 draft (`SetupState`, `Problem`, `SetupUnavailable` example), `no-store`; the draft's 429 is deferred to I2 (asserted as a recorded gap).
+- **ADR and design:** ADR-034 status (r3 accepted for I1 only), I1 implementation notes in D1/D2, K1 approval record and C-15i steps in D4; design status and I1 note in section 9.
+- **Tests executed:**
+  - Local (DEV container, PostgreSQL 18.7 at the Compose pin, Python 3.14.6, `533cbc6`): identity tests 48 passed; migrations script PASS (27); ruff and format clean; mypy clean (86 files); backend pytest 605 passed, 1 skipped (PostgreSQL contention test without DSN); schema parity 5 passed; `uv lock --check`; ShellCheck 0.9.0 on the script. Logs in `docs/architecture/wp-004-evidence/i1/logs/`.
+  - CI push run [50749687742](https://github.com/Patgart/AEGIS/actions/runs/50749687742): `backend-postgres` (job 156603507947, official PostgreSQL 18.7): identity tests 48 passed, migrations script PASS, earlier probes PASS; `backend checks` (job 156603508374): lint, types, 605 passed + 1 skipped including the 6 isolation tests, schema parity; secret scan and frontend checks green. `k1-image-probe` amd64 (156603508431) and arm64 (156603508475) green; the whole run concluded success. PostgreSQL 19 comparison run 50749687609: success.
+  - deploy push run [50749687663](https://github.com/Patgart/AEGIS/actions/runs/50749687663): amd64 (job 156603507981) and arm64 (job 156603508282) 807 ok each; the only mismatches are the two F-018 gates (`image-db.grype`, `image-proxy.grype`). The suite is unaffected, as expected: I1 changes nothing the image or installer contains.
+- **Not run / not applicable:** I2, I3 and O1 acceptance; `aegisctl enrol` and real release migration through `aegisctl update`; key ring and recovery; both proxy modes; browser flows; IPv6; C-15i on an exact image; merge, publication and production actions (excluded).
+- **Decisions needed:** none for I1 beyond review. Open for later: I2 scope authorisation; where the second-factor step plugs in (the `SecondFactorProvisioner` interface); the deferred 429 of `getSetupState`.
+- **Blockers and residual risks:** RSK-023 stays High (operator-facing identity unimplemented). The username charset is deliberately narrow (ASCII lower case, digits, `.`, `_`, `-`); widening needs a new constraint. Independent expert review of authentication is not available to DEV. F-018 stays open (WP-075, v1.0 only).
+- **Next action and responsible role:** PO reviews DEV-043 (I1). DEV runs the WP-075 recheck on 2026-12-23 (dispatch at 05:20 UTC) and reports per-platform results.
 
 ## 14. Maintenance rules
 
