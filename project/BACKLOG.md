@@ -23,7 +23,7 @@ All packages inherit applicable NFR, SEC and TGT requirements and the Definition
 
 | Milestone | Packages | Direct requirements | State |
 |---|---:|---:|---|
-| v0.1 | 10 | 17 | Planned |
+| v0.1 | 10 | 17 | In Progress |
 | v0.2 | 16 | 54 | Planned |
 | v0.3 | 10 | 30 | Planned |
 | v0.4 | 8 | 23 | Planned |
@@ -31,18 +31,18 @@ All packages inherit applicable NFR, SEC and TGT requirements and the Definition
 | v0.6 | 9 | 14 | Planned |
 | v0.7 | 6 | 14 | Planned |
 | v0.8 | 4 | 0 | Planned |
-| v1.0 | 1 | 0 | Planned |
+| v1.0 | 2 | 0 | Planned |
 
-Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting requirements/targets. All 227 requirement IDs are mapped.
+Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting requirements/targets. All 227 requirement IDs are mapped.
 
 ## 3. Execution queue
 
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
-| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Blocked (official-image scan gate) |
-| WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Changes Requested (contract review) |
-| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
+| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Ready for Review |
+| WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Ready for Review |
+| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | In Progress |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (design only) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
 | WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Proposed |
@@ -112,7 +112,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-071 | v0.8 | Security regression and independent review gate | P0 | WP-070 | Proposed |
 | WP-072 | v0.8 | Recovery, migration and accessibility validation | P0 | WP-071 | Proposed |
 | WP-073 | v0.8 | Hardening release gate | P0 | WP-072 | Proposed |
-| WP-074 | v1.0 | Final stable release candidate and acceptance | P0 | WP-073 | Proposed |
+| WP-074 | v1.0 | Final stable release candidate and acceptance | P0 | WP-073, WP-075 | Proposed |
+| WP-075 | v1.0 | Official runtime image release gate | P0 | WP-002, exact candidate | Blocked (F-018) |
 
 ## 4. Work package definitions
 
@@ -193,7 +194,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested on I3a under [COORD-20261221-PO-008](AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). I1 and I2 accepted in isolation.
+- **Status:** In Progress. I1, I2 and I3a accepted in isolation. I3b ready under [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -211,8 +212,8 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Verification evidence:** [I1 evidence](https://github.com/Patgart/AEGIS/blob/a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674/docs/architecture/wp-004-evidence/i1/README.md). PO compiled all four changed Python files and independently checked the context signature. Retained CI shows 66 identity tests, 27 migration checks and revision 6 draft validation passed.
 - **Review decision and revision:** I1 accepted at `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`. F-048/F-049 closed for the isolated scope. Full WP-004 acceptance awaits I3 and operator-facing verification.
 - **I2 review:** [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`. Accepted in isolation. F-050/F-051 closed after contention and malformed-ring regressions. See [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery).
-- **I3a review:** [DEV-048](https://github.com/Patgart/AEGIS/blob/14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b/docs/architecture/wp-004-evidence/i3a/corrections/README.md), tested `15b53b43e23c5138dfd29ea99d6b10f79a872e7ad3352f52355aaa49f1c3de1f`, submitted `14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b`. F-052/F-054 closed and migration preservation verified. F-053/F-055 Medium block I3a. DEV owns attempt reconciliation and locking corrections under DEC-029.
-- **Remaining risks / blockers:** Remaining I3 recovery, key-ring and proxy controls, O1 migration, API and C-15i remain gated. F-018 applies only to WP-075 and v1.0.
+- **I3a review:** [DEV-049](https://github.com/Patgart/AEGIS/blob/7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6/docs/architecture/wp-004-evidence/i3a/corrections-2/README.md), tested `9e2abc18e0e711f7461921cec229a8749e6dc83d863d4daf361f4343e773491d`, submitted `7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6`. Accepted in isolation. F-052–055 closed. See [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
+- **Remaining risks / blockers:** Key-ring reset and proxy controls, O1 migration, API and C-15i remain gated. F-018 applies only to WP-075 and v1.0.
 
 ### WP-005 — Scoped roles and service accounts
 
