@@ -214,10 +214,11 @@ def test_load_validates_mode_attestation_and_policy(values: dict[str, str], outc
 
 def test_system_check_reports_an_invalid_configuration(settings: Settings) -> None:
     settings.AEGIS_ADMIN_SOURCE_CIDRS = "0.0.0.0/0"
-    found = checks.run_checks(tags=["identity"])
+    assert checks.run_checks(tags=["identity"]) == []  # not a default check (migrate runs those)
+    found = checks.run_checks(tags=["identity"], include_deployment_checks=True)
     assert [message.id for message in found] == ["identity.E001"]
     settings.AEGIS_ADMIN_SOURCE_CIDRS = "192.0.2.0/28"
-    assert checks.run_checks(tags=["identity"]) == []
+    assert checks.run_checks(tags=["identity"], include_deployment_checks=True) == []
 
 
 @pytest.mark.parametrize(
