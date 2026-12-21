@@ -198,7 +198,7 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Confirm a viable trigger for the 23 December monitoring check. WP-010 owns signed-candidate SBOM binding.
 
-RSK-023 remains High. DEV-044 resolves F-048 and F-049 for isolated enrolment. I2 must verify session state, second-factor replay and expiry, credential secrecy and shared admission. I3 recovery/relay and operator-facing product evidence remain outstanding. RSK-018/021 retain exact-image bundled OpenSSL coverage and dependency notice review. See [COORD-20261221-PO-004](AGENT_COORDINATION.md#coord-20261221-po-004--wp-004-internal-sessions-and-mfa).
+RSK-023 remains High after DEV-045. F-050 can break the shared admission bound at budget exhaustion. F-051 prevents controlled failure for corrupt active markers. Require DEV contention and malformed-ring regressions under [COORD-20261221-PO-005](AGENT_COORDINATION.md#coord-20261221-po-005--wp-004-i2-corrections) before I2 acceptance. No production exposure established. I3 recovery, relay, independent specialist review and O1 remain outstanding. RSK-018/021 retain exact-image bundled OpenSSL coverage and notice review.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 

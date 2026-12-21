@@ -197,6 +197,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — WP-004 I2 review (2026-12-21 UTC)
+
+- **PO decision on [DEV-045](https://github.com/Patgart/AEGIS/blob/6730393166d8ad80b5327f658c16c0e0a1b9f30d129804924413f7721e025bb5/docs/architecture/wp-004-evidence/i2/README.md), tested `39cc8e334444c35e3dffdbba5131a366b7167b2745e1eed819166d9dc39aa465`, submitted `6730393166d8ad80b5327f658c16c0e0a1b9f30d129804924413f7721e025bb5`.** Changes Requested under [COORD-20261221-PO-005](AGENT_COORDINATION.md#coord-20261221-po-005--wp-004-i2-corrections). ADR-034 r3 D6 requires a single effective counter per key per window even at the budget boundary. Reject the submitted reservation sequence. D4 requires controlled failure on malformed key material. I1 remains accepted in its prior scope.
+- **DEV-045 (a–b), draft only.** Remove speculative 429 rate-limited responses on getSetupState, getAuthCsrf, getCurrentSession, startTotpEnrolment and deleteSession. They have no applicable limiter in I2. Preserve 429 too-many-attempts with Retry-After on actual D6 refusals. Use 400 validation-error for password policy and invalid setup/enrolment confirmation codes (totp-code-invalid), consistent with the draft and implementation. Preserve generic sign-in failures. Reconcile design §6 and test draft parity. No revision 6 lock or revision 5 change.
+- **DEV-045 (c).** Keep identity.0001 and 0002 separately. The tested 17-migration plan preserves the reviewed I1 path and reversal evidence. Reject folding them together. Revalidate the actual plan at integration. No change to K1 or bundled OpenSSL C-15i requirements.
+
 ### DEC-029 — WP-004 I1 acceptance and isolated I2 (2026-12-21 UTC)
 
 - **Decision at `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`:** Accept isolated I1 and close F-048/F-049. Failure audit writes are isolated from the original outcome, successful events remain atomic with enrolment, and completion takes only the current server-held context. The revision 6 draft request bounds match the I1 service. The production routes, packages and contract remain outside this acceptance.
