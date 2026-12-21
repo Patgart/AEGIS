@@ -333,7 +333,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
-- Next action: DEV resolves the remaining WP-004 throttle and recovery design issues and prepares K1 evidence under [COORD-20261220-PO-010](AGENT_COORDINATION.md#coord-20261220-po-010--wp-004-admission-and-recovery-design). DEC-029 remains gated. WP-002/WP-003 remain ready for formal review on their scoped evidence. The 23 December WP-075 monitoring check remains scheduled.
+- Next action: DEV implements the isolated WP-004 internal bootstrap scope under [COORD-20261221-PO-001](AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice). Identity exposure remains gated. The human owner approved K1 with explicit bundled-OpenSSL SBOM and scan coverage as a required check. WP-002/WP-003 remain ready for formal review. The 23 December WP-075 check remains monitoring.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

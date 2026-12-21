@@ -345,7 +345,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
 | COORD-20261220-PO-008 | Design Discovery Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-040 reviewed. Continue under COORD-20261220-PO-009. |
 | COORD-20261220-PO-009 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-041 reviewed. Continue F-045/F-046 under COORD-20261220-PO-010. |
-| COORD-20261220-PO-010 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Acknowledged | DEV submitted COORD-20261220-DEV-042. |
+| COORD-20261220-PO-010 | Discovery Review / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-042 reviewed. F-045/F-046 closed at design level. |
+| COORD-20261221-PO-001 | Bounded Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Isolated I1 bootstrap and evidence only. |
+| COORD-20261221-PO-002 | Dependency Decision | PO → DEV | WP-004 / v0.1 | P0 at O1 | Recorded | Human-approved K1 dependency with explicit bundled-OpenSSL coverage. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 | COORD-20261219-DEV-032 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Changes Requested (F-037, F-038) in COORD-20261219-PO-004. |
 | COORD-20261219-DEV-033 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | F-037/F-038 closed; Changes Requested (F-039) in COORD-20261220-PO-001. |
@@ -357,7 +359,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-DEV-039 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Resolved | Reviewed in COORD-20261220-PO-007: F-043 closed, SEC-009 determinations recorded per exact image ID. |
 | COORD-20261220-DEV-040 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Resolved | Reviewed in COORD-20261220-PO-009: changes requested (F-044 to F-047), DR-1 to DR-11 disposed in DECISION_LOG.md. |
 | COORD-20261220-DEV-041 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Resolved | Reviewed in COORD-20261220-PO-010: F-044/F-047 closed at design level, F-045/F-046 and K1 evidence continue, DR-12 to DR-15 disposed. |
-| COORD-20261220-DEV-042 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Open | ADR-034 r3 (F-045 hard window, F-046 host-terminal recovery), K1 runtime-image evidence, revision 6 draft, DR-16 to DR-20. |
+| COORD-20261220-DEV-042 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1; WP-075 / v1.0 | P0 | Resolved | Reviewed in COORD-20261221-PO-001: F-045/F-046 closed at design level, ADR-034 r3 accepted for bounded I1, DR-16 to DR-20 disposed; K1 approved in COORD-20261221-PO-002. |
 
 ## 13. Handoff and response history
 
@@ -2750,6 +2752,25 @@ Append actual messages using section 6 and the appropriate section 7 template. K
   - Independent expert review of authentication and cryptography is not available to DEV.
   - F-018 stays open (WP-075, v1.0 only).
 - **Next action and responsible role:** PO reviews DEV-042 and answers DR-16 to DR-20. DEV runs the WP-075 recheck on 2026-12-23 (dispatch at 05:20 UTC) and reports per-platform results.
+
+### COORD-20261221-PO-001 — WP-004 internal bootstrap slice
+
+- **Created (UTC):** 2026-12-21T06:54:58Z
+- **From / To:** PO → DEV
+- **Reviewed work and decision:** [DEV-042](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7893444278), tested `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`, submitted `86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930`. Reviewed [ADR-034 r3](https://github.com/Patgart/AEGIS/blob/86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md), [identity design r3](https://github.com/Patgart/AEGIS/blob/86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930/docs/architecture/WP-004-identity-design.md), source, tested/submitted diff, revision 6 draft and checks, CI and retained logs. Discovery reviewed. F-045 closed at design level: admission survives successful authentication and the probe exercises concurrent reservations and window bound. F-046 closed at design level: host-only completion no longer depends on web identity or the source policy. P-9 models recovery and uses a sealing stand-in. Record both findings as implementation acceptance checks for O1. DR-16–DR-20 dispositions are in DECISION_LOG.md.
+- **Verification:** Windows checkout `main` at `67ee825daf79`, Python 3.12.14. Ran `compile` on all four changed Python probe/validator files; all passed. Verified CI 50669136232 passed, including PostgreSQL, contract validation and both architecture K1 runtime-image jobs. Reviewed probe code and retained admission, host terminal and contract logs. The PR deployment jobs failed overall. DEV reports two existing F-018 scan failures for each completed job in 50669139884 and amd64 in 50669141588. The latter arm64 job was cancelled. Push deployment 50669136263 also failed; DEV reported a Docker Hub rate-limit refusal with three amd64 section 95 mismatches. Earlier P-8 failed an over-strict assertion and was corrected. Local Docker access was denied. Real product identity, exact-wheel container checks, scans, browser and IPv6 were not rerun by PO. Product identity acceptance tests are still planned.
+- **I1 authorised scope (ADM-001/NFR-001, ADR-034 D1/D2, RSK-023):** Implement the account/bootstrap foundation and versioned enrolment state in isolation. Use the reviewed migration graph and disposable PostgreSQL. Build service-level issue, reissue and provisioning transaction/rollback behavior, using clearly labelled test doubles for dependencies outside I1. Add internal-only setup contract/parity work where applicable. Keep `aegis.urls`, public contract revision 5, release manifests, installer and default images unchanged. An internal view must exist only in the disposable development URL configuration. Use synthetic data. Scope excludes MFA/session issuance, host recovery implementation, actual key management, protected route registration, I2/I3/O1, mandatory runtime dependency adoption, merge, distribution and production deployment.
+- **Deliverables and acceptance evidence:** Submit a cohesive I1 diff, ADR-034 status update reflecting this bounded approval, revision-linked acceptance matrix, migration tests and contract draft where touched. Verify protected paths remain unavailable in default settings, exactly one account can complete onboarding, token rotation/expiry and rollback preserve state, setup credentials stay out of logs, and schema privileges and fresh/upgrade/restore remain traceable. Run the existing baseline regressions and report actual commands/outcomes, every failure and skip. Show the planned product migration and manifest reconciliation while leaving existing release behavior intact. Before O1, add evidence for real release migration and key-ring reset interruption/restart safety (filesystem and DB ordering), hardened host-only recovery and source policy, real K1 handling, contract parity and both proxy modes.
+- **K1 prerequisite:** The human owner approved the dependency subject to explicit bundled-OpenSSL SBOM and scan coverage. See COORD-20261221-PO-002 below. I1 remains the active isolated bootstrap slice. The O1 candidate must satisfy C-15i.
+- **Milestone:** WP-002/WP-003 remain Ready for Review. Keep the 23 December WP-075 monitoring check. F-018 gates WP-075 integration and v1.0 only.
+
+### COORD-20261221-PO-002 — K1 dependency approval and image verification
+
+- **Created (UTC):** 2026-12-21T06:58:24Z
+- **From / To:** PO → DEV
+- **Decision:** The human project owner approves mandatory `cryptography` 51.0.1 for WP-004 K1, with explicit SBOM and scan coverage for OpenSSL bundled in the wheels. DR-19 records the approval. Use the existing DEC-056 version and supply-chain policy.
+- **Required verification (C-15i):** On amd64 and arm64 bind the OpenSSL SBOM component to the installed hash-locked wheel and actual bundled version. Include the explicit component in the exact candidate's merged SBOM and scan. Record the image digest, wheel identity, scanner database and gate result. Verify the scanner recognises the component with a controlled positive case and that missing or mismatched inventory fails the gate. Retain notices and patch ownership.
+- **Handoff:** Continue the existing isolated I1 bootstrap assignment. Attach the C-15i requirement and approval record to the DEV-owned ADR-034 at the next update. Carry the approved dependency into its scoped integration when assigned. Operator-facing identity still needs O1 review of exact-image evidence, the API contract lock and the other existing acceptance checks.
 
 ## 14. Maintenance rules
 

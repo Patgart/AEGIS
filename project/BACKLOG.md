@@ -193,7 +193,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested (discovery reviewed). F-044/F-047 closed at design level. F-045/F-046 and K1 evidence under [COORD-20261220-PO-010](AGENT_COORDINATION.md#coord-20261220-po-010--wp-004-admission-and-recovery-design).
+- **Status:** Ready for bounded I1 internal bootstrap work under [COORD-20261221-PO-001](AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice). F-044–F-047 closed at design level. O1 remains gated.
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -207,10 +207,10 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve enrolment/session design; test setup race, MFA recovery and source-IP handling.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-041](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7892393043), tested `91623ffa10368fe82ae638153979899db49a68dd88ceadbb68618b2bb34b9c00`, submitted `c40a96b7e451eefe0d749c3f80e08a468c6de1dfc058113c543dfd45bba27a40`.
-- **Verification evidence:** PO compiled nine changed probe Python files. CI passed PostgreSQL probe coverage and both K1 jobs. Production identity implementation and planned C-1 to C-15 verification are pending.
-- **Review decision and revision:** Discovery reviewed, design changes requested at `91623ffa10368fe82ae638153979899db49a68dd88ceadbb68618b2bb34b9c00`. ADR-034 r2 remains Proposed. DEC-029 and protected implementation are gated.
-- **Remaining risks / blockers:** Resolve F-045 account-window reset and bounded counter semantics, F-046 recovery availability, and exact-image K1 dependency evidence. F-018 is scoped to WP-075/v1.0.
+- **Implementation reference:** [DEV-042](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7893444278), discovery tested `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`, submitted `86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930`.
+- **Verification evidence:** PO compiled four changed Python probe files. CI passed PostgreSQL, contract-draft validation and both K1 image probe jobs. Product identity remains unimplemented.
+- **Review decision and revision:** Discovery reviewed at `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`. ADR-034 r3 accepted for the bounded I1 design. DEC-029 operator-facing approval and contract lock remain pending.
+- **Remaining risks / blockers:** Operator-facing approval needs implementation proof, recovery/key-reset consistency, locked contract and exact-image SBOM and scan coverage for the bundled OpenSSL, as required by the human owner's K1 approval under DR-19. F-018 is scoped to WP-075/v1.0.
 
 ### WP-005 — Scoped roles and service accounts
 
