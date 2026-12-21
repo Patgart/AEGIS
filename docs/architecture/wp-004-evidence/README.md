@@ -30,6 +30,8 @@ Disposable probes for [ADR-034 (draft)](../../adr/ADR-034-local-identity-enrolme
 
 **I3b (DEV-050, COORD-20261221-PO-010).** Client address and admin source policy (ADR-034 D7/D8) in the internal profile, with service tests and a fixture run behind real Caddy (integrated, mTLS relay via an nginx operator proxy, spoofed headers, missing and rogue certificates, unattested relay, a no-header control): [i3b/README.md](i3b/README.md).
 
+**I3b corrections (DEV-051, COORD-20261221-PO-011).** F-056 (no idle refresh on a refused request), F-057 (one valid client address required with or without a source policy) and value-level denial evidence with seeded rows; real-Caddy session cases. Before/after logs: [i3b/corrections](i3b/corrections/README.md).
+
 Probe host: the DEV cloud container (Docker 29, linux/amd64). DEV-040 probes ran at merge `6d956ef`; DEV-041 probes ran at merge `43c701b` plus the probe files and again in CI at tested revision `91623ff` (CI run 50661687712: `backend-postgres` job 156325696998, `k1-probe` jobs 156325696321 amd64 and 156325696760 arm64). The submitted revision is posted on PR #3. Ruff format/check and ShellCheck 0.9.0 (`-S warning`) pass on the probe files.
 
 Not verified by these probes: IPv6, Django request handling (the migration probe covers the graph only), browser flows, the real `aegisctl` recovery and repair commands (P-9 models them; C-12 to C-12c PLANNED), more than one app replica, operator proxies other than nginx, and any product code (none exists for WP-004).

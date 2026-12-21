@@ -1,0 +1,32 @@
+== integrated mode (Caddy -> app A: peer, policy 172.31.250.32/28)
+PASS I1 plain request keyed on the TCP peer: client=172.31.250.40 status=401 event address=172.31.250.40 want=172.31.250.40
+PASS I2 spoofed forwarding headers ignored: client=172.31.250.40 status=401 event address=172.31.250.40 want=172.31.250.40
+PASS I3 outside the source policy: 403 before admission: client=172.31.250.60 status=403 code=source-not-allowed changed=[] (seeded admission rows; values must not change)
+PASS I4 outside, spoofing an allowed address: client=172.31.250.60 status=403 code=source-not-allowed changed=[] (seeded admission rows; values must not change)
+PASS I5 readiness: identity={'state': 'available', 'reason': None, 'proxy_mode': 'integrated', 'admin_source_policy': 'enforced (1 networks)'}
+== relay mode (operator proxy -> Caddy mTLS, trusted 172.31.250.10/32, strict)
+PASS R1 via operator proxy: appended client: client=172.31.250.40 status=401 event address=172.31.250.40 want=172.31.250.40
+PASS R2 via operator proxy, spoofed headers ignored: client=172.31.250.40 status=401 event address=172.31.250.40 want=172.31.250.40
+PASS R3 operator certificate from an untrusted peer: own address: client=172.31.250.41 status=401 event address=172.31.250.41 want=172.31.250.41
+PASS R4 direct without client certificate: TLS refused: client=172.31.250.40 curl exit 56
+PASS R5 direct with rogue client certificate: TLS refused: client=172.31.250.40 curl exit 56
+PASS R6 outside the source policy via proxy: 403: client=172.31.250.60 status=403 code=source-not-allowed changed=[] (seeded admission rows; values must not change)
+PASS R7 outside, spoofing an allowed X-Forwarded-For: client=172.31.250.60 status=403 code=source-not-allowed changed=[] (seeded admission rows; values must not change)
+== relay mode without attestation (app C)
+PASS U1 identity unavailable: fixed 503: client=172.31.250.40 status=503 code=identity-unavailable changed=[] (seeded admission rows; values must not change)
+PASS U2 readiness says why: identity={'state': 'unavailable', 'reason': 'relay client address not configured', 'proxy_mode': 'relay', 'admin_source_policy': 'unset'}
+== control: Caddy without the X-Aegis-Client-Ip header_up (app A)
+PASS N1 no Caddy value: 400, fail closed: client=172.31.250.40 status=400 code=validation-error changed=[] (seeded admission rows; values must not change)
+PASS N2 control (hazard): without header_up a forged value reaches the app: client=172.31.250.40 status=403 code=source-not-allowed changed=[] (seeded admission rows; values must not change)
+== session with a missing address or from outside (PO-011 F-056/F-057)
+PASS S0 sign-in through the integrated Caddy (control): client=172.31.250.40 statuses=200,200
+PASS S1 session read from inside through Caddy: 200, activity recorded (control): client=172.31.250.40 status=200 activity recorded=True
+FAIL S2 no Caddy value (A, policy): session read 401: client=172.31.250.40 status=401 code=unauthenticated changed=['sessions'] (session idle 5 min, seeded rows; values must not change)
+FAIL S3 no Caddy value (A, policy): TOTP start 403: client=172.31.250.40 status=403 code=source-not-allowed changed=['sessions'] (session idle 5 min, seeded rows; values must not change)
+FAIL S2 no Caddy value (D, no policy): session read 401: client=172.31.250.40 status=200 code=None changed=['sessions'] (session idle 5 min, seeded rows; values must not change)
+FAIL S3 no Caddy value (D, no policy): TOTP start 403: client=172.31.250.40 status=200 code=None changed=['totp_devices', 'sessions'] (session idle 5 min, seeded rows; values must not change)
+FAIL S4 outside the policy (A): session read 401: client=172.31.250.60 status=401 code=unauthenticated changed=['sessions'] (session idle 5 min, seeded rows; values must not change)
+FAIL S5 outside the policy (A): TOTP start 403: client=172.31.250.60 status=403 code=source-not-allowed changed=['sessions'] (session idle 5 min, seeded rows; values must not change)
+PASS S6 the same session with a Caddy value and no policy (D): 200 (control): client=172.31.250.60 status=200 activity recorded=True
+caddy: v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=  nginx: nginx version: nginx/1.29.8
+I3b Caddy boundary: FAIL (19/25)
