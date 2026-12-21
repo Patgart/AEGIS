@@ -226,19 +226,20 @@ Do not accept material residual risks on behalf of the human project owner.
 
 ## 9. Determine the next development action
 
+Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. Exclude F-018 as directed by the DEC-060 follow-up. Record the count, authorised scope, dependency rationale and handoff. Keep prior corrections and all acceptance and release gates separate.
+
 If changes are required:
 
 - Keep the work package in the appropriate non-accepted state.
 - Create a focused correction assignment.
 - Specify the issues that must be resolved.
 - Define required verification.
-- Do not prematurely advance to the next dependent work package.
+- Keep dependent implementation gated where prerequisites are missing. Release independent work under the rule above.
 
 If the work is accepted:
 
 - Update its authoritative backlog status.
 - Check whether milestone exit criteria have been satisfied.
-- Apply DEC-060 before releasing a new package for development: confirm zero open Critical or High review findings, with F-018 scoped solely to WP-075 and v1.0 per the DEC-060 follow-up. Record ownership, disposition and verification for any Medium or Low findings carried forward.
 - Identify the next highest-priority eligible work package.
 - Verify dependencies and required approvals.
 - Confirm that the package is appropriately sized.
