@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T06:58:24Z |
+| Last updated (UTC) | 2026-12-21T07:46:32Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 bounded internal I1. Human approval for K1 recorded with explicit bundled-OpenSSL coverage. O1 evidence pending. |
-| Latest reviewed handoff | [DEV-042](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7893444278). Tested `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`. Submitted `86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930`. |
+| Active work | WP-004 isolated I1 correction F-048/F-049. O1 remains gated. |
+| Latest reviewed handoff | [DEV-043](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7905205165). Tested `533cbc67e6135e9c0405e126a9448c03c7e58f70503a9d5496099a96e01db518`. Submitted `8180e9a8da3b53ef06955226696944c316402147fc3e4551f729d60a3e8204b6`. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-DEV-042 discovery reviewed. F-045 and F-046 closed at design level. CI PostgreSQL, contract checks and K1 probe jobs passed. Four local Python compile checks passed. ADR-034 r3 accepted for bounded I1 only. The human owner approved the K1 runtime dependency with explicit OpenSSL SBOM and scan coverage. Operator-facing identity awaits exact-image evidence and O1 review.
+DEV-043 I1 Changes Requested. Product isolation is supported by source and CI. Fifteen local Python compile checks passed. CI PostgreSQL and migration evidence passed. Correct the failure outcome and one-submission context before I2. The K1 approval and bundled OpenSSL evidence requirement stand.
 
 ## Next action
 
-DEV starts isolated bootstrap work under [COORD-20261221-PO-001](../AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice). Keep the 23 December WP-075 monitoring check.
+DEV corrects isolated I1 under [COORD-20261221-PO-003](../AGENT_COORDINATION.md#coord-20261221-po-003--wp-004-i1-completion-and-audit-corrections). Keep the 23 December WP-075 monitoring check.
 
 ## Snapshot maintenance
 
