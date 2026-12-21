@@ -1,0 +1,139 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- <tmp>
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 5 items
+
+identity_tests/diagnostics_probe.py::test_probe_terminal_marker_timeout FAILED [ 20%]
+identity_tests/diagnostics_probe.py::test_probe_leak_check FAILED        [ 40%]
+identity_tests/diagnostics_probe.py::test_probe_helper_argument FAILED   [ 60%]
+identity_tests/diagnostics_probe.py::test_probe_fixture_argument FAILED  [ 80%]
+identity_tests/diagnostics_probe.py::test_probe_prepared_object FAILED   [100%]
+
+=================================== FAILURES ===================================
+______________________ test_probe_terminal_marker_timeout ______________________
+
+    def test_probe_terminal_marker_timeout() -> None:
+        term = shows_canary()
+        term.expect("secret: ")
+>       term.expect("a marker that never appears", timeout=1.0)
+
+identity_tests/diagnostics_probe.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Terminal(pid=17733, fd=13), marker = 'a marker that never appears'
+timeout = 1.0
+
+    def expect(self, marker: str, timeout: float = 60.0) -> None:
+        """Wait for a fixed marker (a prompt or an outcome line) in the transcript."""
+        deadline = time.monotonic() + timeout
+        while marker not in self.transcript:
+            self._observe()
+            if time.monotonic() > deadline:
+>               raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+E               identity_tests.terminal.TerminalStepError: timed out waiting for the marker 'a marker that never appears'
+
+identity_tests/terminal.py:66: TerminalStepError
+____________________________ test_probe_leak_check _____________________________
+
+enrolled = Admin(username='probe', password='<canary>', secret=b'<canary>', recovery_codes=['<canary>'], response={'recovery_codes': ['<canary>']})
+
+    def test_probe_leak_check(enrolled: Admin) -> None:
+        from identity_tests.test_recovery_terminal import assert_no_leak
+    
+        term = shows_canary()
+        term.expect("secret: ")
+>       assert_no_leak(term, enrolled.password)
+
+identity_tests/diagnostics_probe.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+term = Terminal(pid=17734, fd=14), values = ('<canary>',)
+
+    def assert_no_leak(term: Terminal, *values: str) -> None:
+        shown = term.shows_any(list(values))
+>       assert not shown, "a typed secret appears in the transcript (echo)"
+E       AssertionError: a typed secret appears in the transcript (echo)
+E       assert not True
+
+identity_tests/test_recovery_terminal.py:116: AssertionError
+__________________________ test_probe_helper_argument __________________________
+
+enrolled = Admin(username='probe', password='<canary>', secret=b'<canary>', recovery_codes=['<canary>'], response={'recovery_codes': ['<canary>']})
+
+    def test_probe_helper_argument(enrolled: Admin) -> None:
+        from identity_tests.test_recovery_terminal import type_password
+    
+        term = start(dict(os.environ), [sys.executable, "-c", "import time; time.sleep(2)"])
+>       type_password(term, enrolled.password, CANARY)
+
+identity_tests/diagnostics_probe.py:57: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+identity_tests/test_recovery_terminal.py:88: in type_password
+    term.expect("New password: ")
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = Terminal(pid=17735, fd=15), marker = 'New password: ', timeout = 60.0
+
+    def expect(self, marker: str, timeout: float = 60.0) -> None:
+        """Wait for a fixed marker (a prompt or an outcome line) in the transcript."""
+        deadline = time.monotonic() + timeout
+        while marker not in self.transcript:
+            self._observe()
+            if time.monotonic() > deadline:
+                raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+            ready, _, _ = select.select([self.fd], [], [], 0.2)
+            if ready:
+                try:
+                    chunk = os.read(self.fd, 4096)
+                except OSError:
+                    chunk = b""
+                if not chunk:
+>                   raise TerminalStepError(f"terminal closed before the marker {marker!r}")
+E                   identity_tests.terminal.TerminalStepError: terminal closed before the marker 'New password: '
+
+identity_tests/terminal.py:74: TerminalStepError
+_________________________ test_probe_fixture_argument __________________________
+
+enrolled = Admin(username='probe', password='<canary>', secret=b'<canary>', recovery_codes=['<canary>'], response={'recovery_codes': ['<canary>']})
+
+    def test_probe_fixture_argument(enrolled: Admin) -> None:
+>       assert enrolled.username == "someone else"
+E       AssertionError: assert 'probe' == 'someone else'
+E         
+E         - someone else
+E         + probe
+
+identity_tests/diagnostics_probe.py:61: AssertionError
+__________________________ test_probe_prepared_object __________________________
+
+enrolled = Admin(username='probe', password='<canary>', secret=b'<canary>', recovery_codes=['<canary>'], response={'recovery_codes': ['<canary>']})
+
+    def test_probe_prepared_object(enrolled: Admin) -> None:
+        from identity.recovery import Prepared
+    
+        prepared = Prepared(
+            username="probe",
+            display_name="Probe",
+            new_admin=False,
+            account_id="00000000-0000-0000-0000-000000000000",
+            credential_version=1,
+            started_at=datetime(2026, 12, 21, tzinfo=UTC),
+            ring=None,  # type: ignore[arg-type]
+            secret=CANARY.encode(),
+            recovery_codes=[CANARY],
+            password=CANARY,
+        )
+>       assert prepared is None
+E       AssertionError: assert Prepared(username='probe', display_name='Probe', new_admin=False, account_id='00000000-0000-0000-0000-000000000000', credential_version=1, started_at=datetime.datetime(2026, 12, 21, 0, 0, tzinfo=datetime.timezone.utc), step=None) is None
+
+identity_tests/diagnostics_probe.py:79: AssertionError
+=========================== short test summary info ============================
+FAILED identity_tests/diagnostics_probe.py::test_probe_terminal_marker_timeout
+FAILED identity_tests/diagnostics_probe.py::test_probe_leak_check - Assertion...
+FAILED identity_tests/diagnostics_probe.py::test_probe_helper_argument - iden...
+FAILED identity_tests/diagnostics_probe.py::test_probe_fixture_argument - Ass...
+FAILED identity_tests/diagnostics_probe.py::test_probe_prepared_object - Asse...
+============================== 5 failed in 3.90s ===============================

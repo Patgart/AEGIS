@@ -1,0 +1,130 @@
+NOTICE:  database "i1_fresh" does not exist, skipping
+NOTICE:  database "i1_upgrade" does not exist, skipping
+NOTICE:  database "i1_restore" does not exist, skipping
+NOTICE:  database "i3a_restore" does not exist, skipping
+NOTICE:  role "aegis_app" does not exist, skipping
+NOTICE:  role "aegis_migrator" does not exist, skipping
+== migration plan (I1 settings, fresh database)
+[ ]  contenttypes.0001_initial
+[ ]  contenttypes.0002_remove_content_type_name ... (contenttypes.0001_initial)
+[ ]  auth.0001_initial ... (contenttypes.0001_initial)
+[ ]  auth.0002_alter_permission_name_max_length ... (auth.0001_initial)
+[ ]  auth.0003_alter_user_email_max_length ... (auth.0002_alter_permission_name_max_length)
+[ ]  auth.0004_alter_user_username_opts ... (auth.0003_alter_user_email_max_length)
+[ ]  auth.0005_alter_user_last_login_null ... (auth.0004_alter_user_username_opts)
+[ ]  auth.0006_require_contenttypes_0002 ... (auth.0005_alter_user_last_login_null, contenttypes.0002_remove_content_type_name)
+[ ]  auth.0007_alter_validators_add_error_messages ... (auth.0006_require_contenttypes_0002)
+[ ]  auth.0008_alter_user_username_max_length ... (auth.0007_alter_validators_add_error_messages)
+[ ]  auth.0009_alter_user_last_name_max_length ... (auth.0008_alter_user_username_max_length)
+[ ]  auth.0010_alter_group_name_max_length ... (auth.0009_alter_user_last_name_max_length)
+[ ]  auth.0011_update_proxy_permissions ... (auth.0010_alter_group_name_max_length, contenttypes.0002_remove_content_type_name)
+[ ]  auth.0012_alter_user_first_name_max_length ... (auth.0011_update_proxy_permissions)
+[ ]  identity.0001_initial
+[ ]  identity.0002_sessions_mfa_admission ... (identity.0001_initial)
+[ ]  identity.0003_host_recovery_events ... (identity.0002_sessions_mfa_admission)
+[ ]  sessions.0001_initial
+== makemigrations --check (committed migrations match the models)
+No changes detected
+PASS no missing migration
+== planned release manifest (artifact_migrations with the I1 apps; NOT applied to the shipped manifest)
+  auth.0001_initial 845cff319606332f49ef20ce165d1a17e522c426c5e56d7616133e9e4eaba5ef
+  auth.0002_alter_permission_name_max_length feaf97e0e8f7d148bec3db9bab2349c5e15888117c1ff2829deff63ef9e16cff
+  auth.0003_alter_user_email_max_length 9d5657b4db9872dc26c2d634c2f5911a3d69ab1d8552af4c6d633bc4001dfabf
+  auth.0004_alter_user_username_opts 9538db342c9a9bec4ca12b3137fb80772c4ea4afb861e8647a2962b1ea58344a
+  auth.0005_alter_user_last_login_null 79f60a35dc000fdd427bc05c85233ae5b9c4ada078ff0688fc9f78604bf7eaee
+  auth.0006_require_contenttypes_0002 00cb16e3405f14b62dbeffa15c68c9030291e4ddd513d733648ba460d6c5e781
+  auth.0007_alter_validators_add_error_messages 115db87dc327530fb5e1964ba3d03f9746492f90600406947be39f54f6cc042f
+  auth.0008_alter_user_username_max_length 02857f65f7d648147a5d12596b200a83e29145391d3f986ceb84b3b865a2c351
+  auth.0009_alter_user_last_name_max_length 19a89500e7f108a7397da9b1733181f92105f758663b3685b60f5c2da384d76e
+  auth.0010_alter_group_name_max_length 0963ed6498ac0b3a8430b6ca34c1b4a4b1d5f55b43d3db902f15a03ff74b14cd
+  auth.0011_update_proxy_permissions 85a5dde708dc4b6111e1bc71ce723ecfba7b1f8aedecfd130900ff7782765436
+  auth.0012_alter_user_first_name_max_length 6cefbc9f80903763ff8492a537a22836ef69f2227e19d402509b8099d2baecb0
+  contenttypes.0001_initial 35ed8489a147e0b42a15c21b5d4f0e8940de6f73fb326e9d6dea91b4d0b953cc
+  contenttypes.0002_remove_content_type_name 7d36494075750f0ed3c0f68d0cb1548eba59cc593f52f691f6cc37a043083766
+  identity.0001_initial 691427ce871f3ffb9d1d262b20e61786c51bc3886a21960581a2780c8f20ec17
+  identity.0002_sessions_mfa_admission 1c5bc979075f828e6529d73f90f057440f79d0d9d3a56e92c1be347f55a2b7ad
+  identity.0003_host_recovery_events a243ab652b72ba439fdc42c99c073f3f3569af8c9fd06f41d887eb1175f010fc
+  sessions.0001_initial 2aa438e2393ee5135c4dda94bfde65fd49e8300f1c3f93bed25ae3a09f2f69b9
+PASS planned manifest names = plan
+PASS planned manifest count
+PASS shipped manifest unchanged (no migrations)
+PASS product settings: no migrations shipped
+== fresh install
+  Applying identity.0002_sessions_mfa_admission... OK
+  Applying identity.0003_host_recovery_events... OK
+  Applying sessions.0001_initial... OK
+PASS fresh: unapplied
+PASS fresh: enrolment open, no token
+== upgrade from the baseline (product settings: aegis.ops only, as today)
+Running migrations:
+  No migrations to apply.
+PASS baseline: no django_migrations table
+  Applying identity.0001_initial... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying sessions.0001_initial... OK
+PASS upgrade to I1: applied
+PASS upgrade to I1: enrolment open, no token (AC-61)
+Running migrations:
+  Applying identity.0002_sessions_mfa_admission... OK
+  Applying identity.0003_host_recovery_events... OK
+PASS upgrade: applied = plan
+PASS upgrade: enrolment open, no token (AC-61)
+PASS upgrade: no account
+== ownership and privileges after upgrade
+PASS tables not owned by aegis_migrator
+PASS tables without app DML
+PASS tables where app has TRUNCATE/REFERENCES/TRIGGER
+PASS app cannot create in schema aegis
+PASS no tables outside schema aegis
+PASS identity check constraints present
+auth_group auth_group_permissions auth_permission django_content_type django_migrations django_session identity_account identity_admissionbudget identity_admissioncounter identity_enrolmentstate identity_pendingsecondfactor identity_recoverycode identity_securityevent identity_sessionrecord identity_totpdevice 
+== enrolment command as aegis_app (digest on stdin; the token never leaves this script)
+identity: enrolment token issued (version 1)
+{"outcome": "issued", "token_version": 1, "expires_at": "2026-12-22T13:00:52.987547+00:00"}
+PASS issue as aegis_app: version 1
+PASS output carries neither token nor digest
+PASS row holds the digest
+PASS state as aegis_app
+PASS event recorded without digest
+== I1 -> I2 with data: identity.0002 reversed to the accepted I1 state, a token issued there, 0002 applied again
+  Unapplying identity.0003_host_recovery_events... OK
+  Unapplying identity.0002_sessions_mfa_admission... OK
+PASS I2 reversed: applied
+PASS I2 reversed: I2 tables gone
+  Applying identity.0002_sessions_mfa_admission... OK
+  Applying identity.0003_host_recovery_events... OK
+PASS I1->I2: enrolment row kept
+PASS I1->I2: event kept
+PASS I1->I2: applied = plan
+== I2 -> I3a with data: identity.0003 reversed (host recovery actions refused), applied again
+  Rendering model states... DONE
+  Unapplying identity.0003_host_recovery_events... OK
+PASS I3a reversed: applied
+PASS I3a reversed: host recovery action refused
+Running migrations:
+  Applying identity.0003_host_recovery_events... OK
+PASS I2->I3a: applied = plan
+PASS I2->I3a: events kept
+== I3a host recovery as aegis_app (DML only), real K1 ring
+PASS host recovery as aegis_app: version 2, new password, event
+== I3a downgrade refused while host recovery events exist (PO-007, DEC-029: fix forward)
+PASS both host recovery event types recorded as aegis_app
+PASS downgrade to 0002 with both event types: refused
+PASS downgrade refused by the check constraint
+PASS after refused downgrade: applied = plan
+PASS after refused downgrade: constraint unchanged
+PASS after refused downgrade: event rows unchanged
+== dump and restore with host recovery events (PO-007)
+PASS restore: host recovery events identical
+PASS restore: recovered account identical
+PASS restore: same allowed event actions
+PASS restore: 17 allowed actions incl. both host recovery actions
+== I2 admission statements as aegis_app (DML only)
+PASS admission as aegis_app: 11th refused, old window deleted
+== dump and restore of the upgraded database
+PASS restore: unapplied
+PASS restore: same applied set
+PASS restore: app DML kept
+PASS restore: same enrolment state
+PASS restore: state as aegis_app
+I1 migration evidence: PASS (I1, I2 and I3a)

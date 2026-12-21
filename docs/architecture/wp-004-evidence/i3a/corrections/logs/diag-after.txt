@@ -1,0 +1,54 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- <tmp>
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 5 items
+
+identity_tests/diagnostics_probe.py::test_probe_terminal_marker_timeout FAILED [ 20%]
+identity_tests/diagnostics_probe.py::test_probe_leak_check FAILED        [ 40%]
+identity_tests/diagnostics_probe.py::test_probe_helper_argument FAILED   [ 60%]
+identity_tests/diagnostics_probe.py::test_probe_fixture_argument FAILED  [ 80%]
+identity_tests/diagnostics_probe.py::test_probe_prepared_object FAILED   [100%]
+
+=================================== FAILURES ===================================
+______________________ test_probe_terminal_marker_timeout ______________________
+identity_tests/diagnostics_probe.py:42: in test_probe_terminal_marker_timeout
+    term.expect("a marker that never appears", timeout=1.0)
+identity_tests/terminal.py:66: in expect
+    raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+E   identity_tests.terminal.TerminalStepError: timed out waiting for the marker 'a marker that never appears'
+____________________________ test_probe_leak_check _____________________________
+identity_tests/diagnostics_probe.py:50: in test_probe_leak_check
+    assert_no_leak(term, enrolled.password)
+identity_tests/test_recovery_terminal.py:117: in assert_no_leak
+    assert not shown, "a typed secret appears in the transcript (echo)"
+E   AssertionError: a typed secret appears in the transcript (echo)
+E   assert not True
+__________________________ test_probe_helper_argument __________________________
+identity_tests/diagnostics_probe.py:57: in test_probe_helper_argument
+    type_password(term, enrolled.password, CANARY)
+identity_tests/test_recovery_terminal.py:89: in type_password
+    term.expect("New password: ")
+identity_tests/terminal.py:74: in expect
+    raise TerminalStepError(f"terminal closed before the marker {marker!r}")
+E   identity_tests.terminal.TerminalStepError: terminal closed before the marker 'New password: '
+_________________________ test_probe_fixture_argument __________________________
+identity_tests/diagnostics_probe.py:61: in test_probe_fixture_argument
+    assert enrolled.username == "someone else"
+E   AssertionError: assert 'probe' == 'someone else'
+E     
+E     - someone else
+E     + probe
+__________________________ test_probe_prepared_object __________________________
+identity_tests/diagnostics_probe.py:79: in test_probe_prepared_object
+    assert prepared is None
+E   AssertionError: assert Prepared(username='probe', display_name='Probe', new_admin=False, account_id='00000000-0000-0000-0000-000000000000', credential_version=1, started_at=datetime.datetime(2026, 12, 21, 0, 0, tzinfo=datetime.timezone.utc), step=None) is None
+=========================== short test summary info ============================
+FAILED identity_tests/diagnostics_probe.py::test_probe_terminal_marker_timeout
+FAILED identity_tests/diagnostics_probe.py::test_probe_leak_check - Assertion...
+FAILED identity_tests/diagnostics_probe.py::test_probe_helper_argument - iden...
+FAILED identity_tests/diagnostics_probe.py::test_probe_fixture_argument - Ass...
+FAILED identity_tests/diagnostics_probe.py::test_probe_prepared_object - Asse...
+============================== 5 failed in 3.83s ===============================

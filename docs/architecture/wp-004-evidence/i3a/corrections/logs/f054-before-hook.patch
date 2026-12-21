@@ -1,0 +1,22 @@
+--- a/backend/identity/signin.py (tested revision 15b53b4)
++++ b/backend/identity/signin.py (before: DEV-047 code, only the test hook added)
+@@ -443,7 +443,8 @@
+     secret = totp.new_secret()
+     key_id, sealed = keyring.seal(ring, TOTP_PURPOSE, str(account.id), secret)
+     with transaction.atomic():
+-        _lock_session(record)
++        if after_session_lock is not None:
++            after_session_lock("totp-enrolment")
+         TotpDevice.objects.filter(account=account, state="pending").delete()
+         TotpDevice.objects.create(
+             account=account, state="pending", key_id=key_id, sealed_secret=sealed, created_at=now
+@@ -484,7 +485,8 @@
+     admission.admit(address, account.username, now)
+     ring = _ring()
+     with transaction.atomic():
+-        _lock_session(record)
++        if after_session_lock is not None:
++            after_session_lock("totp-enrolment")
+         device = (
+             TotpDevice.objects.select_for_update().filter(account=account, state="pending").first()
+         )

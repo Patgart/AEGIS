@@ -1,0 +1,21 @@
+--- a/backend/identity/recover.py (tested revision 15b53b4)
++++ b/backend/identity/recover.py (before: DEV-047 getpass reads)
+@@ -41,6 +41,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++import getpass
+ import contextlib
+ import os
+ import signal
+@@ -168,8 +169,8 @@
+         )
+         target = "new administrator" if args.new_admin else "account"
+         _say(f"Host recovery for {target} {prepared.username!r}. Nothing changes until the end.")
+-        first = read_hidden("New password: ")
+-        second = read_hidden("Repeat the new password: ")
++        first = getpass.getpass("New password: ")
++        second = getpass.getpass("Repeat the new password: ")
+         recovery.set_password(prepared, first, second)
+         del first, second
+         _say()
