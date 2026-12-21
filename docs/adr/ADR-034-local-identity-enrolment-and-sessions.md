@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Revision 3 accepted for the bounded internal increment I1 only** (PO, [COORD-20261221-PO-001](../../project/AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice), DECISION_LOG "DEC-029 — WP-004 revision 3 and isolated I1", DR-16 to DR-20, reviewed at `f4bc397689dd…`). Operator-facing approval (O1), I2, I3 and the revision 6 contract lock are separate, pending decisions. I1 is implemented in the internal `identity` package (DEV-043); no production authentication, protected route or product URL exists. K1 dependency approved by the human owner subject to C-15i ([COORD-20261221-PO-002](../../project/AGENT_COORDINATION.md#coord-20261221-po-002--k1-dependency-approval-and-image-verification)); not yet adopted in the product lock or image. |
+| Status | **Revision 3 accepted for the bounded internal increment I1 only** (PO, [COORD-20261221-PO-001](../../project/AGENT_COORDINATION.md#coord-20261221-po-001--wp-004-internal-bootstrap-slice), DECISION_LOG "DEC-029 — WP-004 revision 3 and isolated I1", DR-16 to DR-20, reviewed at `f4bc397689dd…`). **I1 Accepted** at tested revision `c2ea8625300d…` (F-048/F-049 closed; [COORD-20261221-PO-004](../../project/AGENT_COORDINATION.md#coord-20261221-po-004--wp-004-internal-sessions-and-mfa)). **I2 assigned** by the same entry (isolated sessions, MFA and admission; D4–D6) and implemented in DEV-045, awaiting PO review. Operator-facing approval (O1), I3 and the revision 6 contract lock are separate, pending decisions. I1 and I2 live in the internal `identity` package; no production authentication, protected route or product URL exists. K1 dependency approved by the human owner subject to C-15i ([COORD-20261221-PO-002](../../project/AGENT_COORDINATION.md#coord-20261221-po-002--k1-dependency-approval-and-image-verification)); not yet adopted in the product lock or image. |
 | Author / date | DEV, 2026-12-20 |
 | Decision gate | DEC-029 (UI sessions, API tokens, enrolment and MFA recovery) |
 | Requirements | ADM-001, ADM-002, ADM-020, SEC-007, NFR-001; risk RSK-023 |
@@ -32,6 +32,7 @@
   - D1/D2 record where I1 lives: the internal package `backend/identity` (app label `identity`), outside `src/aegis`, so the app image does not contain it; it moves to `aegis.identity` at O1 with the same label and migration names. The one-shot command is `python -m identity.enrol` until then.
   - D4 records the K1 approval and the C-15i verification it requires.
 - **r3, I1 correction note** (DEV-044, COORD-20261221-PO-003): D1 completion uses only the server-held context (F-049) and D1 outcomes define audit-failure handling (F-048). D2: usernames are ASCII only (no NFKC folding) and at most 64 characters, matching the draft.
+- **r3, I1 acceptance and I2 implementation note** (DEV-045, COORD-20261221-PO-004): the PO accepted I1 at `c2ea8625300d…` and closed F-048/F-049. I2 implements D4 (TOTP, recovery codes, K1 sealing), D5 (sessions) and D6 (admission) in the internal package; the decisions are unchanged. The "I2 implementation" notes under D4, D5 and D6 and in "Migrations" record what was built, where the implementation is narrower than O1, and what I2 found ([I2 evidence](../architecture/wp-004-evidence/i2/README.md)).
 
 ## Context
 
@@ -131,6 +132,13 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
 
     The P-10 probe already demonstrates steps 2 and 3 in a throwaway image; steps 1 and 4 and the exact product image are not yet implemented.
 
+- **I2 implementation (DEV-045).**
+  - TOTP: `identity.totp` (standard library; RFC 4226/6238 vectors, ±1 step, constant-time comparison of every candidate, replay rule under the device row lock). Secrets are 20 random bytes, shown as unpadded base32 and an `otpauth://` URI (issuer `AEGIS`).
+  - Recovery codes: 10 × 16 base32 characters (80 bits), shown once as `XXXX-XXXX-XXXX-XXXX`; input is case- and separator-insensitive. Stored as `HMAC-SHA-256(HKDF(key, info = aegis/identity/recovery-code/v1), "<account id>|<code>")` with the key ID; consumed once under a row lock.
+  - K1: `identity.keyring` (AES-256-GCM, 96-bit random nonce; associated data `aegis/identity/<purpose>/v1|<owner>|<key id>`). The ring is a directory (`AEGIS_IDENTITY_KEYRING_DIR`): mode 0700, files `<key id>.key` with mode 0600 and 32 bytes whose SHA-256 prefix is the file name; the active key is the only key or the one named in `active`. Any deviation refuses the whole ring (503 `identity-unavailable`, no password-only fallback). Rotation, rewrap, backup and reset are I3/O1.
+  - `cryptography` 51.0.1 is installed **only** in a separate, hash-locked test environment (`backend/identity_tests/k1-env.sh` with `k1-requirements.txt`, the same wheels and hashes as the K1 probe, binary wheels only). The product lock, the product settings and the image do not contain it; a product test checks this.
+  - The setup TOTP secret is generated at `verifySetupToken`, kept in the session only sealed (purpose `setup-totp`, owner bound to the token version and a random context nonce), and confirmed by the `totp_code` of `completeSetup`; the device is then sealed for the new account with the confirmed step as its last step, so the setup code cannot be replayed at sign-in.
+
 ### D5. Sessions
 
 - Server-side Django database sessions in `__Host-aegis_session` (Secure, HttpOnly, SameSite=Lax, Path=/, no Domain; ADR-014).
@@ -142,6 +150,13 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
 - **Expiry in the first operator-facing slice:** idle 30 min and absolute 12 h. Both are enforced on every request from the registry row (`last_seen_at`, written at most once a minute, and `absolute_expiry`). An expired session is deleted and answers 401 with the challenge.
 - Registry `identity_sessionrecord` (account, SHA-256 of the session key, timestamps, authentication level, client address, coarse user-agent class) supports listing and revocation.
 - CSRF follows ADR-014. The anonymous `getAuthCsrf` covers sign-in (login CSRF).
+- **I2 implementation (DEV-045).** `identity.signin` and the internal views (`apidev.identity_urls` with `apidev.identity_settings` only).
+  - Database sessions with `SessionMiddleware` in the development settings only; cookie attributes as above. The session key rotates at `verifySetupToken`, at the password step, at second-factor completion (`login()`), at completion of setup and at TOTP re-enrolment; the CSRF token rotates at each of these.
+  - The password-verified state is a `PendingSecondFactor` row (5 minutes, 5 attempts, the account's `credential_version`) whose ID is the only identity datum in the pre-authentication session. The restricted state is a registry row with level `restricted-recovery`; it can call only `startTotpEnrolment`, `confirmTotpEnrolment` and `deleteSession` (`getCurrentSession` answers 401).
+  - Registry `SessionRecord`: SHA-256 of the session key, level, `credential_version`, `created_at`, `last_seen_at` (written at most once a minute), `absolute_expiry`, client address and a coarse user-agent class (`browser`, `other` or empty). Every request checks idle (30 min), absolute (12 h), the credential version and `is_active`; a failing check deletes the registry row and the Django session row in one transaction and answers 401.
+  - D9's in-flight rule: the second-factor step re-reads `credential_version` `FOR SHARE` in the transaction that consumes the code and inserts the session, and refuses if it differs from the context's.
+  - Revocation deletes registry rows and their `django_session` rows (matched by `encode(sha256(session_key))`) in one transaction. TOTP re-enrolment revokes the account's other sessions and pending contexts in its transaction.
+  - Sign-out (`deleteSession`) checks CSRF first, answers 204 also without a session and is idempotent.
 
 ### D6. Attempt admission before verification (F-045, r3)
 
@@ -162,6 +177,13 @@ Configurable policy bounds (minimum length 12–64; session limits as in D5) arr
 - **Availability.** There is no permanent lockout: a refused key recovers at the next window. An attacker who knows a username can hold that account at its limit while the attack lasts. This is the accepted cost of a hard limit. Mitigations are the admin source policy (D8), which applies before admission, and host recovery (D9), which is not subject to admission. Host recovery does not clear admission rows, so it does not reopen the window for the attacker either. The operator then signs in after the window, or from an allowed source.
 - **Evidence.** Probe P-8 ([admission-window.py](../architecture/wp-004-evidence/probes/admission-window.py)): a legitimate sign-in completes while 8 processes × 8 threads attack, and account starts stay at exactly 10. The r2 rule (delete on completion) over-admits. Also covered: address limit with a completion in flight; 32 codes on one context, of which 5 are checked and take 6 account slots in total; exact key bound under spraying by 8 processes; window lifecycle and retention; failure streak independent of admission. P-5 (r2) stays as evidence for the admission statements; its reset case is superseded.
 - The public metadata limiter (ADR-014 option C) plays no part in identity.
+- **I2 implementation (DEV-045).** `identity.admission`, tables `identity_admissioncounter` (kind, key digest, window start, attempts > 0; unique per kind, key and window) and `identity_admissionbudget`. Windows are aligned to the Unix epoch in 15-minute steps (the same boundaries as `date_bin` with the epoch origin), computed from the injected clock.
+  - Key digests are `HMAC-SHA-256` under a `SECRET_KEY` subkey (`salted_hmac`, salt `aegis/identity/admission/v1`), so the table holds no username or address in clear and admission does not depend on the key ring. Consequence: every worker must share `SECRET_KEY` (production reads one secret file; the 2-worker test passes it explicitly).
+  - IPv4-mapped IPv6 addresses are keyed as IPv4; other IPv6 addresses by their /64.
+  - Setup steps (`verifySetupToken`, `completeSetup`) reserve an address slot only: no account exists yet.
+  - Finding during I2 (fixed before submission): under READ COMMITTED, a key row inserted by a concurrent request after the conditional `UPDATE`'s snapshot is visible to the following existence check, which r3's statement sequence (and P-8) read as "at the limit". That refuses a request below the limit (under-admission; the bound itself is never exceeded). The service now repeats the conditional `UPDATE` once when the row exists below the limit. Found by the 4-process address test (29 of 30 admitted in 2 of 9 local runs before the fix).
+  - Admission refusals are not recorded as security events: their number is not bounded by admission, so per-request events would let a client grow the table without limit. Failed verifications (bounded by admission) record `sign-in-failed`; the failure streak records `sign-in-failure-streak` at 5 and every 5 thereafter.
+  - Client address in I2 is `REMOTE_ADDR`, explicit trusted synthetic input in the tests; the production policy (D7 header, relay attestation) and D8 are I3.
 
 ### D7. Client address and relay refusal
 
@@ -239,6 +261,7 @@ The operations, bodies, problems and compatibility and parity plan are in the de
   - `pg_dump`/`pg_restore` of the upgraded schema restores the same applied set and privileges.
 
   Deployment-suite coverage is in the design's section 9.
+- **I2 (DEV-045): 17 migrations.** `identity.0002_sessions_mfa_admission` adds `identity_totpdevice`, `identity_recoverycode`, `identity_pendingsecondfactor`, `identity_sessionrecord`, `identity_admissioncounter` and `identity_admissionbudget` (11 check constraints, 5 unique constraints of which two are partial, and a unique session-key digest column), and replaces the event-action check constraint with the larger I2 set. It only creates tables and constraints and widens an enumeration, so it is expand-safe. It is a second migration rather than a change of the accepted `identity.0001`, whose file hash is unchanged; whether to fold both into one initial migration before the first release is a PO decision (the planned manifest would then list 16 names again). Verified by `identity_tests/migrations-pg.sh` (35 checks): plan and manifest (17), fresh, baseline → I1 → I2 upgrade, reversal of `0002` to the I1 state and re-application with data kept, ownership and privileges, the admission statements as `aegis_app`, dump and restore.
 
 ## Rollback considerations
 
