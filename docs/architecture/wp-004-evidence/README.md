@@ -28,6 +28,8 @@ Disposable probes for [ADR-034 (draft)](../../adr/ADR-034-local-identity-enrolme
 
 **I3a corrections 2 (DEV-049, COORD-20261221-PO-008).** F-053 outcome of exactly one attempt (reference in the event `request_id`, `pg_xact_status` with a bounded wait, unknown otherwise; overlapping attempts, delayed commit and rollback, new admin, missing evidence, later change, lost acknowledgement, unavailable database); F-055 account-first lock order in the second-factor step (both factors, both orders, no double consumption): [i3a/corrections-2/README.md](i3a/corrections-2/README.md).
 
+**I3b (DEV-050, COORD-20261221-PO-010).** Client address and admin source policy (ADR-034 D7/D8) in the internal profile, with service tests and a fixture run behind real Caddy (integrated, mTLS relay via an nginx operator proxy, spoofed headers, missing and rogue certificates, unattested relay, a no-header control): [i3b/README.md](i3b/README.md).
+
 Probe host: the DEV cloud container (Docker 29, linux/amd64). DEV-040 probes ran at merge `6d956ef`; DEV-041 probes ran at merge `43c701b` plus the probe files and again in CI at tested revision `91623ff` (CI run 50661687712: `backend-postgres` job 156325696998, `k1-probe` jobs 156325696321 amd64 and 156325696760 arm64). The submitted revision is posted on PR #3. Ruff format/check and ShellCheck 0.9.0 (`-S warning`) pass on the probe files.
 
 Not verified by these probes: IPv6, Django request handling (the migration probe covers the graph only), browser flows, the real `aegisctl` recovery and repair commands (P-9 models them; C-12 to C-12c PLANNED), more than one app replica, operator proxies other than nginx, and any product code (none exists for WP-004).
