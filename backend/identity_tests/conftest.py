@@ -54,6 +54,17 @@ class Clock:
         self.now += timedelta(**kwargs)
 
 
+@pytest.fixture(autouse=True)
+def boundary_config(settings: Settings) -> Settings:
+    """Integrated mode with the peer attestation and no source policy (ADR-034 D7/D8); tests
+    of the boundary change these settings, which resets ``identity.boundary``'s cache."""
+    settings.AEGIS_PROXY_MODE = "integrated"
+    settings.AEGIS_CLIENT_ADDRESS = "peer"
+    settings.AEGIS_RELAY_TRUSTED_CIDRS = None
+    settings.AEGIS_ADMIN_SOURCE_CIDRS = None
+    return settings
+
+
 @pytest.fixture
 def clock() -> Clock:
     return Clock()

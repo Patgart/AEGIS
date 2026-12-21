@@ -56,17 +56,23 @@ def write_marker(directory: Path, content: bytes) -> Path:
     return marker
 
 
+#: Caddy's address on the application network as the app sees it (never the client).
+CADDY = "172.31.0.2"
+
+
 class Browser:
     """A same-origin browser: HTTPS as Caddy reports it, CSRF checks enforced."""
 
     def __init__(self, address: str = "192.0.2.10", **extra: Any) -> None:
+        # As Caddy forwards it (ADR-034 D7): the client address only in X-Aegis-Client-Ip;
+        # REMOTE_ADDR is Caddy's own address on the application network.
+        defaults: dict[str, Any] = {"HTTP_X_AEGIS_CLIENT_IP": address, "REMOTE_ADDR": CADDY}
         self.client = Client(
             HTTP_HOST=HOST,
             HTTP_X_FORWARDED_PROTO="https",
-            REMOTE_ADDR=address,
             enforce_csrf_checks=True,
             raise_request_exception=False,
-            **extra,
+            **{**defaults, **extra},
         )
 
     def csrf(self) -> str:

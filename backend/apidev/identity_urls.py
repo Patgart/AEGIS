@@ -10,9 +10,10 @@ from django.urls import path
 
 from aegis.urls import handler404, handler500
 from aegis.urls import urlpatterns as product_urlpatterns
-from identity import views
+from identity import readiness, views
 
 urlpatterns = [
+    path("readyz", readiness.identity_readyz, name="identity-readyz"),
     path("api/v1/auth/csrf", views.AuthCsrfView.as_view(), name="identity-auth-csrf"),
     path("api/v1/setup", views.SetupStateView.as_view(), name="identity-setup-state"),
     path("api/v1/setup/token", views.SetupTokenView.as_view(), name="identity-setup-token"),

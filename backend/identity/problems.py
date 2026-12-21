@@ -12,6 +12,7 @@ TITLES = {
     "invalid-credentials": "Sign-in failed",
     "setup-unavailable": "Setup is not available",
     "identity-unavailable": "Sign-in is not available",
+    "source-not-allowed": "Not allowed from this address",
 }
 
 
@@ -37,3 +38,7 @@ def setup_refused() -> IdentityProblemError:
 
 def identity_unavailable() -> IdentityProblemError:
     return IdentityProblemError(503, "identity-unavailable")
+
+
+def source_not_allowed() -> IdentityProblemError:
+    return IdentityProblemError(403, "source-not-allowed")

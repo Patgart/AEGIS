@@ -414,3 +414,39 @@ def test_reference_round_trip_and_bounds() -> None:
     for bad in ["", "1", "hr1-xyz.1.1", f"{reference.attempt}.0.1", f"{reference.attempt}.1"]:
         with pytest.raises(ValueError):
             recovery.Reference.parse(bad)
+
+
+# --- PO-010 follow-up: transaction status no longer kept (NULL) ------------------------------
+
+
+@pytest.mark.parametrize("evidence", [True, False])
+def test_expired_transaction_status_is_decided_by_the_attempt_event_alone(
+    admin: Admin,  # noqa: F811 - fixture
+    view_clock: Clock,
+    capsys: pytest.CaptureFixture[str],
+    evidence: bool,
+) -> None:
+    """``pg_xact_status`` is NULL once the transaction is older than the commit log kept:
+    the attempt's own completion event is positive evidence; without it the result stays
+    unknown (never "not changed")."""
+    a = ready(admin.username, view_clock)
+    recovery.commit(a, clock=view_clock)
+    assert a.reference is not None
+    if not evidence:
+        SecurityEvent.objects.filter(request_id=a.attempt).delete()
+    events_before = SecurityEvent.objects.count()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(recovery, "_xact_status", lambda xid: None)
+        check = recovery.reconcile(a.reference, admin.username, wait=0.2)
+        status, out = cli_check(admin.username, a.reference, capsys)
+        auto, auto_out = cli_reconcile(a, capsys)
+    if evidence:
+        assert (check.status, check.credential_version) == ("recovered", 2)
+        assert status == 0 and "check: recovered (credential version 2; " in out
+        assert auto == 0 and "outcome: recovered; sessions revoked at commit: 0" in auto_out
+    else:
+        assert (check.status, check.cause) == ("unknown", "status-unavailable")
+        assert status == 3 and "check: unknown (status-unavailable)" in out
+        assert auto == 3
+        assert_unknown_output(auto_out, a)
+    assert SecurityEvent.objects.count() == events_before  # no abort written either way

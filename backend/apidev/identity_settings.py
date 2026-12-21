@@ -52,6 +52,16 @@ SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
 AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
 
 AEGIS_IDENTITY_KEYRING_DIR = os.environ.get("AEGIS_IDENTITY_KEYRING_DIR") or None
+
+# ADR-034 D7/D8 (I3b, ``identity.boundary``): no defaults. Integrated mode needs
+# ``AEGIS_CLIENT_ADDRESS=peer``; relay mode needs ``relay-trusted`` with valid
+# ``AEGIS_RELAY_TRUSTED_CIDRS`` or identity is unavailable; ``AEGIS_ADMIN_SOURCE_CIDRS`` unset
+# means no source policy. Invalid values refuse start-up (``apidev.identity_wsgi``, the
+# ``identity`` system check). The identity tests set these per test (``conftest.py``).
+AEGIS_PROXY_MODE = os.environ.get("AEGIS_PROXY_MODE") or None
+AEGIS_CLIENT_ADDRESS = os.environ.get("AEGIS_CLIENT_ADDRESS") or None
+AEGIS_RELAY_TRUSTED_CIDRS = os.environ.get("AEGIS_RELAY_TRUSTED_CIDRS")
+AEGIS_ADMIN_SOURCE_CIDRS = os.environ.get("AEGIS_ADMIN_SOURCE_CIDRS")
 # D6 r3: new-key budget per kind and window (tests lower it to show the exact bound).
 AEGIS_IDENTITY_KEY_BUDGET = int(os.environ.get("AEGIS_IDENTITY_KEY_BUDGET", "10000"))
 

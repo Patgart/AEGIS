@@ -37,13 +37,20 @@ committed, and so that tests can drive every step without a terminal:
      before this change stay readable;
    - the commit records its PostgreSQL transaction id (``pg_current_xact_id()``) before any
      write; ``reconcile`` asks ``pg_xact_status`` on a new connection, which reads the commit
-     log and not a snapshot, and waits up to ``SETTLE_WAIT`` seconds for the transaction to
-     settle;
+     log and not a snapshot, and polls for up to ``SETTLE_WAIT`` seconds (a polling budget,
+     not an end-to-end timeout: connecting and each query take their own time, which
+     ``reconcile`` does not bound yet; DEC-029 requires bounding them before O1);
    - committed AND the completed event of this attempt visible: recovered (count from that
      event; ``superseded`` when the account's ``credential_version`` moved on since);
-     aborted and no event of this attempt: not changed; anything else (still in progress at
-     the bound, committed without visible evidence, status no longer available, database
-     unavailable): unknown.
+   - status no longer kept (``pg_xact_status`` NULL: the transaction is older than the commit
+     log PostgreSQL keeps): the attempt's own completion event, written atomically with the
+     credentials, is positive evidence on its own (recovered or superseded); without it:
+     unknown (``status-unavailable``), never "not changed";
+   - aborted and no event of this attempt: not changed (the only way to establish no change
+     after an uncertain commit);
+   - anything else (still in progress when the budget is spent, committed without visible
+     evidence, an aborted transaction with an event, another account, database unavailable):
+     unknown.
 
    While the result is unknown, nothing is reported as unchanged or recovered, no aborted
    event is written and the operator is told not to run recovery again before a check
@@ -140,7 +147,8 @@ before_commit: Callable[[], None] | None = None
 #: within this time is a known rollback (``database-error``), not an indefinite wait.
 LOCK_TIMEOUT = "10s"
 
-#: Upper bound (seconds) for ``reconcile`` to wait until the attempt's transaction settles.
+#: Polling budget (seconds) of ``reconcile`` for the attempt's transaction to settle. Not an
+#: end-to-end timeout: connection and query time come on top (to be bounded before O1).
 SETTLE_WAIT = 30.0
 SETTLE_POLL = 0.2
 
@@ -498,10 +506,12 @@ def reconcile(
 ) -> Check:
     """Establish the result of one recovery attempt (F-053, read-only).
 
-    Waits at most ``wait`` seconds (default ``SETTLE_WAIT``) for the attempt's transaction to
-    settle. Success needs the committed transaction AND the attempt's own completion event;
-    no change needs the aborted transaction and no event of the attempt. Anything else is
-    ``unknown``. Database errors propagate: the caller reports the result as unknown.
+    Polls for at most ``wait`` seconds (default ``SETTLE_WAIT``; a polling budget, not an
+    end-to-end timeout) for the attempt's transaction to settle. Success needs the attempt's
+    own completion event AND either the committed transaction or, when the status is no
+    longer kept (NULL), nothing more; no change needs the aborted transaction and no event of
+    the attempt. Anything else is ``unknown``. Database errors propagate: the caller reports
+    the result as unknown.
     """
     connection.close()  # never reuse a connection whose COMMIT was not acknowledged
     bound = SETTLE_WAIT if wait is None else wait

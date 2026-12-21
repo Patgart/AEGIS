@@ -20,9 +20,21 @@ sealed with the key ring), the password-verified context's ID, and after sign-in
 user and the registry row (``SessionRecord``). None of it is sent to the client beyond the
 draft's response members.
 
-Client address (I2 boundary): ``REMOTE_ADDR`` as explicit trusted synthetic input; the
-production policy (``X-Aegis-Client-Ip`` from Caddy, relay attestation, admin source policy) is
-I3 (COORD-20261221-PO-004).
+Client address and source policy (I3b, ADR-034 D7/D8, ``identity.boundary``): the client
+address is only Caddy's ``X-Aegis-Client-Ip``; a missing or invalid value is 400 on the
+operations that need it for admission. With ``AEGIS_ADMIN_SOURCE_CIDRS`` set, an address outside
+it gets 403 ``source-not-allowed`` before admission and before any credential is read, on every
+operation that verifies credentials or uses a session's administrator capability: setup token
+and completion, both sign-in steps, TOTP re-enrolment start and confirmation; a session used
+from an outside address is not authenticated there (``getCurrentSession`` 401, revision 5).
+Sign-out (``deleteSession``) is never refused: it only removes privilege.
+
+Relay mode without the client-address attestation (D7, DEC-029): the handlers of the operations
+that verify credentials or use a session are not invoked and answer a fixed 503
+``identity-unavailable`` (setup token and completion, both sign-in steps, re-enrolment start and
+confirmation); ``getCurrentSession`` answers 401 (revision 5). ``deleteSession`` still signs out,
+and ``getAuthCsrf`` and ``getSetupState``, which verify nothing, still answer (the draft
+declares no 503 for them). Readiness reports the reason.
 """
 
 from __future__ import annotations
@@ -44,7 +56,7 @@ from rest_framework.response import Response
 from aegis.api.boundary import ProtectedAPIView, enforce_json_body, enforce_unsafe_request
 from aegis.api.problems import CHALLENGE, PROBLEM_MEDIA_TYPE, FieldError, ProblemError
 from aegis.api.request_id import request_id_of
-from identity import admission, clock, enrolment, keyring, signin, totp
+from identity import admission, boundary, clock, enrolment, keyring, signin, totp
 from identity.enrolment import Origin, SetupContext
 from identity.models import Account, PendingSecondFactor, SessionLevel, SessionRecord, TotpDevice
 from identity.problems import (
@@ -52,6 +64,7 @@ from identity.problems import (
     identity_unavailable,
     invalid_credentials,
     setup_refused,
+    source_not_allowed,
     too_many_attempts,
 )
 
@@ -139,18 +152,40 @@ def parse_body(
 
 
 def client_address(request: Request) -> str:
-    """I2: ``REMOTE_ADDR`` (explicit trusted synthetic input; I3 replaces it)."""
-    address = request._request.META.get("REMOTE_ADDR") or ""
+    """The client address from Caddy's header (D7), checked against the source policy (D8).
+
+    400 when the header is missing or invalid (the operation needs the address for
+    admission); 403 ``source-not-allowed`` when it is outside ``AEGIS_ADMIN_SOURCE_CIDRS``.
+    Both come before admission and before any credential is read.
+    """
+    address = boundary.client_address(request._request.META)
+    if address is None:
+        raise ProblemError(400, "validation-error", "The client address is not available.")
     try:
         admission.address_key(address)
     except admission.InvalidAddressError:
         raise ProblemError(
             400, "validation-error", "The client address is not available."
         ) from None
+    if not boundary.source_allowed(boundary.current(), address):
+        raise source_not_allowed()
     return address
 
 
-def origin_of(request: Request, address: str) -> Origin:
+def require_allowed_source(request: Request) -> None:
+    """D8 for session operations that need no address otherwise: an unknown address is
+    outside the policy (fail closed)."""
+    address = boundary.client_address(request._request.META)
+    if not boundary.source_allowed(boundary.current(), address):
+        raise source_not_allowed()
+
+
+def event_address(request: Request) -> str | None:
+    """The client address for an event where none is required (sign-out); None if unknown."""
+    return boundary.client_address(request._request.META)
+
+
+def origin_of(request: Request, address: str | None) -> Origin:
     return Origin("anonymous", address, request_id_of(request._request))
 
 
@@ -197,11 +232,29 @@ def current_record(request: Request, now: datetime) -> SessionRecord | None:
     return signin.resolve(session.session_key, session.get("_auth_user_id"), now)
 
 
+#: What an operation does while identity is unavailable (relay without attestation, D7).
+UNAVAILABLE = "identity-unavailable"
+UNAUTHENTICATED = "unauthenticated"
+INVOKE = "invoke"
+
+
 class IdentityView(ProtectedAPIView):
     """No DRF authentication: each operation resolves the session itself, in ADR-014 order."""
 
     authentication_classes = ()
     permission_classes = (AllowAny,)
+    #: Per method; default: fixed 503 ``identity-unavailable`` without invoking the handler.
+    when_unavailable: dict[str, str] = {}  # noqa: RUF012 - read-only class constant
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        if boundary.current().available:
+            return
+        action = self.when_unavailable.get(request.method or "", UNAVAILABLE)
+        if action == UNAUTHENTICATED:
+            raise NotAuthenticated
+        if action == UNAVAILABLE:
+            raise identity_unavailable()
 
     def handle_exception(self, exc: Exception) -> Response:
         if isinstance(exc, IdentityProblemError):
@@ -249,6 +302,8 @@ def _admitted(fn: Callable[[], Any]) -> Any:
 
 
 class SetupStateView(IdentityView):
+    when_unavailable = {"GET": INVOKE}  # noqa: RUF012 - reads state only, verifies nothing
+
     def get(self, request: Request) -> Response:
         if enrolment.state() == "open":
             return Response({"state": "open"})
@@ -271,6 +326,8 @@ class SetupStateView(IdentityView):
 
 class AuthCsrfView(IdentityView):
     """``getAuthCsrf``: the CSRF token before sign-in (login CSRF, ADR-014)."""
+
+    when_unavailable = {"GET": INVOKE}  # noqa: RUF012 - issues a CSRF token only
 
     def get(self, request: Request) -> Response:
         return Response({"csrf_token": get_token(request._request)})
@@ -414,10 +471,15 @@ class SetupCompleteView(IdentityView):
 class SessionView(IdentityView):
     """``getCurrentSession``, ``createSession`` (first sign-in step) and ``deleteSession``."""
 
+    when_unavailable = {"GET": UNAUTHENTICATED, "DELETE": INVOKE}  # noqa: RUF012
+
     def get(self, request: Request) -> Response:
         record = current_record(request, clock.now())
         if record is None or record.level != SessionLevel.AUTHENTICATED:
             raise NotAuthenticated
+        address = boundary.client_address(request._request.META)
+        if not boundary.source_allowed(boundary.current(), address):
+            raise NotAuthenticated  # revision 5 declares no 403 here (D8 without a bypass)
         return Response(session_body(request._request, record))
 
     def post(self, request: Request) -> Response:
@@ -459,7 +521,7 @@ class SessionView(IdentityView):
         signin.sign_out(
             record,
             clock=lambda: now,
-            origin=origin_of(request, django_request.META.get("REMOTE_ADDR", "")),
+            origin=origin_of(request, event_address(request)),
         )
         pending = django_request.session.get(PENDING_KEY)
         if pending:
@@ -522,6 +584,7 @@ class TotpEnrolmentView(IdentityView):
         record = self.require_session(
             request, now, SessionLevel.AUTHENTICATED, SessionLevel.RESTRICTED_RECOVERY
         )
+        require_allowed_source(request)
         try:
             new = signin.start_totp_enrolment(record, now=now)
         except signin.IdentityUnavailableError:

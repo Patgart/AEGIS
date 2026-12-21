@@ -37,8 +37,10 @@ An interruption (Ctrl-C) while the commit runs is deferred until the outcome is 
 reported; Ctrl-C before that point is a known rollback.
 
 ``--check R`` reports, without changing anything, the result of the attempt with reference
-``R`` (printed with an unknown outcome), waiting up to ``identity.recovery.SETTLE_WAIT``
-seconds for its transaction to settle.
+``R`` (printed with an unknown outcome), polling for up to ``identity.recovery.SETTLE_WAIT``
+seconds for its transaction to settle (a polling budget; connection and query time come on
+top). A transaction too old for PostgreSQL's status is decided by the attempt's own completion
+event alone; without that event the result stays unknown.
 
 Exit codes: 0 recovered, 1 not changed, 2 usage, 3 unknown, 4 recovered then changed again.
 """

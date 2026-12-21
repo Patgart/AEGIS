@@ -59,6 +59,7 @@ class Server:
         headers = {
             "Host": HOST,
             "X-Forwarded-Proto": "https",
+            "X-Aegis-Client-Ip": "127.0.0.1",
             "Origin": ORIGIN,
             "Content-Type": "application/json",
         }
@@ -107,6 +108,8 @@ def server(tmp_path: Path, settings: Settings) -> Iterator[Server]:
         "AEGIS_TEST_PG_DSN": dsn,
         "AEGIS_SECRET_KEY": secrets.token_urlsafe(64),
         "AEGIS_IDENTITY_KEYRING_DIR": str(ring),
+        "AEGIS_PROXY_MODE": "integrated",
+        "AEGIS_CLIENT_ADDRESS": "peer",
     }
     errors = tempfile.TemporaryFile(mode="w+")  # noqa: SIM115 - closed below
     # Fixed arguments and the current interpreter's gunicorn; no external input.
@@ -115,7 +118,7 @@ def server(tmp_path: Path, settings: Settings) -> Iterator[Server]:
             sys.executable,
             "-m",
             "gunicorn",
-            "aegis.wsgi",
+            "apidev.identity_wsgi:application",
             "--bind",
             f"127.0.0.1:{port}",
             "--workers",

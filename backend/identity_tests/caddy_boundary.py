@@ -1,0 +1,722 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""WP-004 I3b fixture run (COORD-20261221-PO-010): the identity boundary behind real Caddy.
+
+Not product code and not shipped. It starts the internal identity profile with gunicorn
+(``apidev.identity_wsgi``) three times on this host, with the configurations of ADR-034 D7/D8:
+
+- ``A``: integrated mode, ``AEGIS_CLIENT_ADDRESS=peer``, admin source policy 172.31.250.32/28;
+- ``B``: relay mode, ``relay-trusted``, ``AEGIS_RELAY_TRUSTED_CIDRS=172.31.250.10/32``, the
+  same source policy;
+- ``C``: relay mode without the attestation (identity unavailable).
+
+In front of them run disposable containers on a private probe network: the pinned official
+Caddy image in integrated mode (to ``A``), in relay mode with mTLS client authentication and
+the ``servers`` block rendered by ``identity.boundary.render_relay_servers_block`` from
+validated CIDRs (to ``B``, and to ``C``), a control Caddy without the ``X-Aegis-Client-Ip``
+``header_up`` (to ``A``), and an nginx operator-proxy fixture holding the operator client
+certificate. Clients are short-lived curl containers with fixed addresses. Throwaway PKI;
+everything is removed at the end. A fresh database ``i3b_boundary`` is created on the
+PostgreSQL server of ``AEGIS_TEST_PG_DSN`` and dropped afterwards.
+
+Each case checks the HTTP status and problem code the client gets, and in the database the
+security event's client address and the admission counters (a refused request must take no
+slot and write no event). Synthetic data only.
+
+Usage (from ``backend/``, K1 environment): ``python -m identity_tests.caddy_boundary
+--caddy <image> --nginx <image>``. Exit status 0 only if every case passes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+BACKEND = Path(__file__).resolve().parents[1]
+P = "i3b"
+SUBNET = "172.31.250.0/24"
+NGINX_IP = "172.31.250.10"
+POLICY = "172.31.250.32/28"
+INSIDE = "172.31.250.40"
+INSIDE_2 = "172.31.250.41"
+OUTSIDE = "172.31.250.60"
+HOST = "aegis.example.test"
+DB = "i3b_boundary"
+# Paths inside the short-lived client container (never on this host).
+JAR, CSRF_FILE, OUT_FILE = "/tmp/j", "/tmp/csrf", "/tmp/out"  # noqa: S108
+
+UPSTREAM = """(upstream) {{
+\treverse_proxy host.docker.internal:{port} {{
+\t\theader_up X-Forwarded-Proto https
+\t\theader_up -Forwarded
+\t\theader_up -X-Real-IP
+\t\theader_up -X-Forwarded-Port
+{client_ip}\t}}
+}}
+"""
+CLIENT_IP_LINE = "\t\theader_up X-Aegis-Client-Ip {client_ip}\n"
+
+
+def run(*args: str, check: bool = True, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    # Fixed programs (docker, openssl) with arguments built here; no external input.
+    return subprocess.run(list(args), check=check, capture_output=True, text=True, **kwargs)
+
+
+def caddyfile(port: int, *, relay: str | None, header: bool = True) -> str:
+    from identity import boundary
+
+    globals_ = "{\n\tadmin off\n\tauto_https disable_redirects\n\tskip_install_trust\n"
+    tls = "\ttls /certs/server.pem /certs/server.key\n"
+    if relay is not None:
+        globals_ += boundary.render_relay_servers_block(boundary.validate_relay_cidrs(relay))
+        tls = (
+            "\ttls /certs/server.pem /certs/server.key {\n\t\tclient_auth {\n"
+            "\t\t\tmode require_and_verify\n"
+            "\t\t\ttrust_pool file /certs/operator-client-ca.pem\n\t\t}\n\t}\n"
+        )
+    globals_ += "}\n"
+    upstream = UPSTREAM.format(port=port, client_ip=CLIENT_IP_LINE if header else "")
+    return f"{globals_}{upstream}{HOST}:443 {{\n{tls}\timport upstream\n}}\n"
+
+
+NGINX_CONF = """events {}
+http {
+\tserver {
+\t\tlisten 443 ssl;
+\t\tserver_name HOST;
+\t\tssl_certificate /certs/server.pem;
+\t\tssl_certificate_key /certs/server.key;
+LOCATIONS\t}
+}
+""".replace("HOST", HOST)
+LOCATION = """\t\tlocation /NAME/ {
+\t\t\tproxy_pass https://TARGET/;
+\t\t\tproxy_set_header Host HOST;
+\t\t\tproxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+\t\t\tproxy_ssl_server_name on;
+\t\t\tproxy_ssl_name HOST;
+\t\t\tproxy_ssl_verify on;
+\t\t\tproxy_ssl_trusted_certificate /certs/ca.pem;
+\t\t\tproxy_ssl_certificate /certs/client.pem;
+\t\t\tproxy_ssl_certificate_key /certs/client.key;
+\t\t}
+""".replace("HOST", HOST)
+
+
+def pki(work: Path) -> None:
+    def ossl(*args: str) -> None:
+        run("openssl", *args, cwd=work)
+
+    ec = ("-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes")
+    ossl(
+        "req",
+        "-x509",
+        *ec,
+        "-days",
+        "1",
+        "-subj",
+        "/CN=i3b-ca",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+    )
+    ossl("req", *ec, "-subj", f"/CN={HOST}", "-keyout", "server.key", "-out", "server.csr")
+    (work / "san.ext").write_text(f"subjectAltName=DNS:{HOST}\n")
+    ossl(
+        "x509",
+        "-req",
+        "-in",
+        "server.csr",
+        "-CA",
+        "ca.pem",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-days",
+        "1",
+        "-extfile",
+        "san.ext",
+        "-out",
+        "server.pem",
+    )
+    ossl(
+        "req",
+        "-x509",
+        *ec,
+        "-days",
+        "1",
+        "-subj",
+        "/CN=operator-client-ca",
+        "-keyout",
+        "opca.key",
+        "-out",
+        "operator-client-ca.pem",
+    )
+    ossl("req", *ec, "-subj", "/CN=operator-proxy", "-keyout", "client.key", "-out", "client.csr")
+    ossl(
+        "x509",
+        "-req",
+        "-in",
+        "client.csr",
+        "-CA",
+        "operator-client-ca.pem",
+        "-CAkey",
+        "opca.key",
+        "-CAcreateserial",
+        "-days",
+        "1",
+        "-out",
+        "client.pem",
+    )
+    ossl(
+        "req",
+        "-x509",
+        *ec,
+        "-days",
+        "1",
+        "-subj",
+        "/CN=rogue",
+        "-keyout",
+        "rogue.key",
+        "-out",
+        "rogue.pem",
+    )
+    for item in work.iterdir():
+        item.chmod(0o644)
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("0.0.0.0", 0))  # noqa: S104 - reachable from the probe containers only
+        return int(probe.getsockname()[1])
+
+
+@dataclass
+class App:
+    name: str
+    port: int
+    proc: subprocess.Popen[bytes]
+    log: Path
+
+
+def start_app(name: str, env: dict[str, str], work: Path) -> App:
+    port = free_port()
+    log = work / f"app-{name}.log"
+    handle = log.open("wb")
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "gunicorn",
+            "apidev.identity_wsgi:application",
+            "--bind",
+            f"0.0.0.0:{port}",
+            "--workers",
+            "1",
+            "--no-control-socket",
+        ],
+        env=env,
+        cwd=BACKEND,
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+    )
+    for _ in range(100):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                break
+        except OSError:
+            time.sleep(0.1)
+    if proc.poll() is not None:
+        raise SystemExit(f"app {name} did not start:\n{log.read_text()}")
+    return App(name, port, proc, log)
+
+
+class Fixture:
+    def __init__(self, caddy: str, nginx: str, dsn: str) -> None:
+        self.caddy = caddy
+        self.nginx = nginx
+        self.admin = conninfo_to_dict(dsn)
+        self.work = Path(tempfile.mkdtemp(prefix="i3b-"))
+        self.apps: list[App] = []
+        self.containers: list[str] = []
+        self.results: list[tuple[str, bool, str]] = []
+
+    # --- database ------------------------------------------------------------------------
+    def admin_conn(self, dbname: str) -> psycopg.Connection[Any]:
+        params = {k: str(v) for k, v in {**self.admin, "dbname": dbname}.items() if v}
+        return psycopg.connect(make_conninfo(**params), autocommit=True)
+
+    def create_db(self) -> str:
+        with self.admin_conn(str(self.admin.get("dbname", "postgres"))) as conn:
+            conn.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(DB)))
+            conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(DB)))
+        return make_conninfo(**{k: str(v) for k, v in {**self.admin, "dbname": DB}.items() if v})
+
+    def drop_db(self) -> None:
+        with self.admin_conn(str(self.admin.get("dbname", "postgres"))) as conn:
+            conn.execute(
+                sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(DB))
+            )
+
+    def counts(self) -> tuple[int, int]:
+        with self.admin_conn(DB) as conn:
+            counters = conn.execute("SELECT count(*) FROM identity_admissioncounter").fetchone()
+            events = conn.execute("SELECT count(*) FROM identity_securityevent").fetchone()
+        assert counters is not None and events is not None
+        return int(counters[0]), int(events[0])
+
+    def last_event_address(self) -> str | None:
+        with self.admin_conn(DB) as conn:
+            row = conn.execute(
+                "SELECT host(client_address) FROM identity_securityevent ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        return None if row is None else row[0]
+
+    # --- containers ------------------------------------------------------------------------
+    def docker(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+        return run("docker", *args, check=check, timeout=120)
+
+    def container(
+        self, name: str, ip: str, image: str, *mounts: str, args: tuple[str, ...] = ()
+    ) -> None:
+        full = f"{P}-{name}"
+        volumes = [x for m in mounts for x in ("-v", m)]
+        self.docker(
+            "run",
+            "-d",
+            "--name",
+            full,
+            "--network",
+            f"{P}-front",
+            "--ip",
+            ip,
+            "--add-host",
+            "host.docker.internal:host-gateway",
+            *volumes,
+            *args,
+            image,
+        )
+        self.containers.append(full)
+
+    def cleanup(self) -> None:
+        for name in self.containers:
+            self.docker("rm", "-f", name, check=False)
+        self.docker("network", "rm", f"{P}-front", check=False)
+        for app in self.apps:
+            app.proc.terminate()
+            try:
+                app.proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                app.proc.kill()
+        self.drop_db()
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def setup(self) -> None:
+        pki(self.work)
+        dsn = self.create_db()
+        base = {
+            k: v
+            for k, v in os.environ.items()
+            if not k.startswith("AEGIS_") and k != "DJANGO_SETTINGS_MODULE"
+        }
+        base |= {
+            "DJANGO_SETTINGS_MODULE": "apidev.identity_settings",
+            "PYTHONPATH": os.pathsep.join([str(BACKEND / "src"), str(BACKEND)]),
+            "AEGIS_TEST_PG_DSN": dsn,
+            "AEGIS_SECRET_KEY": secrets.token_urlsafe(48),
+            "AEGIS_ALLOWED_HOSTS": HOST,
+        }
+        migrate = subprocess.run(
+            [sys.executable, "-m", "django", "migrate", "--no-input", "-v", "0"],
+            env={**base, "AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"},
+            cwd=BACKEND,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if migrate.returncode != 0:
+            raise SystemExit(f"migrate failed:\n{migrate.stderr}")
+        configs = {
+            "A": {
+                "AEGIS_PROXY_MODE": "integrated",
+                "AEGIS_CLIENT_ADDRESS": "peer",
+                "AEGIS_ADMIN_SOURCE_CIDRS": POLICY,
+            },
+            "B": {
+                "AEGIS_PROXY_MODE": "relay",
+                "AEGIS_CLIENT_ADDRESS": "relay-trusted",
+                "AEGIS_RELAY_TRUSTED_CIDRS": f"{NGINX_IP}/32",
+                "AEGIS_ADMIN_SOURCE_CIDRS": POLICY,
+            },
+            "C": {"AEGIS_PROXY_MODE": "relay"},
+        }
+        ports = {}
+        for name, values in configs.items():
+            app = start_app(name, {**base, **values}, self.work)
+            self.apps.append(app)
+            ports[name] = app.port
+        files = {
+            "Caddyfile.int": caddyfile(ports["A"], relay=None),
+            "Caddyfile.relay": caddyfile(ports["B"], relay=f"{NGINX_IP}/32"),
+            "Caddyfile.unattested": caddyfile(ports["C"], relay=f"{NGINX_IP}/32"),
+            "Caddyfile.noheader": caddyfile(ports["A"], relay=None, header=False),
+        }
+        for name, text in files.items():
+            (self.work / name).write_text(text)
+        locations = "".join(
+            LOCATION.replace("NAME", name).replace("TARGET", target)
+            for name, target in (("relay", "relay"), ("unattested", "unattested"))
+        )
+        (self.work / "nginx.conf").write_text(NGINX_CONF.replace("LOCATIONS", locations))
+        for item in self.work.iterdir():
+            item.chmod(0o644)
+        self.docker("network", "create", "--subnet", SUBNET, f"{P}-front")
+        certs = f"{self.work}:/certs:ro"
+        for name, ip, conf in (
+            ("int", "172.31.250.21", "Caddyfile.int"),
+            ("relay", "172.31.250.22", "Caddyfile.relay"),
+            ("unattested", "172.31.250.23", "Caddyfile.unattested"),
+            ("noheader", "172.31.250.24", "Caddyfile.noheader"),
+        ):
+            self.container(
+                name, ip, self.caddy, certs, f"{self.work / conf}:/etc/caddy/Caddyfile:ro"
+            )
+        self.container(
+            "nginx",
+            NGINX_IP,
+            self.nginx,
+            certs,
+            f"{self.work / 'nginx.conf'}:/etc/nginx/nginx.conf:ro",
+            args=("--add-host", "relay:172.31.250.22", "--add-host", "unattested:172.31.250.23"),
+        )
+        time.sleep(4)
+
+    # --- clients ---------------------------------------------------------------------------
+    def client(
+        self,
+        ip: str,
+        target: str,
+        prefix: str = "",
+        tls: tuple[str, ...] = (),
+        spoof: bool = False,
+        body: dict[str, str] | None = None,
+    ) -> tuple[int, Any]:
+        """CSRF token, then ``createSession``: returns (HTTP status or -curl exit, body)."""
+        payload = json.dumps(
+            body or {"username": "nobody-" + secrets.token_hex(4), "password": "synthetic-wrong-pw"}
+        )
+        forged = (
+            [
+                "-H",
+                "X-Forwarded-For: 203.0.113.7",
+                "-H",
+                "X-Aegis-Client-Ip: 198.51.100.9",
+                "-H",
+                "Forwarded: for=192.0.2.1",
+                "-H",
+                "X-Real-IP: 192.0.2.2",
+            ]
+            if spoof
+            else []
+        )
+        base = f"https://{HOST}{prefix}"
+        common = [
+            "curl",
+            "-sS",
+            "--max-time",
+            "10",
+            "--cacert",
+            "/certs/ca.pem",
+            *tls,
+            *forged,
+            "--resolve",
+            f"{HOST}:443:{target}",
+            "-c",
+            JAR,
+            "-b",
+            JAR,
+        ]
+        first = shlex.join([*common, f"{base}/api/v1/auth/csrf", "-o", CSRF_FILE])
+        second = shlex.join(
+            [
+                *common,
+                "-o",
+                OUT_FILE,
+                "-w",
+                "%{http_code}",
+                "-H",
+                "Origin: https://" + HOST,
+                "-H",
+                "Content-Type: application/json",
+                "--data",
+                payload,
+                f"{base}/api/v1/session",
+            ]
+        )
+        script = (
+            f"{first} || exit $?; "
+            'tok=$(sed \'s/.*"csrf_token": *"\\([^"]*\\)".*/\\1/\' /tmp/csrf); '
+            f'{second} -H "X-CSRFToken: $tok" || exit $?; echo; cat /tmp/out'
+        )
+        name = f"{P}-client-{secrets.token_hex(3)}"
+        done = self.docker(
+            "run",
+            "--rm",
+            "--name",
+            name,
+            "--network",
+            f"{P}-front",
+            "--ip",
+            ip,
+            "-v",
+            f"{self.work}:/certs:ro",
+            "--entrypoint",
+            "sh",
+            self.nginx,
+            "-c",
+            script,
+            check=False,
+        )
+        if done.returncode != 0:
+            return -done.returncode, done.stderr.strip()[:160]
+        status, _, rest = done.stdout.partition("\n")
+        try:
+            return int(status), json.loads(rest) if rest.strip() else None
+        except ValueError:
+            return 0, done.stdout[:160]
+
+    def case(self, name: str, ok: bool, detail: str) -> None:
+        self.results.append((name, ok, detail))
+        print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}", flush=True)
+
+    def address_case(self, name: str, ip: str, target: str, want: str, **kw: Any) -> None:
+        before = self.counts()
+        status, _ = self.client(ip, target, **kw)
+        seen = self.last_event_address()
+        after = self.counts()
+        ok = status == 401 and seen == want and after[1] == before[1] + 1
+        self.case(name, ok, f"client={ip} status={status} event address={seen} want={want}")
+
+    def refused_case(
+        self, name: str, ip: str, target: str, status_want: int, code: str | None, **kw: Any
+    ) -> None:
+        before = self.counts()
+        status, body = self.client(ip, target, **kw)
+        after = self.counts()
+        got_code = body.get("code") if isinstance(body, dict) else None
+        leaks = isinstance(body, dict) and set(body) - {
+            "type",
+            "title",
+            "status",
+            "code",
+            "request_id",
+            "detail",
+            "errors",
+        }
+        ok = status == status_want and got_code == code and after == before and not leaks
+        self.case(
+            name,
+            ok,
+            f"client={ip} status={status} code={got_code} counters/events "
+            f"{before}->{after} (must not change)",
+        )
+
+    def tls_case(self, name: str, ip: str, target: str, tls: tuple[str, ...]) -> None:
+        before = self.counts()
+        status, _ = self.client(ip, target, tls=tls)
+        ok = status in (-35, -56) and self.counts() == before
+        self.case(name, ok, f"client={ip} curl exit {-status if status < 0 else status}")
+
+    def readiness_case(self, name: str, target: str, prefix: str, want: dict[str, Any]) -> None:
+        name_ = f"{P}-client-{secrets.token_hex(3)}"
+        done = self.docker(
+            "run",
+            "--rm",
+            "--name",
+            name_,
+            "--network",
+            f"{P}-front",
+            "--ip",
+            INSIDE,
+            "-v",
+            f"{self.work}:/certs:ro",
+            "--entrypoint",
+            "curl",
+            self.nginx,
+            "-sS",
+            "--max-time",
+            "10",
+            "--cacert",
+            "/certs/ca.pem",
+            "--resolve",
+            f"{HOST}:443:{target}",
+            f"https://{HOST}{prefix}/readyz",
+            check=False,
+        )
+        try:
+            identity = json.loads(done.stdout).get("identity")
+        except ValueError:
+            identity = None
+        self.case(name, identity == want, f"identity={identity}")
+
+    def run_cases(self) -> None:
+        relay_cert = ("--cert", "/certs/client.pem", "--key", "/certs/client.key")
+        rogue = ("--cert", "/certs/rogue.pem", "--key", "/certs/rogue.key")
+        print("== integrated mode (Caddy -> app A: peer, policy " + POLICY + ")")
+        self.address_case("I1 plain request keyed on the TCP peer", INSIDE, "172.31.250.21", INSIDE)
+        self.address_case(
+            "I2 spoofed forwarding headers ignored", INSIDE, "172.31.250.21", INSIDE, spoof=True
+        )
+        self.refused_case(
+            "I3 outside the source policy: 403 before admission",
+            OUTSIDE,
+            "172.31.250.21",
+            403,
+            "source-not-allowed",
+        )
+        self.refused_case(
+            "I4 outside, spoofing an allowed address",
+            OUTSIDE,
+            "172.31.250.21",
+            403,
+            "source-not-allowed",
+            spoof=True,
+        )
+        self.readiness_case(
+            "I5 readiness",
+            "172.31.250.21",
+            "",
+            {
+                "state": "available",
+                "reason": None,
+                "proxy_mode": "integrated",
+                "admin_source_policy": "enforced (1 networks)",
+            },
+        )
+        print("== relay mode (operator proxy -> Caddy mTLS, trusted 172.31.250.10/32, strict)")
+        self.address_case(
+            "R1 via operator proxy: appended client", INSIDE, NGINX_IP, INSIDE, prefix="/relay"
+        )
+        self.address_case(
+            "R2 via operator proxy, spoofed headers ignored",
+            INSIDE,
+            NGINX_IP,
+            INSIDE,
+            prefix="/relay",
+            spoof=True,
+        )
+        self.address_case(
+            "R3 operator certificate from an untrusted peer: own address",
+            INSIDE_2,
+            "172.31.250.22",
+            INSIDE_2,
+            tls=relay_cert,
+            spoof=True,
+        )
+        self.tls_case(
+            "R4 direct without client certificate: TLS refused", INSIDE, "172.31.250.22", ()
+        )
+        self.tls_case(
+            "R5 direct with rogue client certificate: TLS refused", INSIDE, "172.31.250.22", rogue
+        )
+        self.refused_case(
+            "R6 outside the source policy via proxy: 403",
+            OUTSIDE,
+            NGINX_IP,
+            403,
+            "source-not-allowed",
+            prefix="/relay",
+        )
+        self.refused_case(
+            "R7 outside, spoofing an allowed X-Forwarded-For",
+            OUTSIDE,
+            NGINX_IP,
+            403,
+            "source-not-allowed",
+            prefix="/relay",
+            spoof=True,
+        )
+        print("== relay mode without attestation (app C)")
+        self.refused_case(
+            "U1 identity unavailable: fixed 503",
+            INSIDE,
+            NGINX_IP,
+            503,
+            "identity-unavailable",
+            prefix="/unattested",
+        )
+        self.readiness_case(
+            "U2 readiness says why",
+            NGINX_IP,
+            "/unattested",
+            {
+                "state": "unavailable",
+                "reason": "relay client address not configured",
+                "proxy_mode": "relay",
+                "admin_source_policy": "unset",
+            },
+        )
+        print("== control: Caddy without the X-Aegis-Client-Ip header_up (app A)")
+        self.refused_case(
+            "N1 no Caddy value: 400, fail closed", INSIDE, "172.31.250.24", 400, "validation-error"
+        )
+        # Hazard control: the app cannot tell a Caddy-written value from a client value that a
+        # misconfigured Caddy passes through; the forged 198.51.100.9 is used (outside the
+        # policy here, so 403). The product Caddyfile must overwrite the header (D7, O1).
+        self.refused_case(
+            "N2 control (hazard): without header_up a forged value reaches the app",
+            INSIDE,
+            "172.31.250.24",
+            403,
+            "source-not-allowed",
+            spoof=True,
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--caddy", required=True)
+    parser.add_argument("--nginx", required=True)
+    args = parser.parse_args()
+    dsn = os.environ.get("AEGIS_TEST_PG_DSN")
+    if not dsn:
+        raise SystemExit("AEGIS_TEST_PG_DSN is required (a disposable PostgreSQL)")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "apidev.identity_settings")
+    os.environ.setdefault("AEGIS_SECRET_KEY", secrets.token_urlsafe(48))  # this process only
+    sys.path[:0] = [str(BACKEND / "src"), str(BACKEND)]
+    import django
+
+    django.setup()
+    fixture = Fixture(args.caddy, args.nginx, dsn)
+    try:
+        fixture.setup()
+        fixture.run_cases()
+        caddy = fixture.docker("exec", f"{P}-int", "caddy", "version").stdout.strip()
+        nginx = fixture.docker("exec", f"{P}-nginx", "nginx", "-v").stderr.strip()
+        print(f"caddy: {caddy}  nginx: {nginx}")
+    finally:
+        fixture.cleanup()
+    failed = [name for name, ok, _ in fixture.results if not ok]
+    total = len(fixture.results)
+    print(f"I3b Caddy boundary: {'PASS' if not failed else 'FAIL'} ({total - len(failed)}/{total})")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

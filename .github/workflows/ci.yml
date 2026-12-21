@@ -151,7 +151,7 @@ jobs:
     # Disposable official PostgreSQL service with synthetic data only. Two-connection
     # contention tests for the cancellation idempotency contract (ADR-014 rev. 4).
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         # Same official image and digest as the deployment baseline (deploy/bundle/compose.yaml).
@@ -236,7 +236,7 @@ jobs:
       - name: WP-004 I2 - separate hash-locked K1 test environment
         run: bash identity_tests/k1-env.sh "$RUNNER_TEMP/identity-k1"
 
-      - name: WP-004 I1-I3a - identity tests (PostgreSQL, K1 environment, gunicorn 2 workers, pty)
+      - name: WP-004 I1-I3b - identity tests (PostgreSQL, K1 environment, gunicorn 2 workers, pty)
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
           AEGIS_TEST_PG_REQUIRED: "1"
@@ -253,6 +253,17 @@ jobs:
           PG_PORT: "5432"
           K1_ENV: ${{ runner.temp }}/identity-k1
         run: bash identity_tests/migrations-pg.sh "$SERVICE_ID"
+
+      # COORD-20261221-PO-010: I3b client address and admin source policy behind real,
+      # disposable Caddy (pinned official image, integrated and mTLS relay) with an nginx
+      # operator-proxy fixture, throwaway PKI and a private probe network; removed afterwards.
+      - name: WP-004 I3b - identity boundary behind real Caddy (integrated, relay, controls)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: >-
+          uv run --no-sync python -m identity_tests.caddy_boundary
+          --caddy docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+          --nginx docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})

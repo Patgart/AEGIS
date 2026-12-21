@@ -28,9 +28,9 @@ The key digests are HMAC-SHA-256 under a subkey of ``SECRET_KEY`` (``salted_hmac
 table holds no username or address in clear; admission does not depend on the identity key
 ring, so a missing ring cannot open or close admission.
 
-Client address (I2 boundary): the caller passes it. In I2 the internal views take it from
-``REMOTE_ADDR`` as explicit trusted synthetic input; the production policy (Caddy's
-``X-Aegis-Client-Ip``, relay attestation) is I3 (COORD-20261221-PO-004).
+Client address: the caller passes it. The internal views take it from Caddy's
+``X-Aegis-Client-Ip`` through ``identity.boundary`` (I3b, ADR-034 D7), after the admin source
+policy (D8); admission never reads a header itself.
 """
 
 from __future__ import annotations
