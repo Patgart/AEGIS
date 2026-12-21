@@ -87,7 +87,12 @@ def load(directory: str | os.PathLike[str] | None = None) -> KeyRing:
             raise KeyRingUnavailableError("key ring has no key")
         marker = ring / "active"
         if marker.exists():
-            active_id = marker.read_text(encoding="ascii").strip()
+            try:
+                active_id = marker.read_bytes().decode("ascii").strip()
+            except UnicodeDecodeError:
+                # F-051: a malformed marker is an unavailable ring like any other deviation;
+                # the message never carries the marker's bytes.
+                raise KeyRingUnavailableError("active key marker is not ASCII") from None
         elif len(keys) == 1:
             active_id = next(iter(keys))
         else:

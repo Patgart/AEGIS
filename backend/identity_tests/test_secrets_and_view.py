@@ -174,9 +174,26 @@ def test_setup_state_refuses_other_methods() -> None:
     assert EnrolmentState.objects.get().state == "open"
 
 
-def test_the_429_of_get_setup_state_is_not_served() -> None:
-    """Recorded gap (I2): the draft declares 429 (rate-limited) on getSetupState, a read that
-    verifies nothing. D6 admission applies before verifications only, so I2 serves 200/404
-    here; whether the draft keeps this 429 is a PO decision for the revision 6 lock."""
-    statuses = set(draft()["paths"]["/api/v1/setup"]["get"]["responses"])
-    assert statuses == {"200", "404", "429", "default"}
+def test_draft_declares_429_only_where_admission_applies() -> None:
+    """DEC-029 on DEV-045 (a): the generic 429s on operations without a limiter are removed;
+    the D6 admission operations keep 429 too-many-attempts. getCurrentSession keeps its
+    revision 5 declaration (revision 5 is locked)."""
+    paths = draft()["paths"]
+    attempts = "#/components/responses/TooManyAttempts"
+    admission_ops = [
+        ("/api/v1/setup/token", "post"),
+        ("/api/v1/setup/complete", "post"),
+        ("/api/v1/session", "post"),
+        ("/api/v1/session/second_factor", "post"),
+        ("/api/v1/session/totp/confirm", "post"),
+    ]
+    for path, method in admission_ops:
+        assert paths[path][method]["responses"]["429"] == {"$ref": attempts}, path
+    for path, method in [
+        ("/api/v1/auth/csrf", "get"),
+        ("/api/v1/setup", "get"),
+        ("/api/v1/session/totp", "post"),
+        ("/api/v1/session", "delete"),
+    ]:
+        assert "429" not in paths[path][method]["responses"], path
+    assert set(paths["/api/v1/setup"]["get"]["responses"]) == {"200", "404", "default"}

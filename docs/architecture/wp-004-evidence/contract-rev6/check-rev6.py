@@ -7,11 +7,16 @@
    in components.x-aegis-csrf-policy; info.version must change.
 3. The repository's revision 5 convention rules (backend/tests/contract_rules.py) on the draft,
    with the revision 6 pre-authentication operations declared public and the self-service
-   TOTP operations declared self operations, as revision 6 proposes for contract_rules.py.
+   TOTP operations declared self operations, as revision 6 proposes for contract_rules.py;
+   the rule "every operation documents 429" is replaced by 4b for the new operations.
 4. Revision 6 rules for pre-authentication operations: every one is marked x-aegis-pre-auth;
-   unsafe ones need X-CSRFToken, the CSRF policy and a 403 that documents csrf-failed; every
-   one documents 429; 200/201 send Cache-Control: no-store; request bodies are closed;
-   no recovery operation exists (ADR-034 D9 r3).
+   unsafe ones need X-CSRFToken, the CSRF policy and a 403 that documents csrf-failed;
+   200/201 send Cache-Control: no-store; request bodies are closed; no recovery operation
+   exists (ADR-034 D9 r3).
+4b. 429 only where a limiter applies (DEC-029 on DEV-045 (a)): the operations that verify a
+   token, password or code (D6 admission) document 429 as TooManyAttempts; the new
+   operations without a limiter document no 429. getCurrentSession keeps its revision 5 429
+   (revision 5 is locked; see the I2 corrections evidence).
 5. Each new rule catches the defect it targets (mutations).
 
 Run from backend/: uv run --locked python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
@@ -28,6 +33,18 @@ BACKEND = HERE.parents[3] / "backend"
 sys.path.insert(0, str(BACKEND / "tests"))
 
 import contract_rules as rules  # noqa: E402
+
+ADMISSION = frozenset(
+    {
+        "verifySetupToken",
+        "completeSetup",
+        "createSession",
+        "verifySessionSecondFactor",
+        "confirmTotpEnrolment",
+    }
+)
+NO_LIMITER = frozenset({"getAuthCsrf", "getSetupState", "startTotpEnrolment", "deleteSession"})
+ATTEMPTS_REF = "#/components/responses/TooManyAttempts"
 
 DRAFT = HERE / "aegis-api-v1.rev6-draft.yaml"
 PRE_AUTH = frozenset(
@@ -86,10 +103,15 @@ def rev5_rules(spec: dict) -> list[str]:
         rules.PUBLIC_OPERATIONS, rules.SELF_OPERATIONS = saved
     # Revision 6 replaces exactly one revision 5 rule for marked pre-authentication operations:
     # "unauthenticated operations must be safe methods" becomes the CSRF rule set below.
+    # It also replaces "every operation documents 429" for the new operations without a
+    # limiter (DEC-029): limiter_rules forbids a 429 there and requires TooManyAttempts on the
+    # admission operations instead.
     allowed = set()
     for path, method, op in rules.operations(spec):
         if op.get("x-aegis-pre-auth") and method in rules.UNSAFE:
             allowed.add(f"{method.upper()} {path}: unauthenticated operations must be safe methods")
+        if op.get("operationId") in NO_LIMITER:
+            allowed.add(f"{method.upper()} {path}: 429 rate limiting must be documented")
     return [v for v in found if v not in allowed]
 
 
@@ -106,8 +128,6 @@ def pre_auth_rules(spec: dict) -> list[str]:
         if not (public and op.get("x-aegis-pre-auth")):
             continue
         responses = op.get("responses", {})
-        if "429" not in responses:
-            out.append(f"{where}: must document 429")
         for status in ("200", "201"):
             if status in responses and "Cache-Control" not in rules.resolve(spec, responses[status]).get("headers", {}):
                 out.append(f"{where}: {status} must send Cache-Control: no-store")
@@ -123,9 +143,26 @@ def pre_auth_rules(spec: dict) -> list[str]:
         body = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
         if body is not None and rules.resolve(spec, body).get("additionalProperties") is not False:
             out.append(f"{where}: request body must be closed")
+    out.extend(limiter_rules(spec))
     for path in spec["paths"]:
         if "recover" in path:
             out.append(f"{path}: emergency recovery must not be an API operation (ADR-034 D9 r3)")
+    return out
+
+
+def limiter_rules(spec: dict) -> list[str]:
+    out = []
+    seen = set()
+    for path, method, op in rules.operations(spec):
+        where = f"{method.upper()} {path}"
+        op_id = op.get("operationId", "")
+        seen.add(op_id)
+        answer = op.get("responses", {}).get("429")
+        if op_id in ADMISSION and (answer or {}).get("$ref") != ATTEMPTS_REF:
+            out.append(f"{where}: admission operation must document 429 TooManyAttempts")
+        if op_id in NO_LIMITER and answer is not None:
+            out.append(f"{where}: no limiter applies, so no 429 may be documented")
+    out.extend(f"{name}: operation missing" for name in sorted((ADMISSION | NO_LIMITER) - seen))
     return out
 
 
@@ -192,6 +229,28 @@ def main() -> int:
         "pre-auth 200 cacheable",
         rev6,
         lambda s: op(s, "/api/v1/auth/csrf", "get")["responses"]["200"]["headers"].pop("Cache-Control"),
+        pre_auth_rules,
+    )
+    mutation(
+        "429 on an operation without a limiter",
+        rev6,
+        lambda s: op(s, "/api/v1/auth/csrf", "get")["responses"].__setitem__(
+            "429", {"$ref": "#/components/responses/TooManyRequests"}
+        ),
+        pre_auth_rules,
+    )
+    mutation(
+        "admission operation without 429",
+        rev6,
+        lambda s: op(s, "/api/v1/session/totp/confirm", "post")["responses"].pop("429"),
+        pre_auth_rules,
+    )
+    mutation(
+        "admission 429 as generic rate-limited",
+        rev6,
+        lambda s: op(s, "/api/v1/session", "post")["responses"].__setitem__(
+            "429", {"$ref": "#/components/responses/TooManyRequests"}
+        ),
         pre_auth_rules,
     )
     print("contract revision 6 draft check: " + ("PASS" if not fails else "FAIL"))

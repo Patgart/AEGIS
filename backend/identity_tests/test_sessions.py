@@ -41,6 +41,7 @@ from identity_tests.support import (
     other_code,
     parity_errors,
     secret_bytes,
+    write_marker,
 )
 
 pytestmark = pytest.mark.usefixtures("fresh_state", "key_ring")
@@ -157,7 +158,38 @@ def test_wrong_setup_code_is_refused_and_changes_nothing(view_clock: Clock) -> N
     wrong_code = other_code(code_at(secret, view_clock()))
     wrong = browser.send("POST", "/api/v1/setup/complete", {**body, "totp_code": wrong_code})
     assert wrong.status_code == 400
+    assert wrong.json()["code"] == "validation-error"  # DEC-029: 400, not 422
     assert wrong.json()["errors"][0]["pointer"] == "#/totp_code"
+    assert wrong.json()["errors"][0]["code"] == "totp-code-invalid"
+    assert parity_errors("/api/v1/setup/complete", "post", wrong) == []
+    assert not Account.objects.exists() and enrolment.state() == "open"
+
+
+def test_password_outside_the_policy_is_400_validation_error(view_clock: Clock) -> None:
+    """DEC-029 on DEV-045 (b): the password policy answers 400 validation-error (not 422)."""
+    import secrets as _secrets
+
+    from identity import enrolment
+    from identity.enrolment import token_digest
+
+    token = _secrets.token_urlsafe(32)
+    enrolment.issue(token_digest(token), clock=view_clock)
+    browser = Browser("192.0.2.12")
+    started = browser.send("POST", "/api/v1/setup/token", {"token": token})
+    secret = secret_bytes(started.json()["totp"]["secret"])
+    body = {
+        "username": "admin",
+        "display_name": "A",
+        "password": "password1234",  # long enough for the body schema; a common password
+        "totp_code": code_at(secret, view_clock()),
+    }
+    refused = browser.send("POST", "/api/v1/setup/complete", body)
+    assert refused.status_code == 400
+    assert refused.json()["code"] == "validation-error"
+    errors = refused.json()["errors"]
+    assert errors and {e["pointer"] for e in errors} == {"#/password"}
+    assert all(e["code"].startswith("password-") for e in errors), errors
+    assert parity_errors("/api/v1/setup/complete", "post", refused) == []
     assert not Account.objects.exists() and enrolment.state() == "open"
 
 
@@ -417,6 +449,11 @@ def test_recovery_code_restricts_then_reenrolment_replaces_everything(
         "POST", "/api/v1/session/totp/confirm", {"totp_code": code_at(admin.secret, view_clock())}
     )
     assert wrong.status_code == 400  # a code of the old device does not confirm the new one
+    assert wrong.json()["code"] == "validation-error"
+    assert [(e["pointer"], e["code"]) for e in wrong.json()["errors"]] == [
+        ("#/totp_code", "totp-code-invalid")
+    ]
+    assert parity_errors("/api/v1/session/totp/confirm", "post", wrong) == []
     key_before = browser.session_key()
     confirmed = browser.send(
         "POST", "/api/v1/session/totp/confirm", {"totp_code": code_at(new_secret, view_clock())}
@@ -524,6 +561,46 @@ def test_missing_key_ring_fails_closed(admin: Admin, view_clock: Clock, key_ring
     assert parity_errors("/api/v1/session/second_factor", "post", response) == []
     assert not SessionRecord.objects.exists()  # no password-only session
     assert browser.get("/api/v1/session").status_code == 401
+
+
+@pytest.mark.parametrize("second", ["totp", "recovery"])
+def test_non_ascii_active_marker_fails_closed_without_consuming_a_code(
+    admin: Admin,
+    view_clock: Clock,
+    key_ring: Path,
+    second: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """F-051 over HTTP: a corrupt marker is 503 identity-unavailable, like a missing ring."""
+    caplog.set_level(logging.DEBUG)
+    device = TotpDevice.objects.get(state="active")
+    step_before = device.last_step
+    marker_bytes = b"\xc3\xa9" + b"\xff" * 14
+    write_marker(key_ring, marker_bytes)
+    body = (
+        {"totp_code": code_at(admin.secret, view_clock())}
+        if second == "totp"
+        else {"recovery_code": admin.recovery_codes[0]}
+    )
+    browser = Browser("192.0.2.82")
+    response = sign_in(browser, admin, view_clock, **body)
+    assert response.status_code == 503 and problem_code(response) == "identity-unavailable"
+    assert parity_errors("/api/v1/session/second_factor", "post", response) == []
+    assert "ASCII" not in response.content.decode() and "\\x" not in response.content.decode()
+    assert not SessionRecord.objects.exists()  # no authenticated session, no fallback
+    assert browser.get("/api/v1/session").status_code == 401
+    device.refresh_from_db()
+    assert device.last_step == step_before  # the TOTP step is not consumed
+    assert RecoveryCode.objects.filter(used_at__isnull=False).count() == 0  # nor a code
+    logs = "\n".join(r.getMessage() for r in caplog.records)
+    stored = database_text()
+    for leak in (marker_bytes.hex(), repr(marker_bytes), "\u00e9", "\ufffd"):
+        assert leak not in logs and leak not in stored
+    # Repaired marker: the same code now signs in (it was never spent).
+    (active_id,) = [p.stem for p in key_ring.glob("*.key")]
+    write_marker(key_ring, active_id.encode())
+    retry = sign_in(Browser("192.0.2.83"), admin, view_clock, **body)
+    assert retry.status_code == 200, retry.content
 
 
 def test_setup_needs_the_key_ring(view_clock: Clock, settings: Any) -> None:

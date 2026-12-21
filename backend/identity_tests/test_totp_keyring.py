@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from identity import keyring, totp
-from identity_tests.support import make_ring
+from identity_tests.support import make_ring, write_marker
 
 K1 = b"12345678901234567890"
 
@@ -121,6 +121,46 @@ def test_several_keys_need_an_active_marker(tmp_path: Path) -> None:
     (tmp_path / "ring" / "active").write_text("0" * 16)
     with pytest.raises(keyring.KeyRingUnavailableError, match="not in the key ring"):
         keyring.load(tmp_path / "ring")
+
+
+NON_ASCII_MARKERS = {
+    "latin-1": b"\xe9" * 16,
+    "utf-8": "\u00e9t\u00e9".encode() + b"0" * 12,
+    "binary": bytes(range(0x80, 0x90)),
+}
+
+
+@pytest.mark.parametrize("marker", ["valid", "missing", "unknown", *NON_ASCII_MARKERS])
+def test_active_marker_states(tmp_path: Path, marker: str) -> None:
+    """F-051: every marker state ends in a ring or in ``KeyRingUnavailableError``."""
+    ring_dir = tmp_path / "ring"
+    ids = make_ring(ring_dir, keys=2)
+    if marker == "valid":
+        write_marker(ring_dir, ids[0].encode() + b"\n")
+        assert keyring.load(ring_dir).active_id == ids[0]
+        return
+    if marker == "unknown":
+        write_marker(ring_dir, b"f" * 16)
+    elif marker != "missing":
+        write_marker(ring_dir, NON_ASCII_MARKERS[marker])
+    with pytest.raises(keyring.KeyRingUnavailableError) as refused:
+        keyring.load(ring_dir)
+    message = str(refused.value)
+    if marker in NON_ASCII_MARKERS:
+        assert refused.value.__cause__ is None and refused.value.__suppress_context__
+        assert message == "active key marker is not ASCII"
+        content = NON_ASCII_MARKERS[marker]
+        assert content.hex() not in message and repr(content) not in message
+        assert not any(chr(b) in message for b in content if b >= 0x80)
+
+
+def test_non_ascii_marker_on_a_single_key_ring_is_refused(tmp_path: Path) -> None:
+    """A marker present is always read: one key does not excuse a malformed marker."""
+    ring_dir = tmp_path / "ring"
+    make_ring(ring_dir)
+    write_marker(ring_dir, b"\xff\xfe")
+    with pytest.raises(keyring.KeyRingUnavailableError, match="not ASCII"):
+        keyring.load(ring_dir)
 
 
 @pytest.mark.parametrize(

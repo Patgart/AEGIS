@@ -46,6 +46,16 @@ def make_ring(directory: Path, keys: int = 1) -> list[str]:
     return ids
 
 
+def write_marker(directory: Path, content: bytes) -> Path:
+    """Write the ``active`` marker as a private (0600) file, replacing any earlier one."""
+    marker = directory / "active"
+    marker.unlink(missing_ok=True)
+    fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(content)
+    return marker
+
+
 class Browser:
     """A same-origin browser: HTTPS as Caddy reports it, CSRF checks enforced."""
 

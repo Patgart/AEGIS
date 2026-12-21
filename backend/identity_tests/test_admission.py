@@ -23,7 +23,7 @@ from identity import admission, signin
 from identity.enrolment import Origin
 from identity.models import Account, AdmissionBudget, AdmissionCounter, SecurityEvent
 from identity_tests.conftest import Clock
-from identity_tests.support import Browser, code_at, make_account, other_code
+from identity_tests.support import Browser, code_at, make_account, other_code, parity_errors
 
 pytestmark = pytest.mark.usefixtures("fresh_state", "key_ring")
 
@@ -286,6 +286,7 @@ def test_http_refusal_is_identical_for_unknown_and_existing_accounts(
         )
         assert response.status_code == 429
         assert response["Retry-After"] == str(5 * 60)
+        assert parity_errors("/api/v1/session", "post", response) == []
         answers.append({k: v for k, v in response.json().items() if k != "request_id"})
     assert (
         answers[0]

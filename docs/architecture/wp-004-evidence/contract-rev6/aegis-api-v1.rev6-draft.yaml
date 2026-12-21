@@ -103,7 +103,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/CsrfToken" }
               example: { csrf_token: synthetic-csrf-token-0000000000000000 }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/setup:
     get:
@@ -126,7 +125,6 @@ paths:
               schema: { $ref: "#/components/schemas/SetupState" }
               example: { state: open }
         "404": { $ref: "#/components/responses/SetupUnavailable" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/setup/token:
     post:
@@ -177,6 +175,10 @@ paths:
         transaction locks the enrolment state row, checks the token version and expiry,
         creates the administrator, consumes the token and marks setup completed (ADR-034 D1).
         The recovery codes are returned once. The new session is rotated and signed in.
+        A password outside the policy or a wrong totp_code is 400 validation-error with the
+        field codes of the failing members (totp_code: totp-code-invalid) (DEC-029). Each
+        request first takes an admission slot of the client address (ADR-034 D6); a refusal
+        is 429 too-many-attempts with Retry-After.
       security: []
       x-aegis-pre-auth: true
       x-aegis-session-state: setup-context
@@ -279,7 +281,6 @@ paths:
               example: { secret: JBSWY3DPEHPK3PXPSYNTHETIC, uri: "otpauth://totp/AEGIS:admin?secret=JBSWY3DPEHPK3PXPSYNTHETIC&issuer=AEGIS" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/ForbiddenUnsafe" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/session/totp/confirm:
@@ -290,7 +291,10 @@ paths:
       description: >-
         Replaces the TOTP device after one valid code from the new secret, replaces the
         recovery codes (returned once) and lifts a re-enrolment restriction. Other sessions of
-        the account are revoked in the same transaction.
+        the account are revoked in the same transaction. A wrong totp_code is 400
+        validation-error with field code totp-code-invalid (DEC-029). Each request first takes
+        an admission slot of the client address and the account (ADR-034 D6); a refusal is
+        429 too-many-attempts with Retry-After.
       x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
       parameters:
         - $ref: "#/components/parameters/CsrfToken"
@@ -399,7 +403,6 @@ paths:
           headers:
             X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
         "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/jobs:
     get:
