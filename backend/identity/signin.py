@@ -442,7 +442,13 @@ def record_activity(record: SessionRecord, now: datetime) -> None:
     """Permitted use of a resolved session: extend its idle timeout (at most once a minute).
 
     Called only after authentication, CSRF and the client-address boundary have admitted the
-    request (F-056); never for a refused request.
+    request (F-056); never for a request refused there.
+
+    Activity definition (DEC-029 D5/D8, COORD-20261221-PO-012): once an authorised caller's
+    request is admitted, it is activity even if the operation then refuses it, for example a
+    later admission refusal (429) or a wrong TOTP code (400). Only ``last_seen_at`` moves;
+    the absolute expiry (``ABSOLUTE_TIMEOUT`` from sign-in) never does.
+    Tests: ``identity_tests/test_activity_definition.py``.
     """
     if now - record.last_seen_at >= LAST_SEEN_RESOLUTION:
         SessionRecord.objects.filter(id=record.id, last_seen_at__lt=now).update(last_seen_at=now)

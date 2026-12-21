@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- /tmp/idk1/bin/python
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+identity_tests/test_activity_definition.py::test_wrong_code_by_an_authorised_caller_is_activity[authenticated] PASSED [  0%]
+identity_tests/test_activity_definition.py::test_wrong_code_by_an_authorised_caller_is_activity[restricted-recovery] PASSED [  0%]
+identity_tests/test_activity_definition.py::test_admission_refusal_of_an_authorised_caller_is_activity PASSED [  0%]
+identity_tests/test_activity_definition.py::test_activity_never_moves_the_absolute_expiry PASSED [  1%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[mismatch-password-mismatch] PASSED [ 44%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[wrong-codes-code-not-verified] PASSED [ 44%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[ctrl-c-password-interrupted] PASSED [ 45%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[ctrl-d-code-interrupted] PASSED [ 45%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[ctrl-c-before-commit-interrupted] PASSED [ 45%]
+======================= 344 passed in 151.63s (0:02:31) ========================
+exit=0

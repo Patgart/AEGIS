@@ -274,6 +274,13 @@ jobs:
           --caddy docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
           --nginx docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
 
+      # COORD-20261221-PO-012: I3c discovery. Disposable key ring reset probe (model outside
+      # product code) against the internal identity package, plus its six mutation controls.
+      - name: WP-004 I3c - disposable key ring reset probe (discovery evidence)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: bash ../docs/architecture/wp-004-evidence/i3c/probe/run.sh
+
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked

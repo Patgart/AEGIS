@@ -35,7 +35,10 @@ Sign-out (``deleteSession``) is never refused: it only removes privilege.
 
 Session activity (F-056): resolving a session only validates it. Its idle timeout is extended
 (``signin.record_activity``) only after authentication, CSRF, the body and the address
-boundary have admitted the request, so no refused request keeps a session alive.
+boundary have admitted the request, so no request refused there keeps a session alive. An
+admitted request of an authorised caller is activity even when the operation then refuses it
+(429 admission, 400 wrong code), and activity never moves the absolute expiry (DEC-029 D5/D8,
+COORD-20261221-PO-012; ``identity_tests/test_activity_definition.py``).
 
 Relay mode without the client-address attestation (D7, DEC-029): the handlers of the operations
 that verify credentials or use a session are not invoked and answer a fixed 503
@@ -637,6 +640,8 @@ class TotpConfirmView(IdentityView):
         )
         body = parse_body(request, TOTP_CONFIRM_BODY, required=("totp_code",))
         address = client_address(request)
+        # Activity before admission and code check: a 429 or a wrong code by this authorised
+        # caller still counts (DEC-029 D5/D8); the absolute expiry is never extended.
         signin.record_activity(record, now)
         django_request = request._request
 
