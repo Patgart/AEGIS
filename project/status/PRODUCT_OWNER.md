@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T16:57:05Z |
+| Last updated (UTC) | 2026-12-21T17:57:55Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 I3b internal source policy. WP-005 ready for design only. O1 gated. |
-| Latest reviewed handoff | [DEV-049](https://github.com/Patgart/AEGIS/blob/7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6/docs/architecture/wp-004-evidence/i3a/corrections-2/README.md), tested `9e2abc18e0e711f7461921cec229a8749e6dc83d863d4daf361f4343e773491d`, submitted `7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6` |
+| Active work | WP-004 I3b Changes Requested. WP-005 ready for design only. O1 gated. |
+| Latest reviewed handoff | [DEV-050](https://github.com/Patgart/AEGIS/blob/c9cd185e892d1a709a75f15dd74690f17dbbb12bda4a8c3674a8ecf62c23ec1d/docs/architecture/wp-004-evidence/i3b/README.md), tested `1e007f2013d10ba8ca7c2775477c75a305c8a6bff68be692574b6c9daec1db91`, submitted `c9cd185e892d1a709a75f15dd74690f17dbbb12bda4a8c3674a8ecf62c23ec1d` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-DEV-049 accepted for isolated I3a. F-053 and F-055 closed. Local reconciliation and lock-order checks passed. Hosted CI passed. Deployment failed on both platforms. No local PostgreSQL replay or specialist review. RSK-023 remains High.
+DEV-050 leaves F-056/F-057 Medium open. Isolated checks reproduced a denied session refresh. Hosted CI passed including Caddy. Deployment failed on both platforms. No local PostgreSQL or Caddy replay. RSK-023 remains High. DEC-029 resolves all five requests.
 
 ## Next action
 
-DEV implements I3b under [COORD-20261221-PO-010](../AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy). Zero applicable Critical or High findings. WP-005 design stays Ready under PO-009. No human decision pending. Keep 23 December WP-075 monitoring.
+DEV corrects I3b under [COORD-20261221-PO-011](../AGENT_COORDINATION.md#coord-20261221-po-011--wp-004-source-policy-corrections). Zero applicable Critical or High findings. WP-005 design stays Ready under PO-009. No human decision pending. Keep 23 December WP-075 monitoring.
 
 ## Snapshot maintenance
 

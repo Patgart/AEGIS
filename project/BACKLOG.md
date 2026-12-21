@@ -42,7 +42,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Ready for Review |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Ready for Review |
-| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | In Progress |
+| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Changes Requested |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (design only) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
 | WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Proposed |
@@ -194,7 +194,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** In Progress. I1, I2 and I3a accepted in isolation. I3b ready under [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
+- **Status:** Changes Requested on I3b under [COORD-20261221-PO-011](AGENT_COORDINATION.md#coord-20261221-po-011--wp-004-source-policy-corrections). I1, I2 and I3a accepted in isolation.
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -213,6 +213,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Review decision and revision:** I1 accepted at `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`. F-048/F-049 closed for the isolated scope. Full WP-004 acceptance awaits I3 and operator-facing verification.
 - **I2 review:** [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`. Accepted in isolation. F-050/F-051 closed after contention and malformed-ring regressions. See [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery).
 - **I3a review:** [DEV-049](https://github.com/Patgart/AEGIS/blob/7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6/docs/architecture/wp-004-evidence/i3a/corrections-2/README.md), tested `9e2abc18e0e711f7461921cec229a8749e6dc83d863d4daf361f4343e773491d`, submitted `7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6`. Accepted in isolation. F-052–055 closed. See [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
+- **I3b review:** [DEV-050](https://github.com/Patgart/AEGIS/blob/c9cd185e892d1a709a75f15dd74690f17dbbb12bda4a8c3674a8ecf62c23ec1d/docs/architecture/wp-004-evidence/i3b/README.md), tested `1e007f2013d10ba8ca7c2775477c75a305c8a6bff68be692574b6c9daec1db91`, submitted `c9cd185e892d1a709a75f15dd74690f17dbbb12bda4a8c3674a8ecf62c23ec1d`. F-056/F-057 Medium block acceptance. DEV owns session activity, missing address and denial evidence corrections under DEC-029.
 - **Remaining risks / blockers:** Key-ring reset and proxy controls, O1 migration, API and C-15i remain gated. F-018 applies only to WP-075 and v1.0.
 
 ### WP-005 — Scoped roles and service accounts
