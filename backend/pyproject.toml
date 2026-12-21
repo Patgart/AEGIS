@@ -69,6 +69,12 @@ plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 module = ["openapi_schema_validator", "openapi_spec_validator"]
 ignore_missing_imports = true
 
+# K1 (WP-004 I2): cryptography is installed only in the separate hash-locked identity test
+# environment (identity_tests/k1-env.sh), not in the product lock. There mypy checks it fully.
+[[tool.mypy.overrides]]
+module = ["cryptography", "cryptography.*"]
+ignore_missing_imports = true
+
 [tool.django-stubs]
 django_settings_module = "tests.settings"
 

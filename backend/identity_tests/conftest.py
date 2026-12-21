@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""WP-004 I1 tests on PostgreSQL (run with ``--ds=apidev.identity_settings``).
+"""WP-004 I1 and I2 tests on PostgreSQL (run with ``--ds=apidev.identity_settings``).
 
 The database comes from ``AEGIS_TEST_PG_DSN`` (CI: the official PostgreSQL 18.7 service).
 Without it every test here is skipped, unless ``AEGIS_TEST_PG_REQUIRED=1`` makes the absence
@@ -11,9 +11,11 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from django.conf import settings
+from pytest_django import Settings
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -52,3 +54,21 @@ def fresh_state(transactional_db: None) -> Iterator[None]:
     EnrolmentState.objects.all().delete()
     EnrolmentState.objects.create(singleton=True)
     yield
+
+
+@pytest.fixture
+def key_ring(tmp_path: Path, settings: Settings) -> Path:
+    """A synthetic key ring (I2, K1) configured for the views and services."""
+    from identity_tests.support import make_ring
+
+    ring = tmp_path / "ring"
+    make_ring(ring)
+    settings.AEGIS_IDENTITY_KEYRING_DIR = str(ring)
+    return ring
+
+
+@pytest.fixture
+def view_clock(clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Clock:
+    """The controlled clock, also for the internal views (``identity.clock.now``)."""
+    monkeypatch.setattr("identity.clock.now", clock)
+    return clock

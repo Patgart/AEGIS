@@ -26,9 +26,24 @@ def test_product_settings_install_no_identity_app() -> None:
     assert django_settings.AUTH_USER_MODEL == "auth.User"  # Django's default, not identity.Account
     assert not apps.is_installed("identity")
     assert not apps.is_installed("django.contrib.auth")
+    assert not apps.is_installed("django.contrib.sessions")
+    assert not any("session" in m.lower() for m in django_settings.MIDDLEWARE)
+    assert not hasattr(django_settings, "AEGIS_IDENTITY_KEYRING_DIR")
 
 
-@pytest.mark.parametrize("path", ["/api/v1/setup", "/api/v1/setup/token", "/api/v1/session"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/auth/csrf",
+        "/api/v1/setup",
+        "/api/v1/setup/token",
+        "/api/v1/setup/complete",
+        "/api/v1/session",
+        "/api/v1/session/second_factor",
+        "/api/v1/session/totp",
+        "/api/v1/session/totp/confirm",
+    ],
+)
 def test_product_urls_do_not_route_identity_operations(
     path: str, settings: SettingsWrapper
 ) -> None:
@@ -58,3 +73,18 @@ def test_image_build_copies_neither_identity_nor_apidev() -> None:
     assert any("src/aegis/" in line for line in copies)
     assert not any(re.search(r"\b(identity|apidev)\b", line) for line in copies)
     assert not (BACKEND / "src/aegis/identity").exists()
+
+
+def test_k1_stays_out_of_the_product_lock() -> None:
+    """I2 (COORD-20261221-PO-004): cryptography only in the separate hash-locked test
+    environment, with exactly the wheels of the K1 probe the human owner approved."""
+    lock = (BACKEND / "uv.lock").read_text()
+    assert 'name = "cryptography"' not in lock and 'name = "cffi"' not in lock
+    pins = (BACKEND / "identity_tests/k1-requirements.txt").read_text()
+    probe = (REPO / "docs/architecture/wp-004-evidence/k1-probe/requirements.txt").read_text()
+
+    def body(text: str) -> list[str]:
+        return [line for line in text.splitlines() if not line.startswith("#")]
+
+    assert body(pins) == body(probe)
+    assert "cryptography==51.0.1" in pins and pins.count("--hash=sha256:") > 10

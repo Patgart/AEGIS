@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Identity models of increment I1 (ADR-034 r3 D1, D2, D10).
+"""Identity models of increments I1 and I2 (ADR-034 r3 D1, D2, D4, D5, D6, D10).
 
 - ``Account``: the custom user model, fixed from the first identity migration (D2, F-047).
   No ``PermissionsMixin``: authorisation is WP-005's, so ``identity.0001`` has no dependency
@@ -10,6 +10,17 @@
   completion lock (D1, F-044). The initial migration creates it as ``open`` with no token.
 - ``SecurityEvent``: the interim, bounded event record (D10). It never holds passwords,
   tokens, token digests, codes, secrets or user-agent strings.
+
+I2 (COORD-20261221-PO-004, migration ``0002``):
+
+- ``TotpDevice``: the account's TOTP secret, only sealed (K1, AES-256-GCM, ``identity.keyring``),
+  with the last accepted step (replay rule, D4). At most one active and one pending device.
+- ``RecoveryCode``: keyed digests (HMAC-SHA-256 under an HKDF subkey of the key ring), each
+  consumed at most once (D4).
+- ``PendingSecondFactor``: the password-verified context (5 minutes, 5 code attempts, D5/D6).
+- ``SessionRecord``: the session registry (D5): SHA-256 of the session key, level, idle and
+  absolute expiry, credential version.
+- ``AdmissionCounter`` and ``AdmissionBudget``: the hard admission window (D6 r3).
 """
 
 from __future__ import annotations
@@ -131,6 +142,18 @@ class EventAction(models.TextChoices):
     ENROLMENT_COMPLETED = "enrolment-completed"
     ENROLMENT_COMPLETION_REFUSED = "enrolment-completion-refused"
     ENROLMENT_COMPLETION_FAILED = "enrolment-completion-failed"
+    # I2 (D5, D6, D4). Admission refusals are not recorded per request: their number is not
+    # bounded by admission, so the table could grow without limit (see the I2 evidence).
+    SIGN_IN_PASSWORD_VERIFIED = "sign-in-password-verified"  # noqa: S105 - event code
+    SIGN_IN_COMPLETED = "sign-in-completed"
+    SIGN_IN_FAILED = "sign-in-failed"
+    SIGN_IN_FAILURE_STREAK = "sign-in-failure-streak"
+    RECOVERY_CODE_USED = "recovery-code-used"
+    TOTP_ENROLLED = "totp-enrolled"
+    SESSION_SIGNED_OUT = "session-signed-out"
+    SESSION_EXPIRED = "session-expired"
+    SESSION_REVOKED = "session-revoked"
+    IDENTITY_UNAVAILABLE = "identity-unavailable"
 
 
 class EventOutcome(models.TextChoices):
@@ -174,3 +197,183 @@ class SecurityEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.occurred_at.isoformat()} {self.action} {self.outcome}"
+
+
+# --- I2 ---------------------------------------------------------------------------------
+
+KEY_ID_PATTERN = r"^[0-9a-f]{16}$"
+
+
+class TotpDevice(models.Model):
+    """A TOTP secret, sealed with the key ring (never stored in clear, D4/K1)."""
+
+    ACTIVE = "active"
+    PENDING = "pending"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="totp_devices")
+    state = models.CharField(max_length=16)
+    key_id = models.CharField(max_length=16)
+    sealed_secret = models.TextField()
+    # The last accepted 30 s step: any step at or below it is refused (replay rule, D4).
+    last_step = models.BigIntegerField(null=True)
+    created_at = models.DateTimeField()
+    confirmed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.CheckConstraint(
+                condition=models.Q(state__in=["active", "pending"]),
+                name="identity_totp_state",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(key_id__regex=KEY_ID_PATTERN), name="identity_totp_key_id"
+            ),
+            models.UniqueConstraint(
+                fields=["account"],
+                condition=models.Q(state="active"),
+                name="identity_totp_one_active",
+            ),
+            models.UniqueConstraint(
+                fields=["account"],
+                condition=models.Q(state="pending"),
+                name="identity_totp_one_pending",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"totp {self.state} ({self.key_id})"
+
+
+class RecoveryCode(models.Model):
+    """A recovery code as a keyed digest; ``used_at`` set once, under a row lock (D4)."""
+
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="recovery_codes")
+    key_id = models.CharField(max_length=16)
+    digest = models.CharField(max_length=64)
+    created_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(fields=["account", "digest"], name="identity_recovery_unique"),
+            models.CheckConstraint(
+                condition=models.Q(digest__regex=DIGEST_PATTERN), name="identity_recovery_digest"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(key_id__regex=KEY_ID_PATTERN), name="identity_recovery_key_id"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"recovery code ({'used' if self.used_at else 'unused'})"
+
+
+class PendingSecondFactor(models.Model):
+    """The password-verified context: 5 minutes, at most 5 code attempts (D5, D6 key 1)."""
+
+    MAX_ATTEMPTS = 5
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+    attempts = models.IntegerField(default=0)
+    credential_version = models.BigIntegerField()
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.CheckConstraint(
+                condition=models.Q(attempts__gte=0, attempts__lte=5),
+                name="identity_pending_attempts_bounded",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"pending second factor ({self.attempts} attempts)"
+
+
+class SessionLevel(models.TextChoices):
+    AUTHENTICATED = "authenticated"
+    RESTRICTED_RECOVERY = "restricted-recovery"
+
+
+class SessionRecord(models.Model):
+    """Registry of signed-in sessions (D5). Holds the SHA-256 of the session key only."""
+
+    Level = SessionLevel
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="sessions")
+    session_key_sha256 = models.CharField(max_length=64, unique=True)
+    level = models.CharField(max_length=32, choices=Level.choices)
+    credential_version = models.BigIntegerField()
+    created_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField()
+    absolute_expiry = models.DateTimeField()
+    client_address = models.GenericIPAddressField(null=True)
+    user_agent_class = models.CharField(max_length=16, blank=True, default="")
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.CheckConstraint(
+                condition=models.Q(level__in=[lv.value for lv in SessionLevel]),
+                name="identity_session_level",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(session_key_sha256__regex=DIGEST_PATTERN),
+                name="identity_session_key_digest",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"session {self.level}"
+
+
+ADMISSION_KINDS = ("account", "address")
+
+
+class AdmissionCounter(models.Model):
+    """Attempts per key and aligned 15-minute window (D6 r3). Only conditional increments
+    change ``attempts``; nothing resets a row of the current or previous window."""
+
+    kind = models.CharField(max_length=16)
+    key_digest = models.CharField(max_length=64)
+    window_start = models.DateTimeField()
+    attempts = models.IntegerField()
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(
+                fields=["kind", "key_digest", "window_start"], name="identity_admission_key"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=ADMISSION_KINDS), name="identity_admission_kind"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(attempts__gt=0), name="identity_admission_attempts"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"admission {self.kind} {self.attempts}"
+
+
+class AdmissionBudget(models.Model):
+    """New-key budget per kind and window (D6 r3 key lifecycle)."""
+
+    kind = models.CharField(max_length=16)
+    window_start = models.DateTimeField()
+    used = models.IntegerField()
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.UniqueConstraint(fields=["kind", "window_start"], name="identity_budget_key"),
+            models.CheckConstraint(
+                condition=models.Q(kind__in=ADMISSION_KINDS), name="identity_budget_kind"
+            ),
+            models.CheckConstraint(condition=models.Q(used__gte=0), name="identity_budget_used"),
+        ]
+
+    def __str__(self) -> str:
+        return f"budget {self.kind} {self.used}"

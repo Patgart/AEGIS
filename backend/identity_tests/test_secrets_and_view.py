@@ -174,7 +174,9 @@ def test_setup_state_refuses_other_methods() -> None:
     assert EnrolmentState.objects.get().state == "open"
 
 
-def test_the_429_of_the_draft_is_deferred_to_i2() -> None:
-    """Recorded gap: admission (D6) and its 429 arrive with I2; I1 serves 200/404 only."""
+def test_the_429_of_get_setup_state_is_not_served() -> None:
+    """Recorded gap (I2): the draft declares 429 (rate-limited) on getSetupState, a read that
+    verifies nothing. D6 admission applies before verifications only, so I2 serves 200/404
+    here; whether the draft keeps this 429 is a PO decision for the revision 6 lock."""
     statuses = set(draft()["paths"]["/api/v1/setup"]["get"]["responses"])
     assert statuses == {"200", "404", "429", "default"}

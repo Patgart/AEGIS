@@ -230,10 +230,24 @@ jobs:
 
       # COORD-20261221-PO-001: WP-004 internal increment I1 (development settings only; the
       # product settings, URLs, manifest and image are unchanged).
-      - name: WP-004 I1 - enrolment and account tests (PostgreSQL)
-        run: uv run pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
+      # COORD-20261221-PO-004: increment I2 (sessions, MFA, admission). K1 (cryptography
+      # 51.0.1, human-approved) only in a separate hash-locked environment; the product lock
+      # is unchanged.
+      - name: WP-004 I2 - separate hash-locked K1 test environment
+        run: bash identity_tests/k1-env.sh "$RUNNER_TEMP/identity-k1"
 
-      - name: WP-004 I1 - migrations, principals, upgrade, restore and planned manifest
+      - name: WP-004 I1+I2 - identity tests (PostgreSQL, K1 environment, gunicorn 2 workers)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+          AEGIS_TEST_PG_REQUIRED: "1"
+        run: uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
+
+      - name: WP-004 I2 - type check with K1 installed
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: uv run --no-sync mypy
+
+      - name: WP-004 I1+I2 - migrations, principals, upgrade, restore and planned manifest
         env:
           SERVICE_ID: ${{ job.services.postgres.id }}
           PG_PORT: "5432"

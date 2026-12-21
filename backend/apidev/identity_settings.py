@@ -1,8 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Development and CI settings of WP-004 increment I1 (COORD-20261221-PO-001).
+"""Development and CI settings of WP-004 increments I1 and I2 (COORD-20261221-PO-001, PO-004).
 
-``apidev.settings`` plus the identity apps of ADR-034 D2 and the I1 URL configuration. The
-product settings (``aegis.settings``) are unchanged: the image installs no identity app.
+``apidev.settings`` plus the identity apps of ADR-034 D2, database sessions (D5) and the
+internal URL configuration. The product settings (``aegis.settings``) are unchanged: the image
+installs no identity app, no session middleware and no K1 dependency.
+
+Key ring (D4, K1): ``AEGIS_IDENTITY_KEYRING_DIR`` names the directory; unset, every operation
+that needs a sealed secret fails closed with 503 ``identity-unavailable``. Sealing needs
+``cryptography`` 51.0.1, installed only in the separate hash-locked test environment
+(``identity_tests/k1-env.sh``).
 
 Database: the product variables (``AEGIS_DB_USER`` and the others, ADR-005) when set;
 otherwise ``AEGIS_TEST_PG_DSN`` (a libpq DSN of a disposable PostgreSQL, as in CI); otherwise
@@ -14,7 +20,7 @@ import os
 from psycopg.conninfo import conninfo_to_dict
 
 from apidev.settings import *  # noqa: F403
-from apidev.settings import DATABASES, INSTALLED_APPS
+from apidev.settings import DATABASES, INSTALLED_APPS, MIDDLEWARE
 
 INSTALLED_APPS = [
     *INSTALLED_APPS,
@@ -25,6 +31,29 @@ INSTALLED_APPS = [
 ]
 AUTH_USER_MODEL = "identity.Account"
 ROOT_URLCONF = "apidev.identity_urls"
+
+# ADR-034 D5 / ADR-014: server-side database sessions in ``__Host-aegis_session`` (Secure,
+# HttpOnly, SameSite=Lax, Path=/, no Domain). The registry (``SessionRecord``) enforces idle
+# (30 min) and absolute (12 h) expiry; the Django session lives at most the absolute limit.
+MIDDLEWARE = [
+    *MIDDLEWARE[:2],
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    *MIDDLEWARE[2:],
+]
+SESSION_ENGINE = "django.contrib.sessions.backends.db"
+SESSION_COOKIE_NAME = "__Host-aegis_session"
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_PATH = "/"
+SESSION_COOKIE_DOMAIN = None
+SESSION_COOKIE_AGE = 12 * 60 * 60
+SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
+AUTHENTICATION_BACKENDS = ["django.contrib.auth.backends.ModelBackend"]
+
+AEGIS_IDENTITY_KEYRING_DIR = os.environ.get("AEGIS_IDENTITY_KEYRING_DIR") or None
+# D6 r3: new-key budget per kind and window (tests lower it to show the exact bound).
+AEGIS_IDENTITY_KEY_BUDGET = int(os.environ.get("AEGIS_IDENTITY_KEY_BUDGET", "10000"))
 
 # ADR-034 D3: minimum 12 characters (maximum 256 in the service), Django's common-password
 # and similarity validators, no composition rules.
