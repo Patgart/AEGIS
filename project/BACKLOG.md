@@ -210,7 +210,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-042](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7893444278), discovery tested `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`, submitted `86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930`.
 - **Verification evidence:** PO compiled four changed Python probe files. CI passed PostgreSQL, contract-draft validation and both K1 image probe jobs. Product identity remains unimplemented.
 - **Review decision and revision:** Discovery reviewed at `f4bc397689dd6c657c28a76e688991aea0cb34a18f6cb5664d79a768ee5fc1f5`. ADR-034 r3 accepted for the bounded I1 design. DEC-029 operator-facing approval and contract lock remain pending.
-- **Remaining risks / blockers:** Operator-facing approval needs implementation proof, recovery/key-reset consistency, locked contract and an authorised dependency decision with exact-image OpenSSL inventory. F-018 is scoped to WP-075/v1.0.
+- **Remaining risks / blockers:** Operator-facing approval needs implementation proof, recovery/key-reset consistency, locked contract and exact-image SBOM and scan coverage for the bundled OpenSSL, as required by the human owner's K1 approval under DR-19. F-018 is scoped to WP-075/v1.0.
 
 ### WP-005 — Scoped roles and service accounts
 
