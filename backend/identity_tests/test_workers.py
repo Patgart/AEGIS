@@ -166,6 +166,13 @@ def concurrently(n: int, fn: Any) -> list[Any]:
     return results
 
 
+def wait_for_room_in_the_admission_window(seconds: float) -> None:
+    window = admission.WINDOW.total_seconds()
+    left = window - time.time() % window
+    if left < seconds:
+        time.sleep(left + 0.5)
+
+
 def test_two_workers_share_sessions_revocation_and_the_admission_bound(server: Server) -> None:
     from django.utils import timezone
 
@@ -197,6 +204,9 @@ def test_two_workers_share_sessions_revocation_and_the_admission_bound(server: S
     )
     assert after == [401] * 12  # revoked on every worker
 
+    # The bound is per aligned 15-minute window: an attack that straddles a window boundary
+    # legitimately gets a second allowance (seen once in CI). Start it well inside one window.
+    wait_for_room_in_the_admission_window(30)
     attack = concurrently(
         40,
         lambda i: server.request(
