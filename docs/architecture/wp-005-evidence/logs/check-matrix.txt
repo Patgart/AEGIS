@@ -1,0 +1,11 @@
+Python 3.13.18
+$ python3 -I -B check_matrix.py
+scenarios: 81, validation changes: 11
+expectations vs reference model: 92/92 agree
+traceability: PASS
+PASS mutation caught: visibility any-of instead of all-of (8 scenarios)
+PASS mutation caught: global permission through group scope (1 scenarios)
+PASS mutation caught: no capability check (403) before lookup (19 scenarios)
+PASS mutation caught: cached authorisation (9 scenarios)
+WP-005 permission matrix check: PASS
+exit=0

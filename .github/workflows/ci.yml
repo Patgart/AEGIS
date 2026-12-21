@@ -228,6 +228,15 @@ jobs:
       - name: WP-004 contract revision 6 draft check (DR-15; not authoritative)
         run: uv run python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
 
+      # COORD-20261221-PO-009: WP-005 design evidence (reference model only; no product code).
+      - name: WP-005 synthetic permission matrix check (design evidence)
+        run: |
+          uv run python -I -B ../docs/architecture/wp-005-evidence/check_matrix.py
+          cd ../docs/architecture/wp-005-evidence
+          cp permission-matrix.md /tmp/permission-matrix.committed.md
+          python3 -I -B check_matrix.py --write
+          diff -u /tmp/permission-matrix.committed.md permission-matrix.md
+
       # COORD-20261221-PO-001: WP-004 internal increment I1 (development settings only; the
       # product settings, URLs, manifest and image are unchanged).
       # COORD-20261221-PO-004: increment I2 (sessions, MFA, admission). K1 (cryptography
