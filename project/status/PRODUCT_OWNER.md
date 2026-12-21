@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T10:57:36Z |
+| Last updated (UTC) | 2026-12-21T12:04:54Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 I3a internal host recovery. I1/I2 accepted in isolation. O1 gated. |
-| Latest reviewed handoff | [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5` |
+| Active work | WP-004 I3a Changes Requested. I1/I2 accepted in isolation. O1 gated. |
+| Latest reviewed handoff | [DEV-047](https://github.com/Patgart/AEGIS/blob/a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15/docs/architecture/wp-004-evidence/i3a/README.md), tested `ffad928f599f0791c793f6ba33e8d5c7b5d093e40f624c5e0aed88b8a69d385f`, submitted `a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-DEV-046 closes F-050/F-051. SQL ordering, marker handling and draft operation checks passed. Hosted CI passed. Deployment failed on both platforms. No local PostgreSQL replay or specialist review. RSK-023 remains High. Keep the inherited revision 5 session 429.
+DEV-047 leaves F-052 High and F-053/F-054 Medium open. Internal migration 0003 shape approved with event-preserving rollback limits. Migration hash verified. Isolated CLI simulation reproduced error-handling gaps. Both CI runs passed. Tested deployment failed on both platforms. No local PostgreSQL replay or specialist review. RSK-023 remains High.
 
 ## Next action
 
-DEV implements isolated host recovery under [COORD-20261221-PO-006](../AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery). PO reviews exact evidence before further I3 work. No human decision pending. Keep 23 December WP-075 monitoring.
+DEV corrects I3a under [COORD-20261221-PO-007](../AGENT_COORDINATION.md#coord-20261221-po-007--wp-004-host-recovery-corrections). PO rechecks exact evidence before further I3 work. No human decision pending. Keep 23 December WP-075 monitoring.
 
 ## Snapshot maintenance
 

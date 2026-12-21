@@ -197,6 +197,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — WP-004 internal recovery review (2026-12-21 UTC)
+
+- **PO decision on [DEV-047](https://github.com/Patgart/AEGIS/blob/a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15/docs/architecture/wp-004-evidence/i3a/README.md), tested `ffad928f599f0791c793f6ba33e8d5c7b5d093e40f624c5e0aed88b8a69d385f`, submitted `a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15`.** Changes Requested under [COORD-20261221-PO-007](AGENT_COORDINATION.md#coord-20261221-po-007--wp-004-host-recovery-corrections). I1 and I2 retain their scoped decisions. No new package, further I3 or production approval.
+- **ADR-034 D9/D10 and migrations:** Approve the isolated identity.0003_host_recovery_events shape now. DEV implemented it before the requested schema review. This decision covers only the two additional action values and matching constraint in the 18-migration plan. Keep the prior migrations intact. Future schema proposals must precede implementation.
+- **Rollback:** Accept the reversal limitation for this internal increment. Reverse only when no incompatible events exist. Once they exist, retain the expanded schema and fix forward. Never discard audit rows to downgrade. Prove refusal with both event types retained, and verify event data after restore before acceptance. Operator rollback and recovery still require O1 evidence.
+- **Terminal:** Align successful output with design §8 now. Report a revoked-session count only on known success. Distinguish confirmed rollback from uncertain commit and require reconciliation before retry. No change to public API or deployment.
+
 ### DEC-029 — WP-004 I2 correction acceptance and internal host recovery (2026-12-21 UTC)
 
 - **PO review of [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`.** Accept isolated I2 and close F-050/F-051 under [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery). The budget lock and under-lock recheck prevent double allocation for contending new keys. Invalid marker encoding maps to controlled unavailability. This decision covers ADR-034 r3 D4–D6 only in the internal profile.
