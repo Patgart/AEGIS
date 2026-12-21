@@ -1351,9 +1351,12 @@ components:
       additionalProperties: false
       required: [username, display_name, password, totp_code]
       properties:
-        username: { type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,63}$" }
-        display_name: { type: string, minLength: 1, maxLength: 200 }
-        password: { type: string, minLength: 12, maxLength: 1024 }
+        # Limits equal the reviewed service policy (ADR-034 D2/D3; I1 F-049 reconciliation):
+        # ASCII username, folded to lower case by the service; display name 1-150 after
+        # trimming; password 12-256.
+        username: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+        display_name: { type: string, minLength: 1, maxLength: 150 }
+        password: { type: string, minLength: 12, maxLength: 256 }
         totp_code: { type: string, pattern: "^[0-9]{6}$" }
     CreateSessionRequest:
       type: object
@@ -1361,7 +1364,7 @@ components:
       required: [username, password]
       properties:
         username: { type: string, minLength: 1, maxLength: 64 }
-        password: { type: string, minLength: 1, maxLength: 1024 }
+        password: { type: string, minLength: 1, maxLength: 256 }
     SecondFactorRequest:
       type: object
       additionalProperties: false

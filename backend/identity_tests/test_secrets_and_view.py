@@ -81,7 +81,6 @@ def test_setup_secrets_appear_nowhere(
         enrolment.begin_setup(token + "wrong")
     enrolment.complete(
         context,
-        token,
         username="admin",
         display_name="Admin",
         password=password,
@@ -150,7 +149,6 @@ def test_setup_state_after_completion_is_setup_unavailable() -> None:
     enrolment.issue(token_digest(token))
     enrolment.complete(
         enrolment.begin_setup(token),
-        token,
         username="admin",
         display_name="Admin",
         password="synthetic correct horse battery 7",  # noqa: S106 - synthetic

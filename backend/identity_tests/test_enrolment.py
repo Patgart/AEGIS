@@ -22,6 +22,7 @@ from identity import enrolment
 from identity.enrolment import (
     EnrolmentCompletedError,
     InvalidInputError,
+    SetupFailedError,
     SetupUnavailableError,
     token_digest,
 )
@@ -67,7 +68,7 @@ def row() -> EnrolmentState:
     return EnrolmentState.objects.get(singleton=True)
 
 
-def complete(context: enrolment.SetupContext, token: str, clock: Clock, **kw: object) -> Account:
+def complete(context: enrolment.SetupContext, clock: Clock, **kw: object) -> Account:
     args: dict[str, object] = {
         "username": "Admin.One",
         "display_name": "First Administrator",
@@ -76,7 +77,7 @@ def complete(context: enrolment.SetupContext, token: str, clock: Clock, **kw: ob
         "clock": clock,
     }
     args.update(kw)
-    return enrolment.complete(context, token, **args)  # type: ignore[arg-type]
+    return enrolment.complete(context, **args)  # type: ignore[arg-type]
 
 
 # ---- issue and reissue -----------------------------------------------------------------
@@ -126,7 +127,7 @@ def test_issue_validates_digest_and_lifetime(digest: str, ttl: timedelta, clock:
 def test_wrong_tokens_get_the_same_refusal(clock: Clock) -> None:
     token = new_token()
     enrolment.issue(token_digest(token), clock=clock)
-    for wrong in ("", token[:-1], token + "x", token_digest(token), new_token()):
+    for wrong in ("", token[:-1], token + "x", token_digest(token), new_token(), "x" * 129):
         with pytest.raises(SetupUnavailableError) as info:
             enrolment.begin_setup(wrong, clock=clock)
         assert str(info.value) == ""  # no reason disclosed
@@ -145,7 +146,7 @@ def test_token_expiry_refuses_begin_and_completion(clock: Clock) -> None:
     with pytest.raises(SetupUnavailableError):
         enrolment.begin_setup(token, clock=clock)
     with pytest.raises(SetupUnavailableError):
-        complete(context, token, clock)
+        complete(context, clock)
     assert Account.objects.count() == 0
     assert row().state == "open"
 
@@ -156,9 +157,9 @@ def test_setup_context_expires_after_15_minutes(clock: Clock) -> None:
     context = enrolment.begin_setup(token, clock=clock)
     clock.advance(minutes=15)
     with pytest.raises(SetupUnavailableError):
-        complete(context, token, clock)
+        complete(context, clock)
     fresh = enrolment.begin_setup(token, clock=clock)  # the token itself is still valid
-    assert complete(fresh, token, clock).username == "admin.one"
+    assert complete(fresh, clock).username == "admin.one"
 
 
 # ---- completion ------------------------------------------------------------------------
@@ -169,7 +170,7 @@ def test_completion_creates_one_administrator_and_closes_enrolment(clock: Clock)
     enrolment.issue(token_digest(token), clock=clock)
     context = enrolment.begin_setup(token, clock=clock)
     double = RecordingSecondFactor()
-    account = complete(context, token, clock, second_factor=double)
+    account = complete(context, clock, second_factor=double)
 
     assert double.accounts == [account]
     stored = Account.objects.get()
@@ -212,19 +213,18 @@ def test_superseded_context_is_refused_after_reissue(clock: Clock) -> None:
     enrolment.issue(token_digest(first), clock=clock)
     old_context = enrolment.begin_setup(first, clock=clock)
     enrolment.issue(token_digest(second), clock=clock)
-    with pytest.raises(SetupUnavailableError):
-        complete(old_context, first, clock)
-    with pytest.raises(SetupUnavailableError):
-        complete(old_context, second, clock)  # right token, context of the older version
+    with pytest.raises(SetupUnavailableError) as info:
+        complete(old_context, clock)  # the context of the superseded version
+    assert type(info.value) is SetupUnavailableError  # a refusal, not a failure
     assert Account.objects.count() == 0
-    assert complete(enrolment.begin_setup(second, clock=clock), second, clock)
+    assert complete(enrolment.begin_setup(second, clock=clock), clock)
 
 
 @pytest.mark.parametrize(
     ("double", "expected"),
     [
-        (FailingSecondFactor(), RuntimeError),
-        (DuplicateAccountSecondFactor(), SetupUnavailableError),
+        (FailingSecondFactor(), SetupFailedError),
+        (DuplicateAccountSecondFactor(), SetupFailedError),
     ],
 )
 def test_failure_after_the_lock_rolls_back_everything(
@@ -236,7 +236,7 @@ def test_failure_after_the_lock_rolls_back_everything(
     before = row()
     context = enrolment.begin_setup(token, clock=clock)
     with pytest.raises(expected):
-        complete(context, token, clock, second_factor=double)
+        complete(context, clock, second_factor=double)
     after = row()
     assert Account.objects.count() == 0
     assert (after.state, after.token_version, after.token_sha256, after.expires_at) == (
@@ -246,7 +246,7 @@ def test_failure_after_the_lock_rolls_back_everything(
         before.expires_at,
     )
     assert SecurityEvent.objects.filter(action="enrolment-completion-failed").count() == 1
-    assert complete(context, token, clock).username == "admin.one"
+    assert complete(context, clock).username == "admin.one"
 
 
 @pytest.mark.parametrize(
@@ -254,11 +254,16 @@ def test_failure_after_the_lock_rolls_back_everything(
     [
         ("username", {"username": "bad name"}),
         ("username", {"username": ""}),
-        ("username", {"username": "x" * 151}),
+        ("username", {"username": "x" * 65}),
         ("username", {"username": "-leading"}),
+        ("username", {"username": " admin"}),
+        ("username", {"username": "ädmin"}),  # ASCII only
+        ("username", {"username": "\uff41dmin"}),  # fullwidth, not normalised into ASCII
         ("display_name", {"display_name": "   "}),
         ("display_name", {"display_name": "bell\x07"}),
+        ("display_name", {"display_name": "d" * 151}),
         ("password", {"password": "short pw 1"}),
+        ("password", {"password": "eleven char"}),  # 11 characters
         ("password", {"password": "password1234"}),  # common password
         ("password", {"password": "admin.one.admin"}),  # similar to the username
         ("password", {"password": "p" * 257}),
@@ -269,16 +274,34 @@ def test_policy_refusals_change_nothing(clock: Clock, field: str, kwargs: dict[s
     enrolment.issue(token_digest(token), clock=clock)
     context = enrolment.begin_setup(token, clock=clock)
     with pytest.raises(InvalidInputError) as info:
-        complete(context, token, clock, **kwargs)
+        complete(context, clock, **kwargs)
     assert info.value.field == field
     assert Account.objects.count() == 0 and row().state == "open"
 
 
-def test_username_is_folded_and_unique_case_insensitively(clock: Clock) -> None:
-    assert enrolment.normalise_username("  ADMIN.One ") == "admin.one"
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"username": "a" * 64},
+        {"display_name": "d" * 150},
+        {"password": "q7#Vt2!" + "x" * 249},  # 256 characters
+        {"password": "q7#Vt2!mZ9pL"},  # 12 characters
+    ],
+)
+def test_policy_upper_and_lower_bounds_are_accepted(clock: Clock, kwargs: dict[str, str]) -> None:
     token = new_token()
     enrolment.issue(token_digest(token), clock=clock)
-    complete(enrolment.begin_setup(token, clock=clock), token, clock)
+    account = complete(enrolment.begin_setup(token, clock=clock), clock, **kwargs)
+    if "password" in kwargs:
+        assert account.check_password(kwargs["password"])
+    assert row().state == "completed"
+
+
+def test_username_is_folded_and_unique_case_insensitively(clock: Clock) -> None:
+    assert enrolment.normalise_username("ADMIN.One") == "admin.one"
+    token = new_token()
+    enrolment.issue(token_digest(token), clock=clock)
+    complete(enrolment.begin_setup(token, clock=clock), clock)
     assert Account.objects.get_by_natural_key("Admin.ONE").username == "admin.one"
 
 
@@ -315,7 +338,7 @@ def test_concurrent_completions_create_exactly_one_administrator(round_no: int) 
     def worker(i: int) -> None:
         try:
             barrier.wait()
-            complete(context, token, clock, username=f"admin{i}")
+            complete(context, clock, username=f"admin{i}")
             outcome = "enrolled"
         except SetupUnavailableError:
             outcome = "refused"
@@ -345,7 +368,7 @@ def test_reissue_racing_completion_never_accepts_a_superseded_token(round_no: in
     def completer(i: int) -> None:
         try:
             barrier.wait()
-            complete(context, first, clock, username=f"admin{i}")
+            complete(context, clock, username=f"admin{i}")
             with lock:
                 winners.append(i)
         except SetupUnavailableError:
@@ -400,7 +423,7 @@ def test_reissue_waits_for_an_in_flight_completion_and_is_then_refused(clock: Cl
 
     def completer() -> None:
         try:
-            outcome["account"] = complete(context, token, clock, second_factor=Blocking())
+            outcome["account"] = complete(context, clock, second_factor=Blocking())
         finally:
             connections.close_all()
 
