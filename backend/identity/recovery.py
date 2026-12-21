@@ -21,9 +21,17 @@ committed, and so that tests can drive every step without a terminal:
    session (registry and Django rows) and pending second-factor context of the account;
    record ``host-recovery-completed`` with the number of sessions revoked. The revocation
    point is this commit. If the event cannot be written, nothing commits (fail closed).
-4. Any other ending (password mismatch or policy, code not verified, missing ring, a changed
-   account, database or audit error, interruption) commits nothing; ``abort`` records
-   ``host-recovery-aborted`` with the reason class only, as best effort.
+4. Any other ending before the commit is issued (password mismatch or policy, code not
+   verified, missing ring, a changed account, database or audit error, interruption) is a
+   known rollback: nothing committed, and ``abort`` records ``host-recovery-aborted`` with
+   the reason class only, as best effort.
+5. If the transaction body completed but the commit was not acknowledged (connection lost
+   during ``COMMIT``, or an interruption or error from that point on), the result is unknown
+   to this process (F-053): ``RecoveryUncertainError``. ``reconcile`` then reads the account
+   on a new connection and establishes the result from ``credential_version`` and the
+   ``host-recovery-completed`` event. While the result is unknown, nothing is reported as
+   unchanged, no aborted event is written and the operator is told not to retry before a
+   check (``python -m identity.recover <username> --check <version>``).
 
 Secrets (password, TOTP secret, recovery codes) exist only in memory and on the operator's
 terminal; they are never logged, never put in events and never stored in clear.
@@ -38,7 +46,7 @@ from datetime import datetime
 
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from identity import keyring, totp
@@ -85,6 +93,7 @@ class RecoveryAbortedError(Exception):
             "database-error",
             "interrupted",
             "no-terminal",
+            "echo-unavailable",
         }
     )
 
@@ -93,6 +102,24 @@ class RecoveryAbortedError(Exception):
             reason = "database-error"
         super().__init__(reason)
         self.reason = reason
+
+
+class RecoveryUncertainError(Exception):
+    """The transaction body completed, but this process cannot tell whether the commit took
+    effect (F-053). The caller must reconcile before reporting any result."""
+
+    def __init__(self, cause: str) -> None:
+        super().__init__(cause)
+        self.cause = cause  # bounded: "commit-not-acknowledged" or "interrupted-at-commit"
+
+
+#: Test hook (``None`` in production): called inside the recovery transaction after every
+#: write and before ``COMMIT``, so that tests can hold, fail or disconnect at that point.
+before_commit: Callable[[], None] | None = None
+
+#: ``lock_timeout`` of the recovery transaction: a recovery that cannot lock the account
+#: within this time is a known rollback (``database-error``), not an indefinite wait.
+LOCK_TIMEOUT = "10s"
 
 
 @dataclass
@@ -104,6 +131,7 @@ class Prepared:
     new_admin: bool
     account_id: str
     credential_version: int  # as read by prepare (0 for a new administrator)
+    started_at: datetime
     ring: keyring.KeyRing = field(repr=False)
     secret: bytes = field(repr=False)
     recovery_codes: list[str] = field(repr=False)
@@ -142,8 +170,29 @@ def _load_ring() -> keyring.KeyRing:
         raise RecoveryAbortedError("key-ring-unavailable") from None
 
 
-def prepare(username: str, *, new_admin: bool = False, display_name: str | None = None) -> Prepared:
-    """Check the target and generate the new second factor in memory; writes nothing."""
+def prepare(
+    username: str,
+    *,
+    new_admin: bool = False,
+    display_name: str | None = None,
+    clock: Clock = timezone.now,
+) -> Prepared:
+    """Check the target and generate the new second factor in memory; writes nothing.
+
+    A database failure here is a known no-change outcome (``database-error``, F-053):
+    nothing has been written and nothing has been shown yet.
+    """
+    try:
+        return _prepare(username, new_admin=new_admin, display_name=display_name, clock=clock)
+    except RecoveryAbortedError:
+        raise
+    except Exception as exc:
+        log.warning("identity: host recovery not prepared (error=%s)", type(exc).__name__)
+        raise RecoveryAbortedError("database-error") from None
+
+
+def _prepare(username: str, *, new_admin: bool, display_name: str | None, clock: Clock) -> Prepared:
+    started_at = clock()
     try:
         name = normalise_username(username)
     except InvalidInputError:
@@ -177,6 +226,7 @@ def prepare(username: str, *, new_admin: bool = False, display_name: str | None 
         new_admin=new_admin,
         account_id=account_id,
         credential_version=version,
+        started_at=started_at,
         ring=ring,
         secret=totp.new_secret(),
         recovery_codes=totp.new_recovery_codes(),
@@ -207,13 +257,21 @@ def verify_code(prepared: Prepared, code: str, *, clock: Clock = timezone.now) -
 
 
 def commit(prepared: Prepared, *, clock: Clock = timezone.now) -> Result:
-    """Replace the credentials and revoke every session of the account; one transaction."""
+    """Replace the credentials and revoke every session of the account; one transaction.
+
+    Raises ``RecoveryAbortedError`` for a known rollback (the exception came before the
+    ``COMMIT`` was issued) and ``RecoveryUncertainError`` when the body completed but the
+    commit was not acknowledged (F-053).
+    """
     if prepared.password is None:
         raise RecoveryAbortedError("password-policy")
     if prepared.step is None:
         raise RecoveryAbortedError("code-not-verified")
+    body_done = False
     try:
         with transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
             now = clock()
             if prepared.new_admin:
                 account = _lock_new_admin(prepared, now)
@@ -259,14 +317,26 @@ def commit(prepared: Prepared, *, clock: Clock = timezone.now) -> Result:
                 target=f"{account.id}:sessions={revoked}",
                 outcome=SecurityEvent.Outcome.SUCCESS,
             )
+            if before_commit is not None:
+                before_commit()
+            body_done = True  # from here on, a failure may follow an applied COMMIT
     except RecoveryAbortedError:
         raise
     except keyring.KeyRingUnavailableError as exc:
         log.error("identity: host recovery: key ring unavailable at commit (%s)", exc)
         raise RecoveryAbortedError("key-ring-unavailable") from None
     except Exception as exc:
+        if body_done:
+            log.warning(
+                "identity: host recovery commit not acknowledged (error=%s)", type(exc).__name__
+            )
+            raise RecoveryUncertainError("commit-not-acknowledged") from None
         log.warning("identity: host recovery not committed (error=%s)", type(exc).__name__)
         raise RecoveryAbortedError("database-error") from None
+    except BaseException:
+        if body_done:  # e.g. KeyboardInterrupt while COMMIT was in flight
+            raise RecoveryUncertainError("interrupted-at-commit") from None
+        raise  # interrupted inside the body: rolled back
     log.info("identity: host recovery completed (sessions revoked: %d)", revoked)
     return Result(str(account.id), account.username, revoked, prepared.new_admin)
 
@@ -297,6 +367,44 @@ def _lock_new_admin(prepared: Prepared, now: datetime) -> Account:
         credential_version=0,  # incremented to 1 by commit
     )
     return account
+
+
+@dataclass(frozen=True)
+class Check:
+    """The result of :func:`reconcile`: ``recovered`` (with the sessions count of the
+    completion event), ``not-changed`` or ``changed-again`` (the account moved on since)."""
+
+    status: str
+    credential_version: int | None
+    sessions_revoked: int | None = None
+
+
+def reconcile(username: str, version_before: int, *, since: datetime | None = None) -> Check:
+    """Establish the result of a recovery whose commit was not acknowledged (F-053).
+
+    Uses a new database connection. ``version_before`` is the ``credential_version`` that
+    ``prepare`` read (0 for a new administrator). A recovery committed exactly when the
+    account now has ``version_before + 1`` and a ``host-recovery-completed`` event for it
+    (at or after ``since`` when given). Database errors propagate: the result stays unknown.
+    """
+    connection.close()  # never reuse a connection whose COMMIT was not acknowledged
+    name = normalise_username(username)
+    account = Account.objects.filter(username=name).first()
+    if account is None or account.credential_version == version_before:
+        return Check("not-changed", None if account is None else account.credential_version)
+    if account.credential_version != version_before + 1:
+        return Check("changed-again", account.credential_version)
+    events = SecurityEvent.objects.filter(
+        action=SecurityEvent.Action.HOST_RECOVERY_COMPLETED,
+        target__startswith=f"{account.id}:sessions=",
+    )
+    if since is not None:
+        events = events.filter(occurred_at__gte=since)
+    event = events.order_by("-occurred_at").first()
+    if event is None:
+        return Check("changed-again", account.credential_version)
+    count = int(event.target.rsplit("=", 1)[1])
+    return Check("recovered", account.credential_version, count)
 
 
 def abort(reason: str, *, clock: Clock = timezone.now) -> None:

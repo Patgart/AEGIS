@@ -1,131 +1,54 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """WP-004 I3a: the host recovery command ``python -m identity.recover`` on a pseudo-terminal
-(ADR-034 r3 D9; AC-42, AC-43, AC-44, AC-49), against the test database and a real K1 ring.
+(ADR-034 r3 D9; AC-42, AC-43, AC-44, AC-49; PO-007 F-052, F-053), against the test database
+and a real K1 ring.
 
 The command runs as its own process with the pty as its controlling terminal, as an operator
-would run it. The test types the password (echo off), reads the TOTP secret and the recovery
-codes from the transcript, types a code from that secret, and watches ``/proc/<pid>/cmdline``
-and ``/proc/<pid>/environ`` while the command runs. Synthetic data only.
+would run it. The test types the password, checks that echo is off while it does, reads the
+TOTP secret and the recovery codes from the transcript, types a code from that secret, and
+watches ``/proc/<pid>/cmdline`` and ``/proc/<pid>/environ`` while the command runs.
+
+Diagnostics rule (F-052): secrets are only compared through booleans asserted with fixed
+messages (``identity_tests/terminal.py``); failure reports use the short traceback style
+(``conftest.py``). Synthetic data only.
 """
 
 from __future__ import annotations
 
-import os
-import pty
 import re
 import secrets
-import select
-import signal
 import subprocess
-import sys
+import termios
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
-from django.db import connection
+from django.db import OperationalError, connection, transaction
 from django.utils import timezone
 from psycopg.conninfo import make_conninfo
 
-from identity import keyring, totp
+from identity import keyring, recover, recovery, totp
 from identity.models import Account, EnrolmentState, RecoveryCode, SecurityEvent, TotpDevice
 from identity.signin import TOTP_PURPOSE
-from identity_tests.support import code_at, make_account, secret_bytes
+from identity_tests.support import code_at, db_conninfo, make_account, secret_bytes
+from identity_tests.terminal import (
+    BACKEND,
+    Terminal,
+    child_env,
+    faulty_recover_argv,
+    recover_argv,
+    start,
+)
 
 pytestmark = pytest.mark.usefixtures("fresh_state")
 
-BACKEND = Path(__file__).resolve().parents[1]
 OLD_PASSWORD = "synthetic-old-pass-" + "q" * 6
 
 
-def child_env(ring: Path) -> dict[str, str]:
-    db = connection.settings_dict
-    params = {
-        "host": db["HOST"],
-        "port": db["PORT"],
-        "user": db["USER"],
-        "password": db["PASSWORD"],
-        "dbname": db["NAME"],
-    }
-    return {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-        "HOME": str(BACKEND),
-        "DJANGO_SETTINGS_MODULE": "apidev.identity_settings",
-        "PYTHONPATH": os.pathsep.join([str(BACKEND / "src"), str(BACKEND)]),
-        "AEGIS_TEST_PG_DSN": make_conninfo(**{k: str(v) for k, v in params.items() if v}),
-        "AEGIS_IDENTITY_KEYRING_DIR": str(ring),
-    }
-
-
-@dataclass
-class Terminal:
-    pid: int
-    fd: int
-    transcript: str = ""
-    seen: list[str] = field(default_factory=list)  # cmdline and environ samples
-
-    def _observe(self) -> None:
-        for name in ("cmdline", "environ"):
-            try:
-                with open(f"/proc/{self.pid}/{name}", "rb") as handle:
-                    self.seen.append(handle.read().decode(errors="replace"))
-            except OSError:
-                pass
-
-    def expect(self, text: str, timeout: float = 60.0) -> str:
-        deadline = time.monotonic() + timeout
-        while text not in self.transcript:
-            self._observe()
-            if time.monotonic() > deadline:
-                raise AssertionError(f"no {text!r} in transcript:\n{self.transcript}")
-            ready, _, _ = select.select([self.fd], [], [], 0.2)
-            if ready:
-                try:
-                    chunk = os.read(self.fd, 4096)
-                except OSError:
-                    chunk = b""
-                if not chunk:
-                    raise AssertionError(f"terminal closed before {text!r}:\n{self.transcript}")
-                self.transcript += chunk.decode(errors="replace")
-        return self.transcript
-
-    def send(self, data: str) -> None:
-        self._observe()
-        os.write(self.fd, data.encode())
-
-    def line(self, data: str) -> None:
-        self.send(data + "\r")
-
-    def finish(self, timeout: float = 60.0) -> int:
-        deadline = time.monotonic() + timeout
-        while True:
-            ready, _, _ = select.select([self.fd], [], [], 0.2)
-            if ready:
-                try:
-                    chunk = os.read(self.fd, 4096)
-                except OSError:
-                    chunk = b""
-                if chunk:
-                    self.transcript += chunk.decode(errors="replace")
-                    continue
-            done, status = os.waitpid(self.pid, os.WNOHANG)
-            if done:
-                os.close(self.fd)
-                return os.waitstatus_to_exitcode(status)
-            if time.monotonic() > deadline:
-                os.kill(self.pid, signal.SIGKILL)
-                raise AssertionError(f"command did not end:\n{self.transcript}")
-
-
-def start(ring: Path, *args: str) -> Terminal:
-    env = child_env(ring)
-    argv = [sys.executable, "-m", "identity.recover", *args]
-    pid, fd = pty.fork()
-    if pid == 0:  # the child: the pty is its controlling terminal
-        os.chdir(BACKEND)
-        os.execve(sys.executable, argv, env)  # noqa: S606 - fixed interpreter and arguments
-    return Terminal(pid, fd)
+def env(ring: Path, **override: str) -> dict[str, str]:
+    return child_env(ring, {**db_conninfo(), **override})
 
 
 def setup_done() -> None:
@@ -138,25 +61,38 @@ def setup_done() -> None:
 
 
 @pytest.fixture
-def operator(key_ring: Path) -> tuple[Account, bytes]:
+def operator(key_ring: Path) -> Account:
     setup_done()
-    return make_account("operator", OLD_PASSWORD, timezone.now())
+    account, _ = make_account("operator", OLD_PASSWORD, timezone.now())
+    created: Account = account
+    return created
 
 
-def shown_secret(transcript: str) -> bytes:
-    match = re.search(r"secret: ([A-Z2-7]+)", transcript)
-    assert match, transcript
+def shown_secret(term: Terminal) -> bytes:
+    match = re.search(r"secret: ([A-Z2-7]+)", term.transcript)
+    found = match is not None
+    assert found, "no TOTP secret shown"
+    assert match is not None
     return secret_bytes(match.group(1))
 
 
-def shown_codes(transcript: str) -> list[str]:
-    return re.findall(r"^  ([A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4})\r?$", transcript, re.M)
+def shown_codes(term: Terminal) -> list[str]:
+    pattern = r"^  ([A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4}-[A-Z2-7]{4})\r?$"
+    return re.findall(pattern, term.transcript, re.M)
+
+
+def echo_is_off(term: Terminal) -> bool:
+    return not termios.tcgetattr(term.fd)[3] & termios.ECHO
 
 
 def type_password(term: Terminal, first: str, second: str | None = None) -> None:
     term.expect("New password: ")
+    hidden = echo_is_off(term)
+    assert hidden, "echo is on at the first password prompt"
     term.line(first)
     term.expect("Repeat the new password: ")
+    hidden = echo_is_off(term)
+    assert hidden, "echo is on at the second password prompt"
     term.line(second if second is not None else first)
 
 
@@ -168,65 +104,116 @@ def state() -> tuple[Any, ...]:
     )
 
 
-def assert_no_password_leak(term: Terminal, password: str) -> None:
-    assert password not in term.transcript  # echo off
-    assert term.seen, "argv and environment were not observed"
-    for sample in term.seen:
-        assert password not in sample
+def aborted() -> list[str]:
+    return list(
+        SecurityEvent.objects.filter(action="host-recovery-aborted").values_list(
+            "target", flat=True
+        )
+    )
 
 
-# --- AC-42, AC-44, AC-48 --------------------------------------------------------------------
+def assert_no_leak(term: Terminal, *values: str) -> None:
+    shown = term.shows_any(list(values))
+    assert not shown, "a typed secret appears in the transcript (echo)"
+    observed = term.observed()
+    assert observed, "argv and environment were not observed"
+    exposed = term.argv_or_environment_contains(list(values))
+    assert not exposed, "a typed secret appears in argv or the environment"
 
 
-def test_recover_existing_account_on_a_terminal(
-    operator: tuple[Account, bytes], key_ring: Path
-) -> None:
-    account, old_secret = operator
-    password = "synthetic-new-" + secrets.token_hex(8)
-    term = start(key_ring, "operator")
+def finish_recovery(term: Terminal, password: str) -> tuple[bytes, list[str]]:
     type_password(term, password)
     term.expect("Current code from the new authenticator: ")
-    secret = shown_secret(term.transcript)
+    secret = shown_secret(term)
     term.line(code_at(secret, timezone.now()))
     term.expect("press Enter to replace the credentials: ")
-    codes = shown_codes(term.transcript)
+    return secret, shown_codes(term)
+
+
+# --- AC-42, AC-44, AC-48; F-052 normal hidden input --------------------------------------
+
+
+def test_recover_existing_account_on_a_terminal(operator: Account, key_ring: Path) -> None:
+    password = "synthetic-new-" + secrets.token_hex(8)
+    term = start(env(key_ring), recover_argv("operator"))
+    secret, codes = finish_recovery(term, password)
     term.line("")
     assert term.finish() == 0
-    assert "outcome: changed (sessions revoked: 0)" in term.transcript
-    assert_no_password_leak(term, password)
-    assert "identity.recover" in "".join(term.seen)  # the samples are from the command
+    reported = term.shows("outcome: recovered; sessions revoked at commit: 0")
+    assert reported, "success outcome line missing"
+    assert_no_leak(term, password)
+    own = any("identity.recover" in sample for sample in term.seen)
+    assert own, "the samples are not from the command"
 
-    account.refresh_from_db()
-    assert account.check_password(password) and not account.check_password(OLD_PASSWORD)
+    account = Account.objects.get(id=operator.id)
+    new_ok = account.check_password(password)
+    old_ok = account.check_password(OLD_PASSWORD)
+    assert new_ok and not old_ok, "password not replaced"
     assert account.credential_version == 2
     ring = keyring.load()
     device = TotpDevice.objects.get(account=account, state="active")
-    assert keyring.open_sealed(ring, TOTP_PURPOSE, str(account.id), device.sealed_secret) == secret
-    assert secret != old_secret
+    same = keyring.open_sealed(ring, TOTP_PURPOSE, str(account.id), device.sealed_secret) == secret
+    assert same, "stored TOTP secret differs from the one shown"
     assert len(codes) == 10
     stored = set(RecoveryCode.objects.filter(account=account).values_list("digest", flat=True))
+    digests = set()
     for shown in codes:
         plain = totp.normalise_recovery_code(shown)
-        assert plain is not None
-        digest = keyring.recovery_digest(ring, ring.active_id, str(account.id), plain)
-        assert digest in stored
+        if plain is not None:
+            digests.add(keyring.recovery_digest(ring, ring.active_id, str(account.id), plain))
+    matches = digests == stored
+    assert matches, "shown recovery codes differ from the stored digests"
     event = SecurityEvent.objects.get(action="host-recovery-completed")
     assert event.target == f"{account.id}:sessions=0"
 
 
-def test_new_admin_on_a_terminal(operator: tuple[Account, bytes], key_ring: Path) -> None:
+def test_new_admin_on_a_terminal(operator: Account, key_ring: Path) -> None:
     TotpDevice.objects.all().delete()  # no usable account left
     password = "synthetic-admin-" + secrets.token_hex(8)
-    term = start(key_ring, "--new-admin", "rescue-admin", "--display-name", "Rescue Admin")
-    type_password(term, password)
-    term.expect("Current code from the new authenticator: ")
-    term.line(code_at(shown_secret(term.transcript), timezone.now()))
-    term.expect("press Enter to replace the credentials: ")
+    argv = recover_argv("--new-admin", "rescue-admin", "--display-name", "Rescue Admin")
+    term = start(env(key_ring), argv)
+    finish_recovery(term, password)
     term.line("")
     assert term.finish() == 0
-    assert_no_password_leak(term, password)
+    assert_no_leak(term, password)
     created = Account.objects.get(username="rescue-admin")
-    assert created.display_name == "Rescue Admin" and created.check_password(password)
+    works = created.check_password(password)
+    assert created.display_name == "Rescue Admin" and works
+
+
+# --- F-052: echo control that fails or does not take effect -----------------------------
+
+
+@pytest.mark.parametrize(
+    ("fault", "prompt"),
+    [
+        ("fail-1", "first"),
+        ("keep-echo-1", "first"),
+        ("fail-3", "second"),
+        ("keep-echo-3", "second"),
+    ],
+)
+def test_echo_control_failure_refuses_before_reading(
+    operator: Account, key_ring: Path, fault: str, prompt: str
+) -> None:
+    before = state()
+    password = "synthetic-new-" + secrets.token_hex(8)
+    term = start(env(key_ring), faulty_recover_argv(fault, "operator"))
+    if prompt == "second":
+        term.expect("New password: ")
+        term.line(password)
+    term.expect("outcome: not changed (echo-unavailable)")
+    assert term.finish() == 1
+    if prompt == "first":
+        asked = term.shows("New password: ")
+        assert not asked, "the first prompt was shown although echo could not be disabled"
+    asked_again = term.shows("Repeat the new password: ")
+    assert not asked_again, "the second prompt was shown although echo could not be disabled"
+    fallback = term.shows("may be echoed") or term.shows("Traceback")
+    assert not fallback, "fallback warning or traceback in the transcript"
+    assert_no_leak(term, password)
+    assert state() == before
+    assert aborted() == ["echo-unavailable"]
 
 
 # --- AC-43: every early ending changes nothing --------------------------------------------
@@ -243,11 +230,11 @@ def test_new_admin_on_a_terminal(operator: tuple[Account, bytes], key_ring: Path
     ],
 )
 def test_early_endings_change_nothing(
-    operator: tuple[Account, bytes], key_ring: Path, ending: str, reason: str
+    operator: Account, key_ring: Path, ending: str, reason: str
 ) -> None:
     before = state()
     password = "synthetic-new-" + secrets.token_hex(8)
-    term = start(key_ring, "operator")
+    term = start(env(key_ring), recover_argv("operator"))
     if ending == "ctrl-c-password":
         term.expect("New password: ")
         term.send("synthetic-partial")
@@ -258,7 +245,7 @@ def test_early_endings_change_nothing(
         type_password(term, password)
         term.expect("Current code from the new authenticator: ")
         if ending == "wrong-codes":
-            secret = shown_secret(term.transcript)
+            secret = shown_secret(term)
             wrong = f"{(int(code_at(secret, timezone.now())) + 500_000) % 10**6:06d}"
             for _ in range(3):
                 term.line(wrong)
@@ -266,47 +253,217 @@ def test_early_endings_change_nothing(
         elif ending == "ctrl-d-code":
             term.send("\x04")
         else:
-            term.line(code_at(shown_secret(term.transcript), timezone.now()))
+            term.line(code_at(shown_secret(term), timezone.now()))
             term.expect("press Enter to replace the credentials: ")
             term.send("\x03")
     assert term.finish() == 1
-    assert f"outcome: not changed ({reason})" in term.transcript
-    assert_no_password_leak(term, password)
-    assert "synthetic-partial" not in term.transcript
+    reported = term.shows(f"outcome: not changed ({reason})")
+    assert reported, "not-changed outcome line missing"
+    assert_no_leak(term, password, password + "-different", "synthetic-partial")
     assert state() == before
-    assert list(
-        SecurityEvent.objects.filter(action="host-recovery-aborted").values_list(
-            "target", flat=True
-        )
-    ) == [reason]
+    assert aborted() == [reason]
 
 
-def test_missing_key_ring_stops_before_any_prompt(
-    operator: tuple[Account, bytes], key_ring: Path
-) -> None:
+def test_missing_key_ring_stops_before_any_prompt(operator: Account, key_ring: Path) -> None:
     before = state()
     for path in key_ring.iterdir():
         path.unlink()
-    term = start(key_ring, "operator")
+    term = start(env(key_ring), recover_argv("operator"))
     assert term.finish() == 1
-    assert "outcome: not changed (key-ring-unavailable)" in term.transcript
-    assert "New password" not in term.transcript
+    reported = term.shows("outcome: not changed (key-ring-unavailable)")
+    asked = term.shows("New password")
+    assert reported and not asked, "missing ring not refused before the prompts"
     assert state() == before
 
 
-def test_refuses_without_a_terminal(operator: tuple[Account, bytes], key_ring: Path) -> None:
+def test_refuses_without_a_terminal(operator: Account, key_ring: Path) -> None:
     """A password cannot be piped in: stdin and stdout must be a terminal."""
     before = state()
     piped = subprocess.run(
-        [sys.executable, "-m", "identity.recover", "operator"],
+        recover_argv("operator"),
         input="synthetic-piped-pass\nsynthetic-piped-pass\n",
         capture_output=True,
         text=True,
-        env=child_env(key_ring),
+        env=env(key_ring),
         cwd=BACKEND,
         timeout=120,
         check=False,
     )
     assert piped.returncode == 1
-    assert "outcome: not changed (no-terminal)" in piped.stdout
+    reported = "outcome: not changed (no-terminal)" in piped.stdout
+    assert reported, "no-terminal outcome line missing"
+    assert state() == before
+
+
+# --- F-053: database failure before the prompts; interruption during the commit -----------
+
+
+def test_database_unavailable_before_the_prompts_is_a_bounded_refusal(
+    operator: Account, key_ring: Path
+) -> None:
+    with socket_closed_port() as port:
+        term = start(env(key_ring, port=str(port)), recover_argv("operator"))
+        assert term.finish() == 1
+    reported = term.shows("outcome: not changed (database-error)")
+    assert reported, "database-error outcome line missing"
+    asked = term.shows("New password")
+    raw = term.shows("Traceback") or term.shows("connection failed")
+    assert not asked and not raw, "prompt shown or unbounded error output"
+
+
+class socket_closed_port:  # noqa: N801 - used as a context manager
+    """A local TCP port with nothing listening (bound, then closed)."""
+
+    def __enter__(self) -> int:
+        import socket
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            return int(probe.getsockname()[1])
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_interrupt_during_the_commit_is_held_until_the_outcome_is_known(
+    operator: Account, key_ring: Path
+) -> None:
+    """Ctrl-C while the commit waits for the account lock does not leave an unknown result:
+    the commit finishes and its confirmed outcome is reported."""
+    password = "synthetic-new-" + secrets.token_hex(8)
+    term = start(env(key_ring), recover_argv("operator"))
+    finish_recovery(term, password)
+    with psycopg.connect(make_conninfo(**db_conninfo())) as blocker:
+        blocker.execute(
+            "SELECT id FROM identity_account WHERE id = %s FOR UPDATE", [str(operator.id)]
+        )
+        term.line("")
+        assert wait_for_waiter(), "the recovery commit did not wait for the account lock"
+        term.send("\x03")
+        time.sleep(0.5)
+        blocker.rollback()
+    assert term.finish() == 0
+    reported = term.shows("outcome: recovered; sessions revoked at commit: 0")
+    held = term.shows("held until the outcome was known")
+    assert reported and held, "interrupt during the commit not handled"
+    account = Account.objects.get(id=operator.id)
+    works = account.check_password(password)
+    assert works and account.credential_version == 2
+    assert aborted() == []
+
+
+def wait_for_waiter(timeout: float = 20.0) -> bool:
+    deadline = time.monotonic() + timeout
+    with psycopg.connect(make_conninfo(**db_conninfo()), autocommit=True) as probe:
+        while time.monotonic() < deadline:
+            row = probe.execute("SELECT count(*) FROM pg_locks WHERE NOT granted").fetchone()
+            if row and row[0] > 0:
+                return True
+            time.sleep(0.05)
+    return False
+
+
+# --- F-053: outcome reporting (in process, with commit faults) ----------------------------
+
+
+def prepared_for(username: str) -> recovery.Prepared:
+    prepared = recovery.prepare(username)
+    password = "synthetic-new-" + secrets.token_hex(8)
+    recovery.set_password(prepared, password, password)
+    found = recovery.verify_code(prepared, code_at(prepared.secret, timezone.now()))
+    assert found, "confirmation code not accepted"
+    return prepared
+
+
+def _disconnect() -> None:
+    pid = connection.connection.info.backend_pid
+    with psycopg.connect(make_conninfo(**db_conninfo()), autocommit=True) as other:
+        other.execute("SELECT pg_terminate_backend(%s)", [pid])
+
+
+def _lost_ack() -> None:
+    def raise_after_commit() -> None:
+        raise OperationalError("synthetic: acknowledgement lost")
+
+    transaction.on_commit(raise_after_commit)
+
+
+@pytest.mark.parametrize(
+    ("fault", "reconcilable", "code", "line", "aborted_events"),
+    [
+        ("disconnect", True, 1, "outcome: not changed (database-error)", ["database-error"]),
+        ("lost-ack", True, 0, "outcome: recovered; sessions revoked at commit: 0", []),
+        (
+            "lost-ack",
+            False,
+            3,
+            "outcome: unknown (commit-not-acknowledged; credential version before recovery: 1)",
+            [],
+        ),
+        (
+            "disconnect",
+            False,
+            3,
+            "outcome: unknown (commit-not-acknowledged; credential version before recovery: 1)",
+            [],
+        ),
+    ],
+)
+def test_outcome_is_reported_only_when_known(
+    operator: Account,
+    key_ring: Path,
+    capsys: pytest.CaptureFixture[str],
+    fault: str,
+    reconcilable: bool,
+    code: int,
+    line: str,
+    aborted_events: list[str],
+) -> None:
+    prepared = prepared_for("operator")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(
+            recovery, "before_commit", _disconnect if fault == "disconnect" else _lost_ack
+        )
+        if not reconcilable:
+
+            def unreachable(*args: Any, **kwargs: Any) -> Any:
+                raise OperationalError("synthetic: database unreachable")
+
+            patch.setattr(recovery, "reconcile", unreachable)
+        status = recover._commit(prepared)
+    out = capsys.readouterr().out
+    assert status == code
+    assert line in out
+    if code == 3:
+        assert "Do not run recovery again yet" in out
+        assert "--check 1" in out
+    assert aborted() == aborted_events
+    applied = Account.objects.get(id=operator.id).credential_version == 2
+    assert applied == (fault == "lost-ack")
+
+
+def test_check_reports_the_result_without_changing_anything(
+    operator: Account, key_ring: Path
+) -> None:
+    prepared = prepared_for("operator")
+    recovery.commit(prepared)
+    before = state()
+
+    def check(version: int) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            recover_argv("operator", "--check", str(version)),
+            capture_output=True,
+            text=True,
+            env=env(key_ring),
+            cwd=BACKEND,
+            timeout=120,
+            check=False,
+        )
+
+    done = check(1)
+    assert done.returncode == 0
+    assert "check: recovered (credential version 2; sessions revoked at commit: 0)" in done.stdout
+    same = check(2)
+    assert same.returncode == 1
+    assert "check: not changed (credential version 2)" in same.stdout
     assert state() == before

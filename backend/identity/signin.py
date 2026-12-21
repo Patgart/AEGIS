@@ -75,6 +75,41 @@ class CodeRefusedError(Exception):
     """A confirmation code for a new TOTP device did not match (400 at the API)."""
 
 
+class SessionRevokedError(Exception):
+    """The session was revoked, or the account's credentials changed, after the request
+    resolved it (for example by a host recovery that committed meanwhile; 401 at the API)."""
+
+
+#: Test hook (``None`` in production): called inside a re-enrolment transaction right after
+#: :func:`_lock_session` succeeded, so that two-connection tests can hold that point.
+after_session_lock: Callable[[str], None] | None = None
+
+
+def _lock_session(record: SessionRecord) -> None:
+    """Serialise a re-enrolment write with host recovery (F-054).
+
+    ``FOR SHARE`` on the account row conflicts with recovery's ``FOR UPDATE``: whichever
+    commits first wins, and the other sees its result. Under that lock the session row must
+    still exist and carry the account's current ``credential_version``; otherwise the
+    session was revoked after the request resolved it, and nothing is written.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT credential_version, is_active FROM identity_account WHERE id = %s FOR SHARE",
+            [str(record.account.pk)],
+        )
+        row = cursor.fetchone()
+    if row is None or not row[1] or row[0] != record.credential_version:
+        raise SessionRevokedError
+    current = SessionRecord.objects.filter(
+        id=record.id, session_key_sha256=record.session_key_sha256
+    ).exists()
+    if not current:
+        raise SessionRevokedError
+    if after_session_lock is not None:
+        after_session_lock("totp-enrolment")
+
+
 @dataclass(frozen=True)
 class Verified:
     account: Account
@@ -396,12 +431,19 @@ class NewTotp:
     uri: str
 
 
-def start_totp_enrolment(account: Account, *, now: datetime) -> NewTotp:
-    """A new pending device; the current device stays valid until confirmation."""
+def start_totp_enrolment(record: SessionRecord, *, now: datetime) -> NewTotp:
+    """A new pending device; the current device stays valid until confirmation.
+
+    The write happens only while the session is still current (``_lock_session``), so a
+    request that resolved its session before a host recovery cannot leave a pending device
+    behind after the recovery committed (F-054).
+    """
+    account = record.account
     ring = _ring()
     secret = totp.new_secret()
     key_id, sealed = keyring.seal(ring, TOTP_PURPOSE, str(account.id), secret)
     with transaction.atomic():
+        _lock_session(record)
         TotpDevice.objects.filter(account=account, state="pending").delete()
         TotpDevice.objects.create(
             account=account, state="pending", key_id=key_id, sealed_secret=sealed, created_at=now
@@ -442,6 +484,7 @@ def confirm_totp_enrolment(
     admission.admit(address, account.username, now)
     ring = _ring()
     with transaction.atomic():
+        _lock_session(record)
         device = (
             TotpDevice.objects.select_for_update().filter(account=account, state="pending").first()
         )

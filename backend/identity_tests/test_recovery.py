@@ -15,12 +15,16 @@ from __future__ import annotations
 
 import secrets
 import threading
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
 from django.contrib.sessions.models import Session
-from django.db import connection
+from django.db import OperationalError, connection, transaction
+from psycopg.conninfo import make_conninfo
 
 from identity import recovery, signin
 from identity.enrolment import Origin
@@ -38,6 +42,7 @@ from identity_tests.support import (
     Browser,
     code_at,
     database_text,
+    db_conninfo,
     enrol_admin,
     secret_bytes,
 )
@@ -520,3 +525,252 @@ def test_recovery_secrets_appear_nowhere(
         assert canary not in stored
     assert "secret=" not in repr(prepared) and password not in repr(prepared)
     assert prepared.secret_text not in repr(prepared)
+
+
+# --- F-053 (PO-007): known rollback, confirmed success and unknown result --------------------
+
+
+def ready(username: str, clock: Clock) -> recovery.Prepared:
+    prepared = recovery.prepare(username, clock=clock)
+    password = new_password()
+    recovery.set_password(prepared, password, password)
+    assert recovery.verify_code(prepared, code_at(prepared.secret, clock()), clock=clock)
+    return prepared
+
+
+def test_database_failure_during_preparation_is_a_known_no_change(
+    admin: Admin, view_clock: Clock
+) -> None:
+    before = snapshot()
+    with pytest.MonkeyPatch.context() as patch:
+
+        def broken(*args: Any, **kwargs: Any) -> Any:
+            raise OperationalError("synthetic: database unreachable")
+
+        patch.setattr(Account.objects, "filter", broken)
+        with pytest.raises(recovery.RecoveryAbortedError) as refused:
+            recovery.prepare(admin.username, clock=view_clock)
+    assert refused.value.reason == "database-error"
+    assert snapshot() == before
+
+
+def _terminate_own_backend() -> None:
+    """Disconnect the recovery transaction's connection before its COMMIT is sent."""
+    pid = connection.connection.info.backend_pid
+    other = psycopg.connect(make_conninfo(**db_conninfo()), autocommit=True)
+    with other:
+        other.execute("SELECT pg_terminate_backend(%s)", [pid])
+
+
+def test_disconnect_at_commit_is_uncertain_then_reconciled_as_not_changed(
+    admin: Admin, view_clock: Clock
+) -> None:
+    before = snapshot()
+    prepared = ready(admin.username, view_clock)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(recovery, "before_commit", _terminate_own_backend)
+        with pytest.raises(recovery.RecoveryUncertainError) as unknown:
+            recovery.commit(prepared, clock=view_clock)
+    assert unknown.value.cause == "commit-not-acknowledged"
+    check = recovery.reconcile(
+        admin.username, prepared.credential_version, since=prepared.started_at
+    )
+    assert check.status == "not-changed"
+    assert snapshot() == before  # the server rolled the unacknowledged transaction back
+    assert aborted_reasons() == []  # nothing appended while the result was unknown
+
+
+@pytest.mark.parametrize("ending", ["lost-acknowledgement", "interrupt-after-commit"])
+def test_failure_right_after_an_applied_commit_reconciles_as_recovered(
+    admin: Admin, view_clock: Clock, ending: str
+) -> None:
+    """The COMMIT took effect, but the caller saw an error or an interrupt afterwards."""
+    browser = Browser("192.0.2.80")
+    assert (
+        sign_in(
+            browser, admin.username, admin.password, totp_code=code_at(admin.secret, view_clock())
+        ).status_code
+        == 200
+    )
+    prepared = ready(admin.username, view_clock)
+
+    def after_commit() -> None:
+        if ending == "lost-acknowledgement":
+            raise OperationalError("synthetic: acknowledgement lost")
+        raise KeyboardInterrupt
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(recovery, "before_commit", lambda: transaction.on_commit(after_commit))
+        with pytest.raises(recovery.RecoveryUncertainError) as unknown:
+            recovery.commit(prepared, clock=view_clock)
+    expected = {
+        "lost-acknowledgement": "commit-not-acknowledged",
+        "interrupt-after-commit": "interrupted-at-commit",
+    }
+    assert unknown.value.cause == expected[ending]
+    check = recovery.reconcile(
+        admin.username, prepared.credential_version, since=prepared.started_at
+    )
+    assert (check.status, check.credential_version, check.sessions_revoked) == (
+        "recovered",
+        prepared.credential_version + 1,
+        1,
+    )
+    assert not SessionRecord.objects.exists()
+    assert aborted_reasons() == []
+
+
+def test_reconcile_tells_a_later_change_apart(admin: Admin, view_clock: Clock) -> None:
+    first, _ = recover(admin.username, new_password(), view_clock)
+    view_clock.advance(seconds=31)
+    recover(admin.username, new_password(), view_clock)
+    check = recovery.reconcile(admin.username, first.credential_version)
+    assert (check.status, check.credential_version) == ("changed-again", 3)
+
+
+# --- F-054 (PO-007): re-enrolment writes serialised with recovery ----------------------------
+
+
+def signed_in_record(admin: Admin, clock: Clock) -> SessionRecord:
+    account = Account.objects.get(username=admin.username)
+    return signin.register_session(
+        account,
+        "synthetic-session-key-" + secrets.token_hex(8),
+        "authenticated",
+        now=clock(),
+        address="192.0.2.90",
+        agent="other",
+    )
+
+
+def wait_for_lock_waiter(timeout: float = 20.0) -> bool:
+    """True once another connection waits for a row lock (deterministic ordering check)."""
+    deadline = time.monotonic() + timeout
+    with psycopg.connect(make_conninfo(**db_conninfo()), autocommit=True) as probe:
+        while time.monotonic() < deadline:
+            row = probe.execute(
+                "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN "
+                "('transactionid', 'tuple')"
+            ).fetchone()
+            if row and row[0] > 0:
+                return True
+            time.sleep(0.05)
+    return False
+
+
+def run(fn: Callable[[], Any], outcome: dict[str, Any], key: str) -> threading.Thread:
+    def body() -> None:
+        try:
+            outcome[key] = fn()
+        except BaseException as exc:
+            outcome[key] = exc
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=body)
+    thread.start()
+    return thread
+
+
+def assert_recovered_state(prepared: recovery.Prepared, account_id: str) -> None:
+    from identity import keyring
+
+    devices = list(TotpDevice.objects.filter(account_id=account_id))
+    assert [d.state for d in devices] == ["active"]  # no stale pending device
+    ring = keyring.load()
+    opened = keyring.open_sealed(ring, "totp", account_id, devices[0].sealed_secret)
+    assert opened == prepared.secret  # the recovered device was not replaced
+    assert RecoveryCode.objects.filter(account_id=account_id).count() == 10
+    assert not SessionRecord.objects.filter(account_id=account_id).exists()  # none resurrected
+
+
+@pytest.mark.parametrize("operation", ["start", "confirm"])
+def test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it(
+    admin: Admin, view_clock: Clock, operation: str
+) -> None:
+    record = signed_in_record(admin, view_clock)
+    pending = None
+    if operation == "confirm":
+        pending = signin.start_totp_enrolment(record, now=view_clock())
+    prepared = ready(admin.username, view_clock)
+    inside, release = threading.Event(), threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def hold(_: str) -> None:
+        inside.set()
+        assert release.wait(30)
+
+    def reenrol() -> Any:
+        if operation == "start":
+            return signin.start_totp_enrolment(record, now=view_clock())
+        assert pending is not None
+        return signin.confirm_totp_enrolment(
+            record,
+            code_at(secret_bytes(pending.secret), view_clock()),
+            address="192.0.2.90",
+            clock=view_clock,
+            origin=Origin(),
+            rotate_session=lambda: "synthetic-rotated-" + secrets.token_hex(8),
+        )
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(signin, "after_session_lock", hold)
+        first = run(reenrol, outcome, "reenrol")
+        assert inside.wait(30)
+        second = run(lambda: recovery.commit(prepared, clock=view_clock), outcome, "recovery")
+        assert wait_for_lock_waiter(), "recovery did not wait for the re-enrolment transaction"
+        assert second.is_alive()
+        release.set()
+        first.join(30)
+        second.join(30)
+    # Compare type names only: the outcomes hold synthetic secrets that a failure report
+    # would otherwise print (F-052 diagnostics rule).
+    finished = type(outcome["reenrol"]).__name__
+    assert finished in {"NewTotp", "list"}
+    assert type(outcome["recovery"]).__name__ == "Result"
+    assert outcome["recovery"].sessions_revoked == 1
+    assert_recovered_state(prepared, str(record.account.pk))
+
+
+@pytest.mark.parametrize("operation", ["start", "confirm"])
+def test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing(
+    admin: Admin, view_clock: Clock, operation: str
+) -> None:
+    record = signed_in_record(admin, view_clock)
+    pending = None
+    if operation == "confirm":
+        pending = signin.start_totp_enrolment(record, now=view_clock())
+    prepared = ready(admin.username, view_clock)
+    inside, release = threading.Event(), threading.Event()
+    outcome: dict[str, Any] = {}
+
+    def hold() -> None:
+        inside.set()
+        assert release.wait(30)
+
+    def reenrol() -> Any:
+        if operation == "start":
+            return signin.start_totp_enrolment(record, now=view_clock())
+        assert pending is not None
+        return signin.confirm_totp_enrolment(
+            record,
+            code_at(secret_bytes(pending.secret), view_clock()),
+            address="192.0.2.90",
+            clock=view_clock,
+            origin=Origin(),
+            rotate_session=lambda: "synthetic-rotated-" + secrets.token_hex(8),
+        )
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(recovery, "before_commit", hold)
+        first = run(lambda: recovery.commit(prepared, clock=view_clock), outcome, "recovery")
+        assert inside.wait(30)
+        second = run(reenrol, outcome, "reenrol")
+        assert wait_for_lock_waiter(), "re-enrolment did not wait for the recovery transaction"
+        release.set()
+        first.join(30)
+        second.join(30)
+    refused = type(outcome["reenrol"]).__name__
+    assert type(outcome["recovery"]).__name__ == "Result"
+    assert refused == "SessionRevokedError"
+    assert_recovered_state(prepared, str(record.account.pk))

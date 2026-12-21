@@ -9,7 +9,7 @@ import base64
 import json
 import os
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -113,11 +113,14 @@ def code_at(secret: bytes, moment: datetime) -> str:
 
 @dataclass
 class Admin:
+    """An enrolled synthetic administrator. Secret fields stay out of ``repr`` so that a
+    failure report cannot print them (PO-007 F-052 diagnostics rule)."""
+
     username: str
-    password: str
-    secret: bytes
-    recovery_codes: list[str]
-    response: Any
+    password: str = field(repr=False)
+    secret: bytes = field(repr=False)
+    recovery_codes: list[str] = field(repr=False)
+    response: Any = field(repr=False)
 
 
 def enrol_admin(browser: Browser, now: datetime, username: str = "admin") -> Admin:
@@ -229,3 +232,18 @@ def make_account(username: str, password: str, now: datetime) -> tuple[Any, byte
 def other_code(code: str) -> str:
     """A six-digit code that differs from ``code``."""
     return f"{(int(code) + 1) % 10**6:06d}"
+
+
+def db_conninfo() -> dict[str, str]:
+    """libpq parameters of the test database, for a second, independent connection."""
+    from django.db import connection
+
+    db = connection.settings_dict
+    params = {
+        "host": db["HOST"],
+        "port": db["PORT"],
+        "user": db["USER"],
+        "password": db["PASSWORD"],
+        "dbname": db["NAME"],
+    }
+    return {k: str(v) for k, v in params.items() if v}

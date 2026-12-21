@@ -523,9 +523,11 @@ class TotpEnrolmentView(IdentityView):
             request, now, SessionLevel.AUTHENTICATED, SessionLevel.RESTRICTED_RECOVERY
         )
         try:
-            new = signin.start_totp_enrolment(record.account, now=now)
+            new = signin.start_totp_enrolment(record, now=now)
         except signin.IdentityUnavailableError:
             raise identity_unavailable() from None
+        except signin.SessionRevokedError:
+            raise NotAuthenticated from None
         return Response({"secret": new.secret, "uri": new.uri})
 
 
@@ -566,4 +568,6 @@ class TotpConfirmView(IdentityView):
             ) from None
         except signin.IdentityUnavailableError:
             raise identity_unavailable() from None
+        except signin.SessionRevokedError:
+            raise NotAuthenticated from None
         return Response({"recovery_codes": codes})

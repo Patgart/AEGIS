@@ -16,7 +16,9 @@
 # enrolment row and events; the I2 admission statements run as aegis_app. I3a (DEV-047): the plan
 # has 18 migrations (identity.0003 widens the event-action enumeration with the two D9 host
 # recovery actions); 0003 reversed and re-applied with data kept; host recovery commits as
-# aegis_app with a real K1 ring.
+# aegis_app with a real K1 ring. PO-007 (DEV-048): with both host recovery event types recorded,
+# the downgrade to 0002 is refused and leaves schema and rows unchanged (fix forward, DEC-029);
+# a dump and restore keeps the events, the recovered account and the allowed actions identical.
 # Synthetic, disposable databases only. Usage (from backend/): migrations-pg.sh <pg container>
 # Required: K1_ENV (the separate hash-locked K1 environment of identity_tests/k1-env.sh).
 # Optional: PG_PORT (default 55433), PLAN_OUT (planned manifest JSON output path).
@@ -40,14 +42,14 @@ check(){ if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: got [$2] w
 enrolment_row(){ psql_su -d "$1" -c "SELECT state || ':' || token_version || ':' || coalesce(token_sha256, '-') || ':' || coalesce(expires_at::text, '-') FROM aegis.identity_enrolmentstate"; }
 
 psql_su -d postgres <<'SQL'
-DROP DATABASE IF EXISTS i1_fresh; DROP DATABASE IF EXISTS i1_upgrade; DROP DATABASE IF EXISTS i1_restore;
+DROP DATABASE IF EXISTS i1_fresh; DROP DATABASE IF EXISTS i1_upgrade; DROP DATABASE IF EXISTS i1_restore; DROP DATABASE IF EXISTS i3a_restore;
 DROP ROLE IF EXISTS aegis_app; DROP ROLE IF EXISTS aegis_migrator;
 CREATE ROLE aegis_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'probe-only';
 CREATE ROLE aegis_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD 'probe-only';
 ALTER ROLE aegis_migrator SET search_path = aegis;
 ALTER ROLE aegis_app SET search_path = aegis;
 SQL
-for db in i1_fresh i1_upgrade i1_restore; do
+for db in i1_fresh i1_upgrade i1_restore i3a_restore; do
   psql_su -d postgres -c "CREATE DATABASE $db"
   psql_su -d "$db" <<'SQL'
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
@@ -162,6 +164,34 @@ a.refresh_from_db()
 print(a.credential_version, a.check_password(pw), r.sessions_revoked, SecurityEvent.objects.filter(action="host-recovery-completed").count())' 2>&1 | tail -1)
 check "host recovery as aegis_app: version 2, new password, event" "$rec" "2 True 0 1"
 
+echo "== I3a downgrade refused while host recovery events exist (PO-007, DEC-029: fix forward)"
+abo=$(py $I i1_fresh aegis_app -c 'import django; django.setup()
+from identity import recovery
+from identity.models import SecurityEvent
+recovery.abort("interrupted")
+print(sorted(set(SecurityEvent.objects.filter(action__startswith="host-recovery").values_list("action", flat=True))))' 2>&1 | tail -1)
+check "both host recovery event types recorded as aegis_app" "$abo" "['host-recovery-aborted', 'host-recovery-completed']"
+events_digest(){ psql_su -d "$1" -c "SELECT count(*) || ':' || md5(string_agg(row_to_json(e)::text, '|' ORDER BY e.occurred_at, e.action, e.target)) FROM aegis.identity_securityevent e"; }
+constraint_values(){ psql_su -d "$1" -c "SELECT count(*) || ':' || string_agg(m[1], ',' ORDER BY m[1]) FROM pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z-]+)''', 'g') m WHERE c.conname = 'identity_event_action_bounded'"; }
+constraint_def(){ psql_su -d "$1" -c "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'identity_event_action_bounded'"; }
+schema_before=$(constraint_def i1_fresh); events_before=$(events_digest i1_fresh)
+if dj $I i1_fresh aegis_migrator migrate identity 0002 --noinput >"$work/downgrade.log" 2>&1; then down=applied; else down=refused; fi
+check "downgrade to 0002 with both event types: refused" "$down" "refused"
+check "downgrade refused by the check constraint" "$(grep -q 'identity_event_action_bounded' "$work/downgrade.log" && echo yes || echo no)" "yes"
+check "after refused downgrade: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "18"
+check "after refused downgrade: constraint unchanged" "$(constraint_def i1_fresh)" "$schema_before"
+check "after refused downgrade: event rows unchanged" "$(events_digest i1_fresh)" "$events_before"
+
+echo "== dump and restore with host recovery events (PO-007)"
+docker exec "$PG" pg_dump -U postgres -Fc -n aegis -f /tmp/i3a.dump i1_fresh
+docker exec "$PG" pg_restore -U postgres -d i3a_restore -n aegis /tmp/i3a.dump 2>/dev/null || true
+docker exec "$PG" rm -f /tmp/i3a.dump
+check "restore: host recovery events identical" "$(events_digest i3a_restore)" "$events_before"
+account_row(){ psql_su -d "$1" -c "SELECT md5(string_agg(row_to_json(a)::text, '|' ORDER BY a.username)) FROM aegis.identity_account a"; }
+check "restore: recovered account identical" "$(account_row i3a_restore)" "$(account_row i1_fresh)"
+check "restore: same allowed event actions" "$(constraint_values i3a_restore)" "$(constraint_values i1_fresh)"
+check "restore: 17 allowed actions incl. both host recovery actions" "$(constraint_values i3a_restore | grep -c '^17:.*host-recovery-aborted,host-recovery-completed' || true)" "1"
+
 echo "== I2 admission statements as aegis_app (DML only)"
 adm=$(py $I i1_upgrade aegis_app -c 'import django; django.setup()
 from datetime import UTC, datetime, timedelta
@@ -188,7 +218,7 @@ check "restore: app DML kept" "$(psql_su -d i1_restore -c "SELECT count(*) FROM 
 check "restore: same enrolment state" "$(enrolment_row i1_restore)" "$(enrolment_row i1_upgrade)"
 check "restore: state as aegis_app" "$(py $I i1_restore aegis_app -m identity.enrol state)" "open"
 
-for db in i1_fresh i1_upgrade i1_restore; do psql_su -d postgres -c "DROP DATABASE $db"; done
+for db in i1_fresh i1_upgrade i1_restore i3a_restore; do psql_su -d postgres -c "DROP DATABASE $db"; done
 psql_su -d postgres -c "DROP ROLE aegis_app" -c "DROP ROLE aegis_migrator"
 echo "I1 migration evidence: $([ $fails -eq 0 ] && echo PASS || echo "FAIL ($fails)") (I1, I2 and I3a)"
 [ $fails -eq 0 ]

@@ -18,6 +18,19 @@ from django.conf import settings
 from pytest_django import Settings
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    """Failure reports of identity tests never print function arguments (PO-007 F-052).
+
+    The long traceback style lists the arguments of every frame, and identity tests pass
+    synthetic passwords, TOTP secrets and recovery codes to helpers. The short style keeps
+    the failing source line and the assertion explanation; tests compare secrets through
+    booleans so that the explanation carries no secret either. ``--showlocals`` would print
+    locals and must not be used with these tests (CI does not).
+    """
+    if config.option.tbstyle in ("auto", "long"):
+        config.option.tbstyle = "short"
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     if settings.DATABASES:
         return
