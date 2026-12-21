@@ -1,5 +1,7 @@
 # WP-004 internal increment I2: sessions, MFA and admission
 
+> DEV-045 record, as reviewed by the PO (Changes Requested, COORD-20261221-PO-005). The corrections for F-050 and F-051 and the DEC-029 decisions on section 3 items 4 and 5 are in [corrections/README.md](corrections/README.md); where the two differ, the corrections apply.
+
 | Field | Value |
 |---|---|
 | Assignment | [COORD-20261221-PO-004](../../../../project/AGENT_COORDINATION.md#coord-20261221-po-004--wp-004-internal-sessions-and-mfa) (I2 only; I1 Accepted at `c2ea8625300d…`) |

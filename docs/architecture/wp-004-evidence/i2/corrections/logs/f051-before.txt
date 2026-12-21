@@ -1,0 +1,32 @@
+# F-051 BEFORE: the new marker tests against the DEV-045 loader (identity/keyring.py at 04ad0a7e9058)
+# PostgreSQL 18.7 (Compose pin), Python 3.14.6, K1 environment
+# command: uv run --locked --no-sync pytest -q -p no:cacheprovider identity_tests/test_totp_keyring.py identity_tests/test_sessions.py -k marker --ds=apidev.identity_settings -rA --tb=line
+FF....FFFF                                                               [100%]
+=================================== FAILURES ===================================
+Internal Server Error: /api/v1/session/second_factor
+UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 0: ordinal not in range(128)
+ERROR    django.request:log.py:283 Internal Server Error: /api/v1/session/second_factor
+UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 0: ordinal not in range(128)
+backend/identity_tests/test_sessions.py:551: assert (500 == 503)
+Internal Server Error: /api/v1/session/second_factor
+UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 0: ordinal not in range(128)
+ERROR    django.request:log.py:283 Internal Server Error: /api/v1/session/second_factor
+UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 0: ordinal not in range(128)
+backend/identity_tests/test_sessions.py:551: assert (500 == 503)
+<python>/encodings/ascii.py:26: UnicodeDecodeError: 'ascii' codec can't decode byte 0xe9 in position 0: ordinal not in range(128)
+<python>/encodings/ascii.py:26: UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 0: ordinal not in range(128)
+<python>/encodings/ascii.py:26: UnicodeDecodeError: 'ascii' codec can't decode byte 0x80 in position 0: ordinal not in range(128)
+<python>/encodings/ascii.py:26: UnicodeDecodeError: 'ascii' codec can't decode byte 0xff in position 0: ordinal not in range(128)
+==================================== PASSES ====================================
+=========================== short test summary info ============================
+PASSED identity_tests/test_totp_keyring.py::test_several_keys_need_an_active_marker
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[valid]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[missing]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[unknown]
+FAILED identity_tests/test_sessions.py::test_non_ascii_active_marker_fails_closed_without_consuming_a_code[totp]
+FAILED identity_tests/test_sessions.py::test_non_ascii_active_marker_fails_closed_without_consuming_a_code[recovery]
+FAILED identity_tests/test_totp_keyring.py::test_active_marker_states[latin-1]
+FAILED identity_tests/test_totp_keyring.py::test_active_marker_states[utf-8]
+FAILED identity_tests/test_totp_keyring.py::test_active_marker_states[binary]
+FAILED identity_tests/test_totp_keyring.py::test_non_ascii_marker_on_a_single_key_ring_is_refused
+6 failed, 4 passed, 58 deselected in 2.11s

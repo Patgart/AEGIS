@@ -20,6 +20,8 @@ Disposable probes for [ADR-034 (draft)](../../adr/ADR-034-local-identity-enrolme
 
 **I2 product-path evidence (DEV-045, COORD-20261221-PO-004).** Sessions, TOTP, recovery codes, K1 sealing and the D6 admission window as real code in `backend/identity`, with 136 identity tests (including 4-process admission and a 2-worker gunicorn case) and the migration script extended to I2: [i2/README.md](i2/README.md). The P-3, P-7 and P-8 probes remain as design evidence; P-8's admission statement sequence has the under-admission race described there, which the product service corrects.
 
+**I2 corrections (DEV-046, COORD-20261221-PO-005).** F-050 (first allocation of a new admission key serialised per kind and window, key rechecked under the lock) and F-051 (non-ASCII key ring marker refused as unavailable) with deterministic before/after PostgreSQL evidence, and the DEC-029 draft alignment: [i2/corrections/README.md](i2/corrections/README.md).
+
 Probe host: the DEV cloud container (Docker 29, linux/amd64). DEV-040 probes ran at merge `6d956ef`; DEV-041 probes ran at merge `43c701b` plus the probe files and again in CI at tested revision `91623ff` (CI run 50661687712: `backend-postgres` job 156325696998, `k1-probe` jobs 156325696321 amd64 and 156325696760 arm64). The submitted revision is posted on PR #3. Ruff format/check and ShellCheck 0.9.0 (`-S warning`) pass on the probe files.
 
 Not verified by these probes: IPv6, Django request handling (the migration probe covers the graph only), browser flows, the real `aegisctl` recovery and repair commands (P-9 models them; C-12 to C-12c PLANNED), more than one app replica, operator proxies other than nginx, and any product code (none exists for WP-004).

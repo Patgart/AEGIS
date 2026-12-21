@@ -1,0 +1,30 @@
+--- a/backend/identity/admission.py
++++ b/backend/identity/admission.py
+@@ -34,6 +34,7 @@
+ 
+ import ipaddress
+ import math
++from collections.abc import Callable
+ from dataclasses import dataclass
+ from datetime import UTC, datetime, timedelta
+ 
+@@ -52,6 +53,10 @@
+ RETENTION_BATCH = 1_000
+ _SALT = "aegis/identity/admission/v1"
+ 
++# Test hook (contention tests only): called with (kind, key) when a reservation found no row
++# for its key, before first allocation. Production code never sets it.
++before_allocation: Callable[[str, str], None] | None = None
++
+ 
+ class TooManyAttemptsError(Exception):
+     """Admission refused: answered 429 ``too-many-attempts`` with ``Retry-After``."""
+@@ -152,6 +157,8 @@
+                 return False  # the key is at its limit
+         else:
+             return False  # still not admitted after the repeat: refuse (conservative)
++        if before_allocation is not None:
++            before_allocation(kind, key)
+         if not own_key and key != OVERFLOW_KEY:
+             cursor.execute(
+                 "INSERT INTO identity_admissionbudget (kind, window_start, used) "
