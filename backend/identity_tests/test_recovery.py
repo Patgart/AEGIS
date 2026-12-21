@@ -572,9 +572,8 @@ def test_disconnect_at_commit_is_uncertain_then_reconciled_as_not_changed(
         with pytest.raises(recovery.RecoveryUncertainError) as unknown:
             recovery.commit(prepared, clock=view_clock)
     assert unknown.value.cause == "commit-not-acknowledged"
-    check = recovery.reconcile(
-        admin.username, prepared.credential_version, since=prepared.started_at
-    )
+    assert prepared.reference is not None
+    check = recovery.reconcile(prepared.reference, admin.username)
     assert check.status == "not-changed"
     assert snapshot() == before  # the server rolled the unacknowledged transaction back
     assert aborted_reasons() == []  # nothing appended while the result was unknown
@@ -608,9 +607,8 @@ def test_failure_right_after_an_applied_commit_reconciles_as_recovered(
         "interrupt-after-commit": "interrupted-at-commit",
     }
     assert unknown.value.cause == expected[ending]
-    check = recovery.reconcile(
-        admin.username, prepared.credential_version, since=prepared.started_at
-    )
+    assert prepared.reference is not None
+    check = recovery.reconcile(prepared.reference, admin.username)
     assert (check.status, check.credential_version, check.sessions_revoked) == (
         "recovered",
         prepared.credential_version + 1,
@@ -623,9 +621,16 @@ def test_failure_right_after_an_applied_commit_reconciles_as_recovered(
 def test_reconcile_tells_a_later_change_apart(admin: Admin, view_clock: Clock) -> None:
     first, _ = recover(admin.username, new_password(), view_clock)
     view_clock.advance(seconds=31)
-    recover(admin.username, new_password(), view_clock)
-    check = recovery.reconcile(admin.username, first.credential_version)
-    assert (check.status, check.credential_version) == ("changed-again", 3)
+    second, _ = recover(admin.username, new_password(), view_clock)
+    assert first.reference is not None and second.reference is not None
+    check = recovery.reconcile(first.reference, admin.username)
+    assert (check.status, check.credential_version, check.sessions_revoked) == (
+        "superseded",
+        3,
+        0,
+    )
+    check = recovery.reconcile(second.reference, admin.username)
+    assert (check.status, check.credential_version) == ("recovered", 3)
 
 
 # --- F-054 (PO-007): re-enrolment writes serialised with recovery ----------------------------

@@ -18,24 +18,29 @@ back; if echo cannot be switched off, or is still on, the command stops before t
 is shown and before anything is read (``echo-unavailable``). There is no fallback to visible
 input (unlike ``getpass``, which warns and then reads with echo on).
 
-Outcomes (F-053, design §8):
+Outcomes (F-053, design §8), always for this attempt only (``identity.recovery``):
 
-- ``outcome: recovered; sessions revoked at commit: N`` (exit 0): the commit is confirmed;
-- ``outcome: not changed (<reason>)`` (exit 1): known rollback, or nothing was attempted;
-  ``host-recovery-aborted`` is recorded (best effort);
-- ``outcome: unknown (<cause>)`` (exit 3): the commit was not acknowledged and the result
-  could not be established. No aborted event is written. The operator must not run recovery
-  again before ``python -m identity.recover <username> --check <version>`` reports the
-  result (``version`` is printed with the outcome).
+- ``outcome: recovered; sessions revoked at commit: N`` (exit 0): this attempt's commit is
+  confirmed;
+- ``outcome: recovered, then changed again (...)`` (exit 4): this attempt committed, and the
+  account's credentials changed again afterwards; what this attempt showed is no longer
+  current;
+- ``outcome: not changed (<reason>)`` (exit 1): known rollback (before the ``COMMIT`` was
+  issued, or this attempt's transaction is settled as aborted), or nothing was attempted;
+  ``host-recovery-aborted`` is recorded (best effort) with the attempt reference;
+- ``outcome: unknown (<cause>; attempt reference: R)`` (exit 3): the commit was not
+  acknowledged and the result could not be established within the wait bound. No aborted
+  event is written and nothing is claimed. The operator must not run recovery again before
+  ``python -m identity.recover <username> --check R`` reports the result.
 
 An interruption (Ctrl-C) while the commit runs is deferred until the outcome is known and
 reported; Ctrl-C before that point is a known rollback.
 
-``--check <version>`` reports, without changing anything, whether a recovery committed after
-the account had ``credential_version`` <version> (0 for a new administrator).
+``--check R`` reports, without changing anything, the result of the attempt with reference
+``R`` (printed with an unknown outcome), waiting up to ``identity.recovery.SETTLE_WAIT``
+seconds for its transaction to settle.
 
-Exit codes: 0 recovered (or check: recovered), 1 not changed, 2 usage, 3 unknown or changed
-again.
+Exit codes: 0 recovered, 1 not changed, 2 usage, 3 unknown, 4 recovered then changed again.
 """
 
 from __future__ import annotations
@@ -112,25 +117,37 @@ class _DeferredInterrupt:
         signal.signal(signal.SIGINT, self._previous)
 
 
-def _check(username: str, version: int) -> int:
+def _check(username: str, reference: Any) -> int:
     from identity import recovery
 
     try:
-        found = recovery.reconcile(username, version)
+        found = recovery.reconcile(reference, username)
     except Exception as exc:  # reported as unknown, never as a result
-        _say(f"check: unknown (database unavailable: {type(exc).__name__})")
-        return 3
+        found = recovery.Check("unknown", cause=f"database unavailable: {type(exc).__name__}")
     if found.status == "recovered":
         _say(
             f"check: recovered (credential version {found.credential_version}; "
             f"sessions revoked at commit: {found.sessions_revoked})"
         )
         return 0
+    if found.status == "superseded":
+        _say(
+            "check: recovered, then changed again (credential version now "
+            f"{found.credential_version}; sessions revoked at commit: {found.sessions_revoked})"
+        )
+        _say(SUPERSEDED_NOTE)
+        return 4
     if found.status == "not-changed":
-        _say(f"check: not changed (credential version {version})")
+        _say("check: not changed (this attempt's transaction rolled back)")
         return 1
-    _say(f"check: changed again (credential version {found.credential_version})")
+    _say(f"check: unknown ({found.cause})")
+    _say("Do not run recovery again yet. Check again later with the same command.")
     return 3
+
+
+SUPERSEDED_NOTE = (
+    "The password, TOTP secret and recovery codes shown by this attempt are no longer current."
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -140,10 +157,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--display-name", default=None)
     parser.add_argument(
         "--check",
-        type=int,
-        metavar="VERSION",
+        metavar="REFERENCE",
         default=None,
-        help="report whether a recovery committed after credential version VERSION",
+        help="report the result of the recovery attempt REFERENCE (printed when unknown)",
     )
     args = parser.parse_args(argv)
 
@@ -156,7 +172,11 @@ def main(argv: list[str] | None = None) -> int:
     from identity import recovery
 
     if args.check is not None:
-        return _check(args.username, args.check)
+        try:
+            reference = recovery.Reference.parse(args.check)
+        except ValueError:
+            parser.error("--check: not a recovery attempt reference")
+        return _check(args.username, reference)
 
     reason = None
     prepared = None
@@ -192,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt, EOFError:
         reason = "interrupted"
     if reason is not None:
-        return _not_changed(reason)
+        return _not_changed(reason, "" if prepared is None else prepared.attempt)
     assert prepared is not None  # noqa: S101 - set whenever no reason was recorded
     with _DeferredInterrupt() as deferred:
         status = _commit(prepared)
@@ -201,10 +221,10 @@ def main(argv: list[str] | None = None) -> int:
     return status
 
 
-def _not_changed(reason: str) -> int:
+def _not_changed(reason: str, attempt: str = "") -> int:
     from identity import recovery
 
-    recovery.abort(reason)
+    recovery.abort(reason, attempt=attempt)
     _say()
     _say(f"outcome: not changed ({reason})")
     return 1
@@ -216,9 +236,9 @@ def _commit(prepared: Any) -> int:
     try:
         result = recovery.commit(prepared)
     except recovery.RecoveryAbortedError as exc:
-        return _not_changed(exc.reason)
+        return _not_changed(exc.reason, prepared.attempt)
     except KeyboardInterrupt:  # before the COMMIT was issued: rolled back
-        return _not_changed("interrupted")
+        return _not_changed("interrupted", prepared.attempt)
     except recovery.RecoveryUncertainError as exc:
         return _reconcile(prepared, exc.cause)
     _say(f"outcome: recovered; sessions revoked at commit: {result.sessions_revoked}")
@@ -226,23 +246,34 @@ def _commit(prepared: Any) -> int:
 
 
 def _reconcile(prepared: Any, cause: str) -> int:
+    """Settle an unacknowledged commit of THIS attempt (F-053): only a confirmed commit is
+    reported as recovered, only a settled rollback as not changed; otherwise unknown."""
     from identity import recovery
 
-    version = prepared.credential_version
-    try:
-        found = recovery.reconcile(prepared.username, version, since=prepared.started_at)
-    except Exception:  # the result stays unknown; never claim either
-        found = None
+    reference = prepared.reference
+    found = None
+    if reference is not None:
+        try:
+            found = recovery.reconcile(reference, prepared.username)
+        except Exception:  # the result stays unknown; never claim either
+            found = None
     if found is not None and found.status == "recovered":
         _say(f"outcome: recovered; sessions revoked at commit: {found.sessions_revoked}")
         return 0
+    if found is not None and found.status == "superseded":
+        _say(
+            "outcome: recovered, then changed again (credential version now "
+            f"{found.credential_version}; sessions revoked at commit: {found.sessions_revoked})"
+        )
+        _say(SUPERSEDED_NOTE)
+        return 4
     if found is not None and found.status == "not-changed":
-        return _not_changed("database-error")
+        return _not_changed("database-error", prepared.attempt)
     _say()
-    _say(f"outcome: unknown ({cause}; credential version before recovery: {version})")
+    _say(f"outcome: unknown ({cause}; attempt reference: {reference})")
     _say(
         "Do not run recovery again yet. Check the result first with: "
-        f"python -m identity.recover {prepared.username} --check {version}"
+        f"python -m identity.recover {prepared.username} --check {reference}"
     )
     return 3
 

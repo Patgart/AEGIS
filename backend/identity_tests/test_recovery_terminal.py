@@ -397,14 +397,14 @@ def _lost_ack() -> None:
             "lost-ack",
             False,
             3,
-            "outcome: unknown (commit-not-acknowledged; credential version before recovery: 1)",
+            "outcome: unknown (commit-not-acknowledged; attempt reference: ",
             [],
         ),
         (
             "disconnect",
             False,
             3,
-            "outcome: unknown (commit-not-acknowledged; credential version before recovery: 1)",
+            "outcome: unknown (commit-not-acknowledged; attempt reference: ",
             [],
         ),
     ],
@@ -434,12 +434,31 @@ def test_outcome_is_reported_only_when_known(
     out = capsys.readouterr().out
     assert status == code
     assert line in out
+    reference = prepared.reference
+    assert reference is not None
     if code == 3:
+        assert f"attempt reference: {reference})" in out
         assert "Do not run recovery again yet" in out
-        assert "--check 1" in out
+        assert f"python -m identity.recover operator --check {reference}" in out
+        assert "not changed" not in out and "recovered" not in out
     assert aborted() == aborted_events
+    attempts = set(
+        SecurityEvent.objects.filter(action__startswith="host-recovery-").values_list(
+            "request_id", flat=True
+        )
+    )
+    assert attempts <= {prepared.attempt}  # every event names this attempt
     applied = Account.objects.get(id=operator.id).credential_version == 2
     assert applied == (fault == "lost-ack")
+
+
+def aborted_xid() -> int:
+    """The id of a real transaction that rolled back (synthetic, nothing written)."""
+    with psycopg.connect(make_conninfo(**db_conninfo())) as other:
+        row = other.execute("SELECT pg_current_xact_id()::text").fetchone()
+        assert row is not None
+        other.rollback()
+    return int(row[0])
 
 
 def test_check_reports_the_result_without_changing_anything(
@@ -448,10 +467,11 @@ def test_check_reports_the_result_without_changing_anything(
     prepared = prepared_for("operator")
     recovery.commit(prepared)
     before = state()
+    events = SecurityEvent.objects.count()
 
-    def check(version: int) -> subprocess.CompletedProcess[str]:
+    def check(*argv: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            recover_argv("operator", "--check", str(version)),
+            recover_argv("operator", "--check", *argv),
             capture_output=True,
             text=True,
             env=env(key_ring),
@@ -460,10 +480,34 @@ def test_check_reports_the_result_without_changing_anything(
             check=False,
         )
 
-    done = check(1)
+    done = check(str(prepared.reference))
     assert done.returncode == 0
     assert "check: recovered (credential version 2; sessions revoked at commit: 0)" in done.stdout
-    same = check(2)
+    rolled_back = recovery.Reference(recovery.new_attempt(), aborted_xid(), 2)
+    same = check(str(rolled_back))
     assert same.returncode == 1
-    assert "check: not changed (credential version 2)" in same.stdout
+    assert "check: not changed (this attempt's transaction rolled back)" in same.stdout
+    malformed = check("1")
+    assert malformed.returncode == 2
+    assert "not a recovery attempt reference" in malformed.stderr
     assert state() == before
+    assert SecurityEvent.objects.count() == events  # read-only: no event either
+
+
+def test_check_with_the_database_unavailable_is_unknown(operator: Account, key_ring: Path) -> None:
+    prepared = prepared_for("operator")
+    recovery.commit(prepared)
+    with socket_closed_port() as port:
+        result = subprocess.run(
+            recover_argv("operator", "--check", str(prepared.reference)),
+            capture_output=True,
+            text=True,
+            env=env(key_ring, port=str(port)),
+            cwd=BACKEND,
+            timeout=120,
+            check=False,
+        )
+    assert result.returncode == 3
+    assert "check: unknown (database unavailable: OperationalError)" in result.stdout
+    assert "Do not run recovery again yet" in result.stdout
+    assert "Traceback" not in result.stdout + result.stderr

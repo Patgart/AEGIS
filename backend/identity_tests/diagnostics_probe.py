@@ -71,6 +71,7 @@ def test_probe_prepared_object(enrolled: Admin) -> None:
         account_id="00000000-0000-0000-0000-000000000000",
         credential_version=1,
         started_at=datetime(2026, 12, 21, tzinfo=UTC),
+        attempt="hr1-" + "0" * 32,
         ring=None,  # type: ignore[arg-type]
         secret=CANARY.encode(),
         recovery_codes=[CANARY],
