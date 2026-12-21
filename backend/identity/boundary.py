@@ -25,9 +25,14 @@ One boundary for every identity operation:
    never used. A missing, empty, repeated (comma-joined), padded, zone-scoped or otherwise
    unparsable value is refused (fail closed). An IPv4-mapped IPv6 address is reduced to IPv4.
 
-3. **Source policy** (:func:`source_allowed`): with the policy set, a client address outside
-   every configured network is refused (403 ``source-not-allowed``) before admission and
-   before any credential is read; an unknown address is refused too.
+3. **Source policy** (:func:`source_allowed`): optional CIDR membership of an address that
+   step 2 already validated. With the policy set, a client address outside every configured
+   network is refused (403 ``source-not-allowed``) before admission and before any credential
+   is read.
+
+   The address itself is required independently of the policy (F-057): every operation that
+   verifies credentials or uses a session refuses a request without one valid address even
+   when no policy is configured (``identity.views.request_address``).
 
 Host recovery (D9) uses none of this: ``identity.recover`` never loads the boundary.
 """
@@ -199,11 +204,13 @@ def client_address(meta: dict[str, Any]) -> str | None:
     return str(address)
 
 
-def source_allowed(boundary: Boundary, address: str | None) -> bool:
-    """D8: True without a policy; with one, only a known address inside a network."""
+def source_allowed(boundary: Boundary, address: str) -> bool:
+    """D8 membership only: True without a policy; with one, True inside a network.
+
+    ``address`` must be a validated client address (:func:`client_address`); whether one is
+    present at all is the caller's required check, not part of this optional policy (F-057).
+    """
+    parsed = ipaddress.ip_address(address)  # raises for an unvalidated value: fail closed
     if boundary.admin_networks is None:
         return True
-    if address is None:
-        return False
-    parsed = ipaddress.ip_address(address)
     return any(parsed in network for network in boundary.admin_networks)

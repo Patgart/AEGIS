@@ -20,16 +20,16 @@ import pytest
 from django.core import checks
 from pytest_django import Settings
 
-from identity import boundary, enrolment
+from identity import admission, boundary, enrolment, signin
 from identity.enrolment import token_digest
 from identity.models import (
-    AdmissionCounter,
     EnrolmentState,
     PendingSecondFactor,
     SecurityEvent,
     SessionRecord,
 )
 from identity_tests.conftest import Clock
+from identity_tests.denial import django_execute, seed, snapshot
 from identity_tests.support import (
     Admin,
     Browser,
@@ -275,12 +275,22 @@ def test_host_recovery_does_not_load_the_boundary() -> None:
 pytestmark_db = pytest.mark.usefixtures("fresh_state", "key_ring")
 
 
-def counters() -> int:
-    return AdmissionCounter.objects.count()
+def attempt_rows() -> dict[str, Any]:
+    """Value-level state a denied request must not change (PO-011): admission attempts per
+    key and window, budget usage, context attempts, events, streaks, devices, codes and the
+    session registry including last activity (``identity_tests.denial``)."""
+    return snapshot(django_execute)
 
 
-def attempt_rows() -> tuple[int, int, int]:
-    return counters(), SecurityEvent.objects.count(), PendingSecondFactor.objects.count()
+def seed_keys(clock: Clock, addresses: list[str], usernames: list[str] = []) -> None:  # noqa: B006
+    """Existing admission rows for the keys a denied request would use, so that a wrong
+    increment changes a value rather than adding a row."""
+    seed(
+        django_execute,
+        window=admission.window_start(clock()),
+        address_keys=[admission.address_key(a) for a in addresses],
+        account_keys=[admission.account_key(signin.fold(u)) for u in usernames],
+    )
 
 
 @pytestmark_db
@@ -291,6 +301,7 @@ def test_missing_or_invalid_header_is_400_and_takes_no_slot(view_clock: Clock) -
             del browser.client.defaults["HTTP_X_AEGIS_CLIENT_IP"]
         else:
             browser.client.defaults.update(header)
+        seed_keys(view_clock, ["192.0.2.40"], ["nobody"])
         before = attempt_rows()
         response = browser.send(
             "POST", "/api/v1/session", {"username": "nobody", "password": WRONG}
@@ -373,6 +384,7 @@ def test_sign_in_from_outside_the_policy_is_refused_before_admission(
 ) -> None:
     settings.AEGIS_ADMIN_SOURCE_CIDRS = policy
     outside = Browser(denied)
+    seed_keys(view_clock, [denied], [enrolled.username])
     before = attempt_rows()
     streak = enrolled_streak(enrolled)
     for password in (enrolled.password, "synthetic-wrong-password"):
@@ -425,6 +437,7 @@ def test_second_factor_from_outside_is_refused_and_consumes_nothing(
     )
     assert first.status_code == 200
     context = PendingSecondFactor.objects.get()
+    seed_keys(view_clock, ["198.51.100.20"], [enrolled.username])
     before = attempt_rows()
     browser.client.defaults["HTTP_X_AEGIS_CLIENT_IP"] = "198.51.100.20"  # the source changed
     for body in (
@@ -452,6 +465,7 @@ def test_setup_from_outside_is_refused_before_the_token_is_used(
     settings.AEGIS_ADMIN_SOURCE_CIDRS = "192.0.2.0/28"
     token = secrets.token_urlsafe(32)
     enrolment.issue(token_digest(token), clock=view_clock)
+    seed_keys(view_clock, ["203.0.113.5"])
     before = attempt_rows()
     outside = Browser("203.0.113.5")
     assert_denied(
@@ -530,6 +544,7 @@ def test_relay_without_attestation_disables_identity_handlers(
     assert sign_in(browser, enrolled, view_clock).json()["next"] == "done"
     settings.AEGIS_PROXY_MODE = "relay"
     settings.AEGIS_CLIENT_ADDRESS = None
+    seed_keys(view_clock, ["192.0.2.6", "192.0.2.5"], ["a", enrolled.username])
     before = attempt_rows()
     sessions = SessionRecord.objects.count()
     other = Browser("192.0.2.6")

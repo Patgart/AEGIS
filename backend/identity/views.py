@@ -21,13 +21,21 @@ user and the registry row (``SessionRecord``). None of it is sent to the client 
 draft's response members.
 
 Client address and source policy (I3b, ADR-034 D7/D8, ``identity.boundary``): the client
-address is only Caddy's ``X-Aegis-Client-Ip``; a missing or invalid value is 400 on the
-operations that need it for admission. With ``AEGIS_ADMIN_SOURCE_CIDRS`` set, an address outside
-it gets 403 ``source-not-allowed`` before admission and before any credential is read, on every
-operation that verifies credentials or uses a session's administrator capability: setup token
-and completion, both sign-in steps, TOTP re-enrolment start and confirmation; a session used
-from an outside address is not authenticated there (``getCurrentSession`` 401, revision 5).
+address is only Caddy's ``X-Aegis-Client-Ip``. One valid address is required on every
+operation that verifies credentials or uses a session, with or without a source policy
+(F-057): a missing or invalid value is 400 where the draft declares it (setup, sign-in,
+second factor, TOTP confirmation), 403 ``source-not-allowed`` for ``startTotpEnrolment`` and
+401 for ``getCurrentSession`` (revision 5). With ``AEGIS_ADMIN_SOURCE_CIDRS`` set, an address
+outside it gets 403 ``source-not-allowed`` before admission and before any credential is
+read, on every operation that verifies credentials or uses a session's administrator
+capability: setup token and completion, both sign-in steps, TOTP re-enrolment start and
+confirmation; a session used from an outside address is not authenticated there
+(``getCurrentSession`` 401, revision 5).
 Sign-out (``deleteSession``) is never refused: it only removes privilege.
+
+Session activity (F-056): resolving a session only validates it. Its idle timeout is extended
+(``signin.record_activity``) only after authentication, CSRF, the body and the address
+boundary have admitted the request, so no refused request keeps a session alive.
 
 Relay mode without the client-address attestation (D7, DEC-029): the handlers of the operations
 that verify credentials or use a session are not invoked and answer a fixed 503
@@ -151,33 +159,53 @@ def parse_body(
 # --- shared pieces -------------------------------------------------------------------------
 
 
-def client_address(request: Request) -> str:
-    """The client address from Caddy's header (D7), checked against the source policy (D8).
+def request_address(request: Request) -> str | None:
+    """The one valid client address of the request (D7), or None.
 
-    400 when the header is missing or invalid (the operation needs the address for
-    admission); 403 ``source-not-allowed`` when it is outside ``AEGIS_ADMIN_SOURCE_CIDRS``.
-    Both come before admission and before any credential is read.
+    Required independently of the optional source policy (F-057): None for a missing, empty,
+    repeated, padded, zone-scoped or otherwise invalid ``X-Aegis-Client-Ip``, also when no
+    ``AEGIS_ADMIN_SOURCE_CIDRS`` is set.
     """
     address = boundary.client_address(request._request.META)
     if address is None:
-        raise ProblemError(400, "validation-error", "The client address is not available.")
+        return None
     try:
         admission.address_key(address)
     except admission.InvalidAddressError:
-        raise ProblemError(
-            400, "validation-error", "The client address is not available."
-        ) from None
+        return None
+    return address
+
+
+def permitted_address(request: Request) -> str | None:
+    """A valid client address inside the source policy (D7 then D8), or None."""
+    address = request_address(request)
+    if address is None or not boundary.source_allowed(boundary.current(), address):
+        return None
+    return address
+
+
+def client_address(request: Request) -> str:
+    """The client address for an operation that needs it for admission.
+
+    400 when it is missing or invalid, 403 ``source-not-allowed`` when it is outside
+    ``AEGIS_ADMIN_SOURCE_CIDRS``. Both come before admission and before any credential is read.
+    """
+    address = request_address(request)
+    if address is None:
+        raise ProblemError(400, "validation-error", "The client address is not available.")
     if not boundary.source_allowed(boundary.current(), address):
         raise source_not_allowed()
     return address
 
 
-def require_allowed_source(request: Request) -> None:
-    """D8 for session operations that need no address otherwise: an unknown address is
-    outside the policy (fail closed)."""
-    address = boundary.client_address(request._request.META)
-    if not boundary.source_allowed(boundary.current(), address):
+def require_allowed_source(request: Request) -> str:
+    """D7/D8 for ``startTotpEnrolment``, whose draft declares no 400: a missing or invalid
+    address is refused like an address outside the policy (403, fail closed), with or without
+    a policy (F-057)."""
+    address = permitted_address(request)
+    if address is None:
         raise source_not_allowed()
+    return address
 
 
 def event_address(request: Request) -> str | None:
@@ -474,12 +502,15 @@ class SessionView(IdentityView):
     when_unavailable = {"GET": UNAUTHENTICATED, "DELETE": INVOKE}  # noqa: RUF012
 
     def get(self, request: Request) -> Response:
-        record = current_record(request, clock.now())
+        now = clock.now()
+        record = current_record(request, now)
         if record is None or record.level != SessionLevel.AUTHENTICATED:
             raise NotAuthenticated
-        address = boundary.client_address(request._request.META)
-        if not boundary.source_allowed(boundary.current(), address):
-            raise NotAuthenticated  # revision 5 declares no 403 here (D8 without a bypass)
+        if permitted_address(request) is None:
+            # Revision 5 declares no 403 here: a missing or invalid address (F-057) or one
+            # outside the policy (D8) is not authenticated there; nothing is recorded (F-056).
+            raise NotAuthenticated
+        signin.record_activity(record, now)
         return Response(session_body(request._request, record))
 
     def post(self, request: Request) -> Response:
@@ -585,6 +616,7 @@ class TotpEnrolmentView(IdentityView):
             request, now, SessionLevel.AUTHENTICATED, SessionLevel.RESTRICTED_RECOVERY
         )
         require_allowed_source(request)
+        signin.record_activity(record, now)
         try:
             new = signin.start_totp_enrolment(record, now=now)
         except signin.IdentityUnavailableError:
@@ -605,6 +637,7 @@ class TotpConfirmView(IdentityView):
         )
         body = parse_body(request, TOTP_CONFIRM_BODY, required=("totp_code",))
         address = client_address(request)
+        signin.record_activity(record, now)
         django_request = request._request
 
         def rotate() -> str:

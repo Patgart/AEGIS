@@ -7,7 +7,9 @@ Not product code and not shipped. It starts the internal identity profile with g
 - ``A``: integrated mode, ``AEGIS_CLIENT_ADDRESS=peer``, admin source policy 172.31.250.32/28;
 - ``B``: relay mode, ``relay-trusted``, ``AEGIS_RELAY_TRUSTED_CIDRS=172.31.250.10/32``, the
   same source policy;
-- ``C``: relay mode without the attestation (identity unavailable).
+- ``C``: relay mode without the attestation (identity unavailable);
+- ``D``: integrated mode, ``peer``, no source policy (PO-011 F-057: a missing address must be
+  refused without a policy too).
 
 In front of them run disposable containers on a private probe network: the pinned official
 Caddy image in integrated mode (to ``A``), in relay mode with mTLS client authentication and
@@ -19,8 +21,15 @@ everything is removed at the end. A fresh database ``i3b_boundary`` is created o
 PostgreSQL server of ``AEGIS_TEST_PG_DSN`` and dropped afterwards.
 
 Each case checks the HTTP status and problem code the client gets, and in the database the
-security event's client address and the admission counters (a refused request must take no
-slot and write no event). Synthetic data only.
+security event's client address and, for refused requests, the value-level state of
+``identity_tests.denial`` (admission attempts per key and budget usage on seeded existing rows,
+context attempts, events, streaks, devices, recovery codes and the session registry including
+last activity): a refused request must change none of it (PO-011). The session cases sign a
+synthetic administrator in through the integrated Caddy and then use that session through the
+Caddy without ``header_up`` (apps ``A`` and ``D``) and from outside the policy, with its last
+activity set five minutes back first, so that an activity refresh would show. Synthetic data
+only; the administrator is enrolled by a subprocess on the fixture database with a throwaway
+key ring.
 
 Usage (from ``backend/``, K1 environment): ``python -m identity_tests.caddy_boundary
 --caddy <image> --nginx <image>``. Exit status 0 only if every case passes.
@@ -47,6 +56,8 @@ import psycopg
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
+from identity_tests.denial import differences, seed, snapshot
+
 BACKEND = Path(__file__).resolve().parents[1]
 P = "i3b"
 SUBNET = "172.31.250.0/24"
@@ -59,6 +70,8 @@ HOST = "aegis.example.test"
 DB = "i3b_boundary"
 # Paths inside the short-lived client container (never on this host).
 JAR, CSRF_FILE, OUT_FILE = "/tmp/j", "/tmp/csrf", "/tmp/out"  # noqa: S108
+SESSION_JAR = "/jar/session"  # a host temp directory mounted read-write: one jar for S cases
+SEEDED_USER = "nobody-seeded"
 
 UPSTREAM = """(upstream) {{
 \treverse_proxy host.docker.internal:{port} {{
@@ -256,6 +269,9 @@ class Fixture:
         self.apps: list[App] = []
         self.containers: list[str] = []
         self.results: list[tuple[str, bool, str]] = []
+        self.ring_root = Path(tempfile.mkdtemp(prefix="i3b-ring-"))
+        self.jars = Path(tempfile.mkdtemp(prefix="i3b-jar-"))
+        self.account: dict[str, str] = {}
 
     # --- database ------------------------------------------------------------------------
     def admin_conn(self, dbname: str) -> psycopg.Connection[Any]:
@@ -274,12 +290,29 @@ class Fixture:
                 sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(DB))
             )
 
-    def counts(self) -> tuple[int, int]:
+    def execute(self, query: str, params: Any = ()) -> list[tuple[Any, ...]]:
         with self.admin_conn(DB) as conn:
-            counters = conn.execute("SELECT count(*) FROM identity_admissioncounter").fetchone()
-            events = conn.execute("SELECT count(*) FROM identity_securityevent").fetchone()
-        assert counters is not None and events is not None
-        return int(counters[0]), int(events[0])
+            cursor = conn.execute(query, params)
+            return list(cursor.fetchall()) if cursor.description else []
+
+    def state(self) -> dict[str, Any]:
+        return snapshot(self.execute)
+
+    def events(self) -> int:
+        return len(self.state()["events"])
+
+    def seed_for(self, ip: str) -> None:
+        """Existing admission rows for the client address and ``SEEDED_USER`` (PO-011)."""
+        from datetime import UTC, datetime
+
+        from identity import admission, signin
+
+        seed(
+            self.execute,
+            window=admission.window_start(datetime.now(UTC)),
+            address_keys=[admission.address_key(ip)],
+            account_keys=[admission.account_key(signin.fold(SEEDED_USER))],
+        )
 
     def last_event_address(self) -> str | None:
         with self.admin_conn(DB) as conn:
@@ -318,6 +351,8 @@ class Fixture:
         for name in self.containers:
             self.docker("rm", "-f", name, check=False)
         self.docker("network", "rm", f"{P}-front", check=False)
+        shutil.rmtree(self.ring_root, ignore_errors=True)
+        shutil.rmtree(self.jars, ignore_errors=True)
         for app in self.apps:
             app.proc.terminate()
             try:
@@ -328,8 +363,12 @@ class Fixture:
         shutil.rmtree(self.work, ignore_errors=True)
 
     def setup(self) -> None:
+        from identity_tests.support import make_ring
+
         pki(self.work)
         dsn = self.create_db()
+        ring = self.ring_root / "ring"
+        make_ring(ring)
         base = {
             k: v
             for k, v in os.environ.items()
@@ -339,8 +378,10 @@ class Fixture:
             "DJANGO_SETTINGS_MODULE": "apidev.identity_settings",
             "PYTHONPATH": os.pathsep.join([str(BACKEND / "src"), str(BACKEND)]),
             "AEGIS_TEST_PG_DSN": dsn,
-            "AEGIS_SECRET_KEY": secrets.token_urlsafe(48),
+            # The same key as this process, so that seeded admission keys match the apps'.
+            "AEGIS_SECRET_KEY": os.environ["AEGIS_SECRET_KEY"],
             "AEGIS_ALLOWED_HOSTS": HOST,
+            "AEGIS_IDENTITY_KEYRING_DIR": str(ring),
         }
         migrate = subprocess.run(
             [sys.executable, "-m", "django", "migrate", "--no-input", "-v", "0"],
@@ -352,6 +393,17 @@ class Fixture:
         )
         if migrate.returncode != 0:
             raise SystemExit(f"migrate failed:\n{migrate.stderr}")
+        enrol = subprocess.run(
+            [sys.executable, "-m", "identity_tests.caddy_boundary", "--enrol-only"],
+            env={**base, "AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"},
+            cwd=BACKEND,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if enrol.returncode != 0:
+            raise SystemExit("enrolment of the synthetic administrator failed")
+        self.account = json.loads(enrol.stdout.strip().splitlines()[-1])
         configs = {
             "A": {
                 "AEGIS_PROXY_MODE": "integrated",
@@ -365,6 +417,7 @@ class Fixture:
                 "AEGIS_ADMIN_SOURCE_CIDRS": POLICY,
             },
             "C": {"AEGIS_PROXY_MODE": "relay"},
+            "D": {"AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"},
         }
         ports = {}
         for name, values in configs.items():
@@ -376,6 +429,8 @@ class Fixture:
             "Caddyfile.relay": caddyfile(ports["B"], relay=f"{NGINX_IP}/32"),
             "Caddyfile.unattested": caddyfile(ports["C"], relay=f"{NGINX_IP}/32"),
             "Caddyfile.noheader": caddyfile(ports["A"], relay=None, header=False),
+            "Caddyfile.noheader-d": caddyfile(ports["D"], relay=None, header=False),
+            "Caddyfile.int-d": caddyfile(ports["D"], relay=None),
         }
         for name, text in files.items():
             (self.work / name).write_text(text)
@@ -393,6 +448,8 @@ class Fixture:
             ("relay", "172.31.250.22", "Caddyfile.relay"),
             ("unattested", "172.31.250.23", "Caddyfile.unattested"),
             ("noheader", "172.31.250.24", "Caddyfile.noheader"),
+            ("noheader-d", "172.31.250.25", "Caddyfile.noheader-d"),
+            ("int-d", "172.31.250.26", "Caddyfile.int-d"),
         ):
             self.container(
                 name, ip, self.caddy, certs, f"{self.work / conf}:/etc/caddy/Caddyfile:ro"
@@ -501,24 +558,166 @@ class Fixture:
         except ValueError:
             return 0, done.stdout[:160]
 
+    def request(
+        self, ip: str, target: str, method: str, path: str, body: dict[str, str] | None = None
+    ) -> tuple[int, Any]:
+        """One request with the session cookie jar of the S cases (CSRF token from the jar's
+        session first): (HTTP status or -curl exit, body)."""
+        base = f"https://{HOST}"
+        common = [
+            "curl",
+            "-sS",
+            "--max-time",
+            "10",
+            "--cacert",
+            "/certs/ca.pem",
+            "--resolve",
+            f"{HOST}:443:{target}",
+            "-c",
+            SESSION_JAR,
+            "-b",
+            SESSION_JAR,
+        ]
+        first = shlex.join([*common, f"{base}/api/v1/auth/csrf", "-o", CSRF_FILE])
+        data = ["-H", "Content-Type: application/json", "--data", json.dumps(body)] if body else []
+        second = shlex.join(
+            [
+                *common,
+                "-X",
+                method,
+                "-o",
+                OUT_FILE,
+                "-w",
+                "%{http_code}",
+                "-H",
+                "Origin: https://" + HOST,
+                *data,
+                f"{base}{path}",
+            ]
+        )
+        script = (
+            f"{first} || exit $?; "
+            'tok=$(sed \'s/.*"csrf_token": *"\\([^"]*\\)".*/\\1/\' /tmp/csrf); '
+            f'{second} -H "X-CSRFToken: $tok" || exit $?; echo; cat /tmp/out'
+        )
+        done = self.docker(
+            "run",
+            "--rm",
+            "--name",
+            f"{P}-client-{secrets.token_hex(3)}",
+            "--network",
+            f"{P}-front",
+            "--ip",
+            ip,
+            "-v",
+            f"{self.work}:/certs:ro",
+            "-v",
+            f"{self.jars}:/jar",
+            "--entrypoint",
+            "sh",
+            self.nginx,
+            "-c",
+            script,
+            check=False,
+        )
+        if done.returncode != 0:
+            return -done.returncode, done.stderr.strip()[:160]
+        status, _, rest = done.stdout.partition("\n")
+        try:
+            return int(status), json.loads(rest) if rest.strip() else None
+        except ValueError:
+            return 0, done.stdout[:160]
+
+    def idle_back(self) -> None:
+        """Set the session's last activity five minutes back, so that a refresh would show."""
+        self.execute(
+            "UPDATE identity_sessionrecord SET last_seen_at = now() - interval '5 minutes'"
+        )
+
+    def session_denied_case(
+        self,
+        name: str,
+        ip: str,
+        target: str,
+        method: str,
+        path: str,
+        status_want: int,
+        code: str | None,
+    ) -> None:
+        self.idle_back()
+        self.seed_for(ip)
+        before = self.state()
+        status, body = self.request(ip, target, method, path)
+        changed = differences(before, self.state())
+        got_code = body.get("code") if isinstance(body, dict) else None
+        leaks = isinstance(body, dict) and bool(
+            {"principal", "csrf_token", "secret", "uri"} & set(body)
+        )
+        ok = status == status_want and got_code == code and not changed and not leaks
+        self.case(
+            name,
+            ok,
+            f"client={ip} status={status} code={got_code} changed={changed} "
+            "(session idle 5 min, seeded rows; values must not change)",
+        )
+
+    def session_allowed_case(self, name: str, ip: str, target: str, method: str, path: str) -> None:
+        self.idle_back()
+        before = self.state()["sessions"]
+        status, body = self.request(ip, target, method, path)
+        after = self.state()["sessions"]
+        refreshed = len(before) == len(after) == 1 and after[0][2] > before[0][2]
+        ok = status == 200 and isinstance(body, dict) and refreshed
+        self.case(name, ok, f"client={ip} status={status} activity recorded={refreshed}")
+
+    def sign_in(self) -> None:
+        """S0: the synthetic administrator signs in through the integrated Caddy (app A)."""
+        from datetime import UTC, datetime
+
+        from identity import totp
+        from identity_tests.support import secret_bytes
+
+        account = self.account
+        first, _ = self.request(
+            INSIDE,
+            "172.31.250.21",
+            "POST",
+            "/api/v1/session",
+            {"username": account["username"], "password": account["password"]},
+        )
+        # A new TOTP step: the enrolment used the current one (replay protection).
+        time.sleep(31 - time.time() % 30)
+        code = totp.totp(secret_bytes(account["secret"]), datetime.now(UTC))
+        second, body = self.request(
+            INSIDE, "172.31.250.21", "POST", "/api/v1/session/second_factor", {"totp_code": code}
+        )
+        done = isinstance(body, dict) and body.get("next") == "done"
+        self.case(
+            "S0 sign-in through the integrated Caddy (control)",
+            first == 200 and second == 200 and done,
+            f"client={INSIDE} statuses={first},{second}",
+        )
+
     def case(self, name: str, ok: bool, detail: str) -> None:
         self.results.append((name, ok, detail))
         print(f"{'PASS' if ok else 'FAIL'} {name}: {detail}", flush=True)
 
     def address_case(self, name: str, ip: str, target: str, want: str, **kw: Any) -> None:
-        before = self.counts()
+        before = self.events()
         status, _ = self.client(ip, target, **kw)
         seen = self.last_event_address()
-        after = self.counts()
-        ok = status == 401 and seen == want and after[1] == before[1] + 1
+        ok = status == 401 and seen == want and self.events() == before + 1
         self.case(name, ok, f"client={ip} status={status} event address={seen} want={want}")
 
     def refused_case(
         self, name: str, ip: str, target: str, status_want: int, code: str | None, **kw: Any
     ) -> None:
-        before = self.counts()
-        status, body = self.client(ip, target, **kw)
-        after = self.counts()
+        self.seed_for(ip)
+        before = self.state()
+        status, body = self.client(
+            ip, target, body={"username": SEEDED_USER, "password": "-".join(("x", "pw"))}, **kw
+        )
+        changed = differences(before, self.state())
         got_code = body.get("code") if isinstance(body, dict) else None
         leaks = isinstance(body, dict) and set(body) - {
             "type",
@@ -529,18 +728,19 @@ class Fixture:
             "detail",
             "errors",
         }
-        ok = status == status_want and got_code == code and after == before and not leaks
+        ok = status == status_want and got_code == code and not changed and not leaks
         self.case(
             name,
             ok,
-            f"client={ip} status={status} code={got_code} counters/events "
-            f"{before}->{after} (must not change)",
+            f"client={ip} status={status} code={got_code} changed={changed} "
+            "(seeded admission rows; values must not change)",
         )
 
     def tls_case(self, name: str, ip: str, target: str, tls: tuple[str, ...]) -> None:
-        before = self.counts()
+        self.seed_for(ip)
+        before = self.state()
         status, _ = self.client(ip, target, tls=tls)
-        ok = status in (-35, -56) and self.counts() == before
+        ok = status in (-35, -56) and differences(before, self.state()) == []
         self.case(name, ok, f"client={ip} curl exit {-status if status < 0 else status}")
 
     def readiness_case(self, name: str, target: str, prefix: str, want: dict[str, Any]) -> None:
@@ -687,12 +887,89 @@ class Fixture:
             "source-not-allowed",
             spoof=True,
         )
+        print("== session with a missing address or from outside (PO-011 F-056/F-057)")
+        self.sign_in()
+        self.session_allowed_case(
+            "S1 session read from inside through Caddy: 200, activity recorded (control)",
+            INSIDE,
+            "172.31.250.21",
+            "GET",
+            "/api/v1/session",
+        )
+        for label, target in (("A, policy", "172.31.250.24"), ("D, no policy", "172.31.250.25")):
+            self.session_denied_case(
+                f"S2 no Caddy value ({label}): session read 401",
+                INSIDE,
+                target,
+                "GET",
+                "/api/v1/session",
+                401,
+                "unauthenticated",
+            )
+            self.session_denied_case(
+                f"S3 no Caddy value ({label}): TOTP start 403",
+                INSIDE,
+                target,
+                "POST",
+                "/api/v1/session/totp",
+                403,
+                "source-not-allowed",
+            )
+        self.session_denied_case(
+            "S4 outside the policy (A): session read 401",
+            OUTSIDE,
+            "172.31.250.21",
+            "GET",
+            "/api/v1/session",
+            401,
+            "unauthenticated",
+        )
+        self.session_denied_case(
+            "S5 outside the policy (A): TOTP start 403",
+            OUTSIDE,
+            "172.31.250.21",
+            "POST",
+            "/api/v1/session/totp",
+            403,
+            "source-not-allowed",
+        )
+        self.session_allowed_case(
+            "S6 the same session with a Caddy value and no policy (D): 200 (control)",
+            OUTSIDE,
+            "172.31.250.26",
+            "GET",
+            "/api/v1/session",
+        )
+
+
+def enrol_only() -> None:
+    """Subprocess helper: enrol the synthetic administrator on the fixture database and print
+    what the parent needs to sign in (synthetic throwaway values, never logged)."""
+    import django
+
+    sys.path[:0] = [str(BACKEND / "src"), str(BACKEND)]
+    django.setup()
+    from datetime import UTC, datetime
+
+    from identity_tests.support import Browser, enrol_admin
+
+    browser = Browser("192.0.2.1")
+    admin = enrol_admin(browser, datetime.now(UTC), username="fixture-admin")
+    assert browser.send("DELETE", "/api/v1/session").status_code == 204  # one session: S0's
+    import base64
+
+    secret = base64.b32encode(admin.secret).decode().rstrip("=")
+    print(json.dumps({"username": admin.username, "password": admin.password, "secret": secret}))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--caddy", required=True)
     parser.add_argument("--nginx", required=True)
+    parser.add_argument("--enrol-only", action="store_true", help=argparse.SUPPRESS)
+    if "--enrol-only" in sys.argv:
+        enrol_only()
+        return 0
     args = parser.parse_args()
     dsn = os.environ.get("AEGIS_TEST_PG_DSN")
     if not dsn:

@@ -404,7 +404,13 @@ def revoke(records: list[SessionRecord]) -> int:
 
 
 def resolve(session_key: str | None, account_id: str | None, now: datetime) -> SessionRecord | None:
-    """The live registry row of a session, or None. Expired or stale rows are revoked."""
+    """The live registry row of a session, or None. Expired or stale rows are revoked.
+
+    Validation only: resolving a session does not record activity (F-056). A request that
+    is then refused (source policy, missing client address, wrong session level, CSRF) must
+    not extend the idle timeout; the view calls :func:`record_activity` once the request is
+    permitted.
+    """
     if not session_key or not account_id:
         return None
     record = (
@@ -429,10 +435,18 @@ def resolve(session_key: str | None, account_id: str | None, now: datetime) -> S
             SecurityEvent.Outcome.SUCCESS,
         )
         return None
+    return record
+
+
+def record_activity(record: SessionRecord, now: datetime) -> None:
+    """Permitted use of a resolved session: extend its idle timeout (at most once a minute).
+
+    Called only after authentication, CSRF and the client-address boundary have admitted the
+    request (F-056); never for a refused request.
+    """
     if now - record.last_seen_at >= LAST_SEEN_RESOLUTION:
         SessionRecord.objects.filter(id=record.id, last_seen_at__lt=now).update(last_seen_at=now)
         record.last_seen_at = now
-    return record
 
 
 # --- TOTP re-enrolment (D4) ---------------------------------------------------------------
