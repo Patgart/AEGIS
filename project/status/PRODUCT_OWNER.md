@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T09:48:39Z |
+| Last updated (UTC) | 2026-12-21T10:57:36Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 I2 Changes Requested. I1 accepted. I3 and O1 gated. |
-| Latest reviewed handoff | [DEV-045](https://github.com/Patgart/AEGIS/blob/6730393166d8ad80b5327f658c16c0e0a1b9f30d129804924413f7721e025bb5/docs/architecture/wp-004-evidence/i2/README.md), tested `39cc8e334444c35e3dffdbba5131a366b7167b2745e1eed819166d9dc39aa465`, submitted `6730393166d8ad80b5327f658c16c0e0a1b9f30d129804924413f7721e025bb5` |
+| Active work | WP-004 I3a internal host recovery. I1/I2 accepted in isolation. O1 gated. |
+| Latest reviewed handoff | [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-F-050 High blocks I2 and new package readiness. F-051 Medium also requires correction. Six vector and replay checks passed. Modelled the budget race and reproduced the key marker exception in isolation. Hosted CI passed, deployment failed on both platforms. No local PostgreSQL replay or specialist review. RSK-023 remains High.
+DEV-046 closes F-050/F-051. SQL ordering, marker handling and draft operation checks passed. Hosted CI passed. Deployment failed on both platforms. No local PostgreSQL replay or specialist review. RSK-023 remains High. Keep the inherited revision 5 session 429.
 
 ## Next action
 
-DEV corrects both findings and reconciles the draft under [COORD-20261221-PO-005](../AGENT_COORDINATION.md#coord-20261221-po-005--wp-004-i2-corrections). PO rechecks exact evidence. No human decision pending. Keep 23 December WP-075 monitoring.
+DEV implements isolated host recovery under [COORD-20261221-PO-006](../AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery). PO reviews exact evidence before further I3 work. No human decision pending. Keep 23 December WP-075 monitoring.
 
 ## Snapshot maintenance
 

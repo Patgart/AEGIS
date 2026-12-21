@@ -197,6 +197,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — WP-004 I2 correction acceptance and internal host recovery (2026-12-21 UTC)
+
+- **PO review of [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`.** Accept isolated I2 and close F-050/F-051 under [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery). The budget lock and under-lock recheck prevent double allocation for contending new keys. Invalid marker encoding maps to controlled unavailability. This decision covers ADR-034 r3 D4–D6 only in the internal profile.
+- **Correction to DEV-045 (a).** The earlier five-operation removal conflicted with the locked revision 5 getCurrentSession response. Retain its inherited generic 429 unchanged in the additive draft. I2 does not emit it. Do not invent a limiter. Remove generic 429 only from the four new unmetered operations as implemented. Five verification operations retain TooManyAttempts. Validation 400 and the separate migrations stand. No contract lock.
+- **ADR-034 D9/D10:** Approve only I3a, the isolated trusted-terminal recovery path with a working K1 ring. Prove credential replacement and revocation as one transaction before tackling key-ring replacement across filesystem and database. Reset, proxy/source policy and O1 require separate review. No approval for production exposure or material risk acceptance.
+
 ### DEC-029 — WP-004 I2 review (2026-12-21 UTC)
 
 - **PO decision on [DEV-045](https://github.com/Patgart/AEGIS/blob/6730393166d8ad80b5327f658c16c0e0a1b9f30d129804924413f7721e025bb5/docs/architecture/wp-004-evidence/i2/README.md), tested `39cc8e334444c35e3dffdbba5131a366b7167b2745e1eed819166d9dc39aa465`, submitted `6730393166d8ad80b5327f658c16c0e0a1b9f30d129804924413f7721e025bb5`.** Changes Requested under [COORD-20261221-PO-005](AGENT_COORDINATION.md#coord-20261221-po-005--wp-004-i2-corrections). ADR-034 r3 D6 requires a single effective counter per key per window even at the budget boundary. Reject the submitted reservation sequence. D4 requires controlled failure on malformed key material. I1 remains accepted in its prior scope.
