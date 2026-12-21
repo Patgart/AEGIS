@@ -1,4 +1,4 @@
-# revision 533cbc67e6135e9c0405e126a9448c03c7e58f70503a9d5496099a96e01db518; local DEV container; PostgreSQL 18.7 (Compose pin); $ bash identity_tests/migrations-pg.sh wp004pg
+# revision c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014; local DEV container; PostgreSQL 18.7 (Compose pin); $ bash identity_tests/migrations-pg.sh wp004pg
 NOTICE:  database "i1_fresh" does not exist, skipping
 NOTICE:  database "i1_upgrade" does not exist, skipping
 NOTICE:  database "i1_restore" does not exist, skipping
@@ -71,7 +71,7 @@ PASS identity check constraints present
 auth_group auth_group_permissions auth_permission django_content_type django_migrations django_session identity_account identity_enrolmentstate identity_securityevent 
 == enrolment command as aegis_app (digest on stdin; the token never leaves this script)
 identity: enrolment token issued (version 1)
-{"outcome": "issued", "token_version": 1, "expires_at": "2026-12-22T07:16:04.105938+00:00"}
+{"outcome": "issued", "token_version": 1, "expires_at": "2026-12-22T08:12:34.995941+00:00"}
 PASS issue as aegis_app: version 1
 PASS output carries neither token nor digest
 PASS row holds the digest

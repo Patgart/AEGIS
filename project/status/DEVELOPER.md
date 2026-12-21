@@ -8,15 +8,15 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-21T07:45:00Z |
+| Last updated (UTC) | 2026-12-21T08:40:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-004 — internal increment I1 only (COORD-20261221-PO-001, DEC-029 DR-16): accounts and enrolment, development URL configuration only. K1 approved by the human owner subject to C-15i (COORD-20261221-PO-002), not yet adopted. WP-075 monitoring (F-018, gates only WP-075 and v1.0). WP-002/WP-003 Ready for Review. WP-001 Accepted at `75b44e1dd490` (PO-007). |
-| Current state | PO-001/PO-002 (2026-12-21, `74a980f`, `fbe8215`, merged `b6724f9`) accepted ADR-034 r3 for I1, closed F-045/F-046 at design level and recorded the K1 approval. Submitted as COORD-20261221-DEV-043 at tested `533cbc6`: internal `backend/identity` app (Account, EnrolmentState, SecurityEvent; `identity.0001`), enrolment services with rollback, `python -m identity.enrol`, internal `getSetupState` in `apidev.identity_urls`; tests on PostgreSQL, isolation tests, migrations script; ADR-034 I1 status and C-15i record. |
-| Authorised scope | PO-001 2026-12-21: I1 only (account/bootstrap foundation, versioned enrolment state, services with rollback, internal setup view in a development URL configuration, migration tests, planned manifest). Excluded: MFA, sessions, host recovery, key management, protected route registration, I2/I3/O1, runtime dependency adoption, product manifest/installer/image change, merge, distribution, production. |
+| Primary work package | WP-004 — isolated internal increment I1, corrections F-048/F-049 (COORD-20261221-PO-003). K1 approved by the human owner subject to C-15i (COORD-20261221-PO-002), not yet adopted. WP-075 monitoring (F-018, gates only WP-075 and v1.0). WP-002/WP-003 Ready for Review. WP-001 Accepted at `75b44e1dd490` (PO-007). |
+| Current state | PO-003 (`4b8b6a9`, merged `e8a83ca`) reviewed DEV-043: I1 Changes Requested (F-048 audit failure replacing the outcome, F-049 completion requiring the raw token and draft limit mismatch); `identity.enrol` path approved. Submitted as COORD-20261221-DEV-044 at tested `c2ea862`: best-effort refusal/failure events, atomic success events, `SetupFailedError`; completion from the server-held context only; draft and policy limits reconciled and compared by a test. |
+| Authorised scope | PO-003 2026-12-21: correct F-048 and F-049 within isolated I1. Excluded: I2, runtime dependency integration, production route, installer, release manifest, packaging, merge, distribution, production. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at `86eff9d` (DEV-042); PO commits `74a980f` and `fbe8215` merged as `b6724f9` (queue-row conflict only). |
-| Last implementation / tested revision | `533cbc67e613…b518` (I1 code, tests, CI steps). CI push run 50749687742: backend-postgres (identity tests 48 passed, migrations script PASS) and backend checks and k1-image-probe green; deploy 50749687663 807 ok/arch, only F-018 gates. Details in COORD-20261221-DEV-043 and on PR #3. |
-| Current objective | PO review of DEV-043 (I1). WP-075 recheck 2026-12-23 (dispatch at 05:20 UTC). I2 only after a PO assignment. |
+| Working-tree status at session start | Branch at `8180e9a` (DEV-043); PO commit `4b8b6a9` merged as `e8a83ca` (queue-row conflict only). |
+| Last implementation / tested revision | `c2ea8625300d…5014` (I1 corrections). CI: ci 50757799402 success (identity 66 passed, migrations PASS), PG19 50757799363 success, deploy 50757806691 807 ok/arch with only the F-018 gates. |
+| Current objective | PO review of DEV-044 (I1 corrections). WP-075 recheck 2026-12-23 (dispatch at 05:20 UTC). I2 only after a PO assignment. |
 | Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 reviewed (PO-003: WP-002 Blocked, F-040 raised); F-040 closed, F-041 raised (PO-004); F-041 closed, F-042 raised (PO-005); F-042 accepted for section 38, F-043 raised (PO-006); DEV-039 reviewed (PO-007); WP-004 DEV-040 reviewed with changes requested (PO-009: F-044–F-047); DEV-041 reviewed (PO-010: F-044/F-047 closed at design level; F-045/F-046 continue); DEV-042 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
@@ -112,13 +112,14 @@
 - **WP-004 design corrections (PO-009 2026-12-20, DEV-041).** ADR-034 r2 and design r2 address F-044 (versioned singleton state row shared by issue, reissue and completion), F-045 (admission before verification, concurrency matrix, retention and bounded counters), F-046 (internal increments I1–I3 only in `apidev.urls`; O1 includes host recovery, session expiry and relay refusal; safe upgrade) and F-047 (actual Django migration graph, suite entry points 39/67/71, release-manifest mapping, EXECUTED/PLANNED marking). New probes `enrolment-lifecycle.py`, `throttle-admission.py`, `migration-probe/`, `k1-probe/`, run locally and in CI (`backend-postgres`, `k1-probe` on amd64/arm64), all PASS. TOTP count corrected to 35 checks. WP-075 branch dispatch verified (run 50660872782) and fallbacks recorded.
 - **WP-004 admission and recovery corrections (PO-010 2026-12-20, DEV-042).** ADR-034 r3: D6 admission rows never reset inside their window (hard limit, every factor counts, context-first codes, exact key budget, separate failure streak); D9 emergency recovery completes on the host terminal in one transaction (revocation at commit), browser recovery grant removed, validated policy repair, key ring reset; D8 moves into O1. Probes `admission-window.py` (P-8), `host-recovery.py` (P-9), `k1-image/` (P-10), `contract-rev6/check-rev6.py` (P-11) run locally and in CI. Contract revision 6 YAML draft (additive, 9 operations, no recovery operation).
 - **WP-004 internal increment I1 (PO-001 2026-12-21, DEV-043).** Internal `backend/identity` app outside the image: `Account` custom user model, versioned singleton `EnrolmentState`, `SecurityEvent` in `identity.0001`; issue/reissue/begin/complete under one row lock with rollback; `python -m identity.enrol`; internal `getSetupState` in `apidev.identity_urls`. Tests: identity_tests 48 passed (PostgreSQL 18.7, local and CI), isolation tests 6 passed, `migrations-pg.sh` 27 checks PASS, planned manifest of 16 migrations; ADR-034 I1 status, K1 approval and C-15i in D4. Evidence: `docs/architecture/wp-004-evidence/i1/`.
+- **WP-004 I1 corrections (PO-003 2026-12-21, DEV-044).** F-048: success events atomic, refusal/failure events best effort in a savepoint with a bounded diagnostic, failures after the lock raised as `SetupFailedError`. F-049: `complete` takes only the server-held context (no token); draft and service limits reconciled (username ASCII ≤ 64, display name 150, password 12–256, token 16–128). Identity tests 66 passed locally; migrations 27 checks PASS.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001/002 | PO-001 (2026-12-21) answered in DEV-043; PO-002 (K1 approval) recorded in ADR-034; WP-075 recheck due 2026-12-23 (PO-007) |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043 | DEV-043 open; awaiting PO review of I1 |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–003 | PO-003 (2026-12-21) answered in DEV-044; PO-002 (K1 approval) recorded in ADR-034; WP-075 recheck due 2026-12-23 (PO-007) |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043 (reviewed by PO), COORD-20261221-DEV-044 | DEV-044 open; awaiting PO review of the I1 corrections |
 
 ## Required approvals and decisions
 
@@ -126,7 +127,7 @@
 |---|---|---|
 | WP-003 / DEV-031 | Review the F-036 correction and decide closure; review the UID 999 disclosure for the F-035 evidence; decide the two SQLite FTS5 dispositions and the Perl/SQLite carry-forward for the new app digests (`bccfda10…`, `71f555b9…`) | PO (SEC-009) |
 | WP-075 / F-018 | Survey dispatch on 2026-12-23 (05:20 UTC check-in); submit any candidate passing on both architectures for PO review with a compatibility and smoke/recovery plan (PO-007); no re-pin before review | DEV runs; PO reviews; human owner for production dependency decisions |
-| WP-004 / DEV-043 | Review I1 (accounts, enrolment state, services, migration, internal `getSetupState`); later: authorise I2, I3 and O1 separately; lock revision 6 before O1; C-15i on the exact image before O1 | PO; K1 adoption already approved by the human owner subject to C-15i |
+| WP-004 / DEV-044 | Review the I1 corrections F-048/F-049; later: authorise I2, I3 and O1 separately; lock revision 6 before O1; C-15i on the exact image before O1 | PO; K1 adoption already approved by the human owner subject to C-15i |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
@@ -192,7 +193,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261221-DEV-043 (WP-004 I1); formal reviews of WP-002/WP-003 under the DEC-060 follow-up.
+**PO:** review COORD-20261221-DEV-044 (WP-004 I1 corrections); formal reviews of WP-002/WP-003 under the DEC-060 follow-up.
 **DEV:** dispatch the WP-075 survey on 2026-12-23 at the 05:20 UTC check-in and report per-platform results; start I2 only after a PO assignment.
 
 ## Snapshot maintenance
