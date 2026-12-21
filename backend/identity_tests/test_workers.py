@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 from django.db import connection
+from psycopg.conninfo import make_conninfo
 from pytest_django import Settings
 
 from identity import admission
@@ -88,10 +89,15 @@ def server(tmp_path: Path, settings: Settings) -> Iterator[Server]:
     make_ring(ring)
     settings.AEGIS_IDENTITY_KEYRING_DIR = str(ring)  # the same ring for test fixtures
     db = connection.settings_dict
-    dsn = (
-        f"host={db['HOST']} port={db['PORT']} user={db['USER']} "
-        f"password={db['PASSWORD']} dbname={db['NAME']}"
-    )
+    params = {
+        "host": db["HOST"],
+        "port": db["PORT"],
+        "user": db["USER"],
+        "password": db["PASSWORD"],
+        "dbname": db["NAME"],
+    }
+    # Quoted by libpq's rules; empty values (CI uses trust authentication) are left out.
+    dsn = make_conninfo(**{k: str(v) for k, v in params.items() if v})
     port = free_port()
     access = tmp_path / "access.log"
     env = {
