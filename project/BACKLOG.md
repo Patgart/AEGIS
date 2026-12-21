@@ -193,7 +193,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested on I3a under [COORD-20261221-PO-007](AGENT_COORDINATION.md#coord-20261221-po-007--wp-004-host-recovery-corrections). I1 and I2 accepted in isolation.
+- **Status:** Changes Requested on I3a under [COORD-20261221-PO-008](AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). I1 and I2 accepted in isolation.
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -211,7 +211,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Verification evidence:** [I1 evidence](https://github.com/Patgart/AEGIS/blob/a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674/docs/architecture/wp-004-evidence/i1/README.md). PO compiled all four changed Python files and independently checked the context signature. Retained CI shows 66 identity tests, 27 migration checks and revision 6 draft validation passed.
 - **Review decision and revision:** I1 accepted at `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`. F-048/F-049 closed for the isolated scope. Full WP-004 acceptance awaits I3 and operator-facing verification.
 - **I2 review:** [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`. Accepted in isolation. F-050/F-051 closed after contention and malformed-ring regressions. See [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery).
-- **I3a review:** [DEV-047](https://github.com/Patgart/AEGIS/blob/a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15/docs/architecture/wp-004-evidence/i3a/README.md), tested `ffad928f599f0791c793f6ba33e8d5c7b5d093e40f624c5e0aed88b8a69d385f`, submitted `a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15`. F-052 High and F-053/F-054 Medium block acceptance. DEV owns terminal, outcome and concurrency corrections plus migration verification. Internal 0003 shape approved under DEC-029.
+- **I3a review:** [DEV-048](https://github.com/Patgart/AEGIS/blob/14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b/docs/architecture/wp-004-evidence/i3a/corrections/README.md), tested `15b53b43e23c5138dfd29ea99d6b10f79a872e7ad3352f52355aaa49f1c3de1f`, submitted `14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b`. F-052/F-054 closed and migration preservation verified. F-053/F-055 Medium block I3a. DEV owns attempt reconciliation and locking corrections under DEC-029.
 - **Remaining risks / blockers:** Remaining I3 recovery, key-ring and proxy controls, O1 migration, API and C-15i remain gated. F-018 applies only to WP-075 and v1.0.
 
 ### WP-005 — Scoped roles and service accounts

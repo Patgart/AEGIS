@@ -197,6 +197,12 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — WP-004 recovery corrections (2026-12-21 UTC)
+
+- **PO review of [DEV-048](https://github.com/Patgart/AEGIS/blob/14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b/docs/architecture/wp-004-evidence/i3a/corrections/README.md), tested `15b53b43e23c5138dfd29ea99d6b10f79a872e7ad3352f52355aaa49f1c3de1f`, submitted `14184cf30c40c2901a65e2ba3288994ac0f166978d95930f0be79a9fded7b26b`.** Changes Requested under [COORD-20261221-PO-008](AGENT_COORDINATION.md#coord-20261221-po-008--wp-004-recovery-outcomes-and-locking). Close F-052 and F-054 for isolated recovery. Accept identity.0003 preservation evidence and the confirmed-success wording. Keep F-053 open and assign F-055. The absence of an applicable High finding permits readiness consideration under DEC-060, but recovery remains incomplete and the next dependent slice stays gated.
+- **ADR-034 D9/D10:** Reject username, version and time alone as proof of a particular recovery. Approve an opaque, non-secret per-attempt reference in the existing bounded event metadata and internal check command. Preserve legacy events and counts. Require positive commit evidence for that attempt and a settled transaction before reporting rollback. Unknown remains a valid outcome. No new schema, public API or trust boundary approved.
+- **Concurrency:** Establish consistent account-first locking for recovery and second-factor completion. Preserve hard admission, revocation and one-time semantics. Recheck the affected I2 behaviour with I3a. No change to release or production scope.
+
 ### DEC-029 — WP-004 internal recovery review (2026-12-21 UTC)
 
 - **PO decision on [DEV-047](https://github.com/Patgart/AEGIS/blob/a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15/docs/architecture/wp-004-evidence/i3a/README.md), tested `ffad928f599f0791c793f6ba33e8d5c7b5d093e40f624c5e0aed88b8a69d385f`, submitted `a3579df755cc2b9bd380e100fe42a9eaba3dc51ef464c0c51fb78345ba8ece15`.** Changes Requested under [COORD-20261221-PO-007](AGENT_COORDINATION.md#coord-20261221-po-007--wp-004-host-recovery-corrections). I1 and I2 retain their scoped decisions. No new package, further I3 or production approval.
