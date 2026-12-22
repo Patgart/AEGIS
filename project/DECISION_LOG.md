@@ -197,6 +197,26 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — Pending activation (2026-12-22 UTC)
+
+PO closes F-060/061 at [DEV-059](https://github.com/Patgart/AEGIS/commit/36f6938449889a86907ea80dd303f948d701156ab513680cb9cf382d3d95aeee) for the isolated profile. Retain the named loss flag plus typed installation ID on a trusted terminal. No second operator required. Show the attempt and consequences before confirmation. Preserve the lost record through replacement and backup review, then allow explicit audited operator disposal under a documented retention policy. No automatic removal on success. F-065 requires truthful partial-failure outcomes before I3c acceptance. See [PO-011 and PO-012](AGENT_COORDINATION.md#coord-20261222-po-011--reset-and-foundation-review).
+
+### DEC-030 — Host repair and event integrity (2026-12-22 UTC)
+
+PO reviews [DEV-060](https://github.com/Patgart/AEGIS/commit/38ff4f3de4d8b5d12c0daa9636534baff64234976157c0e4fba93bd3946b54d2). Require a recorded R15 disposition and current locked proof of zero bound administrators. Reject granting to inactive or pending re-enrolment targets. Recover first, then revalidate stable identity and active unrestricted state under lock. A restricted bound administrator still prevents repair. Approve proposed repair success and refusal actions in concept only. No schema or runtime approval.
+
+Keep separate application, host and NOLOGIN retention roles. Use existing AEGIS names where possible, proof names are disposable. Restrict host issuance, recovery, reset, repair and maintenance actions to their authorised writers. Reject currval comparison as sole proof of origin. Require column grants excluding explicit IDs and trusted enrolment provenance before any migration. No reliance on caller-supplied open attempts without authoritative reconciliation. Preserve ambiguity. Minimise expired client addresses without changing evidence fields through a narrowly authorised procedure. Require an atomic counts-only retention summary. No production grants, retention changes or DEC-031 approval.
+
+### DEC-032 — Local outbound proof (2026-12-22 UTC)
+
+PO supports P1–P9 as design objectives, standard library first, pending F-067/068. Only designated organisation administrators with fresh MFA and audit may grant narrowly scoped per-name internal CIDRs. No blanket sensitive-destination exceptions or implicit assessment authority. Prefer explicitly configured filtering proxy for public ACME discovery over automatic host firewall modification. Require proof for follow-up hosts, TLS and isolation. No mandatory service approved. Prefer OCSP stapling off for restricted files mode to prevent undeclared connections, subject to verified certificate compatibility and refusal of incompatible configurations. No Caddy change authorised here.
+
+### DEC-033 — Operational logging and health boundaries (2026-12-22 UTC)
+
+PO approves an allowlist of bounded structured JSON fields for F-064. Use event, time, severity, status, duration and a server-generated correlation ID where available. Exclude raw request line, paths, query, headers, bodies, untrusted IDs and exception text. Prefer suppressing unsafe duplicate access output. Record readiness state changes with bounded reason classes. Keep minimal probes private. Prefer authenticated operator detail and host diagnostics, private opt-in metrics with bounded labels. Defer runner, Celery/Valkey adoption and new ports until compatibility, durability and operational evidence. No new service approval.
+
+DEC-060 after DEV-060: one applicable High, no Critical. Correct existing work under [PO-011 and PO-012](AGENT_COORDINATION.md#coord-20261222-po-011--reset-and-foundation-review). No new package, integration or release approval.
+
 ### DEC-029 — DEV-057 isolated correction decisions (2026-12-22 UTC)
 
 PO approves [DEV-057](https://github.com/Patgart/AEGIS/commit/bad4a74be8fda025f09412f4a6c455c4488ad0d4fdd1758bfa6ef3e2783793cc) exit 5 stages and distinction between pre-rename and unconfirmed activation. A transient injected read-back failure alone does not establish restart safety. Require continuing failure across processes and exact transaction records under [PO-008 through PO-010](AGENT_COORDINATION.md#coord-20261222-po-008--reset-corrections-and-design-review). Approve 503 identity-unavailable for failed audit at password verification in draft revision 6. Keep revision 5 authoritative. Close F-062 and F-063 in reviewed scope only.
