@@ -162,6 +162,20 @@ agent, as today.
 - Exit criterion for WP-006 implementation: every produced action has a verified row assertion.
   Today 4 of 18 have one; the other 14 are listed in the check output.
 
+## 5a. Disposable SQL proof (COORD-20261222-PO-010)
+
+DEC-030 approved the direction for G3 and retention. [sql-proof](wp-006-evidence/sql-proof/README.md)
+tests it on throwaway databases migrated with the real identity migrations: 40 checks PASS.
+It covers:
+
+- the grant matrix;
+- refusals of update, delete, truncate, `setval` and explicit ids;
+- host-only actions protected by an insert guard;
+- the residual forged-enrolment insert, which stays ambiguous and binds nobody;
+- the retention function's properties and pins;
+- dump and restore;
+- rollback and re-apply.
+
 ## 6. Open decisions (for the PO)
 
 1. The additive columns of §2, and whether `target` is frozen for new producers.

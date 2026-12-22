@@ -1,0 +1,23 @@
+# WP-005 repair model check, 2026-12-22T11:38:32Z, Python 3.13.18, -X warn_default_encoding -W error::EncodingWarning -I -B
+PASS H1 no proven administrator (missing): repair grants the named account
+PASS H1 no proven administrator (ambiguous): repair grants the named account
+PASS H1 no proven administrator (superseded): repair grants the named account
+PASS H1 no proven administrator (recovery-only): repair grants the named account
+PASS H1 restricted administrator: repair refused (restricted-administrator)
+PASS H1 inactive administrator: repair refused (restricted-administrator)
+PASS H1 proven administrator: repair refused (administrator-exists)
+PASS H1 restricted administrator: lifted by host recovery, never by a grant
+PASS H2 wrong confirmation, no terminal: refused, no change
+PASS H2 invoker: login uid, explicit unknown, never an asserted name
+PASS H3 unknown or inactive target refused; re-enrolment kept on the target
+PASS H4 concurrent repairs: exactly one grants
+PASS H4 concurrent repair and ordinary binding change: version re-check refuses
+PASS H6 host recovery never grants
+PASS H6 host recovery --new-admin never grants
+PASS H7 last usable administrator cannot be removed; H8 re-run refused
+PASS mutation caught: recovery-grants (3 scenario(s) failed)
+PASS mutation caught: no-recheck (2 scenario(s) failed)
+PASS mutation caught: restricted-is-missing (2 scenario(s) failed)
+PASS mutation caught: last-admin-unprotected (1 scenario(s) failed)
+PASS mutation caught: no-confirmation (1 scenario(s) failed)
+scenarios: 16; WP-005 repair model check: PASS

@@ -1,0 +1,52 @@
+# WP-006 SQL proof, 2026-12-22T11:37:09Z, PostgreSQL 18.7 container wp004pg, real identity migrations (19)
+== real identity migrations into p6_proof (as the owner role)
+  Applying sessions.0001_initial... OK
+== before the controls: the application may alter history (G3 as today)
+PASS today: app UPDATE of an event
+PASS today: app DELETE of an event
+== apply controls.sql
+PASS grant matrix (p6_proof)
+PASS sequence: app has no UPDATE (no setval)
+== attempts by the application after the controls
+PASS app UPDATE refused
+PASS app DELETE refused
+PASS app TRUNCATE refused
+PASS app setval refused
+PASS app ordinary INSERT allowed
+PASS app INSERT with an explicit id refused
+PASS forged reset marker by app refused
+PASS forged host recovery by app refused
+PASS host role writes the reset marker
+PASS app INSERT of a second enrolment-completed (residual, DEC-030)
+== retention function
+PASS function is SECURITY DEFINER, owner p6_maint, fixed search path
+PASS no PUBLIC execute
+PASS p6_other cannot run retention
+PASS app cannot run retention
+PASS p6_maint: role is not permitted to log in
+PASS host role has no direct DELETE
+PASS cutoff inside 90 days refused
+before retention: enrolment-completed:2 keyring-reset-aborted:1 keyring-reset-completed:3 sign-in-failed:4 
+PASS retention by the host role (cutoff 100 days)
+after retention: enrolment-completed:2 keyring-reset-aborted:1 keyring-reset-completed:1 sign-in-failed:2 
+PASS both enrolment events kept (ambiguity stays visible, no grant)
+PASS newest reset marker kept
+PASS older reset markers removed
+PASS open attempt's event kept
+PASS recent events kept
+PASS old ordinary events removed
+== dump and restore (pg_dump/pg_restore 18.7 in the server's container)
+PASS grant matrix (p6_restore)
+PASS restore: rows identical
+PASS restore: function properties
+PASS restore: app UPDATE still refused
+PASS restore: forged marker still refused
+PASS restore: sequence continues after the old maximum
+PASS restore: retention keeps the same pins
+== rollback (rollback.sql) and re-apply, on the restored copy
+PASS rollback: rows untouched
+PASS rollback: former app privileges back
+PASS rollback: retention function gone
+PASS grant matrix (p6_restore)
+PASS re-apply: rows untouched
+WP-006 SQL proof: PASS

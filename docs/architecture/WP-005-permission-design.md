@@ -142,13 +142,69 @@ Rule (each step failing leaves **nobody** bound and reports the condition):
   - print the evidence row ids and the decision for the operator to confirm;
   - write its own audit event.
 - The enrolment event is subject to the planned 90-day retention. Retention must keep it (like the reset marker, ADR-034 D10), or the migration must run before any retention job exists. Otherwise an older installation ends `missing` and has no administrator.
-- `no-administrator` leads only to the DEC-030-b host repair (a separate D9-grade proposal), never to recovery.
+- `no-administrator` leads only to the DEC-030-b host repair (§8.2), never to recovery.
 
 **Open decisions:**
 
 1. Whether E5 (time equality) stays mandatory. A restore that rewrites timestamps would make the result `superseded` (safe, but more operator repair).
 2. The retention exception for `enrolment-completed`.
-3. The shape of the host repair command and of its event (a new event action, which would be a schema change: not proposed in detail here).
+3. The shape of the host repair command and of its event: proposed in §8.2 (new event actions would be a schema change).
+
+### 8.2 Host-only administrator repair (proposal, COORD-20261222-PO-010; not approved)
+
+DEC-030 (2026-12-22): keep E1–E7 including equal times; distinguish no proven administrator
+from a restricted one; never grant through ordinary recovery; separate repair design. The
+rules are fixed in a reference model and tested with synthetic scenarios
+([repair evidence](wp-005-evidence/repair/README.md)). Nothing is built.
+
+**Command.** `aegisctl identity administrator repair <username>` (O1), with internal form
+`python -m identity.admin_repair_cmd`. It has the same host-terminal rules as D9:
+
+- a terminal on stdin and stdout;
+- exclusive maintenance;
+- the installation id typed back;
+- Ctrl-C held while the transaction runs.
+
+**Rules:**
+
+- **H1 Only for no bound administrator.** Refused `administrator-exists` while a usable
+  organisation-scope platform administrator is bound. A bound administrator who is
+  *restricted* (inactive, or must re-enrol after a key ring reset) is not a loss: refused
+  `restricted-administrator`. The operator lifts the restriction with the existing
+  procedures (host recovery re-enrols; reactivation), never with a second grant. The R15
+  migration's `no-administrator` report (missing, ambiguous or superseded evidence) is the
+  normal starting point. The repair does not re-read history.
+- **H2 Explicit and host-only.** The target is named by username. The invoker is recorded as
+  the kernel login uid (`uid:<n>`), or `uid:unknown` when the login uid is unset or unreadable
+  (DEC-030 P1). It is never taken from `SUDO_USER`, `USER` or similar.
+- **H3 Target.** The target must exist and be active (`unknown-account`, `target-inactive`). A
+  target that must re-enrol is bound but keeps the restriction: it cannot act until host
+  recovery re-enrols it.
+- **H4 One transaction.** The command does the following, in order:
+  1. lock the binding set (`SELECT … FOR UPDATE` on the organisation's binding-set row);
+  2. re-check H1 against the version read at preparation (`concurrent-change`);
+  3. insert the binding;
+  4. increment the version;
+  5. write the event;
+  6. commit.
+
+  Of concurrent repairs, exactly one grants.
+- **H5 Audit.** The outcome is `administrator-repaired` (subject = account; actor = host
+  invoker; detail = the R15 condition) or `administrator-repair-refused` (reason class only).
+  The audit write is inside the transaction (F-062 pattern). These two new event actions are a
+  schema change and are **not** requested yet.
+- **H6 Recovery never grants.** Ordinary host recovery and `--new-admin` change no binding.
+- **H7 Last administrator.** An ordinary binding removal (R11/R12) that would leave no usable
+  administrator is refused (`last-administrator`). The repair removes nothing.
+- **H8** A re-run after a successful repair is `administrator-exists`.
+
+**Open decisions:**
+
+1. Whether a target that must re-enrol may be repaired (H3 allows it, keeping the restriction)
+   or must be re-enrolled first.
+2. The new event actions (schema).
+3. Whether the repair also needs the R15 report of the migration on record (the event detail
+   carries the condition), or only the current binding state.
 
 ## 9. Data model sketch (proposal only; no migration in this assignment)
 
