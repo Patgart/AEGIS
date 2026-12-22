@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-21T22:45:09Z |
+| Last updated (UTC) | 2026-12-22T04:06:26Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-005 design first. WP-004 I3c discovery assigned. O1 gated. |
-| Latest reviewed handoff | [DEV-051](https://github.com/Patgart/AEGIS/blob/00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590/docs/architecture/wp-004-evidence/i3b/corrections/README.md), tested `4150fff9a53bbea83ca5900a39ef4789e98b100f1c46c1e2b118479b069bfae4`, submitted `00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590` |
+| Active work | WP-004 F-058 and isolated I3c. WP-005 F-059 design correction. WP-006 inventory only. |
+| Latest reviewed handoffs | DEV-052 `c9407f92acd02a878cf93e38ae07ef50063333f21fddf1c65d85ffc11e0d4b03` and DEV-053 `9616a7a305c75f216d4acacc1ccafdee982888509f6fd5253bdc76b2543b99c4` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-DEV-051 accepted for isolated I3b. F-056/F-057 closed. Independent denial checks and hosted CI passed. Two local DEV terminal tests timed out. Targeted reruns passed, cause unresolved. Deployment failed on both platforms. No local PO PostgreSQL or Caddy replay. RSK-023 remains High.
+WP-005 Changes Requested. WP-004 discovery reviewed. No new package accepted. Independent UTF-8 matrix passed after Windows decoding mismatch, two additional model cases failed. CI passed, deployment failed both architectures. No local PostgreSQL replay. RSK-009/023 unchanged. WP-002/003 pending formal review.
 
 ## Next action
 
-DEV submits WP-005 design under PO-009, then performs I3c discovery under [COORD-20261221-PO-012](../AGENT_COORDINATION.md#coord-20261221-po-012--wp-004-i3b-acceptance-and-key-ring-reset-discovery). Zero applicable Critical or High findings. No human decision pending. Keep 23 December WP-075 monitoring.
+DEV follows [PO review and assignments](../AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review) PO-002 through PO-004. PO rechecks corrections and migration evidence before O1. Zero applicable Critical/High. No human decision pending. Keep 23 December WP-075 monitoring.
 
 ## Snapshot maintenance
 

@@ -197,6 +197,23 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — I3c discovery decision (2026-12-22 UTC)
+
+PO approves [DEV-053](https://github.com/Patgart/AEGIS/commit/9616a7a305c75f216d4acacc1ccafdee982888509f6fd5253bdc76b2543b99c4) ADR-034 D9 direction for isolated implementation under [PO review and assignments](AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review). Prefer matched restore. For confirmed loss only, require exclusive maintenance, verified host terminal and installation confirmation, refuse usable rings. Stage and sync before a single account-ordered database transaction revoking all factors, contexts and sessions, advancing versions and requiring re-enrolment. Activate afterwards so a failed transaction preserves the old installation. Reconcile unknown commit before retry. Permit identity.0004_keyring_reset_events for completed/aborted constraint expansion only. Completed denotes DB commit, never proof of activation. Fix forward once events exist.
+
+Require keyring-reset-incomplete at recovery preparation and commit until the intended active key is verified. Protect the current marker from pruning and ambiguous wall-clock ordering. Validate staged identity, ownership, permissions and contents before activation, not just file existence as in the probe. Refuse ambiguous states without further mutation. Resume activation once. Quarantine retired keys with restricted access pending explicit operator removal after backup review. No automatic purge or indefinite retention policy. Approve bounded Ctrl-C correction before O1. Require separate review for any durable marker schema change. O1, C-15i, real deployment and specialist gates unchanged.
+
+### DEC-030 — Scoped permissions design review (2026-12-22 UTC)
+
+PO reviews [DEV-052](https://github.com/Patgart/AEGIS/commit/c9407f92acd02a878cf93e38ae07ef50063333f21fddf1c65d85ffc11e0d4b03). ADR-018 remains Proposed pending F-059. Confirm code-defined permissions, immutable built-ins, default deny, one policy service, capability before visibility (403/404), query filtering before counts, reauthorisation at execution and retrieval. Keep short-lived scoped opaque service credentials, digest-only storage, one-time display, redaction, expiry and next-request revocation. No blanket promotion of local accounts. Prove prior administrator status and preserve restrictions before any migration. No schema, bearer contract or runtime approval.
+
+- **a/i:** All anchors must be covered for the same permission. Allow multiple groups by union, deduplicate results. Partial views could disclose unrelated domains.
+- **b/c:** Host-only audited repair only when no administrator remains, separate D9-grade proposal before implementation. Never grant via ordinary recovery. Require fresh second factor within 15 minutes for issuance and role/binding changes.
+- **d/e:** Separate additive revision after identity revision 6 locks. Bounded denial metrics and sampled sanitised events for ordinary reads. Fully audit administrative and credential actions including refusals.
+- **f/g:** Measure list and aggregate p95 separately against provisional 300 ms target at 1,000 domains, 20 groups and 100,000 findings with documented hardware, load and plans. Review misses before acceptance. Defer RLS pending WP-008 worker context evidence to avoid competing enforcement paths.
+- **h:** Reject delegation beyond issuer permissions and explicit scope, including token replacement. Revalidate all holders on role edit. Service subset remains mandatory.
+- **DEC-060:** Zero applicable Critical/High across both reviews. [PO review and assignments](AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review) releases isolated I3c, WP-005 corrections and independent WP-006 inventory only. All acceptance and F-018 boundaries retained.
+
 ### DEC-029 — WP-004 I3b acceptance and O1 proxy direction (2026-12-21 UTC)
 
 - **PO decision on [DEV-051](https://github.com/Patgart/AEGIS/blob/00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590/docs/architecture/wp-004-evidence/i3b/corrections/README.md), tested `4150fff9a53bbea83ca5900a39ef4789e98b100f1c46c1e2b118479b069bfae4`, submitted `00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590`.** Accept isolated I3b and close F-056/F-057 under [COORD-20261221-PO-012](AGENT_COORDINATION.md#coord-20261221-po-012--wp-004-i3b-acceptance-and-key-ring-reset-discovery). Accept the value-level denial evidence. WP-004 remains in progress.
