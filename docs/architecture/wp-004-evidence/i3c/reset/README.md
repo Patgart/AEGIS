@@ -16,11 +16,12 @@ and D10 (marker retention). Synthetic keys and data only.
 | Tests on the real code (35) | `backend/identity_tests/test_keyring_reset.py` |
 | Real `pg_dump`/`pg_restore` inside the server's container (5) | `backend/identity_tests/test_keyring_reset_restore.py` |
 | Migration evidence (19 migrations, 62 checks) | `backend/identity_tests/migrations-pg.sh` |
-| Mutation controls (12) | `mutations.sh` (this folder) |
+| Mutation controls (12 here; 16 since F-060/F-061) | `mutations.sh` (this folder) |
 
 Command outcomes and exit codes: 0 reset, activated or already complete; 1 not changed
 (`keyring-reset-aborted` with the reason class); 2 usage; 3 unknown (`--check` first);
-5 committed, not activated (run again).
+5 committed, not activated (run again); 6 committed, activation not confirmed (run again;
+added for F-061, see [corrections](../corrections/README.md)).
 
 ## PO-002 proof map
 

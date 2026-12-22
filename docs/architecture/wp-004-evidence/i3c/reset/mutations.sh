@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# WP-004 I3c mutation controls (COORD-20261222-PO-002): each mutation weakens one rule of
-# identity/keyring_reset.py or the recovery guard in identity/recovery.py; the named tests
-# of identity_tests/test_keyring_reset.py must then FAIL. Run from backend/ with the K1 test
+# WP-004 I3c mutation controls (COORD-20261222-PO-002, F-060/F-061 under PO-006): each
+# mutation weakens one rule of identity/keyring_reset.py, the command or the recovery guard in
+# identity/recovery.py; the named tests (test_keyring_reset.py, ..._corrections.py) must then
+# FAIL. Run from backend/ with the K1 test
 # environment and AEGIS_TEST_PG_DSN (disposable PostgreSQL). The sources are restored from a
 # backup on exit and compared byte for byte. Synthetic data only.
 #   bash ../docs/architecture/wp-004-evidence/i3c/reset/mutations.sh
@@ -11,12 +12,15 @@ set -u
 work="$(mktemp -d)"
 cp identity/keyring_reset.py "$work/keyring_reset.py"
 cp identity/recovery.py "$work/recovery.py"
+cp identity/keyring_reset_cmd.py "$work/keyring_reset_cmd.py"
 restore() {
   cp "$work/keyring_reset.py" identity/keyring_reset.py
   cp "$work/recovery.py" identity/recovery.py
+  cp "$work/keyring_reset_cmd.py" identity/keyring_reset_cmd.py
 }
 trap 'restore; rm -rf "$work"' EXIT
 T=identity_tests/test_keyring_reset.py
+C=identity_tests/test_keyring_reset_corrections.py
 failed=0
 
 mutate() { # name file old new tests...
@@ -71,10 +75,8 @@ mutate M7-resume-starts-a-new-reset identity/keyring_reset.py \
 '        if marker.attempt in stagings:' '        if False:' \
   "$T" -k k3
 mutate M8-committed-xid-treated-as-settled identity/keyring_reset.py \
-'            if status == "committed":
-                raise' \
-'            if False:
-                raise' \
+'    raise ResetRefusedError("ambiguous-state")  # committed without its event, or unknown' \
+'    return True' \
   "$T::test_marker_removed_while_activation_is_pending_is_refused"
 mutate M9-older-committed-staging-discarded identity/keyring_reset.py \
 '            raise ResetRefusedError("ambiguous-state")  # committed but not the newest marker' \
@@ -89,8 +91,35 @@ mutate M11-no-reset-lock identity/keyring_reset.py \
 mutate M12-retired-ring-world-readable identity/keyring_reset.py \
 '                os.chmod(retired, 0o700)' '                os.chmod(retired, 0o755)' \
   "$T::test_k5_mismatched_ring_fails_closed_and_is_quarantined_by_the_reset"
+mutate M13-unknown-status-disposable identity/keyring_reset.py \
+'    if status == "aborted":
+        return True' \
+'    if status in ("aborted", None):
+        return True' \
+  "$C" -k "unknown_status or unknown-status or operator_resolution"
+mutate M14-remove-while-classifying identity/keyring_reset.py \
+'    disposable = [
+        attempt
+        for attempt in sorted(stagings)
+        if attempt != keep and _known_uncommitted(ring, attempt, stagings[attempt])
+    ]' \
+'    disposable = []
+    for attempt in sorted(stagings):
+        if attempt != keep and _known_uncommitted(ring, attempt, stagings[attempt]):
+            shutil.rmtree(stagings[attempt])
+            disposable.append(attempt)
+    disposable = []' \
+  "$C" -k "disposable-first"
+mutate M15-unconfirmed-reported-as-not-activated identity/keyring_reset_cmd.py \
+'        if exc.after_commit and exc.unconfirmed:' '        if False:' \
+  "$C" -k "after_the_rename"
+mutate M16-rerun-does-not-confirm identity/keyring_reset.py \
+'                pending = confirm_activation(ring, prepared.attempt, prepared.key_id)' \
+'                pending = False' \
+  "$C" -k "after_the_rename"
 
 cmp -s "$work/keyring_reset.py" identity/keyring_reset.py && cmp -s "$work/recovery.py" identity/recovery.py \
+  && cmp -s "$work/keyring_reset_cmd.py" identity/keyring_reset_cmd.py \
   || { echo "FAIL sources not restored"; failed=1; }
 [ "$failed" = 0 ] && echo "I3c reset mutation controls: PASS" || echo "I3c reset mutation controls: FAIL"
 exit "$failed"

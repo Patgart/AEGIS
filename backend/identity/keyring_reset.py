@@ -26,8 +26,16 @@ up with the same dump is always preferred. Order of one attempt (``kr1-<32 hex>`
 4. ``activate``: the staged directory is validated (identity, owner, permissions, exactly one
    key whose id is the committed one), the old ring is moved to ``.<ring>.retired-<attempt>``
    (0700, kept for an explicit operator decision after a backup review; never deleted here),
-   the staged directory is renamed to the ring path, the parent is synced and the new ring is
-   loaded back and verified.
+   the staged directory is renamed to the ring path, the parent is synced, the attempt's
+   transaction file is removed (synced) and the new ring is loaded back and verified. A
+   failure before that rename is "committed, not activated"; a failure after it is
+   "committed, activation not confirmed" (F-061): the ring path already holds the new key and
+   the next run confirms it (sync, clean-up, read-back) without a second commit.
+
+Staging directories of other attempts are removed only when every one of them is known never
+to have committed (F-060): all are classified before anything is removed, and any unknown,
+malformed or conflicting evidence refuses the run with no change (ADR-034 D9 lists the
+operator resolution).
 
 The newest ``keyring-reset-completed`` event (highest id: never the wall clock) is the marker
 of the intended key. While the configured ring's active key is not that key, host recovery
@@ -81,7 +89,8 @@ ADVISORY_KEY = int.from_bytes(
 )
 
 #: Test hook (``None`` in production): called with a point name. Points: ``staged``,
-#: ``xid-recorded``, ``before-commit``, ``committed``, ``retired``, ``activated``.
+#: ``xid-recorded``, ``before-commit``, ``committed``, ``retired``, ``renamed``,
+#: ``renamed-synced``, ``xid-removed``, ``activated``.
 hook: Callable[[str], None] | None = None
 
 
@@ -117,6 +126,10 @@ class ResetRefusedError(Exception):
         #: True when the database reset committed and only the activation failed: the
         #: installation is NOT unchanged; a re-run resumes the activation.
         self.after_commit = False
+        #: True when the staged ring was already renamed into place but the activation could
+        #: not be confirmed (sync, clean-up or read-back failed; F-061): the ring path holds
+        #: the new key, its durability is not confirmed; a re-run confirms it.
+        self.unconfirmed = False
         self.attempt = ""
 
 
@@ -155,7 +168,7 @@ class Prepared:
 
 @dataclass(frozen=True)
 class Result:
-    action: str  # "reset", "activated", "already-complete"
+    action: str  # "reset", "activated", "confirmed", "already-complete"
     attempt: str
     key_id: str
     accounts: int = 0
@@ -405,37 +418,80 @@ def _loaded_active(ring: Path) -> str | None:
         return None
 
 
+XID_TEXT = re.compile(r"^[1-9][0-9]{0,19}\n?$")
+
+
 def _discard_settled(ring: Path, stagings: dict[str, Path], keep: str | None) -> None:
-    """Remove staging directories of attempts that never committed. An attempt whose
-    transaction id was recorded is asked: aborted (or too old, with no event) is removed;
-    in progress or committed without its event is ambiguous and refused without change."""
-    for attempt, path in stagings.items():
-        if attempt == keep:
-            continue
+    """Remove the staging directories of attempts that are *known* never to have committed
+    (F-060). Every directory is classified first; only when all of them are known to be
+    disposable is anything removed. Any other evidence refuses the run without a change.
+
+    Disposable: no completed event for the attempt, and either no transaction file (the
+    attempt stopped before its transaction wrote anything: the file is written and synced
+    before the first database write) or a well-formed transaction id that PostgreSQL reports
+    as ``aborted``. Refused (nothing removed): a completed event (``ambiguous-state``), an
+    unreadable, empty, partial or malformed transaction file, a transaction status that is
+    ``committed`` or unknown (``None``: older than the status horizon, or never assigned),
+    a database error (``ambiguous-state`` / ``database-error``), ``in progress``
+    (``reset-in-progress``), or a staging path that is not a plain directory."""
+    disposable = [
+        attempt
+        for attempt in sorted(stagings)
+        if attempt != keep and _known_uncommitted(ring, attempt, stagings[attempt])
+    ]
+    if not disposable:
+        return
+    try:
+        for attempt in disposable:
+            shutil.rmtree(stagings[attempt])
+            xid_file_of(ring, attempt).unlink(missing_ok=True)
+        _fsync_dir(ring.parent)
+    except OSError:
+        raise ResetRefusedError("filesystem-error") from None
+
+
+def _known_uncommitted(ring: Path, attempt: str, path: Path) -> bool:
+    """True when the attempt is known never to have committed; raises otherwise. Reads
+    only: no file, credential or event is changed here."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        raise ResetRefusedError("ambiguous-state") from None
+    if not stat.S_ISDIR(info.st_mode):
+        raise ResetRefusedError("ambiguous-state")
+    try:
         if SecurityEvent.objects.filter(
             action=SecurityEvent.Action.KEYRING_RESET_COMPLETED, request_id=attempt
         ).exists():
             raise ResetRefusedError("ambiguous-state")  # committed but not the newest marker
-        xid_file = xid_file_of(ring, attempt)
-        if xid_file.exists():
-            try:
-                xid = int(xid_file.read_text().strip())
-            except ValueError:
-                raise ResetRefusedError("ambiguous-state") from None
-            status = _xact_status(xid)
-            if status == "in progress":
-                raise ResetRefusedError("reset-in-progress")
-            if status == "committed":
-                raise ResetRefusedError("ambiguous-state")
-        try:
-            shutil.rmtree(path)
-            xid_file.unlink(missing_ok=True)
-        except OSError:
-            raise ResetRefusedError("filesystem-error") from None
+    except ResetRefusedError:
+        raise
+    except Exception:
+        raise ResetRefusedError("database-error") from None
+    xid_file = xid_file_of(ring, attempt)
     try:
-        _fsync_dir(ring.parent)
+        xid_info = os.lstat(xid_file)
+    except FileNotFoundError:
+        return True  # stopped before the transaction's first write
     except OSError:
-        raise ResetRefusedError("filesystem-error") from None
+        raise ResetRefusedError("ambiguous-state") from None
+    if not stat.S_ISREG(xid_info.st_mode):
+        raise ResetRefusedError("ambiguous-state")
+    try:
+        text = xid_file.read_text(encoding="ascii")
+    except OSError, UnicodeDecodeError:
+        raise ResetRefusedError("ambiguous-state") from None
+    if not XID_TEXT.match(text):
+        raise ResetRefusedError("ambiguous-state")  # incomplete or damaged transaction file
+    try:
+        status = _xact_status(int(text))
+    except Exception:
+        raise ResetRefusedError("ambiguous-state") from None
+    if status == "aborted":
+        return True
+    if status == "in progress":
+        raise ResetRefusedError("reset-in-progress")
+    raise ResetRefusedError("ambiguous-state")  # committed without its event, or unknown
 
 
 # --- stage ----------------------------------------------------------------------------------
@@ -570,8 +626,16 @@ def _write_xid(prepared: Prepared) -> None:
 
 
 def activate(prepared: Prepared) -> None:
-    """Validate the staged key, move the old ring aside, rename, verify. Resumable: a run
-    after an interruption between the two renames finds no ring and the retired directory."""
+    """Validate the staged key, move the old ring aside, rename, sync, clean up, verify.
+    Resumable: a run after an interruption between the two renames finds no ring and the
+    retired directory.
+
+    Two failure classes (F-061): before the staged directory is renamed onto the ring path,
+    the activation is known not to have happened (``after_commit``; a re-run activates).
+    From that rename on, the ring path already holds the new key, so a failure of the sync,
+    of the transaction-file clean-up or of the read-back is reported as *unconfirmed*
+    (``unconfirmed``); a re-run confirms it (``confirm_activation``) and never commits
+    again."""
     ring, attempt, kid = prepared.ring, prepared.attempt, prepared.key_id
     assert kid is not None  # noqa: S101 - set by stage() or by the marker
     validate_staging(ring, attempt, kid)
@@ -586,17 +650,38 @@ def activate(prepared: Prepared) -> None:
             _fsync_dir(ring.parent)
             _at("retired")
         os.rename(staging_of(ring, attempt), ring)
-        _fsync_dir(ring.parent)
-        xid_file_of(ring, attempt).unlink(missing_ok=True)
-        _fsync_dir(ring.parent)
     except ResetRefusedError:
         raise
     except OSError as exc:
         log.error("identity: key ring reset: activation failed (%s)", type(exc).__name__)
         raise ResetRefusedError("filesystem-error") from None
-    if _loaded_active(ring) != kid:
-        raise ResetRefusedError("ambiguous-state")
+    _at("renamed")
+    confirm_activation(ring, attempt, kid)
     _at("activated")
+
+
+def confirm_activation(ring: Path, attempt: str, kid: str) -> bool:
+    """Make the rename durable and remove the attempt's transaction file, then read the
+    ring back. Returns True when a transaction file was still present (an earlier run
+    stopped after the rename). Raises an *unconfirmed* refusal on any failure."""
+    xid_file = xid_file_of(ring, attempt)
+    try:
+        _fsync_dir(ring.parent)
+        _at("renamed-synced")
+        present = xid_file.exists() or xid_file.is_symlink()
+        xid_file.unlink(missing_ok=True)
+        _at("xid-removed")
+        _fsync_dir(ring.parent)
+    except OSError as exc:
+        log.error("identity: key ring reset: activation not confirmed (%s)", type(exc).__name__)
+        refused = ResetRefusedError("filesystem-error")
+        refused.unconfirmed = True
+        raise refused from None
+    if _loaded_active(ring) != kid:
+        refused = ResetRefusedError("ambiguous-state")
+        refused.unconfirmed = True
+        raise refused
+    return present
 
 
 # --- whole run, reconcile, audit ------------------------------------------------------------
@@ -614,7 +699,14 @@ def run(
     try:
         if prepared.action == "already-complete":
             assert prepared.key_id is not None  # noqa: S101
-            return Result("already-complete", prepared.attempt, prepared.key_id)
+            try:
+                pending = confirm_activation(ring, prepared.attempt, prepared.key_id)
+            except ResetRefusedError as exc:
+                exc.after_commit = True
+                exc.attempt = prepared.attempt
+                raise
+            action = "confirmed" if pending else "already-complete"
+            return Result(action, prepared.attempt, prepared.key_id)
         if prepared.action == "activate":
             try:
                 activate(prepared)
