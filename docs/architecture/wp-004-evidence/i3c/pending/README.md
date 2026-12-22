@@ -110,6 +110,7 @@ How the process test works:
 | [identity-suite.txt](logs/identity-suite.txt) | 447 passed, PostgreSQL required. |
 | [migrations.txt](logs/migrations.txt) | `migrations-pg.sh`: PASS, 19 migrations, matching-client dump and restore. |
 | [probe.txt](logs/probe.txt) | DEV-053 I3c probe: PASS. |
+| [baseline.txt](logs/baseline.txt) | At `36f6938`: ruff, format, mypy in both environments, backend 611 passed and 2 skipped (no database DSN), parity, lock, k1-env and revision 6 checks. |
 
 ## Limits
 
