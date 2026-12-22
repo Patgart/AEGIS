@@ -8,15 +8,15 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-22T17:30:00Z |
+| Last updated (UTC) | 2026-12-22T19:40:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | PO-017 WP-004 F-069 correction (DEV-066, sole implementation) with PO-019 `docs/THIRD_PARTY.md`; then PO-018 WP-009 F-070 discovery correction (DEV-067). |
-| Current state | PO-016 (merged as `26c260e`): DEV-064 Changes Requested (F-069 High), DEV-065 reviewed (F-070 Medium). Submitted: DEV-066 (F-069, tested `a495f40`; ci 51111851180 green; deploy 51111851138 851 ok per architecture with the same 2 official-image gates; inventory `269e227`, evidence `538b5b7`) and DEV-067 (F-070, tested `3aa33a7`). Awaiting PO review. |
-| Authorised scope | PO-017: correct F-069 within PO-014 scope; no new dependency, exception, route, activation, merge or publication. PO-018: offline discovery correction; no product implementation, real data, key operation, dependency or restore. PO-019: inventory documentation; no dependency or runtime change. |
+| Primary work package | PO-021 WP-004 isolated proxy peer verification (DEV-068, sole implementation); then PO-022 WP-009 F-071/F-072 corrections (DEV-069); then PO-023 WP-010 evidence index (DEV-070). |
+| Current state | PO-020 (merged as `9ca1035`): F-069 accepted at `a495f40`, PO-019 baseline accepted at `269e227`, F-070 closed at `3aa33a7`; F-071/F-072 raised. Submitted: DEV-068 (tested `6b671ed`; deploy 853 ok per architecture, section 86 PASS 36/36 dual-stack, only the 2 F-018 gates), DEV-069 (tested `010495e`), DEV-070 (tested `764854d`). Awaiting PO review. |
+| Authorised scope | PO-021: test profile and disposable Compose fixtures only; no installer, bundle, Caddyfile, route, API lock, migration, dependency or publication. PO-022: offline discovery; no dependency adoption, tooling, live data or restore. PO-023: offline documentation; no release, signing or readiness claim. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at the DEV-064/065 submission `f6e2a1e`; PO commits `577ebe1`, `18e7afa` merged as `26c260e`. |
-| Last implementation / tested revision | DEV-066 `a495f40a14dfc320d4b196248d747593d450247ed48a7d0be68f398c20591fdb`; DEV-067 `3aa33a76e16120f850cab5c2df17bdc1d496a4302b7286b1e57259f074a0ee1e` (documentation, fixtures, CI step). |
-| Current objective | PO re-review of F-069 (DEV-066) and inventory check (PO-019); PO design review of DEV-067 with decisions D-3, D-10, D-11. WP-075 recheck 2026-12-23 (dispatch 05:20 UTC). |
+| Working-tree status at session start | Branch at the DEV-066/067 submission `c636a21`; PO commit `2711f4c` merged as `9ca1035`. |
+| Last implementation / tested revision | DEV-068 `6b671ed43d48bdda777ed982243e34f5c243f72c28eb83ebbaa90dec1e37826e`; DEV-069 `010495eb196bdd2ab20dd90f50f5fe0bcac01ee84914ede0480c88d9d8674adb`; DEV-070 `764854d5ca3974f8dc8e707e3f4a485474c126b6b1f595271933a2019759bc60`; deploy accounting `5ae6452`. |
+| Current objective | PO review of DEV-068 (decisions: readiness signal, per-family peers, 405 ordering), DEV-069 (D-12; E1 human decision) and DEV-070 (G-3 finding). WP-075 recheck 2026-12-23 (dispatch 05:20 UTC). |
 | Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 reviewed (PO-003: WP-002 Blocked, F-040 raised); F-040 closed, F-041 raised (PO-004); F-041 closed, F-042 raised (PO-005); F-042 accepted for section 38, F-043 raised (PO-006); DEV-039 reviewed (PO-007); WP-004 DEV-040 reviewed with changes requested (PO-009: F-044–F-047); DEV-041 reviewed (PO-010: F-044/F-047 closed at design level; F-045/F-046 continue); DEV-042 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
@@ -134,14 +134,17 @@
 - **PO-017 (DEV-066).** `deploy/release/k1-inventory.py` `validate`/`wheel`, canonical identifiers before control generation and in the final SBOM, trusted lock and DR-19 cross-check, component-bound `scanned`; `deploy/tests/k1-inventory-test.py` (60 cases, `--legacy`: 34 old false passes); suite section 90 +6 steps; ADR-034 D4 item 7; evidence `k1-runtime/` and `deploy-accounting/dev-066.md`.
 - **PO-019.** `docs/THIRD_PARTY.md` baseline at `a495f40` (gaps G-1–G-6).
 - **PO-018 (DEV-067).** WP-009 discovery sections 4.3–4.5, 5 (R1–R11), 8, 10; checker, 23 manifests, `f070_mutations.py` (27; old checker accepted all 4 F-070 reproductions); CI step.
+- **PO-021 (DEV-068).** `backend/identity/edge.py` (peer/subnet settings, allocation plan, adapt guard), exact peer comparison before the client header in `boundary.py`/`views.py`, readiness `proxy_peers`/`unexpected_peer_requests`; `test_proxy_peer.py`; Compose fixture `identity_tests/proxy_peer.py` (before 10/10, after 34/34 local, 36/36 dual-stack in deploy section 86); evidence `wp-004-evidence/proxy-peer/`, `deploy-accounting/dev-068.md`.
+- **PO-022 (DEV-069).** WP-009 preflight/cutover stages, R0 origin record, strict types, LOGIN roles vs access paths, supported migration sets, kind/target pairing; 35 manifests, `f071_f072_mutations.py` 42 (legacy shows old outcomes); E1 age v1.4.0 provenance and probe `e1-age/` (6/6); D-12 new.
+- **PO-023 (DEV-070).** `WP-010-foundation-evidence-index.md` with `wp-010-evidence/check_index.py` (36/36 identifiers, links); G-3 licences verified from locked wheels; CI step.
 - **WP-004 I3c discovery (PO-012, DEV-053).** Key ring reset proposal in ADR-034 D9 and design §8; `identity.0004` proposal; disposable probe `docs/architecture/wp-004-evidence/i3c/probe/` (20 scenarios, 6 mutation controls); Ctrl-C investigation `i3c/ctrl-c/` (lost wake-up on the prompt read, correction proposed); D5/D8 activity definition comments and `identity_tests/test_activity_definition.py`; D7 decision recorded; AC-60 reconciled.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–019 | PO-017/019 answered in DEV-066, PO-018 in DEV-067; WP-075 recheck due 2026-12-23 (COORD-20261220-PO-007) |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–063 (reviewed by PO), COORD-20261222-DEV-064/065 (reviewed by PO), COORD-20261222-DEV-066/067 | DEV-066 and DEV-067 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–023 | PO-021 answered in DEV-068, PO-022 in DEV-069, PO-023 in DEV-070; WP-075 recheck due 2026-12-23 (COORD-20261220-PO-007) |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–063 (reviewed by PO), COORD-20261222-DEV-064–067 (reviewed by PO), COORD-20261222-DEV-068–070 | DEV-068, DEV-069 and DEV-070 open; awaiting PO review |
 
 ## Required approvals and decisions
 
@@ -149,8 +152,9 @@
 |---|---|---|
 | WP-003 / DEV-031 | Review the F-036 correction and decide closure; review the UID 999 disclosure for the F-035 evidence; decide the two SQLite FTS5 dispositions and the Perl/SQLite carry-forward for the new app digests (`bccfda10…`, `71f555b9…`) | PO (SEC-009) |
 | WP-075 / F-018 | Survey dispatch on 2026-12-23 (05:20 UTC check-in); submit any candidate passing on both architectures for PO review with a compatibility and smoke/recovery plan (PO-007); no re-pin before review | DEV runs; PO reviews; human owner for production dependency decisions |
-| WP-004 / DEV-066 | Re-review F-069 before exposure (C-15i, O1 blocked until then); check `docs/THIRD_PARTY.md` against the changes (PO-019) | PO |
-| WP-009 / DEV-067 | Design review of the F-070 correction; D-3 (E1 needs human dependency approval, E2 independent cryptographic review), D-10, D-11 | PO / human owner |
+| WP-004 / DEV-068 | Review the proxy peer verification; decide readiness counter vs degraded state, per-family `AEGIS_PROXY_PEERS`, 405-before-identity ordering | PO |
+| WP-009 / DEV-069 | Design review of F-071/F-072 corrections; D-12 (operator record storage); E1 adoption (human dependency decision) | PO / human owner |
+| WP-010 / DEV-070 | Review the evidence index; accept or reject the G-3 finding | PO |
 | WP-004 / DEV-059 | Review F-060/F-061; decide the `--declare-lost` path (name, extra confirmation) and the lifetime of the `.lost-<attempt>.xid` record | PO |
 | WP-005 / DEV-060 | Review the host-only repair (H1–H8); decide repair of a must-re-enrol target, the two event actions, and whether the R15 report must be on record | PO |
 | WP-006/007/008 / DEV-060 | Decide the insert guard and host-only list, role names, `client_address` minimisation, retention summary event; P1–P9 with a standard-library wrapper, egress filter for public ACME, `ocsp_stapling off` for files certificates, CIDR authorisation owner; access-log format, structured logs, health/metrics exposure, job runner | PO |
@@ -212,6 +216,9 @@
 | WP-005 design matrix check (DEV container, Python 3.13.18; CI step on PR #3) | PASS: 81 scenarios + 11 changes, 92/92 agree with the reference model, traceability PASS, mutation controls caught (8, 1, 19, 9 scenarios). PLANNED only: every matrix row against product code, SQL plans, performance, UI | DEV-052 |
 | WP-004 I3b corrections at `4150fff` (local and GitHub) | PASS: identity tests 340 in CI (local 338 + 2 I3a pty timing failures, rerun 3 × 5 passed), 32 new correction tests (28 failed before), migrations 50, real Caddy 25/25 locally and in ci 50870454956 (19/25 on the DEV-050 code), baseline clean, PG19 50870455074; deploy 50870454893 807 ok/arch, only F-018 gates. NOT RUN: IPv6 through real Caddy, O1 peer verification/guard (proposal), load, specialist review | DEV-051 |
 | WP-002 suite in the DEV container (amd64, dev psycopg variant, no IPv6/scan) | PASS 214/214 (not release evidence) | DEV-010 |
+| WP-004 proxy peer verification at `6b671ed` (local and GitHub amd64/arm64) | PASS: identity 533 + 5 skipped, backend 664, schema 5, mypy, ruff, `test_proxy_peer.py` 158, real Caddy 25/25, Compose fixture 34/34 local and 36/36 dual-stack in deploy section 86 on both architectures, before run 10/10 old outcomes; ci 51141275799, 51141290374 green; ci 51141295905 failed one untouched contention test (timing, disclosed); deploy 51141275807/51141290380/51141295961 853 ok per architecture, only F-018 gates (`dev-068.md`) | DEV-068 |
+| WP-009 corrections at `010495e` (local) | PASS: 35/35 manifests, 27/27 F-070, 42/42 F-071/F-072, legacy reproduces old outcomes; E1 probe 6/6 amd64, Sigsum provenance both architectures | DEV-069 |
+| WP-010 index at `764854d` (local) | PASS: coverage 36/36, 0 link problems | DEV-070 |
 | PO acceptance | WP-001 Accepted at `75b44e1dd490` (PO-007); WP-002 none | — |
 
 ## Risks and blockers
@@ -230,7 +237,7 @@
 
 ## Next action
 
-**PO:** re-review of COORD-20261222-DEV-066 (F-069, inventory) and design review of DEV-067 (F-070, decisions D-3, D-10, D-11).
+**PO:** review of COORD-20261222-DEV-068 (proxy peer verification and three decisions), DEV-069 (F-071/F-072, D-12, E1 evidence) and DEV-070 (evidence index, G-3).
 **DEV:** no implementation until the PO assigns it; dispatch the WP-075 survey on 2026-12-23 at the 05:20 UTC check-in and report per-platform results; O1 only after a PO assignment.
 
 ## Snapshot maintenance

@@ -133,7 +133,7 @@ From [THIRD_PARTY.md](../THIRD_PARTY.md) section 8.
 | Check | Command | Where | Latest result |
 |---|---|---|---|
 | Backend, identity, schema tests, lint, types | `.github/workflows/ci.yml` jobs `backend checks`, `backend-postgres`, `frontend checks`, `secret scan`, K1 probes | CI per push | `c636a21`: ci 51121024997 success (PO-verified); `6b671ed`: DEV-068 handoff |
-| Deployment suite (both platforms) | `AEGIS_TEST_DISPOSABLE=1 deploy/tests/run-deployment-tests.sh <work> <logs>` | `deploy.yml` | `c636a21`: 851 ok + 2 F-018 gates per platform, three runs; `6b671ed`: DEV-068 handoff and `deploy-accounting/dev-068.md` |
+| Deployment suite (both platforms) | `AEGIS_TEST_DISPOSABLE=1 deploy/tests/run-deployment-tests.sh <work> <logs>` | `deploy.yml` | `c636a21`: 851 ok + 2 F-018 gates per platform, three runs; `6b671ed`: 853 ok + the same 2 F-018 gates per platform, three runs, section 86 PASS 36/36 dual-stack ([dev-068.md](deploy-accounting/dev-068.md)) |
 | Per-check accounting | `python3 -I -B docs/architecture/deploy-accounting/account.py <job log> <job> <run> <rev>` | DEV | [deploy-accounting/](deploy-accounting/) |
 | WP-009 rules | `python3 -I -B docs/architecture/wp-009-evidence/check_manifests.py` (and the two mutation scripts) | CI `backend checks` | 35/35, 27/27, 42/42 (DEV-069) |
 | This index | `python3 -I -B docs/architecture/wp-010-evidence/check_index.py` | DEV | [log](wp-010-evidence/logs/check-index.txt) |
