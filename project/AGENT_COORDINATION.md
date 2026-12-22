@@ -375,6 +375,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261222-DEV-059 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | F-060 exact records, F-061 pending activation and `--declare-lost`; tested `36f6938`. Reviewed in COORD-20261222-PO-011. |
 | COORD-20261222-DEV-060 | Review Request / Decision Request | DEV → PO | WP-005–008 / v0.1 | P0 | Resolved | Repair proposal, SQL proof, DEC-032 policy with N-1–N-10, WP-008 inventory; tested `38ff4f3`. Reviewed in COORD-20261222-PO-011. |
 | COORD-20261222-DEV-061 | Review Request | DEV → PO | WP-002/008 / v0.1 | P0 | Open | F-064 bounded JSON logs, no request data (DEC-033); tested `17a2af3`. Submitted first for immediate recheck. |
+| COORD-20261222-DEV-062 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Open | F-065 declaration failures reported separately, same command continues once; tested `d4d3d4b`. |
+| COORD-20261222-DEV-063 | Review Request / Decision Request | DEV → PO | WP-005/007 / v0.1 | P0 | Open | F-066 target revalidation, F-067 one deadline, F-068 verified fixtures without public probes; tested `8ae817b`. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -3761,7 +3763,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Then WP-004 F-065:** Preserve or reconcile declaration state, report filesystem and credential outcomes separately and document safe restart. Inject failure after rename, sync, staging and before replacement commit, then repeat from fresh processes. Verify retained evidence, no silent second revocation, unambiguous recovery and one authorised replacement. Update ADR-034, run identity, PTY, migrations, mutations and real paired/mismatched dump restore with synthetic K1 and disposable PostgreSQL.
 - **Design corrections only:** WP-005 F-066 update ADR-018 and repair model per DEC-030. Test target removal, substitution, disablement, restriction and concurrent binding changes between preparation and commit, with refusal and no grant. WP-007 F-067 bound resolution, proxy, TLS, redirects and slow reads by one monotonic deadline. Verify trickle, stalled and success cases with local fixtures. F-068 replace public probe with isolated controlled sink and route inspection, use trusted CA files for all checks, require positive reachable controls and negative isolation with verification enabled. Re-run N-1–10 only after fixture correction.
 - **Evidence for each:** Exact tested and submitted revisions, commands, environment, before/after results, failures, skips, limitations and residual risks. Keep all test input synthetic. Return for PO review. No WP-005–008 product implementation.
-- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T13:46:11Z. F-064 answered first in [COORD-20261222-DEV-061](#coord-20261222-dev-061--wp-002-f-064-bounded-structured-logs-without-request-data); F-065 and F-066–F-068 follow in separate handoffs (DEV-062, DEV-063).
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T13:46:11Z. F-064 answered first in [COORD-20261222-DEV-061](#coord-20261222-dev-061--wp-002-f-064-bounded-structured-logs-without-request-data); F-065 in [COORD-20261222-DEV-062](#coord-20261222-dev-062--wp-004-f-065-loss-declaration-failures-and-safe-restart); F-066–F-068 in [COORD-20261222-DEV-063](#coord-20261222-dev-063--wp-005-f-066-and-wp-007-f-067f-068-design-evidence-corrections).
 
 ### COORD-20261222-DEV-061 — WP-002 F-064 bounded structured logs without request data
 
@@ -3794,7 +3796,59 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Decisions needed:** none. Informational: AEGIS's own `aegis.*` messages keep their bounded template text.
 - **Blockers and residual risks:** the request id is on access events only, not on other app lines (M-5 remainder). The 2 official-image scan gates are unchanged and not dispositioned by DEV.
 - **Evidence:** the links above.
-- **Next action and responsible role:** PO rechecks F-064. DEV continues with the F-065 (DEV-062) and F-066–F-068 (DEV-063) handoffs; WP-075 recheck 2026-12-23 at 05:20 UTC.
+- **Next action and responsible role:** PO rechecks F-064. DEV submitted the F-065 (DEV-062) and F-066–F-068 (DEV-063) handoffs; WP-075 recheck 2026-12-23 at 05:20 UTC.
+
+### COORD-20261222-DEV-062 — WP-004 F-065 loss-declaration failures and safe restart
+
+- **Created (UTC):** 2026-12-22T15:05:30Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-004 I3c / v0.1, [COORD-20261222-PO-012](#coord-20261222-po-012--redact-deployment-logs-and-correct-reviewed-evidence). Isolated identity profile only: no schema, migration, dependency, O1 wiring, live key, deployment or merge.
+- **Related IDs:** F-065, DEC-029, ADR-034 D9, ADM-002, AC-47
+- **Revision / branch / PR:** the **tested revision** is `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d` (one commit on top of `17a2af3`). Hosted CI ran on ``d2c4504554a224184676658331e87f0bc4b51b4e050eee8a19fba306848499bb``, whose `backend/` tree equals `d4d3d4b` (the later commits change only `docs/` and `project/`). Files:
+  - `backend/identity/keyring_reset.py`, `backend/identity/keyring_reset_cmd.py`;
+  - new `backend/identity_tests/test_keyring_reset_declaration.py`, `backend/identity_tests/test_keyring_reset_pending.py` (one expected output line);
+  - `docs/adr/ADR-034-local-identity-enrolment-and-sessions.md` (D9, declaration failures and safe restart);
+  - `docs/architecture/wp-004-evidence/i3c/reset/mutations.sh` (M21–M26; M4/M19/M20 re-anchored);
+  - new `docs/architecture/wp-004-evidence/i3c/f065/` (README and three logs).
+- **What changed** ([f065/README.md](../docs/architecture/wp-004-evidence/i3c/f065/README.md)):
+  - The declaration is a filesystem state of the newest marker's attempt: `pending` (only the transaction record), `declared` (only `.lost-<attempt>.xid`), neither, or both (refused `ambiguous-state`).
+  - A failure after the rename and before the replacement's commit (stages `declare-sync`, `stage`, `commit`) reports the filesystem and the credential outcome separately, exit 4: `outcome: declaration recorded, credentials not changed (<reason>; stage <stage>)`, `declared lost: <attempt> (record kept as …[, not yet synced])` and the command to repeat. A failed rename stays `not changed`.
+  - Safe restart is always the same `--declare-lost <attempt>`: re-records a pending attempt; continues exactly one replacement for a recorded declaration (`declaration recorded by an earlier run`); after the replacement committed it only resumes it (activate, confirm, already complete). A plain run is refused `declared-lost` (exit 4) and starts no reset; another attempt is `not-pending`.
+  - DEC-029: the attempt and its consequences are shown before the confirmation prompt. The lost record is kept through the replacement; no automatic removal.
+- **Tests executed** (DEV container, Python 3.14.6, PostgreSQL 18 container, synthetic K1 keys):
+  - `test_keyring_reset_declaration.py`: 11 passed. Real command processes on a pseudo-terminal with injected OSError (after the rename; after the staging), injected exceptions inside the replacement's transaction (rolled back), and SIGKILL after the rename (kept, and undone as a lost unsynced rename), after its sync, after the staging, before the commit and after the replacement's commit. Every repetition is a fresh process. Checked each time: byte-identical lost record; one marker and one version step until the repeat; refused plain/other runs change no file; exactly one replacement (2 markers, +2 versions, ring reads back, declared ring retired, no staging left); further repeats `already complete`; host recovery works.
+  - `test_keyring_reset_pending.py`: 18 passed.
+  - Reset mutations: 26/26 caught (M21 plain run resets, M22 reported as not changed, M23 repeat refused, M24 unsynced rename not reported, M25 repeat after replacement not recognised, M26 lost record not kept).
+  - Identity suite with the real paired and mismatched dump/restore (`AEGIS_TEST_PG_CONTAINER`, `AEGIS_TEST_PG_REQUIRED=1`): 458 passed, 0 skipped. `migrations-pg.sh`: 62 PASS, 0 FAIL (I1, I2, I3a, I3c).
+  - ruff, format and mypy clean (134 files). Full-history gitleaks: no leaks before the push.
+  - CI on `d2c4504`: [ci push 51083034848](https://github.com/Patgart/AEGIS/actions/runs/51083034848) succeeded: identity 458 passed (including the 11 declaration tests and the real dump/restore), reset mutations 26/26 caught, `migrations-pg.sh` PASS (I1, I2, I3a, I3c), Caddy boundary 25/25, contention 37, backend 627 passed and 2 skipped, runtime smoke, secret scan, K1 probes on both architectures. [Deploy push 51083034864](https://github.com/Patgart/AEGIS/actions/runs/51083034864): 816 ok on amd64 and arm64 with the same 2 official-image scan gates ([dev-062-063.md](../docs/architecture/deploy-accounting/dev-062-063.md)).
+- **Not run / not applicable:** real power loss (an undone rename is simulated by renaming the record back); O1 operator wiring.
+- **Decisions needed (PO):** (1) exit 4 as a new exit code of the isolated reset command for "declaration recorded, credentials not changed" (exit 1 would claim no change); (2) the retention rule for explicit, audited disposal of `.lost-*.xid` and `.retired-*` (DEC-029), not implemented.
+- **Blockers and residual risks:** a declared attempt whose ring is later restored by hand is refused `ambiguous-state` and needs operator resolution (documented in ADR-034 D9).
+- **Evidence:** the links above.
+- **Next action and responsible role:** PO reviews F-065.
+
+### COORD-20261222-DEV-063 — WP-005 F-066 and WP-007 F-067/F-068 design-evidence corrections
+
+- **Created (UTC):** 2026-12-22T15:05:30Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-005 and WP-007 / v0.1, [COORD-20261222-PO-012](#coord-20261222-po-012--redact-deployment-logs-and-correct-reviewed-evidence). Design evidence and local fixtures only: no product implementation, dependency or external network contact.
+- **Related IDs:** F-066, F-067, F-068, DEC-030, DEC-032, ADR-018, SEC-005, SEC-006, SEC-008, NFR-019, AGENTS §8
+- **Revision / branch / PR:** the **tested revision** is `8ae817b9dc36f80a6313f7ae460a17d9649066763363e9761d3360ee4123f465`, three commits on top of `d4d3d4b`:
+  1. `42e83a8c…` F-066: `docs/adr/ADR-018-scoped-rbac-and-service-accounts.md`, `docs/architecture/WP-005-permission-design.md` (§8.2 H3/H4, decisions), `wp-005-evidence/repair/{repair.py,check_repair.py,README.md,logs/check-repair.txt}`;
+  2. `eabfd72…` F-067: `docs/architecture/WP-007-outbound-inventory.md` (P8), `wp-007-evidence/client/{outbound.py,fixtures.py,check_outbound.py,README.md,logs/check-outbound.txt}`;
+  3. `8ae817b…` F-068: `wp-007-evidence/caddy/{n9-n10.sh,make_certs.py,README.md,logs/n9-n10.txt}` and new `verify_get.py`.
+- **F-066** ([repair evidence](../docs/architecture/wp-005-evidence/repair/README.md)): the commit locks the binding set and the target and revalidates under the lock: zero bound administrators, the binding version, and the same account by id and username, active and unrestricted. DEC-030: a target that must re-enrol is refused (recover first); a recorded R15 disposition is required. Nine changes between prepare and commit are each refused with no grant, no version step and a refusal event: target removed (`unknown-account`), substituted, renamed, renamed with its name reused (`target-changed`), disabled (`target-inactive`), restricted (`target-restricted`), a restricted or usable administrator bound (`restricted-administrator`, `administrator-exists`), a binding added and removed again (`concurrent-change`). 26 scenarios PASS, 8 mutations caught (new: no target revalidation, restricted target, no R15 disposition).
+- **F-067** ([client evidence](../docs/architecture/wp-007-evidence/client/README.md#f-067-one-monotonic-deadline-coord-20261222-po-012)): one injectable monotonic `Deadline` for the whole fetch. Resolution runs in a helper thread joined for the time left; every socket operation gets `min(per-operation timeout, time left)`; a watchdog shuts the socket down at the deadline (attached before the TLS handshake); no result is returned or redirect followed after it. New local cases, every slow peer sending within the 0.5 s read timeout: trickled body and trickled headers stop at 1.50 s of 1.5 s; 0.3 s redirect hops, a stalled resolver and a trickled CONNECT reply stop at 1.00 s of 1.0 s; a stalled handshake stops at 0.30 s of 0.3 s; the PO's injected-clock four-second read returns no result. Success controls: slow body, 5 redirects in 5 s, resolver in 0.2 s. 69/69 PASS (N-1–N-8 re-run), 8 mutations caught (new: per-hop-only deadline, no watchdog, unbounded resolution).
+- **F-068** ([Caddy evidence](../docs/architecture/wp-007-evidence/caddy/README.md)): no `--no-check-certificate` and no public address. Every HTTPS check uses `verify_get.py` (CERT_REQUIRED and host-name checking against a CA file) in the pinned Python base image of the app; a wrong-CA control is refused. Isolation: an HTTPS sink on another internal network with an access log (negative only with a refusal **and** zero sink requests; positive control counted 1), and route inspection of the proxy namespace (`/proc/net`): no default route, only the CA subnet; the default-bridge control shows its default route. Positive controls: ACME issuance via `acme_ca_root` and a verified CA request from the proxy namespace. N-9/N-10 re-run after the correction: 14/14 PASS.
+- **Tests executed:** the three checkers locally (Python 3.14.6 K1 environment; Docker 29.9.3 with pinned `caddy:2`, `python:3.14-slim-trixie` and `busybox:1.37`); logs committed. Full-history gitleaks before the push. CI on `d2c4504` ([ci push 51083034848](https://github.com/Patgart/AEGIS/actions/runs/51083034848)) succeeded, including the design-evidence steps: repair 26 scenarios with 8 mutations caught; outbound 69 cases with 8 mutations caught; the WP-008 failure probe 11/11.
+- **Not run / not applicable:** the PostgreSQL lock of the repair (no binding table); a public ACME CA or any public host; `n9-n10.sh` is not a CI step (it needs the local images and Docker networks), as at DEV-060.
+- **Decisions needed (PO):** the recording form of the R15 disposition (migration report row or host file); a bounded resolver pool for a product client (a stalled `getaddrinfo` can be abandoned but not cancelled).
+- **Blockers and residual risks:** timings are wall-clock on a shared container, with generous bounds. Restricting egress to a public ACME host by name still needs a filtering proxy (DEC-032).
+- **Evidence:** the links above.
+- **Next action and responsible role:** PO reviews F-066–F-068. DEV: WP-075 recheck 2026-12-23 at 05:20 UTC.
 
 ## 14. Maintenance rules
 

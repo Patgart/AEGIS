@@ -8,15 +8,15 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-22T14:35:00Z |
+| Last updated (UTC) | 2026-12-22T15:05:30Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | PO-012 corrections, one at a time: WP-002 F-064 (High; submitted first as DEV-061), WP-004 F-065 (reset declaration failures; DEV-062), WP-005 F-066, WP-007 F-067/F-068 (design evidence; DEV-063). |
-| Current state | PO-011 recorded DEV-059/060 (F-060/F-061 closed; F-064 High, F-065–F-068 Medium). DEV-061 submitted: tested `17a2af3`, bounded JSON logs without request data, ci green, deploy 816 ok per architecture with the same 2 official-image scan gates. F-065 `d4d3d4b`, F-066 `42e83a8`, F-067 `eabfd72`, F-068 `8ae817b` committed and pushed; CI running; handoffs DEV-062/063 follow. |
+| Current state | PO-011 recorded DEV-059/060 (F-060/F-061 closed; F-064 High, F-065–F-068 Medium). Submitted: DEV-061 (F-064, tested `17a2af3`), DEV-062 (F-065, tested `d4d3d4b`), DEV-063 (F-066–F-068, tested `8ae817b`). CI on `d2c4504` green (identity 458, reset mutations 26/26, repair 26, outbound 69, log probe 11/11); deploy 816 ok per architecture with the same 2 official-image scan gates. |
 | Authorised scope | PO-012: F-064 on the actual launcher (no new package, dependency, service, port, production change or log collection); F-065 in the isolated identity profile; F-066–F-068 design evidence and local fixtures only. No contract lock, merge or publication. |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
 | Working-tree status at session start | Branch at the DEV-059/060 submission `d94cbe8`; PO commit `6521be0` merged as `74917fd`. |
-| Last implementation / tested revision | DEV-061 (F-064) tested `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc`. F-065–F-068 commits up to `8ae817b9dc36f80a6313f7ae460a17d9649066763363e9761d3360ee4123f465` (handoffs pending). |
-| Current objective | PO recheck of F-064 (DEV-061). DEV: DEV-062 (F-065) and DEV-063 (F-066–F-068) handoffs after CI; WP-075 recheck 2026-12-23 (dispatch 05:20 UTC). |
+| Last implementation / tested revision | DEV-061 `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc`; DEV-062 `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d`; DEV-063 `8ae817b9dc36f80a6313f7ae460a17d9649066763363e9761d3360ee4123f465`; hosted CI and deploy at `d2c4504`. |
+| Current objective | PO review of DEV-061 (F-064 recheck), DEV-062 and DEV-063. WP-075 recheck 2026-12-23 (dispatch 05:20 UTC). Nothing else assigned. |
 | Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 reviewed (PO-003: WP-002 Blocked, F-040 raised); F-040 closed, F-041 raised (PO-004); F-041 closed, F-042 raised (PO-005); F-042 accepted for section 38, F-043 raised (PO-006); DEV-039 reviewed (PO-007); WP-004 DEV-040 reviewed with changes requested (PO-009: F-044–F-047); DEV-041 reviewed (PO-010: F-044/F-047 closed at design level; F-045/F-046 continue); DEV-042 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
