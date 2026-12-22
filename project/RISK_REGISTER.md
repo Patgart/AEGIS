@@ -198,15 +198,15 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Confirm a viable trigger for the 23 December monitoring check. WP-010 owns signed-candidate SBOM binding.
 
-RSK-008 remains Critical. DEV-060 F5 confirmed verbatim request values in access logs, no real secret exposure established. DEV owns F-064 under [PO-011 and PO-012](AGENT_COORDINATION.md#coord-20261222-po-011--reset-and-foundation-review). Require packaged negative canaries before exposure.
+RSK-008 remains Critical. DEV-061 closes F-064. Preserve packaged canary tests and control application message templates under M-5. RSK-017 remains Critical. Inventory consistency and recovery dependencies under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness) before design approval.
 
-RSK-009 remains Critical. F-066 target revalidation pending. DEV-055 resolves F-059 in the model. DEV-058 R15 design reviewed. Mutable historical evidence, host repair and runtime isolation remain open.
+RSK-009 remains Critical. DEV-063 F-066 revalidation demonstrated in the model only. DEV-055 resolves F-059 in the model. DEV-058 R15 design reviewed. Mutable historical evidence, host repair and runtime isolation remain open.
 
 RSK-037 remains High. DEV-057 closes G2/G8 for the reviewed actions. DEV-060 proof retains forged enrolment and caller-supplied pin risk. Require trusted provenance and retention tests before application.
 
-RSK-007/022 remain Critical/High. DEV-060 fixture evidence leaves F-067 deadline and F-068 isolation controls unresolved. No public ACME verification.
+RSK-007/022 remain Critical/High. DEV-063 closes F-067/068 for local evidence. Require bounded resolver capacity and saturation tests before adoption. No public ACME verification.
 
-RSK-023 remains High. DEV-046 closes F-050/F-051 in isolation. DEV-048 closes F-052/F-054 in isolation and verifies audit preservation. DEV-049 closes F-053/F-055 in isolation. DEV-051 closes F-056/F-057 in isolation. DEV-054 closes F-058. Guard and dump tests supplied. DEV-057 closes F-062. DEV-059 closes F-060/061. DEV owns F-065 loss declaration reconciliation before I3c acceptance. Before O1 validate fixed Caddy peer allocation and effective overwrite enforcement (N2), verify database timeout and restore behaviour for recovery references and measure contention on the serialised second factor. No production exposure approved. Before exposure, measure budget-lock contention and test unknown-name to account transitions at budget exhaustion. Key reset consistency, trusted proxy/source controls, specialist assessment and O1 remain outstanding. RSK-018/021 retain exact-image bundled OpenSSL coverage and notice review.
+RSK-023 remains High. DEV-046 closes F-050/F-051 in isolation. DEV-048 closes F-052/F-054 in isolation and verifies audit preservation. DEV-049 closes F-053/F-055 in isolation. DEV-051 closes F-056/F-057 in isolation. DEV-054 closes F-058. Guard and dump tests supplied. DEV-057 closes F-062. DEV-059 closes F-060/061. DEV-062 closes F-065 and I3c in isolation. Retention and disposal still require operator evidence. Before O1 validate fixed Caddy peer allocation and effective overwrite enforcement (N2), verify database timeout and restore behaviour for recovery references and measure contention on the serialised second factor. No production exposure approved. Before exposure, measure budget-lock contention and test unknown-name to account transitions at budget exhaustion. Key reset consistency, trusted proxy/source controls, specialist assessment and O1 remain outstanding. RSK-018/021 retain exact-image bundled OpenSSL coverage and notice review.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 
