@@ -99,7 +99,7 @@ Use stable DoD identifiers in handoffs and reviews. These controls are not new p
 - [ ] **DOD-042 — User experience:** relevant workflows usable, accessible and consistent; both light/dark themes and internationalisation-ready strings addressed; technical uncertainty and limitations visible.
 - [ ] **DOD-043 — Technical documentation:** affected architecture, ADRs, setup, configuration, integration permissions, network requirements, operations, troubleshooting and recovery documentation updated.
 - [ ] **DOD-044 — User and release documentation:** affected user-facing instructions, release notes/changelog and examples accurate; commands verified where executable; no undocumented breaking changes.
-- [ ] **DOD-045 — Traceability maintenance:** affected requirement, acceptance, backlog and decision references reconciled; PO owns governance changes, DEV owns technical documentation; risks and deviations recorded.
+- [ ] **DOD-045 — Traceability maintenance:** affected requirement, acceptance, backlog and decision references reconciled; PO maintains governance, `README.md` and `docs/installation/install-and-upgrade.md`. DEV maintains technical runbooks and `docs/THIRD_PARTY.md`. Check the inventory against actual dependency changes and record operator-facing impact in the handoff. Record risks and deviations.
 
 ### 3.7 Review and acceptance
 

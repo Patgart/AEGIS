@@ -1,0 +1,23 @@
+# Installing and upgrading AEGIS
+
+**v0.1 is under development.** There is no supported installation bundle or approved upgrade path. Do not deploy a development build on a production host. This guide describes the workflow under review so operators can plan an evaluation.
+
+## Prepare a test host
+
+Use a disposable Linux host on amd64 or arm64. Check Docker Engine, Compose v2, BuildKit, Python, OpenSSH and file ownership requirements in the [deployment reference](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/installation/deployment.md). Plan the site name, proxy mode, TLS certificates and access to Docker Hub. Compose pulls official PostgreSQL, Caddy and BusyBox images by pinned digest. These images are separate from the AEGIS bundle.
+
+## Fresh installation
+
+1. Obtain the release and verify the signing key fingerprint through an independent trusted channel. Verify the installer before executing it. Stop if the release, trusted key or verification evidence is missing.
+2. Configure the installation directory, trusted signers, site and TLS mode with the host-side installer. Protect generated secrets and private keys. Follow the deployment reference for the selected proxy mode.
+3. Register the signed bundle with `aegisctl release-add`. Stop on signature, platform or digest errors. Use `aegisctl install` for the verified version.
+4. Check `aegisctl status`, service health, the expected site certificate and database migration result. Resolve failures before enabling access.
+
+## Upgrade and recovery
+
+1. Confirm that the release supports your current version and platform. Review migration and downtime requirements. Record the current version and resolve any open update journal before proceeding.
+2. Verify an independently restorable backup of the database, configuration, keys and certificates. The installer's pre-update database dump contains sensitive data and does not cover the whole installation. Full backup and fresh-host restore are still under design.
+3. Verify and register the target release. Use `aegisctl update` during the maintenance window. Check the resulting version, journal and service health before reopening access.
+4. On failure, preserve the journal, backup and evidence. Follow the [update and recovery runbook](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/administration/updates-and-recovery.md) for the recorded state. An interrupted update may require `resolve`. A restore-required state needs verified recovery. If verification fails, keep writers stopped. Replacing the image alone cannot undo a database migration.
+
+The linked technical references describe the reviewed development revision. No release-specific installation or upgrade has been certified.

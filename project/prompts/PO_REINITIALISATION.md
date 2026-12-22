@@ -246,6 +246,10 @@ Do not invent evidence.
 
 ## 10. Reconcile governance documents
 
+Recover and reconcile the PO-owned `README.md` and `docs/installation/install-and-upgrade.md` against actual release status and verified DEV runbooks. Check the README link, prerequisites, installation, upgrade, backup, migration, health and recovery instructions. Distinguish unsupported paths and report what was verified.
+
+Check DEV's `docs/THIRD_PARTY.md` against the repository, lockfiles, image pins, bundled components, licences and SBOMs. Assign missing or stale entries to DEV. Record documentation changes and evidence gaps in the handoff.
+
 Correct confirmed inconsistencies within your authority.
 
 Preserve historical records and decision traceability.

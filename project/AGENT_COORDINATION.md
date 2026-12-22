@@ -352,6 +352,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261222-PO-019 | Documentation Assignment | PO → DEV | v0.1 | P0 | Open | Baseline third-party inventory alongside PO-017. |
 | COORD-20261222-PO-016 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-064 Changes Requested, DEV-065 discovery reviewed. |
 | COORD-20261222-PO-017 | Correction Assignment | PO → DEV | WP-004 | P0 | Open | F-069 K1 inventory and scanner proof first. |
 | COORD-20261222-PO-018 | Correction Assignment | PO → DEV | WP-009 | P0 | Open | F-070 offline manifest corrections. |
@@ -2599,6 +2600,12 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Created (UTC):** 2026-12-22T16:22:39Z. PO → DEV, Open, P0 v0.1. After submitting PO-017, correct F-070 offline within existing PO-015 scope. Follow DEC-031/034 above, ADR-033/034 and RSK-008/016/017/028.
 - Reconcile archive names and manifest examples. Define required unique members per backup kind and refusal when consistency prerequisites fail. Separate active and live credential references from historical custody. Revise R1–8, fixtures, checker and proposed ADR. Include D3 comparison and fresh-install verification of ACLs, credentials and revocation.
 - Demonstrate all four old false passes then deterministic refusals, valid active plus historical cases and existing regressions with justified expectation changes. Submit exact SHA, commands, results and remaining decisions. No product implementation, real data, key operations, new dependency or restore. Return to PO for design review.
+
+### COORD-20261222-PO-019 — Third-party inventory and operator documentation
+
+- **Created (UTC):** 2026-12-22T16:30:05Z. PO → DEV, Open, v0.1. Human owner direction, DOD-043–045. This documentation task accompanies PO-017. F-069 remains first and PO-018 stays assigned.
+- DEV creates `docs/THIRD_PARTY.md` on the implementation branch. Reconcile actual dependencies across backend, frontend, host, Compose, images and build/test/CI tooling. Follow AGENTS.md for fields and generated detail. Include both wheel-bundled and system OpenSSL and distinguish separately pulled official images. Document discrepancies and link exact manifests, notices, SBOMs and verification results. No dependency or runtime changes authorised by this task.
+- Report the baseline revision, coverage gaps and operator-facing impacts with the next handoff. Maintain the inventory with each change thereafter. PO will check it against the implementation and link it from the README once available. PO owns the root README and `docs/installation/install-and-upgrade.md`. DEV maintains underlying technical runbooks and tests.
 
 ## 14. Maintenance rules
 

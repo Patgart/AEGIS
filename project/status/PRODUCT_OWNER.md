@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-22T16:22:39Z |
+| Last updated (UTC) | 2026-12-22T16:30:05Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Active work | WP-004 F-069 first, then WP-009 F-070 discovery correction. |
 | Latest reviewed handoffs | DEV-064 `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`, DEV-065 and submission `f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92` on claude/project-thread-phgq1p, PR #3. |
@@ -21,7 +21,7 @@ WP-004 Changes Requested. I1–I3c remain accepted in isolation. WP-009 discover
 
 ## Next action
 
-DEV submits PO-017 then PO-018. PO rechecks C-15i, backup design and D3 options. DEC-060 count 0 Critical, 1 High. Hold WP-010 and O1. WP-002/003 formal reviews remain due. WP-075 monitoring 23 December 05:20 UTC.
+DEV submits PO-017 with PO-019 inventory evidence, then PO-018. PO maintains the README and install and upgrade guide and will link the verified inventory. PO rechecks C-15i, backup design and D3 options. DEC-060 count 0 Critical, 1 High. Hold WP-010 and O1. WP-002/003 formal reviews remain due. WP-075 monitoring 23 December 05:20 UTC.
 
 ## Snapshot maintenance
 

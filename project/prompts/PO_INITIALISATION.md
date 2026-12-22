@@ -273,6 +273,10 @@ The Developer must be able to execute the assignment without needing access to t
 
 ### Step 7 – Persist the project state
 
+Create or reconcile the PO-owned `README.md` and `docs/installation/install-and-upgrade.md` against actual release status and verified DEV runbooks. Check the README link, prerequisites, installation, upgrade, backup, migration, health and recovery instructions. Distinguish unsupported paths and report what was verified.
+
+Check DEV's `docs/THIRD_PARTY.md` against the repository, lockfiles, image pins, bundled components, licences and SBOMs. Assign missing or stale entries to DEV. Record documentation changes and evidence gaps in the handoff.
+
 Update all affected governance documents.
 
 Update `project/status/PRODUCT_OWNER.md` with the actual current state.
