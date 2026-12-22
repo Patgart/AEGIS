@@ -15,7 +15,18 @@ LOCK = Path(__file__).resolve().parents[1] / "uv.lock"
 ROOT = "aegis"
 # The runtime closure on the supported target (Linux, CPython 3.14): what the app image
 # installs (`uv export --no-dev`, deploy/release/build-image.sh).
-RUNTIME = {"asgiref", "django", "djangorestframework", "gunicorn", "psycopg", "sqlparse"}
+# K1 (cryptography with cffi and pycparser) joined it with COORD-20261222-PO-014 (DR-19).
+RUNTIME = {
+    "asgiref",
+    "cffi",
+    "cryptography",
+    "django",
+    "djangorestframework",
+    "gunicorn",
+    "psycopg",
+    "pycparser",
+    "sqlparse",
+}
 # Packages that drf-spectacular brings beyond the runtime: generator-only.
 GENERATOR_ONLY = {
     "attrs",
@@ -29,8 +40,17 @@ GENERATOR_ONLY = {
     "uritemplate",
 }
 # Licences accepted for the runtime: permissive ones (DEC-026) and psycopg's LGPL-3.0-only
-# (pure-Python psycopg linked dynamically to the system libpq, ADR-005).
-ALLOWED = {"BSD-3-Clause", "MIT", "BSD License", "LGPL-3.0-only"}
+# (pure-Python psycopg linked dynamically to the system libpq, ADR-005). K1 (PO-014): cffi is
+# MIT-0, cryptography is dual Apache-2.0 OR BSD-3-Clause; the OpenSSL its wheel bundles is
+# Apache-2.0 (bundled_notices below).
+ALLOWED = {
+    "BSD-3-Clause",
+    "MIT",
+    "MIT-0",
+    "BSD License",
+    "LGPL-3.0-only",
+    "Apache-2.0 OR BSD-3-Clause",
+}
 
 
 def _lock() -> dict[str, dict[str, Any]]:
@@ -110,4 +130,28 @@ def notices(names: set[str]) -> str:
         lines.append("=" * 78)
         for file_name, text in licence_texts(name):
             lines += [f"--- {file_name} ---", text.rstrip(), ""]
+    lines += bundled_notices(names)
     return "\n".join(lines).rstrip() + "\n"
+
+
+def bundled_notices(names: set[str]) -> list[str]:
+    """Components linked statically into a distribution's native module and not described by
+    its metadata: the OpenSSL inside the cryptography wheel (C-15i, COORD-20261222-PO-014). The
+    version is read from the loaded module, so the check fails if the wheel changes."""
+    if "cryptography" not in names:
+        return []
+    from cryptography.hazmat.backends.openssl.backend import backend
+
+    text = backend.openssl_version_text()
+    return [
+        "=" * 78,
+        f"OpenSSL {text.split()[1]} (bundled in cryptography) — Apache-2.0",
+        "=" * 78,
+        f"The cryptography wheel links {text} statically into its native module",
+        "(cryptography/hazmat/bindings/_rust.abi3.so). OpenSSL 3.0 and later is licensed under",
+        "the Apache License, Version 2.0; its full text is reproduced above in cryptography's",
+        "LICENSE.APACHE. Copyright: The OpenSSL Project Authors (AUTHORS.md in the OpenSSL",
+        "source distribution, https://www.openssl.org/source/).",
+        "The image's component record /app/k1.cdx.json lists this OpenSSL explicitly.",
+        "",
+    ]

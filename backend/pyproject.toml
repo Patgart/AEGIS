@@ -17,6 +17,10 @@ dependencies = [
     "gunicorn==27.0.1",
     # Approved runtime REST framework (PO-003, DEC-027 D-03 / DEC-056).
     "djangorestframework==3.18.3",
+    # K1 (WP-004, DR-19, human owner approval COORD-20261221-PO-002; runtime packaging
+    # COORD-20261222-PO-014, DEC-029): AES-256-GCM and HKDF for the identity key ring. Its
+    # wheel bundles OpenSSL, inventoried explicitly in the image (C-15i, k1.cdx.json).
+    "cryptography==51.0.1",
 ]
 
 [dependency-groups]
@@ -67,12 +71,6 @@ plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 
 [[tool.mypy.overrides]]
 module = ["openapi_schema_validator", "openapi_spec_validator"]
-ignore_missing_imports = true
-
-# K1 (WP-004 I2): cryptography is installed only in the separate hash-locked identity test
-# environment (identity_tests/k1-env.sh), not in the product lock. There mypy checks it fully.
-[[tool.mypy.overrides]]
-module = ["cryptography", "cryptography.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

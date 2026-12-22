@@ -869,7 +869,7 @@ scope_check(){ tree_of "$APP_TAG" /app/frontend > "$SCR/tree-front.txt"
   echo "image /app/frontend entries: $(wc -l < "$SCR/tree-front.txt"); build files without .vite: $(wc -l < "$SCR/tree-want.txt")"
   diff <(sort "$SCR/tree-want.txt") <(sort "$SCR/tree-front.txt") && echo "PASS /app/frontend = frontend build without .vite (paths, modes, owners, SHA-256)"; }
 step scope_check
-step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'ls -A /app | tr "\n" " "; echo; [ "$(ls -A /app | tr "\n" " ")" = "THIRD-PARTY-NOTICES.txt bin frontend frontend.cdx.json manage.py src " ] && echo "PASS /app holds code, entry point, notices, the frontend and its component record only"'
+step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'ls -A /app | tr "\n" " "; echo; [ "$(ls -A /app | tr "\n" " ")" = "THIRD-PARTY-NOTICES.txt bin frontend frontend.cdx.json k1.cdx.json manage.py src " ] && echo "PASS /app holds code, entry point, notices, the frontend and the component records only"'
 step docker image inspect "$APP_TAG" --format '{{range .Config.Env}}{{println .}}{{end}}'
 step bash -c "docker image inspect '$APP_TAG' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'AEGIS_FRONTEND_DIR=/app/frontend'"
 step docker run --rm --network none --entrypoint sh "$APP_TAG" -c 'for t in node npm npx corepack vite; do command -v $t && exit 1; done
@@ -1558,7 +1558,9 @@ section 90-sbom-and-scan
 note "Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox"
 PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
 BASE_REF=$(sed -n 's/^ARG BASE=//p' "$REPO/deploy/image/Dockerfile")
-APP_ARTIFACT="aegis-app/base=$BASE_REF;libpq5=$(cat "$REPO/deploy/image/libpq5.version")"
+APP_ID=$(docker image inspect "$APP_TAG" --format '{{.Id}}')
+# PO-014: the app artifact names the exact image, so image-scoped dispositions die with a rebuild
+APP_ARTIFACT="aegis-app/base=$BASE_REF;libpq5=$(cat "$REPO/deploy/image/libpq5.version");image=$APP_ID"
 DISP="$REPO/deploy/security/vulnerability-dispositions.json"
 scan_image(){ # scan_image <label> <image> <artifact> [<base SBOM>]: SBOM, raw scan, scoped gate (GATE_WANT)
   local label=$1 image=$2 artifact=$3 base=${4:-}
@@ -1602,12 +1604,98 @@ print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 she
 step bash -c "grep -i sqlite '$LOGS/app-image.syft.txt'"
 note "Syft's own JavaScript catalogue of /app/frontend (the bundle has no package manifest; the fragment below covers it)"
 step '~' bash -c "grep -iE ' (npm|javascript|node)| (react|react-dom|react-i18next|i18next|scheduler) ' '$LOGS/app-image.syft.txt' || echo 'no JavaScript component catalogued'"
+note "PO-014 (C-15i): the K1 record shipped in the image (/app/k1.cdx.json: cryptography wheel and the OpenSSL statically"
+note "linked into it) is re-derived inside the image, merged into the app SBOM with a dependency cryptography -> OpenSSL,"
+note "scanned with the same scanner and database, and proven consumed by a positive control"
+K1X="$SCR/image-k1"; mkdir -p "$K1X"
+fvalidate(){ uv run --project "$REPO/backend" --frozen --quiet python -I "$REPO/deploy/release/frontend-sbom.py" validate "$@"; }
+K1INV=(python3 -I -B "$REPO/deploy/release/k1-inventory.py")
+k1_in_image(){ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 \
+  -v "$REPO/deploy/release/k1-inventory.py:/k1/k1-inventory.py:ro" -v "$1:/k1/record.json:ro" --entrypoint /opt/venv/bin/python \
+  "$APP_TAG" -I -B /k1/k1-inventory.py observe /k1/record.json; }
+step bash -c "docker run --rm --network none --entrypoint tar '$APP_TAG' -C /app -cf - k1.cdx.json | tar -xf - -C '$K1X' && sha256sum '$K1X/k1.cdx.json' && cat '$K1X/k1.cdx.json'"
+cp "$K1X/k1.cdx.json" "$LOGS/app-k1-record.cdx.json" 2>/dev/null
+step docker image inspect "$APP_TAG" --format "K1 evidence for image id={{.Id}} platform={{.Os}}/{{.Architecture}}"
+step k1_in_image "$K1X/k1.cdx.json"
+step fvalidate "$K1X/k1.cdx.json"
+note "Negative controls: a record whose OpenSSL version, wheel digest or native module digest differs from the image fails"
+python3 - "$K1X/k1.cdx.json" "$SCR/k1rec" <<'PY'
+import copy, json, sys
+src, out = sys.argv[1:]
+doc = json.load(open(src))
+def edit(fn):
+    d = copy.deepcopy(doc); fn(d); return d
+def setprop(d, comp, key, value):
+    c = [c for c in d["components"] if c["name"] == comp][0]
+    for p in c["properties"]:
+        if p["name"] == "aegis:k1:" + key: p["value"] = value
+def ossl(d):
+    c = [c for c in d["components"] if c["name"] == "openssl"][0]; c["version"] = "4.0.0"
+cases = {"openssl": edit(ossl), "native": edit(lambda d: setprop(d, "cryptography", "native-module-sha256", "0" * 64)),
+         "machine": edit(lambda d: setprop(d, "cryptography", "machine", "other"))}
+for name, d in cases.items():
+    json.dump(d, open(f"{out}-{name}.cdx.json", "w"))
+PY
+for v in openssl native machine; do step "=1" k1_in_image "$SCR/k1rec-$v.cdx.json"; done
+step "${K1INV[@]}" merge "$SCR/app-image.cdx.json" "$K1X/k1.cdx.json" "$SCR/app-k1.cdx.json"
+step fvalidate "$SCR/app-k1.cdx.json"
+step "${K1INV[@]}" included "$SCR/app-k1.cdx.json" "$K1X/k1.cdx.json"
+note "Negative controls: missing or inconsistent inventory fails (merge into an SBOM without the catalogued wheel or with"
+note "another wheel version; merged SBOM without the OpenSSL component or without the dependency relationship)"
+python3 - "$SCR/app-image.cdx.json" "$SCR/app-k1.cdx.json" "$SCR/k1neg" <<'PY'
+import copy, json, sys
+image, merged, out = sys.argv[1:]
+img, mer = json.load(open(image)), json.load(open(merged))
+isw = lambda c: str(c.get("purl", "")).startswith("pkg:pypi/cryptography@")
+nowheel = copy.deepcopy(img); nowheel["components"] = [c for c in nowheel["components"] if not isw(c)]
+otherver = copy.deepcopy(img); [c.update(version="51.0.0") for c in otherver["components"] if isw(c)]
+noossl = copy.deepcopy(mer); noossl["components"] = [c for c in noossl["components"] if not c.get("bom-ref", "").startswith("k1:openssl@")]
+nodep = copy.deepcopy(mer)
+for d in nodep["dependencies"]:
+    d["dependsOn"] = [t for t in d.get("dependsOn", []) if not t.startswith("k1:openssl@")]
+for name, d in (("nowheel", nowheel), ("otherver", otherver), ("noossl", noossl), ("nodep", nodep)):
+    json.dump(d, open(f"{out}-{name}.cdx.json", "w"))
+PY
+for v in nowheel otherver; do step "=1" "${K1INV[@]}" merge "$SCR/k1neg-$v.cdx.json" "$K1X/k1.cdx.json" "$SCR/k1neg-$v.out.json"; done
+for v in noossl nodep; do step "=1" "${K1INV[@]}" included "$SCR/k1neg-$v.cdx.json" "$K1X/k1.cdx.json"; done
+step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-k1.cdx.json" -o json --file "/work/app-k1.grype.json"
+cp "$SCR/app-k1.cdx.json" "$SCR/app-k1.grype.json" "$LOGS/" 2>/dev/null
+step sha256sum "$LOGS/app-k1.cdx.json" "$LOGS/app-k1.grype.json"
+step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'));k=[(m['vulnerability']['id'],m['vulnerability']['severity'],m['artifact']['name'],m['artifact']['version'],m['vulnerability'].get('fix',{}).get('state')) for m in d['matches'] if m['artifact']['name'] in ('openssl','cryptography','cffi','pycparser')];print(len(d['matches']),'matches;',len(k),'on K1 components:',sorted(k))" "$SCR/app-k1.grype.json"
+note "Positive control: the merged SBOM with the K1 OpenSSL component set to 3.0.0 (published advisories) yields OpenSSL"
+note "matches and fails the gate; the same control without CPE and package URL is unrecognised and is detected as unscanned"
+step "${K1INV[@]}" control "$SCR/app-k1.cdx.json" "$SCR/app-k1-control.cdx.json"
+step "${K1INV[@]}" control "$SCR/app-k1.cdx.json" "$SCR/app-k1-unrecognised.cdx.json" unrecognised
+step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-k1-control.cdx.json" -o json --file "/work/app-k1-control.grype.json"
+step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-k1-unrecognised.cdx.json" -o json --file "/work/app-k1-unrecognised.grype.json"
+step "${K1INV[@]}" scanned "$SCR/app-k1-control.grype.json"
+step "=1" "${K1INV[@]}" scanned "$SCR/app-k1-unrecognised.grype.json"
+step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-k1-control.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" "$VARIANT" "$SCR/base-image.cdx.json"
+note "Image-specific dispositions (PO-014): a synthetic High on the K1 OpenSSL, disposed for this exact image, passes the gate;"
+note "the same disposition after a rebuild (another image ID), without the image scope, or scoped to libpq5 fails"
+python3 - "$K1X/k1.cdx.json" "$PLATFORM" "$APP_ID" "$SCR/k1disp" <<'PY'
+import json, sys
+rec, platform, image, out = sys.argv[1:]
+o = [c for c in json.load(open(rec))["components"] if c["name"] == "openssl"][0]
+scan = {"matches": [{"vulnerability": {"id": "SYNTHETIC-K1-0001", "severity": "High", "fix": {"state": "not-fixed"}},
+                     "artifact": {"name": "openssl", "version": o["version"], "type": "binary", "purl": o["purl"]}}]}
+json.dump(scan, open(f"{out}-scan.json", "w"))
+def disp(artifact):
+    return {"dispositions": [{"id": "SYNTHETIC-K1-0001", "package": "openssl", "version": o["version"], "artifact": artifact,
+            "platforms": [platform], "disposition": "not-applicable", "applicability": "synthetic control, never committed"}]}
+json.dump(disp(f"aegis-app/image={image}"), open(f"{out}-image.json", "w"))
+json.dump(disp("aegis-app/image=sha256:" + "0" * 64), open(f"{out}-rebuilt.json", "w"))
+PY
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));d["dispositions"][0]["artifact"]=sys.argv[2];json.dump(d,open(sys.argv[3],"w"))' "$SCR/k1disp-image.json" "aegis-app/libpq5=$(cat "$REPO/deploy/image/libpq5.version")" "$SCR/k1disp-libpq5.json"
+step python3 "$REPO/deploy/security/check-scan.py" "$SCR/k1disp-scan.json" "$SCR/k1disp-image.json" "$APP_ARTIFACT" "$PLATFORM" system "$SCR/base-image.cdx.json"
+step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/k1disp-scan.json" "$SCR/k1disp-rebuilt.json" "$APP_ARTIFACT" "$PLATFORM" system "$SCR/base-image.cdx.json"
+step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/k1disp-scan.json" "$SCR/k1disp-image.json" "${APP_ARTIFACT%;image=*}" "$PLATFORM" system "$SCR/base-image.cdx.json"
+step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/k1disp-scan.json" "$SCR/k1disp-libpq5.json" "$APP_ARTIFACT" "$PLATFORM" system "$SCR/base-image.cdx.json"
 note "F-037: the frontend component fragment shipped in the image (/app/frontend.cdx.json) is reconciled with the image's"
 note "bundle, inventory and notices and the reviewed lock file, validated against the CycloneDX 1.6 schema, merged into"
 note "the app SBOM and scanned with the same scanner, database and gate (app-candidate)"
 FRX="$SCR/image-frontend"; mkdir -p "$FRX"
 FSBOM=(python3 -I "$REPO/deploy/release/frontend-sbom.py")
-fvalidate(){ uv run --project "$REPO/backend" --frozen --quiet python -I "$REPO/deploy/release/frontend-sbom.py" validate "$@"; }
 step bash -c "docker run --rm --network none --entrypoint tar '$APP_TAG' -C /app -cf - frontend frontend.cdx.json | tar -xf - -C '$FRX' && ls -l '$FRX' && sha256sum '$FRX/frontend.cdx.json'"
 step "${FSBOM[@]}" verify "$FRX/frontend.cdx.json" "$FRX/frontend" "$REPO/frontend/package-lock.json"
 step fvalidate "$FRX/frontend.cdx.json"
@@ -1627,7 +1715,7 @@ note "Negative control: the shipped fragment against a bundle whose inventory lo
 cp -R "$FRX/frontend" "$SCR/frontend-short"
 python3 -c 'import json,sys;p=sys.argv[1];d=json.load(open(p));json.dump(d[1:],open(p,"w"))' "$SCR/frontend-short/third-party-inventory.json"
 step "=1" "${FSBOM[@]}" verify "$FRX/frontend.cdx.json" "$SCR/frontend-short" "$REPO/frontend/package-lock.json"
-step "${FSBOM[@]}" merge "$SCR/app-image.cdx.json" "$FRX/frontend.cdx.json" "$SCR/app-candidate.cdx.json"
+step "${FSBOM[@]}" merge "$SCR/app-k1.cdx.json" "$FRX/frontend.cdx.json" "$SCR/app-candidate.cdx.json"
 step fvalidate "$SCR/app-candidate.cdx.json"
 step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-candidate.cdx.json" -o json --file "/work/app-candidate.grype.json"
 cp "$SCR/app-candidate.cdx.json" "$SCR/app-candidate.grype.json" "$LOGS/" 2>/dev/null
@@ -1643,6 +1731,7 @@ print(len(scan["matches"]), "matches in the candidate report")
 PY
 note "F-039: the merged SBOM's npm components are exactly the verified fragment's (identity, not count)"
 step "${FSBOM[@]}" included "$SCR/app-candidate.cdx.json" "$FRX/frontend.cdx.json"
+step "${K1INV[@]}" included "$SCR/app-candidate.cdx.json" "$K1X/k1.cdx.json"
 note "Negative controls: a merged SBOM that lost a frontend component or carries a substituted one fails"
 python3 - "$SCR/app-candidate.cdx.json" "$SCR/merged" <<'PY'
 import copy, json, sys

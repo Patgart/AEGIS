@@ -75,16 +75,47 @@ def test_image_build_copies_neither_identity_nor_apidev() -> None:
     assert not (BACKEND / "src/aegis/identity").exists()
 
 
-def test_k1_stays_out_of_the_product_lock() -> None:
-    """I2 (COORD-20261221-PO-004): cryptography only in the separate hash-locked test
-    environment, with exactly the wheels of the K1 probe the human owner approved."""
+def _pins(text: str) -> dict[tuple[str, str], set[str]]:
+    """Requirement name/version and its sha256 hashes, from a hash-locked requirements file or
+    the ``[[package]]`` entries of ``uv.lock``."""
+    found: dict[tuple[str, str], set[str]] = {}
+    current: tuple[str, str] | None = None
+    for line in text.splitlines():
+        pin = re.match(r"^([a-z0-9_.-]+)==([^ ;\\]+)", line)
+        if pin:
+            current = (pin.group(1), pin.group(2))
+            found[current] = set()
+        if current is not None:
+            found[current].update(re.findall(r"sha256:([0-9a-f]{64})", line))
+    return found
+
+
+def _lock_hashes(lock: str, name: str) -> tuple[str, set[str]]:
+    block = re.search(
+        rf'\[\[package\]\]\nname = "{name}"\nversion = "([^"]+)"\n(.*?)(?=\n\[\[package\]\]|\Z)',
+        lock,
+        flags=re.DOTALL,
+    )
+    assert block is not None, f"{name} not in the lock"
+    return block.group(1), set(re.findall(r"sha256:([0-9a-f]{64})", block.group(2)))
+
+
+def test_k1_runtime_pin_is_the_approved_wheel_set() -> None:
+    """PO-014 (DEC-029, DR-19): cryptography is in the product runtime lock at exactly the
+    approved version, and every artifact hash the lock admits for the K1 closure (cryptography,
+    cffi, pycparser) is one of the hashes the human owner approved with the K1 probe."""
     lock = (BACKEND / "uv.lock").read_text()
-    assert 'name = "cryptography"' not in lock and 'name = "cffi"' not in lock
-    pins = (BACKEND / "identity_tests/k1-requirements.txt").read_text()
+    approved = _pins((BACKEND / "identity_tests/k1-requirements.txt").read_text())
     probe = (REPO / "docs/architecture/wp-004-evidence/k1-probe/requirements.txt").read_text()
 
     def body(text: str) -> list[str]:
         return [line for line in text.splitlines() if not line.startswith("#")]
 
-    assert body(pins) == body(probe)
-    assert "cryptography==51.0.1" in pins and pins.count("--hash=sha256:") > 10
+    assert body((BACKEND / "identity_tests/k1-requirements.txt").read_text()) == body(probe)
+    assert set(approved) == {("cffi", "2.1.1"), ("cryptography", "51.0.1"), ("pycparser", "3.12")}
+    for (name, version), hashes in approved.items():
+        locked_version, locked = _lock_hashes(lock, name)
+        assert locked_version == version, (name, locked_version)
+        assert locked and locked <= hashes, f"{name}: lock admits an unapproved artifact"
+    pyproject = (BACKEND / "pyproject.toml").read_text()
+    assert '"cryptography==51.0.1"' in pyproject

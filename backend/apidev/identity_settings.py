@@ -3,12 +3,13 @@
 
 ``apidev.settings`` plus the identity apps of ADR-034 D2, database sessions (D5) and the
 internal URL configuration. The product settings (``aegis.settings``) are unchanged: the image
-installs no identity app, no session middleware and no K1 dependency.
+installs no identity app and no session middleware. Its runtime closure contains the K1 wheel
+since COORD-20261222-PO-014; nothing in ``aegis`` imports it yet.
 
 Key ring (D4, K1): ``AEGIS_IDENTITY_KEYRING_DIR`` names the directory; unset, every operation
 that needs a sealed secret fails closed with 503 ``identity-unavailable``. Sealing needs
-``cryptography`` 51.0.1, installed only in the separate hash-locked test environment
-(``identity_tests/k1-env.sh``).
+``cryptography`` 51.0.1 (product lock since COORD-20261222-PO-014; the identity test
+environment is built by ``identity_tests/k1-env.sh``).
 
 Database: the product variables (``AEGIS_DB_USER`` and the others, ADR-005) when set;
 otherwise ``AEGIS_TEST_PG_DSN`` (a libpq DSN of a disposable PostgreSQL, as in CI); otherwise

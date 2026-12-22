@@ -98,7 +98,7 @@ jobs:
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
         working-directory: deploy
         run: |
-          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py)
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py)
           uv run --project ../backend ruff check "${deploy_py[@]}"
           uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
@@ -247,8 +247,9 @@ jobs:
       # COORD-20261221-PO-001: WP-004 internal increment I1 (development settings only; the
       # product settings, URLs, manifest and image are unchanged).
       # COORD-20261221-PO-004: increment I2 (sessions, MFA, admission). K1 (cryptography
-      # 51.0.1, human-approved) only in a separate hash-locked environment; the product lock
-      # is unchanged. COORD-20261221-PO-006: I3a host recovery (development command only).
+      # 51.0.1, human-approved) was first only in a separate hash-locked environment; since
+      # COORD-20261222-PO-014 it is in the product lock and image (approved hashes enforced by
+      # tests/test_identity_isolation.py). COORD-20261221-PO-006: I3a host recovery.
       - name: WP-004 I2 - separate hash-locked K1 test environment
         run: bash identity_tests/k1-env.sh "$RUNNER_TEMP/identity-k1"
 
@@ -329,7 +330,8 @@ jobs:
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked
     # cryptography wheel into the product base image on each platform and runs the key
-    # lifecycle probe. Not a product dependency; the product lock is unchanged.
+    # lifecycle probe. Kept as the DR-2 record; the product image now carries the same wheels
+    # (COORD-20261222-PO-014, deploy suite sections 38 and 90).
     strategy:
       fail-fast: false
       matrix:
@@ -354,7 +356,8 @@ jobs:
     # Disposable evidence for DR-13 (COORD-20261220-PO-010): the exact hash-locked wheels in a
     # throwaway image from the product base, run as UID 10001 (read-only, no capabilities, no
     # network); SBOM and scan with the pinned Syft/Grype; explicit OpenSSL inventory; SEC-009
-    # gate. Nothing is pushed or published; the product image, lock and runtime are unchanged.
+    # gate. Nothing is pushed or published. Kept as the DR-13 record; the product image's own
+    # K1 record and scan run in the deploy suite (COORD-20261222-PO-014, section 90).
     strategy:
       fail-fast: false
       matrix:

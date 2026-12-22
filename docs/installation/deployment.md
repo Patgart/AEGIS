@@ -154,6 +154,15 @@ Do not use plain `docker compose up/down` for routine work. It is not the update
 refuses to start while an update is open, a migration is pending or the applied migrations do
 not match the release's files.
 
+### Bundled cryptography library (K1, PO-014)
+
+The app image contains `cryptography` 51.0.1 (with `cffi` and `pycparser`). Its wheel carries
+its own OpenSSL (4.1.1), separate from the Debian OpenSSL of the base image; Debian updates do
+not patch it, a `cryptography` release does. `/app/k1.cdx.json` in the image records the wheel
+and that OpenSSL; the release suite merges it into the image SBOM and scans it. No running AEGIS
+code uses the library yet. To roll back the integration, install the previous release (no
+database migration or host state depends on it).
+
 ## 6. Ownership of keys, backups and evidence
 
 | Material | Location | Owner | Notes |

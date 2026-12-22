@@ -4,6 +4,7 @@
 
 Usage: check-scan.py <grype.json> <dispositions.json> <artifact> <platform> <system|binary> [<base.cdx.json>]
 
+
   artifact   the scanned image's pinned identity, e.g. "docker.io/library/postgres:18-trixie@sha256:..." or,
              for the AEGIS app image, "aegis-app@<pinned base image reference>"
   platform   e.g. linux/amd64
@@ -22,7 +23,14 @@ The AEGIS app image is rebuilt for every candidate (PO-013 F-017). Its artifact 
 the pinned base image must be given. A disposition scoped "aegis-app/base=<reference>" covers a
 match only if that package name, version and type is in the base SBOM (inherited unchanged); a
 disposition scoped "aegis-app/libpq5=<version>" covers a match only if it is not in the base SBOM
-(added by the pinned libpq5 installation). Anything else has no in-scope disposition.
+(added by the pinned libpq5 installation) and is a Debian package. Anything else has no in-scope
+disposition.
+
+COORD-20261222-PO-014: the app artifact may end with ";image=<image ID>" (the built image's
+configuration digest). A disposition scoped "aegis-app/image=<image ID>" covers a match on any
+component, but only in that exact image: every rebuild has a new ID, so a rebuild invalidates
+such dispositions (the gate then reports them out of scope and fails). Components the image adds
+outside Debian packages (the K1 wheel and the OpenSSL it bundles) can only be covered this way.
 """
 
 import collections
@@ -65,11 +73,16 @@ def main() -> int:
     inherited: set[tuple[str, str, str]] | None = None
     scopes = {artifact: None}
     if artifact.startswith(APP_PREFIX):
-        base_ref, _, libpq = artifact.partition(";libpq5=")
-        if not libpq:
-            print("an app-image artifact must name the pinned libpq5 version", file=sys.stderr)
+        base_ref, *rest = artifact.split(";")
+        fields = dict(r.partition("=")[::2] for r in rest)
+        if set(fields) - {"libpq5", "image"} or not fields.get("libpq5") or ("image" in fields and not fields["image"]):
+            print("an app-image artifact is base=<ref>;libpq5=<version>[;image=<id>]", file=sys.stderr)
             return 64
-        scopes = {base_ref: True, f"aegis-app/libpq5={libpq}": False}  # True: must be inherited
+        # True: must be inherited; False: must be added by the libpq5 installation (deb);
+        # None: any component of exactly this image
+        scopes = {base_ref: True, f"aegis-app/libpq5={fields['libpq5']}": False}
+        if "image" in fields:
+            scopes[f"aegis-app/image={fields['image']}"] = None
         if len(sys.argv) != 7:
             print("an app-image artifact needs the SBOM of its pinned base image", file=sys.stderr)
             return 64
@@ -109,9 +122,16 @@ def main() -> int:
         state = (v.get("fix") or {}).get("state", "unknown")
         key = (v["id"], a["name"], a["version"])
         d = in_scope.get(key) if v["severity"] in GATED else None
-        if d is not None and inherited is not None:
+        if d is not None and inherited is not None and scopes[d["artifact"]] is not None:
             want = scopes[d["artifact"]]
-            if (_artifact_key(a) in inherited) != want:
+            if not want and a.get("type") != "deb":
+                kind = a.get("type")
+                print(
+                    f"scope mismatch: {a['name']} {a['version']} type={kind} is not a Debian package; {d['artifact']}"
+                )
+                not_inherited.append(key)
+                d = None
+            elif (_artifact_key(a) in inherited) != want:
                 where = "inherited from the pinned base" if not want else "added on top of the pinned base"
                 print(f"scope mismatch: {a['name']} {a['version']} is {where}; disposition is {d['artifact']}")
                 not_inherited.append(key)

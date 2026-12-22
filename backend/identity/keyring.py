@@ -2,10 +2,11 @@
 """Identity key ring and secret protection (ADR-034 r3 D4, K1) for increment I2.
 
 K1 is ``cryptography`` 51.0.1 (approved by the human owner, DR-19, COORD-20261221-PO-002). In
-I2 it is installed only in a separate, hash-locked test environment
-(``identity_tests/k1-requirements.txt``, ``identity_tests/k1-env.sh``); the product lock and
-image do not contain it (COORD-20261221-PO-004). Adoption in the product lock, C-15i and the
-key ring's host handling (creation, backup, rotation, reset) are I3/O1.
+I2 it was installed only in a separate, hash-locked test environment (COORD-20261221-PO-004).
+COORD-20261222-PO-014 adds it to the product lock and image runtime, with the bundled OpenSSL
+recorded explicitly (C-15i, /app/k1.cdx.json, deploy/release/k1-inventory.py); the identity
+apps themselves are still not installed in the image. The key ring's host handling (creation,
+backup, rotation) remains I3/O1.
 
 Key ring: a directory (``AEGIS_IDENTITY_KEYRING_DIR``) with one 32-byte file per key, named
 ``<key id>.key`` where the key ID is the first 16 hex digits of the key's SHA-256, mode 0600 and

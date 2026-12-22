@@ -36,7 +36,8 @@ python3 -I "$REPO/deploy/release/frontend-sbom.py" digests "$CTX/frontend" "$REP
 cp "$REPO/backend/manage.py" "$CTX/"
 cp -r "$REPO/backend/src/aegis" "$CTX/src/aegis"
 find "$CTX/src" -name '__pycache__' -prune -exec rm -rf {} +
-cp "$REPO/deploy/image/Dockerfile" "$REPO/deploy/image/aegis-serve" "$REPO/backend/THIRD-PARTY-NOTICES.txt" "$CTX/"
+cp "$REPO/deploy/image/Dockerfile" "$REPO/deploy/image/aegis-serve" "$REPO/backend/THIRD-PARTY-NOTICES.txt" \
+   "$REPO/deploy/release/k1-inventory.py" "$CTX/"
 (cd "$REPO/backend" && uv export --frozen --no-dev --no-emit-project --format requirements-txt \
    --no-header -o "$CTX/requirements.lock" >/dev/null)
 case "$(docker info --format '{{.Architecture}}')" in
