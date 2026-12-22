@@ -198,11 +198,13 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Confirm a viable trigger for the 23 December monitoring check. WP-010 owns signed-candidate SBOM binding.
 
-RSK-009 remains Critical. DEV-055 resolves F-059 in the model. R15 administrator provenance and real endpoint, worker and token isolation unverified.
+RSK-009 remains Critical. DEV-055 resolves F-059 in the model. DEV-058 R15 design reviewed. Mutable historical evidence, host repair and runtime isolation remain open.
 
-RSK-037 remains High. DEV-056 confirms mutable history and non-atomic password event writes. Protect reset marker and preserve attribution. DEV owns G1–G8 under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review) and WP-006.
+RSK-037 remains High. DEV-057 closes G2/G8 for the reviewed actions. DEV owns G1/G3–G7 and proof against forged marker inserts and destructive retention under [PO-008 through PO-010](AGENT_COORDINATION.md#coord-20261222-po-008--reset-corrections-and-design-review).
 
-RSK-023 remains High. DEV-046 closes F-050/F-051 in isolation. DEV-048 closes F-052/F-054 in isolation and verifies audit preservation. DEV-049 closes F-053/F-055 in isolation. DEV-051 closes F-056/F-057 in isolation. DEV-054 closes F-058. Guard and dump tests supplied. DEV owns uncertain staging cleanup, activation reporting and audit corrections F-060–062 before exposure. Before O1 validate fixed Caddy peer allocation and effective overwrite enforcement (N2), verify database timeout and restore behaviour for recovery references and measure contention on the serialised second factor. No production exposure approved. Before exposure, measure budget-lock contention and test unknown-name to account transitions at budget exhaustion. Key reset consistency, trusted proxy/source controls, specialist assessment and O1 remain outstanding. RSK-018/021 retain exact-image bundled OpenSSL coverage and notice review.
+RSK-007/022 remain Critical/High. DEV-058 maps outbound paths. Network enforcement and proxy resolution remain unverified.
+
+RSK-023 remains High. DEV-046 closes F-050/F-051 in isolation. DEV-048 closes F-052/F-054 in isolation and verifies audit preservation. DEV-049 closes F-053/F-055 in isolation. DEV-051 closes F-056/F-057 in isolation. DEV-054 closes F-058. Guard and dump tests supplied. DEV-057 closes F-062. DEV owns incomplete XID and persistent read-back failure tests F-060/061 before I3c acceptance. Before O1 validate fixed Caddy peer allocation and effective overwrite enforcement (N2), verify database timeout and restore behaviour for recovery references and measure contention on the serialised second factor. No production exposure approved. Before exposure, measure budget-lock contention and test unknown-name to account transitions at budget exhaustion. Key reset consistency, trusted proxy/source controls, specialist assessment and O1 remain outstanding. RSK-018/021 retain exact-image bundled OpenSSL coverage and notice review.
 
 ### WP-003 preview acceptance and upstream gate — 2026-12-19 UTC
 

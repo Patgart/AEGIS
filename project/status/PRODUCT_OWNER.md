@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-22T08:30:42Z |
+| Last updated (UTC) | 2026-12-22T11:07:43Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 I3c corrections, then WP-003 test follow-up and independent WP-005–007 design work. |
-| Latest reviewed handoffs | DEV-054 `1ab71dc21e0f84c11e4923c0a1d093cd980c63fe56fbd4a5b9fd85d265681e50`, DEV-055/056 `c40515f441807ea2fc9968905465256076226bb31993d85868323800eafca234`, submitted `cbd40095aae71a98f3c60f0841d76e556fbed230b68742c1b80fc659d920b368` |
+| Active work | WP-004 F-060/061. Independent WP-005–008 evidence. |
+| Latest reviewed handoffs | DEV-057 `bad4a74be8fda025f09412f4a6c455c4488ad0d4fdd1758bfa6ef3e2783793cc`, DEV-058 `9d06af845b328dc820ebdf5983a4f68a0835a5ba984e6adf87eb0fec6a46294b`, submitted `995e452a9b0258d18eee140ded587eef045ed511e93f6ecdbcb6e2862c69f66f` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-F-058/059 closed. WP-004 Changes Requested. WP-005 design and WP-006 inventory reviewed. No package acceptance. Independent 135-case matrix passed. Synthetic reset checks reproduced cleanup and reporting gaps. Hosted submission CI passed, earlier push cancelled and tested deployments failed. No local PostgreSQL replay. RSK-009/023/037 unchanged.
+F-062/063 closed in isolation. WP-004 Changes Requested. WP-005–007 discovery reviewed. No package acceptance. Independent R15 passed, synthetic reset classification failed two edge cases. Hosted CI passed, deployment failed both architectures. Earlier synthetic secret alert disposition recorded. No local PostgreSQL replay. Risk ratings unchanged.
 
 ## Next action
 
-DEV follows [PO-005 through PO-007](../AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review). PO rechecks F-060–063 and R15 evidence. Zero applicable Critical/High. Keep WP-075 monitoring on 23 December. No human decision pending.
+DEV follows [PO-008 through PO-010](../AGENT_COORDINATION.md#coord-20261222-po-008--reset-corrections-and-design-review). PO rechecks reset and design evidence. Zero applicable Critical/High. Keep WP-075 monitoring on 23 December. No human decision pending.
 
 ## Snapshot maintenance
 
