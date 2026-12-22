@@ -8,15 +8,15 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-22T09:45:00Z |
+| Last updated (UTC) | 2026-12-22T12:36:18Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-004: I1–I3b accepted in isolation; I3c corrections F-060/F-061/F-062 (PO-006, DEV-057). WP-003: F-063 test-only follow-up (DEV-057). PO-007 design and evidence only (DEV-058): WP-005 R15 evidence rule, WP-006 audit controls proposal, WP-007 outbound inventory. K1 only in a separate hash-locked test environment. |
-| Current state | DEV-057 (tested `bad4a74`) and DEV-058 (tested `9d06af8`) submitted on PR #3. I3c: whole-set classification before any clean-up, committed-but-unconfirmed activation with exit 5 and a named stage, 22 correction tests, 16/16 mutations; F-062 atomic password context and event with 4 row-asserted events; F-063 bounded clean-up with forced-failure teardown test; 415 identity tests. R15 rule E1–E7 with 16 cases and a real-row probe; WP-006 controls proposal and row-assertion check (4 of 18 actions); WP-007 offline inventory with 10 proposed cases. |
-| Authorised scope | PO-006: F-060–F-062 in the isolated identity profile, then F-063 test-only (no schema, dependency, API lock, production wiring, real keys, O1, merge or publication). PO-007: documentation and disposable synthetic evidence only (no runtime, contract, schema, credentials, network calls or live assessment). |
+| Primary work package | WP-004: I1–I3b accepted in isolation; I3c F-062 closed and F-063 accepted (PO-008); F-060/F-061 corrections (PO-009, DEV-059). PO-010 design and disposable evidence only (DEV-060): WP-005 host-only repair proposal, WP-006 SQL proof, WP-007 DEC-032 policy with N-1–N-10 fixtures, WP-008 offline inventory. |
+| Current state | DEV-059 (tested `36f6938`, evidence `6761884`) and DEV-060 (tested `38ff4f3`) submitted on PR #3. F-060: exact transaction record parsed before any status lookup. F-061: read-back before record removal, `confirm` distinct from a new reset, explicit `--declare-lost`. PO-010: repair 16 scenarios + 5 mutations; SQL proof 40/40; outbound 59 cases + 5 mutations and Caddy N-9/N-10 7/7; WP-008 probe with 4 confirmed gaps. |
+| Authorised scope | PO-009: F-060/F-061 in the isolated identity profile (no schema, dependency, API lock, O1, live keys, deployment, merge or publication). PO-010: documentation and disposable local fixtures only (no product schema, application role change, external network call, production configuration, dependency, worker, broker, telemetry or public route). |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at the DEV-054–056 submission `cbd4009`; PO commit `dd65306` merged as `34d88ae`. |
-| Last implementation / tested revision | DEV-057 tested `bad4a74be8fda025f09412f4a6c455c4488ad0d4fdd1758bfa6ef3e2783793cc`; DEV-058 tested `9d06af845b328dc820ebdf5983a4f68a0835a5ba984e6adf87eb0fec6a46294b`; submission commit on PR #3 (coordination, status, deploy accounting only). |
-| Current objective | PO review of DEV-057 and DEV-058. WP-075 recheck 2026-12-23 (dispatch at 05:20 UTC). No O1, R15 migration or WP-006/007 implementation until assigned. |
+| Working-tree status at session start | Branch at the DEV-057/058 submission `995e452`; PO commit `7e0afea` merged as `4a03140`. |
+| Last implementation / tested revision | DEV-059 tested `36f6938449889a86907ea80dd303f948d701156ab513680cb9cf382d3d95aeee` (evidence-only `6761884`); DEV-060 tested `38ff4f3de4d8b5d12c0daa9636534baff64234976157c0e4fba93bd3946b54d2`; submission commit on PR #3 (coordination, status, deploy accounting). |
+| Current objective | PO review of DEV-059 and DEV-060. WP-075 recheck 2026-12-23 (dispatch at 05:20 UTC). No O1, repair, migration, grant change, outbound client or health implementation until assigned. |
 | Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 reviewed (PO-003: WP-002 Blocked, F-040 raised); F-040 closed, F-041 raised (PO-004); F-041 closed, F-042 raised (PO-005); F-042 accepted for section 38, F-043 raised (PO-006); DEV-039 reviewed (PO-007); WP-004 DEV-040 reviewed with changes requested (PO-009: F-044–F-047); DEV-041 reviewed (PO-010: F-044/F-047 closed at design level; F-045/F-046 continue); DEV-042 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
@@ -127,14 +127,16 @@
 - **WP-006 inventory (PO-004, DEV-056).** `docs/architecture/WP-006-audit-inventory.md`, `wp-006-evidence/check_inventory.py` (CI step).
 - **WP-004 F-060/F-061/F-062 and WP-003 F-063 (PO-006, DEV-057).** `keyring_reset.py` classification and `confirm_activation` (exit 5 with stage, DEC-029); `test_keyring_reset_corrections.py` (22); `signin.password_step` atomic with `test_signin_audit.py` (4); `tests/test_pg_contention.py` bounded clean-up and `test_pg_contention_teardown.py`. Evidence `i3c/corrections`, `f062`, `wp-003-evidence/f063`; deploy accounting `dev-057.md`.
 - **PO-007 (DEV-058).** WP-005 design §8.1 and `wp-005-evidence/r15/` (CI step); `WP-006-audit-controls-proposal.md` and row-assertion verification in `check_inventory.py`; `WP-007-outbound-inventory.md`.
+- **WP-004 F-060/F-061 (PO-009, DEV-059).** Exact transaction record (`XID_RECORD`, `parse_xid_record`) parsed before any status lookup; read-back before record removal; `confirm` action distinct from a new reset; `--declare-lost <attempt>` as the separate confirmed-loss path; `test_keyring_reset_pending.py` (18, two independent PTY processes); mutations M17–M20; evidence `i3c/pending/`.
+- **PO-010 (DEV-060).** WP-005 design §8.2 and `wp-005-evidence/repair/`; `wp-006-evidence/sql-proof/`; WP-007 inventory §4a with `wp-007-evidence/client/` and `caddy/`; `WP-008-operational-health-inventory.md` with `wp-008-evidence/failure_probe.py`; four CI steps.
 - **WP-004 I3c discovery (PO-012, DEV-053).** Key ring reset proposal in ADR-034 D9 and design §8; `identity.0004` proposal; disposable probe `docs/architecture/wp-004-evidence/i3c/probe/` (20 scenarios, 6 mutation controls); Ctrl-C investigation `i3c/ctrl-c/` (lost wake-up on the prompt read, correction proposed); D5/D8 activity definition comments and `identity_tests/test_activity_definition.py`; D7 decision recorded; AC-60 reconciled.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–007 | PO-006 answered in DEV-057, PO-007 in DEV-058; WP-075 recheck due 2026-12-23 (COORD-20261220-PO-007) |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–056 (reviewed by PO), COORD-20261222-DEV-057/058 | DEV-057 and DEV-058 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–010 | PO-006 answered in DEV-057, PO-007 in DEV-058; WP-075 recheck due 2026-12-23 (COORD-20261220-PO-007) |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–058 (reviewed by PO), COORD-20261222-DEV-059/060 | DEV-057 and DEV-058 open; awaiting PO review |
 
 ## Required approvals and decisions
 
@@ -142,9 +144,9 @@
 |---|---|---|
 | WP-003 / DEV-031 | Review the F-036 correction and decide closure; review the UID 999 disclosure for the F-035 evidence; decide the two SQLite FTS5 dispositions and the Perl/SQLite carry-forward for the new app digests (`bccfda10…`, `71f555b9…`) | PO (SEC-009) |
 | WP-075 / F-018 | Survey dispatch on 2026-12-23 (05:20 UTC check-in); submit any candidate passing on both architectures for PO review with a compatibility and smoke/recovery plan (PO-007); no re-pin before review | DEV runs; PO reviews; human owner for production dependency decisions |
-| WP-004 / DEV-057 | Review F-060–F-062 and F-063; decide the exit-5 stage wording, 503 `identity-unavailable` for an audit failure, and whether the injected read-back is sufficient | PO |
-| WP-005 / DEV-058 | Review R15 rule E1–E7; decide E5, the retention exception for `enrolment-completed` and the host repair proposal | PO |
-| WP-006/007 / DEV-058 | Decide the additive columns, G3 grant change, P1 login-uid source, pinned events, sampling; egress enforcement point and connector client library | PO |
+| WP-004 / DEV-059 | Review F-060/F-061; decide the `--declare-lost` path (name, extra confirmation) and the lifetime of the `.lost-<attempt>.xid` record | PO |
+| WP-005 / DEV-060 | Review the host-only repair (H1–H8); decide repair of a must-re-enrol target, the two event actions, and whether the R15 report must be on record | PO |
+| WP-006/007/008 / DEV-060 | Decide the insert guard and host-only list, role names, `client_address` minimisation, retention summary event; P1–P9 with a standard-library wrapper, egress filter for public ACME, `ocsp_stapling off` for files certificates, CIDR authorisation owner; access-log format, structured logs, health/metrics exposure, job runner | PO |
 | Main-target integration | Squash candidate (tree `5cdd08415821`) computed locally; needs an authorised branch and merge authorisation | PO / human owner |
 | DEC-027 deferred items | D-03/D-08 (WP-003, proposed in ADR-014/ADR-004), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
@@ -194,6 +196,8 @@
 | WP-004 I3b at `1e007f2` (local and GitHub) | PASS: identity tests 308 (78 boundary), migrations 50 checks, real Caddy fixture 16/16 locally and in ci 50856237139, baseline clean, PG19 50856237172; deploy 50856237332 807 ok/arch, only F-018 gates. NOT RUN: IPv6 through real Caddy, operator parts (O1), load, specialist review | DEV-050 |
 | WP-004 F-058 + I3c at `1ab71dc` (local and GitHub) | PASS: identity 389 (incl. 40 reset/restore with real pg_dump/pg_restore 18), mutations 12/12, migrations 62 checks (19), probe 20 + 6/6, baseline clean; ci 50997910614, PG19 50997910655. Deploy 50997910557 failed: 807 ok, 2 mismatches/arch, both official-image scan gates (accounted in `deploy-accounting/dev-054.md`). NOT RUN: aegisctl/O1, power loss, specialist review | DEV-054 |
 | WP-004 F-060–F-062 + WP-003 F-063 at `bad4a74` (local and GitHub) | PASS: identity 415, reset/corrections/restore 62, mutations 16/16, probe PASS, migrations PASS, baseline clean, contention 37 (forced-failure teardown 5.3 s); ci 51019505099, PG19 51019506234. Deploy 51019505452: 807 ok, 2 official-image scan mismatches/arch (`dev-057.md`). NOT RUN: O1, power loss, specialist review | DEV-057 |
+| WP-004 F-060/F-061 at `36f6938` (local and GitHub at `6761884`) | PASS: reset/corrections/pending/restore 94, before-fix 27 failed on `bad4a74` sources, mutations 20/20, identity 447, migrations PASS, probe PASS, baseline clean; ci 51047005154 (identity 447, mutations 20/20, Caddy 25/25, contention 37), PG19 51047005194. Deploy 51047005148: 807 ok, 2 official-image scan mismatches per architecture (`dev-059.md`). NOT RUN: O1, live keys, power loss | DEV-059 |
+| PO-010 evidence at `38ff4f3` (local and GitHub) | PASS: ci 51052947003 with the four new steps; deploy 51052947070 807 ok, 2 official-image scan mismatches per architecture (`dev-060.md`). WP-005 repair 16 + 5 mutations; WP-006 SQL proof 40/40 (real identity migrations, PostgreSQL 18.7, dump/restore, rollback); WP-007 outbound 59 + 5 mutations, Caddy N-9/N-10 7/7; WP-008 failure probe 9 (4 GAP). NOT RUN: product migrations, grants, connectors, egress filter, public ACME | DEV-060 |
 | PO-007 evidence at `9d06af8` | PASS: R15 16 cases + 5 mutations, real rows 4/4 + 2 mutations; matrix 135/135 unchanged; inventory with row-assertion check, 3 controls. PROPOSED only: WP-006 controls, WP-007 cases N-1–N-10 | DEV-058 |
 | WP-005 F-059 matrix (Python 3.13.18, EncodingWarning as error) | PASS: 96 scenarios + 39 changes, 135/135, traceability, 10 mutations caught. PLANNED only: product code | DEV-055 |
 | WP-006 inventory check (Python 3.14.6) | PASS: producers match the code, 3 wrong-claim controls caught. NOT machine-checked: installer producers (G7) | DEV-056 |
@@ -219,7 +223,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261222-DEV-057 (F-060–F-063) and DEV-058 (R15, WP-006 controls, WP-007 inventory); formal reviews of WP-002/WP-003 under the DEC-060 follow-up.
+**PO:** review COORD-20261222-DEV-059 (F-060/F-061) and DEV-060 (PO-010 WP-005–008 evidence and decisions); formal reviews of WP-002/WP-003 under the DEC-060 follow-up.
 **DEV:** no implementation until the PO assigns it; dispatch the WP-075 survey on 2026-12-23 at the 05:20 UTC check-in and report per-platform results; O1 only after a PO assignment.
 
 ## Snapshot maintenance

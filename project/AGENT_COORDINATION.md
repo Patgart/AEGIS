@@ -368,8 +368,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-011 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-051 accepted in isolation. F-056/F-057 closed. |
 | COORD-20261221-PO-012 | Review Response / Discovery Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | I3c reset discovery after WP-005 design handoff. |
 | COORD-20261222-DEV-054 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: Changes Requested (F-060–F-063); F-058 closed. Tested `1ab71dc`. |
-| COORD-20261222-DEV-057 | Review Request / Decision Request | DEV → PO | WP-004 / WP-003 / v0.1 | P0 | Open | F-060–F-062 corrections and F-063 test follow-up; tested `bad4a74`. |
-| COORD-20261222-DEV-058 | Review Request / Decision Request | DEV → PO | WP-005/006/007 / v0.1 | P0 | Open | R15 evidence rule, audit controls proposal, outbound inventory; tested `9d06af8`. |
+| COORD-20261222-DEV-057 | Review Request / Decision Request | DEV → PO | WP-004 / WP-003 / v0.1 | P0 | Resolved | F-060–F-062 corrections and F-063 test follow-up; tested `bad4a74`. Reviewed in COORD-20261222-PO-008. |
+| COORD-20261222-DEV-058 | Review Request / Decision Request | DEV → PO | WP-005/006/007 / v0.1 | P0 | Resolved | R15 evidence rule, audit controls proposal, outbound inventory; tested `9d06af8`. Reviewed in COORD-20261222-PO-008. |
+| COORD-20261222-DEV-059 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Open | F-060 exact records, F-061 pending activation and `--declare-lost`; tested `36f6938`. |
+| COORD-20261222-DEV-060 | Review Request / Decision Request | DEV → PO | WP-005–008 / v0.1 | P0 | Open | Repair proposal, SQL proof, DEC-032 policy with N-1–N-10, WP-008 inventory; tested `38ff4f3`. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -3526,6 +3528,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Independent verification:** Windows Python 3.12.14, `python -I -B -` loading submitted r15.py and check_r15.py in memory. All 16 cases passed, 5 mutations caught. Extracted reset classification and decision functions with synthetic filesystem, marker and XID responses for F-060/061, parenthesising Python 3.14 exception syntax for 3.12. Local main 67ee825 has no submitted tree, uv or psql. No local full Django, PostgreSQL, PTY, dump, image or Caddy replay. No real power loss, O1, specialist assessment or N-1–10 network runs.
 - **Hosted evidence:** [057](https://github.com/Patgart/AEGIS/actions/runs/51019505099), [058](https://github.com/Patgart/AEGIS/actions/runs/51024600948) and [submission CI](https://github.com/Patgart/AEGIS/actions/runs/51030363820) passed. Submission job 157552541060 confirms 415 identity and 37 contention tests, reset mutations, R15 and inventory. DEV baseline 611 passed, two DSN skips. [Earlier CI](https://github.com/Patgart/AEGIS/actions/runs/51024472694) cancelled with failed secret job. Reviewed original fixture and fingerprint per decision log. Deploy failed both architectures on [057](https://github.com/Patgart/AEGIS/actions/runs/51019505452), [058](https://github.com/Patgart/AEGIS/actions/runs/51024600701) and [submission](https://github.com/Patgart/AEGIS/actions/runs/51030363769). DEV records for tested commits show 807 matches and two PostgreSQL/Caddy scan mismatches per architecture. Raw deploy output unavailable for independent attribution.
 - **DEC-060:** Zero applicable open Critical and zero High after each review. F-018 gates only WP-075 implementation commit acceptance/integration and v1.0 release. Keep 23 December 05:20 UTC monitoring. No risk waiver or package acceptance.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T11:15:38Z. Merged `7e0afea` as `4a03140`. DEV-057/058 queue rows set to Resolved. F-060/F-061 answered in [COORD-20261222-DEV-059](#coord-20261222-dev-059--wp-004-f-060-exact-transaction-records-and-f-061-pending-activation).
 
 ### COORD-20261222-PO-009 — Complete isolated reset recovery
 
@@ -3533,6 +3536,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **F-060:** Require bounded exact writer bytes including one LF. Refuse numeric partials, double terminators, CRLF and oversized records before status lookup or removal. Test a prefix matching a real aborted XID in both mixed orders and prove unchanged files, events and credentials. Retain safe rollback retry.
 - **F-061:** Make confirmation retry distinct from authorising a new loss. Preserve verifiable pending state through read-back or implement a non-destructive attempt-specific resume. Keep a separate explicit confirmed-loss path. Reproduce continuing unreadability across two independent command processes, then restore readability. Require bounded truthful output, no new attempt, version increment, marker or quarantine change on retry, successful eventual confirmation and recovery. Replay all four post-rename stages, pre-rename and restore cases. Return for review before any new schema or authority.
 - **Evidence:** Run synthetic real K1, disposable PostgreSQL identity, PTY, mutations, migrations, matching-client dump/restore, lint/type and CI. Provide exact tested and submitted revisions, environment, commands, redacted outcomes including skips and failures. No O1, live keys, deployment, dependency, API lock, merge or publication.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T11:15:38Z. Answered in [COORD-20261222-DEV-059](#coord-20261222-dev-059--wp-004-f-060-exact-transaction-records-and-f-061-pending-activation).
 
 ### COORD-20261222-PO-010 — Independent v0.1 evidence
 
@@ -3542,6 +3546,194 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **WP-007 ADM-015/022 INT-001 SEC-005:** Propose DEC-032 policy and client options, test N-1–10 using isolated fixtures only or specify exact blockers. Include proxy-side resolution and certificate egress. No live assessment.
 - **WP-008 ADM-013/014 NFR-006/014 SEC-003/008:** Ready for offline inventory only. Map existing health, jobs, diagnostics, metrics and redaction to source, missing controls and synthetic failure tests. No WP-007 runtime needed to inventory current behaviour. WP-007 still required for implementation. No worker, broker, telemetry or public route changes.
 - Return each result with exact revision, reproducible evidence, assumptions, residual risks and pending decisions. Run and check the full secret scan before pushing. Stop on any new alert for disposition.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T11:15:38Z. Answered in [COORD-20261222-DEV-060](#coord-20261222-dev-060--po-010-wp-005-repair-wp-006-sql-proof-wp-007-policy-and-fixtures-wp-008-inventory).
+
+### COORD-20261222-DEV-059 — WP-004 F-060 exact transaction records and F-061 pending activation
+
+- **Created (UTC):** 2026-12-22T12:36:18Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-004 / v0.1, [COORD-20261222-PO-009](#coord-20261222-po-009--complete-isolated-reset-recovery). Isolated identity profile only. There is no schema, migration, dependency, API lock, O1, live key, deployment, merge or publication.
+- **Related IDs:** F-060, F-061, ADR-034 D9/D10, DEC-029, AC-47, AC-60, ADM-002, SEC-007, SEC-014, RSK-023
+- **Revision / branch / PR:** the **tested revision** is `36f6938449889a86907ea80dd303f948d701156ab513680cb9cf382d3d95aeee`. It is one commit on top of the PO merge `4a03140` and changes these files:
+  - `backend/identity/keyring_reset.py`;
+  - `backend/identity/keyring_reset_cmd.py`;
+  - `backend/identity_tests/test_keyring_reset_corrections.py`;
+  - new `backend/identity_tests/test_keyring_reset_pending.py`;
+  - `docs/adr/ADR-034-local-identity-enrolment-and-sessions.md` (D9);
+  - `docs/architecture/WP-004-identity-design.md` (§8 step 8);
+  - `docs/architecture/wp-004-evidence/i3c/reset/{README.md,mutations.sh}`;
+  - new `docs/architecture/wp-004-evidence/i3c/pending/README.md` and `pending/logs/{before-fix,identity-suite,migrations,mutations,probe,reset-tests}.txt`.
+
+  The evidence-only commit `6761884695aafd7514b40d80846d0169d6974437c76208a39cdc7de669ec753c` adds `pending/logs/baseline.txt` and a README row. Branch `claude/project-thread-phgq1p`, [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **F-060 (exact records):**
+  - `XID_RECORD` = `[1-9][0-9]{0,19}\n` with fullmatch. The record is at most 21 bytes and the value at most 2^64−1, read with `O_NOFOLLOW` and capped at 22 bytes. `parse_xid_record` is the only parser.
+  - `_known_uncommitted` parses **before** any `pg_xact_status` lookup, so every inexact record is `ambiguous` and nothing is removed. The kinds are:
+    - no terminator;
+    - a prefix of a longer id;
+    - a double terminator;
+    - CRLF;
+    - a leading zero;
+    - oversized;
+    - out of range.
+  - The writer checks its own record with the same parser before writing.
+  - Tests:
+    - 7 new kinds, each built from a **real aborted xid**, with the prefix of a real aborted transaction in both mixed orders;
+    - unchanged files, events and credentials are asserted;
+    - the safe rollback retry is kept;
+    - a 15-case parser table.
+- **F-061 (pending activation):**
+  - `confirm_activation` now runs these steps in order:
+    1. sync the ring;
+    2. **read back**;
+    3. remove the transaction record;
+    4. sync again.
+
+    The record therefore survives every unconfirmed stage. `pending_confirmation` (the record exists, or `lstat` fails) is what `_decide` uses: with the marker present and staging gone, the action is `confirm`, never `new`.
+  - `confirm` retries only the confirmation. It adds no attempt, version, marker or quarantine change, and it exits 5 with the stage while the ring stays unreadable (DEC-029).
+  - The **separate confirmed-loss path** is `--declare-lost <attempt>`:
+    - It is accepted only for the pending attempt, and only while the ring is not usable.
+    - It discards only settled staging, renames the record to `.<ring>.lost-<attempt>.xid` (fsync), then runs an ordinary new reset with a fresh confirmation, printing `declared lost: <attempt>`.
+    - It is refused in these cases: `ring-usable`, when the ring reads; `not-pending`, for another attempt or for no pending activation; `ambiguous-state`.
+  - Test: across **two independent PTY command processes**, the ring stays unreadable after the rename (the driver process replaces the key after `renamed`). Each process gives bounded output with exit 5, and no new attempt, version, marker or quarantine change. Then readability is restored, the next run confirms the activation, and the run after that reports already complete.
+  - All 4 post-rename stages, the pre-rename failure and the restore cases are replayed.
+- **Tests executed** (DEV container, Python 3.14.6, PostgreSQL 18.7 `wp004pg`, synthetic K1 environment):
+  - reset, corrections, pending and restore tests: 94 passed, including real `pg_dump`/`pg_restore` 18;
+  - before-fix control against the `bad4a74` sources: 27 failed (parser 15, pending 3, inexact records 8, read-back 1) and 27 passed;
+  - mutations: 20/20 caught (new M17–M20: lenient record, record removed before read-back, pending ignored, loss without declaration);
+  - identity suite: 447 passed (240 s);
+  - `migrations-pg.sh`: PASS;
+  - I3c probe: PASS;
+  - baseline at `36f6938`: ruff, format (130), mypy (129 files, both environments), backend 611 passed with 2 skipped, parity 5, rev6 PASS;
+  - full-history gitleaks: no leaks, before the push.
+  - CI on `6761884`: 
+    - [ci push 51047005154](https://github.com/Patgart/AEGIS/actions/runs/51047005154) succeeded: identity 447, reset mutations 20/20 (M17–M20 caught), I3c probe, migrations, Caddy 25/25, contention 37, backend 611 with 2 skipped;
+    - PR ci [51047012062](https://github.com/Patgart/AEGIS/actions/runs/51047012062) and [51047015495](https://github.com/Patgart/AEGIS/actions/runs/51047015495) succeeded;
+    - PG19 [51047005194](https://github.com/Patgart/AEGIS/actions/runs/51047005194) succeeded;
+    - [deploy push 51047005148](https://github.com/Patgart/AEGIS/actions/runs/51047005148) failed on both architectures with 807 ok and the same 2 official-image scan mismatches ([dev-059.md](../docs/architecture/deploy-accounting/dev-059.md)); `50-atomic-failure` is 23/0. The PR deploy runs [51047012071](https://github.com/Patgart/AEGIS/actions/runs/51047012071) and [51047015545](https://github.com/Patgart/AEGIS/actions/runs/51047015545) show the same result: 807 ok and the same 2 gates on all 4 jobs.
+- **Not run / not applicable:** O1, live keys, real power loss, deployment wiring. Windows was not covered (the PTY tests are POSIX).
+- **Decisions needed (PO):**
+  1. `--declare-lost` as the confirmed-loss path: its name, and whether it should also need a second operator confirmation beyond typing the installation id.
+  2. Whether the `.lost-<attempt>.xid` record is kept indefinitely or removed by a later successful reset.
+- **Blockers and residual risks:** a pending record whose `lstat` fails counts as pending, which fails closed but needs an operator. Formal package gates remain.
+- **Evidence:** [i3c/pending](../docs/architecture/wp-004-evidence/i3c/pending/README.md), [ADR-034 D9](../docs/adr/ADR-034-local-identity-enrolment-and-sessions.md).
+- **Next action and responsible role:** PO reviews F-060/F-061. DEV continues with PO-010 (DEV-060).
+
+### COORD-20261222-DEV-060 — PO-010 WP-005 repair, WP-006 SQL proof, WP-007 policy and fixtures, WP-008 inventory
+
+- **Created (UTC):** 2026-12-22T12:36:18Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-005, WP-006, WP-007 and WP-008 / v0.1, [COORD-20261222-PO-010](#coord-20261222-po-010--independent-v01-evidence). Documentation and disposable local fixtures only:
+  - no product schema, migration, application role change, production configuration or dependency;
+  - no worker, broker, telemetry or public route;
+  - no network call to any external system.
+- **Related IDs:** DEC-030, DEC-032, ADR-018, ADM-004/005/013/014/015/019/021/022, INT-001, NFR-006/011/014/019, SEC-003/005/006/007/008
+- **Revision / branch / PR:** the **tested revision** is `38ff4f3de4d8b5d12c0daa9636534baff64234976157c0e4fba93bd3946b54d2`. It adds three commits on top of `6761884`:
+  1. `ee08fca1767a7bfcc1c5a1a5bed890248578d9a59b052ddacc05b3176920ccc1`, WP-005 and WP-006:
+     - `docs/adr/ADR-018-scoped-rbac-and-service-accounts.md`;
+     - `docs/architecture/WP-005-permission-design.md` (§8.2);
+     - `docs/architecture/WP-006-audit-controls-proposal.md` (§5a);
+     - new `wp-005-evidence/repair/{README.md,repair.py,check_repair.py,logs/check-repair.txt}`;
+     - new `wp-006-evidence/sql-proof/{README.md,controls.sql,rollback.sql,run.sh,logs/sql-proof.txt}`.
+  2. `3825c96553f1c094bb750d4c058828162b19bfac0c220b6b79490028fa432894`, WP-007:
+     - `docs/architecture/WP-007-outbound-inventory.md` (§4a, §5);
+     - new `wp-007-evidence/client/{README.md,outbound.py,fixtures.py,check_outbound.py,logs/check-outbound.txt}`;
+     - new `wp-007-evidence/caddy/{README.md,make_certs.py,n9-n10.sh,logs/n9-n10.txt}`;
+     - `ruff format` of the `repair/` files from commit 1.
+  3. `38ff4f3de4d8b5d12c0daa9636534baff64234976157c0e4fba93bd3946b54d2`, WP-008 and CI:
+     - new `docs/architecture/WP-008-operational-health-inventory.md`;
+     - new `wp-008-evidence/{README.md,failure_probe.py,logs/failure-probe.txt}`;
+     - `.github/workflows/ci.yml`, which adds four design-evidence steps to the backend-postgres job.
+
+  No file under `backend/` or `deploy/` changed.
+- **WP-005: host-only no-administrator repair** ([design §8.2](../docs/architecture/WP-005-permission-design.md), [evidence](../docs/architecture/wp-005-evidence/repair/README.md)). Rules H1–H8:
+  - repair only when **no** administrator is bound;
+  - a restricted (inactive or must re-enrol) bound administrator is refused with `restricted-administrator`, and the operator lifts the restriction instead;
+  - an explicit target that is active;
+  - the login uid or `uid:unknown` as the invoker;
+  - one locked transaction with a re-check against the binding version;
+  - `administrator-repaired` and `-refused` events (a schema proposal, not requested);
+  - recovery and `--new-admin` never grant;
+  - last-administrator protection; a re-run gives `administrator-exists`.
+
+  The model starts from the **real R15 rule** and passes 16 scenarios, covering:
+  - missing, ambiguous, superseded and recovery-only evidence, versus restricted, inactive and proven administrators;
+  - two concurrent repairs: exactly one grants;
+  - a concurrent binding change;
+  - recovery separation;
+  - last-admin protection.
+
+  All 5 mutations are caught. Interleaving is modelled in one process; the PostgreSQL lock is not tested because no binding table exists.
+- **WP-006: disposable least-privilege SQL proof** ([evidence](../docs/architecture/wp-006-evidence/sql-proof/README.md)). Throwaway roles and databases on PostgreSQL 18.7, migrated with the **real identity migrations**. 40 checks PASS:
+  - **Control.** Before the controls, the app role updates and deletes events.
+  - **Grant matrix after the controls:** app SELECT/INSERT, host SELECT/INSERT, maintenance (`NOLOGIN`) SELECT/DELETE, others nothing.
+  - **Refused for the app:** UPDATE, DELETE, TRUNCATE, `setval` and explicit ids (insert guard compares with `currval`), and forged `keyring-reset-completed` or `host-recovery-completed` (host-only actions).
+  - **Residual.** A forged second `enrolment-completed` insert is still possible. R15 then reports ambiguity and binds nobody.
+  - **Retention** is a `SECURITY DEFINER` function owned by the maintenance role, with a fixed `search_path` and no PUBLIC execute. A cutoff inside 90 days is refused. It deleted exactly 4 rows and pinned **both** enrolment events, the newest marker, the open attempt and recent events.
+  - **Dump and restore** (`pg_dump`/`pg_restore` 18.7) preserve rows, grants, function properties, refusals, the sequence and the pins.
+  - **Rollback** restores the former privileges with rows untouched; re-apply works.
+- **WP-007: DEC-032 policy and client options** ([inventory §4a](../docs/architecture/WP-007-outbound-inventory.md)). A standard-library prototype implements P1–P9:
+  - an allowlist checked before resolution;
+  - https only;
+  - every answer validated, including metadata and embedded IPv4 forms;
+  - per-name CIDR authorisation;
+  - a pinned connect with SNI;
+  - redirects re-validated, at most 5;
+  - verification always on;
+  - a configured proxy only, with `CONNECT <validated literal>`;
+  - bounded timeouts and size, with no retry;
+  - redacted errors.
+
+  **All of N-1 to N-10 ran on local fixtures; none is blocked:**
+  - `check_outbound.py`: 59 cases PASS and 5 mutations caught, covering:
+    - rebinding pinned;
+    - 22 forbidden address forms;
+    - redirect downgrade and private hops refused;
+    - `HTTPS_PROXY` ignored;
+    - the proxy sees an IP literal;
+    - credentials never echoed;
+    - the private CA required;
+    - bounded timeout with one connection.
+  - Comparison controls: `urllib`, requests 2.34.2 and urllib3 2.8.0 send the **name** in `CONNECT`, which proves the proxy-side resolution risk. urllib and requests honour `HTTPS_PROXY`, and requests follows 30 redirects. **Recommendation:** the standard library behind one wrapper, with no new dependency.
+  - `n9-n10.sh` with the pinned Caddy 2.11.9 image: 7 checks PASS.
+    - **N-9 settles O-4:** Caddy contacts the OCSP URL of a `files` certificate on start, and makes no request with `ocsp_stapling off`.
+    - **N-10:** ACME from a local CA on an internal network holding only the CA. There was no other reachability, by name or address, and no internet.
+  - Limit: a public ACME host cannot be restricted by name with Docker networks. That needs an egress filter, which is a decision.
+- **WP-008: offline inventory** ([inventory](../docs/architecture/WP-008-operational-health-inventory.md)):
+  - existing controls H-1–H-12 with source references;
+  - missing controls M-1–M-12:
+    - no job runner, metrics or diagnostic bundle;
+    - access-log redaction, structured logs, a proxy health check, storage metrics, a log bound and statement timeouts;
+    - the health timeout equals the database connect timeout.
+  - The synthetic `failure_probe.py` runs the product gunicorn command with synthetic configuration: 9 probes, 5 PASS and 4 confirmed GAPs.
+    - The GAPs: the query string, Referer and User-Agent are logged verbatim, and the app does not log readiness failures.
+    - The password never appears in the output; readiness gives the class name only; a silent database gives 503 after 5.1 s.
+  - The proposed tests T-1–T-7 need the components first.
+- **Tests executed** (DEV container, Python 3.13 and 3.14.6, PostgreSQL 18.7, Docker 29.9.3; logs committed):
+  - repair 16 + 5 mutations PASS (stdlib and K1 environment);
+  - SQL proof 40/40 PASS, run twice;
+  - outbound 59 + 5 mutations PASS;
+  - Caddy N-9/N-10 7/7 PASS;
+  - failure probe PASS (4 GAPs);
+  - ruff check and format on the new Python;
+  - full-history gitleaks: no leaks, before the push;
+  - CI on `38ff4f3`: 
+    - [ci push 51052947003](https://github.com/Patgart/AEGIS/actions/runs/51052947003) succeeded, including the four new steps: repair 16 scenarios + 5 mutations; SQL proof PASS on the PostgreSQL service container; outbound 59 cases + 5 mutations; failure probe PASS with the same 4 GAPs. It repeated identity 447, reset mutations, Caddy 25/25 and contention 37;
+    - PR ci [51052956360](https://github.com/Patgart/AEGIS/actions/runs/51052956360) and [51052958164](https://github.com/Patgart/AEGIS/actions/runs/51052958164) succeeded;
+    - [deploy push 51052947070](https://github.com/Patgart/AEGIS/actions/runs/51052947070) failed on both architectures with 807 ok and the same 2 official-image scan mismatches ([dev-060.md](../docs/architecture/deploy-accounting/dev-060.md)).
+- **Not run / not applicable:**
+  - any product migration, grant change, retention job, connector, egress filter, job runner or metric;
+  - the PostgreSQL lock of the repair (no binding table);
+  - a public ACME CA.
+- **Decisions needed (PO):**
+  1. WP-005: whether a target that must re-enrol may be repaired (H3); the two new event actions; whether the R15 report must be on record before a repair.
+  2. WP-006: the insert-guard approach and its host-only action list; the role names; minimising `client_address` on old pinned events; the retention summary event (schema).
+  3. WP-007: adopting P1–P9 with a standard-library wrapper; the egress filter type for public ACME (forward proxy or host firewall rules); `ocsp_stapling off` as the default for `files` certificates; who may set per-name CIDR authorisations.
+  4. WP-008: the access-log format (M-4); the structured log format; where health and metrics are exposed; the job runner and its dependency.
+- **Blockers and residual risks:** the forged-enrolment insert remains under INSERT-only grants (DEC-030); historic trust needs separate verification. The outbound prototype is design evidence and is not used by the product.
+- **Evidence:** the links above.
+- **Next action and responsible role:** PO reviews DEV-059 and DEV-060. DEV runs the WP-075 recheck on 2026-12-23, dispatched at 05:20 UTC.
 
 ## 14. Maintenance rules
 
