@@ -90,8 +90,13 @@ M8 was moved to the new classification code.
 - [before-fix.txt](logs/before-fix.txt): the new tests against the DEV-054 sources.
 - [mutations.txt](logs/mutations.txt): 16 of 16 caught.
 
-The full identity suite, migrations and baseline for the submitted revision are listed in the
-handoff (DEV-057).
+Full runs for DEV-057 (backend identical from `bad4a74` to the submission head):
+
+- [identity-suite.txt](logs/identity-suite.txt): 415 passed, PostgreSQL 18 required.
+- [migrations.txt](logs/migrations.txt): `migrations-pg.sh`, I1/I2/I3a/I3c PASS.
+- [baseline.txt](logs/baseline.txt): ruff, format, mypy (both environments), 611 backend tests
+  passed and 2 skipped (no database DSN in that run), parity, lock and contract rev6 checks.
+- [probe.txt](logs/probe.txt): the DEV-053 I3c probe, PASS with its six mutations.
 
 ## Limits
 
