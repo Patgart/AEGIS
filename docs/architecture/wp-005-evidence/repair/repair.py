@@ -19,11 +19,16 @@ Rules (H1-H8):
 - H2 Host-only and explicit: a terminal, the installation id typed back, and the target account
   named by its username; the invoker identity is the kernel login uid (``uid:<n>``) or
   ``uid:unknown`` (DEC-030 P1), never an environment variable.
-- H3 The target must exist and be active (``target-inactive`` / ``unknown-account``). A target
-  that must re-enrol is bound but keeps the restriction (cannot act until re-enrolled).
-- H4 One transaction: lock the binding set, re-check H1 under the lock against the version read
-  at preparation (``concurrent-change``), grant, record the event, commit. Of concurrent
-  repairs exactly one grants.
+- H3 The target must exist, be active and carry no restriction (``unknown-account``,
+  ``target-inactive``, ``target-restricted``; DEC-030: an account that must re-enrol is
+  recovered first, then repaired). The repair also needs the recorded R15 disposition
+  (``no-r15-disposition``; DEC-030).
+- H4 One transaction: lock the binding set and the target account, then revalidate everything
+  under the lock (F-066, COORD-20261222-PO-012): H1 (zero bound administrators, the current
+  locked proof), the binding version read at preparation (``concurrent-change``), and H3 for
+  the *same* account (by id and username: removed ``unknown-account``, substituted or renamed
+  ``target-changed``, disabled ``target-inactive``, restricted ``target-restricted``). Only
+  then grant, record the event, commit. Of concurrent repairs exactly one grants.
 - H5 Every outcome writes one event: ``administrator-repaired`` (success, subject = account,
   actor = host invoker, evidence condition from the R15 report) or ``administrator-repair-
   refused`` (reason class only). Both are new actions: a schema change for later approval.
@@ -44,6 +49,9 @@ MUTATIONS = (
     "restricted-is-missing",  # H1 broken: a restricted administrator counts as none
     "last-admin-unprotected",  # H7 broken
     "no-confirmation",  # H2 broken: the typed installation id is not compared
+    "no-target-revalidation",  # H4 broken: the commit trusts the target checked at prepare
+    "restricted-target",  # H3 broken: a target that must re-enrol is accepted
+    "no-r15-disposition",  # H3 broken: no recorded R15 disposition needed
 )
 MUTATION = os.environ.get("AEGIS_REPAIR_MUTATION", "")
 
@@ -73,6 +81,7 @@ class State:
     accounts: dict[str, Account]
     admins: set[str] = field(default_factory=set)  # bound platform administrators
     version: int = 0
+    r15_disposition: str | None = None  # the recorded R15 condition (DEC-030), else None
     events: list[tuple[str, str, str, str]] = field(
         default_factory=list
     )  # action, actor, subject, detail
@@ -90,6 +99,7 @@ class Refused(Exception):
 @dataclass(frozen=True)
 class Prepared:
     target: str
+    username: str
     version: int
     invoker: str
     condition: str
@@ -131,6 +141,8 @@ def prepare(
             raise Refused("no-terminal")
         if MUTATION != "no-confirmation" and typed.strip() != state.installation:
             raise Refused("not-confirmed")
+        if MUTATION != "no-r15-disposition" and state.r15_disposition is None:
+            raise Refused("no-r15-disposition")
         blocking = _blocking(state)
         if blocking:
             raise Refused(blocking)
@@ -139,24 +151,52 @@ def prepare(
         )
         if target is None:
             raise Refused("unknown-account")
-        if not target.active:
-            raise Refused("target-inactive")
+        _check_target(target)
     except Refused as exc:
         state.events.append(("administrator-repair-refused", invoker, "", exc.reason))
         raise
-    return Prepared(target.id, state.version, invoker, condition)
+    return Prepared(target.id, target.username, state.version, invoker, condition)
+
+
+def _check_target(target: Account) -> None:
+    if not target.active:
+        raise Refused("target-inactive")
+    if MUTATION != "restricted-target" and target.needs_reenrolment:
+        raise Refused("target-restricted")
+
+
+def _revalidate_target(state: State, prepared: Prepared) -> None:
+    """F-066: the same account, still eligible, read under the lock."""
+    account = state.accounts.get(prepared.target)
+    if account is None:
+        named = any(a.username == prepared.username for a in state.accounts.values())
+        raise Refused("target-changed" if named else "unknown-account")
+    if account.username != prepared.username:
+        raise Refused("target-changed")
+    if any(
+        a.username == prepared.username and a.id != prepared.target
+        for a in state.accounts.values()
+    ):
+        raise Refused("target-changed")
+    _check_target(account)
 
 
 def commit(state: State, prepared: Prepared) -> None:
     """The single transaction (H4): the caller holds the binding lock for its duration."""
-    if MUTATION != "no-recheck":
-        blocking = _blocking(state)
-        if blocking or state.version != prepared.version:
-            reason = blocking or "concurrent-change"
-            state.events.append(
-                ("administrator-repair-refused", prepared.invoker, "", reason)
-            )
-            raise Refused(reason if not blocking else blocking)
+    try:
+        if MUTATION != "no-recheck":
+            blocking = _blocking(state)
+            if blocking:
+                raise Refused(blocking)
+            if state.version != prepared.version:
+                raise Refused("concurrent-change")
+        if MUTATION != "no-target-revalidation":
+            _revalidate_target(state, prepared)
+    except Refused as exc:
+        state.events.append(
+            ("administrator-repair-refused", prepared.invoker, "", exc.reason)
+        )
+        raise
     state.admins.add(prepared.target)
     state.version += 1
     state.events.append(

@@ -82,6 +82,7 @@ def state(kind: str) -> tuple[State, r15.Report]:
             OTHER: Account(OTHER, "other"),
         },
         admins=set(report.bindings),
+        r15_disposition=report.condition,
     )
     return s, report
 
@@ -200,7 +201,7 @@ def _invoker() -> None:
     expect(repair.invoker_of("root") == "uid:unknown", "not a number")
 
 
-@scenario("H3 unknown or inactive target refused; re-enrolment kept on the target")
+@scenario("H3 unknown, inactive or restricted target refused; recover first, then repair")
 def _targets() -> None:
     s, report = state("missing")
     expect(
@@ -212,10 +213,113 @@ def _targets() -> None:
         refused(lambda: run_repair(s, report)) == "target-inactive", "inactive target"
     )
     s.accounts[OTHER].active, s.accounts[OTHER].needs_reenrolment = True, True
-    expect(refused(lambda: run_repair(s, report)) == "granted", "granted")
     expect(
-        s.admins == {OTHER} and not s.usable_admins(),
-        "bound but cannot act until re-enrolled",
+        refused(lambda: run_repair(s, report)) == "target-restricted",
+        "pending re-enrolment refused (DEC-030)",
+    )
+    expect(not s.admins and s.version == 0, "no grant")
+    repair.host_recovery(s, "other")  # recover first ...
+    expect(refused(lambda: run_repair(s, report)) == "granted", "... then repair")
+    expect(s.admins == {OTHER} and s.usable_admins() == {OTHER}, "usable at once")
+
+
+@scenario("H3 no recorded R15 disposition: refused, no change")
+def _no_disposition() -> None:
+    s, report = state("missing")
+    s.r15_disposition = None
+    expect(
+        refused(lambda: run_repair(s, report)) == "no-r15-disposition",
+        "no-r15-disposition",
+    )
+    expect(not s.admins and s.version == 0, "no change")
+
+
+def _prepared(s: State) -> repair.Prepared:
+    return repair.prepare(
+        s,
+        terminal=True,
+        typed=INSTALL,
+        username="other",
+        loginuid="1000",
+        condition="missing",
+    )
+
+
+def _remove(s: State) -> None:
+    del s.accounts[OTHER]
+
+
+def _substitute(s: State) -> None:
+    del s.accounts[OTHER]  # removed, and another account created with the same name
+    s.accounts["id-impostor"] = Account("id-impostor", "other")
+
+
+def _rename_swap(s: State) -> None:
+    s.accounts[OTHER].username = "renamed"  # the name now belongs to another account
+    s.accounts["id-impostor"] = Account("id-impostor", "other")
+
+
+def _rename(s: State) -> None:
+    s.accounts[OTHER].username = "renamed"
+
+
+def _disable(s: State) -> None:
+    s.accounts[OTHER].active = False
+
+
+def _restrict(s: State) -> None:
+    s.accounts[OTHER].needs_reenrolment = True
+
+
+def _bind_restricted(s: State) -> None:
+    s.accounts["id-x"] = Account("id-x", "x", needs_reenrolment=True)
+    s.admins.add("id-x")  # an ordinary binding change: a restricted administrator
+    s.version += 1
+
+
+def _bind_usable(s: State) -> None:
+    s.accounts["id-y"] = Account("id-y", "y")
+    s.admins.add("id-y")
+    s.version += 1
+
+
+def _bind_and_unbind(s: State) -> None:
+    s.accounts["id-z"] = Account("id-z", "z")
+    s.admins.add("id-z")
+    s.version += 1
+    s.admins.discard("id-z")
+    s.version += 1  # back to zero administrators, but the version moved
+
+
+for change, reason, label in (
+    (_remove, "unknown-account", "target removed"),
+    (_substitute, "target-changed", "target substituted (same name, new account)"),
+    (_rename_swap, "target-changed", "target renamed, name taken by another account"),
+    (_rename, "target-changed", "target renamed"),
+    (_disable, "target-inactive", "target disabled"),
+    (_restrict, "target-restricted", "target restricted (must re-enrol)"),
+    (_bind_restricted, "restricted-administrator", "restricted administrator bound"),
+    (_bind_usable, "administrator-exists", "usable administrator bound"),
+    (_bind_and_unbind, "concurrent-change", "binding added and removed again"),
+):
+
+    def _between(
+        change: Callable[[State], None] = change, reason: str = reason
+    ) -> None:
+        s, _report = state("missing")
+        prepared = _prepared(s)
+        change(s)
+        after = (set(s.admins), s.version)
+        expect(refused(lambda: repair.commit(s, prepared)) == reason, reason)
+        expect((set(s.admins), s.version) == after, "no grant, no version step")
+        expect(OTHER not in s.admins and "id-impostor" not in s.admins, "no grant")
+        expect(
+            s.events[-1] == ("administrator-repair-refused", "uid:1000", "", reason),
+            "refusal event with the reason class",
+        )
+
+    scenario(f"H4 F-066 between prepare and commit: {label}: refused ({reason})")(
+        _between
     )
 
 

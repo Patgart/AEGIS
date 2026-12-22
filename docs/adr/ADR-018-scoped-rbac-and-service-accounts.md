@@ -38,6 +38,8 @@ Confirmed by the PO: code-defined permissions, immutable built-ins, default deny
 
 **DEC-030 (third entry, 2026-12-22, COORD-20261222-PO-008), recorded here by DEV:** keep E1–E7 including equal times for the current single-time writer; equality is a consistency check, and historic trust needs separate verification before migration. Distinguish no proven administrator from a restricted one; never grant via ordinary recovery; a separate repair design is required. The host-only repair is proposed in [WP-005 design §8.2](../architecture/WP-005-permission-design.md) (rules H1–H8, [repair evidence](../architecture/wp-005-evidence/repair/README.md)); not approved, no migration.
 
+**DEC-030 (fourth entry, 2026-12-22, COORD-20261222-PO-011/012, F-066), recorded here by DEV:** the repair requires a recorded R15 disposition and the current locked proof of zero bound administrators; inactive and pending-re-enrolment targets are refused (recover first); stable identity and active, unrestricted state are revalidated under the lock; a restricted bound administrator still prevents the repair; the success and refusal actions are approved in concept only. The model's commit now locks the binding set and the target, re-checks H1 and the binding version, and revalidates the same target (removed, substituted, renamed, disabled, restricted), each refused with no grant ([WP-005 design §8.2](../architecture/WP-005-permission-design.md) H3/H4; [repair evidence](../architecture/wp-005-evidence/repair/README.md): 26 scenarios, 8 mutations). No schema or runtime.
+
 ## Alternatives considered
 
 | Option | Why not (for v0.1) |

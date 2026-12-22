@@ -177,18 +177,31 @@ rules are fixed in a reference model and tested with synthetic scenarios
 - **H2 Explicit and host-only.** The target is named by username. The invoker is recorded as
   the kernel login uid (`uid:<n>`), or `uid:unknown` when the login uid is unset or unreadable
   (DEC-030 P1). It is never taken from `SUDO_USER`, `USER` or similar.
-- **H3 Target.** The target must exist and be active (`unknown-account`, `target-inactive`). A
-  target that must re-enrol is bound but keeps the restriction: it cannot act until host
-  recovery re-enrols it.
-- **H4 One transaction.** The command does the following, in order:
-  1. lock the binding set (`SELECT … FOR UPDATE` on the organisation's binding-set row);
-  2. re-check H1 against the version read at preparation (`concurrent-change`);
-  3. insert the binding;
-  4. increment the version;
-  5. write the event;
-  6. commit.
+- **H3 Target and evidence (DEC-030, 2026-12-22).** The target must exist, be active and carry
+  no restriction: `unknown-account`, `target-inactive`, and `target-restricted` for an account
+  that must re-enrol. Such an account is recovered first (host recovery), then repaired. The
+  repair also needs the recorded R15 disposition of the migration (`no-r15-disposition`);
+  the event detail carries its condition.
+- **H4 One transaction, revalidated under the lock (F-066, COORD-20261222-PO-012).** The
+  preparation's checks are not trusted at the commit. In order:
+  1. lock the binding set (`SELECT … FOR UPDATE` on the organisation's binding-set row) and
+     the target account row (`FOR UPDATE`, by the id read at preparation);
+  2. re-check H1 under the lock: zero bound administrators is the current locked proof
+     (`administrator-exists`, `restricted-administrator`), and the binding version must equal
+     the one read at preparation (`concurrent-change`, also when a binding was added and
+     removed again);
+  3. revalidate the target as the *same* account with a stable identity: the row with that
+     id still exists (`unknown-account`); its username is unchanged and no other account
+     holds the name (`target-changed`: removed and replaced, renamed, or name swapped); it is
+     still active (`target-inactive`) and unrestricted (`target-restricted`);
+  4. insert the binding;
+  5. increment the version;
+  6. write the event;
+  7. commit.
 
-  Of concurrent repairs, exactly one grants.
+  Any refusal in steps 2–3 rolls back with no grant and no version step, and writes
+  `administrator-repair-refused` with the reason class. Of concurrent repairs, exactly one
+  grants.
 - **H5 Audit.** The outcome is `administrator-repaired` (subject = account; actor = host
   invoker; detail = the R15 condition) or `administrator-repair-refused` (reason class only).
   The audit write is inside the transaction (F-062 pattern). These two new event actions are a
@@ -198,13 +211,11 @@ rules are fixed in a reference model and tested with synthetic scenarios
   administrator is refused (`last-administrator`). The repair removes nothing.
 - **H8** A re-run after a successful repair is `administrator-exists`.
 
-**Open decisions:**
-
-1. Whether a target that must re-enrol may be repaired (H3 allows it, keeping the restriction)
-   or must be re-enrolled first.
-2. The new event actions (schema).
-3. Whether the repair also needs the R15 report of the migration on record (the event detail
-   carries the condition), or only the current binding state.
+**Decisions (DEC-030, 2026-12-22):** a target that must re-enrol is refused (recover first);
+the recorded R15 disposition is required; the two event actions are approved in concept only.
+**Still open:** the schema of the event actions and of the binding set (no migration), and
+how the R15 disposition is recorded (a migration report row or a host file); the model
+represents it as one recorded value.
 
 ## 9. Data model sketch (proposal only; no migration in this assignment)
 
