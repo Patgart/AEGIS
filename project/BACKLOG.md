@@ -186,7 +186,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-039](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7890214230), tested `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e`, submitted `913ff755cf54ae5ecdb7749462e43419d0274ea4cf4d1f440f249a05b0266661`.
 - **Verification evidence:** [exact-image evidence](https://github.com/Patgart/AEGIS/blob/913ff755cf54ae5ecdb7749462e43419d0274ea4cf4d1f440f249a05b0266661/docs/architecture/wp-003-evidence/sec009-exact-image-record.md). PO passed 20 fixtures. CI and PostgreSQL comparison passed. Both push deployment summaries recorded 807 matches and two official-image scan failures per architecture. Sections 35, 37 and 38 had zero mismatches.
 - **Review decision and revision:** F-043 accepted at `7ff5ac13099bc85539e4aea921e95b9759b12f2ca9898119718fc3651dcacd8e`. Exact app-image dispositions are in DECISION_LOG.md. The DEC-060 follow-up removes the F-018 hold.
-- **Remaining risks / blockers:** Complete formal revision-specific acceptance review with the applicable WP-002 baseline. WP-004 design may proceed on the reviewed WP-003 development baseline under the DEC-060 follow-up.
+- **Remaining risks / blockers:** Verify F-063 under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review) before formal review with WP-002. WP-004 design may proceed on the reviewed WP-003 development baseline under the DEC-060 follow-up.
 ### WP-004 — Secure enrolment and local identity
 
 - **Milestone:** v0.1
@@ -194,7 +194,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** In Progress. I1, I2, I3a and I3b accepted in isolation with I3a interruption reopened. I3c discovery reviewed at `9616a7a305c75f216d4acacc1ccafdee982888509f6fd5253bdc76b2543b99c4`. F-058 and isolated reset assigned under [PO review and assignments](AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review) PO-002.
+- **Status:** Changes Requested. I1–I3b accepted in isolation. F-058 closed. DEV-054 `1ab71dc21e0f84c11e4923c0a1d093cd980c63fe56fbd4a5b9fd85d265681e50` requires I3c and audit corrections F-060–062 under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review).
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -214,7 +214,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **I2 review:** [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`. Accepted in isolation. F-050/F-051 closed after contention and malformed-ring regressions. See [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery).
 - **I3a review:** [DEV-049](https://github.com/Patgart/AEGIS/blob/7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6/docs/architecture/wp-004-evidence/i3a/corrections-2/README.md), tested `9e2abc18e0e711f7461921cec229a8749e6dc83d863d4daf361f4343e773491d`, submitted `7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6`. Accepted in isolation. F-052–055 closed. See [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
 - **I3b review:** [DEV-051](https://github.com/Patgart/AEGIS/blob/00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590/docs/architecture/wp-004-evidence/i3b/corrections/README.md), tested `4150fff9a53bbea83ca5900a39ef4789e98b100f1c46c1e2b118479b069bfae4`, submitted `00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590`. Accepted in isolation. F-056/F-057 closed. See [COORD-20261221-PO-012](AGENT_COORDINATION.md#coord-20261221-po-012--wp-004-i3b-acceptance-and-key-ring-reset-discovery) for test limitations and O1 follow-up.
-- **Remaining risks / blockers:** Key-ring reset acceptance, F-058, O1 proxy and migration controls, API and C-15i remain gated. F-018 applies only to WP-075 and v1.0.
+- **Remaining risks / blockers:** Key-ring reset acceptance, F-060–062, O1 proxy and migration controls, API and C-15i remain gated. F-018 applies only to WP-075 and v1.0.
 
 ### WP-005 — Scoped roles and service accounts
 
@@ -223,7 +223,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** SEC-006, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested (design only). F-059 under [PO review and assignments](AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review) PO-003.
+- **Status:** Ready for R15 evidence design only under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review).
 - **Dependencies:** WP-004 for implementation. DEC-060 permits design against reviewed I1/I2 because the permission matrix and token lifecycle do not require completed recovery.
 - **In scope:** Current assignment covers design and negative test specifications only. Full package scope follows.
   - ADM-004: Enforce granular RBAC, default roles, custom roles and domain-group scope in all UI/API/data paths.
@@ -236,8 +236,8 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.
-- **Verification evidence:** 92 design cases passed in UTF-8. Two additional checks exposed F-059. No product tests.
-- **Review decision and revision:** DEV-052 `c9407f92acd02a878cf93e38ae07ef50063333f21fddf1c65d85ffc11e0d4b03` requires R10/R11 corrections per DEC-030. ADR-018 remains proposed.
+- **Verification evidence:** 135 matrix checks and ten mutations passed. No runtime tests.
+- **Review decision and revision:** DEV-055 `c40515f441807ea2fc9968905465256076226bb31993d85868323800eafca234` F-059 closed. ADR-018 design approved per DEC-030. Prior administrator mapping pending.
 - **Remaining risks / blockers:** Cross-group disclosure, privilege expansion and stale tokens. Address in the design and verification matrix.
 
 ### WP-006 — Audit and secrets foundation
@@ -247,7 +247,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-011, SEC-001, SEC-002, SEC-003
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready (inventory only) under [PO review and assignments](AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review) PO-004.
+- **Status:** Ready for audit design only under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review).
 - **Dependencies:** WP-005 for implementation. Inventory of existing producers is independent.
 - **In scope:**
   - ADM-019: Provide comprehensive audit events for administrative and security-sensitive actions.
@@ -260,9 +260,9 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.
-- **Verification evidence:** Not executed.
-- **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Verification evidence:** Inventory checker passed in CI. Runtime outstanding.
+- **Review decision and revision:** DEV-056 `c40515f441807ea2fc9968905465256076226bb31993d85868323800eafca234` inventory reviewed. P1–P4 in DEC-030.
+- **Remaining risks / blockers:** G1–G8, protected marker, WP-005 and DEC-031.
 
 ### WP-007 — Network configuration and connector contract
 
@@ -271,8 +271,8 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-008, NFR-017, NFR-019, SEC-005, TGT-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Proposed
-- **Dependencies:** WP-006
+- **Status:** Ready for offline inventory only under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review).
+- **Dependencies:** WP-006 for implementation. Existing network behaviour can be mapped independently.
 - **In scope:**
   - ADM-015: Support HTTP/HTTPS proxy, custom DNS resolvers and trusted CA certificates.
   - ADM-022: Provide configurable outbound destination allowlists and restricted-network operation.

@@ -197,6 +197,21 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — Isolated recovery review (2026-12-22 UTC)
+
+PO reviewed ADR-034 D9/D10 at [DEV-054](https://github.com/Patgart/AEGIS/commit/1ab71dc21e0f84c11e4923c0a1d093cd980c63fe56fbd4a5b9fd85d265681e50). F-058 closed. Migration 0004 and guard retained. Changes Requested for reset and audit under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review). Accept no-other-client check as an isolated preflight only. A connection snapshot cannot prevent a new arrival. Require stopped services and exclusion through activation in O1. Require installation ID when installed, database name/OID only for isolated tests. Keep exit 5 for committed but incomplete or unverified activation with precise stage reporting. Preserve newest completed reset by insertion ID across retention and restore. Refuse uncertain cleanup. No implementation acceptance of I3c or exposure.
+
+### DEC-030 — F-059 closure and audit principals (2026-12-22 UTC)
+
+PO approves [ADR-018 revision 2](https://github.com/Patgart/AEGIS/blob/c40515f441807ea2fc9968905465256076226bb31993d85868323800eafca234/docs/adr/ADR-018-scoped-rbac-and-service-accounts.md) for design only. R11–14 now require named group authority, atomic holder validation, fresh second factor and bounded reissue. R15 requires positive prior administrator proof while preserving restrictions. Reject using host-recovery-completed alone. Both paths in recovery.commit emit the same action and account/session target without a creation flag. Enrolment completion with matching account actor and trustworthy unsuperseded provenance is eligible. Missing or ambiguous evidence means unbound and reported. Review actual mapping, historic integrity and loss of all administrators before migration. No implicit grant via recovery.
+
+PO disposition of [DEV-056](https://github.com/Patgart/AEGIS/blob/c40515f441807ea2fc9968905465256076226bb31993d85868323800eafca234/docs/architecture/WP-006-audit-inventory.md) for design:
+
+- P1 retain host as actor kind with trusted local invoker or installer identity where available. Distinguish shared/unknown operators explicitly. No self-asserted environment identity.
+- P2 require typed principal kind plus stable identifier to avoid collisions. No token material. P3 retain anonymous before authentication, no guessed account attribution.
+- P4 prefer additive evolution preserving history and reset references. Require comparison and review of schema, rollback, access and restricted alteration before implementation. Existing application DML is insufficient. Resolve G2/G8 before operator exposure. DEC-031 remains open.
+- DEC-060 after all three handoffs gives zero applicable Critical and zero High. [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review) releases only isolated corrections and independent design/inventory. No risk exception.
+
 ### DEC-029 — I3c discovery decision (2026-12-22 UTC)
 
 PO approves [DEV-053](https://github.com/Patgart/AEGIS/commit/9616a7a305c75f216d4acacc1ccafdee982888509f6fd5253bdc76b2543b99c4) ADR-034 D9 direction for isolated implementation under [PO review and assignments](AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review). Prefer matched restore. For confirmed loss only, require exclusive maintenance, verified host terminal and installation confirmation, refuse usable rings. Stage and sync before a single account-ordered database transaction revoking all factors, contexts and sessions, advancing versions and requiring re-enrolment. Activate afterwards so a failed transaction preserves the old installation. Reconcile unknown commit before retry. Permit identity.0004_keyring_reset_events for completed/aborted constraint expansion only. Completed denotes DB commit, never proof of activation. Fix forward once events exist.

@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-22T04:06:26Z |
+| Last updated (UTC) | 2026-12-22T08:30:42Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 F-058 and isolated I3c. WP-005 F-059 design correction. WP-006 inventory only. |
-| Latest reviewed handoffs | DEV-052 `c9407f92acd02a878cf93e38ae07ef50063333f21fddf1c65d85ffc11e0d4b03` and DEV-053 `9616a7a305c75f216d4acacc1ccafdee982888509f6fd5253bdc76b2543b99c4` |
+| Active work | WP-004 I3c corrections, then WP-003 test follow-up and independent WP-005–007 design work. |
+| Latest reviewed handoffs | DEV-054 `1ab71dc21e0f84c11e4923c0a1d093cd980c63fe56fbd4a5b9fd85d265681e50`, DEV-055/056 `c40515f441807ea2fc9968905465256076226bb31993d85868323800eafca234`, submitted `cbd40095aae71a98f3c60f0841d76e556fbed230b68742c1b80fc659d920b368` |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-WP-005 Changes Requested. WP-004 discovery reviewed. No new package accepted. Independent UTF-8 matrix passed after Windows decoding mismatch, two additional model cases failed. CI passed, deployment failed both architectures. No local PostgreSQL replay. RSK-009/023 unchanged. WP-002/003 pending formal review.
+F-058/059 closed. WP-004 Changes Requested. WP-005 design and WP-006 inventory reviewed. No package acceptance. Independent 135-case matrix passed. Synthetic reset checks reproduced cleanup and reporting gaps. Hosted submission CI passed, earlier push cancelled and tested deployments failed. No local PostgreSQL replay. RSK-009/023/037 unchanged.
 
 ## Next action
 
-DEV follows [PO review and assignments](../AGENT_COORDINATION.md#coord-20261222-po-001--identity-recovery-and-permission-review) PO-002 through PO-004. PO rechecks corrections and migration evidence before O1. Zero applicable Critical/High. No human decision pending. Keep 23 December WP-075 monitoring.
+DEV follows [PO-005 through PO-007](../AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review). PO rechecks F-060–063 and R15 evidence. Zero applicable Critical/High. Keep WP-075 monitoring on 23 December. No human decision pending.
 
 ## Snapshot maintenance
 
