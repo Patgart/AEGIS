@@ -123,15 +123,30 @@ or missing). For collection paths the visible ids are listed.
 | CHG-07 | SEC-007 | change | AN-A | `findings.view` | list:finding | deactivate AN-A | 401 | — | account deactivated between requests |
 | CHG-08 | ADM-004 | change | CUST-A | `findings.view` | list:finding | finding_reader := {} | 403 | — | custom role edited: permission removed applies to every holder |
 | CHG-09 | ADM-005, SEC-006 | change | SA-A | `jobs.view` | J-A | move D-A1 G-A->G-B | 404 | — | job of a domain that left the service account's scope |
+| OVL-01 | ADM-004, SEC-006 | list | AN-O | `findings.view` | list:finding | — | 200 | F-A2, F-B1 | G-O overlaps G-A and G-B: its members only |
+| OVL-02 | SEC-006 | aggregate | AN-AO | `aggregates.view` | aggregate:domain | — | 200 | D-A1, D-A2, D-B1 | union of overlapping groups: D-A2 counted once |
+| OVL-03 | SEC-006 | job | AN-O | `jobs.view` | J-AB | — | 404 | — | all-of: D-A1 is not in G-O |
+| OVL-04 | SEC-006 | job | AN-AO | `jobs.view` | J-AB | — | 200 | — | all-of satisfied through two different groups |
+| LATER-01 | ADM-005, SEC-006 | change | SA-A | `findings.view` | list:finding | ADMIN binds sa_reader on G-C to SA-A | 200 | F-A1, F-A2 | binding on the empty G-C adds nothing until a domain is added |
+| LATER-02 | ADM-005, SEC-006 | change | SA-A | `findings.view` | list:finding | ADMIN binds sa_reader on G-C to SA-A; ADMIN adds D-B1 to G-C | 200 | F-A1, F-A2, F-B1 | a later membership added by an authorised actor applies at the next request |
+| LATER-03 | ADM-005, SEC-006 | change | SA-A | `findings.view` | list:finding | ADMIN binds sa_reader on G-C to SA-A; DM-A adds D-A1 to G-C (refused) | 200 | F-A1, F-A2 | DM-A cannot fill G-C (no authority over it): refused, unchanged |
+| F059-01 | ADM-005, SEC-006 | change | SA-A | `domains.manage` | list:domain | ADMIN edits sa_reader += domains.manage (refused) | 403 | — | F-059 a: ADMIN's edit of sa_reader to domains.manage is refused (R10, R12) |
+| F059-02 | ADM-005, SEC-006 | change | SA-A | `findings.view` | list:finding | INT binds finding_reader on G-C to SA-A (refused); ADMIN adds D-B1 to G-C | 200 | F-A1, F-A2 | F-059 b: INT's binding of finding_reader on G-C is refused; the later membership then widens nothing |
+| ROLE-01 | ADM-004, SEC-006 | change | CUST-A | `evidence.view` | list:evidence | ADMIN edits finding_reader += evidence.view | 200 | E-A1 | allowed role edit applies to the holder at the next request |
+| ROLE-02 | ADM-004, SEC-006 | change | CUST-B | `findings.triage` | F-B1 | RM edits finding_reader += findings.triage (refused) | 403 | — | RM's edit adding findings.triage is refused (holder CUST-B on G-B is outside RM) |
+| MIG-01 | ADM-004 | admin | L-ADMIN | `users.manage` | (global) | — | 200 | — | proven prior administrator: organisation-scope platform administrator |
+| MIG-02 | ADM-004 | list | L-UNPROVEN | `findings.view` | list:finding | — | 403 | — | no blanket promotion: unproven account gets no binding |
+| MIG-03 | ADM-004, SEC-007 | admin | L-OFF | `users.manage` | (global) | — | 401 | — | restriction kept: inactive stays inactive |
+| MIG-04 | ADM-004, SEC-007 | admin | L-REENROL | `users.manage` | (global) | — | 401 | — | restriction kept: re-enrolment pending |
 
 ## Traceability (generated)
 
 | Requirement | Positive (expected 200 / change accepted) | Negative (401/403/404 / change refused) |
 |---|---|---|
-| ADM-004 | LIST-01, LIST-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-09, DET-01, DET-07, UI-01, GLB-01, CHG-01, VAL-05, VAL-08, VAL-11 | AUTH-02, DENY-01, DENY-02, DENY-03, DENY-04, DENY-05, LIST-06, UI-02, UI-03, GLB-02, CHG-05, CHG-08, VAL-01, VAL-04, VAL-06, VAL-07, VAL-09, VAL-10 |
-| ADM-005 | LIST-07, EXP-05, JOB-09, GLB-03 | AUTH-04, AUTH-05, AUTH-06, AUTH-07, DET-06, EXP-06, JOB-10, EVD-06, GLB-04, CHG-06, CHG-09, VAL-02, VAL-03 |
-| SEC-006 | LIST-01, LIST-02, LIST-05, LIST-07, LIST-08, SRCH-01, SRCH-02, EXP-01, EXP-02, EXP-05, EXP-07, AGG-01, AGG-02, AGG-03, AGG-07, JOB-01, JOB-02, JOB-03, JOB-04, JOB-06, JOB-09, JOB-11, EVD-01, EVD-05, CHG-01, CHG-02, CHG-04 | DENY-01, DENY-02, LIST-06, DET-02, DET-03, DET-04, DET-05, DET-06, DET-08, SRCH-03, SRCH-04, EXP-03, EXP-04, EXP-06, EXP-08, AGG-04, AGG-05, AGG-06, JOB-05, JOB-07, JOB-08, JOB-10, EVD-02, EVD-03, EVD-04, EVD-06, CHG-03, CHG-09, VAL-09, VAL-10 |
-| SEC-007 | LIST-07 | AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-06, AUTH-07, CHG-06, CHG-07 |
+| ADM-004 | LIST-01, LIST-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-09, DET-01, DET-07, UI-01, GLB-01, CHG-01, OVL-01, ROLE-01, MIG-01, VAL-05, VAL-08, VAL-11, VAL-17, VAL-18, VAL-20, VAL-24 | AUTH-02, DENY-01, DENY-02, DENY-03, DENY-04, DENY-05, LIST-06, UI-02, UI-03, GLB-02, CHG-05, CHG-08, ROLE-02, MIG-02, MIG-03, MIG-04, VAL-01, VAL-04, VAL-06, VAL-07, VAL-09, VAL-10, VAL-15, VAL-16, VAL-21, VAL-22, VAL-23, VAL-25, VAL-26, VAL-27, VAL-29, VAL-30, VAL-31 |
+| ADM-005 | LIST-07, EXP-05, JOB-09, GLB-03, LATER-01, LATER-02, LATER-03, F059-02, VAL-19, VAL-32 | AUTH-04, AUTH-05, AUTH-06, AUTH-07, DET-06, EXP-06, JOB-10, EVD-06, GLB-04, CHG-06, CHG-09, F059-01, VAL-02, VAL-03, VAL-12, VAL-13, VAL-14, VAL-28, VAL-33, VAL-34, VAL-35, VAL-36, VAL-37, VAL-38, VAL-39 |
+| SEC-006 | LIST-01, LIST-02, LIST-05, LIST-07, LIST-08, SRCH-01, SRCH-02, EXP-01, EXP-02, EXP-05, EXP-07, AGG-01, AGG-02, AGG-03, AGG-07, JOB-01, JOB-02, JOB-03, JOB-04, JOB-06, JOB-09, JOB-11, EVD-01, EVD-05, CHG-01, CHG-02, CHG-04, OVL-01, OVL-02, OVL-04, LATER-01, LATER-02, LATER-03, F059-02, ROLE-01 | DENY-01, DENY-02, LIST-06, DET-02, DET-03, DET-04, DET-05, DET-06, DET-08, SRCH-03, SRCH-04, EXP-03, EXP-04, EXP-06, EXP-08, AGG-04, AGG-05, AGG-06, JOB-05, JOB-07, JOB-08, JOB-10, EVD-02, EVD-03, EVD-04, EVD-06, CHG-03, CHG-09, OVL-03, F059-01, ROLE-02, VAL-09, VAL-10, VAL-23 |
+| SEC-007 | LIST-07 | AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-06, AUTH-07, CHG-06, CHG-07, MIG-03, MIG-04 |
 
 ## Validation of changes (refused = the change is rejected before it is stored)
 
@@ -148,3 +163,31 @@ or missing). For collection paths the visible ids are listed.
 | VAL-09 | ADM-004, SEC-006 | DM-A | domain manager of G-A adds D-B1 to G-A (pulls a foreign domain in) | refused |
 | VAL-10 | ADM-004, SEC-006 | DM-A | domain manager of G-A adds D-A1 to G-B (pushes into a foreign group) | refused |
 | VAL-11 | ADM-004 | ADMIN | platform administrator adds D-U to G-A | accepted |
+| VAL-12 | ADM-005 | INT | F-059 b: INT binds finding_reader on the empty G-C to SA-A (INT lacks findings.view) | refused |
+| VAL-13 | ADM-005 | ADMIN | F-059 a: edit sa_reader (bound to SA-A) += domains.manage | refused |
+| VAL-14 | ADM-005 | ADMIN | edit sa_reader += users.manage (global, service holder) | refused |
+| VAL-15 | ADM-004 | ADMIN | edit finding_reader (group-scoped holders) += audit.view (global) | refused |
+| VAL-16 | ADM-004 | RM | wider holders: RM (triage on G-A only) edits finding_reader += findings.triage; CUST-B holds it on G-B | refused |
+| VAL-17 | ADM-004 | RM | RM narrows finding_reader to no permission | accepted |
+| VAL-18 | ADM-004 | ADMIN | ADMIN edits finding_reader += evidence.view | accepted |
+| VAL-19 | ADM-005 | ADMIN | ADMIN binds sa_reader on the empty G-C to SA-A | accepted |
+| VAL-20 | ADM-004 | UADM | UADM (analyst on G-A) binds analyst on G-A to NOROLE | accepted |
+| VAL-21 | ADM-004 | UADM | UADM binds analyst on the empty G-C to NOROLE (no authority over G-C) | refused |
+| VAL-22 | ADM-004 | UADM | UADM binds analyst on G-A and G-O to NOROLE (G-O outside UADM) | refused |
+| VAL-23 | ADM-004, SEC-006 | DM-A | DM-A adds D-A1 to the empty G-C | refused |
+| VAL-24 | ADM-004 | ADMIN | ADMIN creates group G-N | accepted |
+| VAL-25 | ADM-004 | DM-A | DM-A creates group G-N (group-scoped domains.manage) | refused |
+| VAL-26 | ADM-004 | ADMIN | ADMIN binds analyst with an empty group set to NOROLE | refused |
+| VAL-27 | ADM-004 | ADMIN | ADMIN binds analyst on an unknown group to NOROLE | refused |
+| VAL-28 | ADM-005 | ADMIN | ADMIN binds domain_manager (domains.manage) at organisation scope to SA-A | refused |
+| VAL-29 | ADM-004 | ADMIN-STALE | second factor 30 min old: bind analyst on G-B to NOROLE | refused |
+| VAL-30 | ADM-004 | ADMIN-STALE | second factor 30 min old: narrow finding_reader | refused |
+| VAL-31 | ADM-004 | ADMIN-STALE | second factor 30 min old: add D-U to G-A | refused |
+| VAL-32 | ADM-005 | ADMIN | token reissue for SA-A, 30 days | accepted |
+| VAL-33 | ADM-005 | INT | token reissue for SA-A by INT (lacks the account's data permissions) | refused |
+| VAL-34 | ADM-005 | ADMIN | token reissue for SA-A, 120 days (account expires in 90) | refused |
+| VAL-35 | ADM-005 | ADMIN | token reissue for SA-A, 0 days | refused |
+| VAL-36 | ADM-005 | ADMIN | token reissue for the expired SA-EXPIRED | refused |
+| VAL-37 | ADM-005 | ADMIN | token reissue for the deactivated SA-OFF | refused |
+| VAL-38 | ADM-005 | ADMIN-STALE | second factor 30 min old: token reissue for SA-A | refused |
+| VAL-39 | ADM-005 | SA-A | a service account issues a token (not a user session) | refused |

@@ -1,11 +1,15 @@
-Python 3.13.18
-$ python3 -I -B check_matrix.py
-scenarios: 81, validation changes: 11
-expectations vs reference model: 92/92 agree
+# DEV-055 check_matrix.py (python3 3.13.18, -X warn_default_encoding -W error::EncodingWarning)
+scenarios: 96, validation changes: 39
+expectations vs reference model: 135/135 agree
 traceability: PASS
-PASS mutation caught: visibility any-of instead of all-of (8 scenarios)
+PASS mutation caught: visibility any-of instead of all-of (9 scenarios)
 PASS mutation caught: global permission through group scope (1 scenarios)
-PASS mutation caught: no capability check (403) before lookup (19 scenarios)
-PASS mutation caught: cached authorisation (9 scenarios)
+PASS mutation caught: no capability check (403) before lookup (28 scenarios)
+PASS mutation caught: role edit without holder revalidation (F-059 a) (6 scenarios)
+PASS mutation caught: non-atomic role edit (9 scenarios)
+PASS mutation caught: issuer authority from current members (F-059 b) (3 scenarios)
+PASS mutation caught: no fresh second factor (4 scenarios)
+PASS mutation caught: token replacement without the issuer check (1 scenarios)
+PASS mutation caught: blanket promotion of local accounts (3 scenarios)
+PASS mutation caught: cached authorisation (11 scenarios)
 WP-005 permission matrix check: PASS
-exit=0

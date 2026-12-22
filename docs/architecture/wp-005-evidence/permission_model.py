@@ -31,9 +31,30 @@ R9  Every request evaluates the current bindings, memberships and principal stat
     applies to the next request. A stored result (export file, job result) is checked at
     retrieval against the anchors of what it contains.
 R10 Service accounts may hold only permissions in ``SERVICE_ACCOUNT_PERMISSIONS``; issuing a
-    binding with any other permission is refused.
-R11 Custom roles and bindings can only be created with permissions the creator holds for
-    that scope (no escalation); built-in roles cannot be changed.
+    binding with any other permission is refused, and so is a role edit that would give a
+    service-account holder any other permission (R12).
+R11 No delegation beyond the issuer (DEC-030-h, F-059): a binding, role edit, membership
+    change or token is accepted only if the issuer holds every permission involved with
+    **authority** over the whole target scope. Authority is defined by the issuer's own
+    bindings, never by current members: organisation scope, or the named groups of the
+    issuer's bindings that grant that permission. An empty or later-filled group therefore
+    gives no authority to anyone who is not bound to it (or to the organisation). Built-in
+    roles cannot be changed.
+R12 A custom role edit revalidates every existing binding of the role atomically (R4, R10
+    and R11 for each binding's scope, against the editor); if any binding would become
+    invalid, the whole edit is refused and nothing changes. Removing permissions is always
+    allowed (narrowing).
+R13 Every change (binding, role, membership, service-account token) needs a user principal
+    in an ``authenticated`` session whose last second-factor confirmation is at most 15
+    minutes old (DEC-030-b/c).
+R14 A service-account token is issued or replaced only by an organisation-scope holder of
+    ``service_accounts.manage`` who satisfies R11 for every permission of every binding of
+    the account, only while the account is active and not expired, and with a lifetime of
+    1 day up to the account's remaining lifetime (itself at most 365 days).
+R15 Migration of existing local accounts (DEC-030): no blanket promotion. Only an account
+    with proven prior administrator status gets an organisation-scope
+    ``platform_administrator`` binding; its restrictions (inactive, re-enrolment required)
+    are kept; every other account gets no binding (default deny) and is reported.
 """
 
 from __future__ import annotations
@@ -151,6 +172,8 @@ SERVICE_ACCOUNT_PERMISSIONS = frozenset(
 )
 
 ORG = "org"
+FRESH_SECOND_FACTOR_MINUTES = 15
+SERVICE_ACCOUNT_MAX_DAYS = 365
 
 # --- state ---------------------------------------------------------------------------------------
 
@@ -170,6 +193,14 @@ class Principal:
     session_level: Literal["authenticated", "restricted-recovery"] = "authenticated"
     token_state: Literal["valid", "revoked", "expired", "unknown"] = "valid"
     account_expired: bool = False
+    #: users: credentials replaced or reset, host re-enrolment pending (ADR-034 D9) -> 401
+    needs_reenrolment: bool = False
+    #: users: minutes since the last second-factor confirmation of the session (R13)
+    second_factor_age: int = 0
+    #: service accounts: days until the account expires (R14)
+    expires_in_days: int = 90
+    #: service accounts: lifetime in days of the newest token issued (R14)
+    token_days: int = 30
 
 
 @dataclass
@@ -185,7 +216,7 @@ class World:
 
 
 class Refused(Exception):
-    """A change the rules refuse (R4, R10, R11)."""
+    """A change the rules refuse (R4, R10-R14). A refused change leaves the world unchanged."""
 
 
 # --- evaluation ----------------------------------------------------------------------------------
@@ -195,7 +226,7 @@ def authenticated(p: Principal | None) -> bool:
     if p is None:
         return False
     if p.kind == "user":
-        return p.active and p.session_level == "authenticated"
+        return p.active and not p.needs_reenrolment and p.session_level == "authenticated"
     return p.active and not p.account_expired and p.token_state == "valid"
 
 
@@ -262,46 +293,104 @@ def aggregate_domains(world: World, principal_id: str | None) -> tuple[int, int 
     return status, (None if ids is None else len(ids))
 
 
-# --- changes (R4, R10, R11) ----------------------------------------------------------------------
+# --- changes (R4, R10-R15) ----------------------------------------------------------------------
+
+
+def authority(world: World, p: Principal, permission: str) -> set[str] | Literal["org"]:
+    """R11: the scope over which ``p`` may delegate ``permission``: ``"org"``, or the group
+    names of the bindings that grant it. Independent of the groups' current members."""
+    groups: set[str] = set()
+    for binding in granting(world, p, permission):
+        if binding.scope == ORG:
+            return ORG
+        if permission not in GLOBAL:
+            groups |= binding.scope
+    return groups
+
+
+def covers(world: World, issuer: Principal, permission: str, scope: frozenset[str] | str) -> bool:
+    held = authority(world, issuer, permission)
+    if held == ORG:
+        return True
+    if scope == ORG or permission in GLOBAL:
+        return False
+    return bool(scope) and set(scope) <= held
+
+
+def require_fresh(actor: Principal) -> None:
+    """R13."""
+    if (
+        actor.kind != "user"
+        or not authenticated(actor)
+        or actor.second_factor_age > FRESH_SECOND_FACTOR_MINUTES
+    ):
+        raise Refused("change needs a fresh second factor (R13)")
+
+
+def validate_binding(
+    world: World,
+    issuer: Principal | None,
+    holder: Principal,
+    binding: Binding,
+    permissions: frozenset[str],
+) -> None:
+    """R3/R4/R10/R11 for one binding with the given role permissions."""
+    if binding.scope != ORG:
+        if not binding.scope:
+            raise Refused("group scope must name at least one group (R3)")
+        if not set(binding.scope) <= set(world.groups):
+            raise Refused("unknown group")
+        if permissions & GLOBAL:
+            raise Refused("global permission with group scope (R4)")
+    if holder.kind == "service_account" and not permissions <= SERVICE_ACCOUNT_PERMISSIONS:
+        raise Refused("permission not allowed for service accounts (R10)")
+    if issuer is not None:
+        for permission in permissions:
+            if not covers(world, issuer, permission, binding.scope):
+                raise Refused("delegation beyond the issuer's permission or scope (R11)")
 
 
 def add_binding(
     world: World, creator_id: str | None, principal_id: str, binding: Binding
 ) -> None:
-    role = world.roles[binding.role]
+    """``creator_id`` None = the migration or host repair path (no issuer)."""
     target = world.principals[principal_id]
-    if binding.scope != ORG and role & GLOBAL:
-        raise Refused("global permission with group scope (R4)")
-    if target.kind == "service_account" and not role <= SERVICE_ACCOUNT_PERMISSIONS:
-        raise Refused("permission not allowed for service accounts (R10)")
+    creator = None
     if creator_id is not None:
         creator = world.principals[creator_id]
+        require_fresh(creator)
         manage = "service_accounts.manage" if target.kind == "service_account" else "users.manage"
-        if covered(world, creator, manage) != ORG:
+        if authority(world, creator, manage) != ORG:
             raise Refused("creator lacks the management permission")
-        for permission in role:
-            cover = covered(world, creator, permission)
-            if cover == ORG:
-                continue
-            if binding.scope == ORG:
-                raise Refused("escalation: organisation scope beyond the creator's (R11)")
-            wanted = set().union(*(world.groups[g] for g in binding.scope))
-            if not wanted <= cover:
-                raise Refused("escalation beyond the creator's scope (R11)")
+    validate_binding(world, creator, target, binding, world.roles[binding.role])
     target.bindings.append(binding)
 
 
-def add_membership(world: World, actor_id: str, domain: str, group: str) -> None:
-    """Putting a domain into a group widens who sees it, so the actor needs
-    ``domains.manage`` for the domain and for the whole target group (R11)."""
+def add_group(world: World, actor_id: str, group: str) -> None:
+    """A new, empty group. Creating it gives nobody authority over it (R11)."""
     actor = world.principals[actor_id]
-    cover = covered(world, actor, "domains.manage")
-    if cover != ORG and not ({domain} | world.groups[group]) <= cover:
-        raise Refused("membership change beyond the actor's scope (R11)")
-    if cover != ORG and not any(
-        b.scope == ORG or group in b.scope for b in granting(world, actor, "domains.manage")
-    ):
-        raise Refused("target group outside the actor's bindings (R11)")
+    require_fresh(actor)
+    if authority(world, actor, "domains.manage") != ORG:
+        raise Refused("creating groups needs organisation-scope domains.manage")
+    if group in world.groups:
+        raise Refused("group exists")
+    world.groups[group] = set()
+
+
+def add_membership(world: World, actor_id: str, domain: str, group: str) -> None:
+    """Putting a domain into a group widens who sees it, so the actor needs ``domains.manage``
+    authority over the target group itself and over a group that already holds the domain
+    (or organisation scope) (R11); an empty target group needs the same authority."""
+    actor = world.principals[actor_id]
+    require_fresh(actor)
+    held = authority(world, actor, "domains.manage")
+    if held == ORG:
+        world.groups[group].add(domain)
+        return
+    if group not in held:
+        raise Refused("target group outside the actor's authority (R11)")
+    if not any(domain in world.groups[g] for g in held):
+        raise Refused("domain outside the actor's authority (R11)")
     world.groups[group].add(domain)
 
 
@@ -310,10 +399,13 @@ def remove_membership(world: World, domain: str, group: str) -> None:
 
 
 def define_role(world: World, creator_id: str, name: str, permissions: frozenset[str]) -> None:
+    """Create or edit a custom role (R11, R12). An edit is validated against every existing
+    binding of the role before anything is stored."""
     if name in BUILTIN_ROLES:
         raise Refused("built-in roles are immutable (R11)")
     creator = world.principals[creator_id]
-    if covered(world, creator, "roles.manage") != ORG:
+    require_fresh(creator)
+    if authority(world, creator, "roles.manage") != ORG:
         raise Refused("creator lacks roles.manage")
     unknown = permissions - ALL
     if unknown:
@@ -321,4 +413,61 @@ def define_role(world: World, creator_id: str, name: str, permissions: frozenset
     held = {perm for perm in ALL if granting(world, creator, perm)}
     if not permissions <= held:
         raise Refused("escalation: permission the creator does not hold (R11)")
+    added = permissions - world.roles.get(name, frozenset())
+    for holder in world.principals.values():
+        for binding in holder.bindings:
+            if binding.role != name:
+                continue
+            # R4/R10 on the whole new permission set, R11 on what the edit adds.
+            validate_binding(world, None, holder, binding, permissions)
+            for permission in added:
+                if not covers(world, creator, permission, binding.scope):
+                    raise Refused("role edit widens a holder beyond the editor's scope (R12)")
     world.roles[name] = permissions
+
+
+def issue_token(world: World, actor_id: str, account_id: str, days: int) -> None:
+    """Issue or replace a service-account token (R13, R14, R11)."""
+    actor = world.principals[actor_id]
+    require_fresh(actor)
+    account = world.principals[account_id]
+    if account.kind != "service_account":
+        raise Refused("not a service account")
+    if authority(world, actor, "service_accounts.manage") != ORG:
+        raise Refused("issuer lacks service_accounts.manage")
+    if not account.active or account.account_expired:
+        raise Refused("account inactive or expired (R14)")
+    if not 1 <= days <= min(account.expires_in_days, SERVICE_ACCOUNT_MAX_DAYS):
+        raise Refused("token lifetime outside 1 day .. account expiry (R14)")
+    for binding in account.bindings:
+        for permission in world.roles[binding.role]:
+            if not covers(world, actor, permission, binding.scope):
+                raise Refused("token would delegate beyond the issuer (R11, R14)")
+    account.token_state = "valid"
+    account.token_days = days
+
+
+# --- migration of existing local accounts (R15) ------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LocalAccount:
+    id: str
+    proven_admin: bool  # evidence of prior administrator status (enrolment or host creation)
+    active: bool = True
+    needs_reenrolment: bool = False
+
+
+def migrate_local_accounts(accounts: list[LocalAccount]) -> dict[str, Principal]:
+    """R15: bindings only for proven administrators; restrictions kept; others unbound."""
+    result = {}
+    for account in accounts:
+        bindings = [Binding("platform_administrator", ORG)] if account.proven_admin else []
+        result[account.id] = Principal(
+            account.id,
+            "user",
+            bindings,
+            active=account.active,
+            needs_reenrolment=account.needs_reenrolment,
+        )
+    return result

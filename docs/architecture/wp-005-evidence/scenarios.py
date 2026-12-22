@@ -4,7 +4,8 @@
 Every scenario names a principal, an action (permission), a scope/target, the path kind and
 the expected result, written by hand. ``check_matrix.py`` evaluates them with the reference
 model and checks traceability. Synthetic names only: two disjoint domain groups ``G-A``
-(``D-A1``, ``D-A2``) and ``G-B`` (``D-B1``) plus the ungrouped ``D-U``.
+(``D-A1``, ``D-A2``) and ``G-B`` (``D-B1``) plus the ungrouped ``D-U``; since DEV-055
+(F-059) also the empty group ``G-C`` and ``G-O`` (``D-A2``, ``D-B1``), which overlaps both.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ def base_world() -> World:
     roles["finding_reader"] = fs("findings.view")  # a custom role (R11 checked separately)
     roles["sa_reader"] = fs("findings.view", "evidence.view", "reports.export", "jobs.view")
     roles["sa_admin_attempt"] = fs("findings.view", "users.manage")
+    roles["role_manager"] = fs("roles.manage")
+    roles["user_manager"] = fs("users.manage")
     org = Binding("platform_administrator", ORG)
     principals = [
         Principal("ADMIN", "user", [org]),
@@ -57,6 +60,25 @@ def base_world() -> World:
         Principal(
             "SA-UNKNOWN", "service_account", [Binding("sa_reader", fs("G-A"))], token_state="unknown"
         ),
+        # DEV-055 (F-059, DEC-030)
+        Principal("ADMIN-STALE", "user", [org], second_factor_age=30),
+        Principal("AN-O", "user", [Binding("security_analyst", fs("G-O"))]),
+        Principal("AN-AO", "user", [Binding("security_analyst", fs("G-A", "G-O"))]),
+        Principal("CUST-B", "user", [Binding("finding_reader", fs("G-B"))]),
+        Principal(
+            "RM", "user", [Binding("role_manager", ORG), Binding("security_analyst", fs("G-A"))]
+        ),
+        Principal(
+            "UADM", "user", [Binding("user_manager", ORG), Binding("security_analyst", fs("G-A"))]
+        ),
+        *m.migrate_local_accounts(
+            [
+                m.LocalAccount("L-ADMIN", proven_admin=True),
+                m.LocalAccount("L-UNPROVEN", proven_admin=False),
+                m.LocalAccount("L-OFF", proven_admin=True, active=False),
+                m.LocalAccount("L-REENROL", proven_admin=True, needs_reenrolment=True),
+            ]
+        ).values(),
     ]
     objects = {
         "D-A1": ("domain", fs("D-A1")),
@@ -78,7 +100,7 @@ def base_world() -> World:
     }
     return World(
         roles=roles,
-        groups={"G-A": {"D-A1", "D-A2"}, "G-B": {"D-B1"}},
+        groups={"G-A": {"D-A1", "D-A2"}, "G-B": {"D-B1"}, "G-C": set(), "G-O": {"D-A2", "D-B1"}},
         domains={"D-A1", "D-A2", "D-B1", "D-U"},
         principals={p.id: p for p in principals},
         objects=objects,
@@ -128,6 +150,18 @@ def revoke_token(pid: str) -> Setup:
 def deactivate(pid: str) -> Setup:
     def run(world: World) -> None:
         world.principals[pid].active = False
+
+    return run
+
+
+def attempt(change: Callable[[World], None]) -> Setup:
+    """Run a validated change; a refusal is part of the scenario (state must stay unchanged)."""
+
+    def run(world: World) -> None:
+        try:
+            change(world)
+        except m.Refused:
+            pass
 
     return run
 
@@ -297,6 +331,61 @@ SCENARIOS: list[Scenario] = [
     S("CHG-09", (ADM5, SEC6), "change", "SA-A", "jobs.view", "J-A", 404,
       note="job of a domain that left the service account's scope",
       setup=(("move D-A1 G-A->G-B", move("D-A1", "G-A", "G-B")),)),
+    # --- DEV-055 (F-059, DEC-030): overlapping groups, later membership, role edits ----------
+    S("OVL-01", (ADM4, SEC6), "list", "AN-O", "findings.view", "list:finding", 200,
+      fs("F-A2", "F-B1"), note="G-O overlaps G-A and G-B: its members only"),
+    S("OVL-02", (SEC6,), "aggregate", "AN-AO", "aggregates.view", "aggregate:domain", 200,
+      fs("D-A1", "D-A2", "D-B1"), note="union of overlapping groups: D-A2 counted once"),
+    S("OVL-03", (SEC6,), "job", "AN-O", "jobs.view", "J-AB", 404,
+      note="all-of: D-A1 is not in G-O"),
+    S("OVL-04", (SEC6,), "job", "AN-AO", "jobs.view", "J-AB", 200,
+      note="all-of satisfied through two different groups"),
+    S("LATER-01", (ADM5, SEC6), "change", "SA-A", "findings.view", "list:finding", 200,
+      A_FINDINGS, note="binding on the empty G-C adds nothing until a domain is added",
+      setup=(("ADMIN binds sa_reader on G-C to SA-A",
+              lambda w: m.add_binding(w, "ADMIN", "SA-A", Binding("sa_reader", fs("G-C")))),)),
+    S("LATER-02", (ADM5, SEC6), "change", "SA-A", "findings.view", "list:finding", 200,
+      fs("F-A1", "F-A2", "F-B1"),
+      note="a later membership added by an authorised actor applies at the next request",
+      setup=(("ADMIN binds sa_reader on G-C to SA-A",
+              lambda w: m.add_binding(w, "ADMIN", "SA-A", Binding("sa_reader", fs("G-C")))),
+             ("ADMIN adds D-B1 to G-C", lambda w: m.add_membership(w, "ADMIN", "D-B1", "G-C")))),
+    S("LATER-03", (ADM5, SEC6), "change", "SA-A", "findings.view", "list:finding", 200,
+      A_FINDINGS, note="DM-A cannot fill G-C (no authority over it): refused, unchanged",
+      setup=(("ADMIN binds sa_reader on G-C to SA-A",
+              lambda w: m.add_binding(w, "ADMIN", "SA-A", Binding("sa_reader", fs("G-C")))),
+             ("DM-A adds D-A1 to G-C (refused)",
+              attempt(lambda w: m.add_membership(w, "DM-A", "D-A1", "G-C"))))),
+    S("F059-01", (ADM5, SEC6), "change", "SA-A", "domains.manage", "list:domain", 403,
+      note="F-059 a: ADMIN's edit of sa_reader to domains.manage is refused (R10, R12)",
+      setup=(("ADMIN edits sa_reader += domains.manage (refused)",
+              attempt(lambda w: m.define_role(
+                  w, "ADMIN", "sa_reader", w.roles["sa_reader"] | {"domains.manage"}))),)),
+    S("F059-02", (ADM5, SEC6), "change", "SA-A", "findings.view", "list:finding", 200,
+      A_FINDINGS, note="F-059 b: INT's binding of finding_reader on G-C is refused; "
+      "the later membership then widens nothing",
+      setup=(("INT binds finding_reader on G-C to SA-A (refused)",
+              attempt(lambda w: m.add_binding(w, "INT", "SA-A", Binding("finding_reader", fs("G-C"))))),
+             ("ADMIN adds D-B1 to G-C", lambda w: m.add_membership(w, "ADMIN", "D-B1", "G-C")))),
+    S("ROLE-01", (ADM4, SEC6), "change", "CUST-A", "evidence.view", "list:evidence", 200,
+      fs("E-A1"), note="allowed role edit applies to the holder at the next request",
+      setup=(("ADMIN edits finding_reader += evidence.view",
+              lambda w: m.define_role(w, "ADMIN", "finding_reader",
+                                      fs("findings.view", "evidence.view"))),)),
+    S("ROLE-02", (ADM4, SEC6), "change", "CUST-B", "findings.triage", "F-B1", 403,
+      note="RM's edit adding findings.triage is refused (holder CUST-B on G-B is outside RM)",
+      setup=(("RM edits finding_reader += findings.triage (refused)",
+              attempt(lambda w: m.define_role(w, "RM", "finding_reader",
+                                              fs("findings.view", "findings.triage")))),)),
+    # --- migration of existing local accounts (R15) -------------------------------------------
+    S("MIG-01", (ADM4,), "admin", "L-ADMIN", "users.manage", None, 200,
+      note="proven prior administrator: organisation-scope platform administrator"),
+    S("MIG-02", (ADM4,), "list", "L-UNPROVEN", "findings.view", "list:finding", 403,
+      note="no blanket promotion: unproven account gets no binding"),
+    S("MIG-03", (ADM4, SEC7), "admin", "L-OFF", "users.manage", None, 401,
+      note="restriction kept: inactive stays inactive"),
+    S("MIG-04", (ADM4, SEC7), "admin", "L-REENROL", "users.manage", None, 401,
+      note="restriction kept: re-enrolment pending"),
 ]
 
 #: Changes that the rules must refuse (status 0 in the matrix).
@@ -337,4 +426,61 @@ CHANGES: list[Change] = [
            lambda w: m.add_membership(w, "DM-A", "D-A1", "G-B"), True),
     Change("VAL-11", (ADM4,), "ADMIN", "platform administrator adds D-U to G-A",
            lambda w: m.add_membership(w, "ADMIN", "D-U", "G-A"), False),
+    # --- DEV-055 (F-059, DEC-030) -------------------------------------------------------------
+    Change("VAL-12", (ADM5,), "INT", "F-059 b: INT binds finding_reader on the empty G-C to SA-A (INT lacks findings.view)",
+           bind("INT", "SA-A", "finding_reader", fs("G-C")), True),
+    Change("VAL-13", (ADM5,), "ADMIN", "F-059 a: edit sa_reader (bound to SA-A) += domains.manage",
+           lambda w: m.define_role(w, "ADMIN", "sa_reader", w.roles["sa_reader"] | {"domains.manage"}), True),
+    Change("VAL-14", (ADM5,), "ADMIN", "edit sa_reader += users.manage (global, service holder)",
+           lambda w: m.define_role(w, "ADMIN", "sa_reader", w.roles["sa_reader"] | {"users.manage"}), True),
+    Change("VAL-15", (ADM4,), "ADMIN", "edit finding_reader (group-scoped holders) += audit.view (global)",
+           lambda w: m.define_role(w, "ADMIN", "finding_reader", fs("findings.view", "audit.view")), True),
+    Change("VAL-16", (ADM4,), "RM", "wider holders: RM (triage on G-A only) edits finding_reader += findings.triage; CUST-B holds it on G-B",
+           lambda w: m.define_role(w, "RM", "finding_reader", fs("findings.view", "findings.triage")), True),
+    Change("VAL-17", (ADM4,), "RM", "RM narrows finding_reader to no permission",
+           lambda w: m.define_role(w, "RM", "finding_reader", fs()), False),
+    Change("VAL-18", (ADM4,), "ADMIN", "ADMIN edits finding_reader += evidence.view",
+           lambda w: m.define_role(w, "ADMIN", "finding_reader", fs("findings.view", "evidence.view")), False),
+    Change("VAL-19", (ADM5,), "ADMIN", "ADMIN binds sa_reader on the empty G-C to SA-A",
+           bind("ADMIN", "SA-A", "sa_reader", fs("G-C")), False),
+    Change("VAL-20", (ADM4,), "UADM", "UADM (analyst on G-A) binds analyst on G-A to NOROLE",
+           bind("UADM", "NOROLE", "security_analyst", fs("G-A")), False),
+    Change("VAL-21", (ADM4,), "UADM", "UADM binds analyst on the empty G-C to NOROLE (no authority over G-C)",
+           bind("UADM", "NOROLE", "security_analyst", fs("G-C")), True),
+    Change("VAL-22", (ADM4,), "UADM", "UADM binds analyst on G-A and G-O to NOROLE (G-O outside UADM)",
+           bind("UADM", "NOROLE", "security_analyst", fs("G-A", "G-O")), True),
+    Change("VAL-23", (ADM4, SEC6), "DM-A", "DM-A adds D-A1 to the empty G-C",
+           lambda w: m.add_membership(w, "DM-A", "D-A1", "G-C"), True),
+    Change("VAL-24", (ADM4,), "ADMIN", "ADMIN creates group G-N",
+           lambda w: m.add_group(w, "ADMIN", "G-N"), False),
+    Change("VAL-25", (ADM4,), "DM-A", "DM-A creates group G-N (group-scoped domains.manage)",
+           lambda w: m.add_group(w, "DM-A", "G-N"), True),
+    Change("VAL-26", (ADM4,), "ADMIN", "ADMIN binds analyst with an empty group set to NOROLE",
+           bind("ADMIN", "NOROLE", "security_analyst", fs()), True),
+    Change("VAL-27", (ADM4,), "ADMIN", "ADMIN binds analyst on an unknown group to NOROLE",
+           bind("ADMIN", "NOROLE", "security_analyst", fs("G-X")), True),
+    Change("VAL-28", (ADM5,), "ADMIN", "ADMIN binds domain_manager (domains.manage) at organisation scope to SA-A",
+           bind("ADMIN", "SA-A", "domain_manager", ORG), True),
+    Change("VAL-29", (ADM4,), "ADMIN-STALE", "second factor 30 min old: bind analyst on G-B to NOROLE",
+           bind("ADMIN-STALE", "NOROLE", "security_analyst", fs("G-B")), True),
+    Change("VAL-30", (ADM4,), "ADMIN-STALE", "second factor 30 min old: narrow finding_reader",
+           lambda w: m.define_role(w, "ADMIN-STALE", "finding_reader", fs()), True),
+    Change("VAL-31", (ADM4,), "ADMIN-STALE", "second factor 30 min old: add D-U to G-A",
+           lambda w: m.add_membership(w, "ADMIN-STALE", "D-U", "G-A"), True),
+    Change("VAL-32", (ADM5,), "ADMIN", "token reissue for SA-A, 30 days",
+           lambda w: m.issue_token(w, "ADMIN", "SA-A", 30), False),
+    Change("VAL-33", (ADM5,), "INT", "token reissue for SA-A by INT (lacks the account's data permissions)",
+           lambda w: m.issue_token(w, "INT", "SA-A", 30), True),
+    Change("VAL-34", (ADM5,), "ADMIN", "token reissue for SA-A, 120 days (account expires in 90)",
+           lambda w: m.issue_token(w, "ADMIN", "SA-A", 120), True),
+    Change("VAL-35", (ADM5,), "ADMIN", "token reissue for SA-A, 0 days",
+           lambda w: m.issue_token(w, "ADMIN", "SA-A", 0), True),
+    Change("VAL-36", (ADM5,), "ADMIN", "token reissue for the expired SA-EXPIRED",
+           lambda w: m.issue_token(w, "ADMIN", "SA-EXPIRED", 30), True),
+    Change("VAL-37", (ADM5,), "ADMIN", "token reissue for the deactivated SA-OFF",
+           lambda w: m.issue_token(w, "ADMIN", "SA-OFF", 30), True),
+    Change("VAL-38", (ADM5,), "ADMIN-STALE", "second factor 30 min old: token reissue for SA-A",
+           lambda w: m.issue_token(w, "ADMIN-STALE", "SA-A", 30), True),
+    Change("VAL-39", (ADM5,), "SA-A", "a service account issues a token (not a user session)",
+           lambda w: m.issue_token(w, "SA-A", "SA-A", 30), True),
 ]

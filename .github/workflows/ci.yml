@@ -229,9 +229,10 @@ jobs:
         run: uv run python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
 
       # COORD-20261221-PO-009: WP-005 design evidence (reference model only; no product code).
+      # COORD-20261222-PO-003: F-059 corrections; any implicit locale encoding is an error.
       - name: WP-005 synthetic permission matrix check (design evidence)
         run: |
-          uv run python -I -B ../docs/architecture/wp-005-evidence/check_matrix.py
+          uv run python -I -B -X warn_default_encoding -W error::EncodingWarning ../docs/architecture/wp-005-evidence/check_matrix.py
           cd ../docs/architecture/wp-005-evidence
           cp permission-matrix.md /tmp/permission-matrix.committed.md
           python3 -I -B check_matrix.py --write
