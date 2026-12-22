@@ -1,0 +1,81 @@
+[2026-12-22T15:53:44Z] exit=0 expected==0 ok :: docker image inspect aegis-app-test:81fd366adc63 --format K1 evidence for image id={{.Id}} platform={{.Os}}/{{.Architecture}}
+[2026-12-22T15:53:44Z] exit=0 expected==0 ok :: k1_in_image image-k1/k1.cdx.json
+[2026-12-22T15:53:46Z] exit=1 expected==1 ok :: k1_in_image k1rec-openssl.cdx.json
+[2026-12-22T15:53:48Z] exit=1 expected==1 ok :: k1_in_image k1rec-native.cdx.json
+[2026-12-22T15:53:48Z] exit=1 expected==1 ok :: k1_in_image k1rec-machine.cdx.json
+[2026-12-22T15:53:48Z] exit=0 expected==0 ok :: python3 -I -B deploy/release/k1-inventory.py merge app-image.cdx.json image-k1/k1.cdx.json app-k1.cdx.json
+[2026-12-22T15:53:48Z] exit=0 expected==0 ok :: fvalidate app-k1.cdx.json
+[2026-12-22T15:53:53Z] exit=0 expected==0 ok :: python3 -I -B deploy/release/k1-inventory.py included app-k1.cdx.json image-k1/k1.cdx.json
+[2026-12-22T15:53:53Z] exit=1 expected==1 ok :: python3 -I -B deploy/release/k1-inventory.py merge k1neg-nowheel.cdx.json image-k1/k1.cdx.json k1neg-nowheel.out.json
+[2026-12-22T15:53:53Z] exit=1 expected==1 ok :: python3 -I -B deploy/release/k1-inventory.py merge k1neg-otherver.cdx.json image-k1/k1.cdx.json k1neg-otherver.out.json
+[2026-12-22T15:53:53Z] exit=1 expected==1 ok :: python3 -I -B deploy/release/k1-inventory.py included k1neg-noossl.cdx.json image-k1/k1.cdx.json
+[2026-12-22T15:53:53Z] exit=1 expected==1 ok :: python3 -I -B deploy/release/k1-inventory.py included k1neg-nodep.cdx.json image-k1/k1.cdx.json
+[2026-12-22T15:53:53Z] exit=0 expected==0 ok :: timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-k1.cdx.json -o json --file /work/app-k1.grype.json
+[2026-12-22T15:55:22Z] exit=0 expected==0 ok :: sha256sum /home/runner/work/_temp/deploy-logs/app-k1.cdx.json /home/runner/work/_temp/deploy-logs/app-k1.grype.json
+[2026-12-22T15:55:22Z] exit=0 expected==0 ok :: python3 -c import json,sys;d=json.load(open(sys.argv[1]));db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'));k=[(m['vulnerability']['id'],m['vulnerability']['severity'],m['artifact']['name'],m['artifact']['version'],m['vulnerability'].get('fix',{}).get('state')) for m in d['matches'] if m['artifact']['name'] in ('openssl','cryptography','cffi','pycparser')];print(len(d['matches']),'matches;',len(k),'on K1 components:',sorted(k)) app-k1.grype.json
+[2026-12-22T15:55:22Z] exit=0 expected==0 ok :: python3 -I -B deploy/release/k1-inventory.py control app-k1.cdx.json app-k1-control.cdx.json
+[2026-12-22T15:55:22Z] exit=0 expected==0 ok :: python3 -I -B deploy/release/k1-inventory.py control app-k1.cdx.json app-k1-unrecognised.cdx.json unrecognised
+[2026-12-22T15:55:22Z] exit=0 expected==0 ok :: timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-k1-control.cdx.json -o json --file /work/app-k1-control.grype.json
+[2026-12-22T15:56:55Z] exit=0 expected==0 ok :: timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-k1-unrecognised.cdx.json -o json --file /work/app-k1-unrecognised.grype.json
+[2026-12-22T15:58:29Z] exit=0 expected==0 ok :: python3 -I -B deploy/release/k1-inventory.py scanned app-k1-control.grype.json
+[2026-12-22T15:58:29Z] exit=1 expected==1 ok :: python3 -I -B deploy/release/k1-inventory.py scanned app-k1-unrecognised.grype.json
+[2026-12-22T15:58:29Z] exit=1 expected==1 ok :: python3 deploy/security/check-scan.py app-k1-control.grype.json deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96 linux/arm64 system base-image.cdx.json
+[2026-12-22T15:58:29Z] exit=0 expected==0 ok :: python3 deploy/security/check-scan.py k1disp-scan.json k1disp-image.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96 linux/arm64 system base-image.cdx.json
+[2026-12-22T15:58:29Z] exit=1 expected==1 ok :: python3 deploy/security/check-scan.py k1disp-scan.json k1disp-rebuilt.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96 linux/arm64 system base-image.cdx.json
+[2026-12-22T15:58:29Z] exit=1 expected==1 ok :: python3 deploy/security/check-scan.py k1disp-scan.json k1disp-image.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/arm64 system base-image.cdx.json
+[2026-12-22T15:58:29Z] exit=1 expected==1 ok :: python3 deploy/security/check-scan.py k1disp-scan.json k1disp-libpq5.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96 linux/arm64 system base-image.cdx.json
+[2026-12-22T15:58:30Z] exit=0 expected==0 ok :: python3 -I deploy/release/frontend-sbom.py merge app-k1.cdx.json image-frontend/frontend.cdx.json app-candidate.cdx.json
+[2026-12-22T16:00:08Z] exit=0 expected==0 ok :: python3 -I -B deploy/release/k1-inventory.py included app-candidate.cdx.json image-k1/k1.cdx.json
+#11 3.910 PASS exactly one cryptography wheel at the installed version: ['cryptography-51.0.1-cp311-abi3-manylinux_2_34_aarch64.whl']
+#11 3.910 PASS wheel SHA-256 is admitted by the hash-locked requirements: cryptography-51.0.1-cp311-abi3-manylinux_2_34_aarch64.whl 5aab91224c3816f77309554a2ffa0d00df12c335fee028e17d448678a2bd71c3
+#11 3.910 record /build/k1.cdx.json: cryptography-51.0.1-cp311-abi3-manylinux_2_34_aarch64.whl sha256 5aab91224c3816f77309554a2ffa0d00df12c335fee028e17d448678a2bd71c3; bundled OpenSSL 4.1.1 1 Dec 2026; aarch64
+scanner 0.122.1 database built 2026-12-22T06:20:55Z schema v6.1.11
+--- [2026-12-22T15:53:44Z] $ docker image inspect aegis-app-test:81fd366adc63 --format K1 evidence for image id={{.Id}} platform={{.Os}}/{{.Architecture}}
+K1 evidence for image id=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96 platform=linux/arm64
+PASS cryptography version: 51.0.1
+PASS wheel tags: cp311-abi3-manylinux_2_34_aarch64
+PASS wheel machine: aarch64
+PASS wheel native-module: /opt/venv/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so
+PASS wheel native-module-sha256: 55a2172f3e1f53a30b53b4a9ca603ac81859e6bebc56ef323c9b6c7a02399d50
+PASS bundled OpenSSL version: OpenSSL 4.1.1 1 Dec 2026
+PASS bundled OpenSSL version text
+wheel cryptography-51.0.1-cp311-abi3-manylinux_2_34_aarch64.whl sha256 5aab91224c3816f77309554a2ffa0d00df12c335fee028e17d448678a2bd71c3
+system OpenSSL (Python ssl module, Debian libssl; not the K1 component): OpenSSL 3.5.10 1 Dec 2026
+process uid=10001 gid=10001
+PASS CycloneDX 1.6 strict schema: k1.cdx.json
+FAIL bundled OpenSSL version: OpenSSL 4.1.1 1 Dec 2026
+FAIL wheel native-module-sha256: 55a2172f3e1f53a30b53b4a9ca603ac81859e6bebc56ef323c9b6c7a02399d50
+FAIL wheel machine: aarch64
+PASS one cryptography component catalogued in the image SBOM: ['pkg:pypi/cryptography@51.0.1']
+PASS catalogued cryptography version matches the record: 51.0.1 vs 51.0.1
+PASS image SBOM has no OpenSSL component of that bom-ref yet
+merged openssl 4.1.1 into app-k1.cdx.json; pkg:pypi/cryptography@51.0.1?package-id=c2f8344f538285c2 dependsOn k1:openssl@4.1.1
+PASS CycloneDX 1.6 strict schema: app-k1.cdx.json
+PASS recorded OpenSSL component present once and unchanged: 1 found
+PASS dependency cryptography -> OpenSSL
+FAIL one cryptography component catalogued in the image SBOM: []
+FAIL catalogued cryptography version matches the record: 51.0.0 vs 51.0.1
+FAIL recorded OpenSSL component present once and unchanged: 0 found
+FAIL dependency cryptography -> OpenSSL
+--- [2026-12-22T15:55:22Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'));k=[(m['vulnerability']['id'],m['vulnerability']['severity'],m['artifact']['name'],m['artifact']['version'],m['vulnerability'].get('fix',{}).get('state')) for m in d['matches'] if m['artifact']['name'] in ('openssl','cryptography','cffi','pycparser')];print(len(d['matches']),'matches;',len(k),'on K1 components:',sorted(k)) app-k1.grype.json
+scanner 0.122.1 database built 2026-12-22T06:20:55Z
+262 matches; 2 on K1 components: [('CVE-2026-121481', 'Medium', 'openssl', '3.5.10-1~deb13u1', 'wont-fix'), ('CVE-2026-95690', 'Medium', 'openssl', '3.5.10-1~deb13u1', 'wont-fix')]
+--- [2026-12-22T15:55:22Z] $ python3 -I -B deploy/release/k1-inventory.py control app-k1.cdx.json app-k1-control.cdx.json
+PASS SBOM carries the K1 OpenSSL component
+control app-k1-control.cdx.json: openssl 3.0.0
+--- [2026-12-22T15:55:22Z] $ python3 -I -B deploy/release/k1-inventory.py control app-k1.cdx.json app-k1-unrecognised.cdx.json unrecognised
+control app-k1-unrecognised.cdx.json: openssl 3.0.0 without CPE and package URL
+PASS scanner matched the control OpenSSL component: 83 matches [('CVE-2021-4044', 'High'), ('CVE-2021-4160', 'Medium'), ('CVE-2022-0778', 'High'), ('CVE-2022-1292', 'High'), ('CVE-2022-1343', 'Medium'), ('CVE-2022-1434', 'Medium'), ('CVE-2022-1473', 'High'), ('CVE-2022-2068', 'High')]
+FAIL scanner matched the control OpenSSL component: 0 matches []
+High       SYNTHETIC-K1-0001    openssl 4.1.1 type=binary fix=not-fixed disposition=not-applicable
+High       SYNTHETIC-K1-0001    openssl 4.1.1 type=binary fix=not-fixed disposition=MISSING
+out of scope: SYNTHETIC-K1-0001 openssl 4.1.1 has a disposition only for version=4.1.1 artifact=aegis-app/image=sha256:0000000000000000000000000000000000000000000000000000000000000000 platforms=['linux/arm64']
+out of scope: SYNTHETIC-K1-0001 openssl 4.1.1 has a disposition only for version=4.1.1 artifact=aegis-app/image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96 platforms=['linux/arm64']
+out of scope: SYNTHETIC-K1-0001 openssl 4.1.1 has a disposition only for version=4.1.1 artifact=aegis-app/libpq5=17.12-0+deb13u1 platforms=['linux/arm64']
+PASS CycloneDX 1.6 strict schema: frontend.cdx.json
+PASS CycloneDX 1.6 strict schema: app-candidate.cdx.json
+report app-image: artifact aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96; scanner 0.122.1 db 2026-12-22T06:20:55Z
+report app-candidate: artifact aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:09e64a1cfe6d00078e31e53d16e3f47f5b3bf6161b7e475c3399aee11c670c96; scanner 0.122.1 db 2026-12-22T06:20:55Z
+report image-db: artifact docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1; scanner 0.122.1 db 2026-12-22T06:20:55Z
+report image-proxy: artifact docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7; scanner 0.122.1 db 2026-12-22T06:20:55Z
+report image-proxy-init: artifact docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028; scanner 0.122.1 db 2026-12-22T06:20:55Z

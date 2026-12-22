@@ -8,15 +8,15 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-22T15:05:30Z |
+| Last updated (UTC) | 2026-12-22T16:20:00Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | PO-012 corrections, one at a time: WP-002 F-064 (High; submitted first as DEV-061), WP-004 F-065 (reset declaration failures; DEV-062), WP-005 F-066, WP-007 F-067/F-068 (design evidence; DEV-063). |
-| Current state | PO-011 recorded DEV-059/060 (F-060/F-061 closed; F-064 High, F-065–F-068 Medium). Submitted: DEV-061 (F-064, tested `17a2af3`), DEV-062 (F-065, tested `d4d3d4b`), DEV-063 (F-066–F-068, tested `8ae817b`). CI on `d2c4504` green (identity 458, reset mutations 26/26, repair 26, outbound 69, log probe 11/11); deploy 816 ok per architecture with the same 2 official-image scan gates. |
-| Authorised scope | PO-012: F-064 on the actual launcher (no new package, dependency, service, port, production change or log collection); F-065 in the isolated identity profile; F-066–F-068 design evidence and local fixtures only. No contract lock, merge or publication. |
+| Primary work package | PO-014 WP-004 K1 runtime packaging and C-15i (DEV-064, sole implementation), then PO-015 WP-009 offline backup discovery (DEV-065). |
+| Current state | PO-013 recorded DEV-061–063 (F-064–F-068 closed in scope; I3c accepted in isolation). Submitted: DEV-064 (K1 in the runtime lock and image with the C-15i record and controls, tested `c352f89`; ci 51098567035 green; deploy 51098567110 845 ok per architecture with the same 2 official-image scan gates) and DEV-065 (WP-009 discovery, 13/13 synthetic manifests). |
+| Authorised scope | PO-014: cryptography 51.0.1 in the runtime lock and candidate image with C-15i evidence; no live keys, route, migration, proxy change, API lock, installer activation, publication or merge. PO-015: offline discovery only (no tooling, schema, dependency, crypto, real data, live backup or restore). |
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
-| Working-tree status at session start | Branch at the DEV-059/060 submission `d94cbe8`; PO commit `6521be0` merged as `74917fd`. |
-| Last implementation / tested revision | DEV-061 `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc`; DEV-062 `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d`; DEV-063 `8ae817b9dc36f80a6313f7ae460a17d9649066763363e9761d3360ee4123f465`; hosted CI and deploy at `d2c4504`. |
-| Current objective | PO review of DEV-061 (F-064 recheck), DEV-062 and DEV-063. WP-075 recheck 2026-12-23 (dispatch 05:20 UTC). Nothing else assigned. |
+| Working-tree status at session start | Branch at the DEV-061–063 submission `bf82a43`; PO commit `2718efe` merged as `37365bf`. |
+| Last implementation / tested revision | DEV-064 `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`; DEV-065 is documentation in the submission commit. |
+| Current objective | PO image review of DEV-064 and review/decisions D-1–D-9 of DEV-065. WP-075 recheck 2026-12-23 (dispatch 05:20 UTC). Nothing else assigned. |
 | Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 reviewed (PO-003: WP-002 Blocked, F-040 raised); F-040 closed, F-041 raised (PO-004); F-041 closed, F-042 raised (PO-005); F-042 accepted for section 38, F-043 raised (PO-006); DEV-039 reviewed (PO-007); WP-004 DEV-040 reviewed with changes requested (PO-009: F-044–F-047); DEV-041 reviewed (PO-010: F-044/F-047 closed at design level; F-045/F-046 continue); DEV-042 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
@@ -129,14 +129,16 @@
 - **PO-007 (DEV-058).** WP-005 design §8.1 and `wp-005-evidence/r15/` (CI step); `WP-006-audit-controls-proposal.md` and row-assertion verification in `check_inventory.py`; `WP-007-outbound-inventory.md`.
 - **WP-004 F-060/F-061 (PO-009, DEV-059).** Exact transaction record (`XID_RECORD`, `parse_xid_record`) parsed before any status lookup; read-back before record removal; `confirm` action distinct from a new reset; `--declare-lost <attempt>` as the separate confirmed-loss path; `test_keyring_reset_pending.py` (18, two independent PTY processes); mutations M17–M20; evidence `i3c/pending/`.
 - **PO-010 (DEV-060).** WP-005 design §8.2 and `wp-005-evidence/repair/`; `wp-006-evidence/sql-proof/`; WP-007 inventory §4a with `wp-007-evidence/client/` and `caddy/`; `WP-008-operational-health-inventory.md` with `wp-008-evidence/failure_probe.py`; four CI steps.
+- **PO-014 (DEV-064).** `cryptography==51.0.1` in `backend/pyproject.toml` and `uv.lock` (cffi 2.1.1, pycparser 3.12; lock hashes ⊆ DR-19 hashes, tested); `deploy/release/k1-inventory.py` and `/app/k1.cdx.json`; deploy sections 38/90 (re-derivation as UID 10001, merge with dependency, scan, positive/unrecognised/missing/inconsistent controls); `check-scan.py` image scope; notices with OpenSSL; evidence `wp-004-evidence/k1-runtime/`, `deploy-accounting/dev-064.md`.
+- **PO-015 (DEV-065).** `docs/architecture/WP-009-backup-discovery.md` and `wp-009-evidence/` (13 synthetic manifests, rules R1–R8 checker).
 - **WP-004 I3c discovery (PO-012, DEV-053).** Key ring reset proposal in ADR-034 D9 and design §8; `identity.0004` proposal; disposable probe `docs/architecture/wp-004-evidence/i3c/probe/` (20 scenarios, 6 mutation controls); Ctrl-C investigation `i3c/ctrl-c/` (lost wake-up on the prompt read, correction proposed); D5/D8 activity definition comments and `identity_tests/test_activity_definition.py`; D7 decision recorded; AC-60 reconciled.
 
 ## Coordination queue
 
 | Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–010 | PO-006 answered in DEV-057, PO-007 in DEV-058; WP-075 recheck due 2026-12-23 (COORD-20261220-PO-007) |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–058 (reviewed by PO), COORD-20261222-DEV-059/060 | DEV-057 and DEV-058 open; awaiting PO review |
+| Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–015 | PO-014 answered in DEV-064, PO-015 in DEV-065; WP-075 recheck due 2026-12-23 (COORD-20261220-PO-007) |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–063 (reviewed by PO), COORD-20261222-DEV-064/065 | DEV-064 and DEV-065 open; awaiting PO review |
 
 ## Required approvals and decisions
 
@@ -144,6 +146,8 @@
 |---|---|---|
 | WP-003 / DEV-031 | Review the F-036 correction and decide closure; review the UID 999 disclosure for the F-035 evidence; decide the two SQLite FTS5 dispositions and the Perl/SQLite carry-forward for the new app digests (`bccfda10…`, `71f555b9…`) | PO (SEC-009) |
 | WP-075 / F-018 | Survey dispatch on 2026-12-23 (05:20 UTC check-in); submit any candidate passing on both architectures for PO review with a compatibility and smoke/recovery plan (PO-007); no re-pin before review | DEV runs; PO reviews; human owner for production dependency decisions |
+| WP-004 / DEV-064 | Image review of K1 packaging; admit `Apache-2.0 OR BSD-3-Clause` and `MIT-0`; accept the `;image=` gate scope and the libpq5 scope narrowing | PO |
+| WP-009 / DEV-065 | Decide D-1–D-9 of the backup discovery (D-3 to the human owner if a new host dependency is chosen) | PO / human owner |
 | WP-004 / DEV-059 | Review F-060/F-061; decide the `--declare-lost` path (name, extra confirmation) and the lifetime of the `.lost-<attempt>.xid` record | PO |
 | WP-005 / DEV-060 | Review the host-only repair (H1–H8); decide repair of a must-re-enrol target, the two event actions, and whether the R15 report must be on record | PO |
 | WP-006/007/008 / DEV-060 | Decide the insert guard and host-only list, role names, `client_address` minimisation, retention summary event; P1–P9 with a standard-library wrapper, egress filter for public ACME, `ocsp_stapling off` for files certificates, CIDR authorisation owner; access-log format, structured logs, health/metrics exposure, job runner | PO |
@@ -223,7 +227,7 @@
 
 ## Next action
 
-**PO:** review COORD-20261222-DEV-059 (F-060/F-061) and DEV-060 (PO-010 WP-005–008 evidence and decisions); formal reviews of WP-002/WP-003 under the DEC-060 follow-up.
+**PO:** image review of COORD-20261222-DEV-064 (K1 runtime packaging) and review of DEV-065 (WP-009 discovery, decisions D-1–D-9).
 **DEV:** no implementation until the PO assigns it; dispatch the WP-075 survey on 2026-12-23 at the 05:20 UTC check-in and report per-platform results; O1 only after a PO assignment.
 
 ## Snapshot maintenance

@@ -1,0 +1,92 @@
+{
+ "case": "keys.enc missing from the archive (T-5)",
+ "expect": "archive-incomplete",
+ "format": "aegis-backup/1",
+ "created": "2026-12-22T16:00:00Z",
+ "kind": "full",
+ "release": {
+  "name": "0.1.0-synthetic",
+  "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
+  "image_id": "sha256:25d904824a3610fa63797fad1cf8cd182f84853144744af7050b9552dbfb0868"
+ },
+ "binding": {
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "maintenance": {
+   "writers_stopped": true,
+   "workers_quiesced": true,
+   "journal": "none"
+  }
+ },
+ "members": [
+  {
+   "name": "db.dump",
+   "bytes": 48213,
+   "sha256": "387046171e29f82d8e1ef53e3225f1a8dc725085219a323c73c58cddf3568a43"
+  },
+  {
+   "name": "config.tar",
+   "bytes": 9216,
+   "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
+  },
+  {
+   "name": "keys.enc",
+   "bytes": 2048,
+   "sha256": "affd40d7e24f1259fbe49c5879795c1fc68c839bc503a3e6fb8514cb9ec84b5b"
+  }
+ ],
+ "database": {
+  "server": "18.7",
+  "client": "18.7",
+  "format": "custom",
+  "toc_sha256": "5e74f2ba689524e3e0805ec59413a4e96951ccbf3a850fb52712e5acc911468e",
+  "migrations": {
+   "aegis_ops": 3,
+   "identity": 4
+  },
+  "acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9"
+ },
+ "keyring": {
+  "active_id": "a1b2c3d4e5f60718",
+  "keys": [
+   "a1b2c3d4e5f60718"
+  ],
+  "marker_event": 1042,
+  "retired": [
+   {
+    "attempt": "kr1-00000000000000000000000000000007",
+    "keys": [
+     "0f1e2d3c4b5a6978"
+    ]
+   }
+  ],
+  "declared_lost": [],
+  "pending_activation": []
+ },
+ "encryption": {
+  "scheme": "proposal-E1-age-x25519",
+  "recipients": [
+   "age1synthetic0recipient0not0a0real0key"
+  ]
+ },
+ "observed": {
+  "members": {
+   "db.dump": {
+    "bytes": 48213,
+    "sha256": "387046171e29f82d8e1ef53e3225f1a8dc725085219a323c73c58cddf3568a43"
+   },
+   "config.tar": {
+    "bytes": 9216,
+    "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
+   }
+  },
+  "dump_installation_id": "00000000-0000-4000-8000-000000000001",
+  "config_installation_id": "00000000-0000-4000-8000-000000000001",
+  "dump_newest_reset_event": 1042,
+  "event_key_id": "a1b2c3d4e5f60718",
+  "referenced_key_ids": [
+   "a1b2c3d4e5f60718",
+   "0f1e2d3c4b5a6978"
+  ],
+  "restore_journal": null
+ }
+}
