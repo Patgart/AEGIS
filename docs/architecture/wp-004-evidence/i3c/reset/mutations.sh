@@ -3,7 +3,8 @@
 # WP-004 I3c mutation controls (COORD-20261222-PO-002, F-060/F-061 under PO-006): each
 # mutation weakens one rule of identity/keyring_reset.py, the command or the recovery guard in
 # identity/recovery.py; the named tests (test_keyring_reset.py, ..._corrections.py,
-# ..._pending.py; M17-M20 for COORD-20261222-PO-009) must then
+# ..._pending.py; M17-M20 for COORD-20261222-PO-009; ..._declaration.py, M21-M26 for F-065
+# under COORD-20261222-PO-012) must then
 # FAIL. Run from backend/ with the K1 test
 # environment and AEGIS_TEST_PG_DSN (disposable PostgreSQL). The sources are restored from a
 # backup on exit and compared byte for byte. Synthetic data only.
@@ -23,6 +24,7 @@ trap 'restore; rm -rf "$work"' EXIT
 T=identity_tests/test_keyring_reset.py
 C=identity_tests/test_keyring_reset_corrections.py
 P=identity_tests/test_keyring_reset_pending.py
+D=identity_tests/test_keyring_reset_declaration.py
 failed=0
 
 mutate() { # name file old new tests...
@@ -65,7 +67,9 @@ mutate M3-no-staging-validation identity/keyring_reset.py \
         info' \
   "$T" -k invalid_staging
 mutate M4-marker-by-wall-clock identity/keyring_reset.py \
-'.order_by("-id")' '.order_by("-occurred_at")' \
+'KEYRING_RESET_COMPLETED)
+        .order_by("-id")' 'KEYRING_RESET_COMPLETED)
+        .order_by("-occurred_at")' \
   "$T::test_marker_order_is_insertion_order_not_wall_clock"
 mutate M5-usable-ring-not-refused identity/keyring_reset.py \
 '    if state == "usable":' '    if state == "never":' \
@@ -138,14 +142,50 @@ mutate M18-record-removed-before-read-back identity/keyring_reset.py \
     _at("read-back")' \
   "$P" -k "processes or declared_loss"
 mutate M19-pending-activation-ignored identity/keyring_reset.py \
-'        if pending_confirmation(ring, marker.attempt):' '        if False:' \
+'        if declared == "pending":' '        if False:' \
   "$P" -k "processes or declared_loss"
 mutate M20-loss-without-declaration identity/keyring_reset.py \
-'            if prepared.declare_lost is None:
+'            if named is None or repeat:
                 prepared.action, prepared.attempt = "confirm", marker.attempt' \
-'            if False:
+'            if repeat:
                 prepared.action, prepared.attempt = "confirm", marker.attempt' \
   "$P" -k "processes or declared_loss"
+
+mutate M21-plain-run-after-declaration-resets identity/keyring_reset.py \
+'            if named != marker.attempt:
+                refused = ResetRefusedError(' \
+'            if named is not None and named != marker.attempt:
+                refused = ResetRefusedError(' \
+  "$D" -k "reported_and_continued and staged"
+mutate M22-declaration-reported-as-not-changed identity/keyring_reset_cmd.py \
+'        if exc.declared:
+            return _declared_only(ring, exc)' \
+'        if False:
+            return _declared_only(ring, exc)' \
+  "$D" -k "reported_and_continued and staged"
+mutate M23-repeat-refused-as-not-pending identity/keyring_reset.py \
+'        if declared == "declared":
+            # F-065' \
+'        if declared == "declared" and named is None:
+            # F-065' \
+  "$D" -k "reported_and_continued and staged"
+mutate M24-unsynced-rename-not-reported identity/keyring_reset.py \
+'        if os.path.lexists(target):
+            refused.declared' \
+'        if False:
+            refused.declared' \
+  "$D" -k "reported_and_continued and declared"
+mutate M25-repeat-after-replacement-not-recognised identity/keyring_reset.py \
+'        repeat = named is not None and named == replaced' \
+'        repeat = False' \
+  "$D" -k "only_resumes or killed_declaration_is_continued_once and synced"
+mutate M26-lost-record-not-kept identity/keyring_reset.py \
+'        os.rename(xid_file_of(ring, attempt), target)
+        stage = "declare-sync"' \
+'        os.rename(xid_file_of(ring, attempt), target)
+        os.unlink(target)
+        stage = "declare-sync"' \
+  "$D" -k "reported_and_continued and staged"
 
 cmp -s "$work/keyring_reset.py" identity/keyring_reset.py && cmp -s "$work/recovery.py" identity/recovery.py \
   && cmp -s "$work/keyring_reset_cmd.py" identity/keyring_reset_cmd.py \

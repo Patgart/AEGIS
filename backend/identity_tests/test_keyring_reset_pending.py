@@ -210,7 +210,7 @@ def test_declared_loss_is_the_only_way_to_a_new_reset(
     lines = capsys.readouterr().out.splitlines()
     assert status == 0
     assert lines[0] == "outcome: key ring reset; accounts to re-enrol: 1; sessions revoked: 0"
-    assert lines[1] == f"declared lost: {attempt}"
+    assert lines[1] == f"declared lost: {attempt} (declaration recorded by this run)"
     assert keyring_reset.lost_record_of(ring_path(), attempt).read_bytes() == record
     assert not keyring_reset.pending_confirmation(ring_path(), attempt)
     connection.close()

@@ -26,7 +26,16 @@ Outcomes:
   that unconfirmed attempt is lost. Only then does the run start a new reset (its outcome line
   is followed by ``declared lost: <attempt>``); the attempt's transaction record is kept as
   ``.<ring>.lost-<attempt>.xid``. Refused (``not-pending``) when that attempt is not the
-  newest reset awaiting confirmation;
+  newest reset awaiting confirmation. DEC-029 (PO-011): the attempt and its consequences are
+  shown before the confirmation;
+- ``outcome: declaration recorded, credentials not changed (<reason>; stage <stage>)``
+  (exit 4, F-065, COORD-20261222-PO-012), followed by ``declared lost: <attempt> (record kept
+  as ...)`` and the command to repeat: the declaration is on disk but its replacement did not
+  commit (stages ``declare-sync``, ``stage``, ``commit``; ``, not yet synced`` when the sync of
+  the rename failed). Every credential is unchanged. The same ``--declare-lost <attempt>``
+  command continues exactly one replacement; a run without it is refused with
+  ``declared-lost`` (also exit 4) and starts no reset. Repeated after the replacement
+  committed, the same command only resumes or confirms that replacement;
 - ``outcome: unknown (attempt reference: <attempt>.<xid>)`` (exit 3): do not run the reset
   again before ``--check <attempt>.<xid>`` reports ``committed`` or ``not changed``.
 
@@ -89,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
         installation = keyring_reset.installation_id()
         _say(f"Identity key ring reset for installation {installation}.")
         _say("Every TOTP secret, recovery code and session will be revoked.")
+        if args.declare_lost is not None:
+            _declaration_notice(ring, args.declare_lost)
         typed = prompt_line("Type the installation id to confirm: ")
     except keyring_reset.ResetRefusedError as exc:
         reason = exc.reason
@@ -116,6 +127,8 @@ def _run(ring: Path, typed: str, *, declare_lost: str | None = None) -> int:
             "Do not run the reset again yet. Check first with: "
             f"python -m identity.keyring_reset_cmd --check {exc.attempt}.{exc.xid}"
         )
+        if exc.declared:
+            _say(f"declared lost: {exc.declared} (declaration recorded)")
         return 3
     except keyring_reset.ResetRefusedError as exc:
         if exc.after_commit:
@@ -123,6 +136,8 @@ def _run(ring: Path, typed: str, *, declare_lost: str | None = None) -> int:
             stage = f"; stage {exc.stage}" if exc.stage else ""
             _say(f"outcome: committed, {state} ({exc.reason}{stage}); run the command again")
             return 5
+        if exc.declared:
+            return _declared_only(ring, exc)
         return _not_changed(exc.reason)
     if result.action == "already-complete":
         _say(f"outcome: already complete (reset {result.attempt})")
@@ -135,10 +150,37 @@ def _run(ring: Path, typed: str, *, declare_lost: str | None = None) -> int:
             f"outcome: key ring reset; accounts to re-enrol: {result.accounts}; "
             f"sessions revoked: {result.sessions}"
         )
-        if result.lost:
-            _say(f"declared lost: {result.lost}")
+    if result.lost:
+        how = "by this run" if result.declaration == "recorded" else "by an earlier run"
+        _say(f"declared lost: {result.lost} (declaration recorded {how})")
     _say("Re-enrol each account with: python -m identity.recover <username>")
     return 0
+
+
+def _declaration_notice(ring: Path, attempt: str) -> None:
+    """DEC-029 (PO-011): the attempt and the consequences, before the confirmation."""
+    from identity import keyring_reset
+
+    record = keyring_reset.lost_record_of(ring, attempt).name
+    _say(f"You declare the activated ring of reset {attempt} lost.")
+    _say(f"Its transaction record is kept as {record} (never removed automatically).")
+    _say("A replacement reset then revokes every credential again; the ring now in place")
+    _say("is moved aside to .<ring>.retired-<new attempt> and kept for your backup review.")
+
+
+def _declared_only(ring: Path, exc: Exception) -> int:
+    """F-065: the declaration is on disk, the credentials are unchanged. Exit 4."""
+    from identity import keyring_reset
+
+    assert isinstance(exc, keyring_reset.ResetRefusedError)  # noqa: S101
+    keyring_reset.abort(exc.reason)  # the database is unchanged: the abort event is true
+    stage = f"; stage {exc.stage}" if exc.stage else ""
+    _say(f"outcome: declaration recorded, credentials not changed ({exc.reason}{stage})")
+    synced = "" if exc.declaration == "recorded" else ", not yet synced"
+    record = keyring_reset.lost_record_of(ring, exc.declared).name
+    _say(f"declared lost: {exc.declared} (record kept as {record}{synced})")
+    _say(f"Repeat the same command to continue: --declare-lost {exc.declared}")
+    return 4
 
 
 def _not_changed(reason: str) -> int:

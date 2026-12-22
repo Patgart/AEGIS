@@ -90,7 +90,8 @@ ADVISORY_KEY = int.from_bytes(
 
 #: Test hook (``None`` in production): called with a point name. Points: ``staged``,
 #: ``xid-recorded``, ``before-commit``, ``committed``, ``retired``, ``renamed``,
-#: ``renamed-synced``, ``xid-removed``, ``activated``.
+#: ``renamed-synced``, ``xid-removed``, ``activated``; for a loss declaration (F-065)
+#: ``declared`` (record renamed) and ``declared-synced``.
 hook: Callable[[str], None] | None = None
 
 
@@ -116,6 +117,7 @@ class ResetRefusedError(Exception):
             "filesystem-error",
             "interrupted",
             "not-pending",
+            "declared-lost",
         }
     )
 
@@ -135,6 +137,14 @@ class ResetRefusedError(Exception):
         #: the rename); empty when the failure is not an activation failure.
         self.stage = ""
         self.attempt = ""
+        #: F-065 (COORD-20261222-PO-012): the attempt whose loss declaration is on disk
+        #: (``.<ring>.lost-<attempt>.xid``) although no replacement committed. The filesystem
+        #: then differs from before the run while every credential is unchanged; the same
+        #: ``--declare-lost <attempt>`` command continues. ``declaration`` says how sure:
+        #: ``recorded`` (renamed and synced) or ``unsynced`` (renamed, the sync failed: a
+        #: crash may undo it, and the repeated declaration then records it again).
+        self.declared = ""
+        self.declaration = ""
 
 
 class ResetUncertainError(Exception):
@@ -145,6 +155,7 @@ class ResetUncertainError(Exception):
         super().__init__(f"{attempt}.{xid}")
         self.attempt = attempt
         self.xid = xid
+        self.declared = ""  # the declared-lost attempt this uncertain reset would replace
 
 
 @dataclass(frozen=True)
@@ -164,6 +175,9 @@ class Prepared:
     xid: int | None = None
     declare_lost: str | None = None  # the pending attempt the operator declared lost
     lost: str | None = None  # set when that declaration was applied
+    #: ``recorded`` when this run recorded the declaration, ``already-recorded`` when an
+    #: earlier run did (F-065: the repeated command continues, never revokes twice).
+    declaration: str = ""
     _locks: list[Callable[[], None]] = field(default_factory=list, repr=False)
 
     def release(self) -> None:
@@ -180,6 +194,7 @@ class Result:
     accounts: int = 0
     sessions: int = 0
     lost: str | None = None  # the declared-lost attempt this reset replaced
+    declaration: str = ""  # "recorded" (by this run) or "already-recorded" (F-065)
 
 
 # --- paths ----------------------------------------------------------------------------------
@@ -409,7 +424,18 @@ def _decide(prepared: Prepared) -> None:
     ring = prepared.ring
     marker = latest_marker()
     stagings = _stagings(ring)
+    named = prepared.declare_lost
     if marker is not None:
+        declared = _declaration_state(ring, marker.attempt)  # "pending", "declared" or ""
+        # F-065: a declaration of an earlier attempt that this marker's reset replaced. The
+        # same --declare-lost command repeated after the replacement committed resumes that
+        # replacement (activate, confirm or already complete); it never revokes again.
+        replaced = _replaced_by(ring, marker)
+        repeat = named is not None and named == replaced
+        if repeat:
+            prepared.lost, prepared.declaration = replaced, "already-recorded"
+        elif named is not None and declared != "declared" and named != marker.attempt:
+            raise ResetRefusedError("not-pending")  # names an attempt that is not pending
         current = _loaded_active(ring)
         held = _loaded_keys(ring)
         if current != marker.key_id and marker.key_id in held:
@@ -419,7 +445,11 @@ def _decide(prepared: Prepared) -> None:
         if current == marker.key_id:
             if stagings.get(marker.attempt) is not None:
                 raise ResetRefusedError("ambiguous-state")  # active AND still staged
-            if prepared.declare_lost is not None:
+            if declared == "declared":
+                # Declared lost, yet the ring reads back with that key (restored by hand?):
+                # the operator decides; nothing is changed (ADR-034 D9 operator resolution).
+                raise ResetRefusedError("ambiguous-state")
+            if named is not None and not repeat:
                 raise ResetRefusedError("ring-usable")  # the activated ring reads back
             prepared.action, prepared.attempt, prepared.marker = (
                 "already-complete",
@@ -430,20 +460,18 @@ def _decide(prepared: Prepared) -> None:
             _discard_settled(ring, stagings, keep=None)
             return
         if marker.attempt in stagings:
-            if prepared.declare_lost is not None:
+            if (named is not None and not repeat) or declared == "declared":
                 raise ResetRefusedError("ambiguous-state")  # nothing was activated yet
             prepared.action, prepared.attempt, prepared.marker = "activate", marker.attempt, marker
             prepared.key_id = marker.key_id
             others = {a: p for a, p in stagings.items() if a != marker.attempt}
             _discard_settled(ring, others, keep=None)
             return
-        if pending_confirmation(ring, marker.attempt):
+        if declared == "pending":
             # Renamed onto the ring path but never read back (F-061). A re-run only confirms
             # this attempt; it never authorises another revocation. Only the operator's
             # explicit declaration that this activated ring is lost (``declare_lost``) does.
-            if prepared.declare_lost not in (None, marker.attempt):
-                raise ResetRefusedError("not-pending")  # names another attempt
-            if prepared.declare_lost is None:
+            if named is None or repeat:
                 prepared.action, prepared.attempt = "confirm", marker.attempt
                 prepared.marker = marker
                 prepared.key_id = marker.key_id
@@ -452,10 +480,29 @@ def _decide(prepared: Prepared) -> None:
                 raise ResetRefusedError("ring-usable")
             _discard_settled(ring, stagings, keep=None)
             _record_loss(ring, marker.attempt)
-            prepared.lost = marker.attempt
+            prepared.lost, prepared.declaration = marker.attempt, "recorded"
             prepared.marker = marker
             return
-    if prepared.declare_lost is not None:
+        if declared == "declared":
+            # F-065: the declaration is on disk, its replacement never committed (a failure
+            # after the record was kept and before the replacement's commit). Only the same
+            # declaration continues; a plain run must not start an undeclared reset, and the
+            # declaration is never applied twice.
+            if named != marker.attempt:
+                refused = ResetRefusedError("declared-lost" if named is None else "not-pending")
+                refused.declared, refused.declaration = marker.attempt, "recorded"
+                raise refused
+            if assess(ring) == "usable":
+                raise ResetRefusedError("ring-usable")
+            _discard_settled(ring, stagings, keep=None)
+            prepared.lost, prepared.declaration = marker.attempt, "already-recorded"
+            prepared.marker = marker
+            return
+        if repeat:
+            # The replacement committed, but its staging and record are gone and the ring
+            # does not hold its key: the replacement's own loss, never the earlier one.
+            raise ResetRefusedError("not-pending")
+    if named is not None:
         raise ResetRefusedError("not-pending")  # no unconfirmed activation to declare lost
     # No pending activation: a new reset is only for a ring that is not usable.
     state = assess(ring)
@@ -465,19 +512,72 @@ def _decide(prepared: Prepared) -> None:
     prepared.marker = marker
 
 
+def _declaration_state(ring: Path, attempt: str) -> str:
+    """``pending`` (the transaction record is beside the ring: activation unconfirmed),
+    ``declared`` (only the kept lost record exists: the operator declared it lost) or ``""``
+    (neither). Both at once, or anything that is not a plain file, is refused."""
+    found = []
+    for path in (xid_file_of(ring, attempt), lost_record_of(ring, attempt)):
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            found.append(False)
+            continue
+        except OSError:
+            raise ResetRefusedError("ambiguous-state") from None
+        if not stat.S_ISREG(info.st_mode):
+            raise ResetRefusedError("ambiguous-state")
+        found.append(True)
+    if all(found):
+        raise ResetRefusedError("ambiguous-state")
+    return "pending" if found[0] else "declared" if found[1] else ""
+
+
+def _replaced_by(ring: Path, marker: Marker) -> str | None:
+    """The attempt that the marker's reset replaced after a loss declaration: the previous
+    completed reset, when its lost record is kept. ``None`` otherwise."""
+    try:
+        previous = (
+            SecurityEvent.objects.filter(
+                action=SecurityEvent.Action.KEYRING_RESET_COMPLETED, id__lt=marker.event_id
+            )
+            .order_by("-id")
+            .values_list("request_id", flat=True)
+            .first()
+        )
+    except Exception:
+        raise ResetRefusedError("database-error") from None
+    if previous is None or not ATTEMPT.match(previous):
+        return None
+    return previous if os.path.lexists(lost_record_of(ring, previous)) else None
+
+
 def _record_loss(ring: Path, attempt: str) -> None:
     """Keep the declared-lost attempt's transaction record as evidence under another name;
-    afterwards the attempt is no longer pending and a new reset may proceed."""
+    afterwards the attempt is no longer pending and a new reset may proceed.
+
+    F-065: a failure is reported with what is on disk, never as "not changed" once the
+    rename happened: ``declared`` names the attempt and ``declaration`` is ``unsynced`` (the
+    rename happened, its sync failed). The repeated command continues either way."""
     target = lost_record_of(ring, attempt)
+    stage = "declare"
     try:
-        if target.exists() or target.is_symlink():
-            raise ResetRefusedError("ambiguous-state")
         os.rename(xid_file_of(ring, attempt), target)
+        stage = "declare-sync"
+        _at("declared")
         _fsync_dir(ring.parent)
-    except ResetRefusedError:
-        raise
-    except OSError:
-        raise ResetRefusedError("filesystem-error") from None
+        _at("declared-synced")
+    except OSError as exc:
+        log.error(
+            "identity: key ring reset: loss declaration failed (stage=%s, %s)",
+            stage,
+            type(exc).__name__,
+        )
+        refused = ResetRefusedError("filesystem-error")
+        refused.stage = stage
+        if os.path.lexists(target):
+            refused.declared, refused.declaration = attempt, "unsynced"
+        raise refused from None
     log.warning("identity: key ring reset: unconfirmed activation of %s declared lost", attempt)
 
 
@@ -613,11 +713,11 @@ def stage(prepared: Prepared) -> str:
             os.fsync(handle.fileno())
         _fsync_dir(staging)
         _fsync_dir(prepared.ring.parent)
+        prepared.key_id = kid
+        _at("staged")
     except OSError as exc:
         log.error("identity: key ring reset: staging failed (%s)", type(exc).__name__)
         raise ResetRefusedError("filesystem-error") from None
-    prepared.key_id = kid
-    _at("staged")
     return kid
 
 
@@ -854,7 +954,13 @@ def run(
                 exc.attempt = prepared.attempt
                 raise
             action = "confirmed" if pending else "already-complete"
-            return Result(action, prepared.attempt, prepared.key_id)
+            return Result(
+                action,
+                prepared.attempt,
+                prepared.key_id,
+                lost=prepared.lost,
+                declaration=prepared.declaration,
+            )
         if prepared.action == "activate":
             try:
                 activate(prepared)
@@ -863,18 +969,51 @@ def run(
                 exc.attempt = prepared.attempt
                 raise
             assert prepared.key_id is not None  # noqa: S101
-            return Result("activated", prepared.attempt, prepared.key_id)
-        kid = stage(prepared)
-        accounts, sessions = commit(prepared, clock=clock)
+            return Result(
+                "activated",
+                prepared.attempt,
+                prepared.key_id,
+                lost=prepared.lost,
+                declaration=prepared.declaration,
+            )
+        try:
+            kid = stage(prepared)
+        except ResetRefusedError as exc:
+            _declared_before_commit(exc, prepared, "stage")
+            raise
+        try:
+            accounts, sessions = commit(prepared, clock=clock)
+        except ResetRefusedError as exc:
+            _declared_before_commit(exc, prepared, "commit")
+            raise
+        except ResetUncertainError as exc:
+            exc.declared = prepared.lost or ""
+            raise
         try:
             activate(prepared)
         except ResetRefusedError as exc:
             exc.after_commit = True
             exc.attempt = prepared.attempt
             raise
-        return Result("reset", prepared.attempt, kid, accounts, sessions, lost=prepared.lost)
+        return Result(
+            "reset",
+            prepared.attempt,
+            kid,
+            accounts,
+            sessions,
+            lost=prepared.lost,
+            declaration=prepared.declaration,
+        )
     finally:
         prepared.release()
+
+
+def _declared_before_commit(exc: ResetRefusedError, prepared: Prepared, stage: str) -> None:
+    """F-065: a replacement that failed before its commit leaves every credential unchanged,
+    but the declaration it continues is on disk: report both, never "not changed"."""
+    if prepared.lost is not None:
+        exc.declared, exc.declaration = prepared.lost, "recorded"
+        exc.stage = exc.stage or stage
 
 
 def reconcile(attempt: str, xid: int, conninfo: dict[str, str] | None = None) -> str:
