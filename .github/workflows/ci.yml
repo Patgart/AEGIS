@@ -116,6 +116,13 @@ jobs:
       - name: K1 component record fixtures (F-069, COORD-20261222-PO-017)
         run: python3 -I -B ../deploy/tests/k1-inventory-test.py
 
+      - name: WP-009 backup manifest rules (F-070, COORD-20261222-PO-018; synthetic, discovery only)
+        run: |
+          python3 -I -B ../docs/architecture/wp-009-evidence/check_manifests.py
+          python3 -I -B ../docs/architecture/wp-009-evidence/f070_mutations.py
+          uv run --project ../backend ruff check ../docs/architecture/wp-009-evidence
+          uv run --project ../backend ruff format --check ../docs/architecture/wp-009-evidence
+
       - name: Image layer inventory fixtures (COORD-20261220-PO-002)
         run: python3 -I ../deploy/tests/layer-inventory-test.py
 

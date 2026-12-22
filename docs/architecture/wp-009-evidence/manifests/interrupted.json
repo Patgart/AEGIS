@@ -2,8 +2,9 @@
  "case": "A previous restore into this target stopped at 'restoring' (T-6)",
  "expect": "interrupted-restore",
  "format": "aegis-backup/1",
- "created": "2026-12-22T16:00:00Z",
  "kind": "full",
+ "set_id": "00000000-0000-4000-9000-000000000001",
+ "created": "2026-12-22T16:00:00Z",
  "release": {
   "name": "0.1.0-synthetic",
   "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
@@ -12,9 +13,12 @@
  "binding": {
   "installation_id": "00000000-0000-4000-8000-000000000001",
   "maintenance": {
+   "installer_lock": true,
+   "journal": "none",
    "writers_stopped": true,
    "workers_quiesced": true,
-   "journal": "none"
+   "proxy_stopped": true,
+   "host_mutations_blocked": true
   }
  },
  "members": [
@@ -29,9 +33,14 @@
    "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
   },
   {
-   "name": "keys.enc",
+   "name": "keyring.tar",
    "bytes": 2048,
    "sha256": "affd40d7e24f1259fbe49c5879795c1fc68c839bc503a3e6fb8514cb9ec84b5b"
+  },
+  {
+   "name": "caddy.tar",
+   "bytes": 6144,
+   "sha256": "fb32021b9bcbd715b220e9e858ada1f85d24d0810523cdab6ceb0cb0f70cfce6"
   }
  ],
  "database": {
@@ -47,48 +56,72 @@
  },
  "keyring": {
   "active_id": "a1b2c3d4e5f60718",
-  "keys": [
+  "live_ids": [
    "a1b2c3d4e5f60718"
   ],
-  "marker_event": 1042,
-  "retired": [
+  "historical": [
    {
     "attempt": "kr1-00000000000000000000000000000007",
-    "keys": [
+    "state": "retired",
+    "ids": [
      "0f1e2d3c4b5a6978"
     ]
    }
   ],
+  "marker_event": 1042,
   "declared_lost": [],
   "pending_activation": []
  },
  "encryption": {
-  "scheme": "proposal-E1-age-x25519",
-  "recipients": [
-   "age1synthetic0recipient0not0a0real0key"
-  ]
+  "scheme": "D3-open",
+  "note": "authenticated encryption of the whole set; E1 or E2 per D-3",
+  "recipient_policy_sha256": "4c6d2b32370ff150e62bf43d09a708757bd49c2a2367cf070be927099156d7cc"
  },
  "observed": {
-  "members": {
-   "db.dump": {
+  "members": [
+   {
+    "name": "db.dump",
     "bytes": 48213,
     "sha256": "387046171e29f82d8e1ef53e3225f1a8dc725085219a323c73c58cddf3568a43"
    },
-   "config.tar": {
+   {
+    "name": "config.tar",
     "bytes": 9216,
     "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
    },
-   "keys.enc": {
+   {
+    "name": "keyring.tar",
     "bytes": 2048,
     "sha256": "affd40d7e24f1259fbe49c5879795c1fc68c839bc503a3e6fb8514cb9ec84b5b"
+   },
+   {
+    "name": "caddy.tar",
+    "bytes": 6144,
+    "sha256": "fb32021b9bcbd715b220e9e858ada1f85d24d0810523cdab6ceb0cb0f70cfce6"
    }
-  },
+  ],
   "dump_installation_id": "00000000-0000-4000-8000-000000000001",
   "config_installation_id": "00000000-0000-4000-8000-000000000001",
   "dump_newest_reset_event": 1042,
   "event_key_id": "a1b2c3d4e5f60718",
-  "referenced_key_ids": [
-   "a1b2c3d4e5f60718",
+  "keyring": {
+   "active_id": "a1b2c3d4e5f60718",
+   "live_ids": [
+    "a1b2c3d4e5f60718"
+   ],
+   "historical": [
+    {
+     "attempt": "kr1-00000000000000000000000000000007",
+     "ids": [
+      "0f1e2d3c4b5a6978"
+     ]
+    }
+   ]
+  },
+  "live_referenced_ids": [
+   "a1b2c3d4e5f60718"
+  ],
+  "historical_referenced_ids": [
    "0f1e2d3c4b5a6978"
   ],
   "restore_journal": "restoring"

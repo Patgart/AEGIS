@@ -1,0 +1,47 @@
+{
+ "case": "Configuration set: config.tar only; no database, key ring or proxy state (kind configuration)",
+ "expect": "ok",
+ "format": "aegis-backup/1",
+ "kind": "configuration",
+ "set_id": "00000000-0000-4000-9000-000000000001",
+ "created": "2026-12-22T16:00:00Z",
+ "release": {
+  "name": "0.1.0-synthetic",
+  "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
+  "image_id": "sha256:25d904824a3610fa63797fad1cf8cd182f84853144744af7050b9552dbfb0868"
+ },
+ "binding": {
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "maintenance": {
+   "installer_lock": true,
+   "journal": "none",
+   "writers_stopped": true,
+   "workers_quiesced": true,
+   "proxy_stopped": true,
+   "host_mutations_blocked": true
+  }
+ },
+ "members": [
+  {
+   "name": "config.tar",
+   "bytes": 9216,
+   "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
+  }
+ ],
+ "encryption": {
+  "scheme": "D3-open",
+  "note": "authenticated encryption of the whole set; E1 or E2 per D-3",
+  "recipient_policy_sha256": "4c6d2b32370ff150e62bf43d09a708757bd49c2a2367cf070be927099156d7cc"
+ },
+ "observed": {
+  "members": [
+   {
+    "name": "config.tar",
+    "bytes": 9216,
+    "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
+   }
+  ],
+  "config_installation_id": "00000000-0000-4000-8000-000000000001",
+  "restore_journal": null
+ }
+}
