@@ -197,6 +197,26 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029 — DEV-057 isolated correction decisions (2026-12-22 UTC)
+
+PO approves [DEV-057](https://github.com/Patgart/AEGIS/commit/bad4a74be8fda025f09412f4a6c455c4488ad0d4fdd1758bfa6ef3e2783793cc) exit 5 stages and distinction between pre-rename and unconfirmed activation. A transient injected read-back failure alone does not establish restart safety. Require continuing failure across processes and exact transaction records under [PO-008 through PO-010](AGENT_COORDINATION.md#coord-20261222-po-008--reset-corrections-and-design-review). Approve 503 identity-unavailable for failed audit at password verification in draft revision 6. Keep revision 5 authoritative. Close F-062 and F-063 in reviewed scope only.
+
+### DEC-030 — Provenance and audit controls (2026-12-22 UTC)
+
+PO reviewed [DEV-058](https://github.com/Patgart/AEGIS/commit/9d06af845b328dc820ebdf5983a4f68a0835a5ba984e6adf87eb0fec6a46294b). Keep E1–E7 including equal times for the current single-time writer. Equality is a consistency check. Historical trust requires separate verification before migration. Distinguish no proven administrator from a restricted one. Never grant via ordinary recovery. Require separate repair design.
+
+Prefer additive typed actor and subject columns with constraints, retain existing id ordering, omit duplicate sequence absent demonstrated need. Preserve populated fields on rollback or fix forward. Accept host login UID as a source when trusted and available, explicit unknown otherwise. No asserted environment identity. Retain identity-unavailable for state transitions with a recovery counterpart. For ordinary denied reads test one sanitised sample per principal per minute with an installation cap of 60/minute and bounded anonymous bucket. Count all denials. Do not sample required administrative events.
+
+Approve direction for removing app mutation privileges and isolating maintenance behind a NOLOGIN role. Require explicit public execute denial, safe fixed search path, narrow owner and no direct table deletion. INSERT still permits forged evidence. Prove trusted marker and enrolment writes and sequence protection before reliance. Pin newest reset, open attempts and all relevant enrolment evidence until migration disposition. Retention must never turn ambiguity into a grant. Minimise retained personal fields. Review retention and restore proof before schema approval. DEC-031 remains open.
+
+### DEC-032 — Outbound inventory direction (2026-12-22 UTC)
+
+PO reviewed DEV-058. Require central application allowlisting with address validation at connection and every redirect, plus enforceable network isolation. Include Caddy egress under ADM-022, distinguish operator host pulls. Inventory ACME follow-up destinations and certificate status traffic. Proxy resolution cannot bypass policy. Prefer existing infrastructure. No mandatory egress service or new client approved. Compare standard library and maintained alternatives against local fixtures before selection.
+
+### DEV-058 — Secret scan and readiness (2026-12-22 UTC)
+
+PO inspected commit 8784248 R15 real-event test line 54. The reported expression constructs a disposable synthetic password with fresh random bytes at runtime. Accept only the exact historical fingerprint added at 9d06af8. No general exclusion. 51024472694 belongs to 5ee3cf7, a descendant of 8784248. Require successful scan before push. DEC-060 gives zero applicable Critical/High across both handoffs. Release independent work under [PO-008 through PO-010](AGENT_COORDINATION.md#coord-20261222-po-008--reset-corrections-and-design-review). F-018 scope unchanged.
+
 ### DEC-029 — Isolated recovery review (2026-12-22 UTC)
 
 PO reviewed ADR-034 D9/D10 at [DEV-054](https://github.com/Patgart/AEGIS/commit/1ab71dc21e0f84c11e4923c0a1d093cd980c63fe56fbd4a5b9fd85d265681e50). F-058 closed. Migration 0004 and guard retained. Changes Requested for reset and audit under [PO-005 through PO-007](AGENT_COORDINATION.md#coord-20261222-po-005--recovery-and-audit-review). Accept no-other-client check as an isolated preflight only. A connection snapshot cannot prevent a new arrival. Require stopped services and exclusion through activation in O1. Require installation ID when installed, database name/OID only for isolated tests. Keep exit 5 for committed but incomplete or unverified activation with precise stage reporting. Preserve newest completed reset by insertion ID across retention and restore. Refuse uncertain cleanup. No implementation acceptance of I3c or exposure.
