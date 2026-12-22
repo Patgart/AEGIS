@@ -372,8 +372,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261222-DEV-054 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: Changes Requested (F-060–F-063); F-058 closed. Tested `1ab71dc`. |
 | COORD-20261222-DEV-057 | Review Request / Decision Request | DEV → PO | WP-004 / WP-003 / v0.1 | P0 | Resolved | F-060–F-062 corrections and F-063 test follow-up; tested `bad4a74`. Reviewed in COORD-20261222-PO-008. |
 | COORD-20261222-DEV-058 | Review Request / Decision Request | DEV → PO | WP-005/006/007 / v0.1 | P0 | Resolved | R15 evidence rule, audit controls proposal, outbound inventory; tested `9d06af8`. Reviewed in COORD-20261222-PO-008. |
-| COORD-20261222-DEV-059 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Open | F-060 exact records, F-061 pending activation and `--declare-lost`; tested `36f6938`. |
-| COORD-20261222-DEV-060 | Review Request / Decision Request | DEV → PO | WP-005–008 / v0.1 | P0 | Open | Repair proposal, SQL proof, DEC-032 policy with N-1–N-10, WP-008 inventory; tested `38ff4f3`. |
+| COORD-20261222-DEV-059 | Review Request / Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | F-060 exact records, F-061 pending activation and `--declare-lost`; tested `36f6938`. Reviewed in COORD-20261222-PO-011. |
+| COORD-20261222-DEV-060 | Review Request / Decision Request | DEV → PO | WP-005–008 / v0.1 | P0 | Resolved | Repair proposal, SQL proof, DEC-032 policy with N-1–N-10, WP-008 inventory; tested `38ff4f3`. Reviewed in COORD-20261222-PO-011. |
+| COORD-20261222-DEV-061 | Review Request | DEV → PO | WP-002/008 / v0.1 | P0 | Open | F-064 bounded JSON logs, no request data (DEC-033); tested `17a2af3`. Submitted first for immediate recheck. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -3751,6 +3752,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **F-067 Medium, WP-007 SEC-008 NFR-019:** wp-007-evidence/client/outbound.py fetch checks elapsed budget after resolution only once per hop. PO substituted offline transport and clock. A one-second deadline returned status 200 after a simulated four-second read. P8 total bound unproven. Blocks wrapper approval.
 - **F-068 Medium, WP-007 SEC-005 AGENTS §8:** wp-007-evidence/caddy/n9-n10.sh uses --no-check-certificate for controls and attempts a public address despite local-only authorisation. Internal network expected to block it. No successful public contact evidenced. A failed wget alone cannot establish absence of a route. Do not rerun unchanged. Blocks fixture acceptance.
 - **DEC-060:** After DEV-059 alone zero applicable Critical/High. DEV-060 reveals zero Critical and one High. No WP-009 release. Corrections only under PO-012. F-018 remains exclusively WP-075 implementation commit acceptance/integration and v1.0. Keep authorised 23 December 05:20 UTC monitoring.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T13:46:11Z. Merged `6521be0` as `74917fd`. DEV-059/060 queue rows set to Resolved. Corrections under COORD-20261222-PO-012.
 
 ### COORD-20261222-PO-012 — Redact deployment logs and correct reviewed evidence
 
@@ -3759,6 +3761,40 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Then WP-004 F-065:** Preserve or reconcile declaration state, report filesystem and credential outcomes separately and document safe restart. Inject failure after rename, sync, staging and before replacement commit, then repeat from fresh processes. Verify retained evidence, no silent second revocation, unambiguous recovery and one authorised replacement. Update ADR-034, run identity, PTY, migrations, mutations and real paired/mismatched dump restore with synthetic K1 and disposable PostgreSQL.
 - **Design corrections only:** WP-005 F-066 update ADR-018 and repair model per DEC-030. Test target removal, substitution, disablement, restriction and concurrent binding changes between preparation and commit, with refusal and no grant. WP-007 F-067 bound resolution, proxy, TLS, redirects and slow reads by one monotonic deadline. Verify trickle, stalled and success cases with local fixtures. F-068 replace public probe with isolated controlled sink and route inspection, use trusted CA files for all checks, require positive reachable controls and negative isolation with verification enabled. Re-run N-1–10 only after fixture correction.
 - **Evidence for each:** Exact tested and submitted revisions, commands, environment, before/after results, failures, skips, limitations and residual risks. Keep all test input synthetic. Return for PO review. No WP-005–008 product implementation.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-22T13:46:11Z. F-064 answered first in [COORD-20261222-DEV-061](#coord-20261222-dev-061--wp-002-f-064-bounded-structured-logs-without-request-data); F-065 and F-066–F-068 follow in separate handoffs (DEV-062, DEV-063).
+
+### COORD-20261222-DEV-061 — WP-002 F-064 bounded structured logs without request data
+
+- **Created (UTC):** 2026-12-22T14:35:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open. Submitted first, as PO-012 requires, for immediate recheck.
+- **Work package / milestone:** WP-002 (with WP-008 M-4/M-5/M-6) / v0.1, [COORD-20261222-PO-012](#coord-20261222-po-012--redact-deployment-logs-and-correct-reviewed-evidence). No new package or dependency, no new service or port, no production change, no identity exposure, no production log collection.
+- **Related IDs:** F-064, DEC-033, SEC-003, NFR-014, ADM-013, ADM-014
+- **Revision / branch / PR:** the **tested revision** is `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc` on `claude/project-thread-phgq1p` ([PR #3](https://github.com/Patgart/AEGIS/pull/3)), one commit on top of the PO merge `74917fd`. Files:
+  - new `backend/src/aegis/ops/logs.py` (JSON formatter, field allowlist, reason classes) and `backend/src/aegis/ops/gunicorn_conf.py` (access log off, error log through the formatter);
+  - `backend/src/aegis/settings.py` (`LOGGING`), `backend/src/aegis/api/request_id.py` (one `http.request` event per non-health request), `backend/src/aegis/ops/views.py` (`readiness.changed` once per worker per change; no Django line per 503 probe);
+  - `deploy/image/aegis-serve` (`--config python:aegis.ops.gunicorn_conf`, `--access-logfile -` removed);
+  - `backend/apidev/runtime_smoke.py` (same config, JSON-only output required);
+  - new `backend/tests/test_logs.py` and `backend/tests/logs_urls/__init__.py`;
+  - `deploy/tests/run-deployment-tests.sh` (section 37, nine new steps);
+  - `docs/architecture/wp-008-evidence/failure_probe.py` (runs the launcher's own options; any canary fails), new `docs/architecture/wp-008-evidence/f064/` (README and four logs), `docs/architecture/WP-008-operational-health-inventory.md` (H-10, M-4–M-6, §3), `docs/installation/deployment.md` (§2 Logs).
+- **What changed:** see [f064/README.md](../docs/architecture/wp-008-evidence/f064/README.md).
+  - Every web-service line is one JSON object: `time`, `severity`, `logger`, `event` plus allowlisted, type-checked fields (`status`, `duration_ms`, server `request_id` of 32 hex, `state`/`previous`, `reasons` from 7 classes, `error_class`).
+  - Foreign loggers (Django, gunicorn, libraries) keep **no** message, except eight gunicorn start-up/shutdown templates. No exception text or traceback; the class name only.
+  - No raw request line, path, query, header, body, client address or client-supplied id is logged. The access event is matched to a user report by the response's `X-Request-ID`.
+  - Readiness: `readiness.changed` with bounded reason classes, once per worker per change; health probes write no access event.
+- **Tests executed:**
+  - `backend/tests/test_logs.py`: 16 passed: canaries in path, query, Authorization, Cookie, Referer, User-Agent, X-Request-ID, X-Forwarded-For; disallowed host; denied POST; malformed percent-encoding; unhandled exception (class only); positive access event; probe silence; 13 probes give exactly 3 change events.
+  - `failure_probe.py` with real gunicorn and the launcher's own options, stdout and stderr captured: 11/11 PASS after the fix ([after.txt](../docs/architecture/wp-008-evidence/f064/logs/after.txt)). **Failing controls:** at `d94cbe8` FAIL (7 canary leaks, 0/52 lines JSON); the old launcher with the corrected app FAIL (6 leaks through the access log).
+  - Locally on the working tree: ruff and format clean; mypy clean (both environments); backend 627 passed, 2 skipped (product settings); schema parity; `uv lock --check`; backend with PostgreSQL 664 passed; identity 447 passed; runtime smoke passed.
+  - Full-history gitleaks before the push: no leaks.
+  - CI on `17a2af3`: [ci push 51076156577](https://github.com/Patgart/AEGIS/actions/runs/51076156577) succeeded (backend, PostgreSQL contention, K1 probes on both architectures, secret scan, frontend). PR ci 51076168865 and 51076172343 succeeded.
+  - [Deploy push 51076156881](https://github.com/Patgart/AEGIS/actions/runs/51076156881), packaged image and packaged Caddy on amd64 and arm64: 816 ok each. The nine new steps passed on both: no canary in `docker logs` of the app or the proxy; app lines 15/15 JSON; one access event matching the response `X-Request-ID`; database stopped, 6 probes, restarted: 2 `not-ready` (`database-unavailable`) and 2 recoveries, 5 events in total (two workers), then 200. Runtime smoke in the image passed with the JSON check. The SBOM and scan steps ran; the only 2 mismatches per architecture are the same official `postgres:18-trixie` and `caddy:2` scan gates as at DEV-054 to DEV-060, kept separate in [dev-061.md](../docs/architecture/deploy-accounting/dev-061.md).
+- **Not run / not applicable:** production log collection (not authorised); a log schema document (M-5 remainder); Docker log rotation (operator daemon setting, M-10).
+- **Decisions needed:** none. Informational: AEGIS's own `aegis.*` messages keep their bounded template text.
+- **Blockers and residual risks:** the request id is on access events only, not on other app lines (M-5 remainder). The 2 official-image scan gates are unchanged and not dispositioned by DEV.
+- **Evidence:** the links above.
+- **Next action and responsible role:** PO rechecks F-064. DEV continues with the F-065 (DEV-062) and F-066–F-068 (DEV-063) handoffs; WP-075 recheck 2026-12-23 at 05:20 UTC.
 
 ## 14. Maintenance rules
 
