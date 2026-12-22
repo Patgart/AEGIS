@@ -18,6 +18,15 @@ back; if echo cannot be switched off, or is still on, the command stops before t
 is shown and before anything is read (``echo-unavailable``). There is no fallback to visible
 input (unlike ``getpass``, which warns and then reads with echo on).
 
+Interruptible input (F-058, COORD-20261222-PO-002): every prompt is read by
+``read_line``, which waits for input with ``select`` in slices of at most ``POLL_SECONDS``
+and reads only when the terminal has data. Python acts on a received SIGINT only between
+bytecodes; a plain blocking ``readline`` could therefore miss a Ctrl-C that arrived just
+before the read started and wait for the next keystroke (DEV-053: 3 of 260 loaded trials).
+With the bounded wait, Ctrl-C ends any prompt within one slice. A line is bounded to
+``MAX_LINE_BYTES`` kept bytes (the rest of an overlong line is read and dropped, so the
+password policy or the code check refuses it).
+
 Outcomes (F-053, design §8), always for this attempt only (``identity.recovery``):
 
 - ``outcome: recovered; sessions revoked at commit: N`` (exit 0): this attempt's commit is
@@ -50,6 +59,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
+import select
 import signal
 import sys
 import termios
@@ -62,6 +72,43 @@ CODE_TRIES = 3
 def _say(text: str = "") -> None:
     sys.stdout.write(text + "\n")
     sys.stdout.flush()
+
+
+POLL_SECONDS = 0.2
+MAX_LINE_BYTES = 4096
+
+
+def read_line(fd: int) -> str:
+    """One line from the terminal ``fd`` without an unbounded blocking call (F-058).
+
+    Waits with ``select`` for at most ``POLL_SECONDS`` at a time, so a pending SIGINT raises
+    ``KeyboardInterrupt`` within one slice; reads only when data is ready. End of input
+    before a line (Ctrl-D on an empty line) raises ``EOFError``. At most ``MAX_LINE_BYTES``
+    bytes are kept; the rest of an overlong line is consumed and dropped.
+    """
+    kept = bytearray()
+    while True:
+        ready, _, _ = select.select([fd], [], [], POLL_SECONDS)
+        if not ready:
+            continue
+        byte = os.read(fd, 1)  # one byte: nothing after the line end is consumed
+        if not byte:
+            if kept:
+                break
+            raise EOFError
+        if byte == b"\n":
+            break
+        if len(kept) < MAX_LINE_BYTES:
+            kept += byte
+    return kept.decode(errors="replace").rstrip("\r")
+
+
+def prompt_line(prompt: str) -> str:
+    """Show ``prompt`` and read one visible line (TOTP code, confirmation) with
+    ``read_line``; replaces ``input()``, whose read is not interruptible in time (F-058)."""
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    return read_line(sys.stdin.fileno())
 
 
 def read_hidden(prompt: str) -> str:
@@ -90,10 +137,7 @@ def read_hidden(prompt: str) -> str:
             raise RecoveryAbortedError("echo-unavailable")
         sys.stdout.write(prompt)
         sys.stdout.flush()
-        line = sys.stdin.readline()
-        if not line:
-            raise EOFError
-        return line.rstrip("\r\n")
+        return read_line(fd)
     finally:
         with contextlib.suppress(termios.error, OSError):
             termios.tcsetattr(fd, termios.TCSAFLUSH, before)
@@ -199,7 +243,9 @@ def main(argv: list[str] | None = None) -> int:
         _say(f"  secret: {prepared.secret_text}")
         _say(f"  uri:    {prepared.uri}")
         for _ in range(CODE_TRIES):
-            if recovery.verify_code(prepared, input("Current code from the new authenticator: ")):
+            if recovery.verify_code(
+                prepared, prompt_line("Current code from the new authenticator: ")
+            ):
                 break
             _say("That code does not match.")
         else:
@@ -208,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
         _say("New recovery codes (shown once; each works once):")
         for code in prepared.recovery_codes:
             _say(f"  {code}")
-        input("Store them, then press Enter to replace the credentials: ")
+        prompt_line("Store them, then press Enter to replace the credentials: ")
     except recovery.RecoveryAbortedError as exc:
         reason = exc.reason
     except KeyboardInterrupt, EOFError:

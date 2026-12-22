@@ -1,0 +1,15 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- /tmp/idk1/bin/python
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: /home/user/AEGIS/backend
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[mismatch-password-mismatch] PASSED [ 43%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[wrong-codes-code-not-verified] PASSED [ 44%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[ctrl-c-password-interrupted] PASSED [ 44%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[ctrl-d-code-interrupted] PASSED [ 44%]
+identity_tests/test_recovery_terminal.py::test_early_endings_change_nothing[ctrl-c-before-commit-interrupted] PASSED [ 44%]
+identity_tests/test_terminal_interrupt.py::test_ctrl_c_ends_a_prompt_whose_read_was_not_interrupted[hidden] PASSED [ 87%]
+identity_tests/test_terminal_interrupt.py::test_ctrl_c_ends_a_prompt_whose_read_was_not_interrupted[line] PASSED [ 87%]
+identity_tests/test_terminal_interrupt.py::test_control_the_previous_blocking_reader_misses_the_signal PASSED [ 87%]
+identity_tests/test_terminal_interrupt.py::test_read_line_keeps_at_most_the_bound_and_consumes_the_rest PASSED [ 87%]
+identity_tests/test_terminal_interrupt.py::test_read_line_returns_a_partial_line_at_end_of_input PASSED [ 88%]
+======================= 349 passed in 165.33s (0:02:45) ========================

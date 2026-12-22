@@ -35,6 +35,7 @@ from identity_tests.support import code_at
 from identity_tests.terminal import Terminal, recover_argv, start
 from identity_tests.test_recovery_terminal import (  # noqa: F401 - fixture import
     aborted,
+    assert_no_leak,
     env,
     operator,  # used through usefixtures below
     shown_secret,
@@ -47,6 +48,8 @@ pytestmark = pytest.mark.usefixtures("fresh_state", "operator")
 TRIALS = int(os.environ.get("AEGIS_CTRL_C_TRIALS", "20"))
 LOAD = int(os.environ.get("AEGIS_CTRL_C_LOAD", "0"))
 WAIT = float(os.environ.get("AEGIS_CTRL_C_WAIT", "10"))
+#: After the F-058 correction (COORD-20261222-PO-002): every trial must end without Enter.
+REQUIRE_END = os.environ.get("AEGIS_CTRL_C_REQUIRE_END") == "1"
 SIGINT_BIT = 1 << (signal.SIGINT - 1)
 RESULTS: list[dict[str, Any]] = []
 
@@ -102,7 +105,11 @@ def db_evidence() -> list[tuple[Any, ...]]:
 def report() -> Any:
     yield
     hung = [r for r in RESULTS if r["hung"]]
-    print(f"\nSUMMARY trials={len(RESULTS)} load={LOAD} wait={WAIT}s hung={len(hung)}")
+    slowest = max((r["seconds"] for r in RESULTS), default=0.0)
+    print(
+        f"\nSUMMARY trials={len(RESULTS)} load={LOAD} wait={WAIT}s hung={len(hung)} "
+        f"slowest={slowest}s require_end={REQUIRE_END}"
+    )
     for case in ("ctrl-c-password", "ctrl-c-before-commit"):
         mine = [r for r in RESULTS if r["case"] == case]
         print(f"SUMMARY {case}: trials={len(mine)} hung={sum(r['hung'] for r in mine)}")
@@ -156,3 +163,8 @@ def test_ctrl_c_right_after_the_prompt(key_ring: Path, load: None, case: str, tr
     print(f"\nTRIAL {record}")
     assert record["credentials_unchanged"], "credentials changed after Ctrl-C"
     assert not record["recovered"], "recovery completed after Ctrl-C"
+    assert record["aborted_events"] == ["interrupted"], "audit is not one bounded abort event"
+    assert_no_leak(term, password, "synthetic-partial")
+    if REQUIRE_END:
+        assert not record["hung"], "the command did not end within the wait without Enter"
+        assert record["exit"] == 1 and record["not_changed_interrupted"]

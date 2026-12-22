@@ -1,0 +1,12 @@
+# F-058 regression test against the PREVIOUS recover.py (HEAD a3e3d88a9fc8, before the fix)
+$ pytest identity_tests/test_terminal_interrupt.py -v
+identity_tests/test_terminal_interrupt.py::test_ctrl_c_ends_a_prompt_whose_read_was_not_interrupted[hidden] FAILED [ 33%]
+identity_tests/test_terminal_interrupt.py::test_ctrl_c_ends_a_prompt_whose_read_was_not_interrupted[line] FAILED [ 66%]
+identity_tests/test_terminal_interrupt.py::test_control_the_previous_blocking_reader_misses_the_signal PASSED [100%]
+E   AssertionError: the prompt did not end after SIGINT
+E   assert False
+E   AssertionError: the prompt ended without KeyboardInterrupt
+E   assert False
+FAILED identity_tests/test_terminal_interrupt.py::test_ctrl_c_ends_a_prompt_whose_read_was_not_interrupted[hidden]
+FAILED identity_tests/test_terminal_interrupt.py::test_ctrl_c_ends_a_prompt_whose_read_was_not_interrupted[line]
+========================= 2 failed, 1 passed in 11.03s =========================
