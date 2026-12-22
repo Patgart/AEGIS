@@ -21,7 +21,7 @@
 | H-7 | Database timeouts | `settings.py` (`connect_timeout: 5`, `CONN_MAX_AGE: 0`) | A silent database gives 503 after 5.1 s (probe F7) | probe F7 |
 | H-8 | Application logging | `settings.py` `LOGGING` (console, INFO) | Plain text. The messages are bounded by convention: error class names and counts; reason codes for CSRF (F-034, `api/boundary.py`); `KeyRingUnavailableError` texts without paths (`identity/keyring.py`) | `identity_tests/test_terminal_diagnostics.py` (secret canary); F-034 tests |
 | H-9 | Secret fields hidden from `repr` | `identity/recovery.py`, `identity/keyring_reset.py` (`field(repr=False)`) | Key ring, secrets, codes and passwords are never shown | `test_terminal_diagnostics.py` |
-| H-10 | Access log | `deploy/image/aegis-serve` (`--access-logfile -`, gunicorn default format) | One line per request **including the query string, Referer and User-Agent** (probe F5) | probe F5 |
+| H-10 | Access log | `deploy/image/aegis-serve` (`--config python:aegis.ops.gunicorn_conf`), `aegis/api/request_id.py`, `aegis/ops/logs.py` | **Corrected for F-064 (PO-012).** gunicorn's access log is off. The app writes one bounded JSON `http.request` event per non-health request: status, duration and the server request ID. Before the correction, the gunicorn default format logged the query string, Referer and User-Agent verbatim | `tests/test_logs.py`, probe F5/F8–F11, deployment section 37 |
 | H-11 | Operator status | `deploy/bundle/aegisctl` `status` | JSON with the home, the current release and the update journal (steps with times; no secrets in the journal by construction) | deployment sections 40–69 |
 | H-12 | Request limits | `api/problems.py` (429 with `Retry-After`), `identity` admission budget | Bounded per window | API and identity tests |
 
@@ -32,9 +32,9 @@
 | M-1 | ADM-013, NFR-014 | **Job runner and job health.** There is no Celery, Valkey or queue (`pyproject.toml`, `compose.yaml`), and job routes are unregistered (`api/urls.py` docstring). The "job" in `tests/test_pg_contention.py` is the migration job lock | grep: no `celery`, `valkey` or `redis` |
 | M-2 | ADM-014, NFR-014 | **Metrics.** No Prometheus endpoint, no counters | grep: no `prometheus` |
 | M-3 | ADM-014, SEC-003 | **Diagnostic bundle.** No collector and no redaction pass. `aegisctl status` is the only operator view | `aegisctl` subcommands |
-| M-4 | SEC-003, NFR-014 | **Access-log redaction.** The query string, Referer and User-Agent are logged verbatim (probe F5, GAP). Today no endpoint takes a secret in the query (the enrolment and sign-in secrets are in bodies), but nothing enforces that | probe F5 |
-| M-5 | NFR-014 | **Structured logs.** Logs are plain text, with no request id in the app's own lines (the CSRF line has one), and no log schema | `settings.LOGGING` |
-| M-6 | ADM-013 | **Readiness failures are not logged** by the app; only the access-log status shows the 503 (probe F6, GAP). An operator sees the reason only by calling `/readyz` | probe F6 |
+| M-4 | SEC-003, NFR-014 | **Closed by F-064 (see H-10).** Was: **access-log redaction.** The query string, Referer and User-Agent are logged verbatim (probe F5, GAP). Today no endpoint takes a secret in the query (the enrolment and sign-in secrets are in bodies), but nothing enforces that | probe F5 |
+| M-5 | NFR-014 | **Partly closed by F-064:** all web service lines are JSON with allowlisted fields and the server request ID on access events. Still open: a request ID on other app lines and a log schema document. Was: **structured logs.** Logs are plain text, with no request id in the app's own lines (the CSRF line has one), and no log schema | `settings.LOGGING` |
+| M-6 | ADM-013 | **Closed by F-064:** `readiness.changed` is logged once per worker per change, with reason classes (probe F6, deployment section 37 outage and recovery). Was: **readiness failures are not logged** by the app; only the access-log status shows the 503 (probe F6, GAP). An operator sees the reason only by calling `/readyz` | probe F6 |
 | M-7 | ADM-013 | **Proxy health check.** The `proxy` service has none, and Caddy's certificate state (ACME failure, expiry) is not surfaced | `compose.yaml` |
 | M-8 | ADM-013 | **Storage metrics.** No database size, volume use or free-space signal | – |
 | M-9 | ADM-013, NFR-019 | **Integration health.** There are no connectors yet. The WP-007 prototype's `Health` shape (`unavailable` + last success) is the proposal | [WP-007 §4a](WP-007-outbound-inventory.md) |
@@ -44,7 +44,11 @@
 
 ## 3. Synthetic failure tests
 
-**Run now** ([failure-probe.txt](wp-008-evidence/logs/failure-probe.txt)): 9 probes; 5 PASS and 4 confirmed GAP.
+**F-064 update (PO-012):** the probe now runs the launcher's own gunicorn options and fails on
+any canary. Results are in [f064](wp-008-evidence/f064/README.md): 11/11 PASS after the
+correction; FAIL against the `d94cbe8` tree and against the old launcher.
+
+**First run, at DEV-060** ([failure-probe.txt](wp-008-evidence/logs/failure-probe.txt)): 9 probes; 5 PASS and 4 confirmed GAP.
 
 - F1 liveness without a database;
 - F2 readiness with the database refused (503 in 0.01 s, class name only);

@@ -169,6 +169,8 @@ def check_gunicorn() -> None:
             "-m",
             "gunicorn",
             "aegis.wsgi",
+            "--config",  # as deploy/image/aegis-serve: no access log, JSON error log (F-064)
+            "python:aegis.ops.gunicorn_conf",
             "--bind",
             f"127.0.0.1:{port}",
             "--workers",
@@ -195,8 +197,18 @@ def check_gunicorn() -> None:
         startup = log.read()
         log.close()
         print(startup, end="", flush=True)
-    errors = [line for line in startup.splitlines() if "[ERROR]" in line or "[CRITICAL]" in line]
+    lines = [line for line in startup.splitlines() if line.strip()]
+    errors = [
+        line for line in lines if '"severity":"error"' in line or '"severity":"critical"' in line
+    ]
+    errors += [line for line in lines if "[ERROR]" in line or "[CRITICAL]" in line]
     check(not errors, f"gunicorn logged no error or critical line {errors}")
+    plain = [line for line in lines if not (line.startswith("{") and line.endswith("}"))]
+    check(not plain, f"every gunicorn and application log line is one JSON object (F-064) {plain}")
+    check(
+        any('"Booting worker with pid: ' in line for line in lines),
+        "gunicorn start-up still reported (allowlisted template)",
+    )
 
 
 def exercise(port: int) -> None:

@@ -750,6 +750,75 @@ step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --res
 step status_is 200 /api/v1/meta
 step status_is 404 /__preview__/ident
 
+note "F-064 / DEC-033: request data never reaches the app or proxy logs; the app writes one bounded JSON access event"
+note "per non-health request; readiness outage and recovery give one change event per worker, not one line per probe"
+F64="f064-canary-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"   # synthetic, per run
+f064_send(){ local c=(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w '%{http_code} ')
+  "${c[@]}" "https://aegis.test:$PORTA/api/v1/$F64-path/x"
+  "${c[@]}" "https://aegis.test:$PORTA/api/v1/meta?token=$F64-query"
+  "${c[@]}" -H "Authorization: Bearer $F64-auth" -H "Cookie: sessionid=$F64-cookie" "https://aegis.test:$PORTA/api/v1/meta"
+  "${c[@]}" -H "Referer: https://x.invalid/?c=$F64-referer" -A "probe $F64-agent" "https://aegis.test:$PORTA/api/v1/meta"
+  "${c[@]}" -H "X-Request-ID: $F64-rid" -H "X-Forwarded-For: $F64-xff" "https://aegis.test:$PORTA/api/v1/meta"
+  "${c[@]}" -u "user:$F64-basic" "https://aegis.test:$PORTA/livez?token=$F64-health"
+  "${c[@]}" -X POST --data "x=$F64-post" "https://aegis.test:$PORTA/api/v1/meta"
+  "${c[@]}" -H "Host: $F64-host.invalid" "https://aegis.test:$PORTA/api/v1/meta"
+  echo; }
+step f064_send
+f064_rid(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -D - "https://aegis.test:$PORTA/api/v1/meta" \
+  | tr -d '\r' | sed -n 's/^[Xx]-[Rr]equest-[Ii][Dd]: //p' > "$SCR/f064-rid"; cat "$SCR/f064-rid"; [ -s "$SCR/f064-rid" ]; }
+step f064_rid
+f064_logs(){ sleep 1; docker logs "$PA-app-1" > "$SCR/f064-app.log" 2>&1; docker logs "$PA-proxy-1" > "$SCR/f064-proxy.log" 2>&1
+  python3 - "$F64" "$(cat "$SCR/f064-rid")" "$SCR/f064-app.log" "$SCR/f064-proxy.log" <<'PY'
+import json, re, sys
+canary, rid, app, proxy = sys.argv[1], sys.argv[2], open(sys.argv[3]).read(), open(sys.argv[4]).read()
+ok = True
+for name, text in (("app", app), ("proxy", proxy)):
+    hits = sorted(set(re.findall(re.escape(canary) + r"-([a-z]+)", text)))
+    print(f"{name} log: {len(text.splitlines())} lines; canaries found: {hits or 'none'}")
+    ok &= not hits
+lines = [l for l in app.splitlines() if l.strip() and l.strip() != "serve check passed"]
+objs = []
+for l in lines:
+    try:
+        objs.append(json.loads(l))
+    except ValueError:
+        print("not JSON:", l[:200]); ok = False
+access = [o for o in objs if o.get("event") == "http.request"]
+allowed = {"time", "severity", "logger", "event", "status", "duration_ms", "request_id"}
+ok &= all(set(o) <= allowed for o in access)
+mine = [o for o in access if o.get("request_id") == rid]
+print(f"app JSON lines {len(objs)}/{len(lines)}; access events {len(access)}; event for X-Request-ID {rid}: {mine}")
+ok &= len(mine) == 1 and mine[0].get("status") == 200
+print("PASS F-064 logs" if ok else "FAIL F-064 logs"); sys.exit(0 if ok else 1)
+PY
+}
+step f064_logs
+note "Readiness outage (database stopped) and recovery: bounded reason class, at most one change event per worker and transition"
+step docker stop "$PA-db-1"
+f064_probe(){ local i; for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w '%{http_code} ' "https://aegis.test:$PORTA/readyz"; sleep 1; done; echo; }
+step f064_probe
+step docker start "$PA-db-1"
+step bash -c "for i in \$(seq 30); do curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTA:127.0.0.1' --fail -o /dev/null 'https://aegis.test:$PORTA/readyz' && break; sleep 2; done; sleep 4"
+f064_ready(){ docker logs "$PA-app-1" 2>&1 | python3 -c '
+import json, sys
+ev = []
+for l in sys.stdin:
+    try:
+        o = json.loads(l)
+    except ValueError:
+        continue
+    if o.get("event") == "readiness.changed":
+        ev.append((o.get("previous"), o.get("state"), tuple(o.get("reasons") or ())))
+for e in ev:
+    print(e)
+down = [e for e in ev if e[1] == "not-ready"]
+up = [e for e in ev if e[0] == "not-ready" and e[1] == "ready"]
+ok = 1 <= len(down) <= 4 and all(e[2] == ("database-unavailable",) for e in down) and 1 <= len(up) <= 2 and len(ev) <= 8
+print(("PASS" if ok else "FAIL") + f" readiness changes: {len(down)} to not-ready, {len(up)} recoveries, {len(ev)} events in total")
+sys.exit(0 if ok else 1)'; }
+step f064_ready
+step status_is 200 /api/v1/meta
+
 note "(E) Packaged runtime: the built app image with the runtime-only closure (no network; check code and uv.lock mounted read-only; the notices checked are the image's own /app/THIRD-PARTY-NOTICES.txt)"
 SMOKE_WANT="=0"; [ "$VARIANT" = system ] || SMOKE_WANT='!0'   # the binary variant adds psycopg-binary to the closure
 step "$SMOKE_WANT" docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
@@ -769,7 +838,7 @@ sys.exit(bad)'
 step docker rm -f "$PA-client-a" "$PA-client-b" "$PA-client-c" "$PA-client-d"
 step DA --profile jobs down -v --remove-orphans
 step docker ps -aq --filter "label=com.docker.compose.project=$PA"
-unset -f ca curA DA preview workersA hostA relayA netA field same_ident retry_wait status_is clean_start
+unset -f ca curA DA preview workersA hostA relayA netA field same_ident retry_wait status_is clean_start f064_send f064_rid f064_logs f064_probe f064_ready
 fi  # STOP_AFTER >= 37
 
 if [ "$STOP_AFTER" -ge 38 ]; then

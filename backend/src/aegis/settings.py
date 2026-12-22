@@ -26,6 +26,7 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 
 from aegis.api.meta_policy import meta_limit_policy
+from aegis.ops.logs import logging_config
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -156,9 +157,5 @@ AEGIS_API_META_APP_LIMITER = meta_limit_policy(os.environ).app_limiter
 # shell routes (development and tests). Set but missing or invalid: start-up fails.
 AEGIS_FRONTEND_DIR = os.environ.get("AEGIS_FRONTEND_DIR") or None
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
-}
+# DEC-033 / F-064: one bounded JSON object per line; no request data or exception text.
+LOGGING = logging_config("INFO")

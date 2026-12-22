@@ -43,6 +43,24 @@ listener: HTTP-01 ACME is disabled, so port 80 is not needed. PostgreSQL 5432 an
 are reachable only on internal Docker networks; the app, the migration job and the database have
 no route off the host.
 
+### Logs (DEC-033, F-064)
+
+`docker logs <project>-app-1` shows one JSON object per line. The fields come from a fixed
+allowlist (`backend/src/aegis/ops/logs.py`): `time`, `severity`, `logger`, `event` and, per
+event, bounded values. The app logs no request line, path, query, header, body, client address,
+client-supplied identifier or exception text.
+
+| Event | Fields | When |
+|---|---|---|
+| `http.request` | `status`, `duration_ms`, `request_id` (server-generated, also sent as `X-Request-ID`) | Every request except the health probes `/livez` and `/readyz` |
+| `readiness.changed` | `state`, `previous`, `reasons` (`no-database`, `database-unavailable`, `installation-missing`, `update-open`, `migrations-pending`, `migrations-mismatch`, `other`) | Once per worker when readiness changes, not on every probe |
+| `log` (Django, gunicorn) | `status` and `error_class` where present; `message` only for gunicorn start-up/shutdown templates and AEGIS's own bounded messages | Server errors, denied hosts, worker start and stop |
+
+Gunicorn's own access log is off (`aegis.ops.gunicorn_conf`). To match a user report to a log
+line, use the response's `X-Request-ID`. Rotation of the Docker log files is the operator's
+Docker daemon setting (WP-008 M-10). The one plain-text line, `serve check passed`, comes
+from the start-up check before gunicorn starts.
+
 ## 3. Proxy and certificate modes
 
 Choose exactly one proxy mode and one certificate source at `init`. There is no implicit
