@@ -16,12 +16,13 @@ and D10 (marker retention). Synthetic keys and data only.
 | Tests on the real code (35) | `backend/identity_tests/test_keyring_reset.py` |
 | Real `pg_dump`/`pg_restore` inside the server's container (5) | `backend/identity_tests/test_keyring_reset_restore.py` |
 | Migration evidence (19 migrations, 62 checks) | `backend/identity_tests/migrations-pg.sh` |
-| Mutation controls (12 here; 16 since F-060/F-061) | `mutations.sh` (this folder) |
+| Mutation controls (12 here; 16 since F-060/F-061; 20 since PO-009) | `mutations.sh` (this folder) |
 
 Command outcomes and exit codes: 0 reset, activated or already complete; 1 not changed
 (`keyring-reset-aborted` with the reason class); 2 usage; 3 unknown (`--check` first);
 5 committed but not activated or not confirmed (run again; the output names the stage, F-061,
-see [corrections](../corrections/README.md)).
+see [corrections](../corrections/README.md); an unreadable ring stays pending until it reads
+back or the operator runs `--declare-lost <attempt>`, see [pending](../pending/README.md)).
 
 ## PO-002 proof map
 

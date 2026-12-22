@@ -115,6 +115,7 @@ class ResetRefusedError(Exception):
             "database-error",
             "filesystem-error",
             "interrupted",
+            "not-pending",
         }
     )
 
@@ -156,11 +157,13 @@ class Marker:
 @dataclass
 class Prepared:
     ring: Path
-    action: str  # "already-complete", "activate" or "new"
+    action: str  # "already-complete", "activate", "confirm" or "new"
     attempt: str
     marker: Marker | None = None
     key_id: str | None = None
     xid: int | None = None
+    declare_lost: str | None = None  # the pending attempt the operator declared lost
+    lost: str | None = None  # set when that declaration was applied
     _locks: list[Callable[[], None]] = field(default_factory=list, repr=False)
 
     def release(self) -> None:
@@ -176,6 +179,7 @@ class Result:
     key_id: str
     accounts: int = 0
     sessions: int = 0
+    lost: str | None = None  # the declared-lost attempt this reset replaced
 
 
 # --- paths ----------------------------------------------------------------------------------
@@ -191,6 +195,25 @@ def xid_file_of(ring: Path, attempt: str) -> Path:
 
 def retired_of(ring: Path, attempt: str) -> Path:
     return ring.parent / f".{ring.name}.retired-{attempt}"
+
+
+def lost_record_of(ring: Path, attempt: str) -> Path:
+    """Where an explicitly declared-lost attempt's transaction record is kept (evidence)."""
+    return ring.parent / f".{ring.name}.lost-{attempt}.xid"
+
+
+def pending_confirmation(ring: Path, attempt: str) -> bool:
+    """True while the committed attempt's transaction record is still beside the ring: its
+    activation was never confirmed by a read-back (F-061, COORD-20261222-PO-009). The record
+    is removed only after a successful read-back, so it survives any number of runs in which
+    the ring stays unreadable."""
+    try:
+        os.lstat(xid_file_of(ring, attempt))
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True  # cannot tell: treat as pending (never a reason for a new reset)
+    return True
 
 
 def lock_file_of(ring: Path) -> Path:
@@ -341,7 +364,13 @@ def _take_locks(ring: Path, prepared: Prepared) -> None:
 # --- prepare --------------------------------------------------------------------------------
 
 
-def prepare(ring: Path, *, confirmation: str, require_exclusive: bool = True) -> Prepared:
+def prepare(
+    ring: Path,
+    *,
+    confirmation: str,
+    require_exclusive: bool = True,
+    declare_lost: str | None = None,
+) -> Prepared:
     """Check the preconditions and decide what this run does; changes nothing durable
     except discarding staging directories of attempts that are settled as never committed.
     The caller must call ``Prepared.release()`` (``run`` does).
@@ -361,7 +390,12 @@ def prepare(ring: Path, *, confirmation: str, require_exclusive: bool = True) ->
     except Exception as exc:
         log.warning("identity: key ring reset not prepared (error=%s)", type(exc).__name__)
         raise ResetRefusedError("database-error") from None
-    prepared = Prepared(ring=ring, action="new", attempt=ATTEMPT_PREFIX + secrets.token_hex(16))
+    prepared = Prepared(
+        ring=ring,
+        action="new",
+        attempt=ATTEMPT_PREFIX + secrets.token_hex(16),
+        declare_lost=declare_lost,
+    )
     _take_locks(ring, prepared)
     try:
         _decide(prepared)
@@ -385,6 +419,8 @@ def _decide(prepared: Prepared) -> None:
         if current == marker.key_id:
             if stagings.get(marker.attempt) is not None:
                 raise ResetRefusedError("ambiguous-state")  # active AND still staged
+            if prepared.declare_lost is not None:
+                raise ResetRefusedError("ring-usable")  # the activated ring reads back
             prepared.action, prepared.attempt, prepared.marker = (
                 "already-complete",
                 marker.attempt,
@@ -394,17 +430,55 @@ def _decide(prepared: Prepared) -> None:
             _discard_settled(ring, stagings, keep=None)
             return
         if marker.attempt in stagings:
+            if prepared.declare_lost is not None:
+                raise ResetRefusedError("ambiguous-state")  # nothing was activated yet
             prepared.action, prepared.attempt, prepared.marker = "activate", marker.attempt, marker
             prepared.key_id = marker.key_id
             others = {a: p for a, p in stagings.items() if a != marker.attempt}
             _discard_settled(ring, others, keep=None)
             return
+        if pending_confirmation(ring, marker.attempt):
+            # Renamed onto the ring path but never read back (F-061). A re-run only confirms
+            # this attempt; it never authorises another revocation. Only the operator's
+            # explicit declaration that this activated ring is lost (``declare_lost``) does.
+            if prepared.declare_lost not in (None, marker.attempt):
+                raise ResetRefusedError("not-pending")  # names another attempt
+            if prepared.declare_lost is None:
+                prepared.action, prepared.attempt = "confirm", marker.attempt
+                prepared.marker = marker
+                prepared.key_id = marker.key_id
+                return
+            if assess(ring) == "usable":
+                raise ResetRefusedError("ring-usable")
+            _discard_settled(ring, stagings, keep=None)
+            _record_loss(ring, marker.attempt)
+            prepared.lost = marker.attempt
+            prepared.marker = marker
+            return
+    if prepared.declare_lost is not None:
+        raise ResetRefusedError("not-pending")  # no unconfirmed activation to declare lost
     # No pending activation: a new reset is only for a ring that is not usable.
     state = assess(ring)
     if state == "usable":
         raise ResetRefusedError("ring-usable")
     _discard_settled(ring, stagings, keep=None)
     prepared.marker = marker
+
+
+def _record_loss(ring: Path, attempt: str) -> None:
+    """Keep the declared-lost attempt's transaction record as evidence under another name;
+    afterwards the attempt is no longer pending and a new reset may proceed."""
+    target = lost_record_of(ring, attempt)
+    try:
+        if target.exists() or target.is_symlink():
+            raise ResetRefusedError("ambiguous-state")
+        os.rename(xid_file_of(ring, attempt), target)
+        _fsync_dir(ring.parent)
+    except ResetRefusedError:
+        raise
+    except OSError:
+        raise ResetRefusedError("filesystem-error") from None
+    log.warning("identity: key ring reset: unconfirmed activation of %s declared lost", attempt)
 
 
 def _loaded_keys(ring: Path) -> set[str]:
@@ -421,7 +495,30 @@ def _loaded_active(ring: Path) -> str | None:
         return None
 
 
-XID_TEXT = re.compile(r"^[1-9][0-9]{0,19}\n?$")
+#: The exact bytes ``_write_xid`` writes: a decimal transaction id without leading zero and
+#: exactly one LF (F-060, COORD-20261222-PO-009). A record without its LF may be a truncated
+#: longer id, so it is never read as an id; nor is a record with a second terminator, a CR,
+#: or more bytes than the longest possible record.
+XID_RECORD = re.compile(rb"[1-9][0-9]{0,19}\n")
+XID_RECORD_MAX = 21  # 20 digits and the LF
+XID_MAX = 2**64 - 1  # xid8 range
+
+
+def parse_xid_record(data: bytes) -> int | None:
+    """The transaction id of an exact record, else None (never a guess)."""
+    if len(data) > XID_RECORD_MAX or XID_RECORD.fullmatch(data) is None:
+        return None
+    value = int(data[:-1])
+    return value if value <= XID_MAX else None
+
+
+def read_xid_record(path: Path) -> bytes:
+    """Read at most one byte more than the longest record, without following a link."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        return os.read(fd, XID_RECORD_MAX + 1)
+    finally:
+        os.close(fd)
 
 
 def _discard_settled(ring: Path, stagings: dict[str, Path], keep: str | None) -> None:
@@ -481,13 +578,15 @@ def _known_uncommitted(ring: Path, attempt: str, path: Path) -> bool:
     if not stat.S_ISREG(xid_info.st_mode):
         raise ResetRefusedError("ambiguous-state")
     try:
-        text = xid_file.read_text(encoding="ascii")
-    except OSError, UnicodeDecodeError:
+        record = read_xid_record(xid_file)
+    except OSError:
         raise ResetRefusedError("ambiguous-state") from None
-    if not XID_TEXT.match(text):
-        raise ResetRefusedError("ambiguous-state")  # incomplete or damaged transaction file
+    xid = parse_xid_record(record)
+    if xid is None:
+        # Incomplete, truncated or damaged: checked before any status lookup or removal.
+        raise ResetRefusedError("ambiguous-state")
     try:
-        status = _xact_status(int(text))
+        status = _xact_status(xid)
     except Exception:
         raise ResetRefusedError("ambiguous-state") from None
     if status == "aborted":
@@ -613,8 +712,11 @@ def _write_xid(prepared: Prepared) -> None:
     path = xid_file_of(prepared.ring, prepared.attempt)
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as handle:
-            handle.write(f"{prepared.xid}\n")
+        record = f"{prepared.xid}\n".encode("ascii")
+        if parse_xid_record(record) != prepared.xid:  # writer and reader must agree
+            raise OSError("transaction record format")
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(record)
             handle.flush()
             os.fsync(handle.fileno())
         _fsync_dir(prepared.ring.parent)
@@ -630,9 +732,10 @@ def _write_xid(prepared: Prepared) -> None:
 
 #: Activation stages, as reported after a committed reset (DEC-029: exit 5 with the stage).
 #: Before the rename onto the ring path: ``validate``, ``retire`` (old ring moved aside and
-#: synced), ``rename``. From that rename on (unconfirmed): ``sync-ring``, ``remove-xid``,
-#: ``sync-cleanup``, ``read-back``.
-UNCONFIRMED_STAGES = ("sync-ring", "remove-xid", "sync-cleanup", "read-back")
+#: synced), ``rename``. From that rename on (unconfirmed): ``sync-ring``, ``read-back``,
+#: ``remove-xid``, ``sync-cleanup``. The transaction record is removed only after the read-back
+#: succeeded, so an unreadable ring stays pending across runs (F-061, PO-009).
+UNCONFIRMED_STAGES = ("sync-ring", "read-back", "remove-xid", "sync-cleanup")
 
 
 def _refused_at(reason: str, stage: str) -> ResetRefusedError:
@@ -686,15 +789,26 @@ def activate(prepared: Prepared) -> None:
 
 
 def confirm_activation(ring: Path, attempt: str, kid: str) -> bool:
-    """Make the rename durable and remove the attempt's transaction file, then read the
-    ring back. Returns True when a transaction file was still present (an earlier run
-    stopped after the rename). Raises an *unconfirmed* refusal, with its stage, on any
-    failure."""
+    """Make the rename durable, read the ring back, and only then remove the attempt's
+    transaction record (the pending state, F-061). Returns True when a record was still
+    present (an earlier run stopped after the rename). Raises an *unconfirmed* refusal, with
+    its stage, on any failure; the record then stays and the next run confirms again."""
     xid_file = xid_file_of(ring, attempt)
     stage = "sync-ring"
     try:
         _fsync_dir(ring.parent)
         _at("renamed-synced")
+    except OSError as exc:
+        log.error(
+            "identity: key ring reset: activation not confirmed (stage=%s, %s)",
+            stage,
+            type(exc).__name__,
+        )
+        raise _refused_at("filesystem-error", stage) from None
+    if _loaded_active(ring) != kid:
+        raise _refused_at("ambiguous-state", "read-back")
+    _at("read-back")
+    try:
         stage = "remove-xid"
         present = xid_file.exists() or xid_file.is_symlink()
         xid_file.unlink(missing_ok=True)
@@ -708,8 +822,6 @@ def confirm_activation(ring: Path, attempt: str, kid: str) -> bool:
             type(exc).__name__,
         )
         raise _refused_at("filesystem-error", stage) from None
-    if _loaded_active(ring) != kid:
-        raise _refused_at("ambiguous-state", "read-back")
     return present
 
 
@@ -722,11 +834,18 @@ def run(
     confirmation: str,
     clock: Clock = timezone.now,
     require_exclusive: bool = True,
+    declare_lost: str | None = None,
 ) -> Result:
-    """Prepare, then do exactly what is left: nothing, activation only, or a new reset."""
-    prepared = prepare(ring, confirmation=confirmation, require_exclusive=require_exclusive)
+    """Prepare, then do exactly what is left: nothing, confirmation or activation only, or a
+    new reset (for an unconfirmed activation only after ``declare_lost`` names it)."""
+    prepared = prepare(
+        ring,
+        confirmation=confirmation,
+        require_exclusive=require_exclusive,
+        declare_lost=declare_lost,
+    )
     try:
-        if prepared.action == "already-complete":
+        if prepared.action in ("already-complete", "confirm"):
             assert prepared.key_id is not None  # noqa: S101
             try:
                 pending = confirm_activation(ring, prepared.attempt, prepared.key_id)
@@ -753,7 +872,7 @@ def run(
             exc.after_commit = True
             exc.attempt = prepared.attempt
             raise
-        return Result("reset", prepared.attempt, kid, accounts, sessions)
+        return Result("reset", prepared.attempt, kid, accounts, sessions, lost=prepared.lost)
     finally:
         prepared.release()
 

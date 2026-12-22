@@ -1,0 +1,37 @@
+# PO-009 I3c probe, 2026-12-22T11:28:51Z
+== probe (expected: all pass)
+K2 statuses after reset: {'old-session': 401, 'old-session-other': 401, 'password': 200, 'old-totp': 401, 'old-recovery-code': 401, 'pending-context': 401}
+K3 committed: restart statuses {'old-session': 401, 'old-session-other': 401, 'password': 200, 'old-totp': 503, 'old-recovery-code': 503, 'pending-context': 401}
+K3 retired: restart statuses {'old-session': 401, 'old-session-other': 401, 'password': 200, 'old-totp': 503, 'old-recovery-code': 503, 'pending-context': 401}
+K6 restore results: {'D1+K1 matched (pre-loss)': ('usable', (200, 200)), 'D3+K2 matched (post-recovery)': ('usable', (200, 200)), 'D1+K2 mismatched': ('mismatched', (200, 503)), 'D3+K1 mismatched': ('mismatched', (200, 503)), 'D2+K1 mismatched (reset, not re-enrolled)': ('mismatched', (200, 401))}
+K7 lock order outcome: {'verified': 'Verified', 'reset': 'Outcome'}
+PASSED test_reset_probe.py::test_k1_usable_ring_is_refused_and_nothing_changes
+PASSED test_reset_probe.py::test_k2_missing_ring_fails_closed_then_reset_and_host_recovery
+PASSED test_reset_probe.py::test_k3_interruption_fails_closed_and_retry_completes[assessed]
+PASSED test_reset_probe.py::test_k3_interruption_fails_closed_and_retry_completes[staged-partial]
+PASSED test_reset_probe.py::test_k3_interruption_fails_closed_and_retry_completes[staged]
+PASSED test_reset_probe.py::test_k3_interruption_fails_closed_and_retry_completes[before-commit]
+PASSED test_reset_probe.py::test_k3_interruption_fails_closed_and_retry_completes[committed]
+PASSED test_reset_probe.py::test_k3_interruption_fails_closed_and_retry_completes[retired]
+PASSED test_reset_probe.py::test_k3_interruption_after_activation_needs_nothing_more
+PASSED test_reset_probe.py::test_k4_unknown_commit_result_is_reconciled_then_resumed
+PASSED test_reset_probe.py::test_k4_rolled_back_attempt_reconciles_as_not_changed
+PASSED test_reset_probe.py::test_k5_mismatched_ring_fails_closed_and_may_be_reset
+PASSED test_reset_probe.py::test_k6_matched_restore_works_and_mismatched_restore_fails_closed
+PASSED test_reset_probe.py::test_k7_sign_in_inside_its_transaction_is_revoked_by_the_later_reset
+PASSED test_reset_probe.py::test_k7_lock_order_account_first_no_deadlock
+PASSED test_reset_probe.py::test_k7_sign_in_verified_before_the_reset_cannot_finish_after_it
+PASSED test_reset_probe.py::test_k8_recovery_prepared_before_the_reset_is_refused_at_commit
+PASSED test_reset_probe.py::test_k8_recovery_between_commit_and_activation_is_refused_by_the_guard
+PASSED test_reset_probe.py::test_k9_stale_worker_with_the_old_ring_cannot_sign_in_or_seal
+PASSED test_reset_probe.py::test_k10_second_run_after_completion_changes_nothing
+============================= 20 passed in 34.03s ==============================
+== mutation controls (expected: each makes the probe fail): no-account-lock no-version-bump filesystem-first no-resume load-means-usable keep-recovery-codes
+PASS mutation caught: no-account-lock (1 failed, 19 passed in 35.18s)
+PASS mutation caught: no-version-bump (9 failed, 11 passed in 26.44s)
+PASS mutation caught: filesystem-first (6 failed, 14 passed in 29.00s)
+PASS mutation caught: no-resume (6 failed, 14 passed in 30.67s)
+PASS mutation caught: load-means-usable (7 failed, 13 passed, 1 warning in 58.77s)
+PASS mutation caught: keep-recovery-codes (11 failed, 9 passed in 25.71s)
+I3c reset probe: PASS
+exit 0

@@ -18,9 +18,15 @@ Outcomes:
   yet (stages ``validate``, ``retire``, ``rename``);
 - ``outcome: committed, activation not confirmed (<reason>; stage <stage>); run the command
   again`` (also exit 5, DEC-029): the new ring is already at the ring path, but its sync,
-  clean-up or read-back failed (stages ``sync-ring``, ``remove-xid``, ``sync-cleanup``,
-  ``read-back``; F-061); the next run confirms it (``outcome: reset <attempt> activation
-  confirmed``, exit 0);
+  clean-up or read-back failed (stages ``sync-ring``, ``read-back``, ``remove-xid``,
+  ``sync-cleanup``; F-061); the next run confirms it (``outcome: reset <attempt> activation
+  confirmed``, exit 0). While the ring stays unreadable, every run repeats exit 5 at stage
+  ``read-back`` and never starts another reset (COORD-20261222-PO-009);
+- ``--declare-lost <attempt>``: the operator's explicit statement that the activated ring of
+  that unconfirmed attempt is lost. Only then does the run start a new reset (its outcome line
+  is followed by ``declared lost: <attempt>``); the attempt's transaction record is kept as
+  ``.<ring>.lost-<attempt>.xid``. Refused (``not-pending``) when that attempt is not the
+  newest reset awaiting confirmation;
 - ``outcome: unknown (attempt reference: <attempt>.<xid>)`` (exit 3): do not run the reset
   again before ``--check <attempt>.<xid>`` reports ``committed`` or ``not changed``.
 
@@ -46,7 +52,10 @@ def _say(text: str = "") -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m identity.keyring_reset_cmd")
     parser.add_argument("--check", metavar="REFERENCE", default=None)
+    parser.add_argument("--declare-lost", metavar="ATTEMPT", default=None)
     args = parser.parse_args(argv)
+    if args.declare_lost is not None and not re.fullmatch(r"kr1-[0-9a-f]{32}", args.declare_lost):
+        parser.error("--declare-lost: not a key ring reset attempt")
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "apidev.identity_settings")
     import django
     from django.apps import apps
@@ -90,17 +99,17 @@ def main(argv: list[str] | None = None) -> int:
     if reason is not None:
         return _not_changed(reason)
     with _DeferredInterrupt() as deferred:
-        status = _run(ring, typed)
+        status = _run(ring, typed, declare_lost=args.declare_lost)
         if deferred.received:
             _say("(Ctrl-C during the reset was held until the outcome was known.)")
     return status
 
 
-def _run(ring: Path, typed: str) -> int:
+def _run(ring: Path, typed: str, *, declare_lost: str | None = None) -> int:
     from identity import keyring_reset
 
     try:
-        result = keyring_reset.run(ring, confirmation=typed)
+        result = keyring_reset.run(ring, confirmation=typed, declare_lost=declare_lost)
     except keyring_reset.ResetUncertainError as exc:
         _say(f"outcome: unknown (attempt reference: {exc.attempt}.{exc.xid})")
         _say(
@@ -126,6 +135,8 @@ def _run(ring: Path, typed: str) -> int:
             f"outcome: key ring reset; accounts to re-enrol: {result.accounts}; "
             f"sessions revoked: {result.sessions}"
         )
+        if result.lost:
+            _say(f"declared lost: {result.lost}")
     _say("Re-enrol each account with: python -m identity.recover <username>")
     return 0
 

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # WP-004 I3c mutation controls (COORD-20261222-PO-002, F-060/F-061 under PO-006): each
 # mutation weakens one rule of identity/keyring_reset.py, the command or the recovery guard in
-# identity/recovery.py; the named tests (test_keyring_reset.py, ..._corrections.py) must then
+# identity/recovery.py; the named tests (test_keyring_reset.py, ..._corrections.py,
+# ..._pending.py; M17-M20 for COORD-20261222-PO-009) must then
 # FAIL. Run from backend/ with the K1 test
 # environment and AEGIS_TEST_PG_DSN (disposable PostgreSQL). The sources are restored from a
 # backup on exit and compared byte for byte. Synthetic data only.
@@ -21,6 +22,7 @@ restore() {
 trap 'restore; rm -rf "$work"' EXIT
 T=identity_tests/test_keyring_reset.py
 C=identity_tests/test_keyring_reset_corrections.py
+P=identity_tests/test_keyring_reset_pending.py
 failed=0
 
 mutate() { # name file old new tests...
@@ -118,6 +120,32 @@ mutate M16-rerun-does-not-confirm identity/keyring_reset.py \
 '                pending = confirm_activation(ring, prepared.attempt, prepared.key_id)' \
 '                pending = False' \
   "$C" -k "after_the_rename"
+mutate M17-lenient-transaction-record identity/keyring_reset.py \
+'    if len(data) > XID_RECORD_MAX or XID_RECORD.fullmatch(data) is None:
+        return None
+    value = int(data[:-1])' \
+'    if not data.strip().isdigit():
+        return None
+    value = int(data.strip())' \
+  "$C" -k "no-terminator or prefix-of-longer-id or double-terminator or crlf or leading-zero"
+mutate M18-record-removed-before-read-back identity/keyring_reset.py \
+'    if _loaded_active(ring) != kid:
+        raise _refused_at("ambiguous-state", "read-back")
+    _at("read-back")' \
+'    xid_file.unlink(missing_ok=True)
+    if _loaded_active(ring) != kid:
+        raise _refused_at("ambiguous-state", "read-back")
+    _at("read-back")' \
+  "$P" -k "processes or declared_loss"
+mutate M19-pending-activation-ignored identity/keyring_reset.py \
+'        if pending_confirmation(ring, marker.attempt):' '        if False:' \
+  "$P" -k "processes or declared_loss"
+mutate M20-loss-without-declaration identity/keyring_reset.py \
+'            if prepared.declare_lost is None:
+                prepared.action, prepared.attempt = "confirm", marker.attempt' \
+'            if False:
+                prepared.action, prepared.attempt = "confirm", marker.attempt' \
+  "$P" -k "processes or declared_loss"
 
 cmp -s "$work/keyring_reset.py" identity/keyring_reset.py && cmp -s "$work/recovery.py" identity/recovery.py \
   && cmp -s "$work/keyring_reset_cmd.py" identity/keyring_reset_cmd.py \

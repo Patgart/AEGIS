@@ -119,7 +119,48 @@ def _committed_no_event() -> str:
     return f"{real_xid(commit=True)}\n"
 
 
+# PO-009 (F-060): records that are not exactly the writer's bytes. Each is built from the id of
+# a real aborted transaction, so a reader that accepted it as that id would find it disposable.
+
+
+def _no_terminator() -> str:
+    return str(real_xid(commit=False))  # a numeric partial: may be a truncated longer id
+
+
+def _prefix_of_longer_id() -> str:
+    aborted = real_xid(commit=False)
+    longer = f"{aborted}7"  # the id the writer would have written; only its prefix landed
+    return longer[: len(str(aborted))]
+
+
+def _double_terminator() -> str:
+    return f"{real_xid(commit=False)}\n\n"
+
+
+def _crlf() -> str:
+    return f"{real_xid(commit=False)}\r\n"
+
+
+def _leading_zero() -> str:
+    return f"0{real_xid(commit=False)}\n"
+
+
+def _oversized() -> str:
+    return f"{real_xid(commit=False)}\n" + "1" * 32
+
+
+def _out_of_range() -> str:
+    return f"{2**64}\n"  # 20 digits, beyond xid8
+
+
 AMBIGUOUS: dict[str, Callable[[], str]] = {
+    "no-terminator": _no_terminator,
+    "prefix-of-longer-id": _prefix_of_longer_id,
+    "double-terminator": _double_terminator,
+    "crlf": _crlf,
+    "leading-zero": _leading_zero,
+    "oversized": _oversized,
+    "out-of-range": _out_of_range,
     "unknown-status": _unknown_status,
     "future-id": _future,
     "empty-file": _empty,
@@ -339,7 +380,7 @@ def test_failure_after_the_rename_is_unconfirmed_and_confirmed_once(
     assert status == 0
     expected = (
         f"outcome: reset {marker.attempt} activation confirmed"
-        if step in ("sync-after-rename", "unlink")  # else the file was already removed
+        if step != "sync-after-unlink"  # the record stays until the read-back succeeded
         else f"outcome: already complete (reset {marker.attempt})"
     )
     assert lines[0] == expected and len(lines) == 2
