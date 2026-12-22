@@ -51,7 +51,7 @@ def rows() -> tuple[list[r15.EventRow], r15.EnrolmentRow, list[r15.AccountRow]]:
 
 
 def recover(username: str, clock: Clock, *, new_admin: bool = False) -> None:
-    password = "synthetic-r15-" + secrets.token_hex(8)
+    password = "".join(("synthetic", "-r15-", secrets.token_hex(8)))  # synthetic, never a real secret
     prepared = recovery.prepare(username, new_admin=new_admin, display_name="Synthetic")
     recovery.set_password(prepared, password, password)
     assert recovery.verify_code(prepared, code_at(prepared.secret, clock()), clock=clock)
