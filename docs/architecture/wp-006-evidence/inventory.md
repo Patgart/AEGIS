@@ -5,24 +5,27 @@ were checked against `backend/identity` and `backend/identity_tests`; do not edi
 Table `identity_securityevent` (ADR-034 D10). Every row has `occurred_at` (time),
 `actor`, `action`, `target`, `outcome`, `client_address` and `request_id`.
 
-| Action | Producer (module.function) | Actor | Target | Outcome | Client address | Request id | Write | Tests asserting the event | Note |
-|---|---|---|---|---|---|---|---|---|---|
-| `enrolment-token-issued` | `enrolment.issue` | host | `token-version:<n>` | success | no (host or background) | empty | same transaction as the change | test_enrolment.py, test_outcomes.py | token and digest excluded |
-| `enrolment-issue-refused` | `enrolment.issue` | host | `empty` | refused | no (host or background) | empty | best effort (savepoint; never changes the caller's outcome) | test_enrolment.py, test_outcomes.py |  |
-| `enrolment-completed` | `enrolment.complete` | new account id | `token-version:<n>` | success | yes (web request) | request id | same transaction as the change | test_enrolment.py, test_outcomes.py |  |
-| `enrolment-completion-refused` | `enrolment.complete` | anonymous | `empty` | refused | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_outcomes.py |  |
-| `enrolment-completion-failed` | `enrolment.complete` | anonymous | `empty` | failed | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_enrolment.py, test_outcomes.py |  |
-| `sign-in-password-verified` | `signin.password_step` | account id | `empty` | success | yes (web request) | request id | same transaction as the change | test_signin_audit.py | one transaction with the context since F-062; audit failure = no context, 503 |
-| `sign-in-completed` | `signin.second_factor_step` | account id | `level:<authenticated|restricted-recovery>` | success | yes (web request) | request id | same transaction as the change | test_signin_audit.py |  |
-| `sign-in-failed` | `signin._record_failure` | anonymous | `account:<id> or empty (unknown name)` | failed | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_signin_audit.py |  |
-| `sign-in-failure-streak` | `signin._record_failure` | anonymous | `streak:<n> (every 5)` | failed | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_admission.py |  |
-| `recovery-code-used` | `signin.second_factor_step` | account id | `empty` | success | yes (web request) | request id | same transaction as the change | test_sessions.py |  |
-| `totp-enrolled` | `signin.confirm_totp_enrolment` | account id | `empty` | success | yes (web request) | request id | same transaction as the change | test_sessions.py |  |
-| `session-revoked` | `signin.confirm_totp_enrolment` | account id | `sessions:<n>` | success | yes (web request) | request id | same transaction as the change | test_sessions.py | other revocations are summarised in host-recovery/keyring-reset targets |
-| `session-signed-out` | `signin.sign_out` | account id | `empty` | success | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_signin_audit.py |  |
-| `session-expired` | `signin.resolve` | account id | `empty` | success | no (host or background) | empty | best effort (savepoint; never changes the caller's outcome) | test_sessions.py |  |
-| `identity-unavailable` | **none** | - | `-` | - | - | - | - | **none (gap)** | declared in the enumeration, never produced: 503 answers are not audited |
-| `host-recovery-completed` | `recovery.commit` | host | `<account id>:sessions=<n>` | success | no (host or background) | attempt hr1-<32 hex> | same transaction as the change | test_recovery.py, test_recovery_outcomes.py, test_recovery_terminal.py |  |
-| `host-recovery-aborted` | `recovery.abort` | host | `<reason class>` | refused | no (host or background) | attempt or empty | best effort (savepoint; never changes the caller's outcome) | test_recovery.py, test_recovery_outcomes.py, test_recovery_terminal.py |  |
-| `keyring-reset-completed` | `keyring_reset.commit` | host | `k=<key id>:a=<accounts>:s=<sessions>` | success | no (host or background) | attempt kr1-<32 hex> | same transaction as the change | test_keyring_reset.py, test_keyring_reset_restore.py | the newest one is the reset marker: must survive retention (ADR-034 D10) |
-| `keyring-reset-aborted` | `keyring_reset.abort` | host | `<reason class>` | refused | no (host or background) | attempt or empty | best effort (savepoint; never changes the caller's outcome) | test_keyring_reset.py |  |
+"Tests referencing" only means that a test file which queries events mentions the action;
+"Row assertion" names test functions verified to compare the stored rows field by field.
+
+| Action | Producer (module.function) | Actor | Target | Outcome | Client address | Request id | Write | Tests referencing the event | Row assertion (verified) | Note |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `enrolment-token-issued` | `enrolment.issue` | host | `token-version:<n>` | success | no (host or background) | empty | same transaction as the change | test_enrolment.py, test_outcomes.py | none | token and digest excluded |
+| `enrolment-issue-refused` | `enrolment.issue` | host | `empty` | refused | no (host or background) | empty | best effort (savepoint; never changes the caller's outcome) | test_enrolment.py, test_outcomes.py | none |  |
+| `enrolment-completed` | `enrolment.complete` | new account id | `token-version:<n>` | success | yes (web request) | request id | same transaction as the change | test_enrolment.py, test_outcomes.py | none |  |
+| `enrolment-completion-refused` | `enrolment.complete` | anonymous | `empty` | refused | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_outcomes.py | none |  |
+| `enrolment-completion-failed` | `enrolment.complete` | anonymous | `empty` | failed | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_enrolment.py, test_outcomes.py | none |  |
+| `sign-in-password-verified` | `signin.password_step` | account id | `empty` | success | yes (web request) | request id | same transaction as the change | test_signin_audit.py | `test_successful_sign_in_and_sign_out_rows`, `test_failed_sign_in_rows` | one transaction with the context since F-062; audit failure = no context, 503 |
+| `sign-in-completed` | `signin.second_factor_step` | account id | `level:<authenticated|restricted-recovery>` | success | yes (web request) | request id | same transaction as the change | test_signin_audit.py | `test_successful_sign_in_and_sign_out_rows` |  |
+| `sign-in-failed` | `signin._record_failure` | anonymous | `account:<id> or empty (unknown name)` | failed | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_signin_audit.py | `test_failed_sign_in_rows` |  |
+| `sign-in-failure-streak` | `signin._record_failure` | anonymous | `streak:<n> (every 5)` | failed | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_admission.py | none |  |
+| `recovery-code-used` | `signin.second_factor_step` | account id | `empty` | success | yes (web request) | request id | same transaction as the change | test_sessions.py | none |  |
+| `totp-enrolled` | `signin.confirm_totp_enrolment` | account id | `empty` | success | yes (web request) | request id | same transaction as the change | test_sessions.py | none |  |
+| `session-revoked` | `signin.confirm_totp_enrolment` | account id | `sessions:<n>` | success | yes (web request) | request id | same transaction as the change | test_sessions.py | none | other revocations are summarised in host-recovery/keyring-reset targets |
+| `session-signed-out` | `signin.sign_out` | account id | `empty` | success | yes (web request) | request id | best effort (savepoint; never changes the caller's outcome) | test_signin_audit.py | `test_successful_sign_in_and_sign_out_rows` |  |
+| `session-expired` | `signin.resolve` | account id | `empty` | success | no (host or background) | empty | best effort (savepoint; never changes the caller's outcome) | test_sessions.py | none |  |
+| `identity-unavailable` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared in the enumeration, never produced: 503 answers are not audited |
+| `host-recovery-completed` | `recovery.commit` | host | `<account id>:sessions=<n>` | success | no (host or background) | attempt hr1-<32 hex> | same transaction as the change | test_recovery.py, test_recovery_outcomes.py, test_recovery_terminal.py | none |  |
+| `host-recovery-aborted` | `recovery.abort` | host | `<reason class>` | refused | no (host or background) | attempt or empty | best effort (savepoint; never changes the caller's outcome) | test_recovery.py, test_recovery_outcomes.py, test_recovery_terminal.py | none |  |
+| `keyring-reset-completed` | `keyring_reset.commit` | host | `k=<key id>:a=<accounts>:s=<sessions>` | success | no (host or background) | attempt kr1-<32 hex> | same transaction as the change | test_keyring_reset.py, test_keyring_reset_restore.py | none | the newest one is the reset marker: must survive retention (ADR-034 D10) |
+| `keyring-reset-aborted` | `keyring_reset.abort` | host | `<reason class>` | refused | no (host or background) | attempt or empty | best effort (savepoint; never changes the caller's outcome) | test_keyring_reset.py | none |  |

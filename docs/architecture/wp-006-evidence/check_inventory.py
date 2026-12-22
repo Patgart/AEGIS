@@ -10,7 +10,12 @@ Verifies the claims of ``inventory.md`` against the repository instead of trusti
 3. the tests claimed to assert an action really reference it (enum name or value literal) in
    a file that queries ``SecurityEvent``/``identity_securityevent``; the actions claimed to
    have **no asserting test** really have none (so the gap list is verified, too);
-4. the claimed exclusions hold: no ``SecurityEvent`` field stores a username, password,
+4. the **row assertions** claimed in ``ROW_ASSERTIONS`` exist (COORD-20261222-PO-005/007):
+   the named test function mentions the action, compares with ``==`` in an ``assert``, and
+   reads the event rows through a helper of its module that queries ``SecurityEvent`` with
+   all seven columns. A reference alone (item 3) is reported as a reference, not as proof
+   that a row is asserted;
+5. the claimed exclusions hold: no ``SecurityEvent`` field stores a username, password,
    code, token or user agent (field names), and no code deletes events (retention gap).
 
 Usage (from this directory, standard library only):
@@ -105,6 +110,18 @@ PRODUCERS: list[Producer] = [
     Producer("keyring-reset-aborted", ("keyring_reset.abort",), "host", "<reason class>",
              "refused", NONE, "attempt or empty", BEST, ("test_keyring_reset.py",)),
 ]
+
+#: Test functions that assert stored rows field by field (verified by ``row_assertion``).
+ROW_ASSERTIONS: dict[str, tuple[str, ...]] = {
+    "sign-in-password-verified": (
+        "test_signin_audit.py::test_successful_sign_in_and_sign_out_rows",
+        "test_signin_audit.py::test_failed_sign_in_rows",
+    ),
+    "sign-in-completed": ("test_signin_audit.py::test_successful_sign_in_and_sign_out_rows",),
+    "sign-in-failed": ("test_signin_audit.py::test_failed_sign_in_rows",),
+    "session-signed-out": ("test_signin_audit.py::test_successful_sign_in_and_sign_out_rows",),
+}
+COLUMNS = ("actor", "action", "target", "occurred_at", "outcome", "client_address", "request_id")
 
 FORBIDDEN_FIELDS = ("username", "password", "code", "token", "secret", "user_agent", "agent")
 
@@ -203,6 +220,39 @@ def test_references(name: str, value: str) -> set[str]:
     return found
 
 
+def row_assertion(action: str, claim: str) -> str | None:
+    """None when ``file::function`` asserts the action's rows field by field, else why not."""
+    file_name, _, function = claim.partition("::")
+    path = TESTS / file_name
+    if not path.exists():
+        return f"{file_name} does not exist"
+    tree = ast.parse(read(path))
+    functions = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    node = functions.get(function)
+    if node is None:
+        return f"{claim} does not exist"
+    literals = {n.value for n in ast.walk(node) if isinstance(n, ast.Constant)}
+    if action not in literals:
+        return f"{claim} does not mention {action}"
+    if not any(
+        isinstance(n, ast.Assert) and isinstance(n.test, ast.Compare)
+        and any(isinstance(op, ast.Eq) for op in n.test.ops)
+        for n in ast.walk(node)
+    ):
+        return f"{claim} has no equality assertion"
+    called = {n.func.id for n in ast.walk(node) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+    for name in called & set(functions):
+        helper = functions[name]
+        text = ast.unparse(helper)
+        names = {n.id for n in ast.walk(helper) if isinstance(n, ast.Name)}
+        module_strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)}
+        if "SecurityEvent" in text and (
+            all(c in module_strings for c in COLUMNS) and ("FIELDS" in names or all(c in text for c in COLUMNS))
+        ):
+            return None
+    return f"{claim} reads no event rows with all seven columns"
+
+
 # --- check -------------------------------------------------------------------------------------
 
 
@@ -226,6 +276,13 @@ def check() -> list[str]:
         # identity-unavailable; such references are not event assertions.)
         if not p.tests and refs and p.sites:
             problems.append(f"{p.action}: claimed untested, but {sorted(refs)} reference it")
+    for action, claims in ROW_ASSERTIONS.items():
+        if action not in claimed:
+            problems.append(f"row assertion for unknown action {action}")
+        for claim in claims:
+            why = row_assertion(action, claim)
+            if why:
+                problems.append(f"{action}: claimed row assertion fails: {why}")
     unknown = set(sites) - set(actions)
     if unknown:
         problems.append(f"producers of unknown actions: {sorted(unknown)}")
@@ -247,15 +304,21 @@ def render() -> str:
         "Table `identity_securityevent` (ADR-034 D10). Every row has `occurred_at` (time),",
         "`actor`, `action`, `target`, `outcome`, `client_address` and `request_id`.",
         "",
-        "| Action | Producer (module.function) | Actor | Target | Outcome | Client address | Request id | Write | Tests asserting the event | Note |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "\"Tests referencing\" only means that a test file which queries events mentions the action;",
+        "\"Row assertion\" names test functions verified to compare the stored rows field by field.",
+        "",
+        "| Action | Producer (module.function) | Actor | Target | Outcome | Client address | Request id | Write | Tests referencing the event | Row assertion (verified) | Note |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for p in PRODUCERS:
         tests = ", ".join(p.tests) if p.tests else "**none (gap)**"
+        rows = ", ".join(f"`{c.split('::')[1]}`" for c in ROW_ASSERTIONS.get(p.action, ())) or (
+            "none" if p.sites else "-"
+        )
         producer = ", ".join(f"`{s}`" for s in p.sites) or "**none**"
         lines.append(
             f"| `{p.action}` | {producer} | {p.actor} | `{p.target}` | {p.outcome} | "
-            f"{p.address} | {p.request_id} | {p.write} | {tests} | {p.note} |"
+            f"{p.address} | {p.request_id} | {p.write} | {tests} | {rows} | {p.note} |"
         )
     lines.append("")
     return "\n".join(lines)
@@ -271,7 +334,10 @@ def main() -> int:
     print(f"actions: {actions}; with a producer: {produced}; without: "
           f"{[p.action for p in PRODUCERS if not p.sites]}")
     print(f"producers verified against code: {'PASS' if not problems else 'FAIL'}")
-    print(f"produced but no asserting test (verified gaps): {untested}")
+    print(f"produced but no referencing test (verified gaps): {untested}")
+    references_only = [p.action for p in PRODUCERS if p.sites and p.action not in ROW_ASSERTIONS]
+    print(f"row assertions verified: {sorted(ROW_ASSERTIONS)}")
+    print(f"references only, no verified row assertion: {references_only}")
     ok = not problems
     if "--write" in sys.argv:
         OUT.write_text(render(), encoding="utf-8", newline="\n")

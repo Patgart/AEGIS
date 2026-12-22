@@ -15,3 +15,15 @@ produced but no asserting test (verified gaps): []
 WP-006 inventory check: PASS
 # control: sign-in-completed claimed untested although test_signin_audit.py references it
 false gap claim -> caught: FAIL sign-in-completed: claimed untested, but ['test_signin_audit.py'] reference it
+
+# PO-007 update 2026-12-22T09:19:24Z: references distinguished from verified row assertions (Python 3.14.6, same flags)
+actions: 19; with a producer: 18; without: ['identity-unavailable']
+producers verified against code: PASS
+produced but no referencing test (verified gaps): []
+row assertions verified: ['session-signed-out', 'sign-in-completed', 'sign-in-failed', 'sign-in-password-verified']
+references only, no verified row assertion: ['enrolment-token-issued', 'enrolment-issue-refused', 'enrolment-completed', 'enrolment-completion-refused', 'enrolment-completion-failed', 'sign-in-failure-streak', 'recovery-code-used', 'totp-enrolled', 'session-revoked', 'session-expired', 'host-recovery-completed', 'host-recovery-aborted', 'keyring-reset-completed', 'keyring-reset-aborted']
+WP-006 inventory check: PASS
+# controls: false row-assertion claims must be caught
+reference-only test claimed as row assertion -> caught: FAIL keyring-reset-completed: claimed row assertion fails: test_keyring_reset.py::test_k10_second_run_after_completion_changes_nothing does not mention keyring-reset-completed
+function without the action claimed -> caught: FAIL sign-in-failed: claimed row assertion fails: test_signin_audit.py::test_audit_failure_leaves_no_context_and_fails_closed does not mention sign-in-failed
+missing function claimed -> caught: FAIL sign-in-completed: claimed row assertion fails: test_signin_audit.py::test_no_such_test does not exist
