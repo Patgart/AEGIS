@@ -13,3 +13,19 @@ PASS mutation caught: token replacement without the issuer check (1 scenarios)
 PASS mutation caught: blanket promotion of local accounts (3 scenarios)
 PASS mutation caught: cached authorisation (11 scenarios)
 WP-005 permission matrix check: PASS
+
+# Re-run 2026-12-22T09:18:30Z for COORD-20261222-PO-007 (Python 3.13.18, -X warn_default_encoding -W error::EncodingWarning); --write regeneration produced no diff
+scenarios: 96, validation changes: 39
+expectations vs reference model: 135/135 agree
+traceability: PASS
+PASS mutation caught: visibility any-of instead of all-of (9 scenarios)
+PASS mutation caught: global permission through group scope (1 scenarios)
+PASS mutation caught: no capability check (403) before lookup (28 scenarios)
+PASS mutation caught: role edit without holder revalidation (F-059 a) (6 scenarios)
+PASS mutation caught: non-atomic role edit (9 scenarios)
+PASS mutation caught: issuer authority from current members (F-059 b) (3 scenarios)
+PASS mutation caught: no fresh second factor (4 scenarios)
+PASS mutation caught: token replacement without the issuer check (1 scenarios)
+PASS mutation caught: blanket promotion of local accounts (3 scenarios)
+PASS mutation caught: cached authorisation (11 scenarios)
+WP-005 permission matrix check: PASS

@@ -296,6 +296,11 @@ jobs:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
         run: bash ../docs/architecture/wp-004-evidence/i3c/reset/mutations.sh
 
+      - name: WP-005 R15 evidence rule on real identity rows (design evidence)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: bash ../docs/architecture/wp-005-evidence/r15/run.sh
+
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked

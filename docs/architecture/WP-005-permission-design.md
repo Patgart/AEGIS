@@ -106,9 +106,49 @@ The rules are stated precisely in [`permission_model.py`](wp-005-evidence/permis
 
 ## 8. Compatibility
 
-- **ADR-034:** WP-005 replaces the single administrator predicate. **No blanket promotion (DEC-030, R15):** the data migration binds `platform_administrator` at organisation scope only to accounts with proven prior administrator status (evidence proposal: the account was created by completed enrolment or by host recovery `--new-admin`, recorded in the identity events, and is not superseded), keeps every restriction as it is (`is_active`, `needs_reenrolment`; the migration changes no credential), binds nothing to any other account and reports those accounts for an explicit decision. It runs only after this evidence check is itself reviewed (MIG-01–MIG-04). `restricted-recovery` sessions keep no permission (only TOTP enrolment, unchanged). Host recovery (D9) never changes bindings; the last-administrator rule (R11) keeps at least one organisation-scope platform administrator; if every administrator binding is lost anyway, a host-only, audited repair (same host-terminal rules as D9) is the only path; it is a separate D9-grade proposal before any implementation, and ordinary host recovery never grants permissions (DEC-030-b decided). Recovery and revocation are interfaces: credential revocation (D9) ends sessions; authorisation changes need no session revocation because they apply at the next request.
+- **ADR-034:** WP-005 replaces the single administrator predicate. **No blanket promotion (DEC-030, R15):** the data migration binds `platform_administrator` at organisation scope only to accounts with proven prior administrator status (evidence rule E1–E7 below; host recovery is **not** evidence, DEC-030), keeps every restriction as it is (`is_active`, `needs_reenrolment`; the migration changes no credential), binds nothing to any other account and reports those accounts for an explicit decision. It runs only after this evidence check is itself reviewed (MIG-01–MIG-04). `restricted-recovery` sessions keep no permission (only TOTP enrolment, unchanged). Host recovery (D9) never changes bindings; the last-administrator rule (R11) keeps at least one organisation-scope platform administrator; if every administrator binding is lost anyway, a host-only, audited repair (same host-terminal rules as D9) is the only path; it is a separate D9-grade proposal before any implementation, and ordinary host recovery never grants permissions (DEC-030-b decided). Recovery and revocation are interfaces: credential revocation (D9) ends sessions; authorisation changes need no session revocation because they apply at the next request.
 - **Revision 5 (locked):** no change. `jobs.view`/`jobs.cancel` map to the registry; 403 before 404; no totals; cursors bound to the principal and re-filtered per page. New operations (roles, bindings, groups, service accounts, tokens) and the bearer scheme go into a later contract revision after DEC-030 (the revision 6 draft is identity-only).
 - **ADR-014 idempotency:** replay re-checks permission and visibility (already specified) and applies to service-account callers the same way.
+
+### 8.1 R15 evidence rule (proposal, COORD-20261222-PO-007; not approved)
+
+The migration needs the following columns of the existing identity tables, as the I1–I3c code
+writes them (verified on real rows in [r15](wp-005-evidence/r15/README.md)):
+
+| Source | Field | Written by | Value |
+|---|---|---|---|
+| `identity_securityevent` | `action`, `outcome` | `enrolment.complete` | `enrolment-completed`, `success` |
+| | `actor` | same | the new account's id |
+| | `target` | same | `token-version:<n>` |
+| | `occurred_at` | same | the completion instant (`now`) |
+| | `action`, `actor`, `target` | `recovery.commit` (ordinary **and** `--new-admin`) | `host-recovery-completed`, `host`, `<account id>:sessions=<n>` (no creation flag) |
+| `identity_enrolmentstate` | `state`, `token_version`, `completed_at` | `enrolment.complete` | `completed`, the version of the token used, the same instant |
+| `identity_account` | `created_at`, `is_active`, `needs_reenrolment` | enrolment / recovery `--new-admin` / reset | creation instant; restrictions |
+
+Rule (each step failing leaves **nobody** bound and reports the condition):
+
+- **E1** Only `enrolment-completed` with outcome `success` counts. `host-recovery-completed` never counts, because both recovery paths write the same shape.
+- **E2** Exactly one such event. Two or more is `ambiguous`; none is `missing`.
+- **E3** The enrolment row is `completed`, and the event target names the row's current token version. Otherwise the result is `superseded`.
+- **E4** The event actor is an existing account id. Otherwise the result is `superseded`.
+- **E5** That account's `created_at` equals the row's `completed_at` and the event time, and no other account was created at that instant. Otherwise the result is `superseded` (the times differ) or `ambiguous` (more than one account at that instant).
+- **E6** Restrictions are kept. A proven account that is inactive or must re-enrol is bound but cannot act until the existing procedures lift the restriction. The migration changes no credential.
+- **E7** If nobody is proven, the migration binds nothing and reports `no-administrator`.
+
+**Historic integrity and loss of administrators (to review before any migration):**
+
+- `aegis_app` can still alter events (WP-006 G3), so the evidence is only as trustworthy as the database. The migration should therefore do the following:
+  - run as a host operation in maintenance;
+  - print the evidence row ids and the decision for the operator to confirm;
+  - write its own audit event.
+- The enrolment event is subject to the planned 90-day retention. Retention must keep it (like the reset marker, ADR-034 D10), or the migration must run before any retention job exists. Otherwise an older installation ends `missing` and has no administrator.
+- `no-administrator` leads only to the DEC-030-b host repair (a separate D9-grade proposal), never to recovery.
+
+**Open decisions:**
+
+1. Whether E5 (time equality) stays mandatory. A restore that rewrites timestamps would make the result `superseded` (safe, but more operator repair).
+2. The retention exception for `enrolment-completed`.
+3. The shape of the host repair command and of its event (a new event action, which would be a schema change: not proposed in detail here).
 
 ## 9. Data model sketch (proposal only; no migration in this assignment)
 
