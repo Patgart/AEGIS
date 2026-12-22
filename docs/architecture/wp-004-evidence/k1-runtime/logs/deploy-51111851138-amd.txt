@@ -1,0 +1,1051 @@
+# PO-014 (C-15i): the K1 record shipped in the image (/app/k1.cdx.json: cryptography wheel and the OpenSSL statically
+# linked into it) is re-derived inside the image, merged into the app SBOM with a dependency cryptography -> OpenSSL,
+# scanned with the same scanner and database, and proven consumed by a positive control
+--- [2026-12-22T16:52:13Z] $ bash -c docker run --rm --network none --entrypoint tar 'aegis-app-test:8a4df3a7b539' -C /app -cf - k1.cdx.json | tar -xf - -C 'image-k1' && sha256sum 'image-k1/k1.cdx.json' && cat 'image-k1/k1.cdx.json'
+ba3793113b445880898d0fba405b3d159bcbe853decb0b1dcebc1eb0341123e0  image-k1/k1.cdx.json
+{
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "properties": [
+   {
+    "name": "aegis:k1:source",
+    "value": "deploy/release/k1-inventory.py generate (image build stage)"
+   },
+   {
+    "name": "aegis:k1:approval",
+    "value": "DR-19 (COORD-20261221-PO-002), COORD-20261222-PO-014"
+   }
+  ]
+ },
+ "components": [
+  {
+   "bom-ref": "k1:pkg:pypi/cryptography@51.0.1",
+   "type": "library",
+   "name": "cryptography",
+   "version": "51.0.1",
+   "purl": "pkg:pypi/cryptography@51.0.1",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"
+    }
+   ],
+   "licenses": [
+    {
+     "expression": "Apache-2.0 OR BSD-3-Clause"
+    }
+   ],
+   "properties": [
+    {
+     "name": "aegis:k1:wheel",
+     "value": "cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl"
+    },
+    {
+     "name": "aegis:k1:wheel-sha256",
+     "value": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"
+    },
+    {
+     "name": "aegis:k1:tags",
+     "value": "cp311-abi3-manylinux_2_34_x86_64"
+    },
+    {
+     "name": "aegis:k1:machine",
+     "value": "x86_64"
+    },
+    {
+     "name": "aegis:k1:native-module",
+     "value": "/opt/venv/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so"
+    },
+    {
+     "name": "aegis:k1:native-module-sha256",
+     "value": "a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424"
+    }
+   ]
+  },
+  {
+   "bom-ref": "k1:openssl@4.1.1",
+   "type": "library",
+   "name": "openssl",
+   "version": "4.1.1",
+   "purl": "pkg:generic/openssl@4.1.1",
+   "cpe": "cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "properties": [
+    {
+     "name": "aegis:k1:version-text",
+     "value": "OpenSSL 4.1.1 1 Dec 2026"
+    },
+    {
+     "name": "aegis:k1:linkage",
+     "value": "static, inside /opt/venv/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so"
+    },
+    {
+     "name": "aegis:k1:bundled-by",
+     "value": "pkg:pypi/cryptography@51.0.1"
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "k1:pkg:pypi/cryptography@51.0.1",
+   "dependsOn": [
+    "k1:openssl@4.1.1"
+   ]
+  },
+  {
+   "ref": "k1:openssl@4.1.1",
+   "dependsOn": []
+  }
+ ]
+}
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:52:13Z] $ docker image inspect aegis-app-test:8a4df3a7b539 --format K1 evidence for image id={{.Id}} platform={{.Os}}/{{.Architecture}}
+K1 evidence for image id=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 platform=linux/amd64
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:52:13Z] $ k1_in_image image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS cryptography version: 51.0.1
+PASS wheel tags: cp311-abi3-manylinux_2_34_x86_64
+PASS wheel machine: x86_64
+PASS wheel native-module: /opt/venv/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so
+PASS wheel native-module-sha256: a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424
+PASS bundled OpenSSL version: OpenSSL 4.1.1 1 Dec 2026
+PASS bundled OpenSSL version text
+wheel cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl sha256 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+system OpenSSL (Python ssl module, Debian libssl; not the K1 component): OpenSSL 3.5.10 1 Dec 2026
+process uid=10001 gid=10001
+--- exit=0 expected==0 ok
+# F-069: the record against trusted build evidence: the staged wheel file (SHA-256, native module = the loaded one),
+# backend/uv.lock (file name and hash) and the DR-19 approved hashes
+--- [2026-12-22T16:52:14Z] $ python3 -I -B deploy/release/k1-inventory.py validate image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:52:14Z] $ python3 -I -B deploy/release/k1-inventory.py wheel image-k1/k1.cdx.json context/wheels
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+PASS recorded wheel file is in the build context: context/wheels/cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS wheel file SHA-256 equals the record: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS wheel's native module equals the recorded (loaded) module: a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:52:14Z] $ fvalidate image-k1/k1.cdx.json
+PASS CycloneDX 1.6 strict schema: k1.cdx.json
+--- exit=0 expected==0 ok
+# Negative controls: a record whose OpenSSL version, wheel digest or native module digest differs from the image fails
+--- [2026-12-22T16:52:16Z] $ k1_in_image k1rec-openssl.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+FAIL OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.0.0
+FAIL record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+FAIL record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+FAIL record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:17Z] $ k1_in_image k1rec-native.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS cryptography version: 51.0.1
+PASS wheel tags: cp311-abi3-manylinux_2_34_x86_64
+PASS wheel machine: x86_64
+PASS wheel native-module: /opt/venv/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so
+FAIL wheel native-module-sha256: a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424
+PASS bundled OpenSSL version: OpenSSL 4.1.1 1 Dec 2026
+PASS bundled OpenSSL version text
+wheel cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl sha256 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+system OpenSSL (Python ssl module, Debian libssl; not the K1 component): OpenSSL 3.5.10 1 Dec 2026
+process uid=10001 gid=10001
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:17Z] $ k1_in_image k1rec-machine.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS cryptography version: 51.0.1
+PASS wheel tags: cp311-abi3-manylinux_2_34_x86_64
+FAIL wheel machine: x86_64
+PASS wheel native-module: /opt/venv/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so
+PASS wheel native-module-sha256: a4293d463889c7d16c69908e36d32a3ee2c983cfe76eb24ff207bdf9a1a3d424
+PASS bundled OpenSSL version: OpenSSL 4.1.1 1 Dec 2026
+PASS bundled OpenSSL version text
+wheel cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl sha256 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+system OpenSSL (Python ssl module, Debian libssl; not the K1 component): OpenSSL 3.5.10 1 Dec 2026
+process uid=10001 gid=10001
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:17Z] $ python3 -I -B deploy/release/k1-inventory.py merge app-image.cdx.json image-k1/k1.cdx.json app-k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+PASS one cryptography component catalogued in the image SBOM: ['pkg:pypi/cryptography@51.0.1']
+PASS catalogued cryptography version matches the record: 51.0.1 vs 51.0.1
+PASS image SBOM has no component with the OpenSSL bom-ref, package URL or CPE yet
+merged openssl 4.1.1 into app-k1.cdx.json; pkg:pypi/cryptography@51.0.1?package-id=24a6d2242ac21acf dependsOn k1:openssl@4.1.1
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:52:17Z] $ fvalidate app-k1.cdx.json
+PASS CycloneDX 1.6 strict schema: app-k1.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:52:22Z] $ python3 -I -B deploy/release/k1-inventory.py included app-k1.cdx.json image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+PASS recorded OpenSSL component present once and unchanged: 1 found
+PASS SBOM: OpenSSL version is a release version: 4.1.1
+PASS SBOM: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS SBOM: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS SBOM: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS no other component claims the OpenSSL package URL or CPE: 1 found
+PASS cryptography component present once at the recorded version
+PASS dependency cryptography -> OpenSSL
+--- exit=0 expected==0 ok
+# Negative controls: missing or inconsistent inventory fails (merge into an SBOM without the catalogued wheel or with
+# another wheel version; merged SBOM without the OpenSSL component or without the dependency relationship)
+--- [2026-12-22T16:52:22Z] $ python3 -I -B deploy/release/k1-inventory.py merge k1neg-nowheel.cdx.json image-k1/k1.cdx.json k1neg-nowheel.out.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+FAIL one cryptography component catalogued in the image SBOM: []
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:22Z] $ python3 -I -B deploy/release/k1-inventory.py merge k1neg-otherver.cdx.json image-k1/k1.cdx.json k1neg-otherver.out.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+PASS one cryptography component catalogued in the image SBOM: ['pkg:pypi/cryptography@51.0.1']
+FAIL catalogued cryptography version matches the record: 51.0.0 vs 51.0.1
+PASS image SBOM has no component with the OpenSSL bom-ref, package URL or CPE yet
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:22Z] $ python3 -I -B deploy/release/k1-inventory.py included k1neg-noossl.cdx.json image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+FAIL recorded OpenSSL component present once and unchanged: 0 found
+FAIL no other component claims the OpenSSL package URL or CPE: 0 found
+PASS cryptography component present once at the recorded version
+PASS dependency cryptography -> OpenSSL
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:22Z] $ python3 -I -B deploy/release/k1-inventory.py included k1neg-nodep.cdx.json image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+PASS recorded OpenSSL component present once and unchanged: 1 found
+PASS SBOM: OpenSSL version is a release version: 4.1.1
+PASS SBOM: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS SBOM: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS SBOM: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS no other component claims the OpenSSL package URL or CPE: 1 found
+PASS cryptography component present once at the recorded version
+FAIL dependency cryptography -> OpenSSL
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:52:22Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-k1.cdx.json -o json --file /work/app-k1.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:53:19Z] $ sha256sum LOGS/app-k1.cdx.json LOGS/app-k1.grype.json LOGS/app-k1-record.cdx.json
+6c6842b53e1888cbccb112a58cb93b77e1cb4a719bdc7f296e4a70a8aa4812aa  LOGS/app-k1.cdx.json
+69ed889cab99cbe054ddcb3bd8a243cee7873046fd6029e54859c0ce7f897c2f  LOGS/app-k1.grype.json
+ba3793113b445880898d0fba405b3d159bcbe853decb0b1dcebc1eb0341123e0  LOGS/app-k1-record.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:53:19Z] $ python3 -c import json,sys;d=json.load(open(sys.argv[1]));db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'));k=[(m['vulnerability']['id'],m['vulnerability']['severity'],m['artifact']['name'],m['artifact']['version'],m['vulnerability'].get('fix',{}).get('state')) for m in d['matches'] if m['artifact']['name'] in ('openssl','cryptography','cffi','pycparser')];print(len(d['matches']),'matches;',len(k),'on K1 components:',sorted(k)) app-k1.grype.json
+scanner 0.122.1 database built 2026-12-22T06:20:55Z
+262 matches; 2 on K1 components: [('CVE-2026-121481', 'Medium', 'openssl', '3.5.10-1~deb13u1', 'wont-fix'), ('CVE-2026-95690', 'Medium', 'openssl', '3.5.10-1~deb13u1', 'wont-fix')]
+--- exit=0 expected==0 ok
+# Positive control: the merged SBOM with the K1 OpenSSL component set to 3.0.0 (published advisories) yields OpenSSL
+# matches and fails the gate; the same control without CPE and package URL is unrecognised and is detected as unscanned
+--- [2026-12-22T16:53:19Z] $ python3 -I -B deploy/release/k1-inventory.py control app-k1.cdx.json app-k1-control.cdx.json
+PASS SBOM carries one K1 OpenSSL component: 1
+PASS control source: OpenSSL version is a release version: 4.1.1
+PASS control source: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS control source: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS control source: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS control: OpenSSL version is a release version: 3.0.0
+PASS control: OpenSSL package URL is canonical: pkg:generic/openssl@3.0.0
+PASS control: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:3.0.0:*:*:*:*:*:*:*
+PASS control: OpenSSL bom-ref is canonical: k1:openssl@3.0.0
+control app-k1-control.cdx.json: openssl 3.0.0
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:53:19Z] $ python3 -I -B deploy/release/k1-inventory.py control app-k1.cdx.json app-k1-unrecognised.cdx.json unrecognised
+PASS SBOM carries one K1 OpenSSL component: 1
+PASS control source: OpenSSL version is a release version: 4.1.1
+PASS control source: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS control source: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS control source: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS control: OpenSSL version is a release version: 3.0.0
+PASS control: OpenSSL package URL is canonical: pkg:generic/openssl@3.0.0
+PASS control: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:3.0.0:*:*:*:*:*:*:*
+PASS control: OpenSSL bom-ref is canonical: k1:openssl@3.0.0
+control app-k1-unrecognised.cdx.json: openssl 3.0.0 without CPE and package URL
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:53:19Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-k1-control.cdx.json -o json --file /work/app-k1-control.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:54:15Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-k1-unrecognised.cdx.json -o json --file /work/app-k1-unrecognised.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:13Z] $ sha256sum LOGS/app-k1-control.cdx.json LOGS/app-k1-control.grype.json LOGS/app-k1-unrecognised.grype.json
+03b6708f63547250a60e1db89be1960679226a78bd2fd0ed7428d03ac0374981  LOGS/app-k1-control.cdx.json
+d4c4dc6691e7e07b3aba9de49b9c593a2b6169ad073f3c9bb73371ed6d91fa7b  LOGS/app-k1-control.grype.json
+cdaeff100b2c754dba93ca53b09424559ef44a0852b3f7e562d6ca5744d4e986  LOGS/app-k1-unrecognised.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:13Z] $ python3 -I -B deploy/release/k1-inventory.py scanned app-k1-control.cdx.json app-k1-control.grype.json
+PASS SBOM carries one K1 OpenSSL component: 1
+PASS control: OpenSSL version is a release version: 3.0.0
+PASS control: OpenSSL package URL is canonical: pkg:generic/openssl@3.0.0
+PASS control: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:3.0.0:*:*:*:*:*:*:*
+PASS control: OpenSSL bom-ref is canonical: k1:openssl@3.0.0
+PASS scanner matched the control component itself (name, version, package URL, CPE): 83 matches [('CVE-2021-4044', 'High'), ('CVE-2021-4160', 'Medium'), ('CVE-2022-0778', 'High'), ('CVE-2022-1292', 'High'), ('CVE-2022-1343', 'Medium'), ('CVE-2022-1434', 'Medium'), ('CVE-2022-1473', 'High'), ('CVE-2022-2068', 'High')]; 2 other openssl matches not counted
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:14Z] $ python3 -I -B deploy/release/k1-inventory.py scanned app-k1-unrecognised.cdx.json app-k1-unrecognised.grype.json
+PASS SBOM carries one K1 OpenSSL component: 1
+PASS control: OpenSSL version is a release version: 3.0.0
+FAIL control: OpenSSL package URL is canonical: None
+FAIL control: OpenSSL CPE is canonical: None
+PASS control: OpenSSL bom-ref is canonical: k1:openssl@3.0.0
+--- exit=1 expected==1 ok
+# F-069: a match on another openssl does not count: the control component against the real scan of the merged SBOM
+# (whose only openssl matches are the Debian package) is not scanned; a control from a component without identifiers is refused
+--- [2026-12-22T16:55:14Z] $ python3 -I -B deploy/release/k1-inventory.py scanned app-k1-control.cdx.json app-k1.grype.json
+PASS SBOM carries one K1 OpenSSL component: 1
+PASS control: OpenSSL version is a release version: 3.0.0
+PASS control: OpenSSL package URL is canonical: pkg:generic/openssl@3.0.0
+PASS control: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:3.0.0:*:*:*:*:*:*:*
+PASS control: OpenSSL bom-ref is canonical: k1:openssl@3.0.0
+FAIL scanner matched the control component itself (name, version, package URL, CPE): 0 matches []; 2 other openssl matches not counted
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:14Z] $ python3 -I -B deploy/release/k1-inventory.py control app-k1-stripped.cdx.json app-k1-stripped-control.cdx.json
+PASS SBOM carries one K1 OpenSSL component: 1
+PASS control source: OpenSSL version is a release version: 4.1.1
+FAIL control source: OpenSSL package URL is canonical: None
+FAIL control source: OpenSSL CPE is canonical: None
+PASS control source: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:14Z] $ python3 -I -B deploy/release/k1-inventory.py included app-k1-stripped.cdx.json image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+FAIL recorded OpenSSL component present once and unchanged: 1 found
+PASS SBOM: OpenSSL version is a release version: 4.1.1
+FAIL SBOM: OpenSSL package URL is canonical: None
+FAIL SBOM: OpenSSL CPE is canonical: None
+PASS SBOM: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+FAIL no other component claims the OpenSSL package URL or CPE: 0 found
+PASS cryptography component present once at the recorded version
+PASS dependency cryptography -> OpenSSL
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:14Z] $ python3 deploy/security/check-scan.py app-k1-control.grype.json deploy/security/vulnerability-dispositions.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 linux/amd64 system base-image.cdx.json
+base image SBOM: base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 platform: linux/amd64
+grype db: {"built": "2026-12-22T06:20:55Z", "schemaVersion": "v6.1.11", "valid": true}
+345 matches in the raw report {'High': 119, 'Critical': 9, 'Medium': 128, 'Negligible': 73, 'Low': 16}
+Negligible CVE-2011-3374        apt 3.0.4 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       bsdutils 1:2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2017-18018       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-5278        coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56391       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-56392       coreutils 9.7-3 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102473      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-102474      dash 0.5.12-12 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-53910       diffutils 1:3.10-4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-91094       dpkg 1.22.22 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       gcc-14-base 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54369       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-54370       libacl1 2.3.2-2+b1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2011-3374        libapt-pkg7.0 3.0.4 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54371       libattr1 1:2.5.2-3 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libblkid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libblkid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-42250       libbz2-1.0 1.0.8-6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc-bin 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc-bin 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+Negligible CVE-2010-4756        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-20796       libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010022     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010023     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010024     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-1010025     libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Negligible CVE-2019-9192        libc6 2.41-12+deb13u6 type=deb fix=not-fixed disposition=-
+Low        CVE-2026-145112      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-146837      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-146838      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=not-applicable
+Low        CVE-2026-148716      libc6 2.41-12+deb13u6 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libgcc-s1 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2018-5709        libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libgssapi-krb5-2 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libk5crypto3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5-3 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2018-5709        libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26458       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2024-26461       libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-107708      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107778      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-131917      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-131918      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-137717      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-138338      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+High       CVE-2026-144713      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+High       CVE-2026-144714      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-144716      libkrb5support0 1.21.3-5+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       liblastlog2-2 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2015-3276        libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-14159       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2017-17740       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2020-15719       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2026-22185       libldap2 2.6.10+dfsg-1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libmount1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libmount1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libncursesw6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-137898      libpam-modules 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-modules-bin 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-modules-bin 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam-runtime 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam-runtime 1.7.0-5 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-137898      libpam0g 1.7.0-5 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-54411       libpam0g 1.7.0-5 type=deb fix=wont-fix disposition=-
+High       CVE-2026-107161      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-2 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+High       CVE-2026-107161      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2026-129483      libsasl2-modules-db 2.1.28+dfsg1-9 type=deb fix=not-fixed disposition=-
+Negligible CVE-2022-0563        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libsmartcols1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2021-45346       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Negligible CVE-2025-70873       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-119371      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119372      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119373      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119374      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119375      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119376      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-119377      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-119378      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-119379      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-119586      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-119591      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-145576      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-145577      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-152923      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+High       CVE-2026-154739      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-154740      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-154741      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-154742      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156327      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156328      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156329      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156330      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156331      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156332      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156333      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156334      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-156335      libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50812       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-50813       libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       libssl3t64 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-102010      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2026-114690      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-114691      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Negligible CVE-2026-115455      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Low        CVE-2026-115456      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-125709      libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=-
+High       CVE-2026-95619       libstdc++6 14.2.0-19 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libsystemd0 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libsystemd0 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2025-6141        libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       libtinfo6 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2013-4392        libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31437       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31438       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Negligible CVE-2023-31439       libudev1 257.13-1~deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-15059       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-16742       libudev1 257.13-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        libuuid1 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       libuuid1 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2022-0563        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       login 1:4.16.0-2+really2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Negligible CVE-2007-5686        login.defs 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       login.defs 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        mount 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       mount 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-base 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-6141        ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=-
+High       CVE-2025-69720       ncurses-bin 6.5+20250216-2 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2021-4044        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2021-4160        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2022-0778        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2022-1292        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2022-1343        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2022-1434        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2022-1473        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2022-2068        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2022-2097        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2022-3358        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2022-3602        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2022-3786        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2022-3996        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2022-4203        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2022-4304        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2022-4450        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-0215        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-0216        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-0217        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-0286        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-0401        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-0464        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2023-0465        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-0466        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-1255        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-2650        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-2975        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-3446        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-3817        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2023-4807        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2023-5363        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2023-5678        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-6129        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2023-6237        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2024-0727        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2024-13176       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2024-2511        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2024-4603        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Critical   CVE-2024-4741        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Critical   CVE-2024-5535        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2024-6119        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2024-9143        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Critical   CVE-2025-15467       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2025-68160       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2025-69418       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2025-69419       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2025-69420       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2025-69421       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Critical   CVE-2025-9230        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-107493      openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-107496      openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2026-120666      openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2026-121481      openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-22795       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2026-22796       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2026-28387       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-28388       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-28389       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-28390       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Critical   CVE-2026-31789       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-31790       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-34180       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Critical   CVE-2026-34182       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2026-35189       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2026-42766       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2026-42767       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Low        CVE-2026-42770       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2026-45445       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2026-45446       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2026-45447       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Low        CVE-2026-54872       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2026-54874       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-63072       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2026-63074       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2026-63076       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-7383        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Critical   CVE-2026-75803       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2026-75805       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2026-75806       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Low        CVE-2026-77696       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+High       CVE-2026-84782       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-84786       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+High       CVE-2026-9076        openssl 3.0.0 type=UnknownPackage fix=fixed disposition=MISSING
+Medium     CVE-2026-95690       openssl 3.0.0 type=UnknownPackage fix=fixed disposition=-
+Medium     CVE-2026-95690       openssl 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-121481      openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-95690       openssl-provider-legacy 3.5.10-1~deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2007-5686        passwd 1:4.17.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Low        CVE-2024-56433       passwd 1:4.17.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2011-4116        perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139841      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139842      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139843      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-139845      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=-
+High       CVE-2026-148636      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151128      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Critical   CVE-2026-151129      perl-base 5.40.1-6+deb13u1 type=deb fix=not-fixed disposition=not-applicable
+Medium     CVE-2026-15534       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-40558       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-82560       perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-9538        perl-base 5.40.1-6+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+Medium     CVE-2025-15367       python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-103995      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-107784      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115559      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-115791      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-116566      python 3.14.11 type=binary fix=fixed disposition=-
+Medium     CVE-2026-147483      python 3.14.11 type=binary fix=fixed disposition=-
+Low        CVE-2026-16052       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2026-19552       python 3.14.11 type=binary fix=fixed disposition=-
+Negligible CVE-2005-2541        tar 1.35+dfsg-3.1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-18477       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-18508       tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Medium     CVE-2026-5704        tar 1.35+dfsg-3.1 type=deb fix=wont-fix disposition=-
+Negligible CVE-2022-0563        util-linux 2.41.5-0+deb13u1 type=deb fix=not-fixed disposition=-
+Medium     CVE-2026-3184        util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=-
+High       CVE-2026-76642       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78408       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78409       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+High       CVE-2026-78410       util-linux 2.41.5-0+deb13u1 type=deb fix=wont-fix disposition=not-applicable
+fixable Critical/High: 47; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+# Image-specific dispositions (PO-014): a synthetic High on the K1 OpenSSL, disposed for this exact image, passes the gate;
+# the same disposition after a rebuild (another image ID), without the image scope, or scoped to libpq5 fails
+--- [2026-12-22T16:55:14Z] $ python3 deploy/security/check-scan.py k1disp-scan.json k1disp-image.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 linux/amd64 system base-image.cdx.json
+base image SBOM: base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 platform: linux/amd64
+grype db: {"built": null, "schemaVersion": null, "valid": null}
+1 matches in the raw report {'High': 1}
+High       SYNTHETIC-K1-0001    openssl 4.1.1 type=binary fix=not-fixed disposition=not-applicable
+fixable Critical/High: 0; without in-scope disposition: 0; out of scope: 0; stale: 0; layer scope mismatch: 0
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:14Z] $ python3 deploy/security/check-scan.py k1disp-scan.json k1disp-rebuilt.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 linux/amd64 system base-image.cdx.json
+base image SBOM: base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 platform: linux/amd64
+grype db: {"built": null, "schemaVersion": null, "valid": null}
+1 matches in the raw report {'High': 1}
+High       SYNTHETIC-K1-0001    openssl 4.1.1 type=binary fix=not-fixed disposition=MISSING
+out of scope: SYNTHETIC-K1-0001 openssl 4.1.1 has a disposition only for version=4.1.1 artifact=aegis-app/image=sha256:0000000000000000000000000000000000000000000000000000000000000000 platforms=['linux/amd64']
+fixable Critical/High: 0; without in-scope disposition: 1; out of scope: 1; stale: 0; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:14Z] $ python3 deploy/security/check-scan.py k1disp-scan.json k1disp-image.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 linux/amd64 system base-image.cdx.json
+base image SBOM: base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1 platform: linux/amd64
+grype db: {"built": null, "schemaVersion": null, "valid": null}
+1 matches in the raw report {'High': 1}
+High       SYNTHETIC-K1-0001    openssl 4.1.1 type=binary fix=not-fixed disposition=MISSING
+out of scope: SYNTHETIC-K1-0001 openssl 4.1.1 has a disposition only for version=4.1.1 artifact=aegis-app/image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 platforms=['linux/amd64']
+fixable Critical/High: 0; without in-scope disposition: 1; out of scope: 1; stale: 0; layer scope mismatch: 0
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:14Z] $ python3 deploy/security/check-scan.py k1disp-scan.json k1disp-libpq5.json aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 linux/amd64 system base-image.cdx.json
+base image SBOM: base-image.cdx.json 2749 components
+artifact: aegis-app/base=python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e;libpq5=17.12-0+deb13u1;image=sha256:ad5f507fae973c2e05bb58c73d64ccfa89e575fde1809e16debf3c1763e7ba29 platform: linux/amd64
+grype db: {"built": null, "schemaVersion": null, "valid": null}
+1 matches in the raw report {'High': 1}
+scope mismatch: openssl 4.1.1 type=binary is not a Debian package; aegis-app/libpq5=17.12-0+deb13u1
+High       SYNTHETIC-K1-0001    openssl 4.1.1 type=binary fix=not-fixed disposition=MISSING
+out of scope: SYNTHETIC-K1-0001 openssl 4.1.1 has a disposition only for version=4.1.1 artifact=aegis-app/libpq5=17.12-0+deb13u1 platforms=['linux/amd64']
+fixable Critical/High: 0; without in-scope disposition: 1; out of scope: 1; stale: 0; layer scope mismatch: 1
+--- exit=1 expected==1 ok
+# F-037: the frontend component fragment shipped in the image (/app/frontend.cdx.json) is reconciled with the image's
+# bundle, inventory and notices and the reviewed lock file, validated against the CycloneDX 1.6 schema, merged into
+# the app SBOM and scanned with the same scanner, database and gate (app-candidate)
+--- [2026-12-22T16:55:14Z] $ bash -c docker run --rm --network none --entrypoint tar 'aegis-app-test:8a4df3a7b539' -C /app -cf - frontend frontend.cdx.json | tar -xf - -C 'image-frontend' && ls -l 'image-frontend' && sha256sum 'image-frontend/frontend.cdx.json'
+total 12
+drwxr-xr-x 3 root root 4096 Dec 22 16:39 frontend
+-r--r--r-- 1 root root 5949 Dec 22 16:39 frontend.cdx.json
+a9fffb6d1581faf77ecb0cc8ac4725b4d29b70bafa8fb54aa35fb315e98382e5  image-frontend/frontend.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:14Z] $ python3 -I deploy/release/frontend-sbom.py verify image-frontend/frontend.cdx.json image-frontend/frontend frontend/package-lock.json
+PASS fragment = bundle inventory = lock: 5 components, notices present, none dev-only
+bundle manifest sha256 72c642019bd39472c0995f9224e348a593364cc00a9f52aa310879014db036c8
+package-lock sha256 549c4f5de4860792105e91afb01f830d77e78c4b960b78294ac55d8f65e7a31a
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:14Z] $ fvalidate image-frontend/frontend.cdx.json
+PASS CycloneDX 1.6 strict schema: frontend.cdx.json
+--- exit=0 expected==0 ok
+# Negative controls: a fragment that misses a bundled component, changes a version or lists a build-only tool fails
+--- [2026-12-22T16:55:15Z] $ python3 -I deploy/release/frontend-sbom.py verify frag-missing.cdx.json image-frontend/frontend frontend/package-lock.json
+FAIL missing from the fragment: pkg:npm/i18next@27.2.13
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:15Z] $ python3 -I deploy/release/frontend-sbom.py verify frag-version.cdx.json image-frontend/frontend frontend/package-lock.json
+FAIL missing from the fragment: pkg:npm/i18next@27.2.13
+FAIL in the fragment but not bundled: pkg:npm/i18next@27.2.139
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:15Z] $ python3 -I deploy/release/frontend-sbom.py verify frag-tool.cdx.json image-frontend/frontend frontend/package-lock.json
+FAIL in the fragment but not bundled: pkg:npm/vite@8.4.4
+--- exit=1 expected==1 ok
+# Negative control: the shipped fragment against a bundle whose inventory lost a component fails
+--- [2026-12-22T16:55:15Z] $ python3 -I deploy/release/frontend-sbom.py verify image-frontend/frontend.cdx.json frontend-short frontend/package-lock.json
+FAIL in the fragment but not bundled: pkg:npm/i18next@27.2.13
+FAIL bundle identity (manifest or lock SHA-256) differs
+--- exit=1 expected==1 ok
+--- [2026-12-22T16:55:15Z] $ python3 -I deploy/release/frontend-sbom.py merge app-k1.cdx.json image-frontend/frontend.cdx.json app-candidate.cdx.json
+merged: 2816 image components + 6 frontend components -> app-candidate.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:15Z] $ fvalidate app-candidate.cdx.json
+PASS CycloneDX 1.6 strict schema: app-candidate.cdx.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:55:20Z] $ timeout 900 docker run --rm -v /home/runner/work/_temp/deploy-work/scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-candidate.cdx.json -o json --file /work/app-candidate.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:56:16Z] $ sha256sum LOGS/app-candidate.cdx.json LOGS/app-candidate.grype.json
+556eaed9c139e24d688f5ded1be838cd6242469870430887c4d6e5b9b3e4eff3  LOGS/app-candidate.cdx.json
+f65e2d180c871c81980e6b5b492aebdb4df32372714cd048a69bb1fcf2d1b41f  LOGS/app-candidate.grype.json
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:56:16Z] $ python3 - app-candidate.cdx.json app-candidate.grype.json
+npm components in the candidate SBOM: ['pkg:npm/i18next@27.2.13', 'pkg:npm/react-dom@19.3.1', 'pkg:npm/react-i18next@18.0.3', 'pkg:npm/react@19.3.1', 'pkg:npm/scheduler@0.28.0']
+npm matches: []
+262 matches in the candidate report
+--- exit=0 expected==0 ok
+# F-039: the merged SBOM's npm components are exactly the verified fragment's (identity, not count)
+--- [2026-12-22T16:56:16Z] $ python3 -I deploy/release/frontend-sbom.py included app-candidate.cdx.json image-frontend/frontend.cdx.json
+PASS merged SBOM npm components = fragment: 5 (pkg:npm/i18next@27.2.13, pkg:npm/react-dom@19.3.1, pkg:npm/react-i18next@18.0.3, pkg:npm/react@19.3.1, pkg:npm/scheduler@0.28.0)
+--- exit=0 expected==0 ok
+--- [2026-12-22T16:56:16Z] $ python3 -I -B deploy/release/k1-inventory.py included app-candidate.cdx.json image-k1/k1.cdx.json
+PASS record holds exactly the cryptography and openssl components
+PASS wheel package URL: pkg:pypi/cryptography@51.0.1
+PASS wheel bom-ref: k1:pkg:pypi/cryptography@51.0.1
+PASS wheel property wheel present
+PASS wheel property wheel-sha256 present
+PASS wheel property tags present
+PASS wheel property machine present
+PASS wheel property native-module present
+PASS wheel property native-module-sha256 present
+PASS wheel-sha256 is a SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS native-module-sha256 is a SHA-256
+PASS CycloneDX hash is exactly the wheel SHA-256: [{"alg": "SHA-256", "content": "17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54"}]
+PASS wheel file name names this version and the recorded tags: cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl
+PASS OpenSSL version equals the recorded version text: OpenSSL 4.1.1 1 Dec 2026
+PASS record: OpenSSL version is a release version: 4.1.1
+PASS record: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS record: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS record: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS OpenSSL bundled-by names the wheel: pkg:pypi/cryptography@51.0.1
+PASS record edge cryptography -> openssl
+PASS uv.lock lists the recorded wheel file with the recorded SHA-256: 17805e0fa1d90997b0841d4091e7f96b333af9ad5807f6dfee3ea2e630f5ed54
+PASS DR-19 approved requirements admit the wheel SHA-256: k1-requirements.txt
+PASS recorded OpenSSL component present once and unchanged: 1 found
+PASS SBOM: OpenSSL version is a release version: 4.1.1
+PASS SBOM: OpenSSL package URL is canonical: pkg:generic/openssl@4.1.1
+PASS SBOM: OpenSSL CPE is canonical: cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+PASS SBOM: OpenSSL bom-ref is canonical: k1:openssl@4.1.1
+PASS no other component claims the OpenSSL package URL or CPE: 1 found
+PASS cryptography component present once at the recorded version
+PASS dependency cryptography -> OpenSSL
+--- exit=0 expected==0 ok

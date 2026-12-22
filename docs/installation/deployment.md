@@ -163,6 +163,21 @@ and that OpenSSL; the release suite merges it into the image SBOM and scans it. 
 code uses the library yet. To roll back the integration, install the previous release (no
 database migration or host state depends on it).
 
+Checking the record (release maintainers, from a repository checkout at the release revision;
+read-only, no network for the image):
+
+```
+docker run --rm --network none --entrypoint cat <image> /app/k1.cdx.json > k1.cdx.json
+python3 -I -B deploy/release/k1-inventory.py validate k1.cdx.json
+```
+
+`validate` refuses (exit 1) unless the record has exactly the wheel and its OpenSSL with the
+canonical scanner identifiers (`pkg:generic/openssl@<version>`,
+`cpe:2.3:a:openssl:openssl:<version>:*:*:*:*:*:*:*`), the wheel name, tags, SHA-256 property and
+CycloneDX hash agree, and that SHA-256 is the one `backend/uv.lock` and the DR-19 pins admit
+(F-069). It does not contact a scanner; the release suite (deployment section 90) additionally
+proves that the scanner matched this component. Exit 64 is a usage error.
+
 ## 6. Ownership of keys, backups and evidence
 
 | Material | Location | Owner | Notes |
