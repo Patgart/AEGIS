@@ -713,6 +713,7 @@ def test_invalid_staging_is_refused_without_further_change(
     with pytest.raises(keyring_reset.ResetRefusedError) as refused:
         reset()
     assert refused.value.reason == "staging-invalid" and refused.value.after_commit
+    assert refused.value.stage == "validate" and not refused.value.unconfirmed  # F-061
     assert snapshot() == before
     assert ring_files() == files
     assert not ring_path().exists()
@@ -846,6 +847,7 @@ def test_rename_failure_at_activation_is_reported_and_resumed_once(
         with pytest.raises(keyring_reset.ResetRefusedError) as refused:
             reset()
     assert refused.value.reason == "filesystem-error" and refused.value.after_commit
+    assert refused.value.stage == "rename" and not refused.value.unconfirmed  # F-061
     assert not ring_path().exists()  # old ring already aside: fail closed
     result = reset()
     assert result.action == "activated"

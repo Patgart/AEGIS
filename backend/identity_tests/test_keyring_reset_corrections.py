@@ -9,9 +9,9 @@ server (a real aborted transaction, a real committed one, an id that PostgreSQL 
 no status, an id in the future).
 
 F-061: a failure after the staged ring was renamed onto the ring path is reported as
-"committed, activation not confirmed" (exit 6), distinct from a known pre-rename failure
-(exit 5); the next run confirms the activation without a second commit, and the retired ring
-stays quarantined and unchanged.
+"committed, activation not confirmed", distinct from a known pre-rename failure ("not
+activated"); both exit 5 and name the failed stage (DEC-029). The next run confirms the
+activation without a second commit, and the retired ring stays quarantined and unchanged.
 """
 
 from __future__ import annotations
@@ -249,6 +249,14 @@ def test_operator_resolution_of_an_ambiguous_attempt(admin: Admin, view_clock: C
 # --- F-061: committed but unconfirmed activation ----------------------------------------------
 
 
+STAGE = {
+    "sync-after-rename": "sync-ring",
+    "unlink": "remove-xid",
+    "sync-after-unlink": "sync-cleanup",
+    "read-back": "read-back",
+}
+
+
 def _fail_after_rename(patch: pytest.MonkeyPatch, step: str) -> None:
     """Inject one failure after the staged ring was renamed onto the ring path."""
     state = {"renamed": False, "syncs": 0}
@@ -307,9 +315,10 @@ def test_failure_after_the_rename_is_unconfirmed_and_confirmed_once(
         _fail_after_rename(patch, step)
         status, lines = _command(capsys)
     reason = "ambiguous-state" if step == "read-back" else "filesystem-error"
-    assert status == 6
+    assert status == 5
     assert lines == [
-        f"outcome: committed, activation not confirmed ({reason}); run the command again"
+        f"outcome: committed, activation not confirmed ({reason}; stage {STAGE[step]}); "
+        "run the command again"
     ]
     marker = keyring_reset.latest_marker()
     assert marker is not None
@@ -339,7 +348,7 @@ def test_failure_after_the_rename_is_unconfirmed_and_confirmed_once(
     assert_reset_state(versions_before)  # one marker, one version step: no second commit
     assert _command(capsys)[1][0] == f"outcome: already complete (reset {marker.attempt})"
     assert_recovery_works(admin, view_clock)
-    print(f"F-061 {step}: exit 6, then {expected!r}")
+    print(f"F-061 {step}: exit 5 at stage {STAGE[step]}, then {expected!r}")
 
 
 def test_failure_before_the_rename_is_not_activated(
@@ -369,7 +378,9 @@ def test_failure_before_the_rename_is_not_activated(
         patch.setattr(keyring_reset, "_fsync_dir", sync)
         status, lines = _command(capsys)
     assert status == 5
-    assert lines == ["outcome: committed, not activated (filesystem-error); run the command again"]
+    assert lines == [
+        "outcome: committed, not activated (filesystem-error; stage retire); run the command again"
+    ]
     assert not ring_path().exists()
     with pytest.raises(recovery.RecoveryAbortedError):
         recovery.prepare(admin.username)

@@ -111,7 +111,8 @@ mutate M14-remove-while-classifying identity/keyring_reset.py \
     disposable = []' \
   "$C" -k "disposable-first"
 mutate M15-unconfirmed-reported-as-not-activated identity/keyring_reset_cmd.py \
-'        if exc.after_commit and exc.unconfirmed:' '        if False:' \
+'            state = "activation not confirmed" if exc.unconfirmed else "not activated"' \
+'            state = "not activated"' \
   "$C" -k "after_the_rename"
 mutate M16-rerun-does-not-confirm identity/keyring_reset.py \
 '                pending = confirm_activation(ring, prepared.attempt, prepared.key_id)' \

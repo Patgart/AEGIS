@@ -36,12 +36,13 @@ removed the transaction file. A failure there was reported as `committed, not ac
 
 **Correction:**
 
-- A failure before that rename is still `outcome: committed, not activated (<reason>); run the
-  command again` (exit 5).
+- Every failure after the commit exits 5 and names its stage (DEC-029, 2026-12-22: "keep exit 5
+  … with precise stage reporting"). Before that rename (stages `validate`, `retire`, `rename`):
+  `outcome: committed, not activated (<reason>; stage <stage>); run the command again`.
 - From the rename on, `confirm_activation` syncs the parent, removes the attempt's transaction
-  file, syncs again and reads the ring back. Any failure there is `outcome: committed,
-  activation not confirmed (<reason>); run the command again` (exit 6,
-  `ResetRefusedError.unconfirmed`).
+  file, syncs again and reads the ring back. Any failure there (stages `sync-ring`,
+  `remove-xid`, `sync-cleanup`, `read-back`) is `outcome: committed, activation not confirmed
+  (<reason>; stage <stage>); run the command again` (`ResetRefusedError.unconfirmed`, `.stage`).
 - The next run finds the marker key active and runs the same confirmation. It prints
   `outcome: reset <attempt> activation confirmed` if the transaction file was still there,
   otherwise `already complete`. There is no second database change, and the retired ring is
@@ -58,14 +59,17 @@ removed the transaction file. A failure there was reported as `committed, not ac
 | In progress | `test_attempt_in_progress_is_refused_without_change` (an open real transaction) |
 | Known rollback and safe retry | `test_known_rollbacks_are_removed_and_the_retry_is_safe` (aborted id and no transaction file; exactly one reset, recovery works), plus `test_k4_commit_not_applied_…` in `test_keyring_reset.py` |
 | Operator resolution | `test_operator_resolution_of_an_ambiguous_attempt` (`--check` reports `unknown`, no event, material moved to a review directory and kept, next run resets) |
-| Failure at each sync and unlink after the rename; bounded CLI output and exit; verified restart; intact quarantine; one invalidation | `test_failure_after_the_rename_is_unconfirmed_and_confirmed_once[sync-after-rename, unlink, sync-after-unlink, read-back]`. Each case runs the command's `_run`: exactly one output line and exit 6. The ring path holds the marker key. The retired ring is 0700 and byte-identical. Then `_run` again: exit 0 with `activation confirmed` (or `already complete` once the file had been removed), no `.reset-` files left, one marker and one version step, a third run `already complete`, and host recovery works. |
-| Known pre-rename failure | `test_failure_before_the_rename_is_not_activated` (sync after the old ring was moved aside: exit 5, ring path absent, recovery refused, next run `activated`) |
+| Failure at each sync and unlink after the rename; bounded CLI output and exit; verified restart; intact quarantine; one invalidation | `test_failure_after_the_rename_is_unconfirmed_and_confirmed_once[sync-after-rename, unlink, sync-after-unlink, read-back]`. Each case runs the command's `_run`: exactly one output line naming the stage, and exit 5. The ring path holds the marker key. The retired ring is 0700 and byte-identical. Then `_run` again: exit 0 with `activation confirmed` (or `already complete` once the file had been removed), no `.reset-` files left, one marker and one version step, a third run `already complete`, and host recovery works. |
+| Known pre-rename failure | `test_failure_before_the_rename_is_not_activated` (sync after the old ring was moved aside: exit 5, `not activated … stage retire`, ring path absent, recovery refused, next run `activated`) |
 
-Against the DEV-054 sources (`keyring_reset.py`, `keyring_reset_cmd.py` from `1ab71dc`), 15 of
-the 22 fail ([before-fix.txt](logs/before-fix.txt)). The 7 that pass there cover cases the old
-code already refused or handled: the PO's event case (refused, though only after checking in
-iteration order), committed-without-event, empty and malformed files when the ambiguous attempt
-is classified first, known rollback, and the pre-rename failure.
+Against the DEV-054 sources (`keyring_reset.py`, `keyring_reset_cmd.py` from `1ab71dc`), 17 of
+the 22 fail ([before-fix.txt](logs/before-fix.txt)). The 5 that pass there cover cases the old
+code already handled:
+
+- three mixed cases in which the ambiguous attempt happens to be classified first;
+- the PO's event case in one of the two orders (the old result depended on the directory
+  order);
+- the known rollback.
 
 ## Mutation controls
 

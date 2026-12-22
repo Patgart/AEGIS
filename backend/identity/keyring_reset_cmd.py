@@ -13,11 +13,14 @@ Outcomes:
 - ``outcome: reset <attempt> activated`` (exit 0): a committed reset's activation resumed;
 - ``outcome: already complete (reset <attempt>)`` (exit 0);
 - ``outcome: not changed (<reason>)`` (exit 1), with ``keyring-reset-aborted``;
-- ``outcome: committed, not activated (<reason>); run the command again`` (exit 5): every
-  credential and session is already revoked, the new ring is not in place yet;
-- ``outcome: committed, activation not confirmed (<reason>); run the command again`` (exit 6):
-  the new ring is already at the ring path, but its sync, clean-up or read-back failed; the
-  next run confirms it (``outcome: reset <attempt> activation confirmed``, exit 0);
+- ``outcome: committed, not activated (<reason>; stage <stage>); run the command again``
+  (exit 5): every credential and session is already revoked, the new ring is not in place
+  yet (stages ``validate``, ``retire``, ``rename``);
+- ``outcome: committed, activation not confirmed (<reason>; stage <stage>); run the command
+  again`` (also exit 5, DEC-029): the new ring is already at the ring path, but its sync,
+  clean-up or read-back failed (stages ``sync-ring``, ``remove-xid``, ``sync-cleanup``,
+  ``read-back``; F-061); the next run confirms it (``outcome: reset <attempt> activation
+  confirmed``, exit 0);
 - ``outcome: unknown (attempt reference: <attempt>.<xid>)`` (exit 3): do not run the reset
   again before ``--check <attempt>.<xid>`` reports ``committed`` or ``not changed``.
 
@@ -106,14 +109,10 @@ def _run(ring: Path, typed: str) -> int:
         )
         return 3
     except keyring_reset.ResetRefusedError as exc:
-        if exc.after_commit and exc.unconfirmed:
-            _say(
-                f"outcome: committed, activation not confirmed ({exc.reason}); "
-                "run the command again"
-            )
-            return 6
         if exc.after_commit:
-            _say(f"outcome: committed, not activated ({exc.reason}); run the command again")
+            state = "activation not confirmed" if exc.unconfirmed else "not activated"
+            stage = f"; stage {exc.stage}" if exc.stage else ""
+            _say(f"outcome: committed, {state} ({exc.reason}{stage}); run the command again")
             return 5
         return _not_changed(exc.reason)
     if result.action == "already-complete":

@@ -130,6 +130,9 @@ class ResetRefusedError(Exception):
         #: not be confirmed (sync, clean-up or read-back failed; F-061): the ring path holds
         #: the new key, its durability is not confirmed; a re-run confirms it.
         self.unconfirmed = False
+        #: The activation stage that failed (``UNCONFIRMED_STAGES`` and the stages before
+        #: the rename); empty when the failure is not an activation failure.
+        self.stage = ""
         self.attempt = ""
 
 
@@ -625,36 +628,58 @@ def _write_xid(prepared: Prepared) -> None:
 # --- activate -------------------------------------------------------------------------------
 
 
+#: Activation stages, as reported after a committed reset (DEC-029: exit 5 with the stage).
+#: Before the rename onto the ring path: ``validate``, ``retire`` (old ring moved aside and
+#: synced), ``rename``. From that rename on (unconfirmed): ``sync-ring``, ``remove-xid``,
+#: ``sync-cleanup``, ``read-back``.
+UNCONFIRMED_STAGES = ("sync-ring", "remove-xid", "sync-cleanup", "read-back")
+
+
+def _refused_at(reason: str, stage: str) -> ResetRefusedError:
+    refused = ResetRefusedError(reason)
+    refused.stage = stage
+    refused.unconfirmed = stage in UNCONFIRMED_STAGES
+    return refused
+
+
 def activate(prepared: Prepared) -> None:
     """Validate the staged key, move the old ring aside, rename, sync, clean up, verify.
     Resumable: a run after an interruption between the two renames finds no ring and the
     retired directory.
 
-    Two failure classes (F-061): before the staged directory is renamed onto the ring path,
-    the activation is known not to have happened (``after_commit``; a re-run activates).
-    From that rename on, the ring path already holds the new key, so a failure of the sync,
-    of the transaction-file clean-up or of the read-back is reported as *unconfirmed*
+    Two failure classes (F-061), both reported with their stage: before the staged directory
+    is renamed onto the ring path, the activation is known not to have happened (a re-run
+    activates). From that rename on, the ring path already holds the new key, so a failure
+    of the sync, of the transaction-file clean-up or of the read-back is *unconfirmed*
     (``unconfirmed``); a re-run confirms it (``confirm_activation``) and never commits
     again."""
     ring, attempt, kid = prepared.ring, prepared.attempt, prepared.key_id
     assert kid is not None  # noqa: S101 - set by stage() or by the marker
-    validate_staging(ring, attempt, kid)
+    try:
+        validate_staging(ring, attempt, kid)
+    except ResetRefusedError as exc:
+        exc.stage = "validate"
+        raise
     retired = retired_of(ring, attempt)
+    stage = "retire"
     try:
         if ring.exists() or ring.is_symlink():
             if retired.exists():
-                raise ResetRefusedError("ambiguous-state")
+                raise _refused_at("ambiguous-state", stage)
             os.rename(ring, retired)
             if retired.is_dir() and not retired.is_symlink():
                 os.chmod(retired, 0o700)  # quarantine: owner only, until the operator decides
             _fsync_dir(ring.parent)
             _at("retired")
+        stage = "rename"
         os.rename(staging_of(ring, attempt), ring)
     except ResetRefusedError:
         raise
     except OSError as exc:
-        log.error("identity: key ring reset: activation failed (%s)", type(exc).__name__)
-        raise ResetRefusedError("filesystem-error") from None
+        log.error(
+            "identity: key ring reset: activation failed (stage=%s, %s)", stage, type(exc).__name__
+        )
+        raise _refused_at("filesystem-error", stage) from None
     _at("renamed")
     confirm_activation(ring, attempt, kid)
     _at("activated")
@@ -663,24 +688,28 @@ def activate(prepared: Prepared) -> None:
 def confirm_activation(ring: Path, attempt: str, kid: str) -> bool:
     """Make the rename durable and remove the attempt's transaction file, then read the
     ring back. Returns True when a transaction file was still present (an earlier run
-    stopped after the rename). Raises an *unconfirmed* refusal on any failure."""
+    stopped after the rename). Raises an *unconfirmed* refusal, with its stage, on any
+    failure."""
     xid_file = xid_file_of(ring, attempt)
+    stage = "sync-ring"
     try:
         _fsync_dir(ring.parent)
         _at("renamed-synced")
+        stage = "remove-xid"
         present = xid_file.exists() or xid_file.is_symlink()
         xid_file.unlink(missing_ok=True)
         _at("xid-removed")
+        stage = "sync-cleanup"
         _fsync_dir(ring.parent)
     except OSError as exc:
-        log.error("identity: key ring reset: activation not confirmed (%s)", type(exc).__name__)
-        refused = ResetRefusedError("filesystem-error")
-        refused.unconfirmed = True
-        raise refused from None
+        log.error(
+            "identity: key ring reset: activation not confirmed (stage=%s, %s)",
+            stage,
+            type(exc).__name__,
+        )
+        raise _refused_at("filesystem-error", stage) from None
     if _loaded_active(ring) != kid:
-        refused = ResetRefusedError("ambiguous-state")
-        refused.unconfirmed = True
-        raise refused
+        raise _refused_at("ambiguous-state", "read-back")
     return present
 
 

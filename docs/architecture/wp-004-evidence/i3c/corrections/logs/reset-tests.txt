@@ -1,34 +1,34 @@
-# 2026-12-22T08:42:45Z DEV container, Python 3.14.6, PostgreSQL 18 container wp004pg (synthetic data); tree = F-060/F-061 commit
+# 2026-12-22T09:10:10Z DEV container, Python 3.14.6, PostgreSQL 18 container wp004pg (synthetic data); tree = F-060/F-061 with DEC-029 stage reporting
 # pytest -q -rA identity_tests/test_keyring_reset_corrections.py identity_tests/test_keyring_reset.py identity_tests/test_keyring_reset_restore.py --ds=apidev.identity_settings
-ERROR    aegis.identity:keyring_reset.py:676 identity: key ring reset: activation not confirmed (OSError)
-ERROR    aegis.identity:keyring_reset.py:676 identity: key ring reset: activation not confirmed (PermissionError)
-ERROR    aegis.identity:keyring_reset.py:676 identity: key ring reset: activation not confirmed (OSError)
-ERROR    aegis.identity:keyring_reset.py:656 identity: key ring reset: activation failed (OSError)
+ERROR    aegis.identity:keyring_reset.py:705 identity: key ring reset: activation not confirmed (stage=sync-ring, OSError)
+ERROR    aegis.identity:keyring_reset.py:705 identity: key ring reset: activation not confirmed (stage=remove-xid, PermissionError)
+ERROR    aegis.identity:keyring_reset.py:705 identity: key ring reset: activation not confirmed (stage=sync-cleanup, OSError)
+ERROR    aegis.identity:keyring_reset.py:679 identity: key ring reset: activation failed (stage=retire, OSError)
 ERROR    aegis.identity:recovery.py:237 identity: host recovery: key ring unavailable (key ring directory missing)
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:171 identity: key ring unavailable (key ring directory missing)
+ERROR    aegis.identity:signin.py:173 identity: key ring unavailable (key ring directory missing)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:236 identity: TOTP secret does not open (sealed value needs a key that is not in the key ring)
+ERROR    aegis.identity:signin.py:250 identity: TOTP secret does not open (sealed value needs a key that is not in the key ring)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:signin.py:236 identity: TOTP secret does not open (sealed value needs a key that is not in the key ring)
+ERROR    aegis.identity:signin.py:250 identity: TOTP secret does not open (sealed value needs a key that is not in the key ring)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
-ERROR    aegis.identity:keyring_reset.py:515 identity: key ring reset: staging failed (OSError)
-ERROR    aegis.identity:keyring_reset.py:515 identity: key ring reset: staging failed (OSError)
-ERROR    aegis.identity:keyring_reset.py:656 identity: key ring reset: activation failed (OSError)
-ERROR    aegis.identity:signin.py:236 identity: TOTP secret does not open (sealed value needs a key that is not in the key ring)
+ERROR    aegis.identity:keyring_reset.py:518 identity: key ring reset: staging failed (OSError)
+ERROR    aegis.identity:keyring_reset.py:518 identity: key ring reset: staging failed (OSError)
+ERROR    aegis.identity:keyring_reset.py:679 identity: key ring reset: activation failed (stage=rename, OSError)
+ERROR    aegis.identity:signin.py:250 identity: TOTP secret does not open (sealed value needs a key that is not in the key ring)
 ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
 PASSED identity_tests/test_keyring_reset_corrections.py::test_mixed_attempts_are_refused_without_any_change[committed-without-event-disposable-first]
 PASSED identity_tests/test_keyring_reset_corrections.py::test_mixed_attempts_are_refused_without_any_change[committed-without-event-ambiguous-first]
@@ -103,8 +103,8 @@ F-060 malformed-file (disposable first): refused
 F-060 malformed-file (ambiguous first): refused
 F-060 unknown-status (disposable first): refused
 F-060 unknown-status (ambiguous first): refused
-F-061 sync-after-rename: exit 6, then 'outcome: reset kr1-c6ceab354359bfec363c16a845eba721 activation confirmed'
-F-061 unlink: exit 6, then 'outcome: reset kr1-8093a866fee5d98ade85806073620ba7 activation confirmed'
-F-061 sync-after-unlink: exit 6, then 'outcome: already complete (reset kr1-7c0b20a15de10d8fdbb2a6bd2acc7526)'
-F-061 read-back: exit 6, then 'outcome: already complete (reset kr1-0e47946e7f787775ab3b16a79a24bacf)'
-62 passed in 47.87s
+F-061 sync-after-rename: exit 5 at stage sync-ring, then 'outcome: reset kr1-e4394fc7e683ecde0a28dd39d27687be activation confirmed'
+F-061 unlink: exit 5 at stage remove-xid, then 'outcome: reset kr1-fdcfc7706d5fd6ce5db60ccaa07f33f1 activation confirmed'
+F-061 sync-after-unlink: exit 5 at stage sync-cleanup, then 'outcome: already complete (reset kr1-8e0a86430491b403077c3f6cc858ff15)'
+F-061 read-back: exit 5 at stage read-back, then 'outcome: already complete (reset kr1-1cd690e06847f92d52e00fb44d833b1b)'
+62 passed in 49.47s

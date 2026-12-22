@@ -20,8 +20,8 @@ and D10 (marker retention). Synthetic keys and data only.
 
 Command outcomes and exit codes: 0 reset, activated or already complete; 1 not changed
 (`keyring-reset-aborted` with the reason class); 2 usage; 3 unknown (`--check` first);
-5 committed, not activated (run again); 6 committed, activation not confirmed (run again;
-added for F-061, see [corrections](../corrections/README.md)).
+5 committed but not activated or not confirmed (run again; the output names the stage, F-061,
+see [corrections](../corrections/README.md)).
 
 ## PO-002 proof map
 
