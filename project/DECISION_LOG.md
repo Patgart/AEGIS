@@ -197,6 +197,20 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029/056/060 — K1 correction and development scope (2026-12-22 UTC)
+
+PO accepts DEV-066 F-069 correction and ADR-034 D4 item 7 for the tested development images at `a495f40a14dfc320d4b196248d747593d450247ed48a7d0be68f398c20591fdb` under [PO-020–023](AGENT_COORDINATION.md#coord-20261222-po-020--correction-and-inventory-review). Wheel hashes, explicit OpenSSL identifiers, native module evidence, component edge and scanner controls now support C-15i for those two builds. Rebuilds require fresh evidence. No exception, activation, distribution or release approval. Accept the inventory baseline with declared gaps tracked under WP-010.
+
+DEC-060 after DEV-066 and again after DEV-067 gives zero applicable open Critical and zero High. Release WP-010 for offline evidence mapping only. WP-004 D7 isolated integration verification is the sole implementation. No production trust or API change. WP-009 corrections remain with DEV. F-018 still gates only WP-075 implementation commit acceptance/integration and v1.0 release.
+
+### DEC-031/034 — Backup discovery dispositions (2026-12-22 UTC)
+
+PO reviewed DEV-067 at `3aa33a76e16120f850cab5c2df17bdc1d496a4302b7286b1e57259f074a0ee1e`. Close F-070 in discovery. Section 10 remains proposed pending F-071/072, dependency choice, WP-008 quiescence, O1 paths and final design review.
+
+- D3 prefer investigating the maintained [age implementation](https://github.com/FiloSottile/age) for independent recovery without custom framing. Do not approve the custom E2 format or add a dependency. Bring one concrete version, provenance, licences, resource and support assessment for human production dependency approval. Confirm sender provenance independently of recipient encryption.
+- D10 reject full-only scope. ADM-008 explicitly requires full, database and configuration backups in v0.1. Full is the default for fresh recovery. Document partial recovery prerequisites and refuse inconsistent pairings.
+- D11 accept consistency metadata inside the authenticated set. Capture actual lock and quiescence evidence before and through capture. Independently establish trusted origin and expected set identity from protected operator records before restore. An archive cannot vouch for itself. No separate signing service mandated. Verify target state before cutover.
+
 ### DEC-029/056/060 — K1 runtime and assignment gate (2026-12-22 UTC)
 
 PO reviewed DEV-064 at `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`. Admit the reviewed cryptography 51.0.1 (Apache-2.0 OR BSD-3-Clause), cffi 2.1.1 (MIT-0), pycparser 3.12 and bundled OpenSSL 4.1.1 notices for this DR-19 closure only. Upstream terms and notice obligations remain. No blanket licence exception or AEGIS licence change. Build inventory plus runtime observation addresses the static copy that OS patching misses. DEV owns wheel refresh and revalidation on advisories or rebuild. Accept per-platform image configuration ID scope and limiting libpq5 dispositions to added Debian packages. This keeps generic OpenSSL outside that exception. No vulnerability disposition granted. WP-010 must bind evidence to signed distributed digests. F-069 blocks C-15i and O1. DEC-060 holds WP-010 with one applicable High.

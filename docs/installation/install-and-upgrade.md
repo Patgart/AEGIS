@@ -4,7 +4,11 @@
 
 ## Prepare a test host
 
-Use a disposable Linux host on amd64 or arm64. Check Docker Engine, Compose v2, BuildKit, Python, OpenSSH and file ownership requirements in the [deployment reference](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/installation/deployment.md). Plan the site name, proxy mode, TLS certificates and access to Docker Hub. Compose pulls official PostgreSQL, Caddy and BusyBox images by pinned digest. These images are separate from the AEGIS bundle.
+Use a disposable Linux host on amd64 or arm64. Check Docker Engine, Compose v2, BuildKit, Python, OpenSSH and file ownership requirements in the [deployment reference](https://github.com/Patgart/AEGIS/blob/c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39/docs/installation/deployment.md). Plan the site name, proxy mode, TLS certificates and access to Docker Hub. Compose pulls official PostgreSQL, Caddy and BusyBox images by pinned digest. These images are separate from the AEGIS bundle.
+
+### Keeping OpenSSL current
+
+The development image contains both Debian OpenSSL and a separate copy bundled with the Python cryptography wheel. OS updates alone leave the bundled copy unchanged. Use a verified AEGIS build containing the updated wheel when a fix is required. Check the [component inventory](https://github.com/Patgart/AEGIS/blob/c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39/docs/THIRD_PARTY.md) and the image-specific SBOM and scan results before upgrading.
 
 ## Fresh installation
 
@@ -18,6 +22,6 @@ Use a disposable Linux host on amd64 or arm64. Check Docker Engine, Compose v2, 
 1. Confirm that the release supports your current version and platform. Review migration and downtime requirements. Record the current version and resolve any open update journal before proceeding.
 2. Verify an independently restorable backup of the database, configuration, keys and certificates. The installer's pre-update database dump contains sensitive data and does not cover the whole installation. Full backup and fresh-host restore are still under design.
 3. Verify and register the target release. Use `aegisctl update` during the maintenance window. Check the resulting version, journal and service health before reopening access.
-4. On failure, preserve the journal, backup and evidence. Follow the [update and recovery runbook](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/administration/updates-and-recovery.md) for the recorded state. An interrupted update may require `resolve`. A restore-required state needs verified recovery. If verification fails, keep writers stopped. Replacing the image alone cannot undo a database migration.
+4. On failure, preserve the journal, backup and evidence. Follow the [update and recovery runbook](https://github.com/Patgart/AEGIS/blob/c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39/docs/administration/updates-and-recovery.md) for the recorded state. An interrupted update may require `resolve`. A restore-required state needs verified recovery. If verification fails, keep writers stopped. Replacing the image alone cannot undo a database migration.
 
 The linked technical references describe the reviewed development revision. No release-specific installation or upgrade has been certified.

@@ -194,6 +194,12 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-22 — Corrected controls and restore model
+
+[PO-020–023](AGENT_COORDINATION.md#coord-20261222-po-020--correction-and-inventory-review) closes F-069 on the tested builds. RSK-018/021/023 remain open for refresh, raw evidence retention, inventory gaps and signed binding. Check actual deployment failures on each build. F-018 scope unchanged.
+
+F-070 closed in discovery only. RSK-008/016/017/028 retain existing ratings. F-071/072 show that login scope and incomplete verification could reject valid recovery or overstate readiness. DEV must reconcile local privilege boundaries, trusted archive provenance and complete target checks before design approval. Require independent restore evidence before acceptance. No residual risk accepted.
+
 ### 2026-12-22 — K1 inventory and backup review
 
 Under [PO-016–018](AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review), RSK-018/021/023 remain open. F-069 shows the scanner control can mask missing identifiers. Require negative controls and platform-specific proof after every rebuild. System patches do not update the wheel's bundled library. DEV owns refresh and recheck.
