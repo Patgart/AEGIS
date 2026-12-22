@@ -13,6 +13,7 @@ import socket
 import socketserver
 import ssl
 import threading
+import time
 from pathlib import Path
 
 from cryptography import x509
@@ -240,3 +241,101 @@ def connect_proxy(credentials: str | None) -> tuple[socket.socket, int, list[str
 
     threading.Thread(target=loop, daemon=True).start()
     return sock, sock.getsockname()[1], requests
+
+
+def slow_server(
+    cert: Path, key: Path, step: float, on_sim: list[float]
+) -> tuple[_Server, int, list[str]]:
+    """F-067 fixture: responses that arrive slowly, each byte separately.
+
+    - ``/trickle-body``: headers at once, then 40 body bytes, one every ``step`` seconds;
+    - ``/trickle-head``: the status line and headers one byte every ``step`` seconds;
+    - ``/slow-ok``: 5 body bytes, one every ``step`` seconds (a success control);
+    - ``/hop/<n>``: waits ``step`` x 3, then redirects to ``/hop/<n+1>`` (``/hop/5``: 200);
+    - ``/sim``: advances the test's simulated clock (``on_sim[0] += 4``) and answers 200 at
+      once: a four-second read as seen by an injected clock (the PO's control).
+    """
+    hits: list[str] = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def _drip(self, data: bytes) -> None:
+            for i in range(len(data)):
+                self.wfile.write(data[i : i + 1])
+                self.wfile.flush()
+                time.sleep(step)
+
+        def do_GET(self) -> None:
+            path = self.path
+            hits.append(path)
+            try:
+                if path == "/trickle-head":
+                    self._drip(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    return
+                if path.startswith("/hop/"):
+                    n = int(path.rsplit("/", 1)[1])
+                    time.sleep(step * 3)
+                    if n < 5:
+                        self.send_response(302)
+                        self.send_header("Location", f"/hop/{n + 1}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                if path == "/sim":
+                    on_sim[0] += 4.0
+                body = {"/trickle-body": b"x" * 40, "/slow-ok": b"slow!"}.get(path, b"ok")
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if path in ("/trickle-body", "/slow-ok"):
+                    self._drip(body)
+                else:
+                    self.wfile.write(body)
+            except OSError:
+                return  # the client gave up (deadline): expected
+
+        def log_message(self, *args: object) -> None:
+            return
+
+    server = _Server((HOST, 0), Handler)
+    port = server.server_address[1]
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, port, hits
+
+
+def trickle_proxy(step: float) -> tuple[socket.socket, int]:
+    """F-067 fixture: a CONNECT proxy that answers ``200`` one byte every ``step`` seconds."""
+    sock = socket.socket()
+    sock.bind((HOST, 0))
+    sock.listen()
+
+    def handle(conn: socket.socket) -> None:
+        try:
+            head = b""
+            while b"\r\n\r\n" not in head:
+                chunk = conn.recv(1024)
+                if not chunk:
+                    return
+                head += chunk
+            for byte in b"HTTP/1.1 200 Connection established\r\n\r\n":
+                conn.sendall(bytes([byte]))
+                time.sleep(step)
+        except OSError:
+            return
+        finally:
+            conn.close()
+
+    def loop() -> None:
+        while True:
+            try:
+                conn, _ = sock.accept()
+            except OSError:
+                return
+            threading.Thread(target=handle, args=(conn,), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return sock, sock.getsockname()[1]

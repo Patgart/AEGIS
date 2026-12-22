@@ -27,8 +27,15 @@ Policy rules (P1-P9):
   ``CONNECT <validated address>:<port>``, so the proxy cannot resolve the name differently.
   The proxy address is configuration, validated as an authorised address. Proxy credentials
   are sent only in ``Proxy-Authorization`` and never appear in errors.
-- P8 Bounded: a connect and read timeout per hop, a total deadline, a response size limit.
-  No automatic retry.
+- P8 Bounded: a connect and read timeout per operation, ONE total monotonic deadline for the
+  whole fetch, a response size limit. No automatic retry. The deadline (F-067,
+  COORD-20261222-PO-012) covers every hop's resolution (run in a helper thread and abandoned
+  at the deadline: ``getaddrinfo`` cannot be cancelled), the proxy CONNECT exchange, the TLS
+  handshake, the request, the headers, the body and every redirect. Each socket operation
+  gets ``min(per-operation timeout, time left)``; a watchdog shuts the socket down when the
+  deadline passes, so a peer that trickles bytes faster than the per-operation timeout cannot
+  extend it; and a result is returned only if the deadline has not passed when it is
+  complete (``unavailable:deadline`` otherwise).
 - P9 Errors name the rule and a redacted destination (``https://host:port``), never the path,
   query, user information or proxy credentials.
 """
@@ -41,6 +48,7 @@ import ipaddress
 import os
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -55,6 +63,9 @@ MUTATIONS = (
     "authorisation-any-name",
     "proxy-by-name",
     "first-answer-only",
+    "deadline-per-hop-only",  # F-067: the pre-correction check (after resolution, per hop)
+    "no-watchdog",  # trickling peers bypass the deadline
+    "resolution-unbounded",  # a stalled resolver is waited for
 )
 MUTATION = os.environ.get("AEGIS_OUTBOUND_MUTATION", "")
 
@@ -148,6 +159,77 @@ class Response:
     url: str
 
 
+class Deadline:
+    """One monotonic deadline for a whole fetch (P8, F-067)."""
+
+    def __init__(self, seconds: float, clock: Callable[[], float]) -> None:
+        self.clock = clock
+        self.end = clock() + seconds
+
+    def left(self, where: str) -> float:
+        """Time left; refuses once the deadline has passed."""
+        remaining = self.end - self.clock()
+        if remaining <= 0:
+            raise OutboundError("unavailable:deadline", where)
+        return remaining
+
+    def passed(self) -> bool:
+        return self.end - self.clock() <= 0
+
+
+class _Watchdog:
+    """Shuts the socket down when the deadline passes, interrupting any blocking call."""
+
+    def __init__(self, sock: socket.socket, seconds: float) -> None:
+        self.fired = False
+        self._sock = sock
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+        if MUTATION != "no-watchdog":
+            self._timer.start()
+
+    def watch(self, sock: socket.socket) -> None:
+        """Follow the socket that now owns the descriptor (``wrap_socket`` detaches the
+        plain socket)."""
+        self._sock = sock
+
+    def _fire(self) -> None:
+        self.fired = True
+        try:
+            # The plain socket method: shuts the descriptor down without touching the TLS
+            # state that the reading thread is using; its blocked read then ends.
+            socket.socket.shutdown(self._sock, socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def cancel(self) -> None:
+        self._timer.cancel()
+
+
+def _resolve(
+    resolver: Resolver, host: str, port: int, deadline: Deadline | None, where: str
+) -> list[str]:
+    """Run the resolver under the deadline (a stalled resolver is abandoned, not awaited)."""
+    if deadline is None or MUTATION in ("resolution-unbounded", "deadline-per-hop-only"):
+        return resolver(host, port)
+    box: list[object] = []
+
+    def run() -> None:
+        try:
+            box.append(resolver(host, port))
+        except BaseException as exc:  # handed to the caller
+            box.append(exc)
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(deadline.left(where))
+    if not box:
+        raise OutboundError("unavailable:deadline", where)
+    if isinstance(box[0], BaseException):
+        raise box[0]
+    return box[0]  # type: ignore[return-value]
+
+
 def redacted(host: str | None, port: int | None) -> str:
     return f"https://{host or '?'}:{port or 443}"
 
@@ -164,7 +246,11 @@ def _authorised(policy: Policy, host: str, address: str) -> bool:
 
 
 def check_destination(
-    policy: Policy, url: str, resolver: Resolver, trace: Trace
+    policy: Policy,
+    url: str,
+    resolver: Resolver,
+    trace: Trace,
+    deadline: Deadline | None = None,
 ) -> tuple[str, int, str, str]:
     """P1-P4: returns host, port, the single pinned address and the request target."""
     try:
@@ -182,7 +268,7 @@ def check_destination(
         raise OutboundError("not-allowlisted", where)
     trace.resolutions.append(host)
     try:
-        answers = resolver(host, port)
+        answers = _resolve(resolver, host, port, deadline, where)
     except OSError:
         raise OutboundError("unavailable:resolution", where) from None
     if not answers:
@@ -210,9 +296,15 @@ resolver_of_last_resort: Resolver = lambda host, port: system_resolver(host, por
 
 
 def _dial(
-    policy: Policy, host: str, port: int, address: str, trace: Trace, budget: float
+    policy: Policy,
+    host: str,
+    port: int,
+    address: str,
+    trace: Trace,
+    deadline: Deadline,
 ) -> socket.socket:
-    timeout = min(policy.connect_timeout, budget)
+    where = redacted(host, port)
+    timeout = min(policy.connect_timeout, deadline.left(where))
     if MUTATION == "no-pin":
         address = resolver_of_last_resort(host, port)
     if policy.proxy is None:
@@ -232,6 +324,8 @@ def _dial(
     sock.sendall((request + "\r\n").encode())
     reply = b""
     while b"\r\n\r\n" not in reply and len(reply) < 8192:
+        if MUTATION != "deadline-per-hop-only":
+            sock.settimeout(min(policy.read_timeout, deadline.left(where)))
         chunk = sock.recv(1024)
         if not chunk:
             break
@@ -263,48 +357,21 @@ def fetch(
     clock: Callable[[], float] = time.monotonic,
 ) -> Response:
     trace = trace if trace is not None else Trace()
-    start = clock()
+    deadline = Deadline(policy.deadline, clock)
     ctx = _context(policy)
     for _hop in range(policy.max_redirects + 1):
-        host, port, address, target = check_destination(policy, url, resolver, trace)
+        host, port, address, target = check_destination(
+            policy, url, resolver, trace, deadline
+        )
         where = redacted(host, port)
-        budget = policy.deadline - (clock() - start)
-        if budget <= 0:
-            raise OutboundError("unavailable:deadline", where)
-        try:
-            raw = _dial(policy, host, port, address, trace, budget)
-            raw.settimeout(min(policy.read_timeout, budget))
-            tls = ctx.wrap_socket(raw, server_hostname=host)
-        except ssl.SSLCertVerificationError:
-            raise OutboundError("tls-verification-failed", where) from None
-        except OutboundError:
-            raise
-        except TimeoutError:
-            raise OutboundError("unavailable:timeout", where) from None
-        except OSError:
-            raise OutboundError("unavailable:connect", where) from None
-        conn = _PinnedConnection(tls, host, port, min(policy.read_timeout, budget))
-        try:
-            conn.request(
-                "GET",
-                target,
-                headers={
-                    "Host": host if port == 443 else f"{host}:{port}",
-                    "Accept-Encoding": "identity",
-                },
-            )
-            resp = conn.getresponse()
-            body = resp.read(policy.max_body + 1)
-        except TimeoutError:
-            raise OutboundError("unavailable:timeout", where) from None
-        except (OSError, http.client.HTTPException):
-            raise OutboundError("unavailable:protocol", where) from None
-        finally:
-            conn.close()
+        status, location, body = _exchange(
+            policy, ctx, host, port, address, target, trace, deadline
+        )
+        if MUTATION != "deadline-per-hop-only":
+            deadline.left(where)  # nothing is returned or followed after the deadline
         if len(body) > policy.max_body:
             raise OutboundError("response-too-large", where)
-        if resp.status in (301, 302, 303, 307, 308):
-            location = resp.getheader("Location")
+        if status in (301, 302, 303, 307, 308):
             if not location:
                 raise OutboundError("redirect-without-location", where)
             url = urljoin(url, location)
@@ -322,10 +389,80 @@ def fetch(
                     },
                     policy.ca_file,
                     policy.proxy,
+                    deadline=policy.deadline,
                 )
             continue
-        return Response(resp.status, body, redacted(host, port))
+        return Response(status, body, where)
     raise OutboundError("too-many-redirects", redacted(urlsplit(url).hostname, None))
+
+
+def _exchange(
+    policy: Policy,
+    ctx: ssl.SSLContext,
+    host: str,
+    port: int,
+    address: str,
+    target: str,
+    trace: Trace,
+    deadline: Deadline,
+) -> tuple[int, str | None, bytes]:
+    """One hop: dial (and tunnel), TLS, request, headers, bounded body; all under the
+    deadline. Returns status, Location and body."""
+    where = redacted(host, port)
+    if MUTATION == "deadline-per-hop-only" and deadline.passed():
+        raise OutboundError("unavailable:deadline", where)
+    watchdog: _Watchdog | None = None
+    conn: _PinnedConnection | None = None
+
+    def timeout() -> float:
+        if MUTATION == "deadline-per-hop-only":
+            return policy.read_timeout
+        return min(policy.read_timeout, deadline.left(where))
+
+    try:
+        raw = _dial(policy, host, port, address, trace, deadline)
+        watchdog = _Watchdog(raw, deadline.left(where))
+        raw.settimeout(timeout())
+        tls = ctx.wrap_socket(raw, server_hostname=host, do_handshake_on_connect=False)
+        watchdog.watch(tls)  # before the handshake, so a trickled handshake is bounded too
+        tls.do_handshake()
+        conn = _PinnedConnection(tls, host, port, timeout())
+        conn.request(
+            "GET",
+            target,
+            headers={
+                "Host": host if port == 443 else f"{host}:{port}",
+                "Accept-Encoding": "identity",
+            },
+        )
+        tls.settimeout(timeout())
+        resp = conn.getresponse()
+        body = b""
+        while not resp.isclosed() and len(body) <= policy.max_body:
+            if tls.fileno() != -1:  # http.client closes it after a complete response
+                tls.settimeout(timeout())
+            chunk = resp.read(min(16384, policy.max_body + 1 - len(body)))
+            if not chunk:
+                break
+            body += chunk
+        return resp.status, resp.getheader("Location"), body
+    except ssl.SSLCertVerificationError:
+        raise OutboundError("tls-verification-failed", where) from None
+    except OutboundError:
+        raise
+    except (OSError, http.client.HTTPException) as exc:
+        if (watchdog is not None and watchdog.fired) or deadline.passed():
+            raise OutboundError("unavailable:deadline", where) from None
+        if isinstance(exc, TimeoutError):
+            raise OutboundError("unavailable:timeout", where) from None
+        if conn is None:
+            raise OutboundError("unavailable:connect", where) from None
+        raise OutboundError("unavailable:protocol", where) from None
+    finally:
+        if watchdog is not None:
+            watchdog.cancel()
+        if conn is not None:
+            conn.close()
 
 
 @dataclass

@@ -579,6 +579,7 @@ def main() -> int:
         rule == "response-too-large",
         rule,
     )
+    deadline_cases(base, cert, key, resolve, sport)
     silent.close()
     psock.close()
 
@@ -604,13 +605,137 @@ def main() -> int:
         )
         caught = out.returncode == 1
         print(
-            f"{'PASS' if caught else 'FAIL'} mutation {'caught' if caught else 'NOT caught'}: {mutation} ({out.stdout.strip()[-40:]})"
+            f"{'PASS' if caught else 'FAIL'} mutation {'caught' if caught else 'NOT caught'}: {mutation} ({out.stdout.strip()[-40:]}; exit {out.returncode})"
         )
         ok = ok and caught
     print(
         f"cases: {len(RESULTS)}; WP-007 outbound fixture check: {'PASS' if ok else 'FAIL'}"
     )
     return 0 if ok else 1
+
+
+def timed(call: Callable[[], object]) -> tuple[str, str, float]:
+    t = time.monotonic()
+    rule, body = outcome(call)
+    return rule, body, time.monotonic() - t
+
+
+def deadline_cases(
+    base: Policy,
+    cert: Path,
+    key: Path,
+    resolve: outbound.Resolver,
+    sport: int,
+) -> None:
+    """F-067 (COORD-20261222-PO-012): one monotonic deadline over resolution, proxy, TLS,
+    redirects and slow reads. Every peer below sends a byte well within the per-operation
+    read timeout (0.5 s), so only the total deadline can stop it."""
+    step = 0.1
+    sim = [0.0]
+    _srv, wport, hits = fixtures.slow_server(cert, key, step, sim)
+    tsock, tport = fixtures.trickle_proxy(step)
+    policy = replace(
+        base,
+        allow={**base.allow, "svc.test": base.allow["svc.test"] | {wport}},
+        deadline=1.5,
+    )
+    url = f"https://svc.test:{wport}"
+
+    rule, body, took = timed(lambda: fetch(policy, f"{url}/slow-ok", resolver=resolve))
+    case(
+        "P8",
+        "success control: 5 trickled bytes (0.5 s) within a 1.5 s deadline",
+        rule == "ok" and body == "slow!" and took < 1.5,
+        f"{rule} {body!r} after {took:.2f}s",
+    )
+    for path, what in (
+        ("/trickle-body", "body trickled 1 byte/0.1 s (4 s in all)"),
+        ("/trickle-head", "status line and headers trickled 1 byte/0.1 s"),
+    ):
+        rule, _, took = timed(lambda path=path: fetch(policy, url + path, resolver=resolve))
+        case(
+            "P8",
+            f"{what}: stopped at the 1.5 s deadline",
+            rule == "unavailable:deadline" and 1.4 <= took < 2.0,
+            f"{rule} after {took:.2f}s",
+        )
+    rule, _, took = timed(
+        lambda: fetch(replace(policy, deadline=1.0), f"{url}/hop/1", resolver=resolve)
+    )
+    case(
+        "P8",
+        "redirect chain, 0.3 s per hop: the deadline spans all hops (1.0 s)",
+        rule == "unavailable:deadline" and 0.9 <= took < 1.5,
+        f"{rule} after {took:.2f}s",
+    )
+    rule, body, took = timed(
+        lambda: fetch(replace(policy, deadline=5.0), f"{url}/hop/1", resolver=resolve)
+    )
+    case(
+        "P8",
+        "success control: the same 5 redirects within a 5 s deadline",
+        rule == "ok" and body == "ok",
+        f"{rule} after {took:.2f}s",
+    )
+
+    def stalled(host: str, port: int) -> list[str]:
+        time.sleep(3.0)
+        return [FIX]
+
+    def slowish(host: str, port: int) -> list[str]:
+        time.sleep(0.2)
+        return [FIX]
+
+    for resolver, label, expected in (
+        (stalled, "stalled resolver (3 s)", "unavailable:deadline"),
+        (slowish, "success control: resolver answering in 0.2 s", "ok"),
+    ):
+        rule, _, took = timed(
+            lambda resolver=resolver: fetch(
+                replace(policy, deadline=1.0), f"{url}/ok", resolver=resolver
+            )
+        )
+        case(
+            "P8",
+            f"{label} under a 1.0 s deadline",
+            rule == expected and took < 1.5,
+            f"{rule} after {took:.2f}s",
+        )
+    proxied = replace(policy, proxy=Proxy(FIX, tport), deadline=1.0)
+    rule, _, took = timed(lambda: fetch(proxied, f"{url}/ok", resolver=resolve))
+    case(
+        "P8",
+        "proxy CONNECT reply trickled 1 byte/0.1 s: stopped at the 1.0 s deadline",
+        rule == "unavailable:deadline" and 0.9 <= took < 1.5,
+        f"{rule} after {took:.2f}s",
+    )
+    rule, _, took = timed(
+        lambda: fetch(
+            replace(base, deadline=0.3), f"https://svc.test:{sport}/ok", resolver=resolve
+        )
+    )
+    case(
+        "P8",
+        "TLS handshake stalled: the 0.3 s deadline wins over the 0.5 s read timeout",
+        rule == "unavailable:deadline" and took < 0.5,
+        f"{rule} after {took:.2f}s",
+    )
+    rule, _, _took = timed(
+        lambda: fetch(
+            replace(policy, deadline=1.0),
+            f"{url}/sim",
+            resolver=resolve,
+            clock=lambda: time.monotonic() + sim[0],
+        )
+    )
+    case(
+        "P8",
+        "simulated 4 s read under an injected clock and a 1 s deadline: no result returned",
+        rule == "unavailable:deadline",
+        rule,
+    )
+    tsock.close()
+    del hits
 
 
 def socket_port_closed() -> int:
@@ -624,4 +749,9 @@ def socket_port_closed() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    status = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # Daemon fixture threads (abandoned resolver, trickling servers) may still be running:
+    # leave without interpreter finalisation so that they cannot alter the exit status.
+    os._exit(status)

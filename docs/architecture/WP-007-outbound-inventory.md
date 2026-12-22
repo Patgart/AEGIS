@@ -110,8 +110,12 @@ locally, and none is blocked.
 - **P7 Proxy.** The proxy is configuration only; environment variables are ignored. The client
   validates the destination and sends `CONNECT <address>:<port>`, so the proxy cannot resolve
   the name differently. Credentials are never shown in errors or `repr`.
-- **P8 Limits.** Connect and read timeouts, a total deadline and a response size limit. No
-  automatic retry. The NFR-019 status is `unavailable`, keeping the time of the last success.
+- **P8 Limits.** Connect and read timeouts per operation, ONE total monotonic deadline and a
+  response size limit. No automatic retry. The NFR-019 status is `unavailable`, keeping the
+  time of the last success. F-067 (COORD-20261222-PO-012): the deadline bounds resolution,
+  the proxy exchange, TLS, every redirect and slow reads. A watchdog stops peers that trickle
+  bytes; no result is returned after the deadline
+  ([client evidence](wp-007-evidence/client/README.md#f-067-one-monotonic-deadline-coord-20261222-po-012)).
 - **P9 Errors.** An error names the rule and `https://host:port` only.
 
 **Results.** All of the following pass:

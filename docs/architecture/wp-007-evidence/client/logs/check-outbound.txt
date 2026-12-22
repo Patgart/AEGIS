@@ -1,9 +1,9 @@
-# WP-007 outbound fixture check, 2026-12-22T11:47:39Z, Python 3.14.6, OpenSSL 3.5.7 9 Jun 2026, -X warn_default_encoding -W error::EncodingWarning -I -B
-PASS N-1 allowlisted name, private CA bundle: allowed and verified [ok; dialled [('127.0.0.2', 35613)]]
+# WP-007 outbound fixture check after F-067 (COORD-20261222-PO-012), working tree on 42e83a8, 2026-12-22T14:25:24Z; K1 environment python (cryptography for the fixture certificates), local fixtures on 127.0.0.2 only
+PASS N-1 allowlisted name, private CA bundle: allowed and verified [ok; dialled [('127.0.0.2', 43939)]]
 PASS N-6 environment HTTPS_PROXY ignored (no configured proxy): direct to the pinned address [HTTPS_PROXY=127.0.0.9:9 set]
-PASS N-2 name outside the allowlist: refused before resolution, redacted error [outbound refused: not-allowlisted (https://evil.test:35613)]
-PASS N-2 allowlisted name on an unlisted port: refused [outbound refused: not-allowlisted (https://svc.test:35614)]
-PASS N-2 user information in the URL: refused, not echoed [outbound refused: userinfo-not-allowed (https://svc.test:35613)]
+PASS N-2 name outside the allowlist: refused before resolution, redacted error [outbound refused: not-allowlisted (https://evil.test:43939)]
+PASS N-2 allowlisted name on an unlisted port: refused [outbound refused: not-allowlisted (https://svc.test:43940)]
+PASS N-2 user information in the URL: refused, not echoed [outbound refused: userinfo-not-allowed (https://svc.test:43939)]
 PASS N-3 allowlisted name resolving to 127.0.0.1: refused [forbidden-address]
 PASS N-3 allowlisted name resolving to ::1: refused [forbidden-address]
 PASS N-3 allowlisted name resolving to 10.1.2.3: refused [forbidden-address]
@@ -30,7 +30,7 @@ PASS N-3 embedded IPv4 extracted from mapped, NAT64, 6to4 and compatible forms (
 PASS N-3 mixed answers (authorised + private): the whole answer is refused [forbidden-address]
 PASS N-3 authorisation is per name: 127.0.0.2 refused for a name without it [forbidden-address]
 PASS N-3 public addresses are not forbidden (classification only)
-PASS N-4 rebinding (first answer authorised, second loopback): connection pinned to the validated address [ok; resolutions ['rebind.test']; dialled [('127.0.0.2', 35613)]]
+PASS N-4 rebinding (first answer authorised, second loopback): connection pinned to the validated address [ok; resolutions ['rebind.test']; dialled [('127.0.0.2', 43939)]]
 PASS N-4 rebinding on a later request: re-validated and refused [forbidden-address]
 PASS N-5 redirect to a name outside the allowlist: not-allowlisted [not-allowlisted; server requests 1]
 PASS N-5 redirect downgrading to http: scheme-not-https [scheme-not-https; server requests 1]
@@ -38,14 +38,14 @@ PASS N-5 redirect to an allowlisted name with a private address: forbidden-addre
 PASS N-5 redirect to an allowlisted name (validated hop): ok [ok; server requests 2]
 PASS N-5 redirect loop: bounded: too-many-redirects [too-many-redirects; server requests 6]
 PASS N-5 redirect loop: at most 6 requests (1 + 5 redirects) [6]
-PASS N-6 configured proxy: CONNECT to the validated address literal, not the name [ok; proxy saw ['CONNECT 127.0.0.2:35613 HTTP/1.1']]
+PASS N-6 configured proxy: CONNECT to the validated address literal, not the name [ok; proxy saw ['CONNECT 127.0.0.2:43939 HTTP/1.1']]
 PASS N-6 proxy configured: forbidden destination refused before the proxy is contacted [forbidden-address; proxy requests 1]
-PASS N-6 wrong proxy credentials: refused, credentials not in the error [outbound refused: proxy-refused (https://svc.test:35613)]
+PASS N-6 wrong proxy credentials: refused, credentials not in the error [outbound refused: proxy-refused (https://svc.test:43939)]
 PASS N-6 proxy credentials not in repr
-PASS N-6 control: urllib sends the name in CONNECT, so the proxy resolves it (here to the wrong address) [proxy saw ['CONNECT svc.test:35613 HTTP/1.1']; urllib result URLError]
+PASS N-6 control: urllib sends the name in CONNECT, so the proxy resolves it (here to the wrong address) [proxy saw ['CONNECT svc.test:43939 HTTP/1.1']; urllib result URLError]
 PASS CMP requests 2.34.2: honours HTTPS_PROXY from the environment by default (trust_env) [ProxyError]
-PASS CMP requests with a proxy: CONNECT carries the name, so the proxy resolves it [proxy saw ['CONNECT svc.test:35613 HTTP/1.1']]
-PASS CMP urllib3 2.8.0 ProxyManager: CONNECT carries the name as well [proxy saw ['CONNECT svc.test:35613 HTTP/1.1']]
+PASS CMP requests with a proxy: CONNECT carries the name, so the proxy resolves it [proxy saw ['CONNECT svc.test:43939 HTTP/1.1']]
+PASS CMP urllib3 2.8.0 ProxyManager: CONNECT carries the name as well [proxy saw ['CONNECT svc.test:43939 HTTP/1.1']]
 PASS CMP requests: follows up to 30 redirects by default, and verify=False is one argument [TooManyRedirects; server requests 31]
 PASS N-7 private CA not in the system store: refused without the bundle [tls-verification-failed]
 PASS N-7 certificate from another CA: refused [tls-verification-failed]
@@ -58,9 +58,22 @@ PASS N-8 closed port: unavailable quickly, last success kept [unavailable unavai
 PASS N-8 resolution failure: unavailable:resolution [unavailable:resolution]
 PASS N-8 silent server: bounded timeout, one connection, no retry [unavailable:timeout after 0.50s; connections 1]
 PASS N-8 response larger than the limit: refused [response-too-large]
-PASS mutation caught: no-pin (5 case(s) failed)
-PASS mutation caught: redirect-unchecked (2 case(s) failed)
-PASS mutation caught: authorisation-any-name (1 case(s) failed)
-PASS mutation caught: proxy-by-name (1 case(s) failed)
-PASS mutation caught: first-answer-only (1 case(s) failed)
-cases: 59; WP-007 outbound fixture check: PASS
+PASS P8 success control: 5 trickled bytes (0.5 s) within a 1.5 s deadline [ok 'slow!' after 0.41s]
+PASS P8 body trickled 1 byte/0.1 s (4 s in all): stopped at the 1.5 s deadline [unavailable:deadline after 1.50s]
+PASS P8 status line and headers trickled 1 byte/0.1 s: stopped at the 1.5 s deadline [unavailable:deadline after 1.50s]
+PASS P8 redirect chain, 0.3 s per hop: the deadline spans all hops (1.0 s) [unavailable:deadline after 1.00s]
+PASS P8 success control: the same 5 redirects within a 5 s deadline [ok after 1.54s]
+PASS P8 stalled resolver (3 s) under a 1.0 s deadline [unavailable:deadline after 1.00s]
+PASS P8 success control: resolver answering in 0.2 s under a 1.0 s deadline [ok after 0.25s]
+PASS P8 proxy CONNECT reply trickled 1 byte/0.1 s: stopped at the 1.0 s deadline [unavailable:deadline after 1.00s]
+PASS P8 TLS handshake stalled: the 0.3 s deadline wins over the 0.5 s read timeout [unavailable:deadline after 0.30s]
+PASS P8 simulated 4 s read under an injected clock and a 1 s deadline: no result returned [unavailable:deadline]
+PASS mutation caught: no-pin (5 case(s) failed; exit 1)
+PASS mutation caught: redirect-unchecked (2 case(s) failed; exit 1)
+PASS mutation caught: authorisation-any-name (1 case(s) failed; exit 1)
+PASS mutation caught: proxy-by-name (1 case(s) failed; exit 1)
+PASS mutation caught: first-answer-only (1 case(s) failed; exit 1)
+PASS mutation caught: deadline-per-hop-only (3 case(s) failed; exit 1)
+PASS mutation caught: no-watchdog (2 case(s) failed; exit 1)
+PASS mutation caught: resolution-unbounded (1 case(s) failed; exit 1)
+cases: 69; WP-007 outbound fixture check: PASS
