@@ -194,6 +194,12 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-22 — Trust configuration, custody and verification
+
+[PO-024–026](AGENT_COORDINATION.md#coord-20261222-po-024--proxy-backup-and-evidence-review) records F-073 for ambiguous peer and header settings in isolated D7. Require consistent allocation and both static and live checks before O1. F-075 weakens confidence in contention verification without proving a service defect. F-074 leaves SC-22 outside automated coverage. DEV owns regression evidence.
+
+RSK-008/016/017/028 remain open. F-071 closed for the model. F-072 remains open. Protect operator records independently, stage plaintext privately with hard bounds and reject failed decryptions even when output looks complete. D3 undecided. RSK-018/021/023 retain candidate inventory and provenance obligations. G-3 evidence improves traceability only. No risk reduction or exception.
+
 ### 2026-12-22 — Corrected controls and restore model
 
 [PO-020–023](AGENT_COORDINATION.md#coord-20261222-po-020--correction-and-inventory-review) closes F-069 on the tested builds. RSK-018/021/023 remain open for refresh, raw evidence retention, inventory gaps and signed binding. Check actual deployment failures on each build. F-018 scope unchanged.
