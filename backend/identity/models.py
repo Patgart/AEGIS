@@ -157,6 +157,9 @@ class EventAction(models.TextChoices):
     # I3a (D9): host emergency recovery on the trusted terminal.
     HOST_RECOVERY_COMPLETED = "host-recovery-completed"
     HOST_RECOVERY_ABORTED = "host-recovery-aborted"
+    # I3c (D9, DEC-029): host-only key ring reset. "Completed" = database commit only.
+    KEYRING_RESET_COMPLETED = "keyring-reset-completed"
+    KEYRING_RESET_ABORTED = "keyring-reset-aborted"
 
 
 class EventOutcome(models.TextChoices):

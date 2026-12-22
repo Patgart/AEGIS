@@ -661,27 +661,24 @@ def test_k8_recovery_prepared_before_the_reset_is_refused_at_commit(
     assert not TotpDevice.objects.exists()
 
 
-def test_k8_recovery_between_commit_and_activation_needs_the_guard(
+def test_k8_recovery_between_commit_and_activation_is_refused_by_the_guard(
     admin: Admin, view_clock: Clock
 ) -> None:
-    """Old (mismatched but loadable) ring still in place after the database reset: unguarded
-    I3a recovery seals under the old key, which the activated ring cannot open (fail closed,
-    but the operator must recover again). The proposed guard refuses recovery until the ring
-    holds the key of the newest reset."""
+    """Old (mismatched but loadable) ring still in place after the database reset. DEV-053
+    showed that unguarded I3a recovery sealed under the old key there; since DEV-054 the real
+    recovery code carries the guard (``keyring-reset-incomplete``, ADR-034 D9), so this
+    discovery scenario now asserts the refusal with no writes, then the resumed activation."""
     shutil.rmtree(ring_path())
     make_ring(ring_path())
     with pytest.raises(reset_model.Interrupted):
         reset_model.reset(ring_path(), hook=Faults("committed"))
     assert reset_model.assess(ring_path()) == "mismatched"  # guard condition: refuse recovery
-    unguarded = recover_as(admin.username, view_clock)
+    with pytest.raises(recovery.RecoveryAbortedError) as aborted:
+        recover_as(admin.username, view_clock)
+    assert aborted.value.reason == "keyring-reset-incomplete"
+    assert not TotpDevice.objects.exists()
     outcome = reset_model.reset(ring_path())
     assert outcome.state == "activated-only"
-    assert sign_in(
-        Browser("192.0.2.82"),
-        admin.username,
-        unguarded["password"],
-        totp_code=code_at(unguarded["secret"], view_clock()),
-    ) == (200, 503)
     view_clock.advance(seconds=30)
     assert_recovery_works(admin, view_clock)
 

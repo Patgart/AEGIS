@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-004 I3c mutation controls (COORD-20261222-PO-002): each mutation weakens one rule of
+# identity/keyring_reset.py or the recovery guard in identity/recovery.py; the named tests
+# of identity_tests/test_keyring_reset.py must then FAIL. Run from backend/ with the K1 test
+# environment and AEGIS_TEST_PG_DSN (disposable PostgreSQL). The sources are restored from a
+# backup on exit and compared byte for byte. Synthetic data only.
+#   bash ../docs/architecture/wp-004-evidence/i3c/reset/mutations.sh
+set -u
+[ -f identity/keyring_reset.py ] || { echo "run from backend/"; exit 2; }
+work="$(mktemp -d)"
+cp identity/keyring_reset.py "$work/keyring_reset.py"
+cp identity/recovery.py "$work/recovery.py"
+restore() {
+  cp "$work/keyring_reset.py" identity/keyring_reset.py
+  cp "$work/recovery.py" identity/recovery.py
+}
+trap 'restore; rm -rf "$work"' EXIT
+T=identity_tests/test_keyring_reset.py
+failed=0
+
+mutate() { # name file old new tests...
+  local name="$1" file="$2" old="$3" new="$4"; shift 4
+  python3 -I - "$file" "$old" "$new" <<'PY' || { echo "FAIL $name: text not found"; failed=1; return; }
+import sys
+path, old, new = sys.argv[1:]
+text = open(path, encoding="utf-8").read()
+if text.count(old) != 1:
+    sys.exit(1)
+open(path, "w", encoding="utf-8").write(text.replace(old, new))
+PY
+  out=$(AEGIS_TEST_PG_REQUIRED=1 uv run --no-sync pytest -p no:cacheprovider \
+    --ds=apidev.identity_settings -q "$@" 2>&1 | tail -1)
+  restore
+  case "$out" in
+    *failed*) echo "PASS mutation caught: $name ($out)";;
+    *) echo "FAIL mutation NOT caught: $name ($out)"; failed=1;;
+  esac
+}
+
+mutate M1-no-guard-inside-recovery-commit identity/recovery.py \
+'            _require_active_reset_key(prepared.ring)
+            account.set_password' \
+'            account.set_password' \
+  "$T::test_k8_guard_is_rechecked_inside_the_recovery_transaction"
+mutate M2-no-guard-at-recovery-prepare identity/recovery.py \
+'    _require_active_reset_key(ring)
+    return Prepared(' \
+'    return Prepared(' \
+  "$T::test_k8_recovery_between_commit_and_activation_is_refused_with_no_writes" \
+  "$T::test_wrong_active_key_is_refused_by_reset_and_recovery"
+mutate M3-no-staging-validation identity/keyring_reset.py \
+'    staging = staging_of(ring, attempt)
+    try:
+        info' \
+'    return
+    staging = staging_of(ring, attempt)
+    try:
+        info' \
+  "$T" -k invalid_staging
+mutate M4-marker-by-wall-clock identity/keyring_reset.py \
+'.order_by("-id")' '.order_by("-occurred_at")' \
+  "$T::test_marker_order_is_insertion_order_not_wall_clock"
+mutate M5-usable-ring-not-refused identity/keyring_reset.py \
+'    if state == "usable":' '    if state == "never":' \
+  "$T::test_k1_usable_ring_is_refused_and_nothing_changes"
+mutate M6-no-account-lock identity/keyring_reset.py \
+'Account.objects.select_for_update().order_by("id")' 'Account.objects.order_by("id")' \
+  "$T" -k k7
+mutate M7-resume-starts-a-new-reset identity/keyring_reset.py \
+'        if marker.attempt in stagings:' '        if False:' \
+  "$T" -k k3
+mutate M8-committed-xid-treated-as-settled identity/keyring_reset.py \
+'            if status == "committed":
+                raise' \
+'            if False:
+                raise' \
+  "$T::test_marker_removed_while_activation_is_pending_is_refused"
+mutate M9-older-committed-staging-discarded identity/keyring_reset.py \
+'            raise ResetRefusedError("ambiguous-state")  # committed but not the newest marker' \
+'            pass' \
+  "$T::test_staging_of_an_older_committed_reset_is_refused"
+mutate M10-other-clients-ignored identity/keyring_reset.py \
+'        if require_exclusive and _other_clients():' '        if False:' \
+  "$T::test_another_client_connection_refuses_the_reset"
+mutate M11-no-reset-lock identity/keyring_reset.py \
+'        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)' '        pass' \
+  "$T::test_overlapping_resets_are_refused"
+mutate M12-retired-ring-world-readable identity/keyring_reset.py \
+'                os.chmod(retired, 0o700)' '                os.chmod(retired, 0o755)' \
+  "$T::test_k5_mismatched_ring_fails_closed_and_is_quarantined_by_the_reset"
+
+cmp -s "$work/keyring_reset.py" identity/keyring_reset.py && cmp -s "$work/recovery.py" identity/recovery.py \
+  || { echo "FAIL sources not restored"; failed=1; }
+[ "$failed" = 0 ] && echo "I3c reset mutation controls: PASS" || echo "I3c reset mutation controls: FAIL"
+exit "$failed"

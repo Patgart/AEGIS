@@ -120,6 +120,7 @@ class RecoveryAbortedError(Exception):
             "interrupted",
             "no-terminal",
             "echo-unavailable",
+            "keyring-reset-incomplete",
         }
     )
 
@@ -237,6 +238,18 @@ def _load_ring() -> keyring.KeyRing:
         raise RecoveryAbortedError("key-ring-unavailable") from None
 
 
+def _require_active_reset_key(ring: keyring.KeyRing) -> None:
+    """Recovery guard (DEC-029 I3c): after a completed key ring reset, recovery may seal only
+    under the reset's key; until the configured ring's active key is that key (activation
+    verified), recovery refuses with ``keyring-reset-incomplete`` and writes nothing."""
+    from identity import keyring_reset
+
+    try:
+        keyring_reset.guard(ring)
+    except keyring_reset.ResetIncompleteError:
+        raise RecoveryAbortedError("keyring-reset-incomplete") from None
+
+
 def prepare(
     username: str,
     *,
@@ -287,6 +300,7 @@ def _prepare(username: str, *, new_admin: bool, display_name: str | None, clock:
         shown = found.display_name
         account_id, version = str(found.id), found.credential_version
     ring = _load_ring()
+    _require_active_reset_key(ring)
     return Prepared(
         username=name,
         display_name=shown,
@@ -350,6 +364,8 @@ def commit(prepared: Prepared, *, clock: Clock = timezone.now) -> Result:
                 account = _lock_new_admin(prepared, now)
             else:
                 account = _lock_existing(prepared)
+            # Again inside the transaction: a reset may have committed since preparation.
+            _require_active_reset_key(prepared.ring)
             account.set_password(prepared.password)
             account.needs_reenrolment = False
             account.failed_streak = 0

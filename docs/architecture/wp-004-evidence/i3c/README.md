@@ -3,6 +3,8 @@
 
 Assignment: [COORD-20261221-PO-012](../../../../project/AGENT_COORDINATION.md#coord-20261221-po-012--wp-004-i3b-acceptance-and-key-ring-reset-discovery). Discovery only: the key ring reset exists here as a **disposable probe model**, not as product code; no migration was created, and no installer, proxy, dependency or contract change was made. Design: ADR-034 D9 "Key ring reset: I3c proposal"; design §8 step 8; migration proposal `identity.0004_keyring_reset_events` (ADR-034 Migrations).
 
+> **Since DEV-054** the reset is implemented in the internal package (COORD-20261222-PO-002): see [reset/](reset/README.md), and [f058/](f058/README.md) for the Ctrl-C correction. This probe stays as discovery evidence; its K8 scenario now asserts the real recovery guard, and its conftest re-applies a constraint that `identity.0004` now creates (same values).
+
 ## Key ring reset probe
 
 | File | Purpose |

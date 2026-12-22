@@ -245,10 +245,13 @@ jobs:
       - name: WP-004 I2 - separate hash-locked K1 test environment
         run: bash identity_tests/k1-env.sh "$RUNNER_TEMP/identity-k1"
 
-      - name: WP-004 I1-I3b - identity tests (PostgreSQL, K1 environment, gunicorn 2 workers, pty)
+      # COORD-20261222-PO-002: I3c key ring reset; real dump/restore inside the service
+      # container (pg_dump/pg_restore of the server's own version).
+      - name: WP-004 I1-I3c - identity tests (PostgreSQL, K1 environment, gunicorn 2 workers, pty)
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
           AEGIS_TEST_PG_REQUIRED: "1"
+          AEGIS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
 
       - name: WP-004 I2 - type check with K1 installed
@@ -280,6 +283,11 @@ jobs:
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
         run: bash ../docs/architecture/wp-004-evidence/i3c/probe/run.sh
+
+      - name: WP-004 I3c - key ring reset mutation controls (each must fail the tests)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: bash ../docs/architecture/wp-004-evidence/i3c/reset/mutations.sh
 
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})
