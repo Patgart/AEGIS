@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-22T15:16:25Z |
+| Last updated (UTC) | 2026-12-22T16:22:39Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 K1 image verification, then WP-009 discovery. |
-| Latest reviewed handoffs | DEV-061 `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc`, DEV-062 `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d`, DEV-063 `8ae817b9dc36f80a6313f7ae460a17d9649066763363e9761d3360ee4123f465`. Submission `bf82a43173ccac8a2c303d06308d8996b7586db37fe83641813e18a603a180ae` |
+| Active work | WP-004 F-069 first, then WP-009 F-070 discovery correction. |
+| Latest reviewed handoffs | DEV-064 `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`, DEV-065 and submission `f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92` on claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-F-064–068 closed in scope. I3c accepted in isolation. No new whole-package acceptance. PO verified formatter, declaration reporting, repair model and deadline behaviour. Combined CI passed. Deploy failed both architectures. Raw deploy logs unavailable, no local PostgreSQL or Docker replay.
+WP-004 Changes Requested. I1–I3c remain accepted in isolation. WP-009 discovery reviewed. Image scope tests and 13 manifest examples passed. Inventory and four manifest negative checks failed. Hosted tested CI green, deploy failed. No independent live image or recovery replay. See [PO-016–018](../AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review) for evidence and decisions.
 
 ## Next action
 
-DEV follows [PO-013 through PO-015](../AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness). PO reviews C-15i before identity exposure. Zero applicable Critical or High. Keep WP-075 monitoring on 23 December. No human decision pending.
+DEV submits PO-017 then PO-018. PO rechecks C-15i, backup design and D3 options. DEC-060 count 0 Critical, 1 High. Hold WP-010 and O1. WP-002/003 formal reviews remain due. WP-075 monitoring 23 December 05:20 UTC.
 
 ## Snapshot maintenance
 

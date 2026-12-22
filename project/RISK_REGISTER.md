@@ -194,6 +194,12 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-22 — K1 inventory and backup review
+
+Under [PO-016–018](AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review), RSK-018/021/023 remain open. F-069 shows the scanner control can mask missing identifiers. Require negative controls and platform-specific proof after every rebuild. System patches do not update the wheel's bundled library. DEV owns refresh and recheck.
+
+RSK-008/016/017/028 retain existing ratings. F-070 shows a synthetic full set can pass without usable active keys or required members. DEV must verify manifest refusals, then demonstrate recovery and revocation on a fresh isolated installation before acceptance. No risk exception.
+
 ### F-018 release gate resequencing
 
 RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Confirm a viable trigger for the 23 December monitoring check. WP-010 owns signed-candidate SBOM binding.
