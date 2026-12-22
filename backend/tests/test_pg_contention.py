@@ -18,12 +18,13 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import psycopg
 import pytest
 from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from tests import contract_rules as rules
 from tests.pg_reference import (
@@ -40,6 +41,17 @@ REQUIRED = os.environ.get("AEGIS_TEST_PG_REQUIRED") == "1"
 TOLERANCE_SECONDS = 1.0
 # How long a request that must not wait may take at most.
 NO_WAIT_SECONDS = 0.5
+# F-063: upper bounds for anything that is not itself under test. Every statement of the
+# test's own connections ends within STATEMENT_TIMEOUT_MS (far above every wait the tests
+# measure: at most the 5 s safety lock timeout); the clean-up waits at most CLEANUP_SECONDS
+# for released transactions to end before it terminates them, and the schema drop is bounded
+# by a lock timeout. A failed test can therefore never hang the run in its teardown.
+STATEMENT_TIMEOUT_MS = 60_000
+CLEANUP_SECONDS = 10.0
+DROP_LOCK_TIMEOUT = "10s"
+# F-063 demonstration only: fail the successive-holder tests while the second transaction
+# still holds its lock (``tests/test_pg_contention_teardown.py`` sets it in a subprocess).
+FORCE_FAILURE = os.environ.get("AEGIS_F063_FORCE_FAILURE") == "1"
 
 if not DSN:
     if REQUIRED:
@@ -57,6 +69,8 @@ class Db:
     admin: psycopg.Connection[Any]
     schema: str
     svc: PgCancelService
+    held: list[Held] = field(default_factory=list)
+    conns: list[psycopg.Connection[Any]] = field(default_factory=list)
 
     def q(self, query: str, *args: Any) -> list[tuple[Any, ...]]:
         self.admin.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(self.schema)))
@@ -82,12 +96,51 @@ class Db:
         return str(self.one("SELECT status FROM job WHERE id = %s", job))
 
 
+def scoped_dsn(schema: str) -> str:
+    """Every connection of a test carries the schema as its application name (so that the
+    clean-up finds them) and a statement timeout (so that none can wait without bound)."""
+    return make_conninfo(
+        DSN, application_name=schema, options=f"-c statement_timeout={STATEMENT_TIMEOUT_MS}"
+    )
+
+
+def _backends(admin: psycopg.Connection[Any], schema: str) -> list[tuple[Any, ...]]:
+    return admin.execute(
+        "SELECT pid, state, wait_event_type, wait_event, left(query, 80) FROM pg_stat_activity"
+        " WHERE application_name = %s AND pid <> pg_backend_pid() ORDER BY pid",
+        [schema],
+    ).fetchall()
+
+
+def _clean_up(d: Db) -> None:
+    """Release, close, then terminate whatever the test left open; bounded throughout."""
+    for holder in d.held:
+        holder.release.set()  # a held first request rolls back or commits at once
+    for conn in d.conns:
+        if not conn.closed:
+            conn.close()  # the server rolls back an open transaction
+    deadline = time.monotonic() + CLEANUP_SECONDS
+    left = _backends(d.admin, d.schema)
+    while left and time.monotonic() < deadline:
+        time.sleep(0.1)
+        left = _backends(d.admin, d.schema)
+    if left:
+        print(f"F-063 clean-up: terminating {len(left)} backend(s) still open: {left}")
+        d.admin.execute(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity"
+            " WHERE application_name = %s AND pid <> pg_backend_pid()",
+            [d.schema],
+        )
+    for holder in d.held:
+        holder.call.join(CLEANUP_SECONDS)
+
+
 @pytest.fixture
 def db() -> Iterator[Db]:
     schema = f"f027_{uuid.uuid4().hex}"
-    admin = psycopg.connect(DSN, autocommit=True)
+    admin = psycopg.connect(scoped_dsn(schema), autocommit=True)
     create_schema(admin, schema)
-    d = Db(admin, schema, PgCancelService(DSN, schema))
+    d = Db(admin, schema, PgCancelService(scoped_dsn(schema), schema))
     d.q("INSERT INTO principal VALUES ('alice', true), ('bob', true)")
     d.q("INSERT INTO job VALUES (%s, 'running'), (%s, 'running')", J1, J2)
     for job in (J1, J2):
@@ -95,8 +148,12 @@ def db() -> Iterator[Db]:
     try:
         yield d
     finally:
-        admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
-        admin.close()
+        try:
+            _clean_up(d)
+            admin.execute(sql.SQL("SET lock_timeout = {}").format(sql.Literal(DROP_LOCK_TIMEOUT)))
+            admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+        finally:
+            admin.close()
 
 
 class Call(threading.Thread):
@@ -153,6 +210,7 @@ class Held:
         self.commit = True
         self.commit_started = 0.0
         self.call = Call(db.svc.cancel, principal, job, key=key, before_commit=self._hold)
+        db.held.append(self)
         self.call.start()
         assert self.reached.wait(10), "first request did not reach its commit point"
 
@@ -498,6 +556,7 @@ def test_waits_for_the_key_and_the_job_share_one_deadline(db: Db) -> None:
 def _native_waiter(db: Db, statement: str, *args: Any) -> tuple[psycopg.Connection[Any], Call]:
     """A plain SQL transaction that queues on a lock the PostgreSQL way (blocking)."""
     conn = db.svc.connect()
+    db.conns.append(conn)  # closed by the fixture even if an assertion fails first
 
     def run(**_: Any) -> Response:
         conn.execute(statement, args)
@@ -506,6 +565,15 @@ def _native_waiter(db: Db, statement: str, *args: Any) -> tuple[psycopg.Connecti
     call = Call(run)
     call.start()
     return conn, call
+
+
+def _end_native(conn: psycopg.Connection[Any], call: Call) -> None:
+    """Roll back and close the second holder on every path (F-063). If its statement is
+    still waiting, close at once (the server rolls back) instead of waiting for the
+    connection's lock."""
+    if not call.is_alive():
+        conn.rollback()
+    conn.close()
 
 
 def test_successive_holders_of_a_key_do_not_extend_the_bound(db: Db) -> None:
@@ -517,12 +585,15 @@ def test_successive_holders_of_a_key_do_not_extend_the_bound(db: Db) -> None:
     wait_until_blocked(db, waiting)
     blocking_sql = KEY_LOCK_SQL.replace("pg_try_advisory_xact_lock", "pg_advisory_xact_lock")
     second_holder, queued = _native_waiter(db, blocking_sql, KEY_LOCK_CLASS, "alice", KEY)
-    time.sleep(FIRST_HOLDER_SECONDS)
-    first.end(commit=False)  # the queued transaction takes the key lock at once
-    queued.response()
-    assert_bound_reached(waiting, "idempotency-key-in-use")
-    second_holder.rollback()
-    second_holder.close()
+    try:
+        time.sleep(FIRST_HOLDER_SECONDS)
+        first.end(commit=False)  # the queued transaction takes the key lock at once
+        queued.response()
+        assert not FORCE_FAILURE, "F-063 forced failure while the second holder holds the key"
+        assert_bound_reached(waiting, "idempotency-key-in-use")
+        print(f"F-063 key: waited {waiting.elapsed:.3f} s (bound {CONTENTION_BOUND_SECONDS} s)")
+    finally:
+        _end_native(second_holder, queued)
     assert (db.transitions(), db.one("SELECT count(*) FROM idempotency_record")) == (0, 0)
     retry = db.svc.cancel("alice", J1, key=KEY)
     assert (retry.status, retry.replayed) == (202, False)
@@ -535,12 +606,15 @@ def test_successive_holders_of_a_job_do_not_extend_the_bound(db: Db) -> None:
     waiting.start()
     wait_until_blocked(db, waiting)
     second_holder, queued = _native_waiter(db, "SELECT 1 FROM job WHERE id = %s FOR UPDATE", J1)
-    time.sleep(FIRST_HOLDER_SECONDS)
-    first.end(commit=True)  # the queued transaction takes the row lock at once
-    queued.response()
-    assert_bound_reached(waiting, "job-busy")
-    second_holder.rollback()
-    second_holder.close()
+    try:
+        time.sleep(FIRST_HOLDER_SECONDS)
+        first.end(commit=True)  # the queued transaction takes the row lock at once
+        queued.response()
+        assert not FORCE_FAILURE, "F-063 forced failure while the second holder holds the row"
+        assert_bound_reached(waiting, "job-busy")
+        print(f"F-063 job: waited {waiting.elapsed:.3f} s (bound {CONTENTION_BOUND_SECONDS} s)")
+    finally:
+        _end_native(second_holder, queued)
     assert (db.transitions(), db.records()) == (1, [("bob", KEY, J1)])
     retry = db.svc.cancel("alice", J1, key=KEY2)
     assert (retry.status, retry.replayed, retry.body["status"]) == (202, False, "cancelling")
@@ -577,6 +651,7 @@ def test_an_unexpected_lock_wait_is_an_error_not_a_409(db: Db) -> None:
     from tests.pg_reference import SAFETY_LOCK_TIMEOUT_MS
 
     blocker = db.svc.connect()
+    db.conns.append(blocker)
     blocker.execute("LOCK TABLE idempotency_record IN SHARE MODE")
     call = Call(db.svc.cancel, "alice", J1, key=KEY)
     call.start()

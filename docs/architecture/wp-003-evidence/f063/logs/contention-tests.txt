@@ -1,0 +1,116 @@
+# 2026-12-22T08:54:02Z DEV container (4 CPUs), Python 3.14.6, PostgreSQL 18 container wp004pg; uv run pytest -v -s --durations=0 tests/test_pg_contention.py tests/test_pg_contention_teardown.py
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[allowed-replay] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[revoked-permission] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[changed-scope] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[unauthenticated] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[csrf-failed] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[separate-principal] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[separate-principal-denied] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[key-reused-elsewhere] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-committed] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-rolled-back] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-bound] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-other-target] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-other-principal] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-job-lock-bound] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-accumulated-bound] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[expired-record] PASSED
+tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[restored-authorisation] PASSED
+tests/test_pg_contention.py::test_interrupted_request_leaves_nothing_and_the_retry_is_a_first_use PASSED
+tests/test_pg_contention.py::test_explicit_rollback_releases_a_waiting_request_for_another_target PASSED
+tests/test_pg_contention.py::test_non_202_results_are_not_stored PASSED
+tests/test_pg_contention.py::test_many_concurrent_repeats_commit_one_transition PASSED
+tests/test_pg_contention.py::test_other_principal_same_job_waits_for_the_job_lock_not_the_key PASSED
+tests/test_pg_contention.py::test_retention_starts_when_the_202_is_completed PASSED
+tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[revoked-permission] PASSED
+tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[changed-scope] PASSED
+tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[unauthenticated] PASSED
+tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[csrf-failed] PASSED
+tests/test_pg_contention.py::test_denied_caller_does_not_wait_for_an_open_request PASSED
+tests/test_pg_contention.py::test_server_version_is_reported PostgreSQL server_version=18.7 (Debian 18.7-1.pgdg13+5)
+PASSED
+tests/test_pg_contention.py::test_waits_for_the_key_and_the_job_share_one_deadline PASSED
+tests/test_pg_contention.py::test_successive_holders_of_a_key_do_not_extend_the_bound F-063 key: waited 2.007 s (bound 2.0 s)
+PASSED
+tests/test_pg_contention.py::test_successive_holders_of_a_job_do_not_extend_the_bound F-063 job: waited 2.008 s (bound 2.0 s)
+PASSED
+tests/test_pg_contention.py::test_a_request_past_its_deadline_still_takes_a_free_lock PASSED
+tests/test_pg_contention.py::test_unrelated_query_failures_are_not_reported_as_contention PASSED
+tests/test_pg_contention.py::test_an_unexpected_lock_wait_is_an_error_not_a_409 PASSED
+tests/test_pg_contention.py::test_reference_uses_the_contract_bound PASSED
+tests/test_pg_contention_teardown.py::test_forced_failures_with_a_held_lock_end_in_bounded_time F-063 forced-failure run: 4.9 s, exit 1, '2 failed, 34 deselected in 4.20s'
+PASSED
+5.02s call     tests/test_pg_contention.py::test_an_unexpected_lock_wait_is_an_error_not_a_409
+4.88s call     tests/test_pg_contention_teardown.py::test_forced_failures_with_a_held_lock_end_in_bounded_time
+2.04s call     tests/test_pg_contention.py::test_waits_for_the_key_and_the_job_share_one_deadline
+2.03s call     tests/test_pg_contention.py::test_successive_holders_of_a_key_do_not_extend_the_bound
+2.03s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-accumulated-bound]
+2.03s call     tests/test_pg_contention.py::test_successive_holders_of_a_job_do_not_extend_the_bound
+2.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-job-lock-bound]
+2.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-bound]
+1.96s call     tests/test_pg_contention.py::test_a_request_past_its_deadline_still_takes_a_free_lock
+1.01s call     tests/test_pg_contention.py::test_retention_starts_when_the_202_is_completed
+0.17s call     tests/test_pg_contention.py::test_many_concurrent_repeats_commit_one_transition
+0.04s call     tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[changed-scope]
+0.04s call     tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[revoked-permission]
+0.03s call     tests/test_pg_contention.py::test_reference_uses_the_contract_bound
+0.03s call     tests/test_pg_contention.py::test_explicit_rollback_releases_a_waiting_request_for_another_target
+0.03s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-rolled-back]
+0.03s call     tests/test_pg_contention.py::test_other_principal_same_job_waits_for_the_job_lock_not_the_key
+0.03s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-other-target]
+0.03s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-committed]
+0.03s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[restored-authorisation]
+0.02s call     tests/test_pg_contention.py::test_interrupted_request_leaves_nothing_and_the_retry_is_a_first_use
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[allowed-replay]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[separate-principal]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[expired-record]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-other-principal]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[key-reused-elsewhere]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[separate-principal-denied]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[changed-scope]
+0.02s call     tests/test_pg_contention.py::test_denied_caller_does_not_wait_for_an_open_request
+0.02s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[allowed-replay]
+0.02s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[revoked-permission]
+0.02s setup    tests/test_pg_contention.py::test_successive_holders_of_a_job_do_not_extend_the_bound
+0.02s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[expired-record]
+0.02s setup    tests/test_pg_contention.py::test_non_202_results_are_not_stored
+0.02s setup    tests/test_pg_contention.py::test_an_unexpected_lock_wait_is_an_error_not_a_409
+0.02s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[key-reused-elsewhere]
+0.01s setup    tests/test_pg_contention.py::test_explicit_rollback_releases_a_waiting_request_for_another_target
+0.01s setup    tests/test_pg_contention.py::test_unrelated_query_failures_are_not_reported_as_contention
+0.01s setup    tests/test_pg_contention.py::test_a_request_past_its_deadline_still_takes_a_free_lock
+0.01s setup    tests/test_pg_contention.py::test_retention_starts_when_the_202_is_completed
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-accumulated-bound]
+0.01s setup    tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[revoked-permission]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-rolled-back]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[separate-principal]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-other-target]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-bound]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[changed-scope]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[restored-authorisation]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[revoked-permission]
+0.01s setup    tests/test_pg_contention.py::test_successive_holders_of_a_key_do_not_extend_the_bound
+0.01s setup    tests/test_pg_contention.py::test_other_principal_same_job_waits_for_the_job_lock_not_the_key
+0.01s setup    tests/test_pg_contention.py::test_waits_for_the_key_and_the_job_share_one_deadline
+0.01s setup    tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[csrf-failed]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-repeat-committed]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-other-principal]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[csrf-failed]
+0.01s setup    tests/test_pg_contention.py::test_many_concurrent_repeats_commit_one_transition
+0.01s setup    tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[unauthenticated]
+0.01s setup    tests/test_pg_contention.py::test_interrupted_request_leaves_nothing_and_the_retry_is_a_first_use
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[unauthenticated]
+0.01s setup    tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[changed-scope]
+0.01s setup    tests/test_pg_contention.py::test_denied_caller_does_not_wait_for_an_open_request
+0.01s setup    tests/test_pg_contention.py::test_server_version_is_reported
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[separate-principal-denied]
+0.01s setup    tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[concurrent-job-lock-bound]
+0.01s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[unauthenticated]
+0.01s call     tests/test_pg_contention.py::test_unrelated_query_failures_are_not_reported_as_contention
+0.01s call     tests/test_pg_contention.py::test_contract_scenarios_hold_on_postgresql[csrf-failed]
+0.01s call     tests/test_pg_contention.py::test_non_202_results_are_not_stored
+0.01s call     tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[unauthenticated]
+0.01s call     tests/test_pg_contention.py::test_denials_are_identical_with_or_without_a_stored_record[csrf-failed]
+0.01s teardown tests/test_pg_contention.py::test_an_unexpected_lock_wait_is_an_error_not_a_409
+0.01s teardown tests/test_pg_contention.py::test_retention_starts_when_the_202_is_completed
+============================= 37 passed in 27.36s ==============================

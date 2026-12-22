@@ -1,0 +1,7 @@
+# Control: tests/test_pg_contention.py from 0530c0b (before F-063) with one injected AssertionError after queued.response() in test_successive_holders_of_a_job_do_not_extend_the_bound.
+# Command: timeout 60 uv run --no-sync pytest -q -p no:cacheprovider <copy> -k successive_holders_of_a_job ; DEV container, PostgreSQL 18 container wp004pg, 2026-12-22
+# pg_stat_activity 20 s after the start (pid|state|wait type|wait event|query age|query):
+3730|active|Lock|relation|00:00:17.354933|DROP SCHEMA "f027_ab796b07f511480787dc649e0c9d9308" CASCADE
+3733|idle in transaction|Client|ClientRead|00:00:18.884881|SELECT 1 FROM job WHERE id = $1 FOR UPDATE
+# pytest output before the kill, then the exit status of timeout:
+Fexit=124
