@@ -197,6 +197,20 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029/033 — Isolated recovery and logging corrections (2026-12-22 UTC)
+
+PO accepts DEV-061 F-064 at `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc` and DEV-062 F-065 at `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d` within [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness). Accept ADR-034 D9 exit 4 for declaration recorded with credentials unchanged. Keep exit 3 for uncertain commit and 5 for committed activation failure. Repeat only the named declaration to continue. Preserve previous marker and lost record together while restart depends on them. Retain retired rings separately with restricted access until replacement verification, dependency and backup review, and explicit audited operator disposal. No automatic deletion or disposal implementation approved. I3c accepted in isolation. Approve only DR-19 runtime packaging and C-15i verification before further O1 decisions. Keep structured access events, readiness change logging and negative canaries mandatory. Document trusted application templates under M-5.
+
+### DEC-030/032 — Design evidence corrections (2026-12-22 UTC)
+
+PO accepts DEV-063 F-066–068 at `8ae817b9dc36f80a6313f7ae460a17d9649066763363e9761d3360ee4123f465` as design evidence. For ADR-018 choose a protected, versioned R15 migration disposition row linked to evidence and installation. This keeps it consistent with the restored database. Require explicit provenance and integrity checks, restricted writes, fail-closed missing or stale disposition and locked target and binding revalidation. No caller-supplied disposition or host file as authority. No schema or runtime approval.
+
+Keep one monotonic outbound deadline. Require a bounded shared resolver pool and bounded admission for product design. Timed-out work must occupy capacity until it ends, with saturation reported as unavailable. Test exhaustion, recovery and shutdown. No per-request abandoned threads in production. Require verified CA and route/sink controls in isolated fixtures. Public ACME policy and connector implementation remain gated.
+
+### DEC-060 — Readiness after DEV-061–063 (2026-12-22 UTC)
+
+F-064 closure removes the applicable High hold. Zero applicable Critical or High after each review. Release WP-009 discovery only under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness). WP-004 image verification is the sole implementation. No release, residual risk acceptance or change to WP-075.
+
 ### DEC-029 — Pending activation (2026-12-22 UTC)
 
 PO closes F-060/061 at [DEV-059](https://github.com/Patgart/AEGIS/commit/36f6938449889a86907ea80dd303f948d701156ab513680cb9cf382d3d95aeee) for the isolated profile. Retain the named loss flag plus typed installation ID on a trusted terminal. No second operator required. Show the attempt and consequences before confirmation. Preserve the lost record through replacement and backup review, then allow explicit audited operator disposal under a documented retention policy. No automatic removal on success. F-065 requires truthful partial-failure outcomes before I3c acceptance. See [PO-011 and PO-012](AGENT_COORDINATION.md#coord-20261222-po-011--reset-and-foundation-review).
