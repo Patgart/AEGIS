@@ -301,6 +301,30 @@ jobs:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
         run: bash ../docs/architecture/wp-005-evidence/r15/run.sh
 
+      # COORD-20261222-PO-010: design evidence only (no product code is exercised except the
+      # real identity migrations in the SQL proof and the product gunicorn command in WP-008).
+      - name: WP-005 host-only administrator repair model (design evidence)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: uv run --no-sync python -X warn_default_encoding -W error::EncodingWarning -I -B ../docs/architecture/wp-005-evidence/repair/check_repair.py
+
+      - name: WP-006 disposable least-privilege SQL proof (design evidence)
+        env:
+          K1_ENV: ${{ runner.temp }}/identity-k1
+          PG_PORT: "5432"
+          SERVICE_ID: ${{ job.services.postgres.id }}
+        run: bash ../docs/architecture/wp-006-evidence/sql-proof/run.sh "$SERVICE_ID"
+
+      - name: WP-007 outbound policy prototype on local fixtures (design evidence)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: uv run --no-sync python -X warn_default_encoding -W error::EncodingWarning -I -B ../docs/architecture/wp-007-evidence/client/check_outbound.py
+
+      - name: WP-008 synthetic failure probe (inventory evidence)
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+        run: uv run --no-sync python -I -B ../docs/architecture/wp-008-evidence/failure_probe.py
+
   k1-probe:
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked
