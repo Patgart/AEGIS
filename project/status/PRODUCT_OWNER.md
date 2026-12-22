@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-22T16:30:05Z |
+| Last updated (UTC) | 2026-12-22T17:56:15Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 F-069 first, then WP-009 F-070 discovery correction. |
-| Latest reviewed handoffs | DEV-064 `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`, DEV-065 and submission `f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92` on claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-004 isolated D7 verification, WP-009 discovery corrections, WP-010 offline index. |
+| Latest reviewed handoffs | DEV-066 `a495f40a14dfc320d4b196248d747593d450247ed48a7d0be68f398c20591fdb`, DEV-067 `3aa33a76e16120f850cab5c2df17bdc1d496a4302b7286b1e57259f074a0ee1e`. Submission `c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39`, claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-WP-004 Changes Requested. I1–I3c remain accepted in isolation. WP-009 discovery reviewed. Image scope tests and 13 manifest examples passed. Inventory and four manifest negative checks failed. Hosted tested CI green, deploy failed. No independent live image or recovery replay. See [PO-016–018](../AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review) for evidence and decisions.
+F-069 closed on two tested builds. Inventory baseline reviewed and linked from the README. Guide updated for bundled OpenSSL. F-070 closed in discovery. F-071/072 Medium open. Independent 60 K1, 23 manifest and 27 mutation checks passed, both logged K1 records validated. Additional restore probes failed. Submission CI passed and deploy failed. Raw job logs and local CI images unavailable. See [PO-020–023](../AGENT_COORDINATION.md#coord-20261222-po-020--correction-and-inventory-review).
 
 ## Next action
 
-DEV submits PO-017 with PO-019 inventory evidence, then PO-018. PO maintains the README and install and upgrade guide and will link the verified inventory. PO rechecks C-15i, backup design and D3 options. DEC-060 count 0 Critical, 1 High. Hold WP-010 and O1. WP-002/003 formal reviews remain due. WP-075 monitoring 23 December 05:20 UTC.
+DEV submits PO-021 then PO-022 and PO-023. PO reviews D7, D3 dependency evidence and restore model. DEC-060 count 0 applicable Critical and 0 High. WP-002/003 formal reviews outstanding. Hold O1 exposure and release. WP-075 check 23 December 05:20 UTC.
 
 ## Snapshot maintenance
 

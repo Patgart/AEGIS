@@ -22,4 +22,4 @@ AEGIS is free software: you can redistribute it and/or modify it under the terms
 
 AEGIS is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
-Third-party dependencies keep their own licences. See the [dependency inventory requirements](AGENTS.md#documentation-ownership-and-handoff) for how AEGIS tracks their use. Datasets, feeds and compliance material need separate redistribution review before they are added.
+Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.
