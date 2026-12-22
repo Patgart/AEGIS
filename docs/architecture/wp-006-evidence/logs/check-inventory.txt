@@ -1,0 +1,9 @@
+# DEV-056 check_inventory.py (Python 3.14.6, -X warn_default_encoding -W error::EncodingWarning)
+actions: 19; with a producer: 18; without: ['identity-unavailable']
+producers verified against code: PASS
+produced but no asserting test (verified gaps): ['sign-in-password-verified', 'sign-in-completed', 'sign-in-failed', 'session-signed-out']
+WP-006 inventory check: PASS
+# mutation controls (wrong claims must be caught)
+wrong producer -> caught
+false test claim -> caught
+false gap claim -> caught

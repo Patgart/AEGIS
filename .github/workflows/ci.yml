@@ -238,6 +238,11 @@ jobs:
           python3 -I -B check_matrix.py --write
           diff -u /tmp/permission-matrix.committed.md permission-matrix.md
 
+      # COORD-20261222-PO-004: WP-006 inventory claims checked against the code and tests.
+      - name: WP-006 audit inventory check (documentation evidence)
+        run: |
+          uv run python -I -B -X warn_default_encoding -W error::EncodingWarning ../docs/architecture/wp-006-evidence/check_inventory.py
+
       # COORD-20261221-PO-001: WP-004 internal increment I1 (development settings only; the
       # product settings, URLs, manifest and image are unchanged).
       # COORD-20261221-PO-004: increment I2 (sessions, MFA, admission). K1 (cryptography
