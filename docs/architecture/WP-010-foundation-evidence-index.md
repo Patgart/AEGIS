@@ -1,0 +1,159 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# WP-010 foundation evidence index (offline)
+
+| Field | Value |
+|---|---|
+| Assignment | [COORD-20261222-PO-023](../../project/AGENT_COORDINATION.md#coord-20261222-po-023--wp-010-foundation-evidence-index) (DEV-070): offline documentation only |
+| Anchors | WP-010 acceptance criteria ([BACKLOG](../../project/BACKLOG.md#wp-010--foundation-release-gate)), NFR-001, NFR-005, SEC-009, TGT-001, TGT-006, SC-01/02/16/18/19/22 (core only), DEC-050, [DEFINITION_OF_DONE](../../project/DEFINITION_OF_DONE.md) section 6 REL-001 to REL-008 |
+| Status | DEV index for PO review. **No release, readiness or acceptance claim.** No build, signing, integration or publication was performed for this index. Gate decisions, owners of governance gaps and acceptance are the PO's. |
+| Evidence base | Repository at the DEV-070 submission (PR #3, branch `claude/project-thread-phgq1p`). Deployment evidence of the last fully accounted revision `c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39` (deploy runs 51121024928, 51121041868, 51121041709: 851 ok and the 2 F-018 gates per platform), plus the runs named per row |
+| Coverage check | [wp-010-evidence/check_index.py](wp-010-evidence/check_index.py): every v0.1 acceptance criterion, the v0.1 scenarios, the anchors and REL-001 to REL-008 appear in this index, and every relative link resolves ([log](wp-010-evidence/logs/check-index.txt)) |
+
+State legend: **E** evidence exists for the stated scope at the stated revision; **P** partial
+(design, isolated or development evidence only, or a scope gap named); **N** no evidence yet.
+"Owner" is the role that must act next on the gap (PO for decisions and acceptance, DEV for
+implementation and evidence, human owner where AGENTS.md section 6 reserves the decision).
+
+## 1. Accepted and submitted revisions (reference)
+
+| Item | Revision | Record |
+|---|---|---|
+| WP-001 accepted | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04` | [PO status](../../project/status/PRODUCT_OWNER.md); main integration pending |
+| WP-004 I1 accepted | `c2ea8625300d…` | [ADR-034](../adr/ADR-034-local-identity-enrolment-and-sessions.md) status |
+| WP-004 I2 accepted in isolation | `392da3b207f7…` | same |
+| WP-004 I3a accepted in isolation | `9e2abc18e0e7…` | same |
+| WP-004 I3b accepted in isolation | `4150fff9a53b…` | same |
+| WP-004 I3c, F-064, F-065 accepted (isolated) | `17a2af3fb3ea…` (F-064), `d4d3d4b4af56…` (F-065) | [DECISION_LOG](../../project/DECISION_LOG.md) "DEC-029/033 — Isolated recovery and logging corrections" |
+| F-066–F-068 design evidence accepted | `8ae817b9dc36…` | DECISION_LOG "DEC-030/032 — Design evidence corrections" |
+| F-069 K1 correction accepted (development images) | `a495f40a14dfc320d4b196248d747593d450247ed48a7d0be68f398c20591fdb` | DECISION_LOG "DEC-029/056/060 — K1 runtime and assignment gate"; [k1-runtime evidence](wp-004-evidence/k1-runtime/README.md) |
+| Third-party inventory baseline accepted | `269e227dd2e7…` (baseline `a495f40`) | [THIRD_PARTY.md](../THIRD_PARTY.md) |
+| WP-009 F-070 closed in discovery | `3aa33a76e161…` | [WP-009 discovery](WP-009-backup-discovery.md) |
+| WP-002, WP-003 | Ready for Review (formal reviews outstanding) | [BACKLOG](../../project/BACKLOG.md) execution queue |
+| Submitted, awaiting review | DEV-068 (PO-021) tested `6b671ed4…`; DEV-069 (PO-022); DEV-070 (this index) | [AGENT_COORDINATION](../../project/AGENT_COORDINATION.md) DEV entries |
+
+## 2. WP-010 gate criteria
+
+| Gate item | State | Evidence (revision, command, result) | Gap | Owner |
+|---|---|---|---|---|
+| WP-010 AC 1: PO reviews every v0.1 requirement and cross-cutting control; fresh-instance recovery; core-only SC-19 with independent lab mail and DNS | N | Section 3 maps each v0.1 criterion; fresh-instance recovery (section 4.1) and SC-19 (section 4.2) have no executed evidence | Formal reviews of WP-002/003; WP-004 O1, WP-005 to WP-009 implementation; SC-19 lab | PO (reviews), DEV (implementation, lab) |
+| WP-010 AC 2: DEC-050 signing trust; signed candidates with SBOM and verification; per-platform binding of the merged SBOM to the signed distributed image | P | Release bundle signing and verification exist for development candidates (section 4.3); per-platform SBOM bound to the tested image ID (section 4.4) | DEC-050 open; no signed release candidate; binding to a **signed distributed** digest not done | PO and human owner (DEC-050), DEV (candidate pipeline) |
+| WP-010 AC 3: security, regression, documentation and operational checks pass, linked to the tested revision | P | CI and deploy suite per revision (section 5); deploy fails only on F-018 official-image gates | F-018 (WP-075/v1.0 scope by PO decision); no release candidate revision | PO |
+| NFR-001 documented Compose deployment, no default password, secure bootstrap | P | `c636a21`: deploy suite `20-install`, `35-containers-and-network`, `95-clean-host-official-images` ok on amd64 and arm64 ([accounting](deploy-accounting/dev-066.md) for `a495f40`; c636a21 runs in the DEV-068 handoff); [deployment.md](../installation/deployment.md) | Enrolment is internal only (WP-004 O1 not wired); PO install guide covers development candidates only | DEV (O1), PO (guide) |
+| NFR-005 / SC-19 core outage does not interrupt mail or DNS | N | Design only: the Compose bundle contains no SMTP, DNS resolver or authoritative DNS service ([compose.yaml](../../deploy/bundle/compose.yaml)); AGENTS.md section 7 | Lab outage simulation with independent mail and DNS services not built | DEV (lab fixture), PO (acceptance) |
+| SEC-009 pins, scans, SBOM, signed public artifacts, verification before update | P | Hash-locked Python (`backend/uv.lock`), npm lock, digest-pinned images; Syft/Grype per platform in suite section `90-sbom-and-scan`; signed release verification in `15-release-verification` (untrusted key, edited manifest, altered image/bundle, wrong namespace refused); `release-add` verifies staged copies (F-016) | Public artifacts not signed (DEC-050); 2 official images fail the gate (F-018) | PO/human (DEC-050), DEV (WP-075) |
+| TGT-001 fresh install under 10 minutes | P | Indicative only: suite step timestamps at `c636a21` give about 108–110 s from first to last step of `95-clean-host-official-images` (clean host, bootstrap, release-add, image pulls, install, start) on both CI platforms | Not a timed operator installation following the guide; CI host, not a reference host | DEV (timed run), PO (method) |
+| TGT-006 no unresolved release-blocking findings | P | DEC-060 after the latest review: 0 applicable Critical, 0 High (PO record) | F-071/F-072 Medium open until PO-022 review; F-018 scoped to WP-075/v1.0 | PO |
+| SC-01 secure deployment (clean stack, concurrent enrolment, restart) | P | Suite `20`, `35` (no public database or broker port, hardening), `25` (restart and upgrade keep configuration); enrolment race in I1 tests and probe | Enrolment through the product route (O1) | DEV, PO |
+| SC-02 access isolation (groups, scoped analyst, auditor, token revocation) | N | WP-005 design only | Implementation and negative matrix | DEV |
+| SC-16 backup and restore (encrypted full backup, clean instance) | N | WP-009 discovery and manifest rules (section 4.1) | Backup, encryption, fresh restore, timing | DEV, human (E1) |
+| SC-18 restricted network (no egress, local DNS fixtures) | P | No-egress checks in suite `35`/`85`; WP-007 fixtures N-1..N-10 | Product restricted-network run with local DNS fixtures | DEV |
+| SC-22 secrets and audit (fake secrets absent, rotation, audit records) | P | gitleaks in CI; F-064 log allowlist and negative canaries; identity security events; key ring reset (I3c) | Shared audit service, exports, diagnostics (WP-006/008) | DEV |
+| DEC-050 signing trust | N | Development signer flow exists (allowed signers file, `ssh-keygen -Y verify` namespace) | Decision pending; production signer, key custody, rotation and revocation undefined | PO, human owner |
+
+## 3. v0.1 acceptance criteria
+
+| Criterion | WP (state) | Evidence | Gap | Owner |
+|---|---|---|---|---|
+| AC-ADM-001 secure first-start enrolment | WP-004 (In Progress) | I1 accepted at `c2ea8625300d…`: [i1 evidence](wp-004-evidence/i1/README.md), enrolment race probe and tests | Browser wizard and product route (O1) | DEV, PO (O1 decision) |
+| AC-ADM-002 local accounts, TOTP, sessions, emergency administrator | WP-004 | I2 `392da3b207f7…`, I3a `9e2abc18e0e7…`, I3c (accepted in isolation); [i2](wp-004-evidence/i2/README.md), [i3a](wp-004-evidence/i3a/README.md), [i3c](wp-004-evidence/i3c/README.md) | O1 exposure, `aegisctl` operator commands | DEV, PO |
+| AC-ADM-004 RBAC and domain-group scope | WP-005 (Ready, design only) | [WP-005 design](WP-005-permission-design.md) | No implementation; negative permission matrix not executed | DEV after design approval |
+| AC-ADM-005 service accounts and token revocation | WP-005 | Design only (same) | As above | DEV |
+| AC-ADM-008 full, database, configuration backup; encrypted; fresh-installation restore | WP-009 (Changes Requested, discovery) | [WP-009 discovery](WP-009-backup-discovery.md), [manifest rules and E1 evidence](wp-009-evidence/README.md); in-installation recovery `cmd_recover` in suite sections `55`, `65`, `66` | No backup command, encryption (D3) or fresh-installation restore | DEV after design approval; human (E1 dependency) |
+| AC-ADM-012 host-side update, controlled migrations, recovery, no Docker socket | WP-002 (Ready for Review) | Suite sections `25-upgrade` to `69-resolve-preflight`, `35` (no socket, hardening) at `c636a21` | Formal WP-002 review | PO |
+| AC-ADM-013 health, liveness/readiness, worker/job status, storage metrics | WP-008 (Proposed) | `livez`/`readyz` (suite `37`, `38`); [WP-008 inventory](WP-008-operational-health-inventory.md) | Worker/job status, integration health, storage metrics | DEV |
+| AC-ADM-014 sanitised diagnostics, Prometheus metrics | WP-008 | F-064 structured logs with allowlist accepted at `17a2af3fb3ea…` | Diagnostic bundle and metrics not implemented | DEV |
+| AC-ADM-015 proxy, DNS resolvers, trusted CA | WP-007 (Proposed) | [WP-007 outbound inventory](WP-007-outbound-inventory.md), verified CA fixtures accepted at `8ae817b9dc36…` | Product implementation | DEV |
+| AC-ADM-016 integrated or existing proxy, custom certificates, optional ACME | WP-002 | Suite `70-relay-mode`, `75-internal-ca`, `80-acme-local-ca`, `85-ipv6` at `c636a21` | Formal review; public ACME policy gated | PO |
+| AC-ADM-018 i18n, appearance, navigation | WP-003 (Ready for Review) | [WP-003 design](WP-003-shell-and-api-design.md); frontend tests in CI; suite `38-packaged-preview` | Formal review | PO |
+| AC-ADM-019 audit events | WP-006 (Proposed) | [WP-006 inventory](WP-006-audit-inventory.md), [controls proposal](WP-006-audit-controls-proposal.md); identity security events (I2–I3) | Shared audit service | DEV |
+| AC-ADM-020 source-IP restriction and login rate limit | WP-004 | I3b accepted at `4150fff9a53b…` ([i3b](wp-004-evidence/i3b/README.md)); D7 peer verification submitted in DEV-068 ([proxy-peer](wp-004-evidence/proxy-peer/README.md)) | Installer wiring (O1) | DEV, PO |
+| AC-ADM-021 encrypted integration credentials, protected report data, key recovery | WP-006 | K1 sealing in identity (I2), key ring reset (I3c); [K1 runtime](wp-004-evidence/k1-runtime/README.md) | Integration credential store; key recovery in backups (WP-009) | DEV |
+| AC-ADM-022 outbound allowlists, restricted network | WP-007 | DEC-032 policy and N-1..N-10 fixtures (WP-007 inventory); no-egress checks in suite `35` and `85` (`route-check.py`) | Product destination validation | DEV |
+| AC-CORE-012 versioned REST API, pagination, errors, jobs | WP-003 | Contract revision 5 checks in CI (`backend checks`), [WP-003 design](WP-003-shell-and-api-design.md); suite `37-api-preview` | Formal review; revision 6 lock pending (WP-004) | PO |
+| AC-INT-001 common connector contract | WP-007 | Inventory only | Adapter conformance suite | DEV |
+
+## 4. Focus topics
+
+### 4.1 Fresh-host recovery
+
+- **Exists (E, development candidates):** clean-host installation from the signed release with
+  only official images pulled (suite `95-clean-host-official-images`, both platforms at
+  `c636a21`); in-installation recovery from the pre-update dump with evidence binding (`55`,
+  `60`, `65`, `66`, `68`, `69`).
+- **Missing (N):** a backup that can be restored onto a fresh host (SC-16, AC-ADM-008): backup
+  command, encryption (D3), operator record (D11, D-12), restore to a fresh installation, R11
+  verification on a real cluster, RPO/RTO drill (TGT-004). Design state: [WP-009
+  discovery](WP-009-backup-discovery.md) sections 4 to 10. Owner: DEV after PO design approval
+  and the human owner's E1 decision.
+
+### 4.2 Service independence (NFR-005, SC-19)
+
+- **Exists (P, design):** no mail or DNS service in the stack; outbound policy (WP-007) keeps
+  AEGIS off production traffic paths. Optional MTA-STS hosting does not exist yet.
+- **Missing (N):** the lab test: independent SMTP and DNS services observed while the AEGIS core
+  is stopped. Owner: DEV (fixture), PO (acceptance).
+
+### 4.3 Signing trust (DEC-050)
+
+- **Exists (P):** release bundles are signed with an SSH signing key and verified by `aegisctl`
+  (`allowed_signers`, namespace) before any image is loaded; the suite proves refusals of an
+  untrusted key, an edited manifest, an altered image or bundle and a wrong namespace
+  (`15-release-verification`), and that only staged, verified copies are loaded (F-016). The
+  signer in CI is synthetic.
+- **Missing (N):** DEC-050: the production signer, key custody, rotation and revocation, the
+  public distribution channel, and verification before update for public artifacts. Owner: PO
+  and human owner.
+
+### 4.4 Per-platform SBOM binding
+
+- **Exists (E for development images):** per architecture, suite `90-sbom-and-scan` generates
+  the app SBOM (Syft), merges the K1 component record (`/app/k1.cdx.json`) and the frontend
+  fragment, scans them (Grype) and binds them to the image configuration ID; `k1-inventory.py
+  validate` checks the record (F-069 accepted at `a495f40`). Image IDs and checksums of the
+  tested builds: [k1-runtime evidence](wp-004-evidence/k1-runtime/README.md).
+- **Missing (N):** binding the reviewed merged SBOM and its verification evidence to the
+  **signed distributed** image digest of each platform, and verifying that binding (WP-010 AC 2).
+  No SBOM is signed or committed (inventory G-1). Owner: DEV (candidate pipeline) after DEC-050.
+
+### 4.5 Third-party inventory gaps G-1 to G-6
+
+From [THIRD_PARTY.md](../THIRD_PARTY.md) section 8.
+
+| Gap | State | Evidence or finding | Owner |
+|---|---|---|---|
+| G-1 SBOMs not committed or signed | N | Per-run CI artifacts only (limited retention) | DEV after DEC-050 |
+| G-2 base OS packages only in the generated SBOM | P | Generated base SBOM per run (`90`) | DEV |
+| G-3 `boolean-py`, `license-expression` reported UNKNOWN (dev only) | **E (investigated, DEV-070)** | Locked wheels downloaded and hash-checked against `backend/uv.lock`: `boolean-py` 5.0 declares `License: BSD-2-Clause` and ships a two-clause BSD text (`LICENSE.txt`, copyright Sebastian Kraemer and others); `license-expression` 30.4.4 declares `License: Apache-2.0`, ships the Apache-2.0 text and a NOTICE (nexB Inc. and others), and bundles a public-domain `_pyahocorasick.py` and a CC-BY-4.0 licence index data file (per its `.ABOUT` files). UNKNOWN arises because neither wheel has a `License-Expression` field or licence classifier; the free-text `License` field is not read by the parser. Both are development-only (via `cyclonedx-bom`), never shipped. [log](wp-010-evidence/logs/g3-licences.txt) | PO to accept the finding; DEV updates THIRD_PARTY.md G-3 on acceptance |
+| G-4 frontend dev licences summarised from the lock | P | Lock `license` fields | DEV |
+| G-5 host prerequisites are floors, not pins | P (by design) | [deployment.md](../installation/deployment.md) | PO (guide) |
+| G-6 two official runtime images fail the SEC-009 gate | P | F-018, WP-075 survey scheduled; every deploy run since DEV-061 shows exactly these 2 gates | DEV (WP-075), PO |
+
+## 5. Verification commands per revision
+
+| Check | Command | Where | Latest result |
+|---|---|---|---|
+| Backend, identity, schema tests, lint, types | `.github/workflows/ci.yml` jobs `backend checks`, `backend-postgres`, `frontend checks`, `secret scan`, K1 probes | CI per push | `c636a21`: ci 51121024997 success (PO-verified); `6b671ed`: DEV-068 handoff |
+| Deployment suite (both platforms) | `AEGIS_TEST_DISPOSABLE=1 deploy/tests/run-deployment-tests.sh <work> <logs>` | `deploy.yml` | `c636a21`: 851 ok + 2 F-018 gates per platform, three runs; `6b671ed`: DEV-068 handoff and `deploy-accounting/dev-068.md` |
+| Per-check accounting | `python3 -I -B docs/architecture/deploy-accounting/account.py <job log> <job> <run> <rev>` | DEV | [deploy-accounting/](deploy-accounting/) |
+| WP-009 rules | `python3 -I -B docs/architecture/wp-009-evidence/check_manifests.py` (and the two mutation scripts) | CI `backend checks` | 35/35, 27/27, 42/42 (DEV-069) |
+| This index | `python3 -I -B docs/architecture/wp-010-evidence/check_index.py` | DEV | [log](wp-010-evidence/logs/check-index.txt) |
+
+## 6. REL checklist (DEFINITION_OF_DONE section 6)
+
+| Item | State | Note | Owner |
+|---|---|---|---|
+| REL-001 scope and traceability | P | Sections 2 and 3 trace v0.1 criteria to WPs and evidence | PO |
+| REL-002 scenario suites against the exact candidate | N | No release candidate; scenarios SC-01/02/16/18/19/22 partly covered (section 2) | DEV, PO |
+| REL-003 findings, dependencies, licences | P | THIRD_PARTY.md baseline accepted; G-3 investigated here; DEC-060 0 Critical/High | PO |
+| REL-004 deployment, migrations, upgrade, backup, recovery | P | Deployment, migrations, upgrade and in-installation recovery evidenced; backup missing | DEV |
+| REL-005 performance targets at required milestones | N | TGT-001 indicative only | DEV, PO |
+| REL-006 artifacts, SBOM, signatures, integrity | P | Development signing and per-platform SBOM; DEC-050 open | PO, human owner |
+| REL-007 documentation current | P | Technical docs per WP; PO install guide for development candidates | PO, DEV |
+| REL-008 PO release acceptance against commit and digests | N | Not applicable before a candidate | PO, human owner |
+
+## 7. Limits
+
+This index is assembled from repository records and recorded CI results. It runs no build,
+deployment, signing or scan of its own except the G-3 wheel inspection (hash-checked downloads
+of two locked development wheels) and the coverage/link check. States are DEV's reading for the
+PO; the PO's records are authoritative. No readiness claim follows from any **E** row.

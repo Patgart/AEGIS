@@ -124,6 +124,12 @@ jobs:
           uv run --project ../backend ruff check ../docs/architecture/wp-009-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-009-evidence
 
+      - name: WP-010 evidence index coverage and links (COORD-20261222-PO-023; offline)
+        run: |
+          python3 -I -B ../docs/architecture/wp-010-evidence/check_index.py
+          uv run --project ../backend ruff check ../docs/architecture/wp-010-evidence
+          uv run --project ../backend ruff format --check ../docs/architecture/wp-010-evidence
+
       - name: Image layer inventory fixtures (COORD-20261220-PO-002)
         run: python3 -I ../deploy/tests/layer-inventory-test.py
 

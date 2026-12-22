@@ -1,0 +1,9 @@
+$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py docs/architecture/WP-010-foundation-evidence-index.md docs/architecture/wp-009-evidence/e1-age/README.md docs/architecture/wp-004-evidence/proxy-peer/README.md docs/architecture/WP-009-backup-discovery.md docs/architecture/wp-009-evidence/README.md docs/THIRD_PARTY.md
+coverage: 36/36 required identifiers named
+links: docs/architecture/WP-010-foundation-evidence-index.md: 39 links, 0 problems
+links: docs/architecture/wp-009-evidence/e1-age/README.md: 4 links, 0 problems
+links: docs/architecture/wp-004-evidence/proxy-peer/README.md: 2 links, 0 problems
+links: docs/architecture/WP-009-backup-discovery.md: 17 links, 0 problems
+links: docs/architecture/wp-009-evidence/README.md: 3 links, 0 problems
+links: docs/THIRD_PARTY.md: 24 links, 0 problems
+WP-010 index check: PASS
