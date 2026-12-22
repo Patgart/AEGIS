@@ -25,7 +25,9 @@ The team consists of exactly one Product Owner (PO) and one Developer (DEV). The
 | `project/status/PRODUCT_OWNER.md` | Persistent PO status | PO |
 | `project/status/DEVELOPER.md` | Persistent DEV status | DEV |
 | `docs/architecture/`, `docs/adr/` | Technical architecture and decision records | DEV; PO approval |
-| `docs/installation/`, `docs/administration/`, `docs/security/`, `docs/api/` | Technical and operational documentation | DEV |
+| `README.md`, `docs/installation/install-and-upgrade.md` | Project overview and operator install and upgrade guide | PO |
+| `docs/THIRD_PARTY.md` | Inventory of third-party software and dependencies | DEV |
+| Other files in `docs/installation/`, plus `docs/administration/`, `docs/security/`, `docs/api/` | Technical references and operational runbooks | DEV |
 
 Use approved requirements and accepted ADRs to guide implementation. A newer draft is not an approval and existing code is not proof of intended behaviour. If sources conflict, record the conflict and have the PO resolve it; escalate material departures from the vision to the human owner. Do not silently overwrite an approved decision.
 
@@ -55,7 +57,7 @@ The DEV owns all implementation disciplines: backend, frontend, database, APIs, 
 - Inspect existing code and accepted ADRs before proposing changes. Reuse shared services and established conventions.
 - Propose technical approaches, alternatives and trade-offs for significant decisions. Obtain required PO approval before implementing affected changes.
 - Implement production-quality functionality with appropriate validation, permissions, timeouts, error handling, audit events and tests.
-- Maintain technical documentation, migrations, API contracts, deployment instructions and operational runbooks alongside code.
+- Maintain the third-party inventory, technical references, migrations, API contracts, deployment tooling and operational runbooks alongside code.
 - Supply reproducible verification evidence, including commands, results, environment and revision tested.
 - Report blockers, deviations and residual risk promptly. Do not mark your own work as accepted, merge around a required approval or silently expand scope.
 
@@ -71,6 +73,13 @@ Agents must not assume access to each other's chat history. Repository files are
 2. Inspect the repository state, current branch, recent changes and outstanding review requests. Preserve existing user and agent changes.
 3. Identify the assigned work package and role. Do not start unrelated work simply because it appears useful.
 4. Identify missing prerequisites, approvals and blockers. Routine work within approved scope may proceed without redundant confirmation.
+
+### Documentation ownership and handoff
+
+- DEV creates and maintains `docs/THIRD_PARTY.md` from actual use. Cover direct and transitive dependencies, bundled libraries, container images, host prerequisites, build, test and CI tools. Distinguish shipped, separately pulled, optional and development-only software. Record name, purpose, scope, upstream, version or digest, licence and notice references. Link complete versioned lockfiles, manifests and SBOMs for generated detail. Identify gaps explicitly. Keep required notices, SBOMs and scans current.
+- DEV reconciles additions, upgrades and removals in the same change. At handoff link the inventory diff and verification evidence, or state that dependencies are unchanged. Supply PO with tested installation and upgrade steps, prerequisites, migration and recovery effects and known limitations whenever affected.
+- PO maintains `README.md` and `docs/installation/install-and-upgrade.md` at initialisation, recovery, each affected review and before release. Link the guide from the README. Distinguish available releases from development work. Cover supported platforms, trust and integrity checks, configuration, install, upgrade paths, backups, migrations, health checks, troubleshooting and recovery. Base commands on revision-specific evidence and flag unverified paths.
+- PO checks the inventory against the reviewed changes and verifies affected operator instructions and links. Record gaps and their owner in `project/AGENT_COORDINATION.md`. DEV retains technical runbooks and test evidence. Neither role silently edits the other role's documents.
 
 ### Work package states
 
@@ -123,6 +132,7 @@ Update your own status file and add an entry to `project/AGENT_COORDINATION.md` 
 - Revision / branch / PR:
 - Completed work or review findings:
 - Files and contracts affected:
+- Third-party inventory changes, operator documentation impact and evidence:
 - Tests executed, outcomes and tests not run:
 - Decisions needed / approved ADRs:
 - Blockers and residual risks:
@@ -186,7 +196,7 @@ RUF ingestion is opt-in. Apply category-specific retention, access restrictions,
 
 ## 9. Engineering and repository practices
 
-- Inspect the actual repository and use its documented build/test commands. Do not invent scripts, paths or passing results. During bootstrap, DEV documents canonical commands in `README.md` or development documentation.
+- Inspect the actual repository and use its documented build/test commands. Do not invent scripts, paths or passing results. DEV documents canonical build and test commands in development documentation. PO links them from `README.md`.
 - Follow existing formatting, linting, typing and naming conventions. Prefer small, cohesive changes and avoid unrelated refactors.
 - Use the latest stable dependency releases from supported upstreams. Verify compatibility, security, licensing and operational impact before adopting them. Pin the verified versions and image digests using appropriate lockfiles and release manifests. If a newer stable release cannot pass an applicable gate, record the reason, selected version and review trigger (DEC-056). Do not disable security checks, loosen permissions or ignore vulnerabilities merely to make CI pass.
 - Review generated migrations; test upgrade paths and recovery. Never reset, truncate or migrate a real database without explicit operator authorisation.

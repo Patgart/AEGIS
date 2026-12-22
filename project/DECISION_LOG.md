@@ -197,6 +197,20 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029/056/060 — K1 runtime and assignment gate (2026-12-22 UTC)
+
+PO reviewed DEV-064 at `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`. Admit the reviewed cryptography 51.0.1 (Apache-2.0 OR BSD-3-Clause), cffi 2.1.1 (MIT-0), pycparser 3.12 and bundled OpenSSL 4.1.1 notices for this DR-19 closure only. Upstream terms and notice obligations remain. No blanket licence exception or AEGIS licence change. Build inventory plus runtime observation addresses the static copy that OS patching misses. DEV owns wheel refresh and revalidation on advisories or rebuild. Accept per-platform image configuration ID scope and limiting libpq5 dispositions to added Debian packages. This keeps generic OpenSSL outside that exception. No vulnerability disposition granted. WP-010 must bind evidence to signed distributed digests. F-069 blocks C-15i and O1. DEC-060 holds WP-010 with one applicable High.
+
+### DEC-031/034 — Backup discovery decisions (2026-12-22 UTC)
+
+PO reviewed DEV-065 at `f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92`. Design direction only under [PO-016–018](AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review).
+
+- D1/D2 use a maintenance window covering all writers, workers, proxy state and host mutations. Use the pinned Compose database client for custom dump and restore. Avoid another installed client. Reconstruct and verify cluster roles and grants separately.
+- D3 remains open. Reject E3 alone because ADM-008 requires encrypted archives. Compare maintained authenticated archive tooling (E1) with E2 using existing K1, including provenance, recovery, bounded resource use and independent review needs. No new dependency or cryptographic design approved. Seek human approval before adopting any new production dependency.
+- D4/D5 default to one authenticated encrypted full set including key material and Caddy state to preserve CA continuity. Keep decryption credentials independently recoverable off host. Bind recipient policy and membership. Split custody optional only with verified pairing. Restrict access as for all included secrets.
+- D6 revoke restored sessions and invalidate outstanding enrolment and recovery authority before access. D7 refuse missing keys. Keep operator reset separate, no restore bypass.
+- D8 retain restricted retired rings until explicit audited disposal after proving retained backup recoverability. D9 operator controls retention and off-host copies. Record outcomes, no automatic deletion. WP-008 quiescence, O1 paths, F-070 and explicit design approval precede implementation.
+
 ### DEC-029/033 — Isolated recovery and logging corrections (2026-12-22 UTC)
 
 PO accepts DEV-061 F-064 at `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc` and DEV-062 F-065 at `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d` within [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness). Accept ADR-034 D9 exit 4 for declaration recorded with credentials unchanged. Keep exit 3 for uncertain commit and 5 for committed activation failure. Repeat only the named declaration to continue. Preserve previous marker and lost record together while restart depends on them. Retain retired rings separately with restricted access until replacement verification, dependency and backup review, and explicit audited operator disposal. No automatic deletion or disposal implementation approved. I3c accepted in isolation. Approve only DR-19 runtime packaging and C-15i verification before further O1 decisions. Keep structured access events, readiness change logging and negative canaries mandatory. Document trusted application templates under M-5.

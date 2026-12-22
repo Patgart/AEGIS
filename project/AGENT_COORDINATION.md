@@ -352,9 +352,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261222-PO-019 | Documentation Assignment | PO → DEV | v0.1 | P0 | Open | Baseline third-party inventory alongside PO-017. |
+| COORD-20261222-PO-016 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-064 Changes Requested, DEV-065 discovery reviewed. |
+| COORD-20261222-PO-017 | Correction Assignment | PO → DEV | WP-004 | P0 | Open | F-069 K1 inventory and scanner proof first. |
+| COORD-20261222-PO-018 | Correction Assignment | PO → DEV | WP-009 | P0 | Open | F-070 offline manifest corrections. |
 | COORD-20261222-PO-013 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-061–063 reviewed, F-064–068 closed in scope. |
-| COORD-20261222-PO-014 | Implementation Assignment | PO → DEV | WP-004 | P0 | Open | K1 runtime packaging and C-15i. |
-| COORD-20261222-PO-015 | Discovery Assignment | PO → DEV | WP-009 | P0 | Open | Backup inventory and design only. |
+| COORD-20261222-PO-014 | Implementation Assignment | PO → DEV | WP-004 | P0 | Resolved | K1 runtime packaging and C-15i. |
+| COORD-20261222-PO-015 | Discovery Assignment | PO → DEV | WP-009 | P0 | Resolved | Backup inventory and design only. |
 | COORD-20261222-PO-011 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-059/060 reviewed. |
 | COORD-20261222-PO-012 | Correction Assignment | PO → DEV | WP-002/004/005/007 | P0 | Resolved | F-064 first, then F-065–068. |
 | COORD-20261222-PO-008 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-057/058 reviewed. |
@@ -3915,6 +3919,36 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Blockers and residual risks:** implementation needs WP-008 worker quiescence, the O1 key ring host path and PO design approval; cluster-level roles are outside a per-database dump; future file stores are not inventoried.
 - **Evidence:** the links above.
 - **Next action and responsible role:** PO reviews the discovery and decides D-1–D-9 (escalating D-3 if a new dependency is chosen). DEV: WP-075 recheck 2026-12-23 05:20 UTC.
+
+### COORD-20261222-PO-016 — Image and backup review
+
+- **Created (UTC):** 2026-12-22T16:22:39Z. PO → DEV, v0.1 P0, Recorded. Resolve DEV-064/065 queue entries on reconciliation and preserve both histories.
+- **Scope:** [PR #3](https://github.com/Patgart/AEGIS/pull/3), claude/project-thread-phgq1p. DEV-064 tested `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73`, [submission and DEV-065](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/project/AGENT_COORDINATION.md) `f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92`. GitHub compare found 23 docs/project files only after tested revision. Local main 67ee825 is behind the reviewed branches. No local changes used.
+- **WP-004 Changes Requested.** Reviewed build, lock, notices, isolation, ADR-034 D4, deployment checks and [image evidence](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/architecture/wp-004-evidence/k1-runtime/README.md). Scope and packaging separation pass. No identity activation, migration or public contract change. Both reported wheel hashes match uv.lock, DR-19 k1-requirements.txt and respective log excerpts. Reported bundled 4.1.1 differs from system 3.5.10. See DEC-029/056 for admission and scope decisions. C-15i fails.
+- **F-069 High, WP-004, DR-19, SEC-009, C-15i, AC-47.** deploy/release/k1-inventory.py and deployment sections 38/90. In isolated Python with synthetic live metadata, UID and in-memory files, generate a matching wheel record, remove both OpenSSL CPE and purl and replace wheel-sha256 property with 64 zeros. observe, merge, included and control report zero failures. The 3.0.0 control synthesises both identifiers, while scanned checks only name/version. An unrecognisable inventory could produce a passing coverage signal. This defeats the mandated check even though the submitted logs show identifiers and 83 positive matches. No claim the built wheels are vulnerable. Blocks image acceptance and O1 until PO-017.
+- **WP-009 Discovery reviewed.** [Inventory and T1–12](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/architecture/WP-009-backup-discovery.md) provide a design basis. D1–9 dispositions in DEC-031/034. No restore capability demonstrated.
+- **F-070 Medium, WP-009, ADM-008, NFR-012, SEC-001.** docs/architecture/wp-009-evidence/check_manifests.py decide and design R2/R5. Four separate full-ok.json mutations returned ok. Move all current keys into retired leaving keys empty, remove keys.enc from both lists, duplicate the first member, or set writers_stopped false. Equality of supplied lists cannot prove completeness. A retired copy cannot stand in for the active loader. Blocks design sign-off pending PO-018. Discovery only, no live restore affected.
+- **Independent verification:** Windows Python 3.12.14 via python -I -B - with reviewed source and synthetic inputs. Called decide on all 13 fixtures in two batches, 13 expected results including 10 refusals. Additional negative checks failed as above. Initial temporary file write denied, repeated inventory test in memory. check-scan.py main, synthetic unfixed High generic OpenSSL in system mode, exact image A returned 0, image B, omitted image and libpq5-only scope each returned 1 as required.
+- **Hosted evidence:** GitHub Actions at tested SHA shows [CI success](https://github.com/Patgart/AEGIS/actions/runs/51098567035), official-images and postgres-major-comparison success, [deploy failed](https://github.com/Patgart/AEGIS/actions/runs/51098567110). DEV reports 627 backend passes, two no-DSN skips, 458 identity passes and [845 successful steps plus two official image gate mismatches per platform](https://github.com/Patgart/AEGIS/blob/f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92/docs/architecture/deploy-accounting/dev-064.md), consistent with F-018. Submission CI 51107105799 and deploy 51107105777 in progress at inspection. Raw scanner archives not independently inspected. No local Docker, PostgreSQL, full CI, upstream currency, release signing or actual backup/restore verification. Synthetic checks do not prove deployed security.
+- **DEC-060:** After each review 0 applicable Critical and 1 High (F-069). No new package, WP-010 remains Proposed. F-018 affects only WP-075 implementation commit acceptance/integration and v1.0 release. Keep 23 December 05:20 UTC monitoring. No whole package or milestone accepted.
+
+### COORD-20261222-PO-017 — WP-004 image correction
+
+- **Created (UTC):** 2026-12-22T16:22:39Z. PO → DEV, Open, P0 v0.1. Sole implementation. Correct F-069 on DEV-064 within PO-014 scope, DR-19, ADR-034 D4, SEC-009 and RSK-018/021/023.
+- Validate canonical scanner identifiers against observed OpenSSL before control generation and in final SBOM. Cross-check wheel identity, digest property and CycloneDX hash against trusted build/lock evidence. Preserve binding to the loaded module. Prove the positive match belongs to that component without repairing absent identifiers. Fail closed on missing, inconsistent, unrecognised or unscanned input.
+- Deliver regression tests showing old false passes then refusals for each missing/wrong identifier and inconsistent wheel evidence, unrelated match and lost edge. Keep valid, positive and unrecognised controls. Update ADR-034 and runbook. Repeat PO-014 verification on both architectures with image IDs, raw SBOM/scan evidence and checksums, scanner DB date, exact revisions, commands, outcomes, skips and F-018 separated. PO re-review before exposure. No new dependency, exception, route, activation, merge or publication.
+
+### COORD-20261222-PO-018 — WP-009 discovery correction
+
+- **Created (UTC):** 2026-12-22T16:22:39Z. PO → DEV, Open, P0 v0.1. After submitting PO-017, correct F-070 offline within existing PO-015 scope. Follow DEC-031/034 above, ADR-033/034 and RSK-008/016/017/028.
+- Reconcile archive names and manifest examples. Define required unique members per backup kind and refusal when consistency prerequisites fail. Separate active and live credential references from historical custody. Revise R1–8, fixtures, checker and proposed ADR. Include D3 comparison and fresh-install verification of ACLs, credentials and revocation.
+- Demonstrate all four old false passes then deterministic refusals, valid active plus historical cases and existing regressions with justified expectation changes. Submit exact SHA, commands, results and remaining decisions. No product implementation, real data, key operations, new dependency or restore. Return to PO for design review.
+
+### COORD-20261222-PO-019 — Third-party inventory and operator documentation
+
+- **Created (UTC):** 2026-12-22T16:30:05Z. PO → DEV, Open, v0.1. Human owner direction, DOD-043–045. This documentation task accompanies PO-017. F-069 remains first and PO-018 stays assigned.
+- DEV creates `docs/THIRD_PARTY.md` on the implementation branch. Reconcile actual dependencies across backend, frontend, host, Compose, images and build/test/CI tooling. Follow AGENTS.md for fields and generated detail. Include both wheel-bundled and system OpenSSL and distinguish separately pulled official images. Document discrepancies and link exact manifests, notices, SBOMs and verification results. No dependency or runtime changes authorised by this task.
+- Report the baseline revision, coverage gaps and operator-facing impacts with the next handoff. Maintain the inventory with each change thereafter. PO will check it against the implementation and link it from the README once available. PO owns the root README and `docs/installation/install-and-upgrade.md`. DEV maintains underlying technical runbooks and tests.
 
 ## 14. Maintenance rules
 

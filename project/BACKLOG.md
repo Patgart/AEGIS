@@ -42,12 +42,12 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Ready for Review |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Ready for Review |
-| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | In Progress |
+| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Changes Requested |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (design only) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
 | WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Proposed |
 | WP-008 | v0.1 | Worker and operational health foundation | P0 | WP-007 | Proposed |
-| WP-009 | v0.1 | Backup and recovery foundation | P0 | WP-008 | Proposed |
+| WP-009 | v0.1 | Backup and recovery foundation | P0 | WP-008 | Changes Requested (discovery) |
 | WP-010 | v0.1 | Foundation release gate | P0 | WP-009 | Proposed |
 | WP-011 | v0.2 | Asset identity and domain inventory | P0 | WP-010 | Proposed |
 | WP-012 | v0.2 | Domain import and scoped inventory views | P0 | WP-011 | Proposed |
@@ -194,7 +194,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** In Progress. I1–I3c accepted in isolation. F-065 closed at `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d`. K1 packaging only under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness).
+- **Status:** Changes Requested. I1–I3c accepted in isolation. F-065 closed at `d4d3d4b4af564d910b123b95849b2e1fbc4430046372972029999a4a716ba29d`. DEV-064 at `c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73` fails C-15i. Correct F-069 under [PO-016–018](AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review).
 - **Dependencies:** Use the reviewed WP-003 development baseline for design. Before protected implementation, PO must review DEC-029, verify the production boundary prerequisites, and issue implementation scope.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -321,7 +321,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-002, NFR-012, SEC-001, TGT-004
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready for offline discovery only under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness).
+- **Status:** Changes Requested (discovery only). Correct F-070 under [PO-016–018](AGENT_COORDINATION.md#coord-20261222-po-016--image-and-backup-review).
 - **Dependencies:** WP-008 and DEC-034 for implementation. Existing backup inputs can be inventoried independently.
 - **In scope:**
   - ADM-008: Provide full, database and configuration backup; encrypt archives and restore to a fresh installation.
@@ -332,9 +332,9 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.
-- **Verification evidence:** Not executed.
-- **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Verification evidence:** PO-016 reproduced 13 fixtures and four false passes. No live restore.
+- **Review decision and revision:** Discovery reviewed at `f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92`. See DEC-031/034.
+- **Remaining risks / blockers:** F-070, encryption decision, O1 paths, WP-008 and PO design approval.
 
 ### WP-010 — Foundation release gate
 

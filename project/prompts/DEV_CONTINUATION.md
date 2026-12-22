@@ -181,7 +181,7 @@ Where applicable:
 - Maintain container hardening.
 - Update health checks.
 - Maintain secure configuration defaults.
-- Update installation and operational documentation.
+- Update technical deployment and operations runbooks and report operator-facing changes to PO.
 - Consider migration, upgrade and rollback implications.
 - Avoid unauthorised host-level changes.
 
@@ -300,6 +300,10 @@ Self-review improves implementation quality but does not replace PO acceptance.
 
 ## 10. Update technical documentation
 
+Update `docs/THIRD_PARTY.md` under the AGENTS.md inventory rules. Account for additions, removals and version changes in the same change, including bundled and transitive components. Link verification evidence and inventory changes in the handoff or report no dependency changes.
+
+Keep technical runbooks current. Send tested commands, prerequisites, migration, backup and recovery impacts and limitations to PO for `README.md` and `docs/installation/install-and-upgrade.md`. PO maintains both files.
+
 Update all technical documentation affected by the implementation.
 
 Where applicable, maintain:
@@ -309,7 +313,7 @@ Where applicable, maintain:
 - API specifications.
 - Data model documentation.
 - Configuration references.
-- Installation instructions.
+- Technical installer reference and deployment tests.
 - Administration instructions.
 - Integration documentation.
 - Security documentation.

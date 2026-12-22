@@ -78,6 +78,12 @@ Do not overwrite or discard unrelated work.
 
 ## 4. Your responsibilities
 
+### Documentation ownership
+
+Create `docs/THIRD_PARTY.md` under the AGENTS.md inventory rules. Baseline the actual software in use, including tools and externally pulled images. Link verification evidence and inventory changes in the handoff or report no dependency changes.
+
+Keep technical runbooks current. Send tested commands, prerequisites, migration, backup and recovery impacts and limitations to PO for `README.md` and `docs/installation/install-and-upgrade.md`. PO maintains both files.
+
 ### Software architecture
 
 - Design maintainable application components.

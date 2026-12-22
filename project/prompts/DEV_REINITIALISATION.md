@@ -429,6 +429,10 @@ Do not independently select and implement a new work package.
 
 ## 13. Persist the recovered project state
 
+Recover and reconcile `docs/THIRD_PARTY.md` under the AGENTS.md inventory rules. Compare the last inventory with current locks, images, SBOMs and tools. Reconstruct missing entries from evidence. Link verification evidence and inventory changes in the handoff or report no dependency changes.
+
+Keep technical runbooks current. Send tested commands, prerequisites, migration, backup and recovery impacts and limitations to PO for `README.md` and `docs/installation/install-and-upgrade.md`. PO maintains both files.
+
 Update:
 
 `project/status/DEVELOPER.md`
