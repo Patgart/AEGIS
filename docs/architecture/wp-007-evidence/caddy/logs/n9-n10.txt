@@ -1,15 +1,24 @@
-# WP-007 N-9/N-10, 2026-12-22T11:45:32Z, docker 29.9.3
+# WP-007 N-9/N-10 after F-068 (COORD-20261222-PO-012), 2026-12-22T14:29:01Z, docker 29.9.3, working tree on eabfd72
 caddy image: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
 caddy version: v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=
+client image: python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e (verify_get.py: CERT_REQUIRED, check_hostname)
 default: OCSP responder requests during 15 s after start: 1
-  site answers
+  site, verified against the fixture CA: ok 200
+PASS N-9 default: the site answers with a verified certificate (control)
 off: OCSP responder requests during 15 s after start: 0
-  site answers
+  site, verified against the fixture CA: ok 200
+PASS N-9 off: the site answers with a verified certificate (control)
 PASS N-9 default: Caddy contacts the OCSP URL named in a files certificate (1 requests)
 PASS N-9 ocsp_stapling off: no OCSP request
-PASS N-10 ACME against the local CA works with egress limited to the CA network
-PASS N-10 proxy cannot reach a destination on another network (other.test)
-PASS N-10 proxy cannot reach that destination by address either (172.19.0.2)
-PASS N-10 proxy has no route to the internet (1.1.1.1)
-PASS N-10 control: the CA itself is reachable
+PASS N-9 verification control: the same site with a CA file that does not trust it is refused (refused SSLCertVerificationError)
+PASS N-10 ACME against the local CA works with egress limited to the CA network (Caddy verifies the CA with acme_ca_root)
+PASS N-10 control: the CA is reachable from the proxy's namespace, verified (ok 200)
+PASS N-10 control: the sink answers on its own network, verified, and counts the request (ok 200; 1 request)
+PASS N-10 proxy cannot reach the sink by name (refused gaierror; sink requests +0)
+PASS N-10 proxy cannot reach the sink by address (172.19.0.2) (refused OSError; sink requests +0)
+proxy namespace routes (n10-acme: 172.18.0.0/16 ):
+  ipv4 172.18.0.0/16 dev eth0
+PASS N-10 route inspection: no default route (IPv4 or IPv6) in the proxy namespace
+PASS N-10 route inspection: every IPv4 route lies inside the CA network (172.18.0.0/16 )
+PASS N-10 route inspection control: a namespace with a gateway shows its default route
 WP-007 N-9/N-10 Caddy fixtures: PASS
