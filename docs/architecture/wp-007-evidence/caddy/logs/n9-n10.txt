@@ -1,0 +1,15 @@
+# WP-007 N-9/N-10, 2026-12-22T11:45:32Z, docker 29.9.3
+caddy image: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+caddy version: v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=
+default: OCSP responder requests during 15 s after start: 1
+  site answers
+off: OCSP responder requests during 15 s after start: 0
+  site answers
+PASS N-9 default: Caddy contacts the OCSP URL named in a files certificate (1 requests)
+PASS N-9 ocsp_stapling off: no OCSP request
+PASS N-10 ACME against the local CA works with egress limited to the CA network
+PASS N-10 proxy cannot reach a destination on another network (other.test)
+PASS N-10 proxy cannot reach that destination by address either (172.19.0.2)
+PASS N-10 proxy has no route to the internet (1.1.1.1)
+PASS N-10 control: the CA itself is reachable
+WP-007 N-9/N-10 Caddy fixtures: PASS

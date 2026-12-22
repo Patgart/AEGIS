@@ -20,9 +20,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "r15"))
-import r15  # noqa: E402
-import repair  # noqa: E402
-from repair import Account, Refused, State  # noqa: E402
+import r15
+import repair
+from repair import Account, Refused, State
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
 ADMIN = "00000000-0000-4000-8000-000000000001"
@@ -43,9 +43,27 @@ def evidence(kind: str) -> r15.Report:
         "restricted": [ok],
         "inactive": [ok],
         "missing": [],
-        "ambiguous": [ok, r15.EventRow(2, T0, OTHER, "enrolment-completed", "token-version:1", "success")],
-        "superseded": [r15.EventRow(1, T0, ADMIN, "enrolment-completed", "token-version:2", "success")],
-        "recovery-only": [r15.EventRow(1, T0, "host", "host-recovery-completed", f"{ADMIN}:sessions=0", "success")],
+        "ambiguous": [
+            ok,
+            r15.EventRow(
+                2, T0, OTHER, "enrolment-completed", "token-version:1", "success"
+            ),
+        ],
+        "superseded": [
+            r15.EventRow(
+                1, T0, ADMIN, "enrolment-completed", "token-version:2", "success"
+            )
+        ],
+        "recovery-only": [
+            r15.EventRow(
+                1,
+                T0,
+                "host",
+                "host-recovery-completed",
+                f"{ADMIN}:sessions=0",
+                "success",
+            )
+        ],
     }[kind]
     return r15.evaluate(events, enrol, accounts)
 
@@ -55,7 +73,12 @@ def state(kind: str) -> tuple[State, r15.Report]:
     s = State(
         INSTALL,
         {
-            ADMIN: Account(ADMIN, "admin", active=kind != "inactive", needs_reenrolment=kind == "restricted"),
+            ADMIN: Account(
+                ADMIN,
+                "admin",
+                active=kind != "inactive",
+                needs_reenrolment=kind == "restricted",
+            ),
             OTHER: Account(OTHER, "other"),
         },
         admins=set(report.bindings),
@@ -63,8 +86,15 @@ def state(kind: str) -> tuple[State, r15.Report]:
     return s, report
 
 
-def run_repair(s: State, report: r15.Report, username: str = "other", **kw: object) -> None:
-    args = {"terminal": True, "typed": INSTALL, "loginuid": "1000", "condition": report.condition}
+def run_repair(
+    s: State, report: r15.Report, username: str = "other", **kw: object
+) -> None:
+    args = {
+        "terminal": True,
+        "typed": INSTALL,
+        "loginuid": "1000",
+        "condition": report.condition,
+    }
     args.update(kw)
     prepared = repair.prepare(s, username=username, **args)  # type: ignore[arg-type]
     repair.commit(s, prepared)
@@ -85,6 +115,7 @@ def scenario(name: str) -> Callable[[Callable[[], None]], Callable[[], None]]:
     def add(fn: Callable[[], None]) -> Callable[[], None]:
         SCENARIOS[name] = fn
         return fn
+
     return add
 
 
@@ -94,36 +125,70 @@ def expect(cond: bool, what: str) -> None:
 
 
 for kind in ("missing", "ambiguous", "superseded", "recovery-only"):
+
     def _no_provenance(kind: str = kind) -> None:
         s, report = state(kind)
         expect(report.no_administrator and not s.admins, f"R15 {kind}: nobody bound")
         expect(refused(lambda: run_repair(s, report)) == "granted", "repair grants")
-        expect(s.admins == {OTHER} and s.version == 1, "exactly the named account bound")
-        expect(s.events[-1] == ("administrator-repaired", "uid:1000", OTHER, f"evidence={report.condition}"), "event")
-    scenario(f"H1 no proven administrator ({kind}): repair grants the named account")(_no_provenance)
+        expect(
+            s.admins == {OTHER} and s.version == 1, "exactly the named account bound"
+        )
+        expect(
+            s.events[-1]
+            == (
+                "administrator-repaired",
+                "uid:1000",
+                OTHER,
+                f"evidence={report.condition}",
+            ),
+            "event",
+        )
 
-for kind, reason in (("restricted", "restricted-administrator"), ("inactive", "restricted-administrator"), ("proven", "administrator-exists")):
+    scenario(f"H1 no proven administrator ({kind}): repair grants the named account")(
+        _no_provenance
+    )
+
+for kind, reason in (
+    ("restricted", "restricted-administrator"),
+    ("inactive", "restricted-administrator"),
+    ("proven", "administrator-exists"),
+):
+
     def _blocked(kind: str = kind, reason: str = reason) -> None:
         s, report = state(kind)
         expect(s.admins == {ADMIN}, "R15 bound the proven account")
         expect(refused(lambda: run_repair(s, report)) == reason, f"refused {reason}")
         expect(s.admins == {ADMIN} and s.version == 0, "no change")
-        expect(s.events == [("administrator-repair-refused", "uid:1000", "", reason)], "refusal event")
+        expect(
+            s.events == [("administrator-repair-refused", "uid:1000", "", reason)],
+            "refusal event",
+        )
+
     scenario(f"H1 {kind} administrator: repair refused ({reason})")(_blocked)
 
 
 @scenario("H1 restricted administrator: lifted by host recovery, never by a grant")
 def _restricted_recovery() -> None:
-    s, report = state("restricted")
+    s, _report = state("restricted")
     repair.host_recovery(s, "admin")
-    expect(s.usable_admins() == {ADMIN} and s.version == 0, "recovery lifts the restriction, binds nothing new")
+    expect(
+        s.usable_admins() == {ADMIN} and s.version == 0,
+        "recovery lifts the restriction, binds nothing new",
+    )
 
 
 @scenario("H2 wrong confirmation, no terminal: refused, no change")
 def _confirmation() -> None:
     s, report = state("missing")
-    expect(refused(lambda: run_repair(s, report, typed="other-installation")) == "not-confirmed", "not-confirmed")
-    expect(refused(lambda: run_repair(s, report, terminal=False)) == "no-terminal", "no-terminal")
+    expect(
+        refused(lambda: run_repair(s, report, typed="other-installation"))
+        == "not-confirmed",
+        "not-confirmed",
+    )
+    expect(
+        refused(lambda: run_repair(s, report, terminal=False)) == "no-terminal",
+        "no-terminal",
+    )
     expect(not s.admins and s.version == 0, "no change")
 
 
@@ -138,52 +203,104 @@ def _invoker() -> None:
 @scenario("H3 unknown or inactive target refused; re-enrolment kept on the target")
 def _targets() -> None:
     s, report = state("missing")
-    expect(refused(lambda: run_repair(s, report, username="nobody")) == "unknown-account", "unknown")
+    expect(
+        refused(lambda: run_repair(s, report, username="nobody")) == "unknown-account",
+        "unknown",
+    )
     s.accounts[OTHER].active = False
-    expect(refused(lambda: run_repair(s, report)) == "target-inactive", "inactive target")
+    expect(
+        refused(lambda: run_repair(s, report)) == "target-inactive", "inactive target"
+    )
     s.accounts[OTHER].active, s.accounts[OTHER].needs_reenrolment = True, True
     expect(refused(lambda: run_repair(s, report)) == "granted", "granted")
-    expect(s.admins == {OTHER} and not s.usable_admins(), "bound but cannot act until re-enrolled")
+    expect(
+        s.admins == {OTHER} and not s.usable_admins(),
+        "bound but cannot act until re-enrolled",
+    )
 
 
 @scenario("H4 concurrent repairs: exactly one grants")
 def _concurrent() -> None:
-    s, report = state("missing")
+    s, _report = state("missing")
     s.accounts["id-third"] = Account("id-third", "third")
-    first = repair.prepare(s, terminal=True, typed=INSTALL, username="other", loginuid="1000", condition="missing")
-    second = repair.prepare(s, terminal=True, typed=INSTALL, username="third", loginuid="1001", condition="missing")
+    first = repair.prepare(
+        s,
+        terminal=True,
+        typed=INSTALL,
+        username="other",
+        loginuid="1000",
+        condition="missing",
+    )
+    second = repair.prepare(
+        s,
+        terminal=True,
+        typed=INSTALL,
+        username="third",
+        loginuid="1001",
+        condition="missing",
+    )
     repair.commit(s, first)  # holds and releases the binding lock
-    expect(refused(lambda: repair.commit(s, second)) in ("administrator-exists", "concurrent-change"), "second refused")
+    expect(
+        refused(lambda: repair.commit(s, second))
+        in ("administrator-exists", "concurrent-change"),
+        "second refused",
+    )
     expect(s.admins == {OTHER} and s.version == 1, "one grant")
 
 
 @scenario("H4 concurrent repair and ordinary binding change: version re-check refuses")
 def _concurrent_edit() -> None:
-    s, report = state("missing")
-    prepared = repair.prepare(s, terminal=True, typed=INSTALL, username="other", loginuid="1000", condition="missing")
-    s.version += 1  # an unrelated binding change committed in between (no administrator added)
-    expect(refused(lambda: repair.commit(s, prepared)) == "concurrent-change", "concurrent-change")
+    s, _report = state("missing")
+    prepared = repair.prepare(
+        s,
+        terminal=True,
+        typed=INSTALL,
+        username="other",
+        loginuid="1000",
+        condition="missing",
+    )
+    s.version += (
+        1  # an unrelated binding change committed in between (no administrator added)
+    )
+    expect(
+        refused(lambda: repair.commit(s, prepared)) == "concurrent-change",
+        "concurrent-change",
+    )
     expect(not s.admins, "no grant")
 
 
 for flag in (False, True):
+
     def _recovery(flag: bool = flag) -> None:
         s, report = state("missing")
         repair.host_recovery(s, "admin")
         if flag:
             repair.host_recovery(s, "fresh", new_admin=True)
         expect(not s.admins and s.version == 0, "recovery bound nobody")
-        expect(refused(lambda: run_repair(s, report)) == "granted", "only the repair grants")
-    scenario(f"H6 host recovery{' --new-admin' if flag else ''} never grants")(_recovery)
+        expect(
+            refused(lambda: run_repair(s, report)) == "granted",
+            "only the repair grants",
+        )
+
+    scenario(f"H6 host recovery{' --new-admin' if flag else ''} never grants")(
+        _recovery
+    )
 
 
 @scenario("H7 last usable administrator cannot be removed; H8 re-run refused")
 def _last_admin() -> None:
     s, report = state("missing")
     run_repair(s, report)
-    expect(refused(lambda: repair.remove_binding(s, OTHER)) == "last-administrator", "last-administrator")
+    expect(
+        refused(lambda: repair.remove_binding(s, OTHER)) == "last-administrator",
+        "last-administrator",
+    )
     expect(s.admins == {OTHER}, "still bound")
-    expect(refused(lambda: run_repair(s, report, username="admin")) == "administrator-exists", "re-run refused")
+    expect(
+        refused(lambda: run_repair(s, report, username="admin"))
+        == "administrator-exists",
+        "re-run refused",
+    )
 
 
 def run_all() -> list[str]:
@@ -203,18 +320,37 @@ def main() -> int:
         return 1 if problems else 0
     problems = run_all()
     for name in SCENARIOS:
-        print(("FAIL " if any(p.startswith(name + ":") for p in problems) else "PASS ") + name)
+        print(
+            ("FAIL " if any(p.startswith(name + ":") for p in problems) else "PASS ")
+            + name
+        )
     ok = not problems
     for mutation in repair.MUTATIONS:
         out = subprocess.run(
-            [sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning", "-I", "-B", __file__],
+            [
+                sys.executable,
+                "-X",
+                "warn_default_encoding",
+                "-W",
+                "error::EncodingWarning",
+                "-I",
+                "-B",
+                __file__,
+            ],
             env={**os.environ, "AEGIS_REPAIR_MUTATION": mutation},
-            capture_output=True, text=True, check=False, encoding="utf-8",
+            capture_output=True,
+            text=True,
+            check=False,
+            encoding="utf-8",
         )
         caught = out.returncode == 1
-        print(f"{'PASS' if caught else 'FAIL'} mutation {'caught' if caught else 'NOT caught'}: {mutation} ({out.stdout.strip()})")
+        print(
+            f"{'PASS' if caught else 'FAIL'} mutation {'caught' if caught else 'NOT caught'}: {mutation} ({out.stdout.strip()})"
+        )
         ok = ok and caught
-    print(f"scenarios: {len(SCENARIOS)}; WP-005 repair model check: {'PASS' if ok else 'FAIL'}")
+    print(
+        f"scenarios: {len(SCENARIOS)}; WP-005 repair model check: {'PASS' if ok else 'FAIL'}"
+    )
     return 0 if ok else 1
 
 

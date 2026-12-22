@@ -58,7 +58,12 @@ class Account:
     @property
     def restrictions(self) -> tuple[str, ...]:
         return tuple(
-            n for n, on in (("inactive", not self.active), ("needs-reenrolment", self.needs_reenrolment)) if on
+            n
+            for n, on in (
+                ("inactive", not self.active),
+                ("needs-reenrolment", self.needs_reenrolment),
+            )
+            if on
         )
 
 
@@ -68,7 +73,9 @@ class State:
     accounts: dict[str, Account]
     admins: set[str] = field(default_factory=set)  # bound platform administrators
     version: int = 0
-    events: list[tuple[str, str, str, str]] = field(default_factory=list)  # action, actor, subject, detail
+    events: list[tuple[str, str, str, str]] = field(
+        default_factory=list
+    )  # action, actor, subject, detail
 
     def usable_admins(self) -> set[str]:
         return {a for a in self.admins if not self.accounts[a].restrictions}
@@ -90,7 +97,11 @@ class Prepared:
 
 def invoker_of(loginuid: str | None) -> str:
     """P1: the kernel login uid when set and readable, else explicit unknown."""
-    if loginuid is None or not loginuid.strip().isdigit() or loginuid.strip() == "4294967295":
+    if (
+        loginuid is None
+        or not loginuid.strip().isdigit()
+        or loginuid.strip() == "4294967295"
+    ):
         return "uid:unknown"
     return f"uid:{int(loginuid)}"
 
@@ -123,7 +134,9 @@ def prepare(
         blocking = _blocking(state)
         if blocking:
             raise Refused(blocking)
-        target = next((a for a in state.accounts.values() if a.username == username), None)
+        target = next(
+            (a for a in state.accounts.values() if a.username == username), None
+        )
         if target is None:
             raise Refused("unknown-account")
         if not target.active:
@@ -140,12 +153,19 @@ def commit(state: State, prepared: Prepared) -> None:
         blocking = _blocking(state)
         if blocking or state.version != prepared.version:
             reason = blocking or "concurrent-change"
-            state.events.append(("administrator-repair-refused", prepared.invoker, "", reason))
+            state.events.append(
+                ("administrator-repair-refused", prepared.invoker, "", reason)
+            )
             raise Refused(reason if not blocking else blocking)
     state.admins.add(prepared.target)
     state.version += 1
     state.events.append(
-        ("administrator-repaired", prepared.invoker, prepared.target, f"evidence={prepared.condition}")
+        (
+            "administrator-repaired",
+            prepared.invoker,
+            prepared.target,
+            f"evidence={prepared.condition}",
+        )
     )
 
 
@@ -168,7 +188,11 @@ def host_recovery(state: State, username: str, *, new_admin: bool = False) -> st
 def remove_binding(state: State, account_id: str) -> None:
     """Ordinary administration (WP-005 R12): never leaves no usable administrator (H7)."""
     remaining = {a for a in state.usable_admins() if a != account_id}
-    if MUTATION != "last-admin-unprotected" and account_id in state.admins and not remaining:
+    if (
+        MUTATION != "last-admin-unprotected"
+        and account_id in state.admins
+        and not remaining
+    ):
         raise Refused("last-administrator")
     state.admins.discard(account_id)
     state.version += 1

@@ -1,0 +1,66 @@
+# WP-007 outbound fixture check, 2026-12-22T11:47:39Z, Python 3.14.6, OpenSSL 3.5.7 9 Jun 2026, -X warn_default_encoding -W error::EncodingWarning -I -B
+PASS N-1 allowlisted name, private CA bundle: allowed and verified [ok; dialled [('127.0.0.2', 35613)]]
+PASS N-6 environment HTTPS_PROXY ignored (no configured proxy): direct to the pinned address [HTTPS_PROXY=127.0.0.9:9 set]
+PASS N-2 name outside the allowlist: refused before resolution, redacted error [outbound refused: not-allowlisted (https://evil.test:35613)]
+PASS N-2 allowlisted name on an unlisted port: refused [outbound refused: not-allowlisted (https://svc.test:35614)]
+PASS N-2 user information in the URL: refused, not echoed [outbound refused: userinfo-not-allowed (https://svc.test:35613)]
+PASS N-3 allowlisted name resolving to 127.0.0.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to ::1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 10.1.2.3: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 172.16.0.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 192.168.1.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to fc00::1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to fd12::1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to fe80::1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 169.254.169.254: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to fd00:ec2::254: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to ::ffff:127.0.0.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to ::ffff:169.254.169.254: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 64:ff9b::a9fe:a9fe: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 2002:7f00:1::1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 100.64.0.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 0.0.0.0: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to ::: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 224.0.0.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to ff02::1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 240.0.0.1: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to 192.0.0.8: refused [forbidden-address]
+PASS N-3 allowlisted name resolving to ::127.0.0.1: refused [forbidden-address]
+PASS N-3 embedded IPv4 extracted from mapped, NAT64, 6to4 and compatible forms (defence in depth; Python's own classification already rejects these)
+PASS N-3 mixed answers (authorised + private): the whole answer is refused [forbidden-address]
+PASS N-3 authorisation is per name: 127.0.0.2 refused for a name without it [forbidden-address]
+PASS N-3 public addresses are not forbidden (classification only)
+PASS N-4 rebinding (first answer authorised, second loopback): connection pinned to the validated address [ok; resolutions ['rebind.test']; dialled [('127.0.0.2', 35613)]]
+PASS N-4 rebinding on a later request: re-validated and refused [forbidden-address]
+PASS N-5 redirect to a name outside the allowlist: not-allowlisted [not-allowlisted; server requests 1]
+PASS N-5 redirect downgrading to http: scheme-not-https [scheme-not-https; server requests 1]
+PASS N-5 redirect to an allowlisted name with a private address: forbidden-address [forbidden-address; server requests 1]
+PASS N-5 redirect to an allowlisted name (validated hop): ok [ok; server requests 2]
+PASS N-5 redirect loop: bounded: too-many-redirects [too-many-redirects; server requests 6]
+PASS N-5 redirect loop: at most 6 requests (1 + 5 redirects) [6]
+PASS N-6 configured proxy: CONNECT to the validated address literal, not the name [ok; proxy saw ['CONNECT 127.0.0.2:35613 HTTP/1.1']]
+PASS N-6 proxy configured: forbidden destination refused before the proxy is contacted [forbidden-address; proxy requests 1]
+PASS N-6 wrong proxy credentials: refused, credentials not in the error [outbound refused: proxy-refused (https://svc.test:35613)]
+PASS N-6 proxy credentials not in repr
+PASS N-6 control: urllib sends the name in CONNECT, so the proxy resolves it (here to the wrong address) [proxy saw ['CONNECT svc.test:35613 HTTP/1.1']; urllib result URLError]
+PASS CMP requests 2.34.2: honours HTTPS_PROXY from the environment by default (trust_env) [ProxyError]
+PASS CMP requests with a proxy: CONNECT carries the name, so the proxy resolves it [proxy saw ['CONNECT svc.test:35613 HTTP/1.1']]
+PASS CMP urllib3 2.8.0 ProxyManager: CONNECT carries the name as well [proxy saw ['CONNECT svc.test:35613 HTTP/1.1']]
+PASS CMP requests: follows up to 30 redirects by default, and verify=False is one argument [TooManyRedirects; server requests 31]
+PASS N-7 private CA not in the system store: refused without the bundle [tls-verification-failed]
+PASS N-7 certificate from another CA: refused [tls-verification-failed]
+PASS N-7 certificate not valid for the name: refused [tls-verification-failed]
+PASS N-7 no option to disable verification
+PASS N-7 TLS 1.2 minimum, hostname check on
+PASS N-6 control: urllib.urlopen honours HTTPS_PROXY from the environment (bogus proxy -> connection refused) [URLError(ConnectionRefusedError)]
+PASS N-7 control: the standard library permits an unverified context (the prototype exposes none) [rogue]
+PASS N-8 closed port: unavailable quickly, last success kept [unavailable unavailable:connect last_success=1000.0]
+PASS N-8 resolution failure: unavailable:resolution [unavailable:resolution]
+PASS N-8 silent server: bounded timeout, one connection, no retry [unavailable:timeout after 0.50s; connections 1]
+PASS N-8 response larger than the limit: refused [response-too-large]
+PASS mutation caught: no-pin (5 case(s) failed)
+PASS mutation caught: redirect-unchecked (2 case(s) failed)
+PASS mutation caught: authorisation-any-name (1 case(s) failed)
+PASS mutation caught: proxy-by-name (1 case(s) failed)
+PASS mutation caught: first-answer-only (1 case(s) failed)
+cases: 59; WP-007 outbound fixture check: PASS
