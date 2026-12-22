@@ -1,0 +1,199 @@
+{
+ "case": "Database set restored into a new database of the same installation and verified (D10 partial kind, R11)",
+ "expect": {
+  "preflight": "ok",
+  "cutover": "ok"
+ },
+ "format": "aegis-backup/1",
+ "kind": "database",
+ "set_id": "00000000-0000-4000-9000-000000000001",
+ "created": "2026-12-22T16:00:00Z",
+ "release": {
+  "name": "0.1.0-synthetic",
+  "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
+  "image_id": "sha256:25d904824a3610fa63797fad1cf8cd182f84853144744af7050b9552dbfb0868"
+ },
+ "binding": {
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "maintenance": {
+   "installer_lock": true,
+   "journal": "none",
+   "writers_stopped": true,
+   "workers_quiesced": true,
+   "proxy_stopped": true,
+   "host_mutations_blocked": true,
+   "capture": {
+    "started": "2026-12-22T16:00:10Z",
+    "finished": "2026-12-22T16:03:40Z"
+   },
+   "observations": [
+    {
+     "phase": "before-capture",
+     "at": "2026-12-22T16:00:05Z",
+     "lock_held": true,
+     "journal": "none",
+     "writers": 0,
+     "workers": 0,
+     "proxy": "stopped",
+     "host_mutations": "blocked"
+    },
+    {
+     "phase": "after-capture",
+     "at": "2026-12-22T16:03:45Z",
+     "lock_held": true,
+     "journal": "none",
+     "writers": 0,
+     "workers": 0,
+     "proxy": "stopped",
+     "host_mutations": "blocked"
+    }
+   ]
+  }
+ },
+ "members": [
+  {
+   "name": "db.dump",
+   "bytes": 48213,
+   "sha256": "387046171e29f82d8e1ef53e3225f1a8dc725085219a323c73c58cddf3568a43"
+  },
+  {
+   "name": "keyring.tar",
+   "bytes": 2048,
+   "sha256": "affd40d7e24f1259fbe49c5879795c1fc68c839bc503a3e6fb8514cb9ec84b5b"
+  }
+ ],
+ "database": {
+  "server": "18.7",
+  "client": "18.7",
+  "format": "custom",
+  "toc_sha256": "5e74f2ba689524e3e0805ec59413a4e96951ccbf3a850fb52712e5acc911468e",
+  "migrations": {
+   "aegis_ops": 3,
+   "identity": 4
+  },
+  "acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9"
+ },
+ "keyring": {
+  "active_id": "a1b2c3d4e5f60718",
+  "live_ids": [
+   "a1b2c3d4e5f60718"
+  ],
+  "historical": [
+   {
+    "attempt": "kr1-00000000000000000000000000000007",
+    "state": "retired",
+    "ids": [
+     "0f1e2d3c4b5a6978"
+    ]
+   }
+  ],
+  "marker_event": 1042,
+  "declared_lost": [],
+  "pending_activation": []
+ },
+ "encryption": {
+  "scheme": "D3-open",
+  "note": "authenticated encryption of the whole set; E1 or E2 per D-3",
+  "recipient_policy_sha256": "4c6d2b32370ff150e62bf43d09a708757bd49c2a2367cf070be927099156d7cc"
+ },
+ "observed": {
+  "members": [
+   {
+    "name": "db.dump",
+    "bytes": 48213,
+    "sha256": "387046171e29f82d8e1ef53e3225f1a8dc725085219a323c73c58cddf3568a43"
+   },
+   {
+    "name": "keyring.tar",
+    "bytes": 2048,
+    "sha256": "affd40d7e24f1259fbe49c5879795c1fc68c839bc503a3e6fb8514cb9ec84b5b"
+   }
+  ],
+  "dump_installation_id": "00000000-0000-4000-8000-000000000001",
+  "config_installation_id": null,
+  "dump_newest_reset_event": 1042,
+  "event_key_id": "a1b2c3d4e5f60718",
+  "keyring": {
+   "active_id": "a1b2c3d4e5f60718",
+   "live_ids": [
+    "a1b2c3d4e5f60718"
+   ],
+   "historical": [
+    {
+     "attempt": "kr1-00000000000000000000000000000007",
+     "ids": [
+      "0f1e2d3c4b5a6978"
+     ]
+    }
+   ]
+  },
+  "live_referenced_ids": [
+   "a1b2c3d4e5f60718"
+  ],
+  "historical_referenced_ids": [
+   "0f1e2d3c4b5a6978"
+  ],
+  "restore_journal": null,
+  "archive_sha256": "f10d1c64e348b5e2d812e9a668a03d307264bcfe4f8f77da4dc137abc3f5e400"
+ },
+ "operator_record": {
+  "source": "protected operator backup record (outside the archive; D11)",
+  "set_id": "00000000-0000-4000-9000-000000000001",
+  "kind": "database",
+  "created": "2026-12-22T16:00:00Z",
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "archive_sha256": "f10d1c64e348b5e2d812e9a668a03d307264bcfe4f8f77da4dc137abc3f5e400"
+ },
+ "target": {
+  "fresh": false,
+  "has_database": true,
+  "installation_id": "00000000-0000-4000-8000-000000000001"
+ },
+ "post_restore": {
+  "acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9",
+  "expected_acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9",
+  "k1_opened_ids": [
+   "a1b2c3d4e5f60718"
+  ],
+  "sessions_remaining": 0,
+  "pending_second_factors": 0,
+  "open_enrolment": 0,
+  "open_recovery": 0,
+  "set_id": "00000000-0000-4000-9000-000000000001",
+  "roles": [
+   {
+    "name": "aegis_bootstrap",
+    "login": true,
+    "superuser": true,
+    "createrole": true,
+    "createdb": true,
+    "replication": true,
+    "bypassrls": true,
+    "local_auth": true,
+    "network_auth": false
+   },
+   {
+    "name": "aegis_migrator",
+    "login": true,
+    "superuser": false,
+    "createrole": false,
+    "createdb": false,
+    "replication": false,
+    "bypassrls": false,
+    "local_auth": true,
+    "network_auth": true
+   },
+   {
+    "name": "aegis_app",
+    "login": true,
+    "superuser": false,
+    "createrole": false,
+    "createdb": false,
+    "replication": false,
+    "bypassrls": false,
+    "local_auth": true,
+    "network_auth": true
+   }
+  ]
+ }
+}

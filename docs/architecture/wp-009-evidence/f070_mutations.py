@@ -6,6 +6,10 @@ The first four cases are the PO's F-070 reproductions. With --legacy OLD_CHECKER
 same four mutations are applied to the pre-correction manifest shape and the old checker's
 results are printed (they were all "ok": the false passes). Synthetic data only.
 
+Since the F-071/F-072 correction (PO-022) the base carries a protected operator record (R0);
+the two kind mutations change the record's kind with the manifest's, so that completeness is
+still decided against the kind (preflight stage).
+
 Usage (repository root):
   python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py
   python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py --legacy OLD_CHECKER OLD_FULL_OK
@@ -119,14 +123,15 @@ def active_not_live(m: Manifest) -> None:
 
 
 def database_without_ring(m: Manifest) -> None:
-    m["kind"] = "database"
+    # the operator record names the same kind (otherwise R0/R1 refuse the identity first)
+    m["kind"] = m["operator_record"]["kind"] = "database"
     keep = ("db.dump",)
     m["members"] = [x for x in m["members"] if x["name"] in keep]
     m["observed"]["members"] = [x for x in m["observed"]["members"] if x["name"] in keep]
 
 
 def configuration_with_ring(m: Manifest) -> None:
-    m["kind"] = "configuration"
+    m["kind"] = m["operator_record"]["kind"] = "configuration"
 
 
 def unknown_kind(m: Manifest) -> None:

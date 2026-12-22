@@ -1,6 +1,9 @@
 {
  "case": "Archive from a release with identity migration 5; target knows 4 (T-7 negative)",
- "expect": "incompatible-release",
+ "expect": {
+  "preflight": "incompatible-release",
+  "cutover": "incompatible-release"
+ },
  "format": "aegis-backup/1",
  "kind": "full",
  "set_id": "00000000-0000-4000-9000-000000000001",
@@ -18,7 +21,33 @@
    "writers_stopped": true,
    "workers_quiesced": true,
    "proxy_stopped": true,
-   "host_mutations_blocked": true
+   "host_mutations_blocked": true,
+   "capture": {
+    "started": "2026-12-22T16:00:10Z",
+    "finished": "2026-12-22T16:03:40Z"
+   },
+   "observations": [
+    {
+     "phase": "before-capture",
+     "at": "2026-12-22T16:00:05Z",
+     "lock_held": true,
+     "journal": "none",
+     "writers": 0,
+     "workers": 0,
+     "proxy": "stopped",
+     "host_mutations": "blocked"
+    },
+    {
+     "phase": "after-capture",
+     "at": "2026-12-22T16:03:45Z",
+     "lock_held": true,
+     "journal": "none",
+     "writers": 0,
+     "workers": 0,
+     "proxy": "stopped",
+     "host_mutations": "blocked"
+    }
+   ]
   }
  },
  "members": [
@@ -124,6 +153,20 @@
   "historical_referenced_ids": [
    "0f1e2d3c4b5a6978"
   ],
-  "restore_journal": null
+  "restore_journal": null,
+  "archive_sha256": "67766e287d88a0c34502907720ca3c2a47394ddad3a166bbbc0e85a7aa5de7c4"
+ },
+ "operator_record": {
+  "source": "protected operator backup record (outside the archive; D11)",
+  "set_id": "00000000-0000-4000-9000-000000000001",
+  "kind": "full",
+  "created": "2026-12-22T16:00:00Z",
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "archive_sha256": "67766e287d88a0c34502907720ca3c2a47394ddad3a166bbbc0e85a7aa5de7c4"
+ },
+ "target": {
+  "fresh": true,
+  "has_database": false,
+  "installation_id": null
  }
 }

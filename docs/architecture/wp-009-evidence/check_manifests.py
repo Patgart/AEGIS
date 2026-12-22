@@ -12,9 +12,24 @@ manifest's own list: a manifest that omits a member and an archive that omits th
 agree with each other but not with the kind (F-070).
 
 Usage: python3 -I -B check_manifests.py [manifest dir]
-Each manifest names the outcome it must produce ("expect": "ok" or a refusal class). Exit 1 if
-any manifest's result differs from its expectation. Malformed input (wrong types, missing
-fields) is refused as format-unsupported, never accepted.
+F-071/F-072 correction (COORD-20261222-PO-022, DEC-031/034 D10/D11):
+- two stages: "preflight" (R0 to R10, before anything is restored) and "cutover" (preflight plus
+  R11 measured on the restored target). Missing R11 evidence never authorises cutover
+  (verification-missing);
+- R0: the set's origin and expected identity come from a protected operator record outside the
+  archive (top-level "operator_record"; an archive cannot vouch for itself, D11);
+- strict types: canonical set_id (UUID) and created (UTC), real booleans, valid SHA-256
+  digests, explicit supported migration states of the target release;
+- R3: actual lock and quiescence observations before and after capture, not only booleans;
+- R10: the restore target must suit the kind (D10: full onto a fresh host; database and
+  configuration only onto the same installation);
+- R11: cluster roles modelled with their attributes and their local and network access
+  separately; the bootstrap superuser must work over the local socket and be refused over the
+  network; extra roles and attribute drift are refused regardless of order.
+
+Each manifest names the outcome per stage it must produce ("expect": {"preflight": ...,
+"cutover": ...}). Exit 1 if any result differs. Malformed input (wrong types, missing fields)
+is refused, never accepted.
 """
 
 from __future__ import annotations
@@ -25,9 +40,14 @@ import sys
 from pathlib import Path
 
 FORMAT = "aegis-backup/1"
-SHA = re.compile(r"^[0-9a-f]{64}$")
-KEY_ID = re.compile(r"^[0-9a-f]{16}$")
-TARGET_MIGRATIONS = {"aegis_ops": 3, "identity": 4}  # synthetic target release
+SHA = re.compile(r"[0-9a-f]{64}")
+KEY_ID = re.compile(r"[0-9a-f]{16}")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+UTC = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+STAGES = ("preflight", "cutover")
+# Schema states the synthetic target release can migrate forward from: every app of the target,
+# each at one of the listed states (0 = the app did not exist yet in that release). Nothing else.
+SUPPORTED_MIGRATIONS = {"aegis_ops": frozenset({1, 2, 3}), "identity": frozenset({0, 1, 2, 3, 4})}
 
 # Required, unique members per backup kind (section 4.3). Nothing else may be present.
 REQUIRED_MEMBERS = {
@@ -50,13 +70,107 @@ MAINTENANCE = {
     "proxy_stopped": True,
     "host_mutations_blocked": True,
 }
-LOGIN_ROLES = ["aegis_app", "aegis_migrator"]  # db-init/10-aegis-roles.sh
+# Cluster roles after reconstruction (db-init/10-aegis-roles.sh, pg_hba.conf): attributes and
+# measured access. aegis_bootstrap is the image's superuser (Compose POSTGRES_USER): a LOGIN role
+# that must authenticate over the container-local socket and must be refused over the network
+# (F-071). pg_hba "local all all trust" lets every role in over the private socket; only the
+# two service roles are allowed over the database network. Built-in pg_* roles are excluded
+# from the measurement. WP-006 NOLOGIN roles join this table when implemented.
+FLAGS = ("login", "superuser", "createrole", "createdb", "replication", "bypassrls")
+ACCESS = ("local_auth", "network_auth")
+_SERVICE = dict.fromkeys(FLAGS, False) | {"login": True, "local_auth": True, "network_auth": True}
+EXPECTED_ROLES = {
+    "aegis_bootstrap": dict.fromkeys(FLAGS, True) | {"local_auth": True, "network_auth": False},
+    "aegis_migrator": _SERVICE,
+    "aegis_app": _SERVICE,
+}
 MALFORMED = (KeyError, TypeError, AttributeError, ValueError)
 REVOCATION = ("sessions_remaining", "pending_second_factors", "open_enrolment", "open_recovery")
 
 
 class RefusalError(Exception):
     pass
+
+
+def _strict_true(value: object) -> bool:
+    return value is True
+
+
+def _digest(value: object, refusal: str = "format-unsupported") -> str:
+    if not isinstance(value, str) or not SHA.fullmatch(value):
+        raise RefusalError(refusal)
+    return value
+
+
+def _utc(value: object) -> str:
+    if not isinstance(value, str) or not UTC.fullmatch(value):
+        raise RefusalError("format-unsupported")
+    return value
+
+
+def check_origin(m: dict) -> None:
+    """R0 trusted origin (D11): before decryption the archive's digest must equal the protected
+    operator record's; after decryption the set's identity must equal the record's."""
+    record, obs = m.get("operator_record"), m.get("observed")
+    if not isinstance(record, dict) or not isinstance(obs, dict):
+        raise RefusalError("origin-unverified")
+    expected = record.get("archive_sha256")
+    if not isinstance(expected, str) or not SHA.fullmatch(expected):
+        raise RefusalError("origin-unverified")
+    if obs.get("archive_sha256") != expected:
+        raise RefusalError("origin-unverified")
+
+
+def check_identity(m: dict) -> None:
+    record = m["operator_record"]
+    for key in ("set_id", "kind", "created"):
+        if record.get(key) != m[key]:
+            raise RefusalError("set-identity-mismatch")
+    if record.get("installation_id") != m["binding"].get("installation_id"):
+        raise RefusalError("set-identity-mismatch")
+
+
+def check_maintenance(binding: dict) -> None:
+    """R3: recorded prerequisites (real booleans) and the observations taken under the lock
+    before and after capture, with the capture inside that window (D1, D11)."""
+    maint = binding.get("maintenance")
+    if not isinstance(maint, dict):
+        raise RefusalError("inconsistent-set")
+    for key, want in MAINTENANCE.items():
+        got = maint.get(key)
+        if (want is True and not _strict_true(got)) or (want is not True and got != want):
+            raise RefusalError("inconsistent-set")
+    capture, observations = maint.get("capture"), maint.get("observations")
+    if not isinstance(capture, dict) or not isinstance(observations, list):
+        raise RefusalError("inconsistent-set")
+    phases: dict[str, dict] = {}
+    for o in observations:
+        if not isinstance(o, dict) or o.get("phase") in phases:
+            raise RefusalError("inconsistent-set")
+        phases[o.get("phase")] = o
+    if set(phases) != {"before-capture", "after-capture"}:
+        raise RefusalError("inconsistent-set")
+    for o in phases.values():
+        quiet = (
+            _strict_true(o.get("lock_held"))
+            and o.get("journal") == "none"
+            and type(o.get("writers")) is int
+            and o["writers"] == 0
+            and type(o.get("workers")) is int
+            and o["workers"] == 0
+            and o.get("proxy") == "stopped"
+            and o.get("host_mutations") == "blocked"
+        )
+        if not quiet:
+            raise RefusalError("inconsistent-set")
+    times = (
+        _utc(phases["before-capture"].get("at")),
+        _utc(capture.get("started")),
+        _utc(capture.get("finished")),
+        _utc(phases["after-capture"].get("at")),
+    )
+    if list(times) != sorted(times):
+        raise RefusalError("inconsistent-set")
 
 
 def _ids(value: object) -> list[str]:
@@ -110,6 +224,20 @@ def check_set(m: dict) -> None:
     obs, binding = m["observed"], m["binding"]
     if not isinstance(obs, dict) or not isinstance(binding, dict):
         raise RefusalError("format-unsupported")
+    if not isinstance(m["set_id"], str) or not UUID.fullmatch(m["set_id"]):
+        raise RefusalError("format-unsupported")
+    _utc(m["created"])
+    release, encryption = m.get("release"), m.get("encryption")
+    if not isinstance(release, dict) or not isinstance(encryption, dict):
+        raise RefusalError("format-unsupported")
+    _digest(release.get("manifest_sha256"))
+    _digest(encryption.get("recipient_policy_sha256"))
+    if "db.dump" in REQUIRED_MEMBERS[kind]:
+        if not isinstance(m["database"], dict):
+            raise RefusalError("format-unsupported")
+        _digest(m["database"].get("toc_sha256"))
+        _digest(m["database"].get("acl_sha256"))
+    check_identity(m)
 
     # R2 member set: unique names, exactly the kind's required set, in the manifest AND as read
     listed, found = _members(m["members"]), _members(obs.get("members"))
@@ -131,10 +259,8 @@ def check_set(m: dict) -> None:
         if by_name[n][1] != s:
             raise RefusalError("archive-corrupt")
 
-    # R3 consistency prerequisites of the maintenance window
-    maint = binding.get("maintenance")
-    if not isinstance(maint, dict) or any(maint.get(k) != v for k, v in MAINTENANCE.items()):
-        raise RefusalError("inconsistent-set")
+    # R3 consistency prerequisites and observations of the maintenance window
+    check_maintenance(binding)
 
     # R4 one installation across every part the kind contains
     inst = binding.get("installation_id")
@@ -181,46 +307,101 @@ def check_set(m: dict) -> None:
             raise RefusalError("pending-activation")
 
     if "db.dump" in required:
-        # R9 schema state supported by the target release
-        migrations = m["database"].get("migrations") if isinstance(m["database"], dict) else None
-        if not isinstance(migrations, dict) or any(
-            type(n) is not int or n > TARGET_MIGRATIONS.get(app, -1)
-            for app, n in migrations.items()
+        # R9 schema state: exactly the target's apps, each at an explicitly supported state
+        migrations = m["database"].get("migrations")
+        if (
+            not isinstance(migrations, dict)
+            or set(migrations) != set(SUPPORTED_MIGRATIONS)
+            or any(
+                type(n) is not int or n not in SUPPORTED_MIGRATIONS[app]
+                for app, n in migrations.items()
+            )
         ):
             raise RefusalError("incompatible-release")
 
-    # R10 restore journal of the target
+    # R10 target state: no interrupted restore, and a target that suits the kind (D10)
     if obs.get("restore_journal") not in (None, "completed"):
         raise RefusalError("interrupted-restore")
+    target = m.get("target")
+    if not isinstance(target, dict) or not all(
+        type(target.get(k)) is bool for k in ("fresh", "has_database")
+    ):
+        raise RefusalError("format-unsupported")
+    if kind == "full":
+        # a fresh installation: no database selected, no installation identity yet
+        paired = target["fresh"] and not target["has_database"]
+        paired = paired and target.get("installation_id") is None
+    else:
+        # database or configuration only into the installation they were taken from
+        paired = not target["fresh"] and target["has_database"]
+        paired = paired and target.get("installation_id") == inst
+    if not paired:
+        raise RefusalError("inconsistent-pairing")
+
+
+def _roles(value: object) -> dict[str, dict]:
+    """Measured cluster roles by name; every flag and access result a real boolean."""
+    if not isinstance(value, list):
+        raise RefusalError("verification-invalid")
+    roles: dict[str, dict] = {}
+    for r in value:
+        if not isinstance(r, dict) or set(r) != {"name", *FLAGS, *ACCESS}:
+            raise RefusalError("verification-invalid")
+        name = r["name"]
+        if not isinstance(name, str) or name in roles or name.startswith("pg_"):
+            raise RefusalError("verification-invalid")
+        if any(type(r[k]) is not bool for k in (*FLAGS, *ACCESS)):
+            raise RefusalError("verification-invalid")
+        roles[name] = r
+    return roles
 
 
 def check_restored(m: dict) -> None:
-    """R11 fresh-install verification before cutover (section 4.5 steps 6-8)."""
-    p = m["post_restore"]
-    if not isinstance(p, dict):
-        raise RefusalError("format-unsupported")
-    # ACLs and roles: grants equal the target release's migrated state; only the installer's
-    # roles can log in
-    acl = p.get("acl_sha256")
-    if not isinstance(acl, str) or acl != p.get("expected_acl_sha256"):
+    """R11 fresh-install verification before cutover (section 4.5 steps 6-8), measured on the
+    restored target for this set."""
+    p = m.get("post_restore")
+    if p is None:
+        raise RefusalError("verification-missing")
+    if not isinstance(p, dict) or p.get("set_id") != m["set_id"]:
+        raise RefusalError("verification-invalid")
+    # ACLs: grants equal the target release's migrated state (both digests well formed)
+    acl = _digest(p.get("acl_sha256"), "verification-invalid")
+    if acl != _digest(p.get("expected_acl_sha256"), "verification-invalid"):
         raise RefusalError("acl-mismatch")
-    if p.get("login_roles") != LOGIN_ROLES or p.get("nologin_roles_missing") != []:
+    # roles: exactly the expected set (no extra role, LOGIN or not) with exactly the expected
+    # attributes; access boundaries: network refusals are part of the model
+    roles = _roles(p.get("roles"))
+    if set(roles) != set(EXPECTED_ROLES):
         raise RefusalError("acl-mismatch")
-    # credentials: each login role authenticates with the restored secret; K1 opens one sealed
-    # secret per live-referenced key id
-    if p.get("role_auth") != {"aegis_app": True, "aegis_migrator": True}:
-        raise RefusalError("credential-check-failed")
-    if set(_ids(m["observed"].get("live_referenced_ids", []))) - set(_ids(p.get("k1_opened_ids"))):
-        raise RefusalError("credential-check-failed")
-    # revocation (D6): no restored session, enrolment or recovery authority remains usable
-    if any(type(p.get(k)) is not int or p[k] != 0 for k in REVOCATION):
-        raise RefusalError("revocation-incomplete")
+    for name, want in EXPECTED_ROLES.items():
+        got = roles[name]
+        if any(got[k] != want[k] for k in FLAGS):
+            raise RefusalError("acl-mismatch")
+        for k in ACCESS:
+            if got[k] != want[k]:
+                # an access that must be refused but succeeded is a boundary failure; an access
+                # that must succeed but failed is a credential failure
+                raise RefusalError("acl-mismatch" if got[k] else "credential-check-failed")
+    if "db.dump" in REQUIRED_MEMBERS[m["kind"]]:
+        # K1 opens one sealed secret per live-referenced key id with the live ring only
+        if set(_ids(m["observed"].get("live_referenced_ids"))) - set(_ids(p.get("k1_opened_ids"))):
+            raise RefusalError("credential-check-failed")
+        # revocation (D6): no restored session, enrolment or recovery authority remains usable
+        if any(type(p.get(k)) is not int or p[k] != 0 for k in REVOCATION):
+            raise RefusalError("revocation-incomplete")
 
 
-def decide(m: dict) -> str:
+def decide(m: dict, stage: str = "preflight") -> str:
+    """ "ok" or the refusal class. "preflight" (R0-R10) may start a restore into a new database;
+    only "cutover" (R0-R11) may select it."""
+    if stage not in STAGES:
+        raise ValueError(stage)
     try:
+        if not isinstance(m, dict):
+            raise RefusalError("format-unsupported")
+        check_origin(m)
         check_set(m)
-        if "post_restore" in m:
+        if stage == "cutover":
             check_restored(m)
     except RefusalError as r:
         return str(r)
@@ -235,11 +416,13 @@ def main(argv: list[str]) -> int:
     files = sorted(root.glob("*.json"))
     for f in files:
         m = json.loads(f.read_text(encoding="utf-8"))
-        got = decide(m)
-        ok = got == m.get("expect")
+        expect = m.get("expect")
+        got = {stage: decide(m, stage) for stage in STAGES}
+        ok = isinstance(expect, dict) and got == expect
         bad += not ok
         verdict = "PASS" if ok else "FAIL"
-        print(f"{verdict} {f.name}: {got} (expected {m.get('expect')}) - {m.get('case', '')}")
+        shown = " ".join(f"{k}={v}" for k, v in got.items())
+        print(f"{verdict} {f.name}: {shown} (expected {expect}) - {m.get('case', '')}")
     print(f"{len(files) - bad}/{len(files)} manifests as expected")
     return 1 if bad or not files else 0
 

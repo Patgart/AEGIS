@@ -1,0 +1,130 @@
+{
+ "case": "Configuration set restored onto the same installation; roles, ACLs and credentials verified (D10 partial kind; K1 and revocation not applicable without a dump)",
+ "expect": {
+  "preflight": "ok",
+  "cutover": "ok"
+ },
+ "format": "aegis-backup/1",
+ "kind": "configuration",
+ "set_id": "00000000-0000-4000-9000-000000000001",
+ "created": "2026-12-22T16:00:00Z",
+ "release": {
+  "name": "0.1.0-synthetic",
+  "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
+  "image_id": "sha256:25d904824a3610fa63797fad1cf8cd182f84853144744af7050b9552dbfb0868"
+ },
+ "binding": {
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "maintenance": {
+   "installer_lock": true,
+   "journal": "none",
+   "writers_stopped": true,
+   "workers_quiesced": true,
+   "proxy_stopped": true,
+   "host_mutations_blocked": true,
+   "capture": {
+    "started": "2026-12-22T16:00:10Z",
+    "finished": "2026-12-22T16:03:40Z"
+   },
+   "observations": [
+    {
+     "phase": "before-capture",
+     "at": "2026-12-22T16:00:05Z",
+     "lock_held": true,
+     "journal": "none",
+     "writers": 0,
+     "workers": 0,
+     "proxy": "stopped",
+     "host_mutations": "blocked"
+    },
+    {
+     "phase": "after-capture",
+     "at": "2026-12-22T16:03:45Z",
+     "lock_held": true,
+     "journal": "none",
+     "writers": 0,
+     "workers": 0,
+     "proxy": "stopped",
+     "host_mutations": "blocked"
+    }
+   ]
+  }
+ },
+ "members": [
+  {
+   "name": "config.tar",
+   "bytes": 9216,
+   "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
+  }
+ ],
+ "encryption": {
+  "scheme": "D3-open",
+  "note": "authenticated encryption of the whole set; E1 or E2 per D-3",
+  "recipient_policy_sha256": "4c6d2b32370ff150e62bf43d09a708757bd49c2a2367cf070be927099156d7cc"
+ },
+ "observed": {
+  "members": [
+   {
+    "name": "config.tar",
+    "bytes": 9216,
+    "sha256": "e7ce1ea8625984f4645f599c11581283c78b31cf61a7721461bc05f052998911"
+   }
+  ],
+  "config_installation_id": "00000000-0000-4000-8000-000000000001",
+  "restore_journal": null,
+  "archive_sha256": "c3d4d0d6103ab2d3e98ef9541848c9631f49b4cb3240a655945734a59eab7a8e"
+ },
+ "operator_record": {
+  "source": "protected operator backup record (outside the archive; D11)",
+  "set_id": "00000000-0000-4000-9000-000000000001",
+  "kind": "configuration",
+  "created": "2026-12-22T16:00:00Z",
+  "installation_id": "00000000-0000-4000-8000-000000000001",
+  "archive_sha256": "c3d4d0d6103ab2d3e98ef9541848c9631f49b4cb3240a655945734a59eab7a8e"
+ },
+ "target": {
+  "fresh": false,
+  "has_database": true,
+  "installation_id": "00000000-0000-4000-8000-000000000001"
+ },
+ "post_restore": {
+  "acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9",
+  "expected_acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9",
+  "roles": [
+   {
+    "name": "aegis_bootstrap",
+    "login": true,
+    "superuser": true,
+    "createrole": true,
+    "createdb": true,
+    "replication": true,
+    "bypassrls": true,
+    "local_auth": true,
+    "network_auth": false
+   },
+   {
+    "name": "aegis_migrator",
+    "login": true,
+    "superuser": false,
+    "createrole": false,
+    "createdb": false,
+    "replication": false,
+    "bypassrls": false,
+    "local_auth": true,
+    "network_auth": true
+   },
+   {
+    "name": "aegis_app",
+    "login": true,
+    "superuser": false,
+    "createrole": false,
+    "createdb": false,
+    "replication": false,
+    "bypassrls": false,
+    "local_auth": true,
+    "network_auth": true
+   }
+  ],
+  "set_id": "00000000-0000-4000-9000-000000000001"
+ }
+}
