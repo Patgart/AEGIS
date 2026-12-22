@@ -534,6 +534,8 @@ class SessionView(IdentityView):
             )
         except signin.InvalidCredentialsError:
             raise invalid_credentials() from None
+        except signin.IdentityUnavailableError:
+            raise identity_unavailable() from None
         django_request = request._request
         previous = current_record(request, now)
         if previous is not None:

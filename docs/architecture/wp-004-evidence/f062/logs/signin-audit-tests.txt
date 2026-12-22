@@ -1,0 +1,6 @@
+# identity_tests/test_signin_audit.py with the F-062 correction; DEV container, Python 3.14.6, PostgreSQL 18
+PASSED identity_tests/test_signin_audit.py::test_successful_sign_in_and_sign_out_rows
+PASSED identity_tests/test_signin_audit.py::test_failed_sign_in_rows
+PASSED identity_tests/test_signin_audit.py::test_audit_failure_leaves_no_context_and_fails_closed
+PASSED identity_tests/test_signin_audit.py::test_sign_in_works_again_once_the_audit_sink_is_back
+4 passed in 3.69s

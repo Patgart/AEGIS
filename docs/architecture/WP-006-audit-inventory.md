@@ -27,7 +27,7 @@ The [generated table](wp-006-evidence/inventory.md) lists all 19 actions with pr
 | Outcome | `outcome` | `success`, `refused`, `failed` (check constraint) |
 | Correlation | `request_id`, `client_address` | web request id; terminal attempt references `hr1-…`/`kr1-…`; client address from ADR-034 D7 (web only) |
 
-Write modes: success events are written **in the same transaction** as the change they record (a rolled-back change leaves no success event), except `sign-in-password-verified`, which `signin.password_step` writes as its own statement after creating the second-factor context (no enclosing transaction; §6 G8); refusal and failure events are **best effort** in a savepoint and never replace the caller's outcome (F-048).
+Write modes: success events are written **in the same transaction** as the change they record (a rolled-back change leaves no success event); since F-062 this includes `sign-in-password-verified`, which `signin.password_step` writes in one transaction with the second-factor context (an audit failure leaves no context and the request fails closed with 503 `identity-unavailable`; §6 G8); refusal and failure events are **best effort** in a savepoint and never replace the caller's outcome (F-048).
 
 ### 2.2 Other producers (not in the identity table)
 
@@ -79,13 +79,13 @@ The product application (`backend/src/aegis`: meta, jobs boundary, health, readi
 | ID | Gap | Owner / decision |
 |---|---|---|
 | G1 | `identity-unavailable` is declared but never produced; 503 answers and 403 `source-not-allowed` refusals leave no event. Under DEC-030-e they would be metrics plus sampled events, not per-request rows. | WP-006 design; WP-004 O1 |
-| G2 | No test asserts the rows of `sign-in-password-verified`, `sign-in-completed`, `sign-in-failed`, `session-signed-out` (verified by the checker). | DEV, before WP-006 relies on them |
+| G2 | **Closed for the four sign-in actions by F-062 (COORD-20261222-PO-006):** `identity_tests/test_signin_audit.py` compares actor, action, target, time, outcome, client address and request id of `sign-in-password-verified`, `sign-in-completed`, `sign-in-failed` and `session-signed-out` field by field. The checker itself still only detects references (PO-005), so the other "tests" entries are references, not proven row assertions. | DEV (done for these four; PO review) |
 | G3 | Restricted alteration (NFR-011) is not met: `aegis_app` has full DML on `identity_securityevent` (`migrations-pg.sh` asserts DML on every table), so the application role can change or delete events. | WP-006 storage design (needs PO approval) |
 | G4 | Host actions have no attributable actor: identity events use `host`, installer journals and `aegis_ops` rows record none. | Principal decision pending (P1) |
 | G5 | No retention job exists despite the 90-day statement; no export, integrity protection or access permission for events (`audit.view` is only proposed in WP-005). | WP-006 after WP-005 |
 | G6 | Administrative actions of WP-005 (roles, bindings, memberships, service accounts, tokens, refusals included) have no producers yet; DEC-030-e requires full audit. | WP-005/WP-006 implementation |
 | G7 | Installer producers (journals, `aegis_ops`) are not covered by the machine check. | DEV, with WP-006 |
-| G8 | `sign-in-password-verified` is not atomic with the context it records: a failed event insert after the context was created leaves a context without its event (the request then fails and the context expires unused). | DEV, before WP-006 relies on it |
+| G8 | **Corrected by F-062:** `sign-in-password-verified` and the context are one transaction; an injected event failure leaves no context, answers 503 `identity-unavailable` and leaks neither the password nor the error text (`test_signin_audit.py`; the same test fails on the earlier code with an orphan context). | DEV (done; PO review) |
 
 ## 7. Pending principal decisions (not decided here)
 
@@ -96,4 +96,4 @@ The product application (`backend/src/aegis`: meta, jobs boundary, health, readi
 
 ## 8. Not done
 
-No schema, storage, cryptography, dependency, retention job or test change was made for WP-006. The missing tests (G2) are identified, not written: they belong to an assigned correction.
+No schema, storage, cryptography, dependency or retention job was made for WP-006. The G2 row tests and the G8 correction were made later under COORD-20261222-PO-006 (F-062).

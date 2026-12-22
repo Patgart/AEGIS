@@ -51,7 +51,6 @@ class Producer:
 
 
 TXN = "same transaction as the change"
-AFTER = "own statement after the change (autocommit)"
 BEST = "best effort (savepoint; never changes the caller's outcome)"
 VIEW = "yes (web request)"
 NONE = "no (host or background)"
@@ -70,14 +69,14 @@ PRODUCERS: list[Producer] = [
     Producer("enrolment-completion-failed", ("enrolment.complete",), "anonymous", "empty",
              "failed", VIEW, "request id", BEST, ("test_enrolment.py", "test_outcomes.py")),
     Producer("sign-in-password-verified", ("signin.password_step",), "account id", "empty",
-             "success", VIEW, "request id", AFTER, (),
-             "no test asserts the row; written after the context, not in one transaction"),
+             "success", VIEW, "request id", TXN, ("test_signin_audit.py",),
+             "one transaction with the context since F-062; audit failure = no context, 503"),
     Producer("sign-in-completed", ("signin.second_factor_step",), "account id",
              "level:<authenticated|restricted-recovery>", "success", VIEW, "request id", TXN,
-             (), "no test asserts the row"),
+             ("test_signin_audit.py",)),
     Producer("sign-in-failed", ("signin._record_failure",), "anonymous",
-             "account:<id> or empty (unknown name)", "failed", VIEW, "request id", BEST, (),
-             "test_boundary.py asserts only the client addresses of all events"),
+             "account:<id> or empty (unknown name)", "failed", VIEW, "request id", BEST,
+             ("test_signin_audit.py",)),
     Producer("sign-in-failure-streak", ("signin._record_failure",), "anonymous",
              "streak:<n> (every 5)", "failed", VIEW, "request id", BEST, ("test_admission.py",)),
     Producer("recovery-code-used", ("signin.second_factor_step",), "account id", "empty",
@@ -88,7 +87,7 @@ PRODUCERS: list[Producer] = [
              "sessions:<n>", "success", VIEW, "request id", TXN, ("test_sessions.py",),
              "other revocations are summarised in host-recovery/keyring-reset targets"),
     Producer("session-signed-out", ("signin.sign_out",), "account id", "empty", "success", VIEW,
-             "request id", BEST, (), "no test asserts the row"),
+             "request id", BEST, ("test_signin_audit.py",)),
     Producer("session-expired", ("signin.resolve",), "account id", "empty", "success", NONE,
              "empty", BEST, ("test_sessions.py",)),
     Producer("identity-unavailable", (), "-", "-", "-", "-", "-", "-", (),

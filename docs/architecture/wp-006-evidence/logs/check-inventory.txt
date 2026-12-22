@@ -7,3 +7,11 @@ WP-006 inventory check: PASS
 wrong producer -> caught
 false test claim -> caught
 false gap claim -> caught
+
+# F-062 update (COORD-20261222-PO-006), 2026-12-22T08:45:36Z: G2 row tests and G8 correction; Python 3.14.6, same flags
+actions: 19; with a producer: 18; without: ['identity-unavailable']
+producers verified against code: PASS
+produced but no asserting test (verified gaps): []
+WP-006 inventory check: PASS
+# control: sign-in-completed claimed untested although test_signin_audit.py references it
+false gap claim -> caught: FAIL sign-in-completed: claimed untested, but ['test_signin_audit.py'] reference it

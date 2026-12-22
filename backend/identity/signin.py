@@ -7,7 +7,9 @@ Two-stage sign-in:
 1. ``password_step``: admission (address, account), then the password is verified without
    any lock held. Unknown and inactive accounts run the hasher against a fixed dummy hash and
    fail exactly like a wrong password. Success creates a password-verified context
-   (``PendingSecondFactor``: 5 minutes, 5 code attempts, the account's credential version).
+   (``PendingSecondFactor``: 5 minutes, 5 code attempts, the account's credential version)
+   and its ``sign-in-password-verified`` event in one transaction (F-062): without the event
+   there is no context (``IdentityUnavailableError``).
 2. ``second_factor_step``: admission on the context first (a code refused there takes no other
    slot), then address and account; admission holds no credential lock. Then ONE transaction
    that locks the account row first (``FOR NO KEY UPDATE``, F-055) and compares its
@@ -43,7 +45,7 @@ from functools import cache
 from typing import Any
 
 from django.contrib.auth.hashers import check_password, make_password
-from django.db import connection, transaction
+from django.db import DatabaseError, connection, transaction
 from django.db.models import Q
 
 from identity import admission, keyring, totp
@@ -211,18 +213,30 @@ def password_step(
         _record_failure(folded, clock, origin)
         raise InvalidCredentialsError
     purge_expired_contexts(now)
-    pending = PendingSecondFactor.objects.create(
-        account=account,
-        credential_version=account.credential_version,
-        created_at=now,
-        expires_at=now + PASSWORD_CONTEXT_TTL,
-    )
-    _event(
-        clock,
-        Origin(str(account.id), origin.client_address, origin.request_id),
-        SecurityEvent.Action.SIGN_IN_PASSWORD_VERIFIED,
-        SecurityEvent.Outcome.SUCCESS,
-    )
+    # F-062: the context exists only together with its success event. If the event cannot
+    # be written, neither is kept and the sign-in fails closed (503 identity-unavailable);
+    # the diagnostic names the error class only, never the exception text.
+    try:
+        with transaction.atomic():
+            pending = PendingSecondFactor.objects.create(
+                account=account,
+                credential_version=account.credential_version,
+                created_at=now,
+                expires_at=now + PASSWORD_CONTEXT_TTL,
+            )
+            _event(
+                clock,
+                Origin(str(account.id), origin.client_address, origin.request_id),
+                SecurityEvent.Action.SIGN_IN_PASSWORD_VERIFIED,
+                SecurityEvent.Outcome.SUCCESS,
+            )
+    except DatabaseError as exc:
+        log.error(
+            "identity: security event not recorded (action=sign-in-password-verified, "
+            "error=%s); sign-in refused",
+            type(exc).__name__,
+        )
+        raise IdentityUnavailableError from None
     return pending
 
 
