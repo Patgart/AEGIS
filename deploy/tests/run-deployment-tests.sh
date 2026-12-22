@@ -1617,6 +1617,10 @@ step bash -c "docker run --rm --network none --entrypoint tar '$APP_TAG' -C /app
 cp "$K1X/k1.cdx.json" "$LOGS/app-k1-record.cdx.json" 2>/dev/null
 step docker image inspect "$APP_TAG" --format "K1 evidence for image id={{.Id}} platform={{.Os}}/{{.Architecture}}"
 step k1_in_image "$K1X/k1.cdx.json"
+note "F-069: the record against trusted build evidence: the staged wheel file (SHA-256, native module = the loaded one),"
+note "backend/uv.lock (file name and hash) and the DR-19 approved hashes"
+step "${K1INV[@]}" validate "$K1X/k1.cdx.json"
+step "${K1INV[@]}" wheel "$K1X/k1.cdx.json" "$SCR/context/wheels"
 step fvalidate "$K1X/k1.cdx.json"
 note "Negative controls: a record whose OpenSSL version, wheel digest or native module digest differs from the image fails"
 python3 - "$K1X/k1.cdx.json" "$SCR/k1rec" <<'PY'
@@ -1660,7 +1664,7 @@ for v in nowheel otherver; do step "=1" "${K1INV[@]}" merge "$SCR/k1neg-$v.cdx.j
 for v in noossl nodep; do step "=1" "${K1INV[@]}" included "$SCR/k1neg-$v.cdx.json" "$K1X/k1.cdx.json"; done
 step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-k1.cdx.json" -o json --file "/work/app-k1.grype.json"
 cp "$SCR/app-k1.cdx.json" "$SCR/app-k1.grype.json" "$LOGS/" 2>/dev/null
-step sha256sum "$LOGS/app-k1.cdx.json" "$LOGS/app-k1.grype.json"
+step sha256sum "$LOGS/app-k1.cdx.json" "$LOGS/app-k1.grype.json" "$LOGS/app-k1-record.cdx.json"
 step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'));k=[(m['vulnerability']['id'],m['vulnerability']['severity'],m['artifact']['name'],m['artifact']['version'],m['vulnerability'].get('fix',{}).get('state')) for m in d['matches'] if m['artifact']['name'] in ('openssl','cryptography','cffi','pycparser')];print(len(d['matches']),'matches;',len(k),'on K1 components:',sorted(k))" "$SCR/app-k1.grype.json"
 note "Positive control: the merged SBOM with the K1 OpenSSL component set to 3.0.0 (published advisories) yields OpenSSL"
 note "matches and fails the gate; the same control without CPE and package URL is unrecognised and is detected as unscanned"
@@ -1668,8 +1672,16 @@ step "${K1INV[@]}" control "$SCR/app-k1.cdx.json" "$SCR/app-k1-control.cdx.json"
 step "${K1INV[@]}" control "$SCR/app-k1.cdx.json" "$SCR/app-k1-unrecognised.cdx.json" unrecognised
 step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-k1-control.cdx.json" -o json --file "/work/app-k1-control.grype.json"
 step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-k1-unrecognised.cdx.json" -o json --file "/work/app-k1-unrecognised.grype.json"
-step "${K1INV[@]}" scanned "$SCR/app-k1-control.grype.json"
-step "=1" "${K1INV[@]}" scanned "$SCR/app-k1-unrecognised.grype.json"
+cp "$SCR/app-k1-control.cdx.json" "$SCR/app-k1-control.grype.json" "$SCR/app-k1-unrecognised.grype.json" "$LOGS/" 2>/dev/null
+step sha256sum "$LOGS/app-k1-control.cdx.json" "$LOGS/app-k1-control.grype.json" "$LOGS/app-k1-unrecognised.grype.json"
+step "${K1INV[@]}" scanned "$SCR/app-k1-control.cdx.json" "$SCR/app-k1-control.grype.json"
+step "=1" "${K1INV[@]}" scanned "$SCR/app-k1-unrecognised.cdx.json" "$SCR/app-k1-unrecognised.grype.json"
+note "F-069: a match on another openssl does not count: the control component against the real scan of the merged SBOM"
+note "(whose only openssl matches are the Debian package) is not scanned; a control from a component without identifiers is refused"
+step "=1" "${K1INV[@]}" scanned "$SCR/app-k1-control.cdx.json" "$SCR/app-k1.grype.json"
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));c=[c for c in d["components"] if str(c.get("bom-ref","")).startswith("k1:openssl@")][0];c.pop("cpe");c.pop("purl");json.dump(d,open(sys.argv[2],"w"))' "$SCR/app-k1.cdx.json" "$SCR/app-k1-stripped.cdx.json"
+step "=1" "${K1INV[@]}" control "$SCR/app-k1-stripped.cdx.json" "$SCR/app-k1-stripped-control.cdx.json"
+step "=1" "${K1INV[@]}" included "$SCR/app-k1-stripped.cdx.json" "$K1X/k1.cdx.json"
 step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-k1-control.grype.json" "$DISP" "$APP_ARTIFACT" "$PLATFORM" "$VARIANT" "$SCR/base-image.cdx.json"
 note "Image-specific dispositions (PO-014): a synthetic High on the K1 OpenSSL, disposed for this exact image, passes the gate;"
 note "the same disposition after a rebuild (another image ID), without the image scope, or scoped to libpq5 fails"

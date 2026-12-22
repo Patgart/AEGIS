@@ -98,7 +98,7 @@ jobs:
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
         working-directory: deploy
         run: |
-          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py)
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py)
           uv run --project ../backend ruff check "${deploy_py[@]}"
           uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
@@ -112,6 +112,9 @@ jobs:
 
       - name: Frontend SBOM fragment fixtures (F-037; strict CycloneDX 1.6 schema)
         run: uv run python -I ../deploy/tests/frontend-sbom-test.py --validate
+
+      - name: K1 component record fixtures (F-069, COORD-20261222-PO-017)
+        run: python3 -I -B ../deploy/tests/k1-inventory-test.py
 
       - name: Image layer inventory fixtures (COORD-20261220-PO-002)
         run: python3 -I ../deploy/tests/layer-inventory-test.py
