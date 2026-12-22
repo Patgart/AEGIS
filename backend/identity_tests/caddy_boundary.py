@@ -395,7 +395,14 @@ class Fixture:
             raise SystemExit(f"migrate failed:\n{migrate.stderr}")
         enrol = subprocess.run(
             [sys.executable, "-m", "identity_tests.caddy_boundary", "--enrol-only"],
-            env={**base, "AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"},
+            env={
+                **base,
+                "AEGIS_PROXY_MODE": "integrated",
+                "AEGIS_CLIENT_ADDRESS": "peer",
+                # the in-process test client's REMOTE_ADDR (identity_tests.support.CADDY)
+                "AEGIS_PROXY_PEERS": "172.31.0.2",
+                "AEGIS_PROXY_EDGE_SUBNETS": "172.31.0.0/24",
+            },
             cwd=BACKEND,
             capture_output=True,
             text=True,
@@ -419,8 +426,19 @@ class Fixture:
             "C": {"AEGIS_PROXY_MODE": "relay"},
             "D": {"AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"},
         }
+        # PO-021 (D7 peer verification): each app trusts exactly one Caddy, so the two control
+        # Caddies without the overwrite get their own instances (A2, D2) of the same
+        # configuration as A and D; all share the fixture database.
+        configs["A2"] = dict(configs["A"])
+        configs["D2"] = dict(configs["D"])
+        peers = {"A": "21", "B": "22", "C": "23", "A2": "24", "D2": "25", "D": "26"}
         ports = {}
         for name, values in configs.items():
+            values = {
+                **values,
+                "AEGIS_PROXY_PEERS": f"172.31.250.{peers[name]}",
+                "AEGIS_PROXY_EDGE_SUBNETS": SUBNET,
+            }
             app = start_app(name, {**base, **values}, self.work)
             self.apps.append(app)
             ports[name] = app.port
@@ -428,8 +446,8 @@ class Fixture:
             "Caddyfile.int": caddyfile(ports["A"], relay=None),
             "Caddyfile.relay": caddyfile(ports["B"], relay=f"{NGINX_IP}/32"),
             "Caddyfile.unattested": caddyfile(ports["C"], relay=f"{NGINX_IP}/32"),
-            "Caddyfile.noheader": caddyfile(ports["A"], relay=None, header=False),
-            "Caddyfile.noheader-d": caddyfile(ports["D"], relay=None, header=False),
+            "Caddyfile.noheader": caddyfile(ports["A2"], relay=None, header=False),
+            "Caddyfile.noheader-d": caddyfile(ports["D2"], relay=None, header=False),
             "Caddyfile.int-d": caddyfile(ports["D"], relay=None),
         }
         for name, text in files.items():
@@ -807,6 +825,8 @@ class Fixture:
                 "reason": None,
                 "proxy_mode": "integrated",
                 "admin_source_policy": "enforced (1 networks)",
+                "proxy_peers": ["172.31.250.21"],
+                "unexpected_peer_requests": 0,
             },
         )
         print("== relay mode (operator proxy -> Caddy mTLS, trusted 172.31.250.10/32, strict)")
@@ -870,6 +890,8 @@ class Fixture:
                 "reason": "relay client address not configured",
                 "proxy_mode": "relay",
                 "admin_source_policy": "unset",
+                "proxy_peers": ["172.31.250.23"],
+                "unexpected_peer_requests": 0,
             },
         )
         print("== control: Caddy without the X-Aegis-Client-Ip header_up (app A)")

@@ -1,0 +1,297 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Proxy peer identity and effective Caddy configuration checks (ADR-034 D7, DEC-029 D7;
+COORD-20261222-PO-021). Standard library only, Python 3.10+, no Django: the identity boundary
+uses it at start-up and the isolated Compose fixture (``identity_tests/proxy_peer.py``) uses it
+from the host. Nothing here is wired into ``aegisctl`` or the product bundle yet (O1).
+
+Three parts:
+
+1. **Edge plan** (:func:`plan`): from one private subnet per enabled address family, a
+   deterministic allocation for the internal ``edge`` network between Caddy and the app: the
+   gateway is the first host, Caddy's fixed address (the *peer*) the second, and Docker's
+   dynamic allocation is confined to the upper half of the subnet (``ip_range``), so no other
+   container can be given the peer address. A subnet that overlaps a network already in use
+   (other Docker networks, host routes, the relay or admin ranges) is refused (collision).
+   The same input always gives the same plan: restart and upgrade keep the address.
+2. **Peer verification** (:func:`parse_peers`, :func:`parse_subnets`, :func:`validate`,
+   :func:`peer_matches`): the app is told the exact peer per family and the declared edge
+   subnets; start-up refuses a peer outside its subnet, a family with a subnet but no peer
+   (or the reverse), more than one address per family, and non-canonical values. Per request
+   the TCP peer (``REMOTE_ADDR``) must equal the configured peer of its family exactly before
+   ``X-Aegis-Client-Ip`` is read.
+3. **Adapted configuration guard** (:func:`check_adapted`): over ``caddy adapt`` JSON, every
+   ``reverse_proxy`` handler must dial only the expected upstreams and *set*
+   ``X-Aegis-Client-Ip`` to ``{http.vars.client_ip}``, with no other operation on that header
+   anywhere (add, delete, replace, a ``headers`` handler); relay mode requires exactly the
+   validated ``trusted_proxies`` ranges with ``trusted_proxies_strict``, integrated mode none.
+   Peer verification cannot see a genuine Caddy that omits the overwrite; this guard can.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+
+Address = ipaddress.IPv4Address | ipaddress.IPv6Address
+Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
+CLIENT_HEADER = "x-aegis-client-ip"
+CLIENT_PLACEHOLDER = "{http.vars.client_ip}"
+#: Edge subnet size limits: big enough for the halves of the plan, never wider than the relay
+#: limits of D7 (IPv4 /16, IPv6 /48).
+PREFIX_LIMITS = {4: (16, 29), 6: (48, 124)}
+
+
+class EdgeError(ValueError):
+    """Invalid peer, subnet or plan input (refuse start-up or the allocation)."""
+
+
+def _entries(text: str | None) -> list[str]:
+    return [part for part in (text or "").replace(",", " ").split() if part]
+
+
+def _address(entry: str, name: str, position: int) -> Address:
+    # Messages name the position, not the value (configuration text is not echoed).
+    if not entry.isascii() or "%" in entry or "/" in entry:
+        raise EdgeError(f"{name}: entry {position} is not a single address")
+    try:
+        address = ipaddress.ip_address(entry)
+    except ValueError:
+        raise EdgeError(f"{name}: entry {position} is not a single address") from None
+    if str(address) != entry:
+        raise EdgeError(f"{name}: entry {position} is not in canonical form")
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        raise EdgeError(f"{name}: entry {position} is an IPv4-mapped address")
+    if address.is_unspecified or address.is_multicast:
+        raise EdgeError(f"{name}: entry {position} is not a host address")
+    return address
+
+
+def parse_peers(text: str | None) -> tuple[Address, ...]:
+    """``AEGIS_PROXY_PEERS``: Caddy's exact address, at most one per address family."""
+    name = "AEGIS_PROXY_PEERS"
+    entries = _entries(text)
+    if not entries:
+        raise EdgeError(f"{name}: empty")
+    peers = tuple(_address(e, name, i) for i, e in enumerate(entries, 1))
+    families = [p.version for p in peers]
+    if len(families) != len(set(families)):
+        raise EdgeError(f"{name}: more than one address for one address family")
+    return peers
+
+
+def _subnet(entry: str, name: str, position: int) -> Network:
+    if not entry.isascii() or "%" in entry:
+        raise EdgeError(f"{name}: entry {position} is not a network")
+    try:
+        network = ipaddress.ip_network(entry, strict=True)
+    except ValueError:
+        raise EdgeError(f"{name}: entry {position} is not a network") from None
+    low, high = PREFIX_LIMITS[network.version]
+    if not low <= network.prefixlen <= high:
+        raise EdgeError(f"{name}: entry {position} must be /{low} to /{high}")
+    if not network.is_private:
+        raise EdgeError(f"{name}: entry {position} is not a private network")
+    return network
+
+
+def parse_subnets(text: str | None) -> tuple[Network, ...]:
+    """``AEGIS_PROXY_EDGE_SUBNETS``: the edge network's subnet, at most one per family."""
+    name = "AEGIS_PROXY_EDGE_SUBNETS"
+    entries = _entries(text)
+    if not entries:
+        raise EdgeError(f"{name}: empty")
+    subnets = tuple(_subnet(e, name, i) for i, e in enumerate(entries, 1))
+    families = [s.version for s in subnets]
+    if len(families) != len(set(families)):
+        raise EdgeError(f"{name}: more than one subnet for one address family")
+    return subnets
+
+
+def validate(peers: tuple[Address, ...], subnets: tuple[Network, ...]) -> None:
+    """Every enabled family has exactly one peer inside its one subnet, and nothing else."""
+    by_family = {s.version: s for s in subnets}
+    if {p.version for p in peers} != set(by_family):
+        raise EdgeError("AEGIS_PROXY_PEERS: one address per edge subnet family is required")
+    for peer in peers:
+        subnet = by_family[peer.version]
+        reserved = {subnet.network_address}
+        if subnet.version == 4:
+            reserved.add(subnet.broadcast_address)
+        if peer not in subnet or peer in reserved:
+            raise EdgeError(f"AEGIS_PROXY_PEERS: the IPv{peer.version} peer is outside its subnet")
+
+
+def canonical_remote(remote: Any) -> Address | None:
+    """``REMOTE_ADDR`` as an address (IPv4-mapped reduced), or None if it is not one."""
+    if not isinstance(remote, str) or not remote or len(remote) > 45 or not remote.isascii():
+        return None
+    if remote != remote.strip() or "%" in remote:
+        return None
+    try:
+        address = ipaddress.ip_address(remote)
+    except ValueError:
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return address
+
+
+def peer_matches(remote: Any, peers: tuple[Address, ...]) -> bool:
+    """True only if the TCP peer is exactly the configured peer of its family."""
+    address = canonical_remote(remote)
+    return address is not None and any(address == p for p in peers)
+
+
+# --- edge plan -------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FamilyPlan:
+    subnet: Network
+    gateway: Address
+    peer: Address
+    ip_range: Network  # Docker's dynamic allocation only here (upper half)
+
+
+@dataclass(frozen=True)
+class EdgePlan:
+    families: tuple[FamilyPlan, ...]
+
+    def env(self) -> dict[str, str]:
+        return {
+            "AEGIS_PROXY_PEERS": " ".join(str(f.peer) for f in self.families),
+            "AEGIS_PROXY_EDGE_SUBNETS": " ".join(str(f.subnet) for f in self.families),
+        }
+
+    def ipam(self) -> list[dict[str, str]]:
+        return [
+            {"subnet": str(f.subnet), "ip_range": str(f.ip_range), "gateway": str(f.gateway)}
+            for f in self.families
+        ]
+
+    def addresses(self) -> dict[str, str]:
+        """Compose ``ipv4_address`` / ``ipv6_address`` of the Caddy service."""
+        return {f"ipv{f.peer.version}_address": str(f.peer) for f in self.families}
+
+
+def plan(subnets: Iterable[str], taken: Iterable[str] = ()) -> EdgePlan:
+    """Deterministic edge allocation; refuses invalid input and collisions (no change)."""
+    parsed = parse_subnets(" ".join(subnets))
+    used: list[Network] = []
+    for i, entry in enumerate(taken, 1):
+        try:
+            used.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            raise EdgeError(f"taken: entry {i} is not a network") from None
+    families = []
+    for subnet in parsed:
+        for other in used:
+            if other.version == subnet.version and other.overlaps(subnet):
+                raise EdgeError(f"edge IPv{subnet.version} subnet collides with a network in use")
+        hosts = subnet.network_address
+        gateway = hosts + 1
+        peer = hosts + 2
+        middle = subnet.network_address + subnet.num_addresses // 2
+        upper = ipaddress.ip_network(f"{middle}/{subnet.prefixlen + 1}")  # the upper half
+        families.append(FamilyPlan(subnet, gateway, peer, upper))
+    result = EdgePlan(tuple(families))
+    validate(tuple(f.peer for f in families), parsed)
+    for f in families:
+        if f.peer in f.ip_range or f.gateway in f.ip_range:
+            raise EdgeError("edge plan: fixed addresses must stay outside the dynamic range")
+    return result
+
+
+# --- adapted Caddy configuration -------------------------------------------------------------
+
+
+def _walk(node: Any, path: str) -> Iterable[tuple[str, dict[str, Any]]]:
+    if isinstance(node, dict):
+        yield path, node
+        for key, value in node.items():
+            yield from _walk(value, f"{path}/{key}")
+    elif isinstance(node, list):
+        for i, value in enumerate(node):
+            yield from _walk(value, f"{path}/{i}")
+
+
+def _header_ops(ops: Any) -> list[str]:
+    """Operations of a Caddy header-ops object that touch ``X-Aegis-Client-Ip``."""
+    found: list[str] = []
+    if not isinstance(ops, dict):
+        return found
+    for op in ("add", "set", "replace"):
+        if any(str(k).lower() == CLIENT_HEADER for k in (ops.get(op) or {})):
+            found.append(op)
+    if any(str(k).lower() == CLIENT_HEADER for k in (ops.get("delete") or [])):
+        found.append("delete")
+    return found
+
+
+def check_adapted(
+    config: dict[str, Any],
+    *,
+    mode: str,
+    upstreams: Iterable[str],
+    relay_ranges: Iterable[str] = (),
+) -> list[str]:
+    """Problems of an adapted Caddy JSON configuration; an empty list means it passes."""
+    problems: list[str] = []
+    expected_dials = set(upstreams)
+    proxies = 0
+    for path, node in _walk(config, ""):
+        handler = node.get("handler")
+        if handler == "reverse_proxy":
+            proxies += 1
+            dials = {u.get("dial") for u in node.get("upstreams") or [] if isinstance(u, dict)}
+            if not dials or not dials <= expected_dials or node.get("dynamic_upstreams"):
+                problems.append(f"{path}: upstreams are not exactly the app")
+            request = (node.get("headers") or {}).get("request")
+            ops = _header_ops(request)
+            value = None
+            if isinstance(request, dict):
+                for key, val in (request.get("set") or {}).items():
+                    if str(key).lower() == CLIENT_HEADER:
+                        value = val
+            if ops != ["set"] or value != [CLIENT_PLACEHOLDER]:
+                problems.append(
+                    f"{path}: X-Aegis-Client-Ip must be set to {{client_ip}} exactly once"
+                )
+            response = (node.get("headers") or {}).get("response")
+            if isinstance(response, dict) and _header_ops(response):
+                problems.append(f"{path}: response headers touch X-Aegis-Client-Ip")
+        elif handler == "headers":
+            for side in ("request", "response"):
+                if _header_ops(node.get(side)):
+                    problems.append(f"{path}: a headers handler touches X-Aegis-Client-Ip")
+    if proxies == 0:
+        problems.append("no reverse_proxy route to the app")
+    servers = (((config.get("apps") or {}).get("http") or {}).get("servers")) or {}
+    wanted = sorted(str(ipaddress.ip_network(r, strict=True)) for r in relay_ranges)
+    for name, server in servers.items():
+        trusted = server.get("trusted_proxies")
+        strict = server.get("trusted_proxies_strict")
+        if mode == "integrated":
+            if trusted is not None or server.get("client_ip_headers"):
+                problems.append(f"server {name}: integrated mode trusts no proxy")
+        elif mode == "relay":
+            ranges = (trusted or {}).get("ranges") if isinstance(trusted, dict) else None
+            if (
+                not isinstance(trusted, dict)
+                or trusted.get("source") != "static"
+                or sorted(ranges or []) != wanted
+                or strict not in (1, True)
+                or server.get("client_ip_headers")
+            ):
+                problems.append(
+                    f"server {name}: relay mode needs exactly the validated trusted_proxies "
+                    "with trusted_proxies_strict"
+                )
+        else:
+            problems.append(f"unknown mode {mode!r}")
+    if not servers:
+        problems.append("no HTTP server")
+    return problems

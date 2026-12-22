@@ -51,6 +51,10 @@ class Conf:
         self.__dict__.update(values)
 
 
+#: PO-021: the configured Caddy peer and edge subnet (``identity.edge``).
+PEER = {"AEGIS_PROXY_PEERS": "172.31.0.2", "AEGIS_PROXY_EDGE_SUBNETS": "172.31.0.0/24"}
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
@@ -160,15 +164,18 @@ def test_admin_source_cidrs_validation(value: str | None, valid: bool) -> None:
 @pytest.mark.parametrize(
     ("values", "outcome"),
     [
-        ({"AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"}, "available"),
+        ({"AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer", **PEER}, "available"),
         (
             {
                 "AEGIS_PROXY_MODE": "relay",
                 "AEGIS_CLIENT_ADDRESS": "relay-trusted",
                 "AEGIS_RELAY_TRUSTED_CIDRS": "192.0.2.10/32",
+                **PEER,
             },
             "available",
         ),
+        # PO-021: without a configured Caddy peer identity is unavailable (fail closed)
+        ({"AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_ADDRESS": "peer"}, "unavailable"),
         ({"AEGIS_PROXY_MODE": "relay"}, "unavailable"),
         ({"AEGIS_PROXY_MODE": "relay", "AEGIS_CLIENT_ADDRESS": ""}, "unavailable"),
         ({}, "refused"),
@@ -209,7 +216,12 @@ def test_load_validates_mode_attestation_and_policy(values: dict[str, str], outc
     loaded = boundary.load(conf)
     assert loaded.readiness()["state"] == outcome
     if outcome == "unavailable":
-        assert loaded.reason == "relay client address not configured"
+        expected = (
+            "proxy peer not configured"
+            if values.get("AEGIS_CLIENT_ADDRESS")
+            else "relay client address not configured"
+        )
+        assert loaded.reason == expected
 
 
 def test_system_check_reports_an_invalid_configuration(settings: Settings) -> None:
@@ -314,12 +326,13 @@ def test_missing_or_invalid_header_is_400_and_takes_no_slot(view_clock: Clock) -
 
 @pytestmark_db
 def test_spoofed_remote_addr_and_forwarding_headers_change_nothing(view_clock: Clock) -> None:
-    """Admission keys on the Caddy value only: 30 failures of one client address from changing
-    ``REMOTE_ADDR`` and forged forwarding headers exhaust the same address key."""
+    """Admission keys on the Caddy value only: 30 failures of one client address with forged
+    forwarding headers exhaust the same address key. (Before PO-021 the ``REMOTE_ADDR`` varied
+    here too; a request from any address but the configured Caddy peer is now refused before
+    admission, see ``test_proxy_peer.py``.)"""
     for i in range(30):
         browser = Browser(
             "192.0.2.41",
-            REMOTE_ADDR=f"172.31.0.{i + 10}",
             HTTP_X_FORWARDED_FOR=f"198.51.100.{i}",
             HTTP_FORWARDED=f"for=198.51.100.{i}",
         )
@@ -327,11 +340,11 @@ def test_spoofed_remote_addr_and_forwarding_headers_change_nothing(view_clock: C
             "POST", "/api/v1/session", {"username": f"nobody{i}", "password": WRONG}
         )
         assert response.status_code == 401
-    refused = Browser("192.0.2.41", REMOTE_ADDR="172.31.0.99").send(
+    refused = Browser("192.0.2.41").send(
         "POST", "/api/v1/session", {"username": "nobody99", "password": WRONG}
     )
     assert refused.status_code == 429
-    other = Browser("192.0.2.42", REMOTE_ADDR="172.31.0.10").send(
+    other = Browser("192.0.2.42").send(
         "POST", "/api/v1/session", {"username": "nobody98", "password": WRONG}
     )
     assert other.status_code == 401
@@ -573,6 +586,8 @@ def test_relay_without_attestation_disables_identity_handlers(
         "reason": "relay client address not configured",
         "proxy_mode": "relay",
         "admin_source_policy": "unset",
+        "proxy_peers": ["172.31.0.2"],
+        "unexpected_peer_requests": 0,
     }
     assert browser.send("DELETE", "/api/v1/session").status_code == 204  # sign-out works
     assert not SessionRecord.objects.exists()
@@ -586,6 +601,8 @@ def test_readiness_reports_the_policy_explicitly(settings: Settings, client: Any
         "reason": None,
         "proxy_mode": "integrated",
         "admin_source_policy": "unset",
+        "proxy_peers": ["172.31.0.2"],
+        "unexpected_peer_requests": 0,
     }
     settings.AEGIS_ADMIN_SOURCE_CIDRS = "192.0.2.0/28 2001:db8:1::/64"
     assert client.get("/readyz").json()["identity"]["admin_source_policy"] == (

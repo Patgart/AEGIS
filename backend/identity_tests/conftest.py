@@ -62,6 +62,9 @@ def boundary_config(settings: Settings) -> Settings:
     settings.AEGIS_CLIENT_ADDRESS = "peer"
     settings.AEGIS_RELAY_TRUSTED_CIDRS = None
     settings.AEGIS_ADMIN_SOURCE_CIDRS = None
+    # PO-021: the Browser's REMOTE_ADDR is Caddy's address on the edge network.
+    settings.AEGIS_PROXY_PEERS = "172.31.0.2"
+    settings.AEGIS_PROXY_EDGE_SUBNETS = "172.31.0.0/24"
     return settings
 
 

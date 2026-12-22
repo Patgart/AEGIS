@@ -63,6 +63,10 @@ AEGIS_PROXY_MODE = os.environ.get("AEGIS_PROXY_MODE") or None
 AEGIS_CLIENT_ADDRESS = os.environ.get("AEGIS_CLIENT_ADDRESS") or None
 AEGIS_RELAY_TRUSTED_CIDRS = os.environ.get("AEGIS_RELAY_TRUSTED_CIDRS")
 AEGIS_ADMIN_SOURCE_CIDRS = os.environ.get("AEGIS_ADMIN_SOURCE_CIDRS")
+# D7 peer verification (COORD-20261222-PO-021, ``identity.edge``): Caddy's exact address per
+# enabled family and the edge subnets. Unset: identity unavailable (fail closed).
+AEGIS_PROXY_PEERS = os.environ.get("AEGIS_PROXY_PEERS") or None
+AEGIS_PROXY_EDGE_SUBNETS = os.environ.get("AEGIS_PROXY_EDGE_SUBNETS") or None
 # D6 r3: new-key budget per kind and window (tests lower it to show the exact bound).
 AEGIS_IDENTITY_KEY_BUDGET = int(os.environ.get("AEGIS_IDENTITY_KEY_BUDGET", "10000"))
 

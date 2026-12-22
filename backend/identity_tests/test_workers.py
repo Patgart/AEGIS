@@ -110,6 +110,9 @@ def server(tmp_path: Path, settings: Settings) -> Iterator[Server]:
         "AEGIS_IDENTITY_KEYRING_DIR": str(ring),
         "AEGIS_PROXY_MODE": "integrated",
         "AEGIS_CLIENT_ADDRESS": "peer",
+        # PO-021: the test client connects from loopback, standing in for Caddy.
+        "AEGIS_PROXY_PEERS": "127.0.0.1",
+        "AEGIS_PROXY_EDGE_SUBNETS": "127.0.0.0/24",
     }
     errors = tempfile.TemporaryFile(mode="w+")  # noqa: SIM115 - closed below
     # Fixed arguments and the current interpreter's gunicorn; no external input.

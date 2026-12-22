@@ -3,7 +3,8 @@
 # AEGIS WP-002 deployment regression suite (ADR-033). Builds the product image, signs it and
 # the synthetic fixture releases with a per-run test key, and drives aegisctl exactly as an
 # operator would: install, upgrades, failed updates, serialization, interruption, refusal of
-# bad evidence, verified restore, both proxy modes, all certificate sources, IPv6, SBOM and scan.
+# bad evidence, verified restore, both proxy modes, all certificate sources, IPv6, the identity
+# proxy-peer fixture (section 86, test profile), SBOM and scan.
 #
 # Usage: AEGIS_TEST_DISPOSABLE=1 run-deployment-tests.sh <new-work-dir> <new-log-dir>
 #   AEGIS_TEST_PSYCOPG=system|binary  image variant (default system; binary only for development
@@ -1552,6 +1553,12 @@ step '!0' DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;so
 step inspect_containers "$PROJECT6"
 step DC "$H6" "$PROJECT6" f1 aegis down -v
 fi
+
+section 86-identity-proxy-peer
+note "WP-004 isolated proxy verification (COORD-20261222-PO-021): disposable Compose fixtures per proxy mode with this run's app image (identity test profile, this checkout's backend/ mounted read-only), the product's pinned PostgreSQL and Caddy and the pinned nginx client. Planned edge allocation, exact peer per family, adapted-route guard, wrong/missing peer, forged header, direct access, restart/upgrade, health. Not the product installer; no live target."
+PEER_V6=""; [ "${AEGIS_TEST_IPV6:-1}" = 1 ] && PEER_V6="--ipv6"
+step python3 -I -B "$REPO/backend/identity_tests/proxy_peer.py" --app-image "$APP_TAG" --caddy "$CADDY_IMAGE" --db "$DB_REF" --client "$NGINX_IMAGE" $PEER_V6
+step expect_in_log "PO-021 proxy peer fixture: PASS"
 
 if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
 section 90-sbom-and-scan

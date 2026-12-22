@@ -67,7 +67,7 @@ from rest_framework.response import Response
 from aegis.api.boundary import ProtectedAPIView, enforce_json_body, enforce_unsafe_request
 from aegis.api.problems import CHALLENGE, PROBLEM_MEDIA_TYPE, FieldError, ProblemError
 from aegis.api.request_id import request_id_of
-from identity import admission, boundary, clock, enrolment, keyring, signin, totp
+from identity import admission, boundary, clock, edge, enrolment, keyring, signin, totp
 from identity.enrolment import Origin, SetupContext
 from identity.models import Account, PendingSecondFactor, SessionLevel, SessionRecord, TotpDevice
 from identity.problems import (
@@ -169,7 +169,10 @@ def request_address(request: Request) -> str | None:
     repeated, padded, zone-scoped or otherwise invalid ``X-Aegis-Client-Ip``, also when no
     ``AEGIS_ADMIN_SOURCE_CIDRS`` is set.
     """
-    address = boundary.client_address(request._request.META)
+    meta = request._request.META
+    if not edge.peer_matches(meta.get("REMOTE_ADDR"), boundary.current().peers):
+        return None  # D7: never trust the header from another peer (fail closed)
+    address = boundary.client_address(meta)
     if address is None:
         return None
     try:
@@ -212,8 +215,12 @@ def require_allowed_source(request: Request) -> str:
 
 
 def event_address(request: Request) -> str | None:
-    """The client address for an event where none is required (sign-out); None if unknown."""
-    return boundary.client_address(request._request.META)
+    """The client address for an event where none is required (sign-out); None if unknown
+    or not from the configured Caddy peer."""
+    meta = request._request.META
+    if not edge.peer_matches(meta.get("REMOTE_ADDR"), boundary.current().peers):
+        return None
+    return boundary.client_address(meta)
 
 
 def origin_of(request: Request, address: str | None) -> Origin:
@@ -279,7 +286,13 @@ class IdentityView(ProtectedAPIView):
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)
-        if boundary.current().available:
+        method = (request.method or "").lower()
+        if method not in self.http_method_names or not hasattr(self, method):
+            return  # no handler: DRF answers 405 as before
+        current = boundary.current()
+        # D7 (PO-021): identity available and the request from the configured Caddy peer;
+        # otherwise the same fixed answers as unavailable identity, and the header is not read.
+        if current.available and boundary.peer_verified(current, request._request.META):
             return
         action = self.when_unavailable.get(request.method or "", UNAVAILABLE)
         if action == UNAUTHENTICATED:
