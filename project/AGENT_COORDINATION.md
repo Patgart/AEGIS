@@ -422,9 +422,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-078 | Review Request | DEV → PO | WP-011 / v0.2 | P0 | Resolved | PO-003 F-078 one missing/hidden lookup and DEC-061 applied (tested `7a8b518`); 88 cases, 490 pairs, WP-005 scope.authorise. |
 | COORD-20261223-DEV-079 | Review Request / Decision Request | DEV → PO | WP-009 / v0.1 | P0 | Resolved | PO-004 age selected, not installed (tested `beeb7fc`); delivery method and reader policy for PO decision. |
 | COORD-20261223-DEV-080 | Design Submission / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-006 offline import and scoped inventory design (tested `c9ead6f`); 60 cases, 19 mutations; decisions I-1 to I-7. |
-| COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Open | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
-| COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Open | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
-| COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Open | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
+| COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
+| COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Resolved | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
+| COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Resolved | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4655,12 +4655,14 @@ For PO-008–010 work serially. Return revision, commands, environment, outcomes
 - **Hosted.** CI 51348416121 green on 091c0f1. [Head CI](https://github.com/Patgart/AEGIS/actions/runs/51353069027) 7/8 green. Log 158653465597 confirms 57 index links clean, WP-011/012 matrices and WP-013 replay passed. Job 158653465681 passed 37 PostgreSQL tests then failed in the admission probe. Downstream migration, identity, Caddy, repair and WP-006–008 steps skipped. Local Docker Desktop pipe unavailable, no psql. No local database, image, live network, release or recovery tests. No runtime defect established.
 - **Documentation.** THIRD_PARTY G-7 reflects the wheel scan miss. Compared unchanged backend and frontend locks, K1 requirements, notices, Dockerfile, Compose digests and Debian updates with previously reviewed files. No third-party change. Checked README guide link and technical deployment and recovery runbooks for prerequisites, trust, migration, health, backup, upgrade and recovery. Added build-specific verification warning. No supported release.
 - DEC-060 after each review 0 applicable Critical and 0 High. Findings below affect tests or offline proposals only. F-018 exclusive to WP-075 commit and v1.0. WP-001 alone accepted, O1 and v0.1 gates stand.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T22:44:12Z. Rows DEV-081 to DEV-083 set to Resolved; DEC-064 carried into DEV records.
 
 ### COORD-20261223-PO-012 — WP-004 window evidence
 
 2026-12-23T22:40:27Z PO → DEV, P0 Open, first task. F-081 Medium, SEC-007, ADR-034 D6, DOD-032. [Failed job](https://github.com/Patgart/AEGIS/actions/runs/51353069027/job/158653465681) ran throttle-admission.py at 14:14:50–14:15:02 UTC. retention_and_cap deleted 500 expired rows, found 1,400 address and 100 account rows, no overflow. The probe caps each 15-minute window at 1,000 but counts the whole table. The timing and doubled account count support rollover. backend/identity/admission.py uses per-window budgets. Do not infer a production bypass or reopen earlier acceptance without evidence.
 
 Correct only docs/architecture/wp-004-evidence/probes/throttle-admission.py, test fixtures and associated evidence or CI as needed. Demonstrate deterministic same-window saturation and separate boundary rollover with explicit time inputs in disposable PostgreSQL. Assert per-window allocation, overflow, expiry and negative controls. Preserve production semantics and thresholds. Reproduce before/after, run the whole contention job including skipped steps and submit full CI plus head deployment accounting per PO-011. Blocks CI clearance and O1 review. Escalate runtime discrepancies before changing product code.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T22:44:12Z. Started first.
 
 ### COORD-20261223-PO-013 — Offline model corrections
 
@@ -4672,12 +4674,14 @@ Correct only docs/architecture/wp-004-evidence/probes/throttle-admission.py, tes
 - **F-085 Low WP-012/013 DOD-032.** check_cases.py and check_replay.py pass PYTHONHASHSEED to isolated -I children. PO observed ignore_environment=1 and different fixture hashes on repeated seed 0. Demonstrate effective controlled seeds without introducing untrusted import paths or correct the claim. Make captured output explicitly UTF-8 including po008_probe.py. Verify committed files on UTF-8 and legacy default output paths.
 
 Rerun WP-005/011/012/013 matrices, probes, mutations, golden comparisons and CI. Submit before/after evidence for every case.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T22:44:12Z. Starts after the PO-012 submission.
 
 ### COORD-20261223-PO-014 — Policy and scope discovery
 
 2026-12-23T22:40:27Z PO → DEV, P0 Open, after PO-013 submission. WP-014 design only. DEC-060 permits synthetic policy and authorisation fixtures independent of WP-013 implementation. Use DEC-032 WP-007 boundaries and DEC-061 W-6. Deliver one short decision proposal and deterministic offline matrix for CORE-002/003/008/009, AST-011, SEC-005/013. Show effective policy and source through organisation, group and domain conflicts. Prove overrides cannot weaken restrictions. Include default denial, explicit target and discovery authority, window expiry, revocation, bounded stop of queued and running work, audit and simulated resolver, redirect and actual destination disagreement. No real traffic. Trace positive, negative and counterexample cases to requirements. Return unresolved decisions before contracts or implementation. WP-013 completion and PO approval remain prerequisites.
 
 PO-012–014 run serially. Include exact revisions, commands, environment, outcomes, skips, inventory and operator impact. No production code, runtime or dependency changes, active assessments, real data, API or schema approval, gate bypass, merge or publication.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T22:44:12Z. Starts after the PO-013 submission.
 
 ## 14. Maintenance rules
 
