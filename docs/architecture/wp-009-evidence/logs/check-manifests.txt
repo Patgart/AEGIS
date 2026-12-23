@@ -1,3 +1,6 @@
+# check-manifests
+# DEV-077 F-077 (COORD-20261223-PO-003), 2026-12-23T10:12:11Z, Linux x86_64, Python 3.13.18
+$ python3 -I -B docs/architecture/wp-009-evidence/check_manifests.py
 PASS active-and-historical-ok.json: preflight=ok cutover=verification-missing (expected {'preflight': 'ok', 'cutover': 'verification-missing'}) - Active ring plus two retired rings; live credentials use only the active ring, audit history references retired keys (F-070 valid case)
 PASS configuration-fresh-target.json: preflight=inconsistent-pairing cutover=inconsistent-pairing (expected {'preflight': 'inconsistent-pairing', 'cutover': 'inconsistent-pairing'}) - Configuration set offered to a fresh host without its database (D10: a configuration never pairs with another installation's database)
 PASS configuration-ok.json: preflight=ok cutover=verification-missing (expected {'preflight': 'ok', 'cutover': 'verification-missing'}) - Configuration set: config.tar only; no database, key ring or proxy state (kind configuration)
@@ -38,3 +41,4 @@ PASS stale-pair.json: preflight=stale-pair cutover=stale-pair (expected {'prefli
 PASS truncated.json: preflight=archive-incomplete cutover=archive-incomplete (expected {'preflight': 'archive-incomplete', 'cutover': 'archive-incomplete'}) - db.dump shorter than recorded (T-5)
 PASS unknown-format.json: preflight=format-unsupported cutover=format-unsupported (expected {'preflight': 'format-unsupported', 'cutover': 'format-unsupported'}) - Archive format 2 read by a format-1 reader (R1)
 39/39 manifests as expected
+exit=0

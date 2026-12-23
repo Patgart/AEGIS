@@ -157,7 +157,8 @@
   "archive_sha256": "3318698be7c899d6eae1f112e24fc5fa336248ee3a6a7f04906da195622fa11f",
   "decryption": {
    "exit_code": 1,
-   "bytes": 65621,
+   "bytes": 81920,
+   "manifest_bytes": 3072,
    "limit": 1073741824,
    "output": "discarded"
   }

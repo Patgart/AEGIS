@@ -244,7 +244,15 @@ Each step refuses without changing the selected database:
    overflow discards the whole output before any member is read (`decrypt-failed`; output kept
    after a failure is `decrypt-output-retained`). The bound matters because age writes the
    complete plaintext before reporting trailing data (E1 probe A3). The quarantine is released
-   to step 2 only after the decryption completes and cleared after cutover or refusal;
+   to step 2 only after the decryption completes and cleared after cutover or refusal.
+   **Counts (F-077):** the bound is the restore host's trusted staging budget, an operator
+   setting outside the archive (model: positive and at most 64 GiB); the observed plaintext size
+   must be positive, within the bound and a whole number of 10240-byte tar records, and after
+   the member check it must equal the canonical tar of `manifest.json` (1 byte to 1 MiB) and
+   exactly the members found (512-byte header per member, data padded to 512 bytes, two end
+   blocks, padded to whole records). Any other count is an impossible observation: the output
+   is unusable and discarded (`decrypt-failed`); a malformed count is `format-unsupported`.
+   The installer writes the tar itself, so the layout is fixed by the product, not by the host;
 2. apply R1 to R10 (section 5) to the manifest and to what was found in the container (**preflight**);
 3. restore `config.tar` with modes and owners and `keyring.tar` with 0700/0600, keeping the live ring and historical custody in their separate paths;
 4. reconstruct cluster roles separately (D1/D2): the installer's `db-init/10-aegis-roles.sh` creates `aegis_migrator` and `aegis_app` with the **restored** passwords; grants come from migrations, not from the dump's owner commands;
@@ -271,7 +279,7 @@ digests are synthetic). Rules are applied in order; the first failing rule decid
 
 | Rule | Check | Refusal class |
 |---|---|---|
-| R0 | Operator record of the explicitly selected set present; off-host copy readable and identical, local copy identical unless the target is fresh and it is absent; archive SHA-256 equals the record's (before decryption). Then decryption output quarantined and used only after exit 0 within the bound, otherwise discarded | `origin-unverified`, `origin-conflict`, `trust-record-unavailable`, `decrypt-failed`, `decrypt-output-retained` |
+| R0 | Operator record of the explicitly selected set present; off-host copy readable and identical, local copy identical unless the target is fresh and it is absent; archive SHA-256 equals the record's (before decryption). Then decryption output quarantined and used only after exit 0 within the bound, otherwise discarded; the bound is positive and within the trusted staging budget, the plaintext size positive and in whole tar records, and (after R2) equal to the canonical tar of `manifest.json` and the members found (F-077) | `origin-unverified`, `origin-conflict`, `trust-record-unavailable`, `decrypt-failed`, `decrypt-output-retained` |
 | R1 | `format` is `aegis-backup/1`; `kind` is `full`, `database` or `configuration`; `set_id`, `created`, `binding`, `members`, `observed` and the kind's sections present; `set_id` and installation ids canonical lowercase non-nil UUIDs, `created` and observation times real UTC calendar instants `YYYY-MM-DDThh:mm:ssZ`, every digest exactly 64 lowercase hex (whole-string match), release image id `sha256:` plus 64 hex; types as specified. Then `set_id`, `kind`, `created`, installation, recipient policy digest and release binding equal the operator record | `format-unsupported`, `set-identity-mismatch`, `recipient-policy-mismatch`, `release-mismatch` |
 | R2 | Member names unique in the manifest and in the container; both sets equal the kind's required set; sizes and SHA-256 equal | `archive-duplicate`, `archive-unexpected`, `archive-incomplete`, `archive-corrupt` |
 | R3 | Consistency prerequisites recorded as real booleans `true` (journal `none`): installer lock held, writers stopped, workers quiesced, proxy stopped, host mutations blocked (D1); **and** the observations taken under the lock before and after capture (lock held, journal `none`, 0 writers, 0 workers, proxy stopped, host mutations blocked), with before ≤ capture start ≤ capture end ≤ after (D11) | `inconsistent-set` |
@@ -357,7 +365,7 @@ Prerequisites and refused pairings of the partial kinds: section 4.3 (D10).
 | T-15 F-071 roles: bootstrap local only, service roles network; extra role, missing role, attribute drift in any order | cutover refused (R11) | SEC-001, ADM-008 | `restored-bootstrap-*.json`, `restored-privilege-drift.json`, `f071_f072_mutations.py` | Real cluster measurement |
 | T-16 F-072 strict evidence: malformed set identity, non-boolean prerequisites, digests, migration states; missing or foreign R11 evidence | refused; never cutover | ADM-008, NFR-012 | `f071_f072_mutations.py` (41 cases + base) | Real archive reader |
 | T-17 D11/D12 origin: no operator record, digest differs, record of another set or kind, off-host copy unavailable, copies in conflict | refused before decryption or before restore | ADM-008, SEC-001 | `origin-*.json` | Installer implementation of the record |
-| T-19 D12 decryption disposal: decryption fails, exceeds the bound, or its output is streamed onward or kept after failure | refused before any member is read; output discarded | ADM-008, SEC-001 | `decrypt-*.json`, `f072_kinds_mutations.py` | Real quarantine |
+| T-19 D12 decryption disposal: decryption fails, exceeds the bound, or its output is streamed onward or kept after failure; impossible counts (negative, zero, over the trusted budget, not whole tar records, inconsistent with the named members; F-077) | refused before any member is restored; output discarded; exact limit and budget accepted | ADM-008, SEC-001 | `decrypt-*.json`, `f072_kinds_mutations.py`, `f077_count_mutations.py` | Real quarantine |
 | T-20 F-072 strict identity in every kind: impossible dates and times, empty, nil or non-canonical ids, padded or short digests, malformed or other release pins, changed recipient policy, record conflicts | refused at preflight and cutover | ADM-008, NFR-012 | `f072_kinds_mutations.py` (66 cases) | Real archive reader |
 | T-18 D10 pairings: full onto an existing installation, partial kinds onto another installation or a fresh host | refused (R10) | ADM-008 | `*-other-installation.json`, `*-fresh-target.json`, `full-existing-target.json` | Real targets |
 
@@ -390,8 +398,19 @@ PO directions of 2026-12-22 (DEC-031/034, [PO-016](../../project/AGENT_COORDINAT
   the operator record and the quarantine are modelled from D12, not implemented; the
   off-host copy's independent write control is an operator duty the product can document and
   check for presence and equality, not enforce.
+- G-8 (F-077) what the product can verify versus operator custody. The restore tool can verify:
+  the operator record's presence and equality in both locations, the archive digest against
+  the record before decryption, the decryption exit status, the plaintext size against its own
+  bound and against the tar of the members it reads, and every R1 to R11 rule. It cannot verify:
+  that the off-host copy's write control is really independent of the host, that the offline
+  recipient identity was kept offline and is the only copy holder, that the staging budget suits
+  the host's free space (it refuses beyond the bound, it does not size the disk), or that a
+  restore drill was carried out. Operator custody checks to document in the runbook: keep the
+  off-host record and the recipient identity in separately controlled locations; confirm their
+  readability before a restore (dry preflight); set the staging budget to at most the free space
+  of the quarantine volume; run a periodic restore drill to a disposable host (T-8).
 - Verified here: the inventory against the repository sources named in each row; the manifest
-  rules against synthetic examples (checker, 39 manifests, both stages; the F-072 kinds mutations, 66 cases, and the DEV-069 checker's 57 old false passes in [logs/f072-kinds-legacy-010495e.txt](wp-009-evidence/logs/f072-kinds-legacy-010495e.txt)), the F-071/F-072
+  rules against synthetic examples (checker, 39 manifests, both stages; the F-077 count mutations, 93 cases, and the DEV-073 checker's 45 old false passes in [logs/f077-count-legacy-1929cb6.txt](wp-009-evidence/logs/f077-count-legacy-1929cb6.txt); the F-072 kinds mutations, 66 cases, and the DEV-069 checker's 57 old false passes in [logs/f072-kinds-legacy-010495e.txt](wp-009-evidence/logs/f072-kinds-legacy-010495e.txt)), the F-071/F-072
   mutations (41 cases plus the base; the DEV-067 checker's old outcomes in
   [logs/f071-f072-legacy.txt](wp-009-evidence/logs/f071-f072-legacy.txt)), the E1 age
   provenance and probe (6/6, amd64) and the F-070 mutations (27 cases;

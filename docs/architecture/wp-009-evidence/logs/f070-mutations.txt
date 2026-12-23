@@ -1,3 +1,6 @@
+# f070-mutations
+# DEV-077 F-077 (COORD-20261223-PO-003), 2026-12-23T10:12:11Z, Linux x86_64, Python 3.13.18
+$ python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py
 PASS unmodified full-ok.json: ok
 PASS F-070 a: every key moved to retired, live ring empty: ['active-key-not-live'] (expected active-key-not-live)
 PASS F-070 b: keyring.tar removed from manifest and archive: ['archive-incomplete'] (expected archive-incomplete)
@@ -26,3 +29,4 @@ PASS unknown kind: ['format-unsupported'] (expected format-unsupported)
 PASS observed members as a mapping (duplicates invisible): ['format-unsupported'] (expected format-unsupported)
 PASS member size as a string: ['format-unsupported'] (expected format-unsupported)
 27/27 as expected
+exit=0

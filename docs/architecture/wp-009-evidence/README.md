@@ -1,4 +1,4 @@
-# WP-009 discovery evidence (COORD-20261222-PO-015, F-070 correction COORD-20261222-PO-018, F-071/F-072 correction COORD-20261222-PO-022, F-072 reopened COORD-20261222-PO-025)
+# WP-009 discovery evidence (COORD-20261222-PO-015, F-070 correction COORD-20261222-PO-018, F-071/F-072 correction COORD-20261222-PO-022, F-072 reopened COORD-20261222-PO-025, F-077 COORD-20261223-PO-003)
 
 Offline, synthetic only. Supports [WP-009-backup-discovery.md](../WP-009-backup-discovery.md).
 No archive, dump, key ring, real data, key operation or restore is involved.
@@ -31,9 +31,20 @@ No archive, dump, key ring, real data, key operation or restore is involved.
   operator record unavailable or different, local record different or absent. With
   `--legacy OLD_CHECKER OLD_MANIFEST_DIR` it applies the same mutations to the DEV-069 shape and
   prints the old checker's outcomes.
+- `f077_count_mutations.py` (DEV-077, PO-003): 31 mutations of the decryption counts, each
+  applied to all three kinds (93 cases, each run three times, plus the three bases): the PO's
+  probes (bytes, limit) = (-1, 100), (-1, -1), (0, 0); exact limit and trusted budget
+  (accepted); overflow by one byte with output kept or discarded; limit zero, negative or above
+  the budget; bytes zero, negative, not whole tar records, one record more or less, members
+  larger than the plaintext; manifest.json size zero, negative, above its bound, at its bound
+  (accepted), inconsistent; wrong types and a missing field; exit 1 or killed with output kept
+  or discarded, output streamed onward or discarded after success. `--legacy` as for the kinds
+  mutations.
 - `e1-age/`: E1 (age v1.4.0) dependency decision evidence: provenance log and a disposable probe
   ([README](e1-age/README.md)). No adoption.
-- `logs/`: outputs recorded for DEV-073 (`check-manifests.txt`, `f070-mutations.txt`,
+- `logs/`: outputs recorded for DEV-077 (`check-manifests.txt`, `f070-mutations.txt`,
+  `f071-f072-mutations.txt`, `f072-kinds-mutations.txt`, `f077-count-mutations.txt`,
+  `f077-count-legacy-1929cb6.txt`); for DEV-073 (`check-manifests.txt`, `f070-mutations.txt`,
   `f071-f072-mutations.txt`, `f072-kinds-mutations.txt`, `f072-kinds-legacy-010495e.txt`);
   earlier ones for DEV-069 (`check-manifests.txt`, `f070-mutations.txt`,
   `f071-f072-mutations.txt`, `f071-f072-legacy.txt`) and DEV-067 (`f070-legacy.txt`).
@@ -45,6 +56,11 @@ python3 -I -B docs/architecture/wp-009-evidence/check_manifests.py
 python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py
 python3 -I -B docs/architecture/wp-009-evidence/f071_f072_mutations.py
 python3 -I -B docs/architecture/wp-009-evidence/f072_kinds_mutations.py
+python3 -I -B docs/architecture/wp-009-evidence/f077_count_mutations.py
+# F-077 (PO-003) old outcomes, checker and manifests of the DEV-075 submission
+mkdir -p /tmp/old077 && git archive 1929cb6 docs/architecture/wp-009-evidence | tar -x -C /tmp/old077
+O=/tmp/old077/docs/architecture/wp-009-evidence
+python3 -I -B docs/architecture/wp-009-evidence/f077_count_mutations.py --legacy $O/check_manifests.py $O/manifests
 # F-072 (PO-025) old outcomes, checker and manifests of the DEV-069 submission
 mkdir -p /tmp/old009 && git archive 010495e docs/architecture/wp-009-evidence | tar -x -C /tmp/old009
 O=/tmp/old009/docs/architecture/wp-009-evidence
@@ -61,7 +77,14 @@ git show $R:docs/architecture/wp-009-evidence/manifests/full-ok.json > /tmp/old-
 python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py --legacy /tmp/old-check.py /tmp/old-full-ok.json
 ```
 
-Results ([logs/](logs/)), DEV-073: 39/39 manifests (four new: off-host record unavailable,
+Results ([logs/](logs/)), DEV-077: 39/39 manifests (every manifest now records
+`manifest_bytes` and the byte count of the canonical tar; outcomes unchanged); 93/93 count
+mutations; 69/69 kinds mutations, 42/42 F-071/F-072 cases and 27/27 F-070 mutations unchanged.
+The DEV-073 checker (submission 1929cb6) accepted 45 of the 93 cases at both stages, among them
+the PO's three probes in every kind; the fields it did not know (`manifest_bytes`) account for
+15 of them. CI runs the five commands.
+
+Earlier results, DEV-073: 39/39 manifests (four new: off-host record unavailable,
 records in conflict, failed decryption with output discarded, and with output retained);
 69/69 kinds mutations; 42/42 F-071/F-072 cases and 27/27 F-070 mutations unchanged. The DEV-069
 checker returned `ok` at both stages for 19 of the 22 mutations in every kind (57 old false

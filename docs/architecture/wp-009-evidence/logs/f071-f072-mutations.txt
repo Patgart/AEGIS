@@ -1,3 +1,6 @@
+# f071-f072-mutations
+# DEV-077 F-077 (COORD-20261223-PO-003), 2026-12-23T10:12:11Z, Linux x86_64, Python 3.13.18
+$ python3 -I -B docs/architecture/wp-009-evidence/f071_f072_mutations.py
 PASS unmodified restored-ok.json: {'preflight': 'ok', 'cutover': 'ok'}
 PASS F-071 bootstrap login role present (local only): preflight=ok cutover=ok (expected {'preflight': 'ok', 'cutover': 'ok'})
 PASS F-072 a: set_id null: preflight=format-unsupported cutover=format-unsupported (expected {'preflight': 'format-unsupported', 'cutover': 'format-unsupported'})
@@ -41,3 +44,4 @@ PASS record names another installation: preflight=set-identity-mismatch cutover=
 PASS full set onto a target with a database: preflight=inconsistent-pairing cutover=inconsistent-pairing (expected {'preflight': 'inconsistent-pairing', 'cutover': 'inconsistent-pairing'})
 PASS target flags as integers: preflight=format-unsupported cutover=format-unsupported (expected {'preflight': 'format-unsupported', 'cutover': 'format-unsupported'})
 42/42 as expected
+exit=0

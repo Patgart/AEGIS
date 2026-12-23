@@ -38,6 +38,12 @@ Second F-072 correction (COORD-20261222-PO-025, DEC-031/034 D12):
 - calendar-valid UTC instants, canonical non-nil UUIDs for every installation and set id, full
   SHA-256 digests (no trailing newline: fullmatch everywhere) and a well-formed image id.
 
+F-077 (COORD-20261223-PO-003): decryption counts are trusted only when plausible: a positive
+limit within the restore host's staging budget (operator configuration, not the archive), a
+positive byte count in whole tar records within the limit, a manifest.json of 1 byte to 1 MiB,
+and (after R2) a byte count equal to the canonical tar of manifest.json and the members found.
+Anything else is an impossible observation: the output is discarded (decrypt-failed).
+
 Each manifest names the outcome per stage it must produce ("expect": {"preflight": ...,
 "cutover": ...}). Exit 1 if any result differs. Malformed input (wrong types, missing fields)
 is refused, never accepted.
@@ -58,6 +64,11 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
 NIL_UUID = "00000000-0000-0000-0000-000000000000"
+# F-077: trusted staging budget of the restore host (operator configuration outside the archive)
+# that bounds the quarantine; tar layout of the inner container; bound of manifest.json.
+STAGING_BUDGET = 64 * 2**30
+BLOCK, RECORD = 512, 10240
+MANIFEST_MAX = 2**20
 # Where the selected operator record was found (D12): "match" = present and identical to the
 # record used, "absent", "conflict" = present but different, "unavailable" = cannot be read.
 RECORD_STATES = ("match", "absent", "conflict", "unavailable")
@@ -169,21 +180,44 @@ def check_origin(m: dict) -> None:
         raise RefusalError("origin-unverified")
 
 
+def tar_bytes(sizes: list[int]) -> int:
+    """Bytes of the canonical inner tar (section 4.3, F-077): per regular file one 512-byte header
+    and its data padded to 512 bytes, two zero end blocks, padded to whole 10240-byte records."""
+    body = sum(BLOCK + -(-b // BLOCK) * BLOCK for b in sizes) + 2 * BLOCK
+    return -(-body // RECORD) * RECORD
+
+
 def check_decryption(m: dict) -> None:
     """D12: decryption output is kept in a bounded private quarantine and used only after the
     process exited 0 within the limit; any other outcome discards it (age writes the full
-    plaintext before it reports trailing data, DEV-069 A3)."""
+    plaintext before it reports trailing data, DEV-069 A3). F-077: the limit is a positive bound
+    no larger than the restore host's trusted staging budget (operator configuration, never the
+    archive), and the observed byte count is a positive multiple of the tar record within the
+    limit; anything else is an impossible observation and the output is unusable."""
     d = m["observed"].get("decryption")
     if not isinstance(d, dict):
         raise RefusalError("format-unsupported")
     exit_code, size, limit = d.get("exit_code"), d.get("bytes"), d.get("limit")
-    if type(exit_code) is not int or type(size) is not int or type(limit) is not int:
+    manifest = d.get("manifest_bytes")
+    if any(type(v) is not int for v in (exit_code, size, limit, manifest)):
         raise RefusalError("format-unsupported")
+    if not 0 < limit <= STAGING_BUDGET:
+        raise RefusalError("decrypt-failed")
     if exit_code != 0 or size > limit:
         if d.get("output") != "discarded":
             raise RefusalError("decrypt-output-retained")
         raise RefusalError("decrypt-failed")
     if d.get("output") != "quarantined":
+        raise RefusalError("decrypt-failed")
+    if size < RECORD or size % RECORD or not 0 < manifest <= MANIFEST_MAX:
+        raise RefusalError("decrypt-failed")
+
+
+def check_decrypted_size(m: dict, found: list[tuple[str, int, str]]) -> None:
+    """F-077: the decrypted byte count equals the canonical tar of manifest.json and exactly the
+    members found (checked after R2, so a missing or extra member keeps its own refusal)."""
+    d = m["observed"]["decryption"]
+    if d["bytes"] != tar_bytes([d["manifest_bytes"], *(b for _, b, _ in found)]):
         raise RefusalError("decrypt-failed")
 
 
@@ -348,6 +382,7 @@ def check_set(m: dict) -> None:
             raise RefusalError("archive-incomplete")
         if by_name[n][1] != s:
             raise RefusalError("archive-corrupt")
+    check_decrypted_size(m, found)
 
     # R3 consistency prerequisites and observations of the maintenance window
     check_maintenance(binding)

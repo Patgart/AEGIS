@@ -133,6 +133,7 @@ jobs:
           python3 -I -B ../docs/architecture/wp-009-evidence/f070_mutations.py
           python3 -I -B ../docs/architecture/wp-009-evidence/f071_f072_mutations.py
           python3 -I -B ../docs/architecture/wp-009-evidence/f072_kinds_mutations.py
+          python3 -I -B ../docs/architecture/wp-009-evidence/f077_count_mutations.py
           uv run --project ../backend ruff check ../docs/architecture/wp-009-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-009-evidence
 

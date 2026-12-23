@@ -152,7 +152,8 @@
   "archive_sha256": "11aa0cc397406b2f468b0bea35e7b172bb5dfb3c813f3676f88a1ca751cb703f",
   "decryption": {
    "exit_code": 0,
-   "bytes": 63573,
+   "bytes": 71680,
+   "manifest_bytes": 3072,
    "limit": 1073741824,
    "output": "quarantined"
   }

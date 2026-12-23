@@ -1,4 +1,6 @@
-# $ python3 -I -B docs/architecture/wp-009-evidence/f072_kinds_mutations.py
+# f072-kinds-mutations
+# DEV-077 F-077 (COORD-20261223-PO-003), 2026-12-23T10:12:11Z, Linux x86_64, Python 3.13.18
+$ python3 -I -B docs/architecture/wp-009-evidence/f072_kinds_mutations.py
 PASS unmodified full: {'preflight': 'ok', 'cutover': 'ok'}
 PASS unmodified database: {'preflight': 'ok', 'cutover': 'ok'}
 PASS unmodified configuration: {'preflight': 'ok', 'cutover': 'ok'}
@@ -69,3 +71,4 @@ PASS maintenance observation at 24:00:00 [full]: preflight=format-unsupported cu
 PASS maintenance observation at 24:00:00 [database]: preflight=format-unsupported cutover=format-unsupported (expected {'preflight': 'format-unsupported', 'cutover': 'format-unsupported'})
 PASS maintenance observation at 24:00:00 [configuration]: preflight=format-unsupported cutover=format-unsupported (expected {'preflight': 'format-unsupported', 'cutover': 'format-unsupported'})
 69/69 as expected
+exit=0
