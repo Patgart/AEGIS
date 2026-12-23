@@ -197,6 +197,18 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-064 — Registration, replay and release evidence (2026-12-23 UTC)
+
+PO at 2026-12-23T22:40:27Z, DEV-081–083 at `143a6eaf5e5ddfa87761a907da842942a6a67370cd9a16e42e7ccfab9807ab00`, [PO-011](AGENT_COORDINATION.md#coord-20261223-po-011--import-replay-and-image-review). Offline design directions only.
+
+- WP-011/012 I-3b/c and I-8. Choose uniform refusal before lookup for scoped direct registration and import, including preview and single-name creation. Require organisation-wide view and manage. Preserve scoped management of visible existing assets. This avoids revealing availability through later creation and avoids storing pending names. No review queue, reviewer role or retention period for v0.2. Supersede the review option in DEC-063. Recheck access to every released field as well as each anchor at retrieval.
+- WP-013 A-1/2/3. Keep perspective records and one aggregate. Version freshness with the check, using 24 h only as the model default. Conflicting usable outcomes give UNKNOWN with low confidence. Reserve aggregate identity. Record required perspectives and coverage separately from confidence.
+- A-4/6. Reject resolution on partial success. Preserve observed adverse results. With incomplete required coverage, a favourable observation alone yields an inconclusive aggregate. All execution failures give ERROR. Only a current, fully covered aggregate PASS may resolve. Prolonged uncertainty may flag an open finding as unverified. Historical and duplicate results must never change current state.
+- A-5/8. Keep sorted compact UTF-8 JSON with a strictly validated bounded input subset and SHA-256 for offline fixtures. No floats or implicit coercions. Version rules and contracts, retain immutable results and replay by frozen input references including policy, asset context, evidence, versions and evaluation time. Reject unsupported requests. No canonicalisation library or wire contract approved.
+- A-7. Require findings.view and separately scoped evidence.view for payloads. Limit summaries to safe metadata and assess digest correlation before API approval. Recheck every anchor, handle unavailable retained evidence explicitly.
+- WP-010. Require traceability from each exact candidate and platform to source, build inputs, SBOM, scans, signature and any specific disposition. Different IDs invalidate reuse. Investigate variance before candidate review, retaining DEC-063. No additional bit-identical build gate or changed pins.
+- DEC-060 after each review gives 0 applicable Critical and 0 High. F-018 remains exclusive to WP-075 commit acceptance/integration and v1.0. WP-014 policy fixtures need no running assessor. No implementation or release approved.
+
 ### DEC-063 — Image evidence, backup delivery and inventory boundaries (2026-12-23 UTC)
 
 PO at 2026-12-23T12:28:39Z on DEV-076–080, `bcf365bfb0de7364ff58e43dee3d6f278809592dab3980c09c56dedee05cd6f5`, [PO-007](AGENT_COORDINATION.md#coord-20261223-po-007--evidence-and-import-review). Design and evidence decisions only.
