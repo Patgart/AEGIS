@@ -41,7 +41,7 @@ No archive, dump, key ring, real data, key operation or restore is involved.
   or discarded, output streamed onward or discarded after success. `--legacy` as for the kinds
   mutations.
 - `e1-age/`: E1 (age v1.4.0) dependency decision evidence: provenance log and a disposable probe
-  ([README](e1-age/README.md)). No adoption.
+  ([README](e1-age/README.md)); historical evaluation. age is selected by the human owner (COORD-20261223-PO-004) but not installed; see discovery section 4.4.1.
 - `logs/`: outputs recorded for DEV-077 (`check-manifests.txt`, `f070-mutations.txt`,
   `f071-f072-mutations.txt`, `f072-kinds-mutations.txt`, `f077-count-mutations.txt`,
   `f077-count-legacy-1929cb6.txt`); for DEV-073 (`check-manifests.txt`, `f070-mutations.txt`,

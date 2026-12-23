@@ -179,11 +179,11 @@ an implementation.
 | Independent review need | Integration only (invocation, recipient policy binding, failure handling) | Specialist review of the framing and KDF design before use (AGENTS.md section 6: cryptography design) |
 | Recipient policy binding (D4) | Manifest records the recipient policy digest; verified after decryption | Manifest records KDF parameters; verified after decryption |
 
-**DEV recommendation for D-3:** E1, subject to the human owner's dependency approval and a
-provenance check of the pinned binary; E2 only with an independent cryptographic review of the
-framing. Until D-3 is decided, the fixtures carry `"scheme": "D3-open"`.
+**DEV recommendation for D-3 (DEV-065, historical):** E1, subject to the human owner's
+dependency approval and a provenance check of the pinned binary; E2 only with an independent
+cryptographic review of the framing. D-3 is now decided for E1 (section 4.4.1).
 
-**E1 decision evidence (DEC-031/034 D3, PO-022; no adoption).** One concrete candidate,
+**E1 decision evidence (DEC-031/034 D3, PO-022; historical: age has since been selected, not installed, section 4.4.1).** One concrete candidate,
 measured: [e1-age/README.md](wp-009-evidence/e1-age/README.md).
 
 - *Candidate:* age **v1.4.0** (`filippo.io/age`, tag commit `27282b6f4fee…`, published
@@ -219,6 +219,60 @@ measured: [e1-age/README.md](wp-009-evidence/e1-age/README.md).
   vulnerability-reporting route and advisories (GitHub API access to the upstream repository is
   not available from the DEV container) and distribution packages (Debian archive host not
   reachable).
+
+### 4.4.1 D3 decided: age selected, not installed (COORD-20261223-PO-004, DEV-079)
+
+**Approved selection versus installation.** The human project owner approved **age** as the
+backup encryption dependency (DEC-031/034 D3 E1, recorded by the PO 2026-12-23T09:55:35Z). That
+approval selects the tool and the format (`age-encryption.org/v1`). It does **not** select a
+pin, install anything or change any runtime pin: no image, lock, bundle or host prerequisite
+contains age at this revision. The exact version is chosen under DEC-056 at implementation
+(latest stable release that passes the gates); v1.4.0 above is the evaluated candidate and its
+evidence ([e1-age](wp-009-evidence/e1-age/README.md)) stays as the historical evaluation. The
+synthetic manifests still carry `"scheme": "D3-open"` as an inert label (the checker does not
+read it).
+
+**Delivery: verified host binary versus on-demand tool container.**
+
+| Criterion | H: verified host binary, delivered in the signed release bundle | C: on-demand tool container (age added to the AEGIS app image, run one-shot) |
+|---|---|---|
+| Compose simplicity | No service, no image change; the backup and restore commands of aegisctl call the binary on the host | No service either (`docker compose run --rm --no-deps --network none`), but the shipped runtime image gains a tool the server never uses |
+| Independent recovery (D12, T-8) | Strongest: the binary and the offline identity decrypt on any Linux host without Docker, AEGIS or network; any other v1 implementation can replace it | Needs Docker and an AEGIS image of a compatible release on the recovery host; if the lost host held the only image, recovery waits for a release download |
+| Provenance | Release build verifies the upstream module hash against the Go checksum database and the Sigsum proof of each architecture's binary; the signed release manifest pins their SHA-256; aegisctl (standard library) verifies that SHA-256 before installing and before every use | Same build checks, then the binary is a layer of the app image and inherits the image signature |
+| Scans and inventory | Separate Grype scan of each binary (Go module cataloguer) in the deployment suite; inventory entry under host-side shipped software | Inside the existing app-image scan; but the image SBOM grows and every age advisory becomes an app-image finding |
+| Upgrade | Pin change in a new release; installed side by side in a versioned, root-owned directory (not on `PATH`); the previous version stays until no retained archive needs it | Follows every app-image update, coupled to the application release cadence |
+| Rollback | Select the previous versioned directory; reader floor below (no rollback below the version that wrote retained archives) | Roll back the whole app image; same reader floor |
+| Both architectures | Upstream release binaries for linux/amd64 and linux/arm64 | Built into each architecture's image |
+| DEC-057 fit | Bundle carries one more verified file set; no derived or additional image | No new image, but adds a non-server tool to the runtime image |
+
+**DEV recommendation: H.** It keeps the runtime image unchanged, gives the strongest
+independent recovery path (the D12 requirement) and keeps age findings separate from the app
+image's SEC-009 gate. aegisctl gains no dependency: it compares SHA-256 digests from the signed
+manifest with the standard library; the Sigsum and checksum-database verification runs at
+release build time and is recorded in the release evidence.
+
+**Supported reader policy.** (1) Writer: the pinned version of the installed release, hybrid
+post-quantum recipients (`mlkem768x25519`) plus, as a decision for the PO, an optional classic
+X25519 escrow recipient. (2) Reader floor: v1.3.0, the first version that reads hybrid
+recipients; a rollback or replacement reader below the floor is refused. (3) Every release
+keeps reading every archive format and recipient type written by any release whose backups are
+still retained; the restore preflight refuses an archive whose header names a recipient type
+the installed reader does not support (`format-unsupported`) before decryption. (4) A pin change
+is accepted only after a compatibility test decrypts archives written by the previous pin on
+both architectures.
+
+**Plan before implementation acceptance** (no step executed in this assignment):
+
+| Area | Evidence to produce |
+|---|---|
+| Provenance | Checksum-database and Sigsum verification of the chosen pin for amd64 and arm64 at release build; SHA-256 in the signed manifest; aegisctl refuses a mismatching binary (negative test) |
+| Licences and notices | BSD-3-Clause texts of age and its Go modules and the Go standard library shipped with the bundle; `docs/THIRD_PARTY.md` entry moved from "approved, not installed" to shipped |
+| SBOM and scans | Per-architecture SBOM of the binaries (Go build information) and a Grype gate in the deployment suite |
+| Execution | Encrypt and decrypt on amd64 and arm64 hosts in the deployment suite (sizes up to the staging budget, bounded memory) |
+| Failure disposal | The quarantine rules of step 1 against real age failures: wrong identity, truncation, appended data, header tampering (output discarded) |
+| Reader compatibility | Archives of the previous pin decrypt with the new one; a reader below the floor is refused |
+| Key custody | Offline identity generation, at least two independently protected identities (redundancy), rotation that keeps old identities until every archive encrypted to them has expired, documented loss: losing every usable identity makes the archives unrecoverable (RSK-017) |
+| Independent restore | T-8 drill on a fresh host per architecture with only the archive, the off-host operator record, the binary and one identity; D12 origin checks still apply before decryption |
 
 ### 4.5 Fresh-install restore and verification
 
@@ -377,7 +431,7 @@ PO directions of 2026-12-22 (DEC-031/034, [PO-016](../../project/AGENT_COORDINAT
 |---|---|---|---|
 | D-1 | Consistency boundary | Directed: maintenance window covering all writers, workers, proxy state and host mutations | R3 prerequisites |
 | D-2 | Dump client | Directed: pinned Compose database client; roles and grants reconstructed separately | Section 4.5 step 4 |
-| D-3 | Archive encryption | **Open** (DEC-031/034: investigate E1 age, no custom E2, no adoption) | E1 evidence for age v1.4.0 in section 4.4 and [e1-age](wp-009-evidence/e1-age/README.md); adoption needs the human owner's production dependency approval |
+| D-3 | Archive encryption | **Decided:** age selected by the human owner (DEC-031/034 D3, COORD-20261223-PO-004); pin under DEC-056 at implementation; delivery method open (DEV recommends H, section 4.4.1) | E1 evidence for age v1.4.0 in section 4.4 and [e1-age](wp-009-evidence/e1-age/README.md) (historical evaluation); selection versus installation, delivery comparison, reader policy and plan in section 4.4.1 |
 | D-4 | Key-material custody | Directed: one authenticated encrypted full set including key material; split optional with verified pairing | `set_id` binds a split pair |
 | D-5 | Caddy state | Directed: included in the full set | `caddy.tar` required for `full` |
 | D-6 | Sessions and authority after restore | Directed: revoke sessions, invalidate enrolment and recovery authority before access | R11 revocation |
@@ -420,12 +474,12 @@ PO directions of 2026-12-22 (DEC-031/034, [PO-016](../../project/AGENT_COORDINAT
 
 ## 10. Proposed ADR (draft for PO design review; not accepted)
 
-- **Status:** Proposed by DEV (DEV-065, corrected in DEV-067, DEV-069 and DEV-073). Approver: PO; D-3 dependency: human owner.
+- **Status:** Proposed by DEV (DEV-065, corrected in DEV-067, DEV-069, DEV-073 and DEV-077; D-3 applied in DEV-079). Approver: PO; D-3 dependency approved by the human owner (age, COORD-20261223-PO-004).
 - **Context:** ADM-008 and TGT-004 need an encrypted, restorable backup; the only existing mechanism is the unencrypted pre-update dump (section 1). Key material and the database must be restored as one consistent pair (P-10, ADR-034 D4/D9/D10).
-- **Decision (proposed):** the set is selected explicitly and its origin established from the operator record (D12: local copy written atomically by the installer, root 0700/0600; separately protected off-host copy with independent write control; both must agree, the off-host copy is mandatory) before decryption; decryption output goes to a bounded private quarantine and is discarded on any failure; one authenticated encrypted set per backup, of kind `full` (default), `database` or `configuration` (D10), taken inside a maintenance window (D1) with observations before and after capture (D11) and the pinned Compose client (D2); members and kinds as in section 4.3; live key custody separate from historical custody; origin and expected set identity from a protected operator record (D11, R0); restore of `full` only to a fresh installation and of the partial kinds only to their own installation (R10); preflight (R0 to R10) before restoring into a new database, cutover only after R11 (role model with local and network access, ACL and credential verification, revocation of sessions and authority, D6); missing keys refused (D7).
+- **Decision (proposed):** archives use the age format (D-3, approved selection; delivery as a verified host binary recommended, section 4.4.1); the set is selected explicitly and its origin established from the operator record (D12: local copy written atomically by the installer, root 0700/0600; separately protected off-host copy with independent write control; both must agree, the off-host copy is mandatory) before decryption; decryption output goes to a bounded private quarantine and is discarded on any failure; one authenticated encrypted set per backup, of kind `full` (default), `database` or `configuration` (D10), taken inside a maintenance window (D1) with observations before and after capture (D11) and the pinned Compose client (D2); members and kinds as in section 4.3; live key custody separate from historical custody; origin and expected set identity from a protected operator record (D11, R0); restore of `full` only to a fresh installation and of the partial kinds only to their own installation (R10); preflight (R0 to R10) before restoring into a new database, cutover only after R11 (role model with local and network access, ACL and credential verification, revocation of sessions and authority, D6); missing keys refused (D7).
 - **Alternatives:** online dump (4.1 B), app-image or physical dump client (4.2 B/C), encryption options E1/E2/E3 (4.4; E3 alone rejected).
 - **Security consequences:** the archive holds every secret and the key ring, so its protection equals the decryption credential's custody off host (D4); historical rings stay restricted until audited disposal (D8); the consistency record is trusted only inside the authenticated container and the set's origin only through the protected operator record, because recipient encryption (E1) authenticates no sender (D11).
 - **Operational consequences:** downtime for the dump duration; operator keeps the decryption credential and off-host copies (D9); restore needs a fresh installation of the same or a newer release.
 - **Validation plan:** T-1 to T-20 (section 7), implemented against real archives in the WP-009 implementation after design approval; the offline checker remains a specification aid only.
 - **Rollback:** not applicable until implemented; a backup command adds no schema change. A restore never changes the previously selected database (section 4.5).
-- **Prerequisites before implementation:** D-3 decision (human dependency approval for E1; recommended as host prerequisite age v1.4.0, reader compatibility as in section 5), WP-008 quiescence, O1 key ring paths, PO design approval.
+- **Prerequisites before implementation:** D-3 decided (age approved by the human owner, COORD-20261223-PO-004); PO decision on the delivery method (DEV recommends a verified host binary in the signed release bundle, section 4.4.1) and the reader policy; the pin chosen under DEC-056 with the section 4.4.1 evidence; F-077 review, WP-008 quiescence, O1 key ring paths, PO design approval.

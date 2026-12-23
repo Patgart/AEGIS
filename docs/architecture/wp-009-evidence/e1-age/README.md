@@ -1,6 +1,12 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # E1 dependency decision evidence: age v1.4.0 (DEV-069, COORD-20261222-PO-022)
 
+> **Historical evaluation.** The human owner has since approved age as the backup encryption
+> dependency (COORD-20261223-PO-004). That approves the selection, not this pin or any
+> installation; the pin is chosen under DEC-056 at implementation. Delivery comparison, reader
+> policy and the acceptance plan: [WP-009 discovery section 4.4.1](../../WP-009-backup-discovery.md#441-d3-decided-age-selected-not-installed-coord-20261223-po-004-dev-079).
+> The evidence below is kept unchanged.
+
 DEC-031/034 D3: investigate the maintained age implementation for independent recovery, with one
 concrete version, provenance, licences, resource and support assessment, for the human owner's
 production dependency decision. **No adoption:** age is not added to any image, lock file, host

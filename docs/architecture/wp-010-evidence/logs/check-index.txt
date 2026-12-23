@@ -1,15 +1,18 @@
-$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py docs/architecture/WP-010-foundation-evidence-index.md docs/architecture/WP-009-backup-discovery.md docs/architecture/wp-009-evidence/README.md docs/architecture/wp-004-evidence/proxy-peer/README.md docs/architecture/wp-003-evidence/f075/README.md docs/adr/ADR-034-local-identity-enrolment-and-sessions.md docs/THIRD_PARTY.md docs/architecture/wp-002-evidence/f076/README.md docs/architecture/deploy-accounting/dev-076.md
+$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py docs/architecture/WP-010-foundation-evidence-index.md docs/architecture/WP-009-backup-discovery.md docs/architecture/wp-009-evidence/README.md docs/architecture/wp-009-evidence/e1-age/README.md docs/architecture/wp-004-evidence/proxy-peer/README.md docs/architecture/wp-003-evidence/f075/README.md docs/adr/ADR-034-local-identity-enrolment-and-sessions.md docs/THIRD_PARTY.md docs/architecture/wp-002-evidence/f076/README.md docs/architecture/deploy-accounting/dev-076.md docs/architecture/WP-011-asset-identity-design.md docs/architecture/wp-011-evidence/README.md
 coverage: 37/37 required rows present
 gate scenarios: SC-01, SC-02, SC-16, SC-18, SC-19 (core only), SC-22
 links: docs/architecture/WP-010-foundation-evidence-index.md: 50 links, 0 problems
-links: docs/architecture/WP-009-backup-discovery.md: 21 links, 0 problems
+links: docs/architecture/WP-009-backup-discovery.md: 23 links, 0 problems
 links: docs/architecture/wp-009-evidence/README.md: 3 links, 0 problems
+links: docs/architecture/wp-009-evidence/e1-age/README.md: 5 links, 0 problems
 links: docs/architecture/wp-004-evidence/proxy-peer/README.md: 11 links, 0 problems
 links: docs/architecture/wp-003-evidence/f075/README.md: 3 links, 0 problems
 links: docs/adr/ADR-034-local-identity-enrolment-and-sessions.md: 34 links, 0 problems
-links: docs/THIRD_PARTY.md: 27 links, 0 problems
+links: docs/THIRD_PARTY.md: 28 links, 0 problems
 links: docs/architecture/wp-002-evidence/f076/README.md: 15 links, 0 problems
 links: docs/architecture/deploy-accounting/dev-076.md: 2 links, 0 problems
+links: docs/architecture/WP-011-asset-identity-design.md: 7 links, 0 problems
+links: docs/architecture/wp-011-evidence/README.md: 4 links, 0 problems
 WP-010 index check: PASS
 $ python3 -I -B docs/architecture/wp-010-evidence/check_index.py --self-test
 gate scenarios derived: SC-01, SC-02, SC-16, SC-18, SC-19 (core only), SC-22
