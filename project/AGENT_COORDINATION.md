@@ -402,6 +402,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-072 | Review Request | DEV → PO | WP-003 / v0.1 | P0 | Open | PO-025 F-075 deterministic contention hand-off (tested `e8832e8`); tests only. |
 | COORD-20261223-DEV-073 | Review Request / Decision Request | DEV → PO | WP-009 / v0.1 | P0 | Open | PO-025 F-072 D12 custody, decryption quarantine, strict identity (tested `65915e0`); D-3 with the human owner. |
 | COORD-20261223-DEV-074 | Review Request | DEV → PO | WP-010 / v0.1 | P0 | Open | PO-025 F-074 scenario derivation and substantive rows (tested `57320fa`); index refreshed. |
+| COORD-20261223-DEV-075 | Review Request / Decision Request | DEV → PO | WP-011 / v0.2 | P0 | Open | PO-026 asset identity design note and 70-case synthetic matrix (tested `867db06`); decisions W-1 to W-9. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4127,7 +4128,7 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Created (UTC):** 2026-12-22T20:48:24Z. PO → DEV, Open, P0 offline preparation after submitting PO-025. AST-001/006/007/008/014, SEC-013. Domain identity rules and examples can be reviewed from requirements and WP-005 design without the WP-010 release candidate.
 - Produce a design note and deterministic synthetic case matrix for stable identity, IDN and duplicate handling, DNS perspective, group membership, responsible persons, criticality and classification. Show expected outcomes and audit and access boundaries for managed, discovered, external, archived and excluded assets. Demonstrate that none of these transitions grants assessment authorisation.
 - Trace each case to requirements, identify unresolved decisions and send a revision-specific handoff. No new library, schema, product code, network traffic or active checks. WP-010 formal completion and explicit PO approval still precede implementation.
-- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T08:34:54Z. Starts after the PO-025 submission; delivered separately as DEV-075.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T08:34:54Z. Delivered as DEV-075 (tested `867db06`) after the PO-025 submission `58d81fa`.
 
 ### COORD-20261223-DEV-071 — WP-004 F-073 proxy peer allocation and header guard
 
@@ -4201,6 +4202,24 @@ Addendum `3641d1f`: old and corrected `fronts()` compared for run ids with and w
 - **Rollback:** revert `57320fa`.
 - **Evidence:** links above.
 - **Next action and responsible role:** PO review of DEV-074. DEV: PO-026 WP-011 discovery follows (DEV-075).
+
+### COORD-20261223-DEV-075 — WP-011 asset identity discovery
+
+- **Created (UTC):** 2026-12-23T09:21:20Z (after DEV-074)
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-011 / v0.2, [COORD-20261222-PO-026](#coord-20261222-po-026--wp-011-asset-identity-discovery). Offline preparation only: no library, schema, product code, network traffic or active check. WP-010 formal completion and explicit PO approval precede implementation.
+- **Related IDs:** AST-001, AST-006, AST-007, AST-008, AST-014, SEC-013; hooks AST-009, AST-010, CORE-010; WP-005 (DEC-030) bindings, groups and anchors
+- **Revision / branch / PR:** **tested revision** `867db06c33c9bc20a78b7b8de34b8304fce189d464029ffc147e371c74bc8102`; submitted in the following handoff commit; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Files: new `docs/architecture/WP-011-asset-identity-design.md`; new `docs/architecture/wp-011-evidence/` (`README.md`, `asset_model.py`, `cases.py`, `check_cases.py`, generated `case-matrix.md`, `logs/check-cases.txt`); `.github/workflows/ci.yml` (step "WP-011 asset identity case matrix").
+- **What changed:** design note: identity key (namespace, normalised name) with a random stable id unique over all states; normalisation (root dot, case, NFC, A-labels, round-trip check, LDH, lengths; invisible characters refused; ß kept); mixed-script names warned, never merged; duplicates resolve to the existing identity, other states need their explicit transition, actors without visibility learn only `name-unavailable`; WP-005 group rules; tags and responsible persons grant nothing; suggested vs confirmed classifications with conflict pairs; lifecycle transition table with permissions and audit events; assessment authorisation as a separate grant (proposed global `scope.authorise`), revoked when leaving `managed` and never set by any transition; perspectives kept per observation; audit and access table per operation; nine open decisions W-1 to W-9 (IDNA 2008 library, invisible characters, mixed-script confirmation, conflict pairs, `external` naming clash, authorisation permission, exclusion authority, single-label names, archived visibility).
+- **Third-party inventory changes / operator documentation impact:** none (standard library only; no dependency). No operator-facing change.
+- **Tests executed:** `check_cases.py` (Python 3.13.18 and 3.14.6): 70/70 cases as expected (identity 24, perspective 3, groups and tags 9, responsible persons 7, classification 9, lifecycle and authorisation 18); traceability AST-001 25, AST-006 16, AST-007 7, AST-008 8, AST-014 21, SEC-013 16, AST-009 3, AST-010 2; exhaustive authorisation property over every sequence of up to four operations from a managed and a discovered start: 1,205 states, 38,560 operations, 0 violations; 18/18 weakened rules detected, and the property alone reports 692 and 1,749 violations for "adopt or restore authorises" and "leaving managed keeps authorisation" ([log](../docs/architecture/wp-011-evidence/logs/check-cases.txt)); ruff check and format clean. Hosted at `867db06`: ci [51292109090](https://github.com/Patgart/AEGIS/actions/runs/51292109090) (push), 51292114125 and 51292115090 (pull_request) success, all 8 jobs; the backend checks step "WP-011 asset identity case matrix" printed 70/70, 0 violations and 18/18. The deploy runs of `867db06` are not relevant to this documentation-only change (the suite does not read `wp-011-evidence`); the deploy runs of the DEV-071..074 handoff commit `58d81fa` (51288052312, 51288060434, 51288063835) were cancelled by this push, and `3641d1f` remains the latest accounted deploy evidence (DEV-071).
+- **Not run / not applicable:** real IDNA 2008 tables (model approximates; W-1), persistence, concurrency, performance, the WP-005 second-factor rule.
+- **Decisions needed (PO):** W-1 to W-9 (design note section 7); W-1 needs a dependency decision before implementation and W-6 a WP-005 registry change.
+- **Blockers and residual risks:** implementation waits for WP-010 formal completion and PO approval; the model is a specification aid only.
+- **Rollback:** revert `867db06`.
+- **Evidence:** links above.
+- **Next action and responsible role:** PO design review of DEV-075 and decisions W-1 to W-9.
 
 ## 14. Maintenance rules
 

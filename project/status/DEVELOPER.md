@@ -8,7 +8,7 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | 2026-12-23T08:34:54Z |
+| Last updated (UTC) | 2026-12-23T09:21:20Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
 | Primary work package | PO-025 corrections in order: WP-004 F-073 (DEV-071, sole implementation), WP-003 F-075 (DEV-072), WP-009 F-072 (DEV-073), WP-010 F-074 (DEV-074); then PO-026 WP-011 offline asset identity discovery (DEV-075). |
 | Current state | PO-024 (merged as `93599bb`): DEV-068 Changes Requested (F-073), F-071 closed, F-072 open, F-074 and F-075 raised, G-3 accepted (DEC-056), DEC-029/060 decisions recorded. Submitted: DEV-071 (tested `c88e3b9`, addendum `3641d1f`), DEV-072 (`e8832e8`), DEV-073 (`65915e0`), DEV-074 (`57320fa`). Deploy: 853 ok and only the 2 F-018 gates per platform at `c88e3b9`; one `e8832e8` arm64 job hit a fixture defect, corrected in `3641d1f`. Awaiting PO review. |
@@ -16,7 +16,7 @@
 | Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
 | Working-tree status at session start | Branch at `9351f24` plus the WP-075 survey record `5ba6ebb`; PO commit `156d2c1` merged as `93599bb`. |
 | Last implementation / tested revision | DEV-071 `c88e3b941134a6751328fea65b7a39e9b6eba6bbdd94aa86d0eb6b88d2af90e0` (fixture addendum `3641d1f`); DEV-072 `e8832e89eb181ef6e64718c2d2942e9c0857d5cf8d7e15992f2bff13fdce5ea2`; DEV-073 `65915e05c3542ea8b04cd6d6dd1ff41cac8371a89de260bf857b7fce7931e670`; DEV-074 `57320fa041d789f53f1e4479ccbd9dbfbdc5f73c2a9277d95b2c2820ea91bb3a`. |
-| Current objective | PO review of DEV-071 to DEV-074. DEV: PO-026 WP-011 design note and case matrix (DEV-075) after this submission. |
+| Current objective | PO review of DEV-071 to DEV-075 (PO-025 corrections; PO-026 WP-011 design and decisions W-1 to W-9); PO SEC-009 decision on CVE-2026-120664. |
 | Review status | WP-001 Accepted. WP-002 Blocked (F-018). WP-003 In Progress; metadata slice accepted (PO-006); image corrections accepted (PO-009); pager accepted (PO-010); boundary corrections accepted (PO-011); packaged preview reviewed (PO-001); F-035 closed (PO-002, F-036 raised); preview accepted and F-036 closed (PO-001, 2026-12-19); F-018 moved to WP-075, v1.0 gate (PO-002/003); DEV-032 Changes Requested (PO-004: F-037, F-038); F-037/F-038 closed, F-039 raised (PO-001, 2026-12-20); F-039 closed (PO-002, 2026-12-20); DEV-035 reviewed (PO-003: WP-002 Blocked, F-040 raised); F-040 closed, F-041 raised (PO-004); F-041 closed, F-042 raised (PO-005); F-042 accepted for section 38, F-043 raised (PO-006); DEV-039 reviewed (PO-007); WP-004 DEV-040 reviewed with changes requested (PO-009: F-044–F-047); DEV-041 reviewed (PO-010: F-044/F-047 closed at design level; F-045/F-046 continue); DEV-042 submitted, not reviewed. |
 | Release readiness | Not assessed; no release accepted |
 
@@ -140,6 +140,7 @@
 - **PO-025 F-075 (DEV-072).** Queue position proven from `pg_stat_activity`, hand-off gated in the reference service; probe shows the legitimate free-lock 202 under a stall and 409 when gated; 10 × 37 passed locally; CI green (`dev-072.md`).
 - **PO-025 F-072 (DEV-073).** D12 custody (both record copies, off-host mandatory), decryption quarantine, strict calendar/ID/digest checks, recipient policy and release binding against the record; 39 manifests; `f072_kinds_mutations.py` 69/69, legacy 57 old false passes.
 - **PO-025 F-074 (DEV-074).** `check_index.py` derives SC-01, 02, 16, 18, 19 (core only), 22, requires substantive rows, `--self-test` 8/8; index refreshed; THIRD_PARTY.md G-3 per DEC-056.
+- **PO-026 (DEV-075).** `WP-011-asset-identity-design.md` and `wp-011-evidence/` (reference model, 70 cases, exhaustive authorisation property 0 violations over 38,560 operations, 18/18 mutations); decisions W-1 to W-9; CI step.
 - **PO-023 (DEV-070).** `WP-010-foundation-evidence-index.md` with `wp-010-evidence/check_index.py` (36/36 identifiers, links); G-3 licences verified from locked wheels; CI step.
 - **WP-004 I3c discovery (PO-012, DEV-053).** Key ring reset proposal in ADR-034 D9 and design §8; `identity.0004` proposal; disposable probe `docs/architecture/wp-004-evidence/i3c/probe/` (20 scenarios, 6 mutation controls); Ctrl-C investigation `i3c/ctrl-c/` (lost wake-up on the prompt read, correction proposed); D5/D8 activity definition comments and `identity_tests/test_activity_definition.py`; D7 decision recorded; AC-60 reconciled.
 
@@ -148,7 +149,7 @@
 | Direction | IDs | State |
 |---|---|---|
 | Incoming (PO → DEV) | COORD-20261214-PO-004–014, COORD-20261215-PO-001/002, COORD-20261216-PO-001–006, COORD-20261217-PO-001–011, COORD-20261218-PO-001/002, COORD-20261219-PO-001–004, COORD-20261220-PO-001–010, COORD-20261221-PO-001–012, COORD-20261222-PO-001–026 | PO-025 answered in DEV-071 to DEV-074 (in order); PO-026 next (DEV-075); WP-075 survey of 2026-12-23 recorded at `5ba6ebb` |
-| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–063 (reviewed by PO), COORD-20261222-DEV-064–067 (reviewed by PO), COORD-20261222-DEV-068–070 (reviewed by PO), COORD-20261223-DEV-071–074 | DEV-071 to DEV-074 open; awaiting PO review |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004–013, COORD-20261215-DEV-014, COORD-20261216-DEV-015–018, COORD-20261217-DEV-019–028 (reviewed by PO), COORD-20261218-DEV-029/030 (reviewed by PO), COORD-20261219-DEV-031–033 (reviewed by PO), COORD-20261220-DEV-034–042 (reviewed by PO), COORD-20261221-DEV-043–053 (reviewed by PO), COORD-20261222-DEV-054–063 (reviewed by PO), COORD-20261222-DEV-064–067 (reviewed by PO), COORD-20261222-DEV-068–070 (reviewed by PO), COORD-20261223-DEV-071–075 | DEV-071 to DEV-075 open; awaiting PO review |
 
 ## Required approvals and decisions
 
@@ -161,6 +162,7 @@
 | SEC-009 / CVE-2026-120664 | New High in the app base image's Debian OpenSSL 3.5.10-1~deb13u1 (`wont-fix`) since the Grype database of 2026-12-23; app-image scan steps fail on both platforms from `3641d1f`; no disposition added | PO (DEV analyses and proposes on request) |
 | WP-009 / DEV-073 | Design review of the F-072 correction with D12; D-3 age v1.4.0 as host prerequisite (human dependency decision) | PO / human owner |
 | WP-010 / DEV-074 | Review the F-074 correction and the refreshed index | PO |
+| WP-011 / DEV-075 | Design review of the asset identity note; decisions W-1 to W-9 (W-1 IDNA 2008 library is a dependency decision) | PO / human owner (W-1) |
 | WP-004 / DEV-059 | Review F-060/F-061; decide the `--declare-lost` path (name, extra confirmation) and the lifetime of the `.lost-<attempt>.xid` record | PO |
 | WP-005 / DEV-060 | Review the host-only repair (H1–H8); decide repair of a must-re-enrol target, the two event actions, and whether the R15 report must be on record | PO |
 | WP-006/007/008 / DEV-060 | Decide the insert guard and host-only list, role names, `client_address` minimisation, retention summary event; P1–P9 with a standard-library wrapper, egress filter for public ACME, `ocsp_stapling off` for files certificates, CIDR authorisation owner; access-log format, structured logs, health/metrics exposure, job runner | PO |
@@ -245,8 +247,8 @@
 
 ## Next action
 
-**PO:** review of COORD-20261223-DEV-071 to DEV-074 (PO-025).
-**DEV:** PO-026 WP-011 offline asset identity discovery (DEV-075); no implementation beyond the PO assignments; O1 only after a PO assignment.
+**PO:** review of COORD-20261223-DEV-071 to DEV-075 (PO-025, PO-026); SEC-009 decision on CVE-2026-120664.
+**DEV:** no further assigned work after DEV-075; no implementation beyond the PO assignments; O1 only after a PO assignment.
 
 ## Snapshot maintenance
 
