@@ -953,7 +953,7 @@ note "F-076: OpenSSL objects mapped by every gunicorn process of the EXACT produ
 note "server runs without TLS and no app connection uses TLS, so libpq performs no certificate validation (settings set no"
 note "sslmode; the container has no PGSSL* variable)"
 step bash -c "docker exec -i '$PW-app-1' python -I -B - maps < '$REPO/deploy/security/openssl-inventory.py'"
-step bash -c "docker exec '$PW-db-1' psql -X -q -U aegis_bootstrap -d postgres -Atc \"select 'ssl=' || current_setting('ssl'); select 'app connections ' || count(*) || ', with TLS ' || count(*) filter (where s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) where a.application_name = 'aegis'\" | tee /dev/stderr | grep -qx 'ssl=off'"
+step bash -c "o=\$(docker exec '$PW-db-1' psql -X -q -U aegis_bootstrap -d postgres -Atc \"select 'ssl=' || current_setting('ssl'); select 'app connections ' || count(*) || ', with TLS ' || count(*) filter (where s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) where a.application_name = 'aegis'\") || exit 1; printf '%s\n' \"\$o\"; printf '%s\n' \"\$o\" | grep -qx 'ssl=off'"
 step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^PGSSL' && exit 1; echo 'no PGSSL* variable in the app container'"
 note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
 note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
@@ -1904,7 +1904,7 @@ step traced ctc release-add "$REL/$PRODUCT"
 for r in db proxy proxy-init; do step expect_in_log "pulling the $r image docker.io/library/.* through Compose"; done
 step compose_pulled db proxy proxy-init
 step image_count 4
-step bash -c "for r in '$DB_REF' '$PROXY_REF' '$PI_REF'; do d=\${r##*@}; n=\${r%%:*}; n=\${n#docker.io/library/}; docker image inspect \"\$r\" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}' | tee /dev/stderr | grep -q \"\\\"\$n@\$d\\\"\" || exit 1; done 2>&1; echo 'each runtime image is known by its pinned repository digest'"
+step bash -c "for r in '$DB_REF' '$PROXY_REF' '$PI_REF'; do d=\${r##*@}; n=\${r%%:*}; n=\${n#docker.io/library/}; o=\$(docker image inspect \"\$r\" --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}') || exit 1; printf '%s\n' \"\$o\"; printf '%s\n' \"\$o\" | grep -q \"\\\"\$n@\$d\\\"\" || exit 1; done 2>&1; echo 'each runtime image is known by its pinned repository digest'"
 note "Tested official images: pinned index digest and this platform's manifest digest"
 step pin_digests "$DB_REF" "$PROXY_REF" "$PI_REF" "$FDB_REF"
 step bash -c "docker images --digests --format '{{.Repository}}:{{.Tag}} {{.Digest}} {{.ID}}'"

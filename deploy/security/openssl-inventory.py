@@ -45,6 +45,10 @@ SSL_SONAMES = ("libssl.so.3", "libcrypto.so.3")
 EXPECTED_DEPENDANTS = (
     r"/usr/lib/[\w-]+-linux-gnu/libssl\.so\.3",
     r"/usr/lib/[\w-]+-linux-gnu/libpq\.so\.5(\.\d+)*",
+    # libpq's own Debian dependencies (LDAP service lookup, SASL, Kerberos SPAKE pre-authentication plugin)
+    r"/usr/lib/[\w-]+-linux-gnu/libldap\.so\.2(\.\d+)*",
+    r"/usr/lib/[\w-]+-linux-gnu/libsasl2\.so\.2(\.\d+)*",
+    r"/usr/lib/[\w-]+-linux-gnu/krb5/plugins/preauth/spake\.so",
     r"/usr/lib/[\w-]+-linux-gnu/ossl-modules/legacy\.so",
     r"/usr/lib/[\w-]+-linux-gnu/engines-3/\w+\.so",
     r"/usr/bin/openssl",
