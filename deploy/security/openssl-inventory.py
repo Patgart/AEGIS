@@ -19,9 +19,12 @@ and runs it with /opt/venv/bin/python -I -B under --network none, --read-only, -
           - TLS client modules imported by the product code under /app/src;
           - ordinary certificate validation through Python's ssl module (Debian copy) on loopback:
             untrusted issuer and wrong host name are refused, a trusted chain is accepted.
-  scan <grype.json> <sbom.cdx.json>  (on the host) every match of the scanner report on an OpenSSL component, per copy:
+  scan <grype.json> <sbom.cdx.json> [control]  (on the host) every match of the scanner report on
+          an OpenSSL component, per copy:
           vulnerability, severity, package type, purl, matcher and the identifiers the scanner searched
-          by, and the OpenSSL components of the scanned SBOM that have no match at all.
+          by, the OpenSSL components of the scanned SBOM that have no match at all, and every match on a
+          generic (non-Debian) OpenSSL component with the CPEs searched and the affected-version constraint;
+          with "control" (the K1 positive control report) such a match is required.
   maps    run in a RUNNING app container (docker exec): for every gunicorn process, which OpenSSL
           objects are mapped (Debian libssl/libcrypto, the wheel's _rust module, providers), with
           a positive control in this process.
@@ -392,7 +395,7 @@ def maps() -> None:
 # --- scan ------------------------------------------------------------------------------------
 
 
-def scan(report_path: str, sbom_path: str) -> None:
+def scan(report_path: str, sbom_path: str, control: bool = False) -> None:
     import json
 
     with open(report_path) as fh:
@@ -442,6 +445,33 @@ def scan(report_path: str, sbom_path: str) -> None:
         )
     check(bool(comps), "the scanned SBOM has OpenSSL components")
     out("components with any match", sorted(matched))
+    # Upstream (non-Debian) matches: how the scanner matched a generic OpenSSL component (CPE or package URL) and
+    # with which affected-version constraint; with "control", the positive control must produce such matches.
+    generic = []
+    for m in report["matches"]:
+        a, v = m["artifact"], m["vulnerability"]
+        if a["name"] != "openssl" or a.get("type") == "deb":
+            continue
+        for d in m.get("matchDetails", []):
+            by, found = d.get("searchedBy") or {}, d.get("found") or {}
+            generic.append(
+                (
+                    v["id"],
+                    v.get("severity"),
+                    a["version"],
+                    d.get("type"),
+                    by.get("namespace") or found.get("namespace"),
+                    ",".join(by.get("cpes") or found.get("cpes") or []),
+                    found.get("versionConstraint"),
+                )
+            )
+    out("generic openssl matches", len(generic))
+    for g in sorted(generic):
+        if g[0] == "CVE-2026-120664" or len(generic) <= 20:
+            out("generic openssl match", " | ".join(str(x) for x in g))
+    out("CVE-2026-120664 among generic matches", any(g[0] == "CVE-2026-120664" for g in generic))
+    if control:
+        check(bool(generic), "positive control: the generic OpenSSL component is matched by the scanner")
 
 
 def main(argv: list[str]) -> int:
@@ -452,8 +482,8 @@ def main(argv: list[str]) -> int:
         copies_and_dependants()
         python_paths()
         tls_validation()
-    elif len(argv) == 4 and argv[1] == "scan":
-        scan(argv[2], argv[3])
+    elif len(argv) in (4, 5) and argv[1] == "scan" and argv[4:] in ([], ["control"]):
+        scan(argv[2], argv[3], control=argv[4:] == ["control"])
     elif argv[1:] == ["maps"]:
         maps()
     else:

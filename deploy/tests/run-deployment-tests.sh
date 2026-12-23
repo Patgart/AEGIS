@@ -1697,6 +1697,9 @@ step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-
 cp "$SCR/app-k1-control.cdx.json" "$SCR/app-k1-control.grype.json" "$SCR/app-k1-unrecognised.grype.json" "$LOGS/" 2>/dev/null
 step sha256sum "$LOGS/app-k1-control.cdx.json" "$LOGS/app-k1-control.grype.json" "$LOGS/app-k1-unrecognised.grype.json"
 step "${K1INV[@]}" scanned "$SCR/app-k1-control.cdx.json" "$SCR/app-k1-control.grype.json"
+note "F-076: the same per-copy listing for the positive control report: which CVEs and affected-version constraints the"
+note "scanner holds for a generic OpenSSL component (CPE cpe:2.3:a:openssl:openssl), and whether CVE-2026-120664 is among them"
+step python3 -I -B "$REPO/deploy/security/openssl-inventory.py" scan "$SCR/app-k1-control.grype.json" "$SCR/app-k1-control.cdx.json" control
 step "=1" "${K1INV[@]}" scanned "$SCR/app-k1-unrecognised.cdx.json" "$SCR/app-k1-unrecognised.grype.json"
 note "F-069: a match on another openssl does not count: the control component against the real scan of the merged SBOM"
 note "(whose only openssl matches are the Debian package) is not scanned; a control from a component without identifiers is refused"
