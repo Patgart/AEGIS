@@ -330,11 +330,11 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] ADM-008 — D/T: restore including credentials and files.
   - [ ] Approve consistent DB/file/key backup design; restore on fresh installation.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
-- **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
+- **Required approvals / ADRs:** Human owner approved age under DEC-031/034 D3, [COORD-20261223-PO-004](AGENT_COORDINATION.md#coord-20261223-po-004--age-dependency-approved). DEV to document delivery and recovery design for PO review.
 - **Implementation reference:** Pending.
 - **Verification evidence:** PO-001 verified 39 fixtures and 27, 42 and 69 case suites. Additional quarantine checks failed. No live restore.
 - **Review decision and revision:** DEV-073 discovery reviewed at `65915e05c3542ea8b04cd6d6dd1ff41cac8371a89de260bf857b7fce7931e670`. See DEC-031/034.
-- **Remaining risks / blockers:** F-077, human D3 decision, O1 paths, WP-008 and PO design approval.
+- **Remaining risks / blockers:** F-077, delivery design, O1 paths, WP-008 and PO design approval.
 
 ### WP-010 — Foundation release gate
 

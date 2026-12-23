@@ -194,6 +194,10 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-23 — Backup key custody
+
+RSK-017 remains open. [COORD-20261223-PO-004](AGENT_COORDINATION.md#coord-20261223-po-004--age-dependency-approved) resolves selection of age only. Loss of every usable recipient identity would prevent recovery. DEV must document independently protected recovery identities, rotation with retained archive access, and restore drills covering key loss and reader compatibility. Preserve D12 origin checks. No rating change.
+
 ### 2026-12-23 — OpenSSL, recovery and asset visibility
 
 [PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) records F-076 High against RSK-018/021. SEC-009 failed for Debian OpenSSL on both platforms. Also review the separately bundled copy under DR-19. Until DEV supplies exact build evidence and PO reviews it, preserve the gate. No applicability ruling or residual risk acceptance. F-018 remains exclusively WP-075/v1.0 after the unsuccessful 23 December candidate search.

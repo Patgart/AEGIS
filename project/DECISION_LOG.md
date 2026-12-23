@@ -197,6 +197,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-031/034 — D3 age dependency approved (2026-12-23 UTC)
+
+- **Authority:** Human project owner explicitly approved age as the AEGIS backup encryption dependency. PO recorded this at 2026-12-23T09:55:35Z against `5c435d8c07f7d99d7b0df5e46dc3c06da1c7c26784a498cb89c75bcab21aaf20`. This resolves WP-009 D3 (E1) and supersedes earlier pending entries. See [COORD-20261223-PO-004](AGENT_COORDINATION.md#coord-20261223-po-004--age-dependency-approved).
+- **Scope and rationale:** Use age for encrypted full, database and configuration backups and independent recovery under ADM-008. The maintained format avoids custom archive encryption and supports recovery without a running AEGIS installation. No permanent service required.
+- **Implementation decisions:** [DEV evaluation](https://github.com/Patgart/AEGIS/blob/1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121/docs/architecture/wp-009-evidence/e1-age/README.md) used v1.4.0. Select and verify the actual pin under DEC-056. Host installation versus an on-demand tool container remains a PO design decision. Preserve Compose simplicity and an independently usable recovery path.
+- **Acceptance evidence:** Verify provenance, licences, notices, SBOM, scans, amd64 and arm64 execution, reader compatibility for retained backups, failure disposal and independent restore. Document offline identity custody, redundancy, rotation and loss. D12 origin checks still apply. No implementation acceptance, risk exception or deployment authorisation.
+
 ### DEC-056/059/060 — Application image and official image gates (2026-12-23 UTC)
 
 PO reviewed [PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) at `1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121`. Retain the SEC-009 High gate as F-076 for the application image. [OpenSSL](https://openssl-library.org/news/vulnerabilities-3.5/#CVE-2026-120664) rates CVE-2026-120664 Low and lists both 3.5.10 and 4.1.1 in affected ranges. [Debian](https://security-tracker.debian.org/tracker/CVE-2026-120664) lists trixie security 3.5.10-1~deb13u1 as vulnerable with remediation postponed. Scanner severity, version match and actual exposure are separate questions. Require evidence for each copy and platform before any disposition. No suppression, exception, dependency change or risk acceptance.
@@ -205,7 +212,7 @@ After each DEV-071–075 review, 0 applicable Critical and 1 High. Hold new WP i
 
 ### DEC-029/031/034 — Isolated controls and custody (2026-12-23 UTC)
 
-PO accepts ADR-034 D7 corrections in the isolated profile at `c88e3b941134a6751328fea65b7a39e9b6eba6bbdd94aa86d0eb6b88d2af90e0` with the fixture correction `3641d1f59934b61bfc07b0229b38cf7bd4153fd04e13b3f65ef46aaec24f2239`. Production wiring and public API remain gated. Accept DEV-073 D12 separation of duties. Operators enforce independent off-host write control. The product must check what it can observe, refuse unavailable or conflicting trust evidence and document the independent custody requirement and its verification limits. Never infer independent write control from identical content. D3 age adoption remains pending human approval.
+PO accepts ADR-034 D7 corrections in the isolated profile at `c88e3b941134a6751328fea65b7a39e9b6eba6bbdd94aa86d0eb6b88d2af90e0` with the fixture correction `3641d1f59934b61bfc07b0229b38cf7bd4153fd04e13b3f65ef46aaec24f2239`. Production wiring and public API remain gated. Accept DEV-073 D12 separation of duties. Operators enforce independent off-host write control. The product must check what it can observe, refuse unavailable or conflicting trust evidence and document the independent custody requirement and its verification limits. Never infer independent write control from identical content. D3 was pending at review and was subsequently resolved by COORD-20261223-PO-004.
 
 ### DEC-061 — WP-011 asset identity design (2026-12-23 UTC)
 

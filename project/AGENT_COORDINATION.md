@@ -352,10 +352,11 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261223-PO-004 | Decision Response | PO → DEV | WP-009 | P0 | Resolved | Human owner approved age for backup encryption. Apply in PO-003 design corrections. |
 | COORD-20261223-PO-001 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-071–075 reviewed. F-072–075 closed in scope. |
 | COORD-20261223-PO-002 | Evidence Assignment | PO → DEV | WP-002 | P0 | Open | F-076 application image and both OpenSSL copies first. |
 | COORD-20261223-PO-003 | Correction Assignment | PO → DEV | WP-009/011 | P0 | Open | F-077 and F-078 offline corrections. |
-| COORD-20261222-PO-024 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-068–070 reviewed. D3 awaits human approval. |
+| COORD-20261222-PO-024 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-068–070 reviewed. D3 resolved by COORD-20261223-PO-004. |
 | COORD-20261222-PO-025 | Correction Assignment | PO → DEV | v0.1 | P0 | Resolved | F-073 first, then F-075, F-072 and F-074. |
 | COORD-20261222-PO-026 | Discovery Assignment | PO → DEV | WP-011 | P0 | Resolved | Offline asset identity design only. |
 | COORD-20261222-PO-020 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-066/067 reviewed, F-069/070 closed in scope. |
@@ -2707,6 +2708,12 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - WP-009 F-077. Require positive bounded byte counts and limits consistent with the named archive members and trusted resource budget. Reject impossible observations at preflight and cutover across all kinds. Test exact limit, overflow, negative, zero and failure disposal. Re-run all four suites. Document operator custody checks and what the product can actually verify.
 - WP-011 F-078. Centralise missing and hidden asset handling. Test pairwise results, no state changes, no identifying details or asset events for all actor-facing operations. Apply DEC-061 in the design, WP-005 registry proposal and matrix, including confirmation, exclusion, permission and namespace boundaries. Re-run case and property checks. No schema, new library, API, production wiring, real data or active assessments.
 - Separate revision-specific handoffs with commands, before/after results, environment, failures, skips, inventory and operator impact. Keep WP-012 and dependent implementation gated.
+
+### COORD-20261223-PO-004 — age dependency approved
+
+- **Created (UTC):** 2026-12-23T09:55:35Z. PO → DEV, WP-009 v0.1, P0 Resolved. Human owner approved age as the backup encryption dependency (ADM-008, DEC-031/034 D3 E1). No further dependency approval needed for age in this scope.
+- **DEV:** As part of PO-003 after F-076 evidence, update the discovery note, proposed ADR and docs/THIRD_PARTY.md to distinguish approved selection from installation. Preserve historical evaluation evidence. Compare a verified host binary and an on-demand tool container for Compose simplicity, independent recovery, upgrades and rollback. Recommend a delivery method and supported reader policy. Include both architectures, provenance, scans, key custody and recovery tests in the plan.
+- **Limits:** Existing offline scope and order stand. No installation or runtime pin change in this assignment. F-077, O1 paths, WP-008 quiescence and PO design review still precede WP-009 implementation.
 
 ## 14. Maintenance rules
 

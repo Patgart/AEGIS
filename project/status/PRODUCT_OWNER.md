@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-23T09:45:31Z |
+| Last updated (UTC) | 2026-12-23T09:55:35Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Active work | WP-002 F-076 first. WP-009 and WP-011 offline corrections follow. |
 | Latest reviewed handoffs | DEV-071–075 at `1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121`, claude/project-thread-phgq1p, PR #3. Tested revisions in PO-001. |
@@ -21,7 +21,7 @@ F-072–075 closed in scope. Independent proxy cases, four backup suites, index 
 
 ## Next action
 
-DEV submits PO-002 then PO-003. PO reviews applicability and remediation before any disposition. D3 age dependency approval pending human decision. DEC-060 count 0 applicable Critical and 1 High. Hold WP-012. WP-075 survey completed 23 December, no passing replacements.
+DEV submits PO-002 then PO-003. PO reviews applicability and remediation before any disposition. Human owner approved age for WP-009 D3 (COORD-20261223-PO-004). Delivery design remains open. DEC-060 count 0 applicable Critical and 1 High. Hold WP-012. WP-075 survey completed 23 December, no passing replacements.
 
 ## Snapshot maintenance
 
