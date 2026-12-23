@@ -1,0 +1,14 @@
+$ (same command, run 2)
+PASS account admission across processes: 64 concurrent attempts from 8 processes: verifications started=10 (limit 10)
+PASS address admission: 100 concurrent attempts, 20 accounts, one address: started=30 (limit 30); another address: verified
+PASS MFA context attempts: 32 concurrent codes on one context: checked=5 (limit 5)
+PASS reset only after completed sign-in: 11th attempt: refused; after reset: verified
+PASS same-window saturation: admitted=1030 (expected 1030); per window {'2030-01-01T00:00Z': {'account': 50, 'address': 1000, 'address-overflow': 1, 'overflow-attempts': 30}}
+PASS boundary rollover: admitted 700+700; per window {'2030-01-01T00:00Z': {'account': 50, 'address': 700}, '2030-01-01T00:15Z': {'account': 50, 'address': 700}}; whole table {'account': 100, 'address': 1400}
+PASS saturation in two windows: admitted 1030+1030; per window {'2030-01-01T00:00Z': {'account': 50, 'address': 1000, 'address-overflow': 1, 'overflow-attempts': 30}, '2030-01-01T00:15Z': {'account': 50, 'address': 1000, 'address-overflow': 1, 'overflow-attempts': 30}}
+PASS expiry at an explicit instant: deleted=510 (expected 510), second run deleted=0; kept {'2029-12-31T23:45Z': {'address': 10}, '2030-01-01T00:00Z': {'address': 10}}
+PASS (control behaves as expected) control: naive count-then-record: naive count-then-record: verifications started=64 (limit 10)
+PASS (control behaves as expected) control: legacy whole-table assertion: rollover state {'account': 100, 'address': 1400}; legacy assertion holds: False
+PASS (control behaves as expected) control: cap over the whole table: mutation whole_table_cap: check failed (detected): admitted 1030+30; per window {'2030-01-01T00:00Z': {'account': 50, 'address': 1000, 'address-overflow': 1, 'overflow-attempts': 30}, '2030-01-01T00:15Z': {'account': 30, 'address-overflow': 1, 'overflow-attempts': 30}}
+PASS (control behaves as expected) control: wall-clock window: mutation wall_clock_window: check failed (detected): admitted 700+330; per window {'2026-12-23T22:45Z': {'account': 50, 'address': 1000, 'address-overflow': 1, 'overflow-attempts': 30}}; whole table {'account': 50, 'address': 1000, 'address-overflow': 1}
+throttle admission probe: PASS

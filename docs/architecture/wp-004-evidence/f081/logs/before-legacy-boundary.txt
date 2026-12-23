@@ -1,0 +1,3 @@
+$ cd backend && uv run --locked python -I ../docs/architecture/wp-004-evidence/f081/reproduce_before.py "<DSN>" <06eed6f throttle-admission.py>   (recorded with an equivalent shell wrapper: wait until 3 s before the boundary, then retention_and_cap())
+boundary 2026-12-23T23:00:00Z; legacy probe 06eed6f99a3f2a45c242cf88382469cb8bddfe44968cfb32229a19db0f6db8dc
+22:59:57.264260..23:00:04.795563 FAIL retention and address cap: expired rows deleted=500; after 1400 distinct addresses: {'account': 100, 'address': 1400}
