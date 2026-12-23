@@ -36,8 +36,8 @@ The development-only variant (`build-image.sh … binary`, never a release artif
 
 | Component | Version | Where | Licence | Inventory |
 |---|---|---|---|---|
-| **OpenSSL in the cryptography wheel** | 4.1.1 (1 Dec 2026) | Linked statically into `cryptography/hazmat/bindings/_rust.abi3.so` | Apache-2.0 | Not catalogued by Syft. Recorded explicitly in `/app/k1.cdx.json` and merged into the image SBOM with a `cryptography -> openssl` dependency ([ADR-034 D4](adr/ADR-034-local-identity-enrolment-and-sessions.md), [k1-runtime evidence](architecture/wp-004-evidence/k1-runtime/README.md)). Patched only by a new cryptography release. |
-| **System OpenSSL (Debian libssl3t64)** | 3.5.10-1~deb13u1 | Base image; used by Python's `ssl` module | Apache-2.0 | Catalogued by Syft as Debian packages; patched by base image or Debian updates |
+| **OpenSSL in the cryptography wheel** | 4.1.1 (1 Dec 2026) | Linked statically into `cryptography/hazmat/bindings/_rust.abi3.so` | Apache-2.0 | Not catalogued by Syft. Recorded explicitly in `/app/k1.cdx.json` and merged into the image SBOM with a `cryptography -> openssl` dependency ([ADR-034 D4](adr/ADR-034-local-identity-enrolment-and-sessions.md), [k1-runtime evidence](architecture/wp-004-evidence/k1-runtime/README.md)). Patched only by a new cryptography release. Affected by CVE-2026-120664 (fixed upstream in 4.1.2, 26 Jan 2027) but **not matched by Grype**; no code path reaches its verifier ([F-076 evidence](architecture/wp-002-evidence/f076/README.md)). |
+| **System OpenSSL (Debian libssl3t64)** | 3.5.10-1~deb13u1 | Base image; used by Python's `ssl` module | Apache-2.0 | Catalogued by Syft as Debian packages (`libssl3t64`, `openssl`, `openssl-provider-legacy`); patched by base image or Debian updates. CVE-2026-120664: scanner High, project Low (DEC-062), Debian fix postponed; dependants, verify callbacks and scan identifiers in the [F-076 evidence](architecture/wp-002-evidence/f076/README.md) |
 | Base image `python:3.14-slim-trixie` | `@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e` | Every app image layer below `/opt/venv` | PSF-2.0 (CPython) plus Debian package licences | Pinned in [`deploy/image/Dockerfile`](../deploy/image/Dockerfile). Full OS package list: base SBOM (`base-image.cdx.json`) generated per run in deploy suite section 90 |
 | Debian `libpq5` | 17.12-0+deb13u1 | Installed on the base, `apt-mark hold` | PostgreSQL licence | [`deploy/image/libpq5.version`](../deploy/image/libpq5.version); pulls its Debian dependencies (Kerberos, SASL libraries) |
 | Debian security updates | `login.defs`, `passwd` 1:4.17.5-0+deb13u1 | Installed over the base | Debian package licences | [`deploy/image/debian-updates.txt`](../deploy/image/debian-updates.txt) |
@@ -103,6 +103,7 @@ From [`docs/installation/deployment.md` section 1](installation/deployment.md#1-
 - G-4: transitive licences of the 237 frontend development packages are summarised from the lock file's `license` fields and not individually reviewed (never shipped).
 - G-5: host prerequisites are version floors, not pins; the operator's Docker, Python and OpenSSH builds are outside AEGIS's inventory.
 - G-6: the two official runtime images fail the SEC-009 gate (F-018); they are listed here as pulled, not as accepted.
+- G-7: the app image fails its SEC-009 scan gate on CVE-2026-120664 (Debian OpenSSL 3.5.10, scanner High, project Low under DEC-062, F-076 open); no disposition, no fixed package yet. The bundled OpenSSL 4.1.1 is affected by the same advisory but is not matched by the scanner: a known scanner miss, recorded in the [F-076 evidence](architecture/wp-002-evidence/f076/README.md) section 5.
 
 ## 9. Operator-facing impact (for the PO's install and upgrade guide)
 
