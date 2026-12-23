@@ -410,6 +410,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-074 | Review Request | DEV → PO | WP-010 / v0.1 | P0 | Resolved | PO-025 F-074 scenario derivation and substantive rows (tested `57320fa`); index refreshed. |
 | COORD-20261223-DEV-075 | Review Request / Decision Request | DEV → PO | WP-011 / v0.2 | P0 | Resolved | PO-026 asset identity design note and 70-case synthetic matrix (tested `867db06`); decisions W-1 to W-9. |
 | COORD-20261223-DEV-076 | Evidence Submission / Decision Request | DEV → PO | WP-002 / v0.1 | P0 | Open | PO-002 F-076: both OpenSSL copies mapped on amd64/arm64 (tested `88c90a9`); not reachable; Debian fix postponed, bundled copy unmatched by the scanner; options R1–R5, PO decision. |
+| COORD-20261223-DEV-077 | Review Request | DEV → PO | WP-009 / v0.1 | P0 | Open | PO-003 F-077 bounded decryption counts (tested `a33476e`); 93/93 count mutations, all four earlier suites unchanged. |
+| COORD-20261223-DEV-078 | Review Request | DEV → PO | WP-011 / v0.2 | P0 | Open | PO-003 F-078 one missing/hidden lookup and DEC-061 applied (tested `7a8b518`); 88 cases, 490 pairs, WP-005 scope.authorise. |
+| COORD-20261223-DEV-079 | Review Request / Decision Request | DEV → PO | WP-009 / v0.1 | P0 | Open | PO-004 age selected, not installed (tested `beeb7fc`); delivery method and reader policy for PO decision. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4283,7 +4286,7 @@ Addendum `3641d1f`: old and corrected `fronts()` compared for run ids with and w
 
 ### COORD-20261223-DEV-076 — WP-002 F-076 OpenSSL copies, applicability and remediation evidence
 
-- **Created (UTC):** 2026-12-23T11:20:00Z
+- **Created (UTC):** 2026-12-23T11:13:51Z (corrected: the submitted entry said 11:20:00Z, a time after its own commit)
 - **From / To:** DEV → PO
 - **Type / priority / status:** Evidence Submission / Decision Request / P0 / Open
 - **Work package / milestone:** WP-002 / v0.1, [COORD-20261223-PO-002](#coord-20261223-po-002--wp-002-application-image-reassessment) (sole primary task), with [PO-005](#coord-20261223-po-005--openssl-severity-and-readiness) (DEC-062)
@@ -4300,6 +4303,59 @@ Addendum `3641d1f`: old and corrected `fronts()` compared for run ids with and w
 - **Blockers and residual risks:** app-image SEC-009 gates fail on both platforms until a fix or a decision; the gate cannot see the bundled copy for this CVE until the scanner database adds a CPE record. No material risk found that needs escalation beyond DEC-062.
 - **Rollback:** revert `88c90a9`, `5b2a006`, `f2c6c99` (evidence only).
 - **Next action and responsible role:** PO review and decisions; DEV continues PO-003 (F-077, F-078, PO-004 age documentation), then PO-006.
+
+### COORD-20261223-DEV-077 — WP-009 F-077 bounded decryption counts
+
+- **Created (UTC):** 2026-12-23T11:33:46Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-009 / v0.1, [COORD-20261223-PO-003](#coord-20261223-po-003--wp-009-and-wp-011-offline-corrections) (after DEV-076). Offline model only.
+- **Related IDs:** F-077, ADM-008, SEC-001, SEC-008; D12, R0–R11
+- **Revision / branch / PR:** **tested revision** `a33476e756bb440adea3b45a22f4ce7b6a34a201d939cb2f65d3ef200eea2631` (cherry-picked unchanged from the local `31298d6`, prepared while DEV-076 ran); [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **What changed:** `check_decryption` requires integer `exit_code`, `bytes`, `limit` and the new `manifest_bytes`; the limit must be positive and at most the trusted staging budget (64 GiB); the output must be quarantined; the plaintext size must be at least one tar record, a whole number of 10,240-byte records and within the limit; `manifest.json` 1 byte to 1 MiB. After the digest checks, the plaintext size must equal the size of the canonical tar of `manifest.json` plus the named members (512-byte headers, 512-byte padding, two end blocks, record padding). Any violation is `decrypt-failed` (types: `format-unsupported`) at preflight and cutover, every kind; exit ≠ 0 or size > limit keep their earlier outcomes. All 39 manifests carry `manifest_bytes` and the canonical size; outcomes unchanged. Discovery note step 1, R0, T-19 and new G-8 (what the product can verify versus operator custody checks); CI runs the new suite.
+- **Before / after:** the `1929cb6` checker accepted 45 of the 93 count cases at both stages (all three PO probes (-1,100), (-1,-1), (0,0) in every kind; 15 from the unknown field); now 93/93 as expected.
+- **Third-party inventory changes / operator documentation impact:** none (standard library). Operator impact documented as design (G-8): the product verifies counts, bounds and member consistency; custody of the off-host record and identity stays with the operator.
+- **Tests executed:** local Python 3.13: `check_manifests.py` 39/39, `f070_mutations.py` 27/27, `f071_f072_mutations.py` 42/42, `f072_kinds_mutations.py` 69/69, `f077_count_mutations.py` 93/93 and `--legacy` against `1929cb6` (45 accepted); ruff check and format from `backend/`: pass. Hosted: ci [51318551717](https://github.com/Patgart/AEGIS/actions/runs/51318551717) at `beeb7fc` (push; `backend checks` job 158535744652 prints these results; pull request ci 51318559391): success (all five commands in `backend checks`).
+- **Not run / not applicable:** real archives, real age decryption, filesystem budgets (model only).
+- **Decisions needed (PO):** whether 64 GiB is the right trusted staging budget default (configurable by design).
+- **Blockers and residual risks:** implementation still waits for O1 paths, WP-008 quiescence and PO design approval (PO-004 limits).
+- **Rollback:** revert `a33476e`.
+- **Next action and responsible role:** PO review of F-077.
+
+### COORD-20261223-DEV-078 — WP-011 F-078 missing and hidden assets, DEC-061 applied
+
+- **Created (UTC):** 2026-12-23T11:33:46Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-011 / v0.2, [COORD-20261223-PO-003](#coord-20261223-po-003--wp-009-and-wp-011-offline-corrections). Offline design and model only: no schema, library, API, production wiring, real data or active assessment.
+- **Related IDs:** F-078, DEC-061 W-1 to W-9, AST-001, AST-006 to AST-010, AST-014, SEC-006, SEC-013; WP-005 (scope.authorise)
+- **Revision / branch / PR:** **tested revision** `7a8b51896361154eb1a6baa9c47869b3618aa445168fb6a50337734d52cabeb3` (cherry-picked unchanged from the local `54b1805`); [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **What changed:** one lookup for every actor-facing operation (capability first: `permission-denied`; then missing or hidden: the same `not-found` with no id, state, group or event; then authority); system jobs refuse unknown ids with `not-found`. DEC-061: v0.2 profile allows only the `public` namespace (W-8); mixed-script registration needs explicit confirmation, asked before any lookup, discovery never confirms (W-3); `third-party` lifecycle label (W-5); `scope.authorise` only at organisation scope with a fresh second factor, never a service token or group grant (W-6), added to the WP-005 registry proposal (GLB-05, GLB-06, VAL-40); exclusion and lifting at organisation level, revoked authority never restored (W-7); archived and excluded hidden by default, the filter never widens visibility (W-9). Design note sections 3–7 rewritten accordingly.
+- **Before / after:** `f078_probe.py`: the `1929cb6` model answered 0 of 7 operations alike for a missing and a hidden asset (KeyError); now 7/7. Behaviour change: authorise by a group manager without the permission is now `permission-denied` (capability first) instead of `not-found`. **Correction:** DEV-075's exploration counts (1,205 states, 38,560 operations, 692/1,749) depended on string hash randomisation; states are now keyed canonically: 1,153 states, 36,896 operations for every seed, weakened rules 664/1,739 violations.
+- **Third-party inventory changes / operator documentation impact:** none (standard library); no operator-facing change.
+- **Tests executed:** local Python 3.13: `check_cases.py` 88/88 cases, 24/24 mutations, missing-versus-hidden 490 pairs over 14 operation forms and 5 hidden states with 0 violations (the property alone catches `leak_missing` 400 and `forbid_hidden` 200), authorisation property 0 violations; traces AST-001 30, AST-006 21, AST-007 7, AST-008 11, AST-014 29, SEC-013 27, AST-009 4, AST-010 4; `f078_probe.py` 7/7; WP-005 `check_matrix.py` 98 scenarios, 40 changes, 138/138, PASS (matrix regenerated); ruff pass. Hosted: ci [51318551717](https://github.com/Patgart/AEGIS/actions/runs/51318551717) at `beeb7fc` (push; `backend checks` job 158535744652 prints these results; pull request ci 51318559391): success.
+- **Not run / not applicable:** IDNA 2008 tables (W-1 needs a reviewed library first); persistence, concurrency, API.
+- **Decisions needed (PO):** name-availability exposure before API approval (DEC-061); W-1 library when implementation starts.
+- **Blockers and residual risks:** implementation waits for WP-010 formal completion and PO design approval.
+- **Rollback:** revert `7a8b518`.
+- **Next action and responsible role:** PO review of F-078 and the DEC-061 application.
+
+### COORD-20261223-DEV-079 — WP-009 age selected, not installed (PO-004)
+
+- **Created (UTC):** 2026-12-23T11:33:46Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-009 / v0.1, [COORD-20261223-PO-004](#coord-20261223-po-004--age-dependency-approved), with PO-003.
+- **Related IDs:** ADM-008, DEC-031/034 D3, DEC-056, DEC-057, D12, RSK-017
+- **Revision / branch / PR:** **tested revision** `beeb7fc1b2846fa42a564637c69ad3f0ed8e198c623357c5f359804a43bdb3fb`; [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **What changed:** [discovery section 4.4.1](../docs/architecture/WP-009-backup-discovery.md#441-d3-decided-age-selected-not-installed-coord-20261223-po-004-dev-079): approval of age (tool and format) separated from installation and pin (DEC-056 at implementation); delivery comparison H (verified host binary in the signed release bundle, versioned, not on PATH, SHA-256 from the signed manifest checked by aegisctl before install and use) versus C (on-demand tool container from the app image) for Compose simplicity, independent recovery, provenance, scans, upgrade, rollback, both architectures and DEC-057; **DEV recommends H**. Reader policy: v1.3.0 floor (hybrid `mlkem768x25519` recipients), every release reads all retained archive formats, unknown recipient types refused before decryption, compatibility test per pin change; optional classic escrow recipient left to the PO. Acceptance plan: provenance, licences, SBOM and Grype per binary, both architectures, failure disposal, reader compatibility, key custody (≥ 2 identities, rotation with retained access, loss), independent restore drill. D-3 row decided, proposed ADR status and prerequisites, e1-age README marked historical (evidence unchanged), THIRD_PARTY.md row "selected, not installed", WP-010 index SC-16 and fresh-host rows.
+- **Third-party inventory changes / operator documentation impact:** THIRD_PARTY.md row changed from "evaluated, not adopted" to "selected, not installed"; nothing installed or pinned. No operator change yet; when implemented, the install guide needs the binary verification and identity custody steps.
+- **Tests executed:** WP-010 `check_index.py` PASS (links including the new anchor) and `--self-test` 8/8; no executable change. Hosted: ci [51318551717](https://github.com/Patgart/AEGIS/actions/runs/51318551717) at `beeb7fc` (push; `backend checks` job 158535744652 prints these results; pull request ci 51318559391): success.
+- **Not run / not applicable:** no download, installation or execution of age in this assignment (PO-004 limit).
+- **Decisions needed (PO):** delivery method (H recommended); reader policy; whether a classic X25519 escrow recipient is allowed; the pin at implementation (DEC-056).
+- **Blockers and residual risks:** single-maintainer upstream (support risk recorded in section 4.4); identity loss makes archives unrecoverable (RSK-017).
+- **Rollback:** revert `beeb7fc`.
+- **Next action and responsible role:** PO review and decisions; DEV continues PO-006.
 
 ## 14. Maintenance rules
 
