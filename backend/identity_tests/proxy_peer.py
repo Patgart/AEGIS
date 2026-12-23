@@ -217,7 +217,9 @@ class Fixture:
             except edge.EdgeError:
                 continue
             v4.append(candidate)
-            v6.append(f"fd00:ae9e:{self.run_id[2:6]}:{third:x}::/64")
+            # canonical text (F-073 follow-up): a run id such as "..071b.." must not leave a
+            # zero-padded hextet, or the expected address differs from the recorded one
+            v6.append(str(ipaddress.ip_network(f"fd00:ae9e:{self.run_id[2:6]}:{third:x}::/64")))
             taken.append(candidate)
             if len(v4) == n:
                 return v4, v6
@@ -758,17 +760,20 @@ class Fixture:
 
     # --- scenarios ------------------------------------------------------------------------
     def fronts(self, v4: str, v6: str) -> dict[str, str]:
-        base4 = v4.rsplit(".", 1)[0]
-        base6 = v6.split("::/")[0]
+        net4, net6 = ipaddress.ip_network(v4), ipaddress.ip_network(v6)
+
+        def host(net: Any, n: int) -> str:
+            return str(net.network_address + n)  # canonical text for both families
+
         return {
-            "subnet4": v4,
-            "subnet6": v6,
-            "caddy4": f"{base4}.10",
-            "caddy6": f"{base6}::10",
-            "nginx4": f"{base4}.11",
-            "nginx6": f"{base6}::11",
-            "client4": f"{base4}.40",
-            "client6": f"{base6}::40",
+            "subnet4": str(net4),
+            "subnet6": str(net6),
+            "caddy4": host(net4, 10),
+            "caddy6": host(net6, 0x10),
+            "nginx4": host(net4, 11),
+            "nginx6": host(net6, 0x11),
+            "client4": host(net4, 40),
+            "client6": host(net6, 0x40),
         }
 
     def scenario(self, mode: str, edge_subnets: list[str], front: dict[str, str]) -> None:

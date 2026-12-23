@@ -76,6 +76,15 @@ planned peer `172.31.0.2`, as the view tests do through `REMOTE_ADDR`. H2 now ch
 answer through Caddy carries no addresses and no counter; H3 checks both on loopback inside the
 app container.
 
+**Fixture follow-up (DEV-071 addendum).** Deploy job 158359778862 (arm64, revision `e8832e8`)
+failed N2 in both modes: the fixture wrote the expected IPv6 client address with the random run
+id as text (`fd00:ae9e:071b:...`), while the app records the canonical form (`fd00:ae9e:71b:...`).
+It happens when the run id's third hex digit is 0 (about 1 run in 16) and was latent since
+DEV-068; product behaviour was correct. The fixture now builds every subnet and address with
+`ipaddress` in canonical form ([log](logs/f073-fixture-canonical-ipv6.txt): the old and
+corrected `fronts()` for run ids with and without a leading zero, and the local fixture 42/42).
+Deploy accounting for the corrected revision: [dev-071.md](../../deploy-accounting/dev-071.md).
+
 ## Not verified
 
 - IPv6 locally (the DEV host has no IPv6); IPv6 runs only in CI section 86.
