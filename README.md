@@ -4,7 +4,7 @@ AEGIS is an open-source, self-hosted email and DNS security posture management p
 
 ## Status
 
-AEGIS v0.1 is in development. WP-001 is accepted. Deployment and application work is under review. No supported release is available for installation or upgrade.
+AEGIS v0.1 is in development. WP-001 is accepted. The development image has an [open security scan finding](project/AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery). No supported release is available for installation or upgrade.
 
 ## Installation and upgrades
 
@@ -22,4 +22,4 @@ AEGIS is free software: you can redistribute it and/or modify it under the terms
 
 AEGIS is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
-Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/9351f24c16877f7ed3e6b125167d427fc675cda8d19608cb529857d63ce5e739/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.
+Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.

@@ -197,6 +197,27 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-056/059/060 — Application image and official image gates (2026-12-23 UTC)
+
+PO reviewed [PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) at `1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121`. Retain the SEC-009 High gate as F-076 for the application image. [OpenSSL](https://openssl-library.org/news/vulnerabilities-3.5/#CVE-2026-120664) rates CVE-2026-120664 Low and lists both 3.5.10 and 4.1.1 in affected ranges. [Debian](https://security-tracker.debian.org/tracker/CVE-2026-120664) lists trixie security 3.5.10-1~deb13u1 as vulnerable with remediation postponed. Scanner severity, version match and actual exposure are separate questions. Require evidence for each copy and platform before any disposition. No suppression, exception, dependency change or risk acceptance.
+
+After each DEV-071–075 review, 0 applicable Critical and 1 High. Hold new WP issuance including WP-012. Existing corrections and evidence work may continue. [Survey 51255324846](https://github.com/Patgart/AEGIS/actions/runs/51255324846) satisfies the 23 December recheck. Neither required official image has a passing candidate on both platforms. Keep current official Compose pins. Recheck on upstream rebuild or relevant scanner change and before WP-075. F-018 still gates only WP-075 implementation commit acceptance/integration and v1.0 release.
+
+### DEC-029/031/034 — Isolated controls and custody (2026-12-23 UTC)
+
+PO accepts ADR-034 D7 corrections in the isolated profile at `c88e3b941134a6751328fea65b7a39e9b6eba6bbdd94aa86d0eb6b88d2af90e0` with the fixture correction `3641d1f59934b61bfc07b0229b38cf7bd4153fd04e13b3f65ef46aaec24f2239`. Production wiring and public API remain gated. Accept DEV-073 D12 separation of duties. Operators enforce independent off-host write control. The product must check what it can observe, refuse unavailable or conflicting trust evidence and document the independent custody requirement and its verification limits. Never infer independent write control from identical content. D3 age adoption remains pending human approval.
+
+### DEC-061 — WP-011 asset identity design (2026-12-23 UTC)
+
+PO decisions on DEV-075 at `867db06c33c9bc20a78b7b8de34b8304fce189d464029ffc147e371c74bc8102` for offline design only. Preserve stable identity across states and separate observation, ownership and permission. No schema, library adoption, active checks or implementation approved.
+
+- W-1/W-2 require non-transitional IDNA processing, strict validity and round-trip checks. Reject invisible format characters before mapping. Require reviewed maintained library, version, licence and conformance evidence before adoption. The synthetic codec is insufficient for production.
+- W-3 require warning and explicit confirmation for mixed-script manual registration. Display Unicode and ASCII forms. Never merge by resemblance. Discovery remains unconfirmed.
+- W-4 accept the four contradictory pairs in section 4.6. Defensive does not imply non-mail. W-5 use separate labels for external classification and third-party lifecycle, retaining the AST-014 external state mapping.
+- W-6 approve the proposed global scope.authorise permission in design only, for organisation-wide platform and security administrator defaults, fresh second factor under R13, no service token or group grant. Require WP-005 registry and delegation review before wiring. Permission alone grants no target access. Explicit bounded authorisation and central enforcement still apply.
+- W-7 organisation-level authority and audit for exclusion and lifting. Never restore revoked authority automatically. W-8 public multi-label names only in v0.2. Internal namespace support waits for AST-010. Internal classification is separate. W-9 hide archived and excluded by default. Explicit filters still enforce visibility.
+- Require management authority over both the existing resource and target group. An unavailable name may convey no identity, group or lifecycle detail. Review exposure of name availability before API approval.
+
 ### DEC-029/060 — Proxy verification and readiness (2026-12-22 UTC)
 
 PO reviewed DEV-068 at `6b671ed43d48bdda777ed982243e34f5c243f72c28eb83ebbaa90dec1e37826e`. Under [PO-024–026](AGENT_COORDINATION.md#coord-20261222-po-024--proxy-backup-and-evidence-review) approve ADR-034 D7 direction for one exact address per enabled family using AEGIS_PROXY_PEERS and AEGIS_PROXY_EDGE_SUBNETS. Require consistency with the validated allocation and no ambiguous overwrite (F-073). Approve 405 before identity checks only for methods without handlers in the isolated profile. Retain revision 5, CSRF, challenge, Allow and no-side-effect checks. Approve a process-local counter as an internal diagnostic. A bad request alone must not make service health fail. Missing or invalid trust configuration must still fail closed and be observable. Keep peer addresses out of public health responses. Require effective configuration and live verification before O1.

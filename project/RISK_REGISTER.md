@@ -194,6 +194,12 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-23 — OpenSSL, recovery and asset visibility
+
+[PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) records F-076 High against RSK-018/021. SEC-009 failed for Debian OpenSSL on both platforms. Also review the separately bundled copy under DR-19. Until DEV supplies exact build evidence and PO reviews it, preserve the gate. No applicability ruling or residual risk acceptance. F-018 remains exclusively WP-075/v1.0 after the unsuccessful 23 December candidate search.
+
+F-072–075 closed only for reviewed scopes. RSK-017 still needs trustworthy quarantine observations (F-077) and a real restore. Independent off-host write control remains an operator responsibility. RSK-009 requires uniform hidden and absent asset handling (F-078) and backend isolation proof. Ratings unchanged.
+
 ### 2026-12-22 — Trust configuration, custody and verification
 
 [PO-024–026](AGENT_COORDINATION.md#coord-20261222-po-024--proxy-backup-and-evidence-review) records F-073 for ambiguous peer and header settings in isolated D7. Require consistent allocation and both static and live checks before O1. F-075 weakens confidence in contention verification without proving a service defect. F-074 leaves SC-22 outside automated coverage. DEV owns regression evidence.
@@ -214,7 +220,7 @@ RSK-008/016/017/028 retain existing ratings. F-070 shows a synthetic full set ca
 
 ### F-018 release gate resequencing
 
-RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Confirm a viable trigger for the 23 December monitoring check. WP-010 owns signed-candidate SBOM binding.
+RSK-018 remains open at its current rating. F-018 remains scoped only to WP-075 integration and v1.0 release. Survey preparation logs preserve failed results. Manual dispatch completed on 23 December (51255324846). WP-010 owns signed-candidate SBOM binding.
 
 RSK-008 remains Critical. DEV-061 closes F-064. Preserve packaged canary tests and control application message templates under M-5. RSK-017 remains Critical. Inventory consistency and recovery dependencies under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness) before design approval.
 
@@ -297,7 +303,7 @@ Source: [DEV-018](https://github.com/Patgart/AEGIS/pull/3#issuecomment-778199129
 
 ### F-018 sequencing and recheck — 2026-12-16 UTC
 
-RSK-018 remains open. The official PostgreSQL and Caddy scan gate still blocks WP-002 acceptance and v0.1 release. DEV rechecks the exact official images manually on 23 December. DEC-058 authorises isolated WP-003 development while the gate is open. [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck)
+RSK-018 remains open. The earlier official-image hold on WP-002 and v0.1 was superseded by DEC-059/060. The 23 December survey found no passing replacement. DEC-058 authorises isolated WP-003 development while the gate is open. [COORD-20261216-PO-005](AGENT_COORDINATION.md#coord-20261216-po-005--wp-003-development-and-f-018-recheck)
 
 ### WP-002 recovery closure and external dependency gate — 2026-12-16 UTC
 

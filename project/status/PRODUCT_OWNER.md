@@ -7,21 +7,21 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-22T20:48:24Z |
+| Last updated (UTC) | 2026-12-23T09:45:31Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 D7 first, then WP-003/009/010 evidence corrections. WP-011 design only. |
-| Latest reviewed handoffs | DEV-068 `6b671ed43d48bdda777ed982243e34f5c243f72c28eb83ebbaa90dec1e37826e`, DEV-069 `010495eb196bdd2ab20dd90f50f5fe0bcac01ee84914ede0480c88d9d8674adb`, DEV-070 `764854d5ca3974f8dc8e707e3f4a485474c126b6b1f595271933a2019759bc60`. Submission `9351f24c16877f7ed3e6b125167d427fc675cda8d19608cb529857d63ce5e739`, claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-002 F-076 first. WP-009 and WP-011 offline corrections follow. |
+| Latest reviewed handoffs | DEV-071–075 at `1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121`, claude/project-thread-phgq1p, PR #3. Tested revisions in PO-001. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-Changes Requested. F-071 closed in discovery. F-072/073/075 Medium and F-074 Low. G-3 accepted for inventory. Backup suites passed 35/35, 27/27 and 42/42. Additional proxy and manifest checks failed. Index checker misses SC-22. Submission CI passed, deploy failed. See [PO-024–026](../AGENT_COORDINATION.md#coord-20261222-po-024--proxy-backup-and-evidence-review) for evidence and limitations.
+F-072–075 closed in scope. Independent proxy cases, four backup suites, index checks and asset matrix passed. Additional probes identified F-077 and F-078. CI passed. Independent High F-076 from addendum deployment blocks image acceptance. No candidate release. See [PO-001–003](../AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery).
 
 ## Next action
 
-DEV follows PO-025 then PO-026. Human D3 age dependency decision pending. PO rechecks trust, contention and evidence before acceptance. DEC-060 count 0 applicable Critical, 0 High. WP-075 monitoring 23 December 05:20 UTC.
+DEV submits PO-002 then PO-003. PO reviews applicability and remediation before any disposition. D3 age dependency approval pending human decision. DEC-060 count 0 applicable Critical and 1 High. Hold WP-012. WP-075 survey completed 23 December, no passing replacements.
 
 ## Snapshot maintenance
 
