@@ -151,18 +151,40 @@ jobs:
           uv run --project ../backend ruff check ../docs/architecture/wp-011-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-011-evidence
 
-      - name: WP-012 import and inventory view case matrix (COORD-20261223-PO-006/PO-008; offline)
+      - name: WP-012 import and inventory view case matrix (COORD-20261223-PO-006/PO-008/PO-013; offline)
         run: |
           python3 -I -B ../docs/architecture/wp-012-evidence/check_cases.py
           python3 -I -B ../docs/architecture/wp-012-evidence/po008_probe.py
+          python3 -I -B ../docs/architecture/wp-012-evidence/po013_probe.py
           uv run --project ../backend ruff check ../docs/architecture/wp-012-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-012-evidence
 
-      - name: WP-013 assessment result and evidence replay (COORD-20261223-PO-009; offline)
+      - name: WP-013 assessment result and evidence replay (COORD-20261223-PO-009/PO-013; offline)
         run: |
           python3 -I -B ../docs/architecture/wp-013-evidence/check_replay.py
+          python3 -I -B ../docs/architecture/wp-013-evidence/po013_probe.py
           uv run --project ../backend ruff check ../docs/architecture/wp-013-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-013-evidence
+
+      - name: F-085 committed outputs under UTF-8 and a legacy output encoding (offline)
+        # Each generator must write the committed bytes whatever the output encoding default;
+        # cp1252 stands in for a Windows console or redirect. -s -B with an explicit encoding
+        # variable, because -I would ignore PYTHONIOENCODING.
+        run: |
+          set -euo pipefail
+          a=../docs/architecture
+          for pair in wp-011-evidence/check_cases.py:wp-011-evidence/case-matrix.md \
+                      wp-012-evidence/check_cases.py:wp-012-evidence/case-matrix.md \
+                      wp-013-evidence/check_replay.py:wp-013-evidence/replay-matrix.md; do
+            for enc in utf-8 cp1252; do
+              PYTHONIOENCODING=$enc python3 -s -B "$a/${pair%%:*}" --markdown | cmp - "$a/${pair##*:}"
+            done
+          done
+          for probe in wp-012-evidence/po008_probe.py wp-012-evidence/po013_probe.py \
+                       wp-013-evidence/po013_probe.py; do
+            PYTHONIOENCODING=cp1252 python3 -s -B "$a/$probe" > /dev/null
+          done
+          echo "F-085 output encoding check: PASS"
 
       - name: Image layer inventory fixtures (COORD-20261220-PO-002)
         run: python3 -I ../deploy/tests/layer-inventory-test.py

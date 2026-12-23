@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 
 import inventory_model as im
+from inventory_model import am
 
 AST2, AST15, SEC6, AST14, SEC13 = "AST-002", "AST-015", "SEC-006", "AST-014", "SEC-013"
 
@@ -66,16 +67,10 @@ MIXED = csvb(
     "new6.example,,,",  # 7 no group for a group manager
     "new7.example,GA,mail,medium",  # 8 ok
 )
-MIXED_ROWS = [
-    (1, "review-required", None),
-    (2, "empty-label", "name"),
-    (3, "invalid-tag", "tags"),
-    (4, "invalid-criticality", "criticality"),
-    (5, "unknown-group", "group"),
-    (6, "unknown-group", "group"),
-    (7, "group-required", "group"),
-    (8, "review-required", None),
-]
+# DEC-064 I-3b/I-3c: a scoped importer is refused before parsing and lookup, in every mode
+SCOPED_REFUSAL = dict(
+    status="refused", error="permission-denied", rows=[], applied=0, changed=False, events=[]
+)
 MIXED_ORG_ROWS = [
     (1, "ok", None),
     (2, "empty-label", "name"),
@@ -357,44 +352,37 @@ CASES: list[dict] = [
         id="IR-01",
         req=(AST2, SEC6),
         desc=(
-            "mixed batch by a group manager, atomic: errors, so nothing held or applied; "
-            "valid rows review-required"
+            "mixed batch by a group manager, atomic: refused as a whole before parsing or "
+            "lookup (DEC-064 I-3b)"
         ),
         action=("import", "csv", MIXED, "mgr_a", "atomic", ()),
-        expect=dict(status="not-applied", applied=0, rows=MIXED_ROWS, changed=False),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-02",
         req=(AST2, SEC6),
-        desc="same batch, valid-only: the two valid rows held for review (I-3), none written",
+        desc="same batch, valid-only: same refusal, nothing held or written",
         action=("import", "csv", MIXED, "mgr_a", "valid-only", ()),
-        expect=dict(
-            status="submitted",
-            applied=0,
-            rows=MIXED_ROWS,
-            changed=False,
-            held=2,
-            events=["import.submitted:2", "import.completed:0"],
-        ),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-03",
-        req=(AST2,),
-        desc="same batch, preview: report only, no change",
+        req=(AST2, SEC6),
+        desc="same batch, preview: same refusal (preview is a lookup too, DEC-064 I-3c)",
         action=("import", "csv", MIXED, "mgr_a", "preview", ()),
-        expect=dict(status="preview", applied=0, rows=MIXED_ROWS, changed=False),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-04",
         req=(AST2, SEC6),
-        desc="group visible but not manageable: permission-denied (R3)",
+        desc="views GA and GB, manages GA only: refused as a whole (no organisation scope)",
         action=("import", "csv", csvb("name,group", "n1.example,GB"), "mgr_a_view_b", "atomic", ()),
-        expect=dict(status="not-applied", rows=[(1, "permission-denied", "group")], changed=False),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-05",
         req=(AST2, SEC6),
-        desc="view-only actor: every row permission-denied",
+        desc="view-only actor: refused as a whole, no per-row answer",
         action=(
             "import",
             "csv",
@@ -403,19 +391,14 @@ CASES: list[dict] = [
             "valid-only",
             (),
         ),
-        expect=dict(
-            status="applied",
-            applied=0,
-            rows=[(1, "permission-denied", None), (2, "permission-denied", None)],
-            changed=False,
-        ),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-06",
         req=(AST2,),
         desc=(
-            "existing visible managed name: duplicate, informational, no attribute update; a "
-            "new name is held (I-3)"
+            "a group manager's own visible name beside a new one: refused as a whole, so even "
+            "the visible duplicate gets no answer (scoped management stays in WP-011)"
         ),
         action=(
             "import",
@@ -425,28 +408,16 @@ CASES: list[dict] = [
             "atomic",
             (),
         ),
-        expect=dict(
-            status="submitted",
-            applied=0,
-            rows=[(1, "duplicate", "name"), (2, "review-required", None)],
-            changed=False,
-        ),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-07",
         req=(AST2, SEC6),
         desc=(
-            "name of an asset the importer cannot see: review-required, exactly as an absent "
-            "name (IR-20)"
+            "name of an asset the importer cannot see: refused exactly as an absent name (IR-20)"
         ),
         action=("import", "csv", csvb("name,group", "b.example,GA"), "mgr_a", "atomic", ()),
-        expect=dict(
-            status="submitted",
-            rows=[(1, "review-required", None)],
-            changed=False,
-            held=1,
-            events=["import.submitted:1", "import.completed:0"],
-        ),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-08",
@@ -1003,7 +974,7 @@ CASES: list[dict] = [
             stored={"n1.example": ["blue", "green"], "n2.example": ["web"]},
         ),
     ),
-    # ---- DEC-063 I-1/I-3 (PO-008): organisation-wide direct creation, scoped review ---------
+    # ---- DEC-063 I-1, DEC-064 I-3b/I-3c: organisation-wide creation, scoped refusal -------
     dict(
         id="IR-17",
         req=(AST2,),
@@ -1040,20 +1011,14 @@ CASES: list[dict] = [
     dict(
         id="IR-20",
         req=(AST2, SEC6),
-        desc="I-3: an absent name answers exactly like the hidden one of IR-07",
+        desc="I-3b: an absent name answers exactly like the hidden one of IR-07",
         action=("import", "csv", csvb("name,group", "zz9.example,GA"), "mgr_a", "atomic", ()),
-        expect=dict(
-            status="submitted",
-            rows=[(1, "review-required", None)],
-            changed=False,
-            held=1,
-            events=["import.submitted:1", "import.completed:0"],
-        ),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-21",
         req=(AST2, SEC6),
-        desc="I-3 preview: hidden and absent alike, nothing held",
+        desc="I-3c preview: hidden and absent alike, refused",
         action=(
             "import",
             "csv",
@@ -1062,62 +1027,41 @@ CASES: list[dict] = [
             "preview",
             (),
         ),
-        expect=dict(
-            status="preview",
-            rows=[(1, "review-required", None), (2, "review-required", None)],
-            changed=False,
-            held=0,
-            events=[],
-        ),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-22",
         req=(AST2, SEC6),
         desc=(
-            "I-3 review: an organisation-wide reviewer applies the held rows; the submitter "
-            "sees only 'reviewed'"
+            "I-3b: a malformed file from a scoped importer gets the same refusal (permission "
+            "is checked before the file is parsed)"
         ),
-        action=(
-            "review",
-            csvb("name,group", "n1.example,GA", "b.example,GA"),
-            "mgr_a",
-            "org_manager",
-        ),
-        expect=dict(
-            reviewer_rows=[(1, "ok", None), (2, "duplicate", "name")],
-            submitter_view="reviewed",
-            stored={"n1.example": []},
-            groups={"n1.example": ["GA"]},
-        ),
+        action=("import", "json", b"{not json", "mgr_a", "atomic", ()),
+        expect=SCOPED_REFUSAL,
     ),
     dict(
         id="IR-23",
         req=(AST2, SEC6),
-        desc="I-3 review by a group-scoped actor refused",
-        action=("review", csvb("name,group", "n1.example,GA"), "mgr_a", "mgr_ab"),
-        expect=dict(
-            reviewer_rows="permission-denied", submitter_view="pending", stored={}, groups={}
-        ),
+        desc="I-3b: the same malformed file from an organisation-wide importer: file refused",
+        action=("import", "json", b"{not json", "org_manager", "atomic", ()),
+        expect=dict(status="refused", error="malformed-json", changed=False, events=[]),
     ),
     dict(
         id="IR-24",
         req=(AST2, SEC6),
         desc=(
-            "comparison (open, DEC-063): WP-011 single registration still answers "
-            "name-unavailable for a hidden name"
+            "DEC-064 I-8: WP-011 single registration of a hidden name by a group manager is "
+            "refused before lookup"
         ),
         action=("register", "mgr_a", "b.example", "GA"),
-        expect="name-unavailable",
+        expect="permission-denied",
     ),
     dict(
         id="IR-25",
         req=(AST2,),
-        desc=(
-            "comparison: the same registration of an absent name succeeds (distinguishable "
-            "until the API review)"
-        ),
+        desc="the same registration of an absent name answers identically (IR-24)",
         action=("register", "mgr_a", "zz9.example", "GA"),
-        expect="ok",
+        expect="permission-denied",
     ),
     # ---- DEC-063 I-5 (PO-008): stored exports, all-of re-check, audit without content -------
     dict(
@@ -1169,6 +1113,68 @@ CASES: list[dict] = [
         action=("export_store", "mgr_ab", {}, "remove_A3_GA", "mgr_ab"),
         expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
     ),
+    # ---- F-082 / DEC-064 (PO-013): one authorised snapshot, re-checked field by field -------
+    dict(
+        id="EX-16",
+        req=(AST15, SEC6),
+        desc=(
+            "PO-013 case: A1 in GA and GB exported by mgr_ab (GB released in its row), then "
+            "mgr_ab's view limited to GA: the stored GB value is refused with the whole export"
+        ),
+        action=("export_store", "mgr_ab", {}, "view_mgr_ab_GA", "mgr_ab"),
+        setup="add_A1_GB",
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
+    dict(
+        id="EX-17",
+        req=(AST15, SEC6),
+        desc="complete loss: the owner's view permission is withdrawn: refused",
+        action=("export_store", "mgr_ab", {}, "view_mgr_ab_none", "mgr_ab"),
+        setup="add_A1_GB",
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
+    dict(
+        id="EX-18",
+        req=(AST15, SEC6),
+        desc="unchanged access (same setup, nothing withdrawn): retrieved with the same text",
+        action=("export_store", "mgr_ab", {}, None, "mgr_ab"),
+        setup="add_A1_GB",
+        expect=dict(
+            result="ok", rows=["A1", "A3"], events=["export.created:2:", "export.retrieved:2"]
+        ),
+    ),
+    dict(
+        id="EX-19",
+        req=(AST15, SEC6),
+        desc="empty export with access unchanged: retrieved",
+        action=("export_store", "mgr_a", {"tag": "zz"}, None, "mgr_a"),
+        expect=dict(result="ok", rows=[], events=["export.created:0:tag", "export.retrieved:0"]),
+    ),
+    dict(
+        id="EX-20",
+        req=(AST15, SEC6),
+        desc="empty export after the export permission is withdrawn: refused (no anchor needed)",
+        action=("export_store", "mgr_a", {"tag": "zz"}, "revoke_export_mgr_a", "mgr_a"),
+        expect=dict(result="not-found", rows=[], events=["export.created:0:tag"]),
+    ),
+    dict(
+        id="EX-21",
+        req=(AST15, SEC6),
+        desc="empty export after the view permission is withdrawn: refused",
+        action=("export_store", "mgr_a", {"tag": "zz"}, "view_mgr_a_none", "mgr_a"),
+        expect=dict(result="not-found", rows=[], events=["export.created:0:tag"]),
+    ),
+    dict(
+        id="EX-22",
+        req=(AST15, SEC6),
+        desc=(
+            "hidden versus missing: an identifier that was never issued answers exactly like "
+            "the stale export of EX-16"
+        ),
+        action=("export_store", "mgr_ab", {}, None, "mgr_ab", "X99"),
+        setup="add_A1_GB",
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
     # ---- DEC-063 I-6 (PO-008): both CSV writers, OWASP prefixes --------------------------
     dict(
         id="EX-13",
@@ -1205,6 +1211,11 @@ SETUPS = {
     "remove_A3_GA": lambda inv: inv.m.op_group_remove("A3", "GA", "admin"),
     "remove_A3_GB": lambda inv: inv.m.op_group_remove("A3", "GB", "admin"),
     "revoke_export_mgr_a": lambda inv: inv.export.__setitem__("mgr_a", None),
+    "add_A1_GB": lambda inv: inv.m.op_group_add("A1", "GB", "admin"),
+    # permission changes: the harness restores am.ACTORS after every case
+    "view_mgr_ab_GA": lambda inv: am.ACTORS["mgr_ab"].__setitem__("domains.view", {"GA"}),
+    "view_mgr_ab_none": lambda inv: am.ACTORS["mgr_ab"].__setitem__("domains.view", None),
+    "view_mgr_a_none": lambda inv: am.ACTORS["mgr_a"].__setitem__("domains.view", None),
     "limit1": lambda inv: setattr(inv, "max_export", 1),
     # tags that the import cannot produce (tag syntax forbids them), written directly into the
     # state to stand for data from another path: the export must still neutralise them

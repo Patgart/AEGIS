@@ -11,23 +11,24 @@
       visible groups only; an invisible group filters like an absent one; nothing changes state.
    H  missing versus hidden: searching the exact name of a hidden asset and of an absent name,
       and reading the detail of a hidden and a missing id, answer alike for every actor.
-   I  every subset of a pool of import rows, in every mode, for three actors: one report row per
-      input row; preview and a failing atomic batch change nothing; otherwise exactly the "ok"
-      rows become new managed, unauthorised assets and existing assets are untouched; the
-      report never contains a submitted value.
+   I  every subset of a pool of import rows, in every mode, for three actors (a scoped one is
+      refused in every run): one report row per input row; preview and a failing atomic batch
+      change nothing; otherwise exactly the "ok" rows become new managed, unauthorised assets
+      and existing assets are untouched; the report never contains a submitted value.
    G  on import, a group the actor cannot see answers exactly like an absent group.
-   G2 (DEC-063 I-3) for every scoped importer, hidden asset and mode, importing the hidden
-      name answers exactly like an absent name: report, events, held rows, no change.
+   G2 (DEC-064 I-3b/I-3c) every actor without organisation-wide view and manage is refused
+      before parsing and lookup, with one answer for every input and mode, no event, no change.
    T  (F-080) every JSON tag variant beside a valid neighbour in every mode: accepted rows store
       exactly their members; refused rows leave nothing; the neighbour follows the mode.
-   X  (I-5) a stored export is retrieved after a group removal exactly when view and export
-      still cover every anchor (computed independently).
+   X  (I-5, F-082) a stored export (full or empty) is retrieved after any single membership,
+      view or export change exactly when both permissions remain, view and export cover every
+      anchor and every released group is still visible (computed independently); a refusal
+      answers like a missing id and records nothing.
    A  no audit event contains a name (import property I).
    S  every cell of both CSV writers is spreadsheet-safe (DEC-063 I-6, hostile values).
-4. Mutations: each weakened rule (25, six of them the DEV-080 behaviours PO-008 corrects)
-   must be detected by (1) or (3).
-5. Determinism: the generated matrix is identical under two string hash seeds, and the
-   committed case-matrix.md equals it.
+4. Mutations: each weakened rule (24) must be detected by (1) or (3).
+5. Determinism (F-085): the generated matrix is identical under two string hash seeds that
+   demonstrably take effect, and the committed case-matrix.md equals it.
 
 Usage (repository root):
   python3 -I -B docs/architecture/wp-012-evidence/check_cases.py
@@ -36,6 +37,7 @@ Usage (repository root):
 
 from __future__ import annotations
 
+import copy
 import itertools
 import os
 import subprocess
@@ -52,13 +54,11 @@ HERE = Path(__file__).resolve().parent
 
 REQUIRED = ("AST-002", "AST-015", "SEC-006", "AST-014", "SEC-013")
 VIEW_ACTORS = ("admin", "org_manager", "mgr_a", "mgr_b", "mgr_ab", "view_a", "mgr_a_view_b")
-IMPORT_ACTORS = ("admin", "mgr_a", "mgr_a_view_b")
+IMPORT_ACTORS = ("admin", "org_manager", "mgr_a")
 MUTATIONS = (
     ("no_size_limit", "file size limit not enforced"),
     ("no_row_limit", "row limit not enforced"),
     ("ignore_unknown_column", "unknown columns and fields silently dropped"),
-    ("leak_group", "an existing invisible group answers differently from an absent one"),
-    ("leak_hidden_name", "a hidden existing name answers like a visible one"),
     ("no_mixed_confirmation", "mixed-script rows registered without confirmation"),
     ("no_in_file_check", "repeated identities in one file not detected"),
     ("preview_writes", "preview applies rows"),
@@ -75,10 +75,17 @@ MUTATIONS = (
     ("no_formula_escape", "formula-like cells exported unchanged"),
     ("recursive_depth", "F-079: depth checked recursively after decoding (DEV-080)"),
     ("flatten_tags", "F-080: JSON tags joined and split (DEV-080)"),
-    ("scoped_lookup", "I-3: scoped importers learn hidden names (DEV-080)"),
+    ("scoped_lookup", "I-3b: scoped importers looked up row by row (DEV-080/DEV-081 path)"),
     ("audit_content", "audit events carry names"),
     ("no_retrieval_recheck", "I-5: stored export retrieved without re-checking its anchors"),
+    ("no_field_recheck", "F-082: only anchors re-checked, released groups not (DEV-081)"),
     ("no_lf_escape", "I-6: LF, leading spaces and full-width forms not escaped (DEV-080)"),
+)
+# Retired with DEC-064 (no importer has an invisible group or a hidden name, so the row rules
+# they weaken are unreachable; the model keeps those rules as defence in depth):
+RETIRED = (
+    ("leak_group", "an existing invisible group answers differently from an absent one"),
+    ("leak_hidden_name", "a hidden existing name answers like a visible one"),
 )
 SCOPED = ("mgr_a", "mgr_b", "mgr_ab", "mgr_a_view_b")
 TAG_VARIANTS = (
@@ -147,26 +154,19 @@ def _matches(got: dict, exp: dict) -> bool:
 def _import(inv: im.Inventory, args: tuple, exp: dict, before: dict) -> tuple[bool, str]:
     fmt, data, actor, mode, confirm = args
     try:
-        rows = parse(fmt, data, inv)
-    except im.FileRefusedError as exc:
-        got = dict(
-            status="refused", error=str(exc), changed=inv.m.snapshot() != before, events=inv.events
-        )
-        return _matches(got, exp), str(got)
+        rep = inv.import_file(fmt, data, actor, mode, frozenset(confirm))
     except Exception as exc:  # F-079: an uncontrolled error is a failed case
         return False, f"uncontrolled {type(exc).__name__}"
-    rep = inv.import_rows(rows, actor, mode, frozenset(confirm))
     new = [a for i, a in inv.m.assets.items() if i not in before]
-    sub = inv.submissions.get(rep.submission or "")
     got = dict(
         status=rep.status,
+        error=rep.error,
         applied=rep.applied,
         rows=[(r.number, r.outcome, r.field) for r in rep.rows],
         nrows=len(rep.rows),
         changed=inv.m.snapshot() != before,
         authorised=sum(a.authorised for a in inv.m.assets.values()),
         states={a.state for a in new},
-        held=len(sub.rows) if sub else 0,
         events=inv.events,
         **_stored(inv, exp),
     )
@@ -175,32 +175,14 @@ def _import(inv: im.Inventory, args: tuple, exp: dict, before: dict) -> tuple[bo
     return ok, str({k: got[k] for k in exp if k in got})
 
 
-def _review(inv: im.Inventory, args: tuple, exp: dict) -> tuple[bool, str]:
-    data, submitter, reviewer = args
-    rep = inv.import_rows(parse("csv", data, inv), submitter, "valid-only")
-    try:
-        rr = inv.review(rep.submission or "", reviewer)
-        rows: object = [(r.number, r.outcome, r.field) for r in rr.rows]
-    except am.RefusalError as exc:
-        rows = str(exc)
-    got = dict(
-        reviewer_rows=rows,
-        submitter_view=inv.submission_state(rep.submission or "", submitter),
-        **_stored(inv, exp),
-    )
-    got["stored"] = {k: v for k, v in got.get("stored", {}).items() if v is not None}
-    got["groups"] = {k: v for k, v in got.get("groups", {}).items() if v is not None}
-    return _matches(got, exp), str(got)
-
-
 def _export_store(inv: im.Inventory, args: tuple, exp: dict) -> tuple[bool, str]:
-    owner, filters, between, retriever = args
+    owner, filters, between, retriever, *asked = args
     xid = inv.create_export(owner, **filters)
     rows = list(inv.exports[xid].anchors)
     if between:
         c.SETUPS[between](inv)
     try:
-        text = inv.retrieve_export(xid, retriever)
+        text = inv.retrieve_export(asked[0] if asked else xid, retriever)
         result = "ok" if text == inv.exports[xid].text else "changed"
     except am.RefusalError as exc:
         result = str(exc)
@@ -219,6 +201,15 @@ def _parsed_cells(text: str) -> list[list[str]]:
 
 
 def run_case(case: dict, weaken: dict) -> tuple[bool, str]:
+    saved = copy.deepcopy(am.ACTORS)  # setups may change permissions; restored per case
+    try:
+        return _run_case(case, weaken)
+    finally:
+        am.ACTORS.clear()
+        am.ACTORS.update(saved)
+
+
+def _run_case(case: dict, weaken: dict) -> tuple[bool, str]:
     inv = c.base(**weaken)
     if case.get("setup"):
         c.SETUPS[case["setup"]](inv)
@@ -227,8 +218,6 @@ def run_case(case: dict, weaken: dict) -> tuple[bool, str]:
     exp = case["expect"]
     if kind == "import":
         return _import(inv, tuple(args), exp, before)
-    if kind == "review":
-        return _review(inv, tuple(args), exp)
     if kind == "export_store":
         return _export_store(inv, tuple(args), exp)
     try:
@@ -340,35 +329,38 @@ def check_formula(weaken: dict) -> list[str]:
     return bad
 
 
+SCOPED_INPUTS = (
+    ("csv", "hidden name", lambda g: c.csvb("name,group", f"b.example,{g}")),
+    ("csv", "absent name", lambda g: c.csvb("name,group", f"zz-absent.example,{g}")),
+    ("csv", "own visible name", lambda g: c.csvb("name,group", f"a.example,{g}")),
+    ("csv", "invalid row", lambda g: c.csvb("name,group", f"bad..example,{g}")),
+    ("csv", "header only", lambda g: c.csvb("name,group")),
+    ("json", "hidden name", lambda g: c.jsonb([{"name": "b.example", "group": g}])),
+    ("json", "absent name", lambda g: c.jsonb([{"name": "zz-absent.example", "group": g}])),
+    ("json", "malformed", lambda g: b"{not json"),
+)
+
+
 def check_scoped_import(weaken: dict) -> list[str]:
-    """G2 (DEC-063 I-3): for every scoped importer, every existing asset it cannot see and every
-    mode, importing the hidden name answers exactly like importing an absent name: same report,
-    same events, same held rows, no change to the inventory."""
+    """G2 (DEC-064 I-3b/I-3c): every actor without organisation-wide view and manage gets one
+    answer for every input and every mode (hidden, absent, own visible, invalid, empty or
+    malformed): refused, no row results, no event, no change. Computed from the permission
+    tables, not from the model's own org_wide()."""
     bad: list[str] = []
-    for actor in SCOPED:
-        group = sorted(am.ACTORS[actor]["domains.manage"])[0]  # type: ignore[arg-type]
-        probe = c.base(**weaken)
-        hidden = [a.name for i, a in probe.m.assets.items() if not probe.m.visible(actor, i)]
-        for name in hidden:
+    for actor in sorted(set(VIEW_ACTORS) | set(SCOPED)):
+        a = am.ACTORS[actor]
+        if a.get("domains.view") == am.ORG and a.get("domains.manage") == am.ORG:
+            continue
+        manage = a.get("domains.manage")
+        group = sorted(manage)[0] if isinstance(manage, set) else "GA"
+        for fmt, what, make in SCOPED_INPUTS:
             for mode in im.MODES:
-                answers = []
-                for n in (name, "zz-absent.example"):
-                    inv = c.base(**weaken)
-                    snap = inv.m.snapshot()
-                    rows = parse("csv", c.csvb("name,group", f"{n},{group}"), inv)
-                    rep = inv.import_rows(rows, actor, mode)
-                    sub = inv.submissions.get(rep.submission or "")
-                    answers.append(
-                        (
-                            rep.status,
-                            [(r.outcome, r.field, r.asset) for r in rep.rows],
-                            inv.events,
-                            len(sub.rows) if sub else 0,
-                            inv.m.snapshot() == snap,
-                        )
-                    )
-                if answers[0] != answers[1]:
-                    bad.append(f"G2 {actor} {mode} {name}: {answers[0]} != {answers[1]}")
+                inv = c.base(**weaken)
+                snap = inv.m.snapshot()
+                rep = inv.import_file(fmt, make(group), actor, mode)
+                got = (rep.status, rep.error, len(rep.rows), rep.applied, list(inv.events))
+                if got != ("refused", "permission-denied", 0, 0, []) or inv.m.snapshot() != snap:
+                    bad.append(f"G2 {actor} {mode} {fmt} {what}: {got}")
     return bad
 
 
@@ -412,43 +404,89 @@ def check_tags(weaken: dict) -> list[str]:
     return bad
 
 
+def _changes(probe: im.Inventory, actor: str) -> list[tuple[str, object]]:
+    """Every single change after creation: one group membership removed, or the actor's view
+    narrowed to each proper subset of its groups (None = complete loss), or export withdrawn."""
+    out: list[tuple[str, object]] = [
+        ("member", (ident, g)) for ident, x in probe.m.assets.items() for g in sorted(x.groups)
+    ]
+    view = am.ACTORS[actor].get("domains.view")
+    groups = sorted(am.GROUPS) if view == am.ORG else sorted(view or ())
+    for k in range(len(groups)):
+        for sub in itertools.combinations(groups, k):
+            out.append(("view", set(sub) if sub else None))
+    out.append(("export", None))
+    out.append(("none", None))
+    return out
+
+
 def check_export_recheck(weaken: dict) -> list[str]:
-    """X (I-5): for every actor with export, a stored export of everything it may export is
-    retrieved after each single group removal exactly when it still has view and export over
-    every anchor (computed here independently from the permission tables)."""
+    """X (I-5, F-082): for every actor with export, a stored export of everything it may export
+    (and an empty one) is retrieved after each single change exactly when the export and view
+    permissions remain, view and export still cover every anchor, and every released group is
+    still visible (computed here independently from the permission tables)."""
     bad: list[str] = []
     probe = c.base(**weaken)
     for actor in VIEW_ACTORS:
         if probe.export.get(actor) is None:
             continue
-        for ident, a in probe.m.assets.items():
-            for group in sorted(a.groups):
-                inv = c.base(**weaken)
+        for filters in ({}, {"tag": "zz"}):
+            for kind, arg in _changes(probe, actor):
+                saved = copy.deepcopy(am.ACTORS)
                 try:
-                    xid = inv.create_export(actor)
-                except am.RefusalError:
-                    continue
-                anchors = inv.exports[xid].anchors
-                inv.m.assets[ident].groups.discard(group)  # any membership change
-                view = am.ACTORS[actor].get("domains.view")
-                export = inv.export.get(actor)
+                    inv = c.base(**weaken)
+                    xid = inv.create_export(actor, **filters)
+                    x = inv.exports[xid]
+                    released = [g for _i, gs in x.released for g in gs]
+                    if kind == "member":
+                        ident, group = arg  # type: ignore[misc]
+                        inv.m.assets[ident].groups.discard(group)
+                    elif kind == "view":
+                        am.ACTORS[actor]["domains.view"] = arg
+                    elif kind == "export":
+                        inv.export[actor] = None
+                    view = am.ACTORS[actor].get("domains.view")
+                    export = inv.export.get(actor)
 
-                def covered(scope: object, x: am.Asset) -> bool:
-                    return scope == am.ORG or bool(x.groups & scope)  # type: ignore[operator]
+                    def covered(scope: object, a: am.Asset) -> bool:
+                        return scope == am.ORG or (
+                            isinstance(scope, set) and bool(a.groups & scope)
+                        )
 
-                expect = all(
-                    covered(view, inv.m.assets[i]) and covered(export, inv.m.assets[i])
-                    for i in anchors
-                )
-                try:
-                    inv.retrieve_export(xid, actor)
-                    got = True
-                except am.RefusalError:
-                    got = False
-                if got != expect:
-                    bad.append(
-                        f"X {actor} remove {ident}/{group}: retrieved={got}, expected {expect}"
+                    seen = set(am.GROUPS) if view == am.ORG else set(view or ())
+                    expect = (
+                        view is not None
+                        and export is not None
+                        and all(
+                            covered(view, inv.m.assets[i]) and covered(export, inv.m.assets[i])
+                            for i in x.anchors
+                        )
+                        and set(released) <= seen
                     )
+                    try:
+                        inv.retrieve_export(xid, actor)
+                        got = True
+                    except am.RefusalError:
+                        got = False
+                    if got != expect:
+                        bad.append(
+                            f"X {actor} {filters} {kind} {arg}: retrieved={got}, expected {expect}"
+                        )
+                    if not got:  # hidden versus missing: a stale export answers like X99
+                        try:
+                            inv.retrieve_export("X99", actor)
+                        except am.RefusalError as exc:
+                            missing = str(exc)
+                        try:
+                            inv.retrieve_export(xid, actor)
+                        except am.RefusalError as exc:
+                            if str(exc) != missing:
+                                bad.append(f"X {actor} {kind} {arg}: stale {exc} != {missing}")
+                        if any(e.startswith("export.retrieved") for e in inv.events):
+                            bad.append(f"X {actor} {kind} {arg}: refusal recorded {inv.events}")
+                finally:
+                    am.ACTORS.clear()
+                    am.ACTORS.update(saved)
     return bad
 
 
@@ -505,13 +543,15 @@ def check_imports(weaken: dict) -> tuple[list[str], int]:
                     inv = c.base(**weaken)
                     before = inv.m.snapshot_assets()
                     snap = inv.m.snapshot()
-                    try:
-                        rows = parse("csv", data, inv)
-                    except im.FileRefusedError as exc:
-                        bad.append(f"I {actor} {mode} {subset}: file refused {exc}")
-                        continue
-                    rep = inv.import_rows(rows, actor, mode)
+                    rep = inv.import_file("csv", data, actor, mode)
                     tag = f"I {actor} {mode} {[r[0] for r in subset]}"
+                    if not inv.org_wide(actor):
+                        if rep.rows or rep.status != "refused" or inv.m.snapshot() != snap:
+                            bad.append(f"{tag}: scoped importer not refused before lookup")
+                        continue
+                    if rep.status == "refused":
+                        bad.append(f"{tag}: file refused {rep.error}")
+                        continue
                     if len(rep.rows) != len(subset):
                         bad.append(f"{tag}: {len(rep.rows)} report rows for {len(subset)}")
                     errors = [r for r in rep.rows if r.outcome not in im.ERRORS_INFO]
@@ -523,10 +563,6 @@ def check_imports(weaken: dict) -> tuple[list[str], int]:
                         new = [i for i in inv.m.assets if i not in before]
                         if len(new) != len(oks) or rep.applied != len(oks):
                             bad.append(f"{tag}: {len(new)} new assets for {len(oks)} ok rows")
-                        held = [r for r in rep.rows if r.outcome == "review-required"]
-                        sub = inv.submissions.get(rep.submission or "")
-                        if len(held) != (len(sub.rows) if sub else 0):
-                            bad.append(f"{tag}: {len(held)} review-required rows not all held")
                         for i in new:
                             a = inv.m.assets[i]
                             if a.state != "managed" or a.authorised:
@@ -605,7 +641,35 @@ def evaluate(weaken: dict) -> tuple[list[str], dict]:
     return failures, stats
 
 
+def run_seeded(seed: str, *args: str) -> str:
+    """F-085: run this script in a child whose string hash seed really is `seed`. `-I` would
+    ignore PYTHONHASHSEED, so the child gets `-s -B` and an environment that holds only the seed
+    and the output encoding (plus SYSTEMROOT, which Windows needs): no PYTHONPATH, PYTHONHOME,
+    PYTHONSTARTUP or user site directory can add an import path, and sys.path[0] is this
+    script's own directory, which the script inserts itself. The child writes UTF-8."""
+    env = {"PYTHONHASHSEED": seed, "PYTHONIOENCODING": "utf-8"}
+    if "SYSTEMROOT" in os.environ:
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    return subprocess.run(  # noqa: S603  (this script, fixed arguments)
+        [sys.executable, "-s", "-B", str(Path(__file__)), *args],
+        env=env,
+        capture_output=True,
+        check=True,
+    ).stdout.decode("utf-8")
+
+
+def seed_control() -> tuple[bool, str]:
+    """Shows that the seed takes effect: seed 0 twice gives one string hash with hash
+    randomisation off; seed 1 gives another."""
+    a, b, c = (run_seeded(s, "--hash-probe").strip() for s in ("0", "0", "1"))
+    ok = a == b != c and a.startswith("hash_randomization=0 ")
+    return ok, f"seed 0: {a}; seed 0 again: {b}; seed 1: {c}"
+
+
 def main(argv: list[str]) -> int:
+    if argv[1:] == ["--hash-probe"]:
+        print(f"hash_randomization={sys.flags.hash_randomization} hash={hash('aegis-f085')}")
+        return 0
     if argv[1:] == ["--markdown"]:
         sys.stdout.write(matrix())
         return 0
@@ -620,9 +684,10 @@ def main(argv: list[str]) -> int:
         f"invisible-versus-absent groups for {len(VIEW_ACTORS)} actors, "
         f"{stats['import_runs']} import runs "
         f"({2 ** len(POOL)} row subsets x {len(im.MODES)} modes x {len(IMPORT_ACTORS)} actors), "
-        f"hidden-versus-absent import for {len(SCOPED)} scoped importers in every mode, "
-        f"{len(TAG_VARIANTS)} JSON tag variants x {len(im.MODES)} modes, stored-export "
-        f"re-check after every single group removal, both CSV writers: "
+        f"uniform refusal of every scoped importer ({len(SCOPED_INPUTS)} inputs x "
+        f"{len(im.MODES)} modes), {len(TAG_VARIANTS)} JSON tag variants x {len(im.MODES)} modes, "
+        f"stored-export snapshot re-check after every single membership, view or export "
+        f"change, both CSV writers: "
         f"{len([f for f in failures if not f.startswith('case')])} violations"
     )
     for f in failures[:20]:
@@ -643,18 +708,10 @@ def main(argv: list[str]) -> int:
         caught += bool(found)
     print(f"mutations: {caught}/{len(MUTATIONS)} detected")
     ok = ok and caught == len(MUTATIONS)
-    outs = set()
-    for seed in ("0", "1"):
-        env = dict(os.environ, PYTHONHASHSEED=seed)
-        out = subprocess.run(  # noqa: S603  (this script, fixed arguments)
-            [sys.executable, "-I", "-B", str(Path(__file__)), "--markdown"],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        outs.add(out)
-    same = len(outs) == 1
+    seeded, seen = seed_control()
+    print(f"seed control effective: {seeded} ({seen})")
+    outs = {run_seeded(seed, "--markdown") for seed in ("0", "1")}
+    same = seeded and len(outs) == 1 and outs == {matrix()}
     committed = (
         (HERE / "case-matrix.md").read_text(encoding="utf-8")
         if (HERE / "case-matrix.md").exists()
@@ -671,4 +728,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    # F-085: output is UTF-8 whatever the console or locale default (cp1252 on Windows)
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # type: ignore[union-attr]
     sys.exit(main(sys.argv))

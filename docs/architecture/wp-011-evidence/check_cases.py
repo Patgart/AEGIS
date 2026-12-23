@@ -41,7 +41,7 @@ MUTATIONS = (
     ("drop_invisible", "invisible characters are mapped away"),
     ("allow_hyphen34", "hyphens in positions 3-4 accepted"),
     ("ignore_namespace", "namespace not part of the identity key"),
-    ("leak_duplicate", "duplicate check answers with details to actors without visibility"),
+    ("scoped_registration", "group managers register directly (DEC-063 path; refused by DEC-064)"),
     ("membership_without_target_authority", "membership added without authority over the group"),
     ("tag_grants_view", "a tag grants visibility"),
     ("responsible_grants_view", "a responsible person gains visibility"),
@@ -132,6 +132,44 @@ def missing_vs_hidden(**weaken: bool) -> tuple[int, list[str]]:
                 if ans_h[0] != "crash" and ans_h[0] not in ("not-found", "permission-denied"):
                     bad.append(f"{where}: answer {ans_h[0]}")
     return pairs, bad
+
+
+# DEC-064 I-3b/I-3c: names in every relation to a scoped actor (absent, hidden or visible in each
+# state, invalid, mixed script) and every group argument
+REG_NAMES = ("u.example", "h.example", "not a name", "p\u0430ypal.example")
+REG_SETUPS = {"absent": []} | {
+    f"{state} in {g}": [("register", "h.example", "public", "admin", g), *rest]
+    for g in ("GA", "GB", "GC")
+    for state, rest in (
+        ("managed", []),
+        ("archived", [("transition", "A1", "archived", "admin")]),
+        ("excluded", [("transition", "A1", "excluded", "admin")]),
+    )
+}
+
+
+def scoped_registration_uniform(**weaken: bool) -> tuple[int, list[str]]:
+    """Every actor without organisation-wide view and manage gets one answer for every
+    registration request, before any input check or lookup, with no change and no event."""
+    n, bad = 0, []
+    scoped = [
+        a
+        for a, p in ACTORS.items()
+        if p.get("domains.manage") is not None
+        and (p.get("domains.manage") != "org" or p.get("domains.view") != "org")
+    ]
+    for actor in scoped:
+        for where, setup in REG_SETUPS.items():
+            for raw in REG_NAMES:
+                for group in (None, "GA", "GB", "GC"):
+                    m = Model(**weaken)
+                    for op in setup:
+                        run(m, op)
+                    ans, changed = _answer(m, ("register", raw, "public", actor, group, True))
+                    n += 1
+                    if ans[0] != "permission-denied" or ans[1:3] != (None, None) or changed:
+                        bad.append(f"{actor} registers {raw!r} ({where}, group {group}): {ans}")
+    return n, bad
 
 
 def outcome(model: Model, res: Result, case: dict) -> dict:
@@ -314,6 +352,11 @@ def main(argv: list[str]) -> int:
     for p in nf[:5]:
         print(f"FAIL {p}")
     ok &= pairs > 0 and not nf
+    n_reg, reg_bad = scoped_registration_uniform()
+    print(f"scoped-registration property: {n_reg} requests, {len(reg_bad)} violations")
+    for p in reg_bad[:5]:
+        print(f"FAIL {p}")
+    ok &= n_reg > 0 and not reg_bad
     if not covered >= set(REQUIRED):
         ok = False
     detected = 0
@@ -322,6 +365,8 @@ def main(argv: list[str]) -> int:
         prop = [] if case_fail else explore(**{flag: True})[2]
         if not case_fail and not prop:
             prop = missing_vs_hidden(**{flag: True})[1]
+        if not case_fail and not prop:
+            prop = scoped_registration_uniform(**{flag: True})[1]
         hit = bool(case_fail or prop)
         detected += hit
         first = (case_fail or prop or ["not detected"])[0]
@@ -331,6 +376,12 @@ def main(argv: list[str]) -> int:
         _, _, prop = explore(**{flag: True})
         print(f"property alone on {flag}: {len(prop)} violations ({prop[0] if prop else '-'})")
         ok &= bool(prop)
+    _, reg = scoped_registration_uniform(scoped_registration=True)
+    print(
+        f"scoped-registration alone on scoped_registration: {len(reg)} violations "
+        f"({reg[0] if reg else '-'})"
+    )
+    ok &= bool(reg)
     for flag in ("leak_missing", "forbid_hidden"):  # the F-078 property alone, too
         _, nf = missing_vs_hidden(**{flag: True})
         print(
@@ -343,4 +394,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    # F-085: output is UTF-8 whatever the console or locale default (cp1252 on Windows)
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # type: ignore[union-attr]
     sys.exit(main(sys.argv))

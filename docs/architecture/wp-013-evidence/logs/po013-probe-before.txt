@@ -1,0 +1,19 @@
+# before: git archive a300541 docs/architecture | tar -x -C /tmp/before013
+model under: /tmp/before013
+F-083 west unsupported and malformed records at 90, east PASS at 80, as_of 100:
+  order unsupported, malformed: UNKNOWN perspective-conflict low id=063ee1354b7c
+  order malformed, unsupported: UNKNOWN perspective-conflict low id=063ee1354b7c
+F-083 the same two west records alone:
+  order unsupported, malformed: UNKNOWN evidence-unsupported none id=35158943c024
+  order malformed, unsupported: UNKNOWN evidence-malformed none id=6f8df3f3f44d
+F-083 east and west PASS at 80, as_of 100:
+  without a later record:       PASS policy-reject high id=a36847c8ee05
+  plus malformed west at 110:   PASS policy-reject high id=a36847c8ee05
+  east alone:                   PASS policy-reject medium id=e9998685db31
+  east plus malformed west 110: UNKNOWN perspective-conflict low id=063ee1354b7c
+F-083 Evidence(None) beside east and west: AttributeError: 'NoneType' object has no attribute 'get'
+F-084 FAIL at as_of 90 opens a finding, then:
+  an earlier PASS (as_of 85):          finding resolved
+  east PASS + west timeout (as_of 100): finding resolved
+  east PASS + west missing (as_of 100): finding resolved
+  east and west PASS (as_of 100):       finding resolved

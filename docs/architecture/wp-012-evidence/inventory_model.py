@@ -7,7 +7,8 @@ code: no schema, API, dependency, network or real data. It builds on the WP-011 
 single lookup are reused unchanged, so every rule of WP-011 and DEC-061 also holds here.
 
 Rules (numbered as in WP-012-import-and-inventory-design.md section 4; revision 2 for
-COORD-20261223-PO-008 applies F-079, F-080 and DEC-063):
+COORD-20261223-PO-008 applies F-079, F-080 and DEC-063; revision 3 for COORD-20261223-PO-013
+applies F-082 and DEC-064):
 - F1 file limits, checked before any row: at most MAX_BYTES bytes, strict UTF-8 without NUL,
   at most MAX_ROWS data rows; CSV: RFC 4180, optional BOM, a header with known, unique,
   lower-case columns including "name"; JSON: one object {"format": FORMAT, "domains": [...]},
@@ -28,10 +29,11 @@ COORD-20261223-PO-008 applies F-079, F-080 and DEC-063):
 - R5 batch semantics (DEC-063 I-1): "preview" validates and changes nothing; "atomic" (default)
   applies all rows or, if any row is an error, none; "valid-only" applies the rows without error
   and reports the others. Informational outcomes are not errors.
-- R6 (DEC-063 I-3) direct creation only for actors with organisation-wide view and manage. A
-  scoped importer's row that is not one of its visible assets is "review-required" whether the
-  name is absent or hidden; atomic and valid-only hold such rows in a submission for an
-  organisation-wide reviewer; nothing is looked up beyond the importer's visibility.
+- R6 (DEC-064 I-3b/I-3c, replacing the DEC-063 review option) import, in every mode including
+  preview, needs organisation-wide view and manage. Any other actor is refused as a whole
+  ("permission-denied") before the file is parsed and before any lookup: the answer is the same
+  for every file, nothing is held or written and no event is recorded. Scoped management of
+  visible existing assets (WP-011 operations) is unchanged.
 - R7 import registers managed assets only and never sets assessment authorisation (AST-014,
   SEC-013): no active scope is ever expanded by import, search or export. Audit events carry
   the action and counts only, never a name or value.
@@ -41,8 +43,11 @@ COORD-20261223-PO-008 applies F-079, F-080 and DEC-063):
   matches nothing.
 - V2 (DEC-063 I-5) export needs "reports.export" and "domains.view", both covering every domain
   in it (all-of); the group column lists only groups visible to the actor; at most MAX_EXPORT
-  rows, otherwise refused as a whole. A stored export re-checks every anchor at retrieval;
-  one anchor no longer covered refuses the whole export.
+  rows, otherwise refused as a whole. A stored export is bound to one authorised snapshot: its
+  anchors and every released field value (the group column). Retrieval re-checks the export
+  permission, view and export over every anchor, and visibility of every released group; any
+  difference refuses the whole export with the same "not-found" as a missing or foreign id
+  (DEC-064, F-082).
 - V3 (DEC-063 I-6) both CSV writers quote every cell and prefix an apostrophe to a cell whose
   first character, after leading spaces, is = + - @ (ASCII or full-width), TAB, CR or LF.
 """
@@ -75,8 +80,8 @@ FORMULA_PREFIX = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uf
 LEGACY_PREFIX = ("=", "+", "-", "@", "\t", "\r")  # DEV-080 set (mutation no_lf_escape)
 LEADING_SPACE = " \u00a0\u3000"
 MODES = ("preview", "atomic", "valid-only")
-# outcomes that are not errors; "review-required" (DEC-063 I-3) is a scoped importer's valid row
-ERRORS_INFO = ("ok", "duplicate", "duplicate-in-file", "review-required")
+# outcomes that are not errors
+ERRORS_INFO = ("ok", "duplicate", "duplicate-in-file")
 TAG_RE = re.compile(r"[a-z0-9][a-z0-9:_-]{0,62}")
 # V2: export permission per actor (WP-005 "reports.export", simplified like asset_model.ACTORS)
 EXPORT: dict[str, object] = {
@@ -101,23 +106,15 @@ class FileRefusedError(Exception):
 
 
 @dataclass
-class Submission:
-    """DEC-063 I-3: rows of a scoped importer, held for an organisation-wide reviewer. Holds
-    the submitted rows only; the submitter never receives a per-row lookup outcome."""
-
-    ident: str
-    submitter: str
-    rows: list
-    state: str = "pending"  # pending, reviewed
-
-
-@dataclass
 class Export:
-    """I-5: a stored export; its anchors are every domain it contains (WP-005 all-of)."""
+    """I-5/F-082: a stored export bound to one authorised snapshot: its anchors (every domain it
+    contains, WP-005 all-of) and the released value of every access-filtered field (the group
+    column) per anchor."""
 
     ident: str
     owner: str
     anchors: tuple[str, ...]
+    released: tuple[tuple[str, tuple[str, ...]], ...]  # (anchor, groups released in its row)
     text: str
 
 
@@ -138,11 +135,10 @@ class RowResult:
 @dataclass
 class ImportReport:
     mode: str
-    status: str  # "refused" (file), "applied", "not-applied", "preview", "submitted"
+    status: str  # "refused" (permission or file), "applied", "not-applied", "preview"
     error: str | None = None
     rows: list[RowResult] = field(default_factory=list)
     applied: int = 0
-    submission: str | None = None
 
 
 # ---- F1 parsing ---------------------------------------------------------------------------
@@ -290,10 +286,11 @@ class Inventory:
 
     def __init__(self, **weaken: bool) -> None:
         self.w = weaken
-        self.m = am.Model("v0.2")
+        # the DEV-080/DEV-081 path (mutation scoped_lookup) also needs WP-011's scoped direct
+        # registration, which DEC-064 refuses
+        self.m = am.Model("v0.2", scoped_registration=bool(weaken.get("scoped_lookup")))
         self.events: list[str] = []  # audit: action and counts only, never a name or value
         self.max_export = MAX_EXPORT
-        self.submissions: dict[str, Submission] = {}
         self.exports: dict[str, Export] = {}
         self.export = dict(EXPORT)  # per instance, so a case can withdraw a permission
 
@@ -354,18 +351,32 @@ class Inventory:
             if existing.state == "managed":
                 return "duplicate", "name"
             return f"asset-{existing.state}", "name"
-        if self.w.get("scoped_lookup"):  # DEV-080 behaviour (mutation): hidden != absent
-            return ("name-unavailable", "name") if hidden else ("ok", None)
-        if not self.org_wide(actor):
-            # DEC-063 I-3: a scoped importer's row that is not one of its visible assets is
-            # held for review; a hidden and an absent name answer alike, in every mode
-            return "review-required", None
+        if hidden:  # reachable only under the mutation scoped_lookup (DEV-080 behaviour)
+            return "name-unavailable", "name"
         return "ok", None  # organisation-wide view: nothing is hidden
 
     def org_wide(self, actor: str) -> bool:
-        """DEC-063 I-3: direct creation only with organisation-wide view and manage."""
+        """DEC-064 I-3b: direct creation only with organisation-wide view and manage."""
         a = am.ACTORS[actor]
         return a.get("domains.view") == am.ORG and a.get("domains.manage") == am.ORG
+
+    def may_import(self, actor: str) -> bool:
+        """R6: checked before parsing and before any lookup (mutation scoped_lookup: DEV-080)."""
+        return self.org_wide(actor) or bool(self.w.get("scoped_lookup"))
+
+    def import_file(
+        self, fmt: str, data: bytes, actor: str, mode: str = "atomic", confirm=frozenset()
+    ) -> ImportReport:
+        """The whole request: permission first (R6), then the file (F1), then the rows."""
+        if mode not in MODES:
+            raise ValueError(mode)
+        if not self.may_import(actor):
+            return ImportReport(mode, "refused", "permission-denied")
+        try:
+            rows = parse_csv(data, self.w) if fmt == "csv" else parse_json(data, self.w)
+        except FileRefusedError as exc:
+            return ImportReport(mode, "refused", str(exc))
+        return self.import_rows(rows, actor, mode, frozenset(confirm))
 
     def _key(self, row: Row) -> tuple[str, str] | None:
         try:
@@ -408,12 +419,14 @@ class Inventory:
     ) -> ImportReport:
         if mode not in MODES:
             raise ValueError(mode)
+        if not self.may_import(actor):
+            return ImportReport(mode, "refused", "permission-denied")
         results: list[RowResult] = []
         first: dict[tuple[str, str], Row] = {}
         for row in rows:
             outcome, fld = self._validate(row, actor, confirm)
             key = self._key(row) if "__error__" not in row.fields else None
-            if key is not None and outcome in ("ok", "duplicate", "review-required"):
+            if key is not None and outcome in ("ok", "duplicate"):
                 if key in first and not self.w.get("no_in_file_check"):
                     same = self._attrs(first[key]) == self._attrs(row)
                     outcome = "duplicate-in-file" if same else "conflicting-duplicate"
@@ -431,40 +444,15 @@ class Inventory:
             report.status = "not-applied"
             return report
         by_number = {r.number: r for r in rows}
-        held = [by_number[r.number] for r in results if r.outcome == "review-required"]
         for r in results:
             if r.outcome == "ok":
                 r.asset = self._apply(by_number[r.number], actor, confirm)
                 report.applied += 1
         report.status = "applied"
-        if held:
-            ident = f"S{len(self.submissions) + 1}"
-            self.submissions[ident] = Submission(ident, actor, held)
-            report.status, report.submission = "submitted", ident
-            self.events.append(f"import.submitted:{len(held)}")
         self.events.append(f"import.completed:{report.applied}")
         if self.w.get("audit_content"):
             self.events.append("import.names:" + ",".join(str(r.fields.get("name")) for r in rows))
         return report
-
-    def review(self, ident: str, reviewer: str, confirm: frozenset[str] = frozenset()):
-        """I-3: an organisation-wide reviewer applies a submission with the ordinary rules
-        (valid-only); the reviewer sees per-row outcomes, the submitter only that it was
-        reviewed (submission_state). The reviewer's decision is an authorised human step."""
-        sub = self.submissions.get(ident)
-        if not self.org_wide(reviewer):
-            raise am.RefusalError("permission-denied")
-        if sub is None or sub.state != "pending":
-            raise am.RefusalError("not-found")
-        sub.state = "reviewed"
-        self.events.append(f"import.reviewed:{len(sub.rows)}")
-        return self.import_rows(sub.rows, reviewer, "valid-only", confirm)
-
-    def submission_state(self, ident: str, actor: str) -> str:
-        sub = self.submissions.get(ident)
-        if sub is None or (sub.submitter != actor and not self.org_wide(actor)):
-            return "not-found"
-        return sub.state
 
     # ---- V1 search, filter, count, facets ----------------------------------------------
     def search(
@@ -543,13 +531,28 @@ class Inventory:
             for i in anchors
         )
 
+    def _snapshot_authorised(self, actor: str, x: Export) -> bool:
+        """F-082 / DEC-064: the whole stored snapshot must still be releasable to the actor:
+        the export and view permissions themselves (also for an empty export), every anchor
+        (all-of), and every released group value."""
+        if self.export.get(actor) is None or am.ACTORS[actor].get("domains.view") is None:
+            return False
+        if not self._anchors_covered(actor, x.anchors):
+            return False
+        if self.w.get("no_field_recheck"):  # DEC-063 behaviour (mutation): anchors only
+            return True
+        seen = self.visible_groups(actor)
+        return all(set(groups) <= seen for _anchor, groups in x.released)
+
     def create_export(self, actor: str, **filters: str | None) -> str:
         """I-5: execution re-checks (export_rows) and stores the anchors; the audit event holds
         the filter keys and the row count, never content."""
-        text = self.export_csv(actor, **filters)
-        anchors = tuple(r["id"] for r in self.export_rows(actor, **filters))
+        rows = self.export_rows(actor, **filters)  # one evaluation: text and binding agree
+        text = self.render_csv(rows)
+        anchors = tuple(r["id"] for r in rows)
+        released = tuple((r["id"], tuple(r["groups"].split())) for r in rows)
         ident = f"X{len(self.exports) + 1}"
-        self.exports[ident] = Export(ident, actor, anchors, text)
+        self.exports[ident] = Export(ident, actor, anchors, released, text)
         keys = ",".join(sorted(k for k, v in filters.items() if v is not None))
         self.events.append(f"export.created:{len(anchors)}:{keys}")
         if self.w.get("audit_content"):
@@ -557,12 +560,12 @@ class Inventory:
         return ident
 
     def retrieve_export(self, ident: str, actor: str) -> str:
-        """I-5: retrieval re-checks view and export over every anchor (all-of): one anchor no
-        longer covered refuses the whole export, like a missing one."""
+        """I-5/F-082: retrieval re-checks the whole snapshot (_snapshot_authorised); a stale
+        export answers exactly like a missing or a foreign one, and nothing is recorded."""
         x = self.exports.get(ident)
         if x is None or x.owner != actor:
             raise am.RefusalError("not-found")
-        if not self.w.get("no_retrieval_recheck") and not self._anchors_covered(actor, x.anchors):
+        if not self.w.get("no_retrieval_recheck") and not self._snapshot_authorised(actor, x):
             raise am.RefusalError("not-found")
         self.events.append(f"export.retrieved:{len(x.anchors)}")
         return x.text
@@ -593,7 +596,9 @@ class Inventory:
         return rows
 
     def export_csv(self, actor: str, **filters: str | None) -> str:
-        rows = self.export_rows(actor, **filters)
+        return self.render_csv(self.export_rows(actor, **filters))
+
+    def render_csv(self, rows: list[dict[str, str]]) -> str:
         buf = io.StringIO(newline="")
         cols = ("id", "name", "display", "state", "groups", "tags", "criticality")
         wr = csv.writer(buf, quoting=csv.QUOTE_ALL, lineterminator="\r\n")

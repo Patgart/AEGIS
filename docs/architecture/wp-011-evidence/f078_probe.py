@@ -63,4 +63,6 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    # F-085: output is UTF-8 whatever the console or locale default (cp1252 on Windows)
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")  # type: ignore[union-attr]
     sys.exit(main(sys.argv))

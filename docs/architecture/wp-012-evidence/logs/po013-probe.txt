@@ -1,0 +1,22 @@
+models under: this checkout
+F-082 A1 in GA+GB exported by mgr_ab:
+  view limited to GA (PO case, partial):  RefusalError: not-found
+  view withdrawn (complete loss):         RefusalError: not-found
+  access unchanged:                       retrieved rows=1 groups column=['GA GB']
+  empty export, access unchanged:         retrieved rows=0 groups column=[]
+  empty export, export withdrawn:         RefusalError: not-found
+  empty export, view withdrawn:           RefusalError: not-found
+  never-issued id X99 (missing):          RefusalError: not-found
+I-3b import as mgr_a, hidden (GB)  preview   : refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, hidden (GB)  atomic    : refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, hidden (GB)  valid-only: refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, absent       preview   : refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, absent       atomic    : refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, absent       valid-only: refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, own visible  preview   : refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, own visible  atomic    : refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, own visible  valid-only: refused permission-denied rows=[] pending=0 events=[]
+I-3b import as mgr_a, malformed CSV atomic: refused permission-denied rows=[] pending=0 events=[]
+I-8 single registration as mgr_a, hidden (GB): RefusalError: permission-denied
+I-8 single registration as mgr_a, absent: RefusalError: permission-denied
+scoped management of a visible asset (tag A1 as mgr_a): ok

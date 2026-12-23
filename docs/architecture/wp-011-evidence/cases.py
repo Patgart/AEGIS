@@ -22,7 +22,9 @@ succeed), op (the operation under test) and expect. Keys of expect:
 from __future__ import annotations
 
 REG = ("register", "example.com", "public", "admin")
-REG_A = ("register", "a.example", "public", "mgr_a", "GA")
+# DEC-064 I-3b/I-3c: only organisation-wide view and manage registers; setups register GA
+# assets through org_manager
+REG_A = ("register", "a.example", "public", "org_manager", "GA")
 DISC = ("discover", "found.example", "public", "connector-fixture")
 LONG = ".".join(["a" * 63] * 4) + ".example"
 
@@ -198,11 +200,14 @@ CASES: list[dict] = [
     {
         "id": "ID-20",
         "req": ["AST-001", "AST-006"],
-        "title": "Duplicate seen by an actor without visibility reveals nothing but 'taken'",
+        "title": (
+            "Scoped registration of a name that exists in another group: refused like any "
+            "other (DEC-064)"
+        ),
         "setup": [REG_A],
         "op": ("register", "A.example", "public", "mgr_b", "GB"),
         "expect": {
-            "result": "name-unavailable",
+            "result": "permission-denied",
             "asset": None,
             "event": None,
             "count": 1,
@@ -275,7 +280,7 @@ CASES: list[dict] = [
     {
         "id": "GR-01",
         "req": ["AST-006"],
-        "title": "Group manager registers into its group; visibility follows the group",
+        "title": "Organisation-wide manager registers into GA; visibility follows the group",
         "setup": [],
         "op": REG_A,
         "expect": {
@@ -287,10 +292,10 @@ CASES: list[dict] = [
     {
         "id": "GR-02",
         "req": ["AST-006"],
-        "title": "Group manager must name a group",
+        "title": "Group manager is refused before any input check, also without a group (DEC-064)",
         "setup": [],
         "op": ("register", "a.example", "public", "mgr_a"),
-        "expect": {"result": "group-required", "count": 0},
+        "expect": {"result": "permission-denied", "count": 0},
     },
     {
         "id": "GR-03",
@@ -702,10 +707,55 @@ CASES: list[dict] = [
     {
         "id": "ID-26",
         "req": ["AST-001", "SEC-013"],
-        "title": "Confirmation is asked before any lookup: an existing hidden name is not revealed",
+        "title": (
+            "Scoped manager: refused before confirmation and lookup; a hidden name is not revealed"
+        ),
         "setup": [("register", "p\u0430ypal.example", "public", "admin", "GA", True)],
         "op": ("register", "p\u0430ypal.example", "public", "mgr_b", "GB"),
-        "expect": {"result": "confirmation-required", "asset": None, "event": None, "count": 1},
+        "expect": {"result": "permission-denied", "asset": None, "event": None, "count": 1},
+    },
+    # ---- DEC-064 I-3b/I-3c: uniform refusal of scoped registration --------------------------
+    {
+        "id": "RG-01",
+        "req": ["AST-001", "AST-006", "SEC-013"],
+        "title": "Group manager registering an absent name into its own group: refused (DEC-064)",
+        "setup": [],
+        "op": ("register", "new.example", "public", "mgr_a", "GA"),
+        "expect": {"result": "permission-denied", "asset": None, "event": None, "count": 0},
+    },
+    {
+        "id": "RG-02",
+        "req": ["AST-001", "AST-006", "SEC-013"],
+        "title": "Group manager registering a name hidden in another group: the same refusal",
+        "setup": [("register", "new.example", "public", "admin", "GB")],
+        "op": ("register", "new.example", "public", "mgr_a", "GA"),
+        "expect": {"result": "permission-denied", "asset": None, "event": None, "count": 1},
+    },
+    {
+        "id": "RG-03",
+        "req": ["AST-001", "AST-006"],
+        "title": (
+            "Group manager registering its own visible asset: the same refusal, no duplicate detail"
+        ),
+        "setup": [REG_A],
+        "op": ("register", "a.example", "public", "mgr_a", "GA"),
+        "expect": {"result": "permission-denied", "asset": None, "event": None, "count": 1},
+    },
+    {
+        "id": "RG-04",
+        "req": ["AST-001", "AST-006"],
+        "title": "Group manager with an invalid name: refused before validation",
+        "setup": [],
+        "op": ("register", "not a name", "public", "mgr_a", "GA"),
+        "expect": {"result": "permission-denied", "count": 0},
+    },
+    {
+        "id": "RG-05",
+        "req": ["AST-006"],
+        "title": "Scoped management of a visible existing asset stays (tag by the group manager)",
+        "setup": [REG_A],
+        "op": ("tag", "A1", "pci", "mgr_a"),
+        "expect": {"result": "ok", "count": 1},
     },
     {
         "id": "ID-27",
@@ -782,7 +832,7 @@ CASES: list[dict] = [
         "title": "Default list hides archived and excluded; the explicit filter shows them (W-9)",
         "setup": [
             REG_A,
-            ("register", "b.example", "public", "mgr_a", "GA"),
+            ("register", "b.example", "public", "org_manager", "GA"),
             ("register", "c.example", "public", "admin", "GA"),
             ("transition", "A2", "archived", "mgr_a"),
             ("transition", "A3", "excluded", "admin"),
@@ -795,7 +845,7 @@ CASES: list[dict] = [
         "req": ["AST-014", "AST-006", "SEC-013"],
         "title": "The filter never widens visibility: another group's archived asset stays hidden",
         "setup": [REG_A, ("transition", "A1", "archived", "mgr_a")],
-        "op": ("register", "b.example", "public", "mgr_b", "GB"),
+        "op": ("register", "b.example", "public", "org_manager", "GB"),
         "expect": {"result": "ok", "list": {"mgr_b": ["A2"], "mgr_b+frozen": ["A2"]}},
     },
     # ---- F-078: missing and hidden assets answer alike (PO-003) ----------------------------

@@ -3,10 +3,10 @@
 
 | Field | Value |
 |---|---|
-| Assignment | [COORD-20261222-PO-026](../../project/AGENT_COORDINATION.md#coord-20261222-po-026--wp-011-asset-identity-discovery) (DEV-075): design note and deterministic synthetic case matrix only. Revision 2: [COORD-20261223-PO-003](../../project/AGENT_COORDINATION.md#coord-20261223-po-003--wp-009-and-wp-011-offline-corrections) (DEV-078): F-078 and the DEC-061 decisions |
+| Assignment | [COORD-20261222-PO-026](../../project/AGENT_COORDINATION.md#coord-20261222-po-026--wp-011-asset-identity-discovery) (DEV-075): design note and deterministic synthetic case matrix only. Revision 2: [COORD-20261223-PO-003](../../project/AGENT_COORDINATION.md#coord-20261223-po-003--wp-009-and-wp-011-offline-corrections) (DEV-078): F-078 and the DEC-061 decisions. Revision 3: [COORD-20261223-PO-013](../../project/AGENT_COORDINATION.md#coord-20261223-po-013--offline-model-corrections) (DEV-085): DEC-064 I-3b, I-3c and I-8 (uniform refusal of scoped registration) |
 | Requirements | AST-001, AST-006, AST-007, AST-008, AST-014; anchor SEC-013; hooks to AST-009 (suggested classifications), AST-010 (namespaces and DNS perspectives, v0.4), CORE-010 (perspective on evidence) |
 | Status | **Proposal for PO design review. Not approved.** DEC-061 decided W-1 to W-9 for offline design only; this revision applies them (section 7). No library, schema, migration, product code, API, network traffic or active check was added. WP-010 formal completion and explicit PO approval precede implementation. |
-| Evidence | [wp-011-evidence/](wp-011-evidence/README.md): reference model `asset_model.py`, 88 hand-written cases `cases.py`, checker `check_cases.py` ([generated matrix](wp-011-evidence/case-matrix.md), [log](wp-011-evidence/logs/check-cases.txt)) |
+| Evidence | [wp-011-evidence/](wp-011-evidence/README.md): reference model `asset_model.py`, 93 hand-written cases `cases.py`, checker `check_cases.py` ([generated matrix](wp-011-evidence/case-matrix.md), [log](wp-011-evidence/logs/check-cases.txt)) |
 
 ## 1. Scope
 
@@ -91,27 +91,38 @@ A name that already exists resolves to its identity. For a managed asset the act
 the answer is `duplicate` with the existing id and no change (ID-02, ID-04, ID-06). For any other
 state the explicit transition is required (`asset-discovered`, `asset-archived`,
 `asset-excluded`: ID-21 to ID-23), so registration never silently adopts, restores or
-un-excludes. An actor who cannot see the existing asset gets only `name-unavailable`: no id,
-state, group or person (ID-20). Uniqueness necessarily reveals that a name is taken; nothing
-else leaks.
+un-excludes. Since DEC-064 only an actor with organisation-wide view and manage registers, and
+such an actor sees every asset, so `name-unavailable` no longer arises for any caller of the
+model; the branch stays as defence in depth.
 
-**Single registration compared with import (DEC-063 I-3, COORD-20261223-PO-008).** DEC-063
-rejects bulk availability disclosure to scoped managers: for import, WP-012 now gives a scoped
-importer `review-required` for every name that is not one of its visible assets, absent or
-hidden alike, and holds the rows for an organisation-wide reviewer (WP-012 section 4.4). Single
-registration here still answers `name-unavailable` to a group manager for a hidden name and
-registers an absent one (WP-012 cases IR-24 and IR-25), so it remains a one-name-per-request
-existence oracle. The same two options apply before API approval: (a) route a scoped
-manager's registration of a name outside its visibility to the same review, answering
-`review-required` in both cases; or (b) refuse scoped registration before lookup and leave
-creation to organisation-wide managers. DEV proposes (a) for consistency with import; the
-model is unchanged until the PO decides, because the WP-011 cases record the current answer.
+**Scoped registration refused before lookup (DEC-064 I-3b, I-3c, I-8; PO-013).** DEC-064
+supersedes the DEC-063 review option. Registration needs organisation-wide `domains.view` and
+`domains.manage`. Any other actor is refused with `permission-denied` immediately after the
+capability check, before the name is validated, normalised, confirmed or looked up:
+- an absent name (RG-01), a name hidden in another group (RG-02, ID-20), the actor's own
+  visible asset (RG-03), an invalid name (RG-04), a mixed-script name (ID-26) and a missing group
+  (GR-02) all get the same answer, with no event and no change;
+- scoped management of visible existing assets is unchanged (RG-05, the GR, RP, CL and LC
+  cases);
+- there is no review queue, reviewer role or retention of submissions.
+
+Property "scoped registration" checks 480 requests: the three actors with a manage binding but
+without organisation-wide view and manage; ten starting states (no asset, or `h.example`
+managed, archived or excluded in GA, GB or GC); four names (absent, the existing one, an
+invalid one, a confirmed mixed-script one); four group arguments (none, GA, GB, GC). Every
+answer is `permission-denied` with no event and no change. Mutation
+`scoped_registration` restores the DEV-078/DEV-081 path (scoped direct registration with
+`name-unavailable`) and is detected by ID-20 and by the property (280 violations alone).
+Before and after for the PO's single-name case: [WP-012 `po013_probe.py`](wp-012-evidence/po013_probe.py)
+([before](wp-012-evidence/logs/po013-probe-before.txt), [after](wp-012-evidence/logs/po013-probe.txt)):
+a hidden name answered `name-unavailable` and an absent one `ok`; both now answer
+`permission-denied`.
 
 ### 4.4 Groups and tags (G1, AST-006)
 
 As WP-005 section 3.3: adding a domain to a group needs `domains.manage` authority over that
-group and visibility of the domain (GR-03 to GR-05); a group manager registers only into one of
-its groups (GR-01, GR-02); removing the last group leaves the domain to organisation scope
+group and visibility of the domain (GR-03 to GR-05); registration is organisation-wide only
+(GR-01, GR-02, section 4.3); removing the last group leaves the domain to organisation scope
 (GR-07). Tags never affect access (GR-06). Every change is audited (`asset.group_added`,
 `asset.group_removed`, `asset.tag_added`); an idempotent repeat is `no-change` without an event
 (GR-09).
@@ -193,7 +204,7 @@ the two hooks AST-010 and DNS-006 need in v0.4.
 
 | Operation | Capability (checked first) | Visibility needed | Audit event | Refusals |
 |---|---|---|---|---|
-| Register | `domains.manage` (group managers into one of their groups) | — | `asset.registered` | `permission-denied`, `group-required`, `unknown-namespace`, `namespace-unsupported`, normalisation classes, `confirmation-required` (mixed script, no event), `name-unavailable`, `asset-<state>` |
+| Register | organisation-wide `domains.view` and `domains.manage` (DEC-064); anyone else is refused before any input check | — | `asset.registered` | `permission-denied` (first), `unknown-namespace`, `namespace-unsupported`, normalisation classes, `confirmation-required` (mixed script, no event), `asset-<state>` |
 | Discover (system job) | — | — | `asset.discovered` or `asset.provenance_added` | `namespace-unsupported`, normalisation classes |
 | Transition | `domains.manage`; exclusion and lifting at organisation scope | yes | per section 4.7 | `permission-denied`, `not-found`, `transition-not-allowed` |
 | Authorise | `scope.authorise` at organisation scope, user session with a fresh second factor, never a service token | yes | `assessment.authorised` | `permission-denied`, `not-found`, `reauthentication-required`, `not-managed` |
@@ -216,21 +227,20 @@ event (checked for every case and every pair below); security-relevant denials a
 the WP-006 sink, not modelled here. Every mutation needs the WP-005 R13 fresh second factor in
 the product; the model checks it explicitly for authorisation only (W-6).
 
-**DEC-061 name availability.** Registering a name that exists in a state or group the actor
-cannot see answers only `name-unavailable` (ID-20): no identity, group or lifecycle detail.
-Uniqueness necessarily reveals that a name is taken; whether even that is acceptable for every
-caller is to be reviewed before API approval (section 7). Adding a domain to a group needs
+**Name availability (DEC-061, DEC-064).** Only organisation-wide managers register, and they see
+every asset, so registration reveals nothing they cannot already list. A scoped manager is
+refused before any lookup (section 4.3). Adding a domain to a group needs
 management authority over both the existing domain and the target group (GR-03 to GR-05).
 
 ## 6. Case matrix and verification
 
 [`check_cases.py`](wp-011-evidence/check_cases.py) (standard library) checks:
 
-- 88 hand-written cases against the model: identity and normalisation 29, DNS perspective 3,
+- 93 hand-written cases against the model: identity and normalisation 29, DNS perspective 3,
   groups and tags 9, responsible persons 7, criticality and classification 11, lifecycle and
-  authorisation 21, lists 2, missing and hidden assets 6. Every expectation matched; every
-  refusal left the model unchanged.
-- Traceability: AST-001 30 cases, AST-006 21, AST-007 7, AST-008 11, AST-014 29, SEC-013 27,
+  authorisation 21, lists 2, missing and hidden assets 6, scoped registration 5. Every
+  expectation matched; every refusal left the model unchanged.
+- Traceability: AST-001 34 cases, AST-006 26, AST-007 7, AST-008 11, AST-014 29, SEC-013 29,
   AST-009 4, AST-010 4.
 - The exhaustive authorisation property (section 4.8).
 - The missing-versus-hidden property (F-078): for every actor of the model (10), every
@@ -246,8 +256,11 @@ management authority over both the existing domain and the target group (GR-03 t
   duplicate details leaked; mixed script without confirmation; membership without target
   authority; tags or responsible persons granting visibility; suggestions applying; conflicts
   ignored; perspectives merged; archived and excluded in the default list; a missing id
-  answering differently (crash) or a hidden one answering `permission-denied`. The two F-078
-  mutations are also caught by the pair property alone (400 and 200 violations).
+  answering differently (crash) or a hidden one answering `permission-denied`; scoped direct
+  registration (DEC-063 path, replacing DEV-078's `leak_duplicate`, whose rule is now
+  unreachable). The two F-078 mutations are also caught by the pair property alone (400 and
+  200 violations), `scoped_registration` by the scoped-registration property alone (280).
+- The scoped-registration property (section 4.3): 480 requests, 0 violations.
 
 Limits: the model is a specification aid, not an implementation; it has no persistence,
 concurrency (two simultaneous registrations of one name must be resolved by a unique
@@ -269,6 +282,9 @@ DEC-061 (PO, 2026-12-23, offline design only) decided W-1 to W-9; this revision 
 | W-8 | Public multi-label names only in v0.2; internal namespaces wait for AST-010 | Section 3, ID-18 (v0.4 profile), ID-28, ID-29 |
 | W-9 | Archived and excluded hidden by default; explicit filters still enforce visibility | Section 4.7, LS-01, LS-02 |
 
-Still open for the PO: the exposure of name availability (`name-unavailable`) per caller before
-API approval; the IDNA library selection (a dependency decision under DEC-056, not taken here);
+DEC-064 (PO, 2026-12-23) decided I-3b, I-3c and I-8: uniform refusal before lookup for scoped
+registration, organisation-wide view and manage for creation, no review queue. Applied in
+section 4.3 (revision 3).
+
+Still open for the PO: the IDNA library selection (a dependency decision under DEC-056, not taken here);
 the wiring of `scope.authorise` after the WP-005 registry and delegation review.

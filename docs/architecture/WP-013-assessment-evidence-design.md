@@ -3,215 +3,291 @@
 
 | Field | Value |
 |---|---|
-| Assignment | [COORD-20261223-PO-009](../../project/AGENT_COORDINATION.md#coord-20261223-po-009--wp-013-assessment-discovery) (DEV-082): short versioned assessment/result and evidence proposal, decision questions, trace matrix and executable offline replay fixtures |
+| Assignment | [COORD-20261223-PO-009](../../project/AGENT_COORDINATION.md#coord-20261223-po-009--wp-013-assessment-discovery) (DEV-082): short versioned assessment/result and evidence proposal, decision questions, trace matrix and executable offline replay fixtures. Revision 2: [COORD-20261223-PO-013](../../project/AGENT_COORDINATION.md#coord-20261223-po-013--offline-model-corrections) (DEV-085): F-083, F-084, F-085 and DEC-064 A-1 to A-8 |
 | Requirements | CORE-001 (common versioned assessment contract, eight result states; T: state handling and result schema), CORE-010 (provenance, timestamps, DNS perspective, check version, confidence; historical versus current; T: historical reproducibility); anchors NFR-017 (versioned contracts; T: contract tests) and NFR-020 (deterministic, explainable results for identical versioned inputs; T: replay fixtures) |
-| Builds on | WP-011 synthetic asset identities, classifications and assessment authorisation (DEC-061 W-6); WP-005 `findings.view` and `evidence.view` and the F-078 single lookup; AGENTS.md section 8 (unknown, stale, skipped, non-applicable and execution errors are distinct; no resolution on execution failure) |
-| Status | **Proposal for PO design review. Not approved.** No product code, schema, migration, API, dependency, DNS query, network traffic, live target or real data. WP-011 completion and PO approval precede implementation. |
-| Evidence | [wp-013-evidence/](wp-013-evidence/README.md): reference model `assessment_model.py`, 25 replay fixtures plus 5 finding sequences and 5 access cases in `replay_fixtures.py`, recorded result ids `golden.json`, checker `check_replay.py` ([generated matrix](wp-013-evidence/replay-matrix.md), [log](wp-013-evidence/logs/check-replay.txt)) |
+| Builds on | WP-011 synthetic asset identities, classifications and assessment authorisation (DEC-061 W-6); WP-005 `findings.view` and `evidence.view` and the F-078 single lookup; AGENTS.md section 8 (unknown, stale, skipped, non-applicable and execution errors are distinct; no resolution on execution failure); DEC-064 A-1 to A-8 |
+| Status | **Proposal for PO design review. Not approved.** No product code, schema, migration, API, dependency, DNS query, network traffic, live target or real data. No canonicalisation library is adopted (DEC-064 A-5). WP-011 completion and PO approval precede implementation. |
+| Evidence | [wp-013-evidence/](wp-013-evidence/README.md): reference model `assessment_model.py`, 45 replay fixtures, 14 finding sequences, 5 replay cases and 8 access cases in `replay_fixtures.py`, recorded result ids `golden.json`, checker `check_replay.py` ([generated matrix](wp-013-evidence/replay-matrix.md), [log](wp-013-evidence/logs/check-replay.txt)), PO-013 probe `po013_probe.py` ([after](wp-013-evidence/logs/po013-probe.txt), [before, `a300541`](wp-013-evidence/logs/po013-probe-before.txt)) |
 
 ## 1. Scope
 
 In:
-- the versioned result record and the evidence record, and how a result id is derived;
+- the versioned result record and the evidence record, the canonical form and how ids are
+  derived;
 - the eight states and when each applies;
-- how evidence is selected for an evaluation time, and the handling of missing, stale,
-  unsupported and malformed evidence and of execution failure;
-- DNS perspectives and confidence;
-- historical versus current results;
+- which records are inputs of an evaluation, and the handling of missing, stale, unsupported,
+  malformed and unreadable evidence and of execution failure;
+- required DNS perspectives, coverage and confidence;
+- historical versus current results, frozen inputs and replay;
 - the effect of results on findings;
-- access to results and redaction of evidence;
-- deterministic replay.
+- access to results and redaction of evidence.
 
 Out:
-- the check catalogue: the three passive checks are illustrations, not proposals for their rules;
+- the check catalogue: the passive checks are illustrations, not proposals for their rules;
 - active probing: the one active check is modelled only up to SKIPPED;
 - scheduling, retries and jobs (CORE-006/007);
-- policy inheritance (CORE-002/003);
+- policy inheritance (CORE-002/003, WP-014);
 - scoring;
 - storage, retention periods, the API and the UI;
 - any DNS traffic.
 
-## 2. Contracts (C1, C2; NFR-017)
+## 2. Contracts (C0 to C2; NFR-017; DEC-064 A-5, A-8)
 
-**Result `aegis.assessment.v1`.** A record with these fields:
-- `contract`;
-- `check` and `check_version`;
-- `asset` (WP-011 id);
-- `perspective` (a resolver or vantage point, or `aggregate`);
-- `state` (one of the eight CORE-001 states);
-- `reason` (a stable code, for example `policy-none` or `evidence-stale`);
-- `confidence` (`high`, `medium`, `low` or `none`);
-- `as_of`, the evaluation time. It is an **input**, never the wall clock.
-- `evidence`, the sorted digests of the evidence used;
-- `id`, the SHA-256 of the canonical JSON of all other fields: sorted keys, compact
-  separators, UTF-8. The checker re-derives every id independently.
+**Canonical form (C0, A-5).** Sorted keys, compact separators, UTF-8, SHA-256, over a strictly
+validated bounded subset: objects with string keys, arrays, strings, integers within
+±(2^53 − 1), booleans and null, nesting depth at most 16. Floats, NaN, sets, tuples, non-string
+keys, lone surrogates and any other type are refused with a contract error; nothing is coerced
+(DEV-082 turned sets into lists and keys into strings). Property C checks the refusals. No
+canonicalisation library is used or proposed (DEC-064).
 
-One evaluation yields one result per perspective and an aggregate.
+**Result `aegis.assessment.v2`.** A record with these fields:
+- `contract`, `check`, `check_version`, `asset` (WP-011 id);
+- `perspective`: a required perspective, or `aggregate`, which is reserved (A-1): an evidence
+  record claiming it is never an input (RF-43), and a policy naming it is refused (RF-44);
+- `state` (one of the eight CORE-001 states), `reason` (a stable code), `confidence`;
+- `as_of`, the evaluation time, an **input**, never the wall clock;
+- `evidence`: the sorted digests of the records that decided this result;
+- aggregate only: `required` and `covered` perspectives (A-1, recorded separately from
+  confidence) and `inputs`, the frozen references of the evaluation (A-8): the digest of the
+  policy (disabled checks, kill switch, required perspectives), the digest of the asset context
+  (name, classifications, authorisation) and the sorted digests of every evidence record that
+  was an input;
+- `id`, the SHA-256 of the canonical form of all other fields. The checker re-derives every id
+  independently.
 
-**Evidence `aegis.evidence.dns.v1`.** A record with these fields:
-- `contract`;
-- `kind` (`txt`, `mx`, …);
-- `query`;
-- `perspective`;
-- `observed_at` (integer seconds);
-- `source` (the resolver or connector);
-- `status` (`ok`, `nxdomain`, `nodata`, `servfail` or `timeout`);
-- `payload` (the answer strings).
+Results are immutable: a re-evaluation is a new record with a new id, never an update.
 
-Its id is the SHA-256 of the canonical record as received. A record of another evidence contract
-version is `evidence-unsupported`. A record that fails the schema is `evidence-malformed`: wrong
-keys, types or status, or an oversized string. Neither is ever read as an answer; both are kept
-for quarantine and diagnosis.
+**Evidence `aegis.evidence.dns.v1`.** Stored as the bytes received; the digest is the SHA-256 of
+those bytes. Fields: `contract`, `kind`, `query`, `perspective`, `observed_at` (integer
+seconds), `source`, `status` (`ok`, `nxdomain`, `nodata`, `servfail`, `timeout`) and `payload`
+(at most 64 strings of at most 4,096 characters).
 
-**Versions.** The contract, check and evidence versions are explicit fields. An unknown check
-or check version is refused by the contract (`unsupported-check-version`, RF-23), not evaluated
-with other rules. A change of a check's rules is a new check version, so a stored result always
-names the rules that produced it.
+**Inputs and validation, safe before field use (F-083).** A record is first decoded strictly:
+bytes only, at most 16 KiB, UTF-8, no floats or NaN, no duplicate keys. It is *attributable*
+only if it decodes to an object whose `query` and `perspective` are strings and whose
+`observed_at` is an integer. Nothing else is read before that. An unattributable record, such
+as `None`, `null`, an array, invalid UTF-8 or a record with a float anywhere, cannot belong to
+any query or time and is ignored, never an exception (DEV-082 raised `AttributeError` for
+`Evidence(None)`). An attributable record is an input of an evaluation only if its query, kind
+and perspective are this check's and a required perspective, and it was observed at or before
+`as_of`. Inputs are then validated:
+- another evidence contract version is `evidence-unsupported`;
+- wrong keys, types, status or sizes, the reserved perspective, or bytes that are not the
+  canonical encoding of the record are `evidence-malformed`.
+
+Neither is ever read as an answer. Later, unrelated and non-required records cannot change a
+result (property I; DEV-082 let a malformed record observed after `as_of` turn a PASS into
+UNKNOWN).
+
+**Versions (A-8).** Contract, check and evidence versions are explicit. An unknown check or
+check version is refused (`unsupported-check-version`, RF-23). Freshness belongs to the check
+version (A-2): `dmarc.policy` 1.0.0 uses 24 h, 1.1.0 uses 1 h, so the same 2-hour-old evidence
+is current for one and stale for the other (RF-37, RF-38).
 
 ## 3. States (C4; CORE-001)
 
-| State | Meaning in this proposal | Fixture |
+| State | Meaning in this proposal | Fixtures |
 |---|---|---|
-| PASS | The current evidence satisfies the check | RF-01, RF-10, RF-21, RF-22 |
-| FAIL | The current evidence shows the weakness (record missing at an answered query, duplicate or invalid record) | RF-03 to RF-05 |
-| WARNING | Weaker than recommended, not a failure (`p=none`) | RF-02 |
-| INFO | An observation with no pass/fail meaning (reporting configured or not) | RF-06, RF-07 |
-| UNKNOWN | No usable current evidence: missing, stale, unsupported, malformed, or perspectives disagree | RF-08, RF-09, RF-11, RF-12, RF-15, RF-24, RF-25 |
-| ERROR | The check could not be executed (SERVFAIL, timeout) in every perspective | RF-13 |
-| NOT_APPLICABLE | A confirmed classification makes the check meaningless (MX on `non-mail/parked`) | RF-16 |
-| SKIPPED | Not run: disabled by policy, active check without assessment authorisation, kill switch | RF-17 to RF-19 |
+| PASS | Current evidence satisfies the check in every required perspective | RF-01, RF-10, RF-21, RF-22, RF-28 to RF-30, RF-33, RF-37, RF-43, RF-45 |
+| FAIL | Current evidence shows the weakness | RF-03 to RF-05, RF-39, RF-41 |
+| WARNING | Weaker than recommended, not a failure (`p=none`) | RF-02, RF-20 |
+| INFO | An observation with no pass/fail meaning | RF-06, RF-07 |
+| UNKNOWN | No conclusive current evidence: missing, stale, unsupported, malformed, conflicting, or a favourable observation without full coverage | RF-08, RF-09, RF-11, RF-12, RF-14, RF-15, RF-24 to RF-27, RF-31, RF-32, RF-34 to RF-36, RF-38, RF-42 |
+| ERROR | The check could not be executed and no perspective gave a usable answer | RF-13, RF-40 |
+| NOT_APPLICABLE | A confirmed classification makes the check meaningless | RF-16 |
+| SKIPPED | Not run: disabled by policy, active check without authorisation, kill switch | RF-17 to RF-19 |
 
-SKIPPED and NOT_APPLICABLE are decided **before** any evidence is read. An active check is
-SKIPPED without authorisation, or with the kill switch on, whatever evidence exists (RF-18,
-RF-19); discovery never grants authorisation (WP-011). Missing evidence is UNKNOWN, never FAIL
-(counterexample `missing_as_fail`). An execution failure is ERROR, never FAIL or PASS.
+SKIPPED and NOT_APPLICABLE are decided **before** any evidence is read. Missing evidence is
+UNKNOWN, never FAIL. An execution failure is ERROR, never FAIL or PASS.
 
 ## 4. Evaluation
 
-### 4.1 Selection (C3; CORE-010)
+### 4.1 Selection (C3; CORE-010; F-083)
 
-For each perspective, the latest evidence with `observed_at ≤ as_of` is used. Ties are broken by
-digest, so the result does not depend on input order (RF-21, property D). Evidence observed after
-`as_of` is ignored (RF-20). An observation older than `MAX_AGE` (86,400 s, decision A-2) is
-`evidence-stale` (RF-09); one exactly `MAX_AGE` old is current (RF-10).
+Per required perspective, the inputs with the latest `observed_at` are selected, whatever their
+order. If any of them is invalid, the perspective is UNKNOWN with the most severe reason, by a
+fixed order (malformed before unsupported), and the result names all of them (RF-26, RF-27):
+DEV-082 kept the first invalid reason in input order, so reversing an unsupported and a
+malformed record changed the aggregate reason and id. Valid records at the same time that
+disagree are `observation-conflict` (RF-35). A newer invalid record replaces an older valid one
+in its perspective (RF-36): the latest observation is what the perspective currently says. An
+observation older than the check version's `max_age` is `evidence-stale`; one exactly
+`max_age` old is current (RF-09, RF-10).
 
-### 4.2 Perspectives and confidence (C5)
+### 4.2 Aggregate, coverage and confidence (C5; DEC-064 A-1, A-3, A-4)
 
-- Each perspective gets its own result. Observations are never merged across perspectives
-  (WP-011 section 4.9).
-- ERROR perspectives are set aside when another perspective answered (RF-14). If every
-  perspective failed, the aggregate is ERROR (RF-13).
-- If the remaining perspectives disagree, the aggregate is UNKNOWN `perspective-conflict`
-  (RF-15). This includes a stale or malformed perspective beside a current one (RF-24, RF-25).
-  The aggregate never shows the most favourable perspective (counterexample `merge_perspectives`).
-- Confidence:
+Required perspectives come from the policy (default `r1`, `r2`); each gets its own result, also
+when it has no input (`evidence-missing`). Observations are never merged across perspectives.
 
-  | Confidence | When |
-  |---|---|
-  | `high` | Two or more perspectives agree |
-  | `medium` | One perspective answered |
-  | `low` | A conflict, or a perspective was set aside |
-  | `none` | No usable evidence |
+| Per-perspective states | Aggregate | Confidence | Fixtures |
+|---|---|---|---|
+| Usable states (PASS, FAIL, WARNING, INFO) that differ | UNKNOWN `perspective-conflict` | low | RF-15 |
+| PASS in every required perspective | PASS | high (two or more), medium (one required) | RF-01, RF-45 |
+| PASS with any required perspective not usable | UNKNOWN `coverage-incomplete` | low | RF-14, RF-24, RF-25, RF-42 |
+| FAIL, WARNING or INFO agreeing, the rest missing | preserved | medium (high if complete) | RF-02, RF-03, RF-41 |
+| FAIL, WARNING or INFO agreeing, the rest failed, stale or invalid | preserved | low | RF-39 |
+| No usable state, at least one execution failure | ERROR `execution-failed` | none | RF-13, RF-40 |
+| No usable state, no execution failure | UNKNOWN, most severe reason | none | RF-08, RF-09, RF-27 |
 
-### 4.3 Historical versus current (CORE-010; NFR-020)
+`covered` lists the required perspectives with a usable current state, separately from
+confidence. A favourable observation alone never gives PASS: DEV-082 gave PASS (low) for PASS
+plus timeout and PASS (medium) for one perspective, and either resolved findings (F-084).
 
-A result is a pure function of the check version, the asset's classification and authorisation,
-the policy, the evidence, and `as_of`.
+### 4.3 Historical versus current, replay (CORE-010; NFR-020; A-8)
 
-- The **current** result for an asset and check is the evaluation at now over the stored
-  evidence.
-- A **historical** result is the evaluation at a past `as_of`. Because evidence observed later is
-  ignored, the historical evaluation equals the result that was produced at that time.
+A result is a pure function of its frozen inputs: check version, policy, asset context, input
+evidence and `as_of`.
+- The **current** result for an asset and check is the latest applied aggregate (4.4).
+- A **historical** result is an evaluation at a past `as_of`; later evidence is not an input,
+  so it equals the result produced at that time. Property R: every subset of a five-observation
+  timeline at 7 evaluation times (224 evaluations); counterexample `future_evidence` breaks it.
+- **Replay** re-evaluates a stored aggregate from its frozen references only and must return
+  the identical record. After the asset's classification changed (RP-01) or the policy changed
+  (RP-02) or later evidence arrived (RP-03), replay is identical while a fresh evaluation
+  differs. A reference that is no longer available refuses the replay instead of re-evaluating
+  without it (RP-04); a per-perspective record is not replayable on its own (RP-05). Property P
+  replays every aggregate. Counterexamples `unfrozen_inputs` and `live_context` are caught.
 
-Property R checks this exhaustively:
-- for every subset of a five-observation timeline and every one of 7 evaluation times
-  (224 replays), evaluating with all evidence equals evaluating with only the evidence known
-  at that time;
-- the counterexample `future_evidence` breaks it in 122 replays.
+### 4.4 Findings (C6; AGENTS.md section 8; DEC-064 A-4, A-6; F-084)
 
-Stored results are never rewritten. A re-evaluation after a check version change is a new
-result with a new id.
+A ledger per asset and check keeps the current aggregate and every finding.
+- Only aggregates apply; a per-perspective record is ignored.
+- A result whose `as_of` is not later than the current one (historical, including reverse
+  delivery) or whose id was applied before (duplicate) changes nothing and is noted. DEV-082
+  resolved an open finding with an earlier PASS (FS-06).
+- FAIL and WARNING open a finding or keep it open. A FAIL after resolution opens a new finding;
+  the resolved one is kept (FS-05).
+- Only a current, fully covered aggregate PASS resolves (FS-02, FS-13). Partial failure, a
+  missing perspective, ERROR, UNKNOWN, SKIPPED, NOT_APPLICABLE and INFO never resolve (FS-01,
+  FS-07, FS-08).
+- An open finding without a usable result for more than 7 days (`UNVERIFIED_AFTER`, model
+  value) is flagged unverified and stays open (FS-12).
 
-### 4.4 Findings (C6; AGENTS.md section 8)
+Property F compares the ledger with an independent oracle for every sequence of up to three
+aggregates drawn from one representative per state, reason and coverage at two evaluation
+times, with repeats (duplicates) and both time orders (22,764 sequences). Counterexamples
+`favourable_partial`, `historical_applies`, `resolve_on_error` and `resolve_on_unknown` are
+caught. A separate duplicate rule cannot be weakened on its own: a duplicate carries the same
+`as_of` and is also held by the historical rule.
 
-FAIL and WARNING open a finding or keep it open. Only PASS resolves an open finding. ERROR,
-UNKNOWN, SKIPPED, NOT_APPLICABLE and INFO neither open nor resolve one (FS-01 to FS-05).
-Property F checks every sequence of up to three results (14,424 sequences over the 24 fixture results) against an
-independent oracle. The counterexamples `resolve_on_error` and `resolve_on_unknown` are caught.
+### 4.5 Access and redaction (C7; SEC-006 hook; DEC-064 A-7)
 
-### 4.5 Access and redaction (C7; SEC-006 hook)
-
-- **Reading results.** A result needs `findings.view` covering its asset. A hidden result and a
-  missing id both answer `not-found` (F-078 pattern; AC-03 to AC-05).
-- **Evidence payloads.** Payloads need `evidence.view`. Without it, the evidence is shown only as
-  kind, perspective, time and digest (AC-02). The digest still lets the holder of the payload
-  prove which evidence was used.
-- **Property A** checks every actor and result.
-- **Later classes.** Sensitive evidence classes (for example RUF, v0.3) will need their own
-  permission and retention (NFR-018). This proposal only provides the redaction point.
+- **Reading results.** A result needs `findings.view` covering its asset, checked at every
+  view: an asset that left the viewer's groups after evaluation answers `not-found` (AC-06). A
+  hidden result and a missing id both answer `not-found` (AC-03 to AC-05).
+- **Evidence payloads** need `evidence.view`, scoped separately. Without it, each evidence item
+  shows only kind, perspective and time; no digest and no input references (AC-02). An invalid
+  input shows perspective, time and `invalid` only.
+- **Evidence no longer retained** is shown as `unavailable`, never an error (AC-07).
+- **Digest correlation (assessment for A-7).** DEV-082 showed evidence digests in the redacted
+  view, so a viewer could confirm a guessed payload by hashing it. Removing them is not enough:
+  the result id covers the evidence digests, and the policy, asset context and record layout
+  are guessable, so a viewer without `evidence.view` can still confirm a low-entropy guessed
+  payload through the result id (AC-08 demonstrates it). Options before API approval (decision
+  A-7b, section 7): (a) show viewers without `evidence.view` an opaque handle instead of the
+  result id; (b) key the ids with an installation secret (deterministic per installation, not
+  across installations); (c) accept the risk for public DNS payloads only.
 
 ## 5. Verification (offline)
 
-`check_replay.py` (standard library, Python 3.10+, under one second) checks the following:
-- **Fixtures.** 25 replay fixtures give their hand-written state, reason and confidence. Every
+`check_replay.py` (standard library, Python 3.10+, about 7 s) checks the following:
+- **Fixtures.** 45 replay fixtures give their hand-written state, reason and confidence. Every
   result id equals `golden.json` and an independent re-derivation. All eight states occur.
-- **Findings and access.** 5 finding sequences and 5 access cases give their hand-written
+- **Cases.** 14 finding sequences, 5 replay cases and 8 access cases give their hand-written
   outcome.
 - **Properties.**
   - D: every permutation of each fixture's evidence, and a second run, give identical results.
-  - R: 224 historical replays.
-  - F: every finding sequence up to length 3.
-  - A: 5 actors × all results.
-- **Counterexamples.** 12 weakened rules, each detected:
-  - the wall clock or input order entering the result;
-  - first instead of latest evidence;
-  - future evidence used;
-  - stale evidence treated as current;
-  - missing evidence reported as FAIL;
-  - a favourable perspective merged over a conflict;
-  - an unsupported evidence version read;
-  - resolution on ERROR or on UNKNOWN;
-  - a hidden result answered differently from a missing one;
-  - payloads shown without `evidence.view`.
-- **Determinism across processes.** The result ids are identical under `PYTHONHASHSEED` 0 and 1
-  and equal `golden.json`. The committed matrix is current.
+  - R: 224 historical evaluations.
+  - I: 8 noise records (unreadable, float, later, another name, another perspective,
+    malformed and later, malformed for another name) added to every fixture change nothing.
+  - F: 22,764 finding sequences against an oracle.
+  - P: every aggregate replays to itself.
+  - C: canonical refusals.
+  - A: 5 actors × all results; no digest in a redacted view.
+- **Counterexamples.** 21 weakened rules, each detected. Seven re-introduce DEV-082 behaviour
+  that PO-013 corrects: `first_invalid_reason`, `invalid_any_query` (F-083),
+  `favourable_partial`, `historical_applies` (F-084), `unfrozen_inputs`, `redacted_digest`
+  and the unversioned freshness `unversioned_freshness`. Others: `live_context`,
+  `missing_evidence_crash`, the wall clock or input order entering the result, first instead
+  of latest evidence, future evidence used, stale as current, missing as FAIL, a favourable
+  perspective merged over a conflict, an unsupported version read, resolution on ERROR or
+  UNKNOWN, a hidden result answered differently, payloads without `evidence.view`.
+- **Determinism across processes (F-085).** The result ids are computed in two child processes
+  with `PYTHONHASHSEED` 0 and 1 and must equal `golden.json`. DEV-082 ran the children with
+  `-I`, which ignores the variable, so the seed had no effect. The children now run with
+  `-s -B` and an environment holding only the seed and the output encoding (plus `SYSTEMROOT`
+  on Windows): no `PYTHONPATH`, `PYTHONSTARTUP` or user site directory can add an import path.
+  A control shows the seed takes effect (seed 0 twice: one hash, randomisation off; seed 1:
+  another). Output is UTF-8 whatever the console default
+  ([before](wp-013-evidence/logs/f085-before.txt), [after](wp-013-evidence/logs/f085-after.txt)).
 
-`golden.json` was recorded from this model (`--record`); the states, reasons and confidences
-beside it are hand-written. A changed id therefore shows a changed record format or input, and
-the hand-written expectations show whether the meaning changed.
+`golden.json` was re-recorded for revision 2: every id changed because the contract is now
+`aegis.assessment.v2`, results carry their frozen inputs and evidence ids are digests of bytes.
+The hand-written states, reasons and confidences show which meanings changed:
 
-Limits: the model is a specification aid only.
-- It has no DNS client or DNSSEC validation, and no real check catalogue.
-- It has no storage, retention, jobs or concurrency.
-- It has no scoring.
-- Canonical JSON here covers strings, integers, lists and objects. Floats are excluded by the
-  schema (decision A-5).
+| Fixture | DEV-082 | Revision 2 | Why |
+|---|---|---|---|
+| RF-10, RF-21, RF-22 | PASS medium (one perspective) | PASS high (second perspective added to the fixture) | single-perspective PASS is now incomplete |
+| RF-12 | time as text: UNKNOWN malformed | source not a string: UNKNOWN malformed | a record with an unreadable time is unattributable (RF-29, RF-30) |
+| RF-14 | PASS low | UNKNOWN `coverage-incomplete` low | F-084, A-4 |
+| RF-24, RF-25 | UNKNOWN `perspective-conflict` | UNKNOWN `coverage-incomplete` | a stale or malformed perspective is not a usable conflicting answer |
+
+`po013_probe.py` replays the PO's reproductions (times as T0 + seconds, perspectives east and
+west):
+
+| Reproduction | DEV-082 at `a300541` | Revision 2 |
+|---|---|---|
+| West unsupported and malformed at 90, alone, both orders | reason and id differ by order | `evidence-malformed`, one id |
+| East PASS at 80, malformed west at 110, as_of 100 | UNKNOWN conflict (the later record counted) | same as without the later record |
+| `Evidence(None)` beside two PASS | `AttributeError` | ignored, PASS high |
+| FAIL at 90, then PASS at 85 | resolved | open |
+| FAIL at 90, then east PASS + west timeout | resolved | open |
+| FAIL at 90, then east PASS, west missing | resolved | open |
+| FAIL at 90, then east and west PASS at 100 | resolved | resolved |
+
+Limits: the model is a specification aid only. It has no DNS client or DNSSEC validation, no
+real check catalogue, no storage, retention, jobs or concurrency, and no scoring.
 
 ## 6. Requirement trace
 
 | Requirement | Test intent | Design | Fixtures and properties |
 |---|---|---|---|
-| CORE-001 | state handling and result schema | sections 2, 3, 4.4 | 24: RF-01 to RF-09, RF-11 to RF-19, RF-22, FS-01 to FS-05; all eight states; property F |
-| CORE-010 | historical reproducibility | sections 2, 4.1 to 4.3, 4.5 | 17: RF-01, RF-08 to RF-12, RF-14, RF-15, RF-20, RF-21, RF-24, RF-25, AC-01 to AC-05; properties R, A |
-| NFR-017 | contract tests | section 2 | RF-11, RF-12, RF-23; schema validation of every evidence record |
-| NFR-020 | replay fixtures | sections 4.1, 4.3, 5 | RF-01, RF-20, RF-21; golden ids; properties D and R; hash-seed comparison |
+| CORE-001 | state handling and result schema | sections 2, 3, 4.2, 4.4 | 36: RF-01 to RF-09, RF-11 to RF-19, RF-22, RF-39 to RF-41, FS-01 to FS-14; all eight states; property F |
+| CORE-010 | historical reproducibility | sections 2, 4.1 to 4.5 | 52: RF-01, RF-08 to RF-12, RF-14, RF-15, RF-20, RF-21, RF-24 to RF-43, RF-45, FS-05 to FS-14, RP-01 to RP-03, AC-01 to AC-08; properties R, I, P, A |
+| NFR-017 | contract tests | section 2 | 16: RF-11, RF-12, RF-23, RF-26, RF-27, RF-29 to RF-32, RF-34, RF-36 to RF-38, RF-44, RP-04, RP-05; property C |
+| NFR-020 | replay fixtures | sections 4.1, 4.3, 5 | 7: RF-01, RF-20, RF-21, RF-28, RP-01 to RP-03; golden ids; properties D, R, P; effective hash-seed comparison |
 
-## 7. Decision questions for the PO
+## 7. Decisions
 
-| ID | Question | DEV proposal |
+DEC-064 (PO, 2026-12-23) decided A-1 to A-8 for design. This revision applies them.
+
+| ID | DEC-064 | Applied in |
 |---|---|---|
-| A-1 | Result granularity | One result per perspective plus an aggregate; findings follow the aggregate |
-| A-2 | Staleness | Per check version, default 24 h; stale evidence gives UNKNOWN, never the old state |
-| A-3 | Perspective disagreement, including stale or malformed beside current | UNKNOWN `perspective-conflict`, confidence low; never the most favourable state |
-| A-4 | ERROR in some perspectives | Set aside when another perspective answered, confidence lowered to low |
-| A-5 | Canonical form and digest | Canonical JSON (sorted keys, compact, UTF-8, no floats) and SHA-256; adopt RFC 8785 JCS at implementation if a reviewed library is approved |
-| A-6 | Finding lifecycle on long UNKNOWN or ERROR | No resolution; show the finding as unverified after a configurable period (not modelled) |
-| A-7 | Evidence redaction | Payload behind `evidence.view`; digest, kind, perspective and time visible with `findings.view` |
-| A-8 | Contract evolution | New check version for every rule change; unknown versions refused; stored results immutable |
+| A-1, A-2, A-3 | Perspective records plus one aggregate; reserved aggregate identity; freshness versioned with the check (24 h model default only); conflicting usable outcomes UNKNOWN, low; required perspectives and coverage recorded separately from confidence | Sections 2, 4.1, 4.2 |
+| A-4, A-6 | No resolution on partial success; adverse results preserved; favourable observation alone inconclusive; all execution failures ERROR; only a current, fully covered PASS resolves; prolonged uncertainty may flag unverified; historical and duplicate results never change current state | Sections 4.2, 4.4 |
+| A-5, A-8 | Sorted compact UTF-8 JSON over a strictly validated bounded subset, SHA-256, no floats or coercion; versioned rules and contracts; immutable results; replay by frozen input references; unsupported requests refused; no canonicalisation library | Sections 2, 4.3 |
+| A-7 | `findings.view` plus separately scoped `evidence.view`; summaries limited to safe metadata; digest correlation assessed; every anchor re-checked; unavailable retained evidence explicit | Section 4.5 |
+
+DEV interpretations the PO should confirm:
+- **A-4a.** FAIL or WARNING with another perspective failed, stale or invalid is preserved with
+  confidence low (RF-39), and opens or keeps a finding (FS-14).
+- **A-4b.** PASS plus an execution failure is UNKNOWN `coverage-incomplete`, not ERROR: an
+  observation was made, but coverage is incomplete. ERROR is reserved for "no usable state and
+  at least one execution failure".
+- **C3a.** A newer invalid record replaces an older valid one in its perspective (RF-36).
+- **C2a.** A record without a readable query, perspective or integer time is ignored rather
+  than reported as malformed, because it cannot be attributed to any evaluation; the ingestion
+  layer should reject and count such records.
+- **A-6a.** `UNVERIFIED_AFTER` is 7 days in the model; the value is a policy decision.
+
+Open for the PO:
+- **A-7b.** Digest correlation through result ids (section 4.5): opaque handles, keyed ids or
+  accepted risk.
 
 ## 8. Documentation impact
 
-New: this note and `wp-013-evidence/`. CI runs the replay check and ruff. No dependency (no
-THIRD_PARTY.md change), API, schema, installation or operator procedure change. On
-implementation, the API contract (CORE-012) needs the result and evidence schemas, and the
-operator documentation needs staleness, perspectives and the meaning of each state.
+Changed: this note (revision 2) and `wp-013-evidence/`. CI runs the replay check, the PO-013
+probe and ruff. No dependency (no THIRD_PARTY.md change), API, schema, installation or operator
+procedure change. On implementation, the API contract (CORE-012) needs the result and evidence
+schemas, and the operator documentation needs staleness per check version, required
+perspectives and coverage, the meaning of each state and the unverified flag.

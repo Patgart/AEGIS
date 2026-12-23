@@ -1,0 +1,22 @@
+# F-085 after: working tree on a300541 (DEV-085), 2026-12-23T23:27:19Z, Python 3.13.18
+## 1. Seed control as now run by check_cases.py and check_replay.py (child: -s -B, environment = PYTHONHASHSEED and PYTHONIOENCODING only)
+seed 0: hash_randomization=0 hash=5340570649813733106
+seed 0: hash_randomization=0 hash=5340570649813733106
+seed 1: hash_randomization=1 hash=6736906698402125994
+wp-012-evidence/logs/check-cases.txt:seed control effective: True (seed 0: hash_randomization=0 hash=5340570649813733106; seed 0 again: hash_randomization=0 hash=5340570649813733106; seed 1: hash_randomization=1 hash=6736906698402125994)
+wp-013-evidence/logs/check-replay.txt:seed control effective: True (seed 0: hash_randomization=0 hash=5340570649813733106; seed 0 again: hash_randomization=0 hash=5340570649813733106; seed 1: hash_randomization=1 hash=6736906698402125994)
+## 2. Generators and probes with a legacy output encoding (PYTHONIOENCODING=cp1252 stands in for a Windows cp1252 console or redirect; -s -B because -I ignores the variable)
+wp-011-evidence/check_cases.py --markdown, utf-8: exit 0, identical to committed wp-011-evidence/case-matrix.md
+wp-011-evidence/check_cases.py --markdown, cp1252: exit 0, identical to committed wp-011-evidence/case-matrix.md
+wp-012-evidence/check_cases.py --markdown, utf-8: exit 0, identical to committed wp-012-evidence/case-matrix.md
+wp-012-evidence/check_cases.py --markdown, cp1252: exit 0, identical to committed wp-012-evidence/case-matrix.md
+wp-013-evidence/check_replay.py --markdown, utf-8: exit 0, identical to committed wp-013-evidence/replay-matrix.md
+wp-013-evidence/check_replay.py --markdown, cp1252: exit 0, identical to committed wp-013-evidence/replay-matrix.md
+wp-012-evidence/po008_probe.py, cp1252: exit 0 identical to committed wp-012-evidence/logs/po008-probe.txt
+wp-012-evidence/po013_probe.py, cp1252: exit 0 identical to committed wp-012-evidence/logs/po013-probe.txt
+wp-013-evidence/po013_probe.py, cp1252: exit 0 identical to committed wp-013-evidence/logs/po013-probe.txt
+wp-011-evidence/f078_probe.py, cp1252: exit 0 
+## 3. Full checks under -I (the CI invocation)
+wp-011-evidence/check_cases.py: WP-011 case matrix check: PASS
+wp-012-evidence/check_cases.py: WP-012 case matrix check: PASS
+wp-013-evidence/check_replay.py: WP-013 replay check: PASS

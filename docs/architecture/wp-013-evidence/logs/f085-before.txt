@@ -1,0 +1,15 @@
+# F-085 before: revision a300541 (Python 3.13.18), 2026-12-23T23:11:27Z
+## 1. PYTHONHASHSEED=0 passed to an isolated (-I) child, three runs (the check_cases/check_replay pattern)
+flags.hash_randomization=1 hash=4535411559539203685
+flags.hash_randomization=1 hash=-2132836174208135772
+flags.hash_randomization=1 hash=1582709327601356568
+## 2. same, without -I (the seed takes effect)
+flags.hash_randomization=0 hash=5340570649813733106
+flags.hash_randomization=0 hash=5340570649813733106
+## 3. committed scripts (git archive HEAD into /tmp/before013) with a legacy output encoding: PYTHONIOENCODING=cp1252 stands in for a Windows cp1252 console or redirect
+wp-012-evidence/po008_probe.py: exit 1 UnicodeEncodeError: 'charmap' codec can't encode character '\uff1d' in position 15: character maps to <undefined>
+wp-012-evidence/check_cases.py --markdown: exit 1 UnicodeEncodeError: 'charmap' codec can't encode character '\uff1d' in position 19731: character maps to <undefined>
+wp-011-evidence/check_cases.py --markdown: exit 1 UnicodeEncodeError: 'charmap' codec can't encode character '\u0301' in position 1541: character maps to <undefined>
+wp-011-evidence/f078_probe.py: exit 0 
+wp-013-evidence/check_replay.py --dump: exit 0 
+wp-013-evidence/check_replay.py --markdown: exit 0 

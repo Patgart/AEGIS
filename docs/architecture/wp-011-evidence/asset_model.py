@@ -290,6 +290,12 @@ class Model:
         manage = ACTORS[actor].get("domains.manage")
         if manage is None:
             raise RefusalError("permission-denied")  # capability before any lookup (revision 5)
+        view = ACTORS[actor].get("domains.view")
+        if (manage != ORG or view != ORG) and not self.w.get("scoped_registration"):
+            # DEC-064 I-3b/I-3c: registration needs organisation-wide view and manage; a scoped
+            # manager is refused before any input check or lookup, so the answer is the same for
+            # every name (no availability oracle, no pending row)
+            raise RefusalError("permission-denied")
         if namespace not in NAMESPACES:
             raise RefusalError("unknown-namespace")
         if namespace not in self.namespaces:
@@ -307,7 +313,7 @@ class Model:
             return Result("confirmation-required", None, None, warnings, name)
         existing = self._find(namespace, name)
         if existing is not None:
-            if not self.visible(actor, existing.ident) and not self.w.get("leak_duplicate"):
+            if not self.visible(actor, existing.ident):  # reachable only under scoped_registration
                 raise RefusalError("name-unavailable")
             if existing.state == "managed":
                 return Result("duplicate", existing.ident, None, warnings, existing.name)

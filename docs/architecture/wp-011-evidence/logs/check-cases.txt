@@ -1,16 +1,17 @@
-# DEV-078 F-078 + DEC-061 (COORD-20261223-PO-003), 2026-12-23T10:19:38Z, Linux x86_64, Python 3.13.18
+# DEV-085 (COORD-20261223-PO-013), 2026-12-23T23:26:28Z, Linux x86_64, Python 3.13.18, working tree on a300541
 $ python3 -I -B docs/architecture/wp-011-evidence/check_cases.py
-cases: 88/88 as expected
-trace AST-001: 30 cases
-trace AST-006: 21 cases
+cases: 93/93 as expected
+trace AST-001: 34 cases
+trace AST-006: 26 cases
 trace AST-007: 7 cases
 trace AST-008: 11 cases
 trace AST-014: 29 cases
-trace SEC-013: 27 cases
+trace SEC-013: 29 cases
 trace AST-009: 4 cases
 trace AST-010: 4 cases
 authorisation property: 1153 states, 36896 operations, 0 violations
 missing-versus-hidden property: 490 pairs, 0 violations
+scoped-registration property: 480 requests, 0 violations
 DETECTED mutation adopt_authorises (adopting or restoring an asset sets authorisation): LC-02: authorised expected False, got True
 DETECTED mutation keep_authorisation (leaving 'managed' keeps authorisation): LC-06: authorised expected False, got True
 DETECTED mutation group_authorise (group-scoped holders may authorise): LC-04: result expected 'permission-denied', got 'ok'
@@ -22,7 +23,7 @@ DETECTED mutation no_strip (outer whitespace is part of the name): ID-02: result
 DETECTED mutation drop_invisible (invisible characters are mapped away): ID-16: result expected 'invalid-label', got 'duplicate'
 DETECTED mutation allow_hyphen34 (hyphens in positions 3-4 accepted): ID-15: result expected 'invalid-label', got 'ok'
 DETECTED mutation ignore_namespace (namespace not part of the identity key): ID-18: result expected 'ok', got 'duplicate'
-DETECTED mutation leak_duplicate (duplicate check answers with details to actors without visibility): ID-20: result expected 'name-unavailable', got 'duplicate'
+DETECTED mutation scoped_registration (group managers register directly (DEC-063 path; refused by DEC-064)): ID-20: result expected 'permission-denied', got 'name-unavailable'
 DETECTED mutation membership_without_target_authority (membership added without authority over the group): GR-04: result expected 'permission-denied', got 'ok'
 DETECTED mutation tag_grants_view (a tag grants visibility): GR-06: visible expected {'mgr_b': False}, got {'mgr_b': True}
 DETECTED mutation responsible_grants_view (a responsible person gains visibility): RP-01: visible expected {'p_resp': False}, got {'p_resp': True}
@@ -38,7 +39,7 @@ DETECTED mutation forbid_hidden (a hidden asset answers permission-denied, a mis
 mutations: 24/24 detected
 property alone on adopt_authorises: 664 violations (('transition', 'A1', 'managed', 'admin') raised authorisation of A1)
 property alone on keep_authorisation: 1739 violations (('transition', 'A1', 'third-party', 'admin'): A1 authorised while third-party)
+scoped-registration alone on scoped_registration: 280 violations (mgr_a registers 'u.example' (absent, group None): ('group-required', None, None, (), None))
 missing-versus-hidden alone on leak_missing: 400 violations (transition by mgr_a on a hidden managed asset: ('not-found', None, None, (), None) differs from missing ('crash', 'KeyError'))
 missing-versus-hidden alone on forbid_hidden: 200 violations (transition by mgr_a on a hidden managed asset: ('permission-denied', None, None, (), None) differs from missing ('not-found', None, None, (), None))
 WP-011 case matrix check: PASS
-exit=0
