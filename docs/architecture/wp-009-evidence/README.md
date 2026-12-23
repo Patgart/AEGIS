@@ -1,9 +1,9 @@
-# WP-009 discovery evidence (COORD-20261222-PO-015, F-070 correction COORD-20261222-PO-018, F-071/F-072 correction COORD-20261222-PO-022)
+# WP-009 discovery evidence (COORD-20261222-PO-015, F-070 correction COORD-20261222-PO-018, F-071/F-072 correction COORD-20261222-PO-022, F-072 reopened COORD-20261222-PO-025)
 
 Offline, synthetic only. Supports [WP-009-backup-discovery.md](../WP-009-backup-discovery.md).
 No archive, dump, key ring, real data, key operation or restore is involved.
 
-- `manifests/*.json`: 35 synthetic backup set manifests in the proposed `aegis-backup/1` shape
+- `manifests/*.json`: 39 synthetic backup set manifests in the proposed `aegis-backup/1` shape
   (discovery section 4.3). Every installation id, digest, key id and recipient policy is
   synthetic (digests are SHA-256 of fixed `synthetic:` strings). Each names the case it models
   (test plan T-1 to T-18) and the expected outcome per stage (`preflight`, `cutover`).
@@ -23,9 +23,19 @@ No archive, dump, key ring, real data, key operation or restore is involved.
   per stage (the PO's seven F-071/F-072 reproductions first), each run three times. With
   `--legacy OLD_CHECKER OLD_RESTORED_OK` it applies the seven reproductions to the DEV-067 shape
   and prints the old checker's results.
+- `f072_kinds_mutations.py` (DEV-073, PO-025): 22 mutations, each applied to all three kinds
+  (`restored-ok`, `database-restored-ok`, `configuration-restored-ok`), 66 cases plus the three
+  bases, each run three times: impossible calendar instants, empty, nil and non-canonical ids,
+  incomplete or padded digests, malformed or different release image and manifest digest,
+  changed recipient policy, failed or over-limit decryption and its output disposal, off-host
+  operator record unavailable or different, local record different or absent. With
+  `--legacy OLD_CHECKER OLD_MANIFEST_DIR` it applies the same mutations to the DEV-069 shape and
+  prints the old checker's outcomes.
 - `e1-age/`: E1 (age v1.4.0) dependency decision evidence: provenance log and a disposable probe
   ([README](e1-age/README.md)). No adoption.
-- `logs/`: outputs recorded for DEV-069 (`check-manifests.txt`, `f070-mutations.txt`,
+- `logs/`: outputs recorded for DEV-073 (`check-manifests.txt`, `f070-mutations.txt`,
+  `f071-f072-mutations.txt`, `f072-kinds-mutations.txt`, `f072-kinds-legacy-010495e.txt`);
+  earlier ones for DEV-069 (`check-manifests.txt`, `f070-mutations.txt`,
   `f071-f072-mutations.txt`, `f071-f072-legacy.txt`) and DEV-067 (`f070-legacy.txt`).
 
 Commands (repository root; Python 3.9+ standard library):
@@ -34,6 +44,11 @@ Commands (repository root; Python 3.9+ standard library):
 python3 -I -B docs/architecture/wp-009-evidence/check_manifests.py
 python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py
 python3 -I -B docs/architecture/wp-009-evidence/f071_f072_mutations.py
+python3 -I -B docs/architecture/wp-009-evidence/f072_kinds_mutations.py
+# F-072 (PO-025) old outcomes, checker and manifests of the DEV-069 submission
+mkdir -p /tmp/old009 && git archive 010495e docs/architecture/wp-009-evidence | tar -x -C /tmp/old009
+O=/tmp/old009/docs/architecture/wp-009-evidence
+python3 -I -B docs/architecture/wp-009-evidence/f072_kinds_mutations.py --legacy $O/check_manifests.py $O/manifests
 # F-071/F-072 old outcomes, files from the DEV-067 submission
 R=c636a21ee58a905b5b4121d0038b5d1d10548efb3007de78eab339715298ef39
 git show $R:docs/architecture/wp-009-evidence/check_manifests.py > /tmp/old-check-067.py
@@ -46,7 +61,15 @@ git show $R:docs/architecture/wp-009-evidence/manifests/full-ok.json > /tmp/old-
 python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py --legacy /tmp/old-check.py /tmp/old-full-ok.json
 ```
 
-Results ([logs/](logs/)), DEV-069: 35/35 manifests as expected per stage (preflight `ok` for
+Results ([logs/](logs/)), DEV-073: 39/39 manifests (four new: off-host record unavailable,
+records in conflict, failed decryption with output discarded, and with output retained);
+69/69 kinds mutations; 42/42 F-071/F-072 cases and 27/27 F-070 mutations unchanged. The DEV-069
+checker returned `ok` at both stages for 19 of the 22 mutations in every kind (57 old false
+passes); the remaining three were already refused, by other rules (upper-case set id
+`format-unsupported`, short digest `archive-incomplete`, time 24:00:00 `inconsistent-set`).
+CI runs the four commands.
+
+Earlier results, DEV-069: 35/35 manifests as expected per stage (preflight `ok` for
 19 and refused for 16; cutover `ok` for 4: `restored-ok`, `older-release-restored`,
 `database-restored-ok`, `configuration-restored-ok`, i.e. all three kinds and a valid older set;
 7 preflight-`ok` sets without R11 evidence give cutover `verification-missing`, 8 are refused by

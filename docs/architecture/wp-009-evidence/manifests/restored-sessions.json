@@ -154,7 +154,13 @@
    "0f1e2d3c4b5a6978"
   ],
   "restore_journal": null,
-  "archive_sha256": "bcde860f3459d04b21342d999ff24a09b9ea71cf68b8bfbe404a3eada9aa4f2e"
+  "archive_sha256": "bcde860f3459d04b21342d999ff24a09b9ea71cf68b8bfbe404a3eada9aa4f2e",
+  "decryption": {
+   "exit_code": 0,
+   "bytes": 65621,
+   "limit": 1073741824,
+   "output": "quarantined"
+  }
  },
  "post_restore": {
   "acl_sha256": "9bc604fb4d893715e6b4736e9b316c279b80ba09e85f8a02aa9b2b185c6ff2b9",
@@ -209,11 +215,20 @@
   "kind": "full",
   "created": "2026-12-22T16:00:00Z",
   "installation_id": "00000000-0000-4000-8000-000000000001",
-  "archive_sha256": "bcde860f3459d04b21342d999ff24a09b9ea71cf68b8bfbe404a3eada9aa4f2e"
+  "archive_sha256": "bcde860f3459d04b21342d999ff24a09b9ea71cf68b8bfbe404a3eada9aa4f2e",
+  "recipient_policy_sha256": "4c6d2b32370ff150e62bf43d09a708757bd49c2a2367cf070be927099156d7cc",
+  "release": {
+   "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
+   "image_id": "sha256:25d904824a3610fa63797fad1cf8cd182f84853144744af7050b9552dbfb0868"
+  }
  },
  "target": {
   "fresh": true,
   "has_database": false,
   "installation_id": null
+ },
+ "record_sources": {
+  "local": "absent",
+  "off_host": "match"
  }
 }

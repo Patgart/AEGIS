@@ -226,12 +226,25 @@ Restore target: a **fresh installation** (`aegisctl init` on a new host, same or
 for `full`; the same installation for the partial kinds (4.3, D10).
 Each step refuses without changing the selected database:
 
-0. **origin (D11, R0):** before decryption, the archive's SHA-256 must equal the **protected
-   operator record** of that backup (written by the backup command outside the archive, kept
-   with the off-host copies, never taken from the archive); after decryption the manifest's
-   `set_id`, `kind`, `created` and installation must equal the record's (`origin-unverified`,
-   `set-identity-mismatch`). Decryption success alone proves nothing about origin (E1 probe A4);
-1. authenticate and decrypt the container (D-3) into a private temporary location; refuse any failure as `archive-corrupt` before reading members and discard partial output;
+0. **selection and origin (D11, D12, R0):** the operator names the set explicitly (`set_id`);
+   nothing is chosen by recency. Its **operator record** is read from both custody locations
+   (D12): the installer's state directory (root, directory 0700, file 0600, written atomically
+   by the backup command) and the separately protected off-host copy whose write control is
+   independent of the host. The off-host copy must be readable and identical
+   (`trust-record-unavailable` if it cannot be read, `origin-conflict` if the copies differ);
+   the local copy must also match, except on a fresh host where it is absent. Before
+   decryption, the archive's SHA-256 must equal the record's (`origin-unverified`). After
+   decryption the manifest's `set_id`, `kind`, `created`, installation, approved recipient
+   policy digest and release binding (release manifest digest and pinned image id) must equal
+   the record's (`set-identity-mismatch`, `recipient-policy-mismatch`, `release-mismatch`).
+   Decryption success alone proves nothing about origin (E1 probe A4);
+1. **decrypt into quarantine (D12):** decrypt the container (D-3) into a private, size-bounded
+   quarantine (0700, on the target's state volume, never a pipe into `pg_restore` or `tar`).
+   The output is used only if the decryption process exited 0 within the bound; any failure or
+   overflow discards the whole output before any member is read (`decrypt-failed`; output kept
+   after a failure is `decrypt-output-retained`). The bound matters because age writes the
+   complete plaintext before reporting trailing data (E1 probe A3). The quarantine is released
+   to step 2 only after the decryption completes and cleared after cutover or refusal;
 2. apply R1 to R10 (section 5) to the manifest and to what was found in the container (**preflight**);
 3. restore `config.tar` with modes and owners and `keyring.tar` with 0700/0600, keeping the live ring and historical custody in their separate paths;
 4. reconstruct cluster roles separately (D1/D2): the installer's `db-init/10-aegis-roles.sh` creates `aegis_migrator` and `aegis_app` with the **restored** passwords; grants come from migrations, not from the dump's owner commands;
@@ -258,8 +271,8 @@ digests are synthetic). Rules are applied in order; the first failing rule decid
 
 | Rule | Check | Refusal class |
 |---|---|---|
-| R0 | Protected operator record present; archive SHA-256 equals the record's (before decryption) | `origin-unverified` |
-| R1 | `format` is `aegis-backup/1`; `kind` is `full`, `database` or `configuration`; `set_id`, `created`, `binding`, `members`, `observed` and the kind's sections present; `set_id` a canonical lowercase UUID, `created` UTC `YYYY-MM-DDThh:mm:ssZ`, every digest 64 lowercase hex; types as specified. Then `set_id`, `kind`, `created`, installation equal the operator record | `format-unsupported`, `set-identity-mismatch` |
+| R0 | Operator record of the explicitly selected set present; off-host copy readable and identical, local copy identical unless the target is fresh and it is absent; archive SHA-256 equals the record's (before decryption). Then decryption output quarantined and used only after exit 0 within the bound, otherwise discarded | `origin-unverified`, `origin-conflict`, `trust-record-unavailable`, `decrypt-failed`, `decrypt-output-retained` |
+| R1 | `format` is `aegis-backup/1`; `kind` is `full`, `database` or `configuration`; `set_id`, `created`, `binding`, `members`, `observed` and the kind's sections present; `set_id` and installation ids canonical lowercase non-nil UUIDs, `created` and observation times real UTC calendar instants `YYYY-MM-DDThh:mm:ssZ`, every digest exactly 64 lowercase hex (whole-string match), release image id `sha256:` plus 64 hex; types as specified. Then `set_id`, `kind`, `created`, installation, recipient policy digest and release binding equal the operator record | `format-unsupported`, `set-identity-mismatch`, `recipient-policy-mismatch`, `release-mismatch` |
 | R2 | Member names unique in the manifest and in the container; both sets equal the kind's required set; sizes and SHA-256 equal | `archive-duplicate`, `archive-unexpected`, `archive-incomplete`, `archive-corrupt` |
 | R3 | Consistency prerequisites recorded as real booleans `true` (journal `none`): installer lock held, writers stopped, workers quiesced, proxy stopped, host mutations blocked (D1); **and** the observations taken under the lock before and after capture (lock held, journal `none`, 0 writers, 0 workers, proxy stopped, host mutations blocked), with before ≤ capture start ≤ capture end ≤ after (D11) | `inconsistent-set` |
 | R4 | `binding.installation_id` equals the installation id in each part the kind contains (dump, configuration) | `mixed-set` |
@@ -280,6 +293,25 @@ privilege drift, three pairings, three origin cases). The PO's seven reproductio
 cases of [f071_f072_mutations.py](wp-009-evidence/f071_f072_mutations.py); with the DEV-067
 checker they give `acl-mismatch` for the valid bootstrap role and `ok` for the other six
 ([legacy log](wp-009-evidence/logs/f071-f072-legacy.txt)).
+
+F-072 correction (DEV-073, PO-025): R0 adds the D12 custody checks (both record copies,
+conflict, unavailable off-host copy) and the decryption quarantine; R1 validates calendar
+instants (`strptime`, not only the shape), rejects empty, nil and upper-case ids, requires whole
+digests (`fullmatch`: the DEV-069 checker accepted a digest followed by a newline) and checks
+the recipient policy and release binding against the operator record. Four manifests were added
+(39). [f072_kinds_mutations.py](wp-009-evidence/f072_kinds_mutations.py) applies 22 mutations to
+all three kinds through cutover; the DEV-069 checker returned `ok` for 19 of them in every kind
+([legacy log](wp-009-evidence/logs/f072-kinds-legacy-010495e.txt)), the corrected checker
+refuses all 66 ([log](wp-009-evidence/logs/f072-kinds-mutations.txt)). No previous outcome of
+the 35 manifests, 41 F-071/F-072 or 27 F-070 mutations changed.
+
+**Recovery reader compatibility:** a release reads the archive formats in its
+`READABLE_FORMATS` list (today only `aegis-backup/1`); a later release that changes the format
+must keep reading every format it lists, so retained sets stay restorable. An unlisted format
+is `format-unsupported` before any member is read. The decryption tool is a host prerequisite
+(D-3 recommendation: age v1.4.0); the age v1 file format is the compatibility boundary, so a
+newer age that still reads v1 files is acceptable, and the release notes must state the tested
+version.
 
 Mapping to the first submission: old R1 to R1; old R2 split into R2 (now against the kind) and
 new R3; old R3 to R4; old R4 to R5; old R5 split into R6 and R7 (live vs historical); old R6 to
@@ -315,7 +347,7 @@ Prerequisites and refused pairings of the partial kinds: section 4.3 (D10).
 | T-5 incomplete archive: member missing or truncated | refused `archive-incomplete` | ADM-008 | — | All |
 | T-6 interrupted restore: kill at each step of 4.5 | target unchanged or resumable; previous selection kept | NFR-012, RSK-016 | sections 55, 65 (interrupted update/recovery) | Restore journal |
 | T-7 compatible upgrade: archive from release N restored on N+1 | migrated forward through the gate | NFR-012, ADR-033 | section 66 (cross-image restore) | Fresh-install path |
-| T-8 independent recovery: fresh host, archive and offline recipient key only | service ready, one synthetic TOTP opens, audit chain intact, pins unchanged | ADM-008, TGT-004 | — | All (drill) |
+| T-8 independent recovery (D12): fresh host, the archive, its off-host operator record and the offline recipient identity; no local record, nothing from the lost host | service ready, one synthetic TOTP opens, audit chain intact, pins unchanged; without the off-host record refused `trust-record-unavailable` before decryption | ADM-008, TGT-004 | `full-ok.json` (fresh target, local record absent), `origin-offhost-unavailable.json` | All (drill) |
 | T-9 pending activation at backup time | backup refused | DEC-029 | i3c pending tests (F-061) | Backup-side check |
 | T-10 declared loss and retired rings carried | restored with marker and lost record together; retired rings 0700 | DEC-029/033 | `test_keyring_reset_declaration.py` | Archive carriage |
 | T-11 restricted permissions after restore | ACL digest equals the migrated state; NOLOGIN roles present | WP-006 | `schema_state` `acl`; WP-006 SQL proof | Roles are cluster-level |
@@ -324,7 +356,9 @@ Prerequisites and refused pairings of the partial kinds: section 4.3 (D10).
 | T-12 RPO: scheduled backup every 24 h; RTO drill under 2 h | measured | TGT-004 | — | Scheduler and drill |
 | T-15 F-071 roles: bootstrap local only, service roles network; extra role, missing role, attribute drift in any order | cutover refused (R11) | SEC-001, ADM-008 | `restored-bootstrap-*.json`, `restored-privilege-drift.json`, `f071_f072_mutations.py` | Real cluster measurement |
 | T-16 F-072 strict evidence: malformed set identity, non-boolean prerequisites, digests, migration states; missing or foreign R11 evidence | refused; never cutover | ADM-008, NFR-012 | `f071_f072_mutations.py` (41 cases + base) | Real archive reader |
-| T-17 D11 origin: no operator record, digest differs, record of another set or kind | refused before decryption or before restore | ADM-008, SEC-001 | `origin-*.json` | Protected record storage design |
+| T-17 D11/D12 origin: no operator record, digest differs, record of another set or kind, off-host copy unavailable, copies in conflict | refused before decryption or before restore | ADM-008, SEC-001 | `origin-*.json` | Installer implementation of the record |
+| T-19 D12 decryption disposal: decryption fails, exceeds the bound, or its output is streamed onward or kept after failure | refused before any member is read; output discarded | ADM-008, SEC-001 | `decrypt-*.json`, `f072_kinds_mutations.py` | Real quarantine |
+| T-20 F-072 strict identity in every kind: impossible dates and times, empty, nil or non-canonical ids, padded or short digests, malformed or other release pins, changed recipient policy, record conflicts | refused at preflight and cutover | ADM-008, NFR-012 | `f072_kinds_mutations.py` (66 cases) | Real archive reader |
 | T-18 D10 pairings: full onto an existing installation, partial kinds onto another installation or a fresh host | refused (R10) | ADM-008 | `*-other-installation.json`, `*-fresh-target.json`, `full-existing-target.json` | Real targets |
 
 ## 8. Decisions
@@ -344,7 +378,7 @@ PO directions of 2026-12-22 (DEC-031/034, [PO-016](../../project/AGENT_COORDINAT
 | D-9 | Retention and off-host copies | Directed: operator controls; record outcomes, no automatic deletion | — |
 | D-10 | Backup kinds in v0.1 | Directed (DEC-031/034 D10): full, database and configuration; full is the default; document partial prerequisites, refuse inconsistent pairings | Section 4.3 table; R10 `inconsistent-pairing` |
 | D-11 | Consistency metadata and origin | Directed (DEC-031/034 D11): metadata inside the authenticated set; actual lock and quiescence observations before and through capture; origin and expected set identity from protected operator records | R3 observations; R0 and the R1 identity check; target state verified before cutover (R11) |
-| D-12 | Storage and protection of the operator record (D11): where it lives (host state directory plus off-host copy next to the archive), who may write it, and how the off-host copy is protected | **New, open** | DEV: written by the backup command into the installer's state directory (root, 0600) and exported with the off-host copy; integrity of the off-host copy rests on operator custody; no separate signing service (D11) |
+| D-12 | Storage and protection of the operator record (D11) | Directed (DEC-031/034 D12, PO-024): installer writes it atomically (root 0700 directory, 0600 file) with archive and approved recipient-policy digests, set and installation ids, kind, creation time and release binding; separately protected off-host copy with independent write control; explicit set selection; missing, stale or conflicting evidence refused; origin verified before decryption; bounded private quarantine, failed output discarded, no streaming into restore | R0 custody and quarantine, R1 identity; section 4.5 steps 0 and 1; T-8, T-17, T-19 |
 
 ## 9. Gaps and limits of this discovery
 
@@ -353,9 +387,11 @@ PO directions of 2026-12-22 (DEC-031/034, [PO-016](../../project/AGENT_COORDINAT
   ring host path and O1 wiring are not fixed; G-5 future file stores (reports, evidence) are not
   inventoried; G-6 cluster-level roles are outside a per-database dump.
 - G-7 (F-071/F-072): role attributes and access are modelled, not measured on a real cluster;
-  the operator record's storage is open (D-12).
+  the operator record and the quarantine are modelled from D12, not implemented; the
+  off-host copy's independent write control is an operator duty the product can document and
+  check for presence and equality, not enforce.
 - Verified here: the inventory against the repository sources named in each row; the manifest
-  rules against synthetic examples (checker, 35 manifests, both stages), the F-071/F-072
+  rules against synthetic examples (checker, 39 manifests, both stages; the F-072 kinds mutations, 66 cases, and the DEV-069 checker's 57 old false passes in [logs/f072-kinds-legacy-010495e.txt](wp-009-evidence/logs/f072-kinds-legacy-010495e.txt)), the F-071/F-072
   mutations (41 cases plus the base; the DEV-067 checker's old outcomes in
   [logs/f071-f072-legacy.txt](wp-009-evidence/logs/f071-f072-legacy.txt)), the E1 age
   provenance and probe (6/6, amd64) and the F-070 mutations (27 cases;
@@ -365,12 +401,12 @@ PO directions of 2026-12-22 (DEC-031/034, [PO-016](../../project/AGENT_COORDINAT
 
 ## 10. Proposed ADR (draft for PO design review; not accepted)
 
-- **Status:** Proposed by DEV (DEV-065, corrected in DEV-067 and DEV-069). Approver: PO; D-3 dependency: human owner.
+- **Status:** Proposed by DEV (DEV-065, corrected in DEV-067, DEV-069 and DEV-073). Approver: PO; D-3 dependency: human owner.
 - **Context:** ADM-008 and TGT-004 need an encrypted, restorable backup; the only existing mechanism is the unencrypted pre-update dump (section 1). Key material and the database must be restored as one consistent pair (P-10, ADR-034 D4/D9/D10).
-- **Decision (proposed):** one authenticated encrypted set per backup, of kind `full` (default), `database` or `configuration` (D10), taken inside a maintenance window (D1) with observations before and after capture (D11) and the pinned Compose client (D2); members and kinds as in section 4.3; live key custody separate from historical custody; origin and expected set identity from a protected operator record (D11, R0); restore of `full` only to a fresh installation and of the partial kinds only to their own installation (R10); preflight (R0 to R10) before restoring into a new database, cutover only after R11 (role model with local and network access, ACL and credential verification, revocation of sessions and authority, D6); missing keys refused (D7).
+- **Decision (proposed):** the set is selected explicitly and its origin established from the operator record (D12: local copy written atomically by the installer, root 0700/0600; separately protected off-host copy with independent write control; both must agree, the off-host copy is mandatory) before decryption; decryption output goes to a bounded private quarantine and is discarded on any failure; one authenticated encrypted set per backup, of kind `full` (default), `database` or `configuration` (D10), taken inside a maintenance window (D1) with observations before and after capture (D11) and the pinned Compose client (D2); members and kinds as in section 4.3; live key custody separate from historical custody; origin and expected set identity from a protected operator record (D11, R0); restore of `full` only to a fresh installation and of the partial kinds only to their own installation (R10); preflight (R0 to R10) before restoring into a new database, cutover only after R11 (role model with local and network access, ACL and credential verification, revocation of sessions and authority, D6); missing keys refused (D7).
 - **Alternatives:** online dump (4.1 B), app-image or physical dump client (4.2 B/C), encryption options E1/E2/E3 (4.4; E3 alone rejected).
 - **Security consequences:** the archive holds every secret and the key ring, so its protection equals the decryption credential's custody off host (D4); historical rings stay restricted until audited disposal (D8); the consistency record is trusted only inside the authenticated container and the set's origin only through the protected operator record, because recipient encryption (E1) authenticates no sender (D11).
 - **Operational consequences:** downtime for the dump duration; operator keeps the decryption credential and off-host copies (D9); restore needs a fresh installation of the same or a newer release.
-- **Validation plan:** T-1 to T-14 (section 7), implemented against real archives in the WP-009 implementation after design approval; the offline checker remains a specification aid only.
+- **Validation plan:** T-1 to T-20 (section 7), implemented against real archives in the WP-009 implementation after design approval; the offline checker remains a specification aid only.
 - **Rollback:** not applicable until implemented; a backup command adds no schema change. A restore never changes the previously selected database (section 4.5).
-- **Prerequisites before implementation:** D-3 decision (human dependency approval for E1), D-12, WP-008 quiescence, O1 key ring paths, PO design approval.
+- **Prerequisites before implementation:** D-3 decision (human dependency approval for E1; recommended as host prerequisite age v1.4.0, reader compatibility as in section 5), WP-008 quiescence, O1 key ring paths, PO design approval.

@@ -27,6 +27,17 @@ F-071/F-072 correction (COORD-20261222-PO-022, DEC-031/034 D10/D11):
   separately; the bootstrap superuser must work over the local socket and be refused over the
   network; extra roles and attribute drift are refused regardless of order.
 
+Second F-072 correction (COORD-20261222-PO-025, DEC-031/034 D12):
+- R0 custody: the operator record is written by the installer with an independently protected
+  off-host copy; both copies must be present and identical, except that a fresh host (full
+  restore) has no local copy. An unavailable off-host copy refuses (trust-record-unavailable),
+  differing copies refuse (origin-conflict). The record carries the approved recipient-policy
+  digest and the release binding, so both are compared with independent evidence (R1);
+- decryption: only a process that exited 0 within the staging limit yields output, kept in a
+  private quarantine until validation; failed output is discarded (decrypt-failed);
+- calendar-valid UTC instants, canonical non-nil UUIDs for every installation and set id, full
+  SHA-256 digests (no trailing newline: fullmatch everywhere) and a well-formed image id.
+
 Each manifest names the outcome per stage it must produce ("expect": {"preflight": ...,
 "cutover": ...}). Exit 1 if any result differs. Malformed input (wrong types, missing fields)
 is refused, never accepted.
@@ -34,6 +45,7 @@ is refused, never accepted.
 
 from __future__ import annotations
 
+import datetime
 import json
 import re
 import sys
@@ -43,7 +55,15 @@ FORMAT = "aegis-backup/1"
 SHA = re.compile(r"[0-9a-f]{64}")
 KEY_ID = re.compile(r"[0-9a-f]{16}")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-UTC = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+NIL_UUID = "00000000-0000-0000-0000-000000000000"
+# Where the selected operator record was found (D12): "match" = present and identical to the
+# record used, "absent", "conflict" = present but different, "unavailable" = cannot be read.
+RECORD_STATES = ("match", "absent", "conflict", "unavailable")
+# Recovery reader: archive formats this release reads (retained sets of older releases stay
+# readable as long as their format is listed; D3 reader compatibility).
+READABLE_FORMATS = (FORMAT,)
 STAGES = ("preflight", "cutover")
 # Schema states the synthetic target release can migrate forward from: every app of the target,
 # each at one of the listed states (0 = the app did not exist yet in that release). Nothing else.
@@ -103,16 +123,44 @@ def _digest(value: object, refusal: str = "format-unsupported") -> str:
 
 
 def _utc(value: object) -> str:
+    """A real calendar instant in UTC (F-072: 2026-02-30T25:61:00Z has the right shape)."""
     if not isinstance(value, str) or not UTC.fullmatch(value):
         raise RefusalError("format-unsupported")
+    try:
+        datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise RefusalError("format-unsupported") from None
+    return value
+
+
+def _uuid(value: object, refusal: str = "format-unsupported") -> str:
+    """A canonical (lower-case, hyphenated), non-nil UUID; never empty."""
+    if not isinstance(value, str) or not UUID.fullmatch(value) or value == NIL_UUID:
+        raise RefusalError(refusal)
     return value
 
 
 def check_origin(m: dict) -> None:
-    """R0 trusted origin (D11): before decryption the archive's digest must equal the protected
-    operator record's; after decryption the set's identity must equal the record's."""
+    """R0 trusted origin (D11, D12): the selected operator record, confirmed by its separately
+    protected off-host copy (and by the local copy unless the target is a fresh host), must
+    name this archive's digest before anything is decrypted."""
     record, obs = m.get("operator_record"), m.get("observed")
     if not isinstance(record, dict) or not isinstance(obs, dict):
+        raise RefusalError("origin-unverified")
+    sources, target = m.get("record_sources"), m.get("target")
+    if not isinstance(sources, dict) or set(sources) != {"local", "off_host"}:
+        raise RefusalError("origin-unverified")
+    if any(v not in RECORD_STATES for v in sources.values()):
+        raise RefusalError("origin-unverified")
+    if "conflict" in sources.values():
+        raise RefusalError("origin-conflict")
+    if sources["off_host"] != "match":
+        # without the independently written copy nothing establishes origin (D12)
+        raise RefusalError("trust-record-unavailable")
+    if not isinstance(target, dict) or type(target.get("fresh")) is not bool:
+        raise RefusalError("format-unsupported")
+    fresh = target["fresh"]
+    if sources["local"] != "match" and not (fresh and sources["local"] == "absent"):
         raise RefusalError("origin-unverified")
     expected = record.get("archive_sha256")
     if not isinstance(expected, str) or not SHA.fullmatch(expected):
@@ -121,13 +169,52 @@ def check_origin(m: dict) -> None:
         raise RefusalError("origin-unverified")
 
 
+def check_decryption(m: dict) -> None:
+    """D12: decryption output is kept in a bounded private quarantine and used only after the
+    process exited 0 within the limit; any other outcome discards it (age writes the full
+    plaintext before it reports trailing data, DEV-069 A3)."""
+    d = m["observed"].get("decryption")
+    if not isinstance(d, dict):
+        raise RefusalError("format-unsupported")
+    exit_code, size, limit = d.get("exit_code"), d.get("bytes"), d.get("limit")
+    if type(exit_code) is not int or type(size) is not int or type(limit) is not int:
+        raise RefusalError("format-unsupported")
+    if exit_code != 0 or size > limit:
+        if d.get("output") != "discarded":
+            raise RefusalError("decrypt-output-retained")
+        raise RefusalError("decrypt-failed")
+    if d.get("output") != "quarantined":
+        raise RefusalError("decrypt-failed")
+
+
 def check_identity(m: dict) -> None:
+    """R1 identity and binding against the operator record (independent expected evidence):
+    set, kind, time, installation, approved recipient policy and the release (manifest digest
+    and pinned image)."""
     record = m["operator_record"]
+    _uuid(record.get("set_id"))
+    _uuid(record.get("installation_id"))
+    _utc(record.get("created"))
     for key in ("set_id", "kind", "created"):
         if record.get(key) != m[key]:
             raise RefusalError("set-identity-mismatch")
     if record.get("installation_id") != m["binding"].get("installation_id"):
         raise RefusalError("set-identity-mismatch")
+    policy = _digest(record.get("recipient_policy_sha256"), "origin-unverified")
+    if m["encryption"]["recipient_policy_sha256"] != policy:
+        raise RefusalError("recipient-policy-mismatch")
+    rel = record.get("release")
+    if not isinstance(rel, dict):
+        raise RefusalError("origin-unverified")
+    _digest(rel.get("manifest_sha256"), "origin-unverified")
+    if not isinstance(rel.get("image_id"), str) or not IMAGE_ID.fullmatch(rel["image_id"]):
+        raise RefusalError("origin-unverified")
+    release = m["release"]
+    if (release["manifest_sha256"], release["image_id"]) != (
+        rel["manifest_sha256"],
+        rel["image_id"],
+    ):
+        raise RefusalError("release-mismatch")
 
 
 def check_maintenance(binding: dict) -> None:
@@ -213,7 +300,7 @@ def _ring(r: object) -> tuple[str, list[str], dict[str, list[str]]]:
 
 def check_set(m: dict) -> None:
     # R1 format, kind and the sections that kind needs
-    if not isinstance(m, dict) or m.get("format") != FORMAT:
+    if not isinstance(m, dict) or m.get("format") not in READABLE_FORMATS:
         raise RefusalError("format-unsupported")
     kind = m.get("kind")
     if kind not in REQUIRED_MEMBERS:
@@ -224,13 +311,15 @@ def check_set(m: dict) -> None:
     obs, binding = m["observed"], m["binding"]
     if not isinstance(obs, dict) or not isinstance(binding, dict):
         raise RefusalError("format-unsupported")
-    if not isinstance(m["set_id"], str) or not UUID.fullmatch(m["set_id"]):
-        raise RefusalError("format-unsupported")
+    _uuid(m["set_id"])
     _utc(m["created"])
+    _uuid(binding.get("installation_id"))
     release, encryption = m.get("release"), m.get("encryption")
     if not isinstance(release, dict) or not isinstance(encryption, dict):
         raise RefusalError("format-unsupported")
     _digest(release.get("manifest_sha256"))
+    if not isinstance(release.get("image_id"), str) or not IMAGE_ID.fullmatch(release["image_id"]):
+        raise RefusalError("format-unsupported")
     _digest(encryption.get("recipient_policy_sha256"))
     if "db.dump" in REQUIRED_MEMBERS[kind]:
         if not isinstance(m["database"], dict):
@@ -254,7 +343,8 @@ def check_set(m: dict) -> None:
             raise RefusalError("archive-incomplete")
     by_name = {n: (b, s) for n, b, s in found}
     for n, b, s in listed:
-        if not SHA.match(s) or by_name[n][0] != b:
+        # fullmatch: a digest followed by a newline is not a digest (F-072)
+        if not SHA.fullmatch(s) or not SHA.fullmatch(by_name[n][1]) or by_name[n][0] != b:
             raise RefusalError("archive-incomplete")
         if by_name[n][1] != s:
             raise RefusalError("archive-corrupt")
@@ -269,7 +359,9 @@ def check_set(m: dict) -> None:
         parts.append(obs.get("dump_installation_id"))
     if "config.tar" in required:
         parts.append(obs.get("config_installation_id"))
-    if not isinstance(inst, str) or any(p != inst for p in parts):
+    for p in parts:
+        _uuid(p, "mixed-set")
+    if any(p != inst for p in parts):
         raise RefusalError("mixed-set")
 
     if "keyring.tar" in required:
@@ -334,6 +426,7 @@ def check_set(m: dict) -> None:
     else:
         # database or configuration only into the installation they were taken from
         paired = not target["fresh"] and target["has_database"]
+        _uuid(target.get("installation_id"), "inconsistent-pairing")
         paired = paired and target.get("installation_id") == inst
     if not paired:
         raise RefusalError("inconsistent-pairing")
@@ -400,6 +493,7 @@ def decide(m: dict, stage: str = "preflight") -> str:
         if not isinstance(m, dict):
             raise RefusalError("format-unsupported")
         check_origin(m)
+        check_decryption(m)
         check_set(m)
         if stage == "cutover":
             check_restored(m)

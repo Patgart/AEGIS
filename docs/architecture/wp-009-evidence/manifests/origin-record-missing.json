@@ -154,11 +154,21 @@
    "0f1e2d3c4b5a6978"
   ],
   "restore_journal": null,
-  "archive_sha256": "3318698be7c899d6eae1f112e24fc5fa336248ee3a6a7f04906da195622fa11f"
+  "archive_sha256": "3318698be7c899d6eae1f112e24fc5fa336248ee3a6a7f04906da195622fa11f",
+  "decryption": {
+   "exit_code": 0,
+   "bytes": 65621,
+   "limit": 1073741824,
+   "output": "quarantined"
+  }
  },
  "target": {
   "fresh": true,
   "has_database": false,
   "installation_id": null
+ },
+ "record_sources": {
+  "local": "absent",
+  "off_host": "match"
  }
 }

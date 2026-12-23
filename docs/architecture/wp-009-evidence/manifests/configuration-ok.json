@@ -72,7 +72,13 @@
   ],
   "config_installation_id": "00000000-0000-4000-8000-000000000001",
   "restore_journal": null,
-  "archive_sha256": "c3d4d0d6103ab2d3e98ef9541848c9631f49b4cb3240a655945734a59eab7a8e"
+  "archive_sha256": "c3d4d0d6103ab2d3e98ef9541848c9631f49b4cb3240a655945734a59eab7a8e",
+  "decryption": {
+   "exit_code": 0,
+   "bytes": 9216,
+   "limit": 1073741824,
+   "output": "quarantined"
+  }
  },
  "operator_record": {
   "source": "protected operator backup record (outside the archive; D11)",
@@ -80,11 +86,20 @@
   "kind": "configuration",
   "created": "2026-12-22T16:00:00Z",
   "installation_id": "00000000-0000-4000-8000-000000000001",
-  "archive_sha256": "c3d4d0d6103ab2d3e98ef9541848c9631f49b4cb3240a655945734a59eab7a8e"
+  "archive_sha256": "c3d4d0d6103ab2d3e98ef9541848c9631f49b4cb3240a655945734a59eab7a8e",
+  "recipient_policy_sha256": "4c6d2b32370ff150e62bf43d09a708757bd49c2a2367cf070be927099156d7cc",
+  "release": {
+   "manifest_sha256": "0cf6f8bc5d1b645023d7260ed97d3d9503b4ef26909eb4c9034e627bc6a09daf",
+   "image_id": "sha256:25d904824a3610fa63797fad1cf8cd182f84853144744af7050b9552dbfb0868"
+  }
  },
  "target": {
   "fresh": false,
   "has_database": true,
   "installation_id": "00000000-0000-4000-8000-000000000001"
+ },
+ "record_sources": {
+  "local": "match",
+  "off_host": "match"
  }
 }
