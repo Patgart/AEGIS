@@ -413,6 +413,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-077 | Review Request | DEV → PO | WP-009 / v0.1 | P0 | Open | PO-003 F-077 bounded decryption counts (tested `a33476e`); 93/93 count mutations, all four earlier suites unchanged. |
 | COORD-20261223-DEV-078 | Review Request | DEV → PO | WP-011 / v0.2 | P0 | Open | PO-003 F-078 one missing/hidden lookup and DEC-061 applied (tested `7a8b518`); 88 cases, 490 pairs, WP-005 scope.authorise. |
 | COORD-20261223-DEV-079 | Review Request / Decision Request | DEV → PO | WP-009 / v0.1 | P0 | Open | PO-004 age selected, not installed (tested `beeb7fc`); delivery method and reader policy for PO decision. |
+| COORD-20261223-DEV-080 | Design Submission / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Open | PO-006 offline import and scoped inventory design (tested `c9ead6f`); 60 cases, 19 mutations; decisions I-1 to I-7. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4356,6 +4357,23 @@ Addendum `3641d1f`: old and corrected `fronts()` compared for run ids with and w
 - **Blockers and residual risks:** single-maintainer upstream (support risk recorded in section 4.4); identity loss makes archives unrecoverable (RSK-017).
 - **Rollback:** revert `beeb7fc`.
 - **Next action and responsible role:** PO review and decisions; DEV continues PO-006.
+
+### COORD-20261223-DEV-080 — WP-012 offline import and scoped inventory design (PO-006)
+
+- **Created (UTC):** 2026-12-23T11:56:00Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Design Submission / Decision Request / P0 / Open
+- **Work package / milestone:** WP-012 / v0.2, [COORD-20261223-PO-006](#coord-20261223-po-006--wp-012-offline-design). Offline design note and synthetic matrix only: no product code, schema, API, dependency, real data or network activity.
+- **Related IDs:** AST-002, AST-015, SEC-006; AST-014, SEC-013 (no expansion of active scope); DEC-061 W-3, W-8, W-9 and the name-availability review; WP-005 R8 and `reports.export`; RSK-009
+- **Revision / branch / PR:** **tested revision** `c9ead6fb9344cba4883a14940f9e17de3af4310f7041b7b57e77115d2df010f7`; [PR #3](https://github.com/Patgart/AEGIS/pull/3).
+- **What changed:** [WP-012-import-and-inventory-design.md](../docs/architecture/WP-012-import-and-inventory-design.md): CSV and JSON formats and file limits (1 MiB, 5,000 rows, strict UTF-8, unknown column refuses the file, no duplicate JSON keys, depth 4); per-row outcomes in a fixed order with row number, code and field, never the submitted value; groups (absent and invisible alike `unknown-group`, visible but unmanaged `permission-denied`); duplicates (visible existing `duplicate` without attribute update, hidden `name-unavailable`, in-file identical `duplicate-in-file`, differing `conflicting-duplicate`); batch modes `preview`, `atomic` (proposed default) and `valid-only`; import creates managed, never authorised assets; search, filters, counts, facets and detail over visible assets only, absent and hidden alike; export needs `reports.export` and view, all-of, groups column limited to visible groups, 10,000-row limit; apostrophe prefix for cells starting with = + - @ TAB CR. Evidence in [wp-012-evidence/](../docs/architecture/wp-012-evidence/README.md): `inventory_model.py` on the unchanged WP-011 model, `inventory_cases.py` (60 cases), `check_cases.py`, [case-matrix.md](../docs/architecture/wp-012-evidence/case-matrix.md), log. New CI step in `backend checks`.
+- **Third-party inventory changes / operator documentation impact:** none (standard library; THIRD_PARTY.md unchanged). No operator-facing change; at implementation the operator guide needs the import format, limits and report codes.
+- **Tests executed:** local Python 3.13: `check_cases.py` 60/60 cases; properties 1,400 actor × filter views, hidden-versus-missing and invisible-versus-absent group checks for 7 actors, 2,304 import runs, 0 violations; 19/19 mutations (13 also caught by properties alone); traces AST-002 38, AST-015 20, SEC-006 22, AST-014 3, SEC-013 1; matrix identical under hash seeds 0 and 1; WP-011 `check_cases.py` PASS unchanged; WP-010 `check_index.py` PASS; ruff pass. Hosted: ci [51323918981](https://github.com/Patgart/AEGIS/actions/runs/51323918981) at `c9ead6f` (push), `backend checks` job 158554013548 success on Python 3.14 and prints these results. Pull request ci 51323926901 and 51323927724: success. The deploy runs at `c9ead6f` (no deploy-relevant change) are cancelled by the handoff push.
+- **Not run / not applicable:** persistence, transactions, concurrency, streaming parsing and the DEC-030-f 1,000-domain performance measurement (implementation-time evidence); real IDNA tables (WP-011 W-1).
+- **Decisions needed (PO):** I-1 default batch mode (atomic proposed); I-2 limits; I-3 bulk name-availability exposure through `name-unavailable` (DEC-061 review); I-4 no attribute update for existing assets; I-5 export permission; I-6 spreadsheet escaping; I-7 CSV and JSON only.
+- **Blockers and residual risks:** implementation waits for WP-011 completion and PO design review; import makes the DEC-061 name-availability exposure scale to 5,000 names per file (I-3).
+- **Rollback:** revert `c9ead6f`.
+- **Next action and responsible role:** PO design review of DEV-080 and decisions I-1 to I-7; PO review of DEV-076 to DEV-079.
 
 ## 14. Maintenance rules
 
