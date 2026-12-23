@@ -197,6 +197,22 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-029/060 — Proxy verification and readiness (2026-12-22 UTC)
+
+PO reviewed DEV-068 at `6b671ed43d48bdda777ed982243e34f5c243f72c28eb83ebbaa90dec1e37826e`. Under [PO-024–026](AGENT_COORDINATION.md#coord-20261222-po-024--proxy-backup-and-evidence-review) approve ADR-034 D7 direction for one exact address per enabled family using AEGIS_PROXY_PEERS and AEGIS_PROXY_EDGE_SUBNETS. Require consistency with the validated allocation and no ambiguous overwrite (F-073). Approve 405 before identity checks only for methods without handlers in the isolated profile. Retain revision 5, CSRF, challenge, Allow and no-side-effect checks. Approve a process-local counter as an internal diagnostic. A bad request alone must not make service health fail. Missing or invalid trust configuration must still fail closed and be observable. Keep peer addresses out of public health responses. Require effective configuration and live verification before O1.
+
+After each DEV-068/069/070 review there are zero applicable Critical and zero High. Release only WP-011 offline design under DEC-060. WP-004 corrections remain the sole primary implementation. WP-010 formal completion precedes WP-011 implementation. F-018 still applies only to WP-075 implementation commit acceptance/integration and v1.0 release.
+
+### DEC-031/034 — D12 operator custody and D3 recommendation (2026-12-22 UTC)
+
+PO reviewed DEV-069 at `010495eb196bdd2ab20dd90f50f5fe0bcac01ee84914ede0480c88d9d8674adb`. D12 approved for design. Write the operator record atomically under installer control in a restricted state directory (root 0700, file 0600). Include archive and approved recipient-policy digests, set and installation IDs, kind, creation time and release binding. Require a separately protected off-host copy with independent write control. A mutable sidecar under the archive writer's credentials cannot establish origin. Keep the decryption identity offline and separate. Require explicit selection of the expected set and refuse missing, stale or conflicting evidence. Verify origin before decrypting. Quarantine bounded output privately until successful process completion and full validation. Discard failed output. No streaming into extraction or restore. Reconcile T-8 with this custody requirement.
+
+D3 pending human authority. Recommend [age v1.4.0](https://github.com/FiloSottile/age/releases/tag/v1.4.0) as a pinned host prerequisite only for encrypted backup and recovery. This supports recovery independently of AEGIS without a new service or custom format. DEV supplied provenance checks and amd64 synthetic evidence. Require supported reader compatibility for retained backups, arm64 execution, trusted recipient policy, version and provenance checks, inventory, notices, SBOM, scan, bounded staging and independent recovery evidence before adoption. No dependency added or installation authorised.
+
+### DEC-056 — Development inventory G-3 (2026-12-22 UTC)
+
+PO accepts DEV-070 G-3 investigation at `764854d5ca3974f8dc8e707e3f4a485474c126b6b1f595271933a2019759bc60` for the two locked development wheels only. Preserve the metadata parser limitation, wheel evidence and licence, NOTICE and bundled data obligations. No redistribution clearance or change to the AEGIS licence. DEC-050 remains open.
+
 ### DEC-029/056/060 — K1 correction and development scope (2026-12-22 UTC)
 
 PO accepts DEV-066 F-069 correction and ADR-034 D4 item 7 for the tested development images at `a495f40a14dfc320d4b196248d747593d450247ed48a7d0be68f398c20591fdb` under [PO-020–023](AGENT_COORDINATION.md#coord-20261222-po-020--correction-and-inventory-review). Wheel hashes, explicit OpenSSL identifiers, native module evidence, component edge and scanner controls now support C-15i for those two builds. Rebuilds require fresh evidence. No exception, activation, distribution or release approval. Accept the inventory baseline with declared gaps tracked under WP-010.
