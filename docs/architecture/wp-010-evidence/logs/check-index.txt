@@ -1,9 +1,23 @@
-$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py docs/architecture/WP-010-foundation-evidence-index.md docs/architecture/wp-009-evidence/e1-age/README.md docs/architecture/wp-004-evidence/proxy-peer/README.md docs/architecture/WP-009-backup-discovery.md docs/architecture/wp-009-evidence/README.md docs/THIRD_PARTY.md
-coverage: 36/36 required identifiers named
-links: docs/architecture/WP-010-foundation-evidence-index.md: 39 links, 0 problems
-links: docs/architecture/wp-009-evidence/e1-age/README.md: 4 links, 0 problems
-links: docs/architecture/wp-004-evidence/proxy-peer/README.md: 2 links, 0 problems
-links: docs/architecture/WP-009-backup-discovery.md: 17 links, 0 problems
+$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py docs/architecture/WP-010-foundation-evidence-index.md docs/architecture/WP-009-backup-discovery.md docs/architecture/wp-009-evidence/README.md docs/architecture/wp-004-evidence/proxy-peer/README.md docs/architecture/wp-003-evidence/f075/README.md docs/adr/ADR-034-local-identity-enrolment-and-sessions.md docs/THIRD_PARTY.md
+coverage: 37/37 required rows present
+gate scenarios: SC-01, SC-02, SC-16, SC-18, SC-19 (core only), SC-22
+links: docs/architecture/WP-010-foundation-evidence-index.md: 44 links, 0 problems
+links: docs/architecture/WP-009-backup-discovery.md: 21 links, 0 problems
 links: docs/architecture/wp-009-evidence/README.md: 3 links, 0 problems
+links: docs/architecture/wp-004-evidence/proxy-peer/README.md: 9 links, 0 problems
+links: docs/architecture/wp-003-evidence/f075/README.md: 3 links, 0 problems
+links: docs/adr/ADR-034-local-identity-enrolment-and-sessions.md: 34 links, 0 problems
 links: docs/THIRD_PARTY.md: 24 links, 0 problems
 WP-010 index check: PASS
+
+$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py --self-test
+gate scenarios derived: SC-01, SC-02, SC-16, SC-18, SC-19 (core only), SC-22
+PASS unmodified index passes: no gap
+PASS delete only the SC-22 row: ['SC-22: mentioned only, no row']
+PASS delete only the SC-01 row: ['SC-01: mentioned only, no row']
+PASS delete the AC-ADM-020 row: ['AC-ADM-020: not named']
+PASS delete the REL-008 row: ['REL-008: mentioned only, no row']
+PASS drop the SC-19 qualifier from its row: ['SC-19: row lacks the gate qualifier (core only)']
+PASS empty the evidence cell of the SC-22 row: ['SC-22: row has empty cells']
+PASS gate row gains SC-23 that the index lacks: ['SC-23: not named']
+self-test: PASS (8 cases)

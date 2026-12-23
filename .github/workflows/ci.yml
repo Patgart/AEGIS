@@ -139,6 +139,7 @@ jobs:
       - name: WP-010 evidence index coverage and links (COORD-20261222-PO-023; offline)
         run: |
           python3 -I -B ../docs/architecture/wp-010-evidence/check_index.py
+          python3 -I -B ../docs/architecture/wp-010-evidence/check_index.py --self-test
           uv run --project ../backend ruff check ../docs/architecture/wp-010-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-010-evidence
 

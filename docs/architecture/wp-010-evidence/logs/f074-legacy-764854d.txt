@@ -1,0 +1,23 @@
+# F-074 legacy demonstration (DEV-074). Old checker: git show 764854d:docs/architecture/wp-010-evidence/check_index.py
+# copied into a scratch tree /tmp/legacy010 with the current project/ACCEPTANCE_CRITERIA.md and DEFINITION_OF_DONE.md
+# and the current index minus only the SC-22 row (grep -v '^| SC-22 ').
+# The old regex reads the gate scenarios as:
+#   ['SC-01, 02, 16, 18, 19 ']
+# Its coverage line follows; its link problems are an artefact of the scratch tree (linked files not copied) and are omitted.
+$ python3 -I -B /tmp/legacy010/docs/architecture/wp-010-evidence/check_index.py | grep -v BROKEN
+coverage: 36/36 required identifiers named
+links: docs/architecture/WP-010-foundation-evidence-index.md: 40 links, 38 problems
+WP-010 index check: FAIL
+
+# Corrected checker, self-test on the real index (same deletion among the cases):
+$ python3 -I -B docs/architecture/wp-010-evidence/check_index.py --self-test
+gate scenarios derived: SC-01, SC-02, SC-16, SC-18, SC-19 (core only), SC-22
+PASS unmodified index passes: no gap
+PASS delete only the SC-22 row: ['SC-22: not named']
+PASS delete only the SC-01 row: ['SC-01: mentioned only, no row']
+PASS delete the AC-ADM-020 row: ['AC-ADM-020: not named']
+PASS delete the REL-008 row: ['REL-008: mentioned only, no row']
+PASS drop the SC-19 qualifier from its row: ['SC-19: row lacks the gate qualifier (core only)']
+PASS empty the evidence cell of the SC-22 row: ['SC-22: row has empty cells']
+PASS gate row gains SC-23 that the index lacks: ['SC-23: not named']
+self-test: PASS (8 cases)
