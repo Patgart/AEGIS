@@ -230,7 +230,59 @@ not imported by the running product (K1 is not wired into a request path yet). `
 `app connections 0, with TLS 0` at the moment of the query (connections are per request), so the
 server setting, not the count, is the evidence that no TLS is negotiated.
 
+### 8.1 Follow-up reassessment at `bcf365b` (DEV-083, COORD-20261223-PO-010)
+
+Deploy run [51328051146](https://github.com/Patgart/AEGIS/actions/runs/51328051146) (push,
+revision `bcf365b`) is reconciled job by job with the tested revision `88c90a9` in
+[dev-083.md](../../deploy-accounting/dev-083.md): both jobs **870 ok, 4 mismatches, 10 info**,
+identical per section; the same pins, the same two OpenSSL copies and wheel digests, the same
+Grype database (2026-12-23T06:20:21Z) and the same scan-result lines once image IDs are
+normalised. The bundled `openssl 4.1.1` component is still evaluated with `matches=0`; the
+3.0.0 positive control still gives 83 matches. **Known miss (DEC-063):** the bundled copy is
+affected by CVE-2026-120664 (4.1.0 to before 4.1.2) but the scanner database holds no record that
+matches it; the control shows generic CPE matching only, not coverage of this CVE. Retained
+reports, with the SHA-256 of each SBOM and raw scan per platform: amd64 artifact
+[17663230453](https://github.com/Patgart/AEGIS/actions/runs/51328051146/artifacts/17663230453),
+arm64 artifact [17662388343](https://github.com/Patgart/AEGIS/actions/runs/51328051146/artifacts/17662388343),
+both kept until 2027-01-22 (digests in dev-083.md). The app image IDs changed on both platforms
+(amd64 `sha256:c1c20841…`, arm64 `sha256:f6e5059f…`) although the inputs did not: the build is
+not bit-reproducible, so the exact image IDs in section 7's scope cover `88c90a9` only. The deploy run at
+`633e806` ([51340549166](https://github.com/Patgart/AEGIS/actions/runs/51340549166)) gives the same
+counts and scan results with a third pair of image IDs.
+
+Section 7 triggers, checked on 2026-12-23 at 13:14 UTC:
+
+| Trigger | Check | Fired |
+|---|---|---|
+| 1, 2 New TLS client or server, another OpenSSL binding, a verify callback | `git diff 88c90a9 633e806 -- backend deploy frontend`: no change (the later commits change design evidence, docs and `ci.yml` only) | No |
+| 3 libpq TLS, `PGSSL*`, server `ssl=on`, Kerberos/LDAP lookup | Section 38 of both jobs: `ssl=off`, no `PGSSL*` | No |
+| 4 CPython, libpq, Debian openssl, the wheel or the base digest changed | Same base digest, `libpq5`, Debian 3.5.10-1~deb13u1 and wheel digests (dev-083.md) | No |
+| 5 New dependant, third copy, bundled copy linked dynamically | `PASS exactly two OpenSSL copies`; `_rust.abi3.so` needs no `libssl`/`libcrypto` on both platforms | No |
+| 6 Revised advisory, Debian fix, exploitation reports | [Advisory 20261222](https://openssl-library.org/news/secadv/20261222.txt) unchanged (last modified 2026-12-22T14:45:27Z, `Severity: Low`, fixed in 3.5.11 and 4.1.2), still the newest in the advisory index; [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-120664): trixie and trixie-security 3.5.10-1~deb13u1 vulnerable, `<postponed>` (fix with the next DSA), unstable unfixed. No exploitation reports were searched for beyond these two sources. | No |
+| 7 New scanner data for the bundled copy, other OpenSSL findings | Same database; the Debian copy also carries CVE-2026-121481 and CVE-2026-95690 (Medium, `wont-fix`), unchanged since DEV-076 and below the gate | No |
+
+Upstream releases checked at the same time: `cryptography` latest is still 51.0.1 (PyPI,
+uploaded 2026-12-04), so R3 has nothing to adopt; no fixed Debian package exists for R1, and
+therefore no base image for R2.
+
+**Fix proposal, no pin changed (DEC-063 R1/R2 preferred plus R3).** When Debian publishes the
+fixed openssl in trixie-security, DEV compares R1 (hold `libssl3t64`, `openssl` and
+`openssl-provider-legacy` at that version in `debian-updates.txt`) with R2 (a
+`python:3.14-slim-trixie` digest that already carries it: base SBOM diff and Python patch level)
+and proposes one; when a cryptography release bundles
+OpenSSL ≥ 4.1.2, DEV proposes R3 with the DR-19 hash approval. Each proposal goes to the PO with
+its retest plan (section 6) before any pin changes. The reassessment is repeated on any section 7
+trigger and before a candidate is approved.
+
 ## 9. Decisions needed (PO)
+
+**Decided in DEC-063 (PO-007), so the items below are closed:** F-076 stays Low and both
+app-image SEC-009 gates stay failing; R5 declined (item 1); R4 deferred because `libssl` stays
+required (item 2); R1 (supported Debian fix) or R2 (fixed base, after comparing the two) preferred,
+plus R3 independently; known scanner misses are recorded next to the per-copy SBOM and the raw
+scans even when the control passes (item 3; section 5 and the bundled-copy row in section 8.1).
+The PO also noted that the 3.0.0 control shows generic CPE matching, not coverage of this CVE, and
+that the raw job logs were not available to the PO: section 8.1 links the retained reports.
 
 1. F-076 disposition path: keep the gates failing until vendor fixes, or an image-scoped disposition (R5) with section 7's scope and triggers after independent review.
 2. Whether to schedule R4 (remove the unused `openssl` CLI and legacy provider) as a separate product change.
