@@ -200,7 +200,7 @@ RSK-017 remains open. [COORD-20261223-PO-004](AGENT_COORDINATION.md#coord-202612
 
 ### 2026-12-23 — OpenSSL, recovery and asset visibility
 
-[PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) records F-076 High against RSK-018/021. SEC-009 failed for Debian OpenSSL on both platforms. Also review the separately bundled copy under DR-19. Until DEV supplies exact build evidence and PO reviews it, preserve the gate. No applicability ruling or residual risk acceptance. F-018 remains exclusively WP-075/v1.0 after the unsuccessful 23 December candidate search.
+[PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) recorded the original High scan result against RSK-018/021. DEC-062 and [PO-005](AGENT_COORDINATION.md#coord-20261223-po-005--openssl-severity-and-readiness) set the current project severity of F-076 to **Low, open** for CVE-2026-120664. Reassess on changed advisories, versions, certificate handling or new exposure evidence. Risk register ratings remain unchanged. SEC-009 failed for Debian OpenSSL on both platforms. Also review the separately bundled copy under DR-19. Until DEV supplies exact build evidence and PO reviews it, preserve the gate. No applicability ruling or residual risk acceptance. F-018 remains exclusively WP-075/v1.0 after the unsuccessful 23 December candidate search.
 
 F-072–075 closed only for reviewed scopes. RSK-017 still needs trustworthy quarantine observations (F-077) and a real restore. Independent off-host write control remains an operator responsibility. RSK-009 requires uniform hidden and absent asset handling (F-078) and backend isolation proof. Ratings unchanged.
 

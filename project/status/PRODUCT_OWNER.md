@@ -9,7 +9,7 @@
 | Role | Product Owner (PO) |
 | Last updated (UTC) | 2026-12-23T09:55:35Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-002 F-076 first. WP-009 and WP-011 offline corrections follow. |
+| Active work | WP-002 F-076 first. WP-009 and WP-011 corrections, then WP-012 offline design. |
 | Latest reviewed handoffs | DEV-071–075 at `1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121`, claude/project-thread-phgq1p, PR #3. Tested revisions in PO-001. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -17,11 +17,11 @@
 
 ## Review outcome
 
-F-072–075 closed in scope. Independent proxy cases, four backup suites, index checks and asset matrix passed. Additional probes identified F-077 and F-078. CI passed. Independent High F-076 from addendum deployment blocks image acceptance. No candidate release. See [PO-001–003](../AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery).
+F-072–075 closed in scope. Independent proxy cases, four backup suites, index checks and asset matrix passed. Additional probes identified F-077 and F-078. CI passed. DEC-062 sets F-076 to Low. Original High scanner results remain visible and SEC-009 image approval is outstanding. No candidate release. See [PO-001–003](../AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery).
 
 ## Next action
 
-DEV submits PO-002 then PO-003. PO reviews applicability and remediation before any disposition. Human owner approved age for WP-009 D3 (COORD-20261223-PO-004). Delivery design remains open. DEC-060 count 0 applicable Critical and 1 High. Hold WP-012. WP-075 survey completed 23 December, no passing replacements.
+DEV submits PO-002 then PO-003. PO reviews applicability and remediation before any disposition. Human owner approved age for WP-009 D3 (COORD-20261223-PO-004). Delivery design remains open. DEC-060 count 0 applicable Critical and 0 High. WP-012 offline design assigned under COORD-20261223-PO-006. WP-075 survey completed 23 December, no passing replacements.
 
 ## Snapshot maintenance
 

@@ -8,7 +8,7 @@ Use a disposable Linux host on amd64 or arm64. Check Docker Engine, Compose v2, 
 
 ### Keeping OpenSSL current
 
-The application image is awaiting [F-076 review](../../project/AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery) for CVE-2026-120664. The development image contains both Debian OpenSSL and a separate copy bundled with the Python cryptography wheel. OS updates alone leave the bundled copy unchanged. Use a verified AEGIS build containing the updated wheel when a fix is required. Check the [component inventory](https://github.com/Patgart/AEGIS/blob/1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121/docs/THIRD_PARTY.md) and the image-specific SBOM and scan results before upgrading.
+AEGIS rates [F-076](../../project/AGENT_COORDINATION.md#coord-20261223-po-005--openssl-severity-and-readiness) Low for CVE-2026-120664. The scanner reported High on the Debian packages. Image approval remains pending. The development image contains both Debian OpenSSL and a separate copy bundled with the Python cryptography wheel. OS updates alone leave the bundled copy unchanged. Use a verified AEGIS build containing the updated wheel when a fix is required. Check the [component inventory](https://github.com/Patgart/AEGIS/blob/1929cb6d658be95c5d6097cfa4773fcdb9fbf467f02e9bdcd37759ecab65e121/docs/THIRD_PARTY.md) and the image-specific SBOM and scan results before upgrading.
 
 ## Fresh installation
 

@@ -50,7 +50,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-009 | v0.1 | Backup and recovery foundation | P0 | WP-008 | Changes Requested (discovery) |
 | WP-010 | v0.1 | Foundation release gate | P0 | WP-009 | Blocked |
 | WP-011 | v0.2 | Asset identity and domain inventory | P0 | WP-010 | Changes Requested (design) |
-| WP-012 | v0.2 | Domain import and scoped inventory views | P0 | WP-011 | Proposed |
+| WP-012 | v0.2 | Domain import and scoped inventory views | P0 | WP-011 | Ready (design only) |
 | WP-013 | v0.2 | Assessment contracts and evidence | P0 | WP-011 | Proposed |
 | WP-014 | v0.2 | Policy resolution and active assessment guardrails | P0 | WP-013 | Proposed |
 | WP-015 | v0.2 | Durable jobs and adaptive scheduling | P0 | WP-014 | Proposed |
@@ -147,7 +147,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, NFR-009, NFR-010, NFR-013, SEC-009
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested. F-076 application scan under [PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery). F-064 closed at `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc` under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness). Prior F-040/041 and recovery corrections stand.
+- **Status:** Changes Requested. F-076 is Low under DEC-062. SEC-009 evidence is still required under [PO-001–003](AGENT_COORDINATION.md#coord-20261223-po-001--corrections-and-asset-discovery). F-064 closed at `17a2af3fb3ea7cfb2397007233caea541b3ff564b8d6c8f824513d8ce771afcc` under [PO-013 through PO-015](AGENT_COORDINATION.md#coord-20261222-po-013--correction-review-and-readiness). Prior F-040/041 and recovery corrections stand.
 - **Dependencies:** WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration is tracked separately.
 - **In scope:**
   - ADM-012: Use documented host-side administrator-initiated update with controlled migrations and recovery; no unrestricted Docker socket.
@@ -162,7 +162,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** [DEV-037](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7887651413), tested `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`, submitted `6dc0290e99b9c164dcec7dd14e871cb95bf1a376e74487982a89c1cf11d892d7`.
 - **Verification evidence:** [readiness packet](https://github.com/Patgart/AEGIS/blob/6dc0290e99b9c164dcec7dd14e871cb95bf1a376e74487982a89c1cf11d892d7/docs/architecture/wp-002-evidence/exact-candidate-readiness.md). CI and PostgreSQL comparison passed. The primary deployment logs show 760 matches and two official-image scan failures per architecture. PO passed 20 filesystem fixtures. The focused recovery replay passed on both architectures. One separate arm64 PR attempt had an additional WP-003 throttle test mismatch (F-042).
 - **Review decision and revision:** DEC-060 follow-up supersedes the earlier F-018 hold. Formal acceptance remains for revision-specific PO review. Previous review record: Blocked at `89ef6534e0100f7726f51c8a2c3a1e520a7b2651a75b81a4b20cfc13aa4fc03e`. F-041 and the supported recovery replay accepted. Five app-image applicability determinations renewed for exact digests. Previously accepted F-021/F-022, F-031/F-032 and F-040 stand.
-- **Remaining risks / blockers:** F-076, formal acceptance and exact-image reassessment outstanding. F-018 is owned by WP-075 and does not gate WP-002.
+- **Remaining risks / blockers:** F-076 Low remains open. Formal acceptance and exact-image SEC-009 reassessment outstanding. F-018 is owned by WP-075 and does not gate WP-002.
 
 ### WP-003 — Application shell, API and internationalisation
 
@@ -356,7 +356,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** Pending.
 - **Verification evidence:** 37/37 substantive rows and 8/8 self-tests. No candidate execution.
 - **Review decision and revision:** DEV-074 index accepted at `57320fa041d789f53f1e4479ccbd9dbfbdc5f73c2a9277d95b2c2820ea91bb3a` through submission. G-3 investigation accepted.
-- **Remaining risks / blockers:** F-076, WP-009, candidate verification, signing trust and milestone review outstanding.
+- **Remaining risks / blockers:** SEC-009 scan evidence (F-076 Low), WP-009, candidate verification, signing trust and milestone review outstanding.
 
 ### WP-011 — Asset identity and domain inventory
 
@@ -395,8 +395,8 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** SEC-006
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Proposed
-- **Dependencies:** WP-011
+- **Status:** Ready for offline design only under [PO-005](AGENT_COORDINATION.md#coord-20261223-po-005--openssl-severity-and-readiness) and PO-006.
+- **Dependencies:** WP-011 for implementation. DEC-061 supports independent synthetic case design.
 - **In scope:**
   - AST-002: Import domains via CSV and JSON with per-row validation and error reporting.
   - AST-015: Search and filter inventory and export authorised results.
@@ -410,7 +410,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Implementation reference:** Pending.
 - **Verification evidence:** Not executed.
 - **Review decision and revision:** Pending PO review.
-- **Remaining risks / blockers:** Not assessed; DEV to identify before implementation.
+- **Remaining risks / blockers:** WP-011 completion and PO design review before implementation.
 
 ### WP-013 — Assessment contracts and evidence
 

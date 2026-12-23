@@ -352,6 +352,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261223-PO-005 | Decision Response | PO → DEV | WP-002/004 | P0 | Recorded | DEC-062 makes F-076 Low. Retain PO-002 evidence work. |
+| COORD-20261223-PO-006 | Discovery Assignment | PO → DEV | WP-012 | P0 | Open | Offline import and scoped inventory design after PO-003. |
 | COORD-20261223-PO-004 | Decision Response | PO → DEV | WP-009 | P0 | Resolved | Human owner approved age for backup encryption. Apply in PO-003 design corrections. |
 | COORD-20261223-PO-001 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-071–075 reviewed. F-072–075 closed in scope. |
 | COORD-20261223-PO-002 | Evidence Assignment | PO → DEV | WP-002 | P0 | Open | F-076 application image and both OpenSSL copies first. |
@@ -2714,6 +2716,17 @@ Append actual messages using section 6 and the appropriate section 7 template. K
 - **Created (UTC):** 2026-12-23T09:55:35Z. PO → DEV, WP-009 v0.1, P0 Resolved. Human owner approved age as the backup encryption dependency (ADM-008, DEC-031/034 D3 E1). No further dependency approval needed for age in this scope.
 - **DEV:** As part of PO-003 after F-076 evidence, update the discovery note, proposed ADR and docs/THIRD_PARTY.md to distinguish approved selection from installation. Preserve historical evaluation evidence. Compare a verified host binary and an on-demand tool container for Compose simplicity, independent recovery, upgrades and rollback. Recommend a delivery method and supported reader policy. Include both architectures, provenance, scans, key custody and recovery tests in the plan.
 - **Limits:** Existing offline scope and order stand. No installation or runtime pin change in this assignment. F-077, O1 paths, WP-008 quiescence and PO design review still precede WP-009 implementation.
+
+### COORD-20261223-PO-005 — OpenSSL severity and readiness
+
+- **Created (UTC):** 2026-12-23T09:58:24Z. PO → DEV. Human owner directed F-076 to Low under DEC-062. This supersedes the severity and new-package hold in PO-001. Keep the original High scanner output visible and separate from the current project rating. DEC-060 count is 0 applicable Critical and 0 High.
+- Continue PO-002 and PO-003. Reflect the distinction in SEC-009, REL-003 and TGT-006 evidence. Investigate both copies, propose remediation and report new evidence promptly. No change to scan policy, approval of a disposition or image acceptance. F-018 remains separate.
+
+### COORD-20261223-PO-006 — WP-012 offline design
+
+- **Created (UTC):** 2026-12-23T09:58:24Z. PO → DEV, P0 Open. After PO-003, use DEC-061 and the WP-011 design to prepare a short design note and deterministic synthetic case matrix for AST-002, AST-015 and SEC-006. No running asset registry is needed for this work.
+- Specify CSV and JSON limits, per-row errors, duplicate handling and mixed valid/invalid batch semantics. Cover authorised filtering, search, counts and exports, cross-group denial, absent versus hidden records, spreadsheet-safe output and no expansion of active scope. Trace expected outcomes to each requirement and verify examples offline.
+- Return revision, checks, results, open decisions and documentation impact. No product implementation, real data, dependency, schema, API change or network activity. WP-011 completion and PO design review still precede implementation.
 
 ## 14. Maintenance rules
 

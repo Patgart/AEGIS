@@ -197,6 +197,13 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-062 — F-076 severity override (2026-12-23 UTC)
+
+- **Authority and scope:** The human project owner directed a Low rating for F-076. PO recorded this at 2026-12-23T09:58:24Z against `e32cba0f041d4a85f332f3126d3535f480e9050aa65a98dea23f9c6b0cb4684e`. Supersedes the High project classification and WP-012 readiness hold in the earlier DEC-056/059/060 review. Applies only to CVE-2026-120664 on the reviewed application baseline.
+- **Basis:** [OpenSSL](https://openssl-library.org/news/vulnerabilities-3.5/#CVE-2026-120664) assigns Low. The reported cost depends on certificate validation continuing past errors. [Debian](https://security-tracker.debian.org/tracker/CVE-2026-120664) describes the issue as minor and postpones the trixie fix. Both Debian 3.5.10 and wheel-bundled 4.1.1 remain in scope for applicability review.
+- **Effect:** F-076 is open, Low. Preserve Grype's High result for the Debian packages, original SBOMs and failed SEC-009 checks. No finding suppression, non-applicability decision, release waiver or material residual risk acceptance. DEV continues PO-002 on both architectures. Reassess upon changed advisories, components, certificate handling or new exposure evidence.
+- **DEC-060:** Zero applicable open Critical and zero High. F-018 retains its WP-075 and v1.0 scope. [PO-005](AGENT_COORDINATION.md#coord-20261223-po-005--openssl-severity-and-readiness) releases independent WP-012 design only. Runtime dependencies and acceptance gates remain in force.
+
 ### DEC-031/034 — D3 age dependency approved (2026-12-23 UTC)
 
 - **Authority:** Human project owner explicitly approved age as the AEGIS backup encryption dependency. PO recorded this at 2026-12-23T09:55:35Z against `5c435d8c07f7d99d7b0df5e46dc3c06da1c7c26784a498cb89c75bcab21aaf20`. This resolves WP-009 D3 (E1) and supersedes earlier pending entries. See [COORD-20261223-PO-004](AGENT_COORDINATION.md#coord-20261223-po-004--age-dependency-approved).
