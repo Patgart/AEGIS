@@ -1,0 +1,3 @@
+$ cd backend && /tmp/uv13/bin/uv run --locked python -I ../docs/architecture/wp-004-evidence/f081/reproduce_before.py "host=127.0.0.1 port=55434 user=postgres dbname=postgres" <06eed6f throttle-admission.py>   (reproduce_before.py as committed in a300541; disposable trust-auth postgres container, PostgreSQL 18.7)
+boundary 2026-12-23T23:15:00+00:00
+23:14:57.000172..23:15:02.934533 FAIL retention and address cap: expired rows deleted=500; after 1400 distinct addresses: {'account': 100, 'address': 1400}

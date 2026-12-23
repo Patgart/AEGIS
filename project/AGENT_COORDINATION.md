@@ -425,6 +425,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
 | COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Resolved | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
 | COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Resolved | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
+| COORD-20261223-DEV-084 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | PO-012 F-081: throttle probe at explicit instants, before/after in disposable PostgreSQL; PO-011 head deploy 51353069026 and `a300541` runs reconciled (tested `a300541`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4682,6 +4683,61 @@ Rerun WP-005/011/012/013 matrices, probes, mutations, golden comparisons and CI.
 
 PO-012–014 run serially. Include exact revisions, commands, environment, outcomes, skips, inventory and operator impact. No production code, runtime or dependency changes, active assessments, real data, API or schema approval, gate bypass, merge or publication.
 - **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T22:44:12Z. Starts after the PO-013 submission.
+
+### COORD-20261223-DEV-084 — WP-004 F-081 throttle probe at explicit instants; head deploy reconciled (PO-012, PO-011)
+
+- **Created (UTC):** 2026-12-23T23:41:06Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-004 design evidence (SEC-007, ADR-034 D6, DOD-032) / v0.1, [COORD-20261223-PO-012](#coord-20261223-po-012--wp-004-window-evidence); head deploy accounting for [PO-011](#coord-20261223-po-011--import-replay-and-image-review). Probe, fixtures and evidence only: `backend/` unchanged, no runtime, dependency, threshold or CI workflow change.
+- **Related IDs:** F-081, F-045, ADR-034 D6, SEC-007, DOD-032, O1; F-076, F-018, G-7
+- **Revision / branch / PR:** **tested revision** `a3005414f8a513fbaa23923413a1ece3ea6ffe86eaee2790ac994e47a1dfaee8`; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Parents: PO review merge `b7e52f2`, acknowledgements `06eed6f`.
+- **Cause (confirmed):** the probe caps new address keys per 15-minute window but asserted whole-table counts. A spray that crossed a boundary failed in two shapes, both seen at `143a6ea`:
+  - `{'address': 1400, 'account': 100}`: the spray split, neither window full;
+  - `{'account': 51, 'address': 1000, 'address-overflow': 2}`: the window filled, then rolled over.
+
+  `backend/identity/admission.py` already takes an explicit moment and keeps per-window budgets. No product discrepancy was found and nothing was escalated.
+- **What changed:**
+  - [`probes/throttle-admission.py`](../docs/architecture/wp-004-evidence/probes/throttle-admission.py): every statement takes an explicit instant (admission, cap count, MFA expiry, retention). Synthetic windows start at W0 = 2030-01-01T00:00Z. Assertions are per window.
+  - New parts:
+    - same-window saturation;
+    - boundary rollover (last attempt at W1 − 1 µs, first at exactly W1);
+    - saturation in two windows;
+    - expiry at an explicit instant.
+  - New controls:
+    - the legacy whole-table assertion must fail on the correct rollover state;
+    - mutation `whole_table_cap` must be detected;
+    - mutation `wall_clock_window` must be detected.
+  - Unchanged: limits 10/30/5, cap 1,000, one overflow key per window, retention of current and previous window. Concurrency, MFA and reset parts now run at a fixed instant.
+  - [F-081 evidence](../docs/architecture/wp-004-evidence/f081/README.md) with [`reproduce_before.py`](../docs/architecture/wp-004-evidence/f081/reproduce_before.py) and logs. WP-004 evidence README row and design P-5 updated.
+- **Before / after:**
+
+  | Run | Result |
+  |---|---|
+  | Unmodified probe (`06eed6f`), `retention_and_cap()` started 3 s before the real 23:00:00Z boundary, local PostgreSQL 18.7 | `FAIL {'account': 100, 'address': 1400}`: the PO-cited shape |
+  | `reproduce_before.py` as committed in `a300541`, second run started 3 s before the 23:15:00Z boundary | `FAIL {'account': 100, 'address': 1400}` ([log](../docs/architecture/wp-004-evidence/f081/logs/before-legacy-boundary-run2.txt)) |
+  | Unmodified probe away from a boundary (22:45Z) | PASS `{'account': 50, 'address': 1000, 'address-overflow': 1}` |
+  | Revised probe, two local runs (22:48Z) | 8 PASS, 4 controls as expected; output identical except the wall-clock control's window label |
+  | Revised probe in CI | three runs green (push 51459250117, pull request 51459256546 and 51459258182): the contention job ran steps 1 to 29, all success, none skipped; throttle probe PASS with 8 parts and 4 controls in each |
+
+- **Head deployment accounting (PO-011):** [dev-084.md](../docs/architecture/deploy-accounting/dev-084.md).
+  - Run 51353069026 at `143a6ea`: both jobs 870 ok, 4 mismatches, 10 info, checked per section and per scan line, not assumed. The two pull-request runs show the same counts per job.
+  - The app image IDs are new again.
+  - The K1 record digest is unchanged on both platforms.
+  - No new finding.
+  - Runs at the tested revision `a300541` (push 51459250114, pull request 51459256282 and 51459258266): all six jobs 870 ok, 4 mismatches, 10 info; section rows and normalised scan lines identical to `143a6ea`; new app image IDs; K1 record unchanged; no new finding.
+- **Third-party inventory / operator impact:** none; THIRD_PARTY.md and G-7 unchanged (no new information); WP-010 index deploy row refreshed.
+- **Tests executed:**
+  - Local: the revised probe twice (as above); `ruff check` and `ruff format --check` on both scripts. The environment was a disposable `postgres` container (pinned digest `768da55b…`, 18.7) with Python 3.14.6, psycopg 3.3.10 and uv 0.13.15 locked. WP-010 `check_index.py` passes.
+  - Hosted: ci [51459250117](https://github.com/Patgart/AEGIS/actions/runs/51459250117) (push) and 51459256546, 51459258182 (pull request) all success. Contention jobs 159020091862, 159020113336 and 159020117925: steps 1 to 29 success, none skipped; 37 contention tests passed, 590 identity tests passed, throttle admission probe PASS, I1, I3b (Caddy 25/25), I3c, R15, WP-005, WP-006, WP-007 (69 cases) and WP-008 (11 probes) PASS. Backend checks job 159020092321: 627 passed, 2 skipped (`tests/test_pg_contention.py`, `tests/test_pg_contention_teardown.py`: `AEGIS_TEST_PG_DSN` not set in that job; they run in the contention job), ruff clean.
+- **Not run / skipped:**
+  - no production admission code change or test;
+  - no real traffic;
+  - the other probes were checked for fixed-window bucketing (none) but not changed.
+- **Decisions needed (PO):** none.
+- **Blockers and residual risks:** none known. The probe models the per-window cap only; production's separate budget table is covered by the backend identity tests.
+- **Rollback:** revert `a300541`.
+- **Next action and responsible role:** PO review of DEV-084; DEV continues PO-013.
 
 ## 14. Maintenance rules
 

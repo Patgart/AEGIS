@@ -24,6 +24,8 @@ nothing was escalated.
 `retention_and_cap()` started 3 s before 23:00:00Z, on PostgreSQL 18.7 (`postgres:18-trixie` at the pinned
 digest `768da55b…`). Result: `FAIL … {'account': 100, 'address': 1400}`, the same shape as the PO-cited job.
 Away from a boundary the same code passes (22:45 run, `{'account': 50, 'address': 1000, 'address-overflow': 1}`).
+A second run with `reproduce_before.py` itself, as committed in `a300541`, across the 23:15:00Z boundary gave the same
+`FAIL … {'account': 100, 'address': 1400}` ([logs/before-legacy-boundary-run2.txt](logs/before-legacy-boundary-run2.txt)).
 
 ## After (revised probe)
 
