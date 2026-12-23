@@ -67,15 +67,67 @@ MIXED = csvb(
     "new7.example,GA,mail,medium",  # 8 ok
 )
 MIXED_ROWS = [
-    (1, "ok", None),
+    (1, "review-required", None),
     (2, "empty-label", "name"),
     (3, "invalid-tag", "tags"),
     (4, "invalid-criticality", "criticality"),
     (5, "unknown-group", "group"),
     (6, "unknown-group", "group"),
     (7, "group-required", "group"),
+    (8, "review-required", None),
+]
+MIXED_ORG_ROWS = [
+    (1, "ok", None),
+    (2, "empty-label", "name"),
+    (3, "invalid-tag", "tags"),
+    (4, "invalid-criticality", "criticality"),
+    (5, "unknown-group", "group"),  # absent group
+    (6, "ok", None),  # GB is visible and manageable at organisation scope
+    (7, "ok", None),  # no group is allowed at organisation scope
     (8, "ok", None),
 ]
+DEEP_600 = b'{"format": "aegis.domains.v1", "domains": ' + b"[" * 600 + b"]" * 600 + b"}"
+DEEP_DECODER = (
+    b'{"format": "aegis.domains.v1", "domains": ' + b"[" * 100_000 + b"]" * 100_000 + b"}"
+)
+TAGS16 = [f"t{i}" for i in range(16)]
+TAG_MIX = jsonb(
+    [
+        {"name": "x1.example", "tags": "blue"},
+        {"name": "v1.example", "tags": ["web"]},
+        {"name": "x2.example", "tags": [""]},
+        {"name": "v2.example", "tags": ["web", "mail"]},
+        {"name": "x3.example", "tags": ["blue green"]},
+    ]
+)
+TAG_MIX_ROWS = [
+    (1, "invalid-type", "tags"),
+    (2, "ok", None),
+    (3, "invalid-tag", "tags"),
+    (4, "ok", None),
+    (5, "invalid-tag", "tags"),
+]
+# I-6: (raw value, expected cell after escaping); values a hostile or careless source could hold
+HOSTILE_PAIRS = [
+    ("=cmd", "'=cmd"),
+    ("+1", "'+1"),
+    ("-1", "'-1"),
+    ("@sum", "'@sum"),
+    ("\tx", "'\tx"),
+    ("\rx", "'\rx"),
+    ("\nline", "'\nline"),
+    (" =1+1", "' =1+1"),
+    ("\u3000=1", "'\u3000=1"),
+    ("\uff1d1+1", "'\uff1d1+1"),
+    ("\uff0b1", "'\uff0b1"),
+    ("\uff0d1", "'\uff0d1"),
+    ("\uff20sum", "'\uff20sum"),
+    ("a,b;c", "a,b;c"),
+    ('say "hi"', 'say "hi"'),
+    ("plain", "plain"),
+]
+HOSTILE_VALUES = [raw for raw, _safe in HOSTILE_PAIRS]
+HOSTILE_EXPECT = {raw: safe for raw, safe in HOSTILE_PAIRS}
 BIG_ROWS = csvb("name", *(f"n{i}.example" for i in range(im.MAX_ROWS)))
 TOO_MANY = csvb("name", *(f"n{i}.example" for i in range(im.MAX_ROWS + 1)))
 TOO_LARGE = b"name\r\n" + b"x" * (im.MAX_BYTES - 5)  # MAX_BYTES + 1 bytes
@@ -94,12 +146,15 @@ CASES: list[dict] = [
     dict(
         id="IM-01",
         req=(AST2,),
-        desc="CSV with BOM, CRLF and a quoted multi-tag cell is accepted",
+        desc=(
+            "CSV with BOM, CRLF and a quoted multi-tag cell is accepted (organisation-wide "
+            "importer, DEC-063 I-3)"
+        ),
         action=(
             "import",
             "csv",
             b"\xef\xbb\xbf" + csvb("name,group,tags", 'n1.example,GA,"web mail"'),
-            "mgr_a",
+            "org_manager",
             "atomic",
             (),
         ),
@@ -216,7 +271,7 @@ CASES: list[dict] = [
             "import",
             "json",
             jsonb([{"name": "n1.example", "group": "GA", "tags": ["web", "mail"]}]),
-            "mgr_a",
+            "org_manager",
             "atomic",
             (),
         ),
@@ -267,7 +322,7 @@ CASES: list[dict] = [
         req=(AST2,),
         desc="non-string value is a row error",
         action=("import", "json", jsonb([{"name": 42}]), "admin", "atomic", ()),
-        expect=dict(status="not-applied", rows=[(1, "invalid-type", None)], changed=False),
+        expect=dict(status="not-applied", rows=[(1, "invalid-type", "name")], changed=False),
     ),
     dict(
         id="IJ-06",
@@ -301,16 +356,26 @@ CASES: list[dict] = [
     dict(
         id="IR-01",
         req=(AST2, SEC6),
-        desc="mixed valid/invalid batch, atomic: nothing applied, every row reported",
+        desc=(
+            "mixed batch by a group manager, atomic: errors, so nothing held or applied; "
+            "valid rows review-required"
+        ),
         action=("import", "csv", MIXED, "mgr_a", "atomic", ()),
         expect=dict(status="not-applied", applied=0, rows=MIXED_ROWS, changed=False),
     ),
     dict(
         id="IR-02",
         req=(AST2, SEC6),
-        desc="same batch, valid-only: exactly the two valid rows applied",
+        desc="same batch, valid-only: the two valid rows held for review (I-3), none written",
         action=("import", "csv", MIXED, "mgr_a", "valid-only", ()),
-        expect=dict(status="applied", applied=2, rows=MIXED_ROWS, changed=True),
+        expect=dict(
+            status="submitted",
+            applied=0,
+            rows=MIXED_ROWS,
+            changed=False,
+            held=2,
+            events=["import.submitted:2", "import.completed:0"],
+        ),
     ),
     dict(
         id="IR-03",
@@ -348,7 +413,10 @@ CASES: list[dict] = [
     dict(
         id="IR-06",
         req=(AST2,),
-        desc="existing visible managed name: duplicate, informational, no attribute update",
+        desc=(
+            "existing visible managed name: duplicate, informational, no attribute update; a "
+            "new name is held (I-3)"
+        ),
         action=(
             "import",
             "csv",
@@ -358,18 +426,27 @@ CASES: list[dict] = [
             (),
         ),
         expect=dict(
-            status="applied",
-            applied=1,
-            rows=[(1, "duplicate", "name"), (2, "ok", None)],
-            changed=True,
+            status="submitted",
+            applied=0,
+            rows=[(1, "duplicate", "name"), (2, "review-required", None)],
+            changed=False,
         ),
     ),
     dict(
         id="IR-07",
         req=(AST2, SEC6),
-        desc="name of an asset the importer cannot see: name-unavailable only",
+        desc=(
+            "name of an asset the importer cannot see: review-required, exactly as an absent "
+            "name (IR-20)"
+        ),
         action=("import", "csv", csvb("name,group", "b.example,GA"), "mgr_a", "atomic", ()),
-        expect=dict(status="not-applied", rows=[(1, "name-unavailable", "name")], changed=False),
+        expect=dict(
+            status="submitted",
+            rows=[(1, "review-required", None)],
+            changed=False,
+            held=1,
+            events=["import.submitted:1", "import.completed:0"],
+        ),
     ),
     dict(
         id="IR-08",
@@ -388,7 +465,7 @@ CASES: list[dict] = [
             csvb(
                 "name,group,tags", "n1.example,GA,web", "N1.EXAMPLE.,GA,web", "n1.example,GA,mail"
             ),
-            "mgr_a",
+            "org_manager",
             "valid-only",
             (),
         ),
@@ -685,9 +762,449 @@ CASES: list[dict] = [
         action=("export_csv", "mgr_a", {"group": "GB"}),
         expect=['"id","name","display","state","groups","tags","criticality"\r\n'],
     ),
+    # ---- F-079 (PO-008): depth enforced before decoding -------------------------------------
+    dict(
+        id="IJ-09",
+        req=(AST2,),
+        desc="nesting depth exactly 4 (row inside an array) is parsed; the row is not an object",
+        action=("import", "json", jsonb([[[]]]), "org_manager", "atomic", ()),
+        expect=dict(
+            status="not-applied", rows=[(1, "row-not-object", None)], changed=False, events=[]
+        ),
+    ),
+    dict(
+        id="IJ-10",
+        req=(AST2,),
+        desc="depth 5 refused as too-deep",
+        action=("import", "json", jsonb([[[[]]]]), "org_manager", "atomic", ()),
+        expect=dict(status="refused", error="too-deep", changed=False, events=[]),
+    ),
+    dict(
+        id="IJ-11",
+        req=(AST2,),
+        desc="F-079: domains as 600 nested empty arrays: controlled refusal, no RecursionError",
+        action=("import", "json", DEEP_600, "org_manager", "valid-only", ()),
+        expect=dict(status="refused", error="too-deep", changed=False, events=[]),
+    ),
+    dict(
+        id="IJ-12",
+        req=(AST2,),
+        desc="nesting far beyond the decoder's recursion limit (100,000): too-deep",
+        action=("import", "json", DEEP_DECODER, "org_manager", "valid-only", ()),
+        expect=dict(status="refused", error="too-deep", changed=False, events=[]),
+    ),
+    dict(
+        id="IJ-13",
+        req=(AST2,),
+        desc="malformed and deep (unterminated): too-deep before any decoding",
+        action=(
+            "import",
+            "json",
+            b'{"format": "aegis.domains.v1", "domains": ' + b"[" * 600,
+            "org_manager",
+            "atomic",
+            (),
+        ),
+        expect=dict(status="refused", error="too-deep", changed=False, events=[]),
+    ),
+    dict(
+        id="IJ-14",
+        req=(AST2,),
+        desc="brackets inside a string do not count as nesting",
+        action=(
+            "import",
+            "json",
+            jsonb([{"name": "[[[[[[x.example"}]),
+            "org_manager",
+            "atomic",
+            (),
+        ),
+        expect=dict(
+            status="not-applied", rows=[(1, "invalid-label", "name")], changed=False, events=[]
+        ),
+    ),
+    # ---- F-080 (PO-008): tags are a JSON array of independently valid strings ---------------
+    dict(
+        id="IJ-15",
+        req=(AST2,),
+        desc="F-080: scalar string tags refused (not split into a set)",
+        action=(
+            "import",
+            "json",
+            jsonb([{"name": "a.example", "tags": "blue"}]),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(
+            status="not-applied", rows=[(1, "invalid-type", "tags")], changed=False, events=[]
+        ),
+    ),
+    dict(
+        id="IJ-16",
+        req=(AST2,),
+        desc="F-080: an empty member is refused, not dropped",
+        action=(
+            "import",
+            "json",
+            jsonb([{"name": "n1.example", "tags": [""]}]),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(
+            status="not-applied", rows=[(1, "invalid-tag", "tags")], changed=False, events=[]
+        ),
+    ),
+    dict(
+        id="IJ-17",
+        req=(AST2,),
+        desc="F-080: a member with a space is refused, not split into two tags",
+        action=(
+            "import",
+            "json",
+            jsonb([{"name": "n1.example", "tags": ["blue green"]}]),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(
+            status="not-applied", rows=[(1, "invalid-tag", "tags")], changed=False, events=[]
+        ),
+    ),
+    dict(
+        id="IJ-18",
+        req=(AST2,),
+        desc="mixed member types refused",
+        action=(
+            "import",
+            "json",
+            jsonb([{"name": "n1.example", "tags": ["web", 1]}]),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(status="not-applied", rows=[(1, "invalid-type", "tags")], changed=False),
+    ),
+    dict(
+        id="IJ-19",
+        req=(AST2,),
+        desc="a repeated member is refused (lossless), not merged",
+        action=(
+            "import",
+            "json",
+            jsonb([{"name": "n1.example", "tags": ["web", "web"]}]),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(status="not-applied", rows=[(1, "duplicate-tag", "tags")], changed=False),
+    ),
+    dict(
+        id="IJ-20",
+        req=(AST2,),
+        desc="16 tags stored exactly, 17 refused",
+        action=(
+            "import",
+            "json",
+            jsonb(
+                [
+                    {"name": "n1.example", "tags": TAGS16},
+                    {"name": "n2.example", "tags": [*TAGS16, "t16"]},
+                ]
+            ),
+            "admin",
+            "valid-only",
+            (),
+        ),
+        expect=dict(
+            status="applied",
+            applied=1,
+            rows=[(1, "ok", None), (2, "too-many-tags", "tags")],
+            changed=True,
+            stored={"n1.example": sorted(TAGS16)},
+            absent=["n2.example"],
+        ),
+    ),
+    dict(
+        id="IJ-21",
+        req=(AST2,),
+        desc="valid array stored exactly; an empty array means no tags",
+        action=(
+            "import",
+            "json",
+            jsonb(
+                [
+                    {"name": "n1.example", "tags": ["web", "mail"]},
+                    {"name": "n2.example", "tags": []},
+                ]
+            ),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(
+            status="applied",
+            applied=2,
+            rows=[(1, "ok", None), (2, "ok", None)],
+            changed=True,
+            stored={"n1.example": ["mail", "web"], "n2.example": []},
+            events=["asset.registered", "asset.registered", "import.completed:2"],
+        ),
+    ),
+    dict(
+        id="IJ-22",
+        req=(AST2,),
+        desc=(
+            "invalid tags beside valid neighbours, valid-only: neighbours stored, rejected "
+            "rows leave nothing"
+        ),
+        action=("import", "json", TAG_MIX, "admin", "valid-only", ()),
+        expect=dict(
+            status="applied",
+            applied=2,
+            rows=TAG_MIX_ROWS,
+            changed=True,
+            stored={"v1.example": ["web"], "v2.example": ["mail", "web"]},
+            absent=["x1.example", "x2.example", "x3.example"],
+        ),
+    ),
+    dict(
+        id="IJ-23",
+        req=(AST2,),
+        desc="same batch, atomic: nothing stored",
+        action=("import", "json", TAG_MIX, "admin", "atomic", ()),
+        expect=dict(status="not-applied", applied=0, rows=TAG_MIX_ROWS, changed=False, events=[]),
+    ),
+    dict(
+        id="IJ-24",
+        req=(AST2,),
+        desc="same batch, preview: nothing stored",
+        action=("import", "json", TAG_MIX, "admin", "preview", ()),
+        expect=dict(status="preview", applied=0, rows=TAG_MIX_ROWS, changed=False, events=[]),
+    ),
+    dict(
+        id="IM-15",
+        req=(AST2,),
+        desc="CSV semantics kept: a cell is a space-separated set",
+        action=(
+            "import",
+            "csv",
+            csvb("name,tags", 'n1.example,"blue green"', "n2.example,web web"),
+            "admin",
+            "atomic",
+            (),
+        ),
+        expect=dict(
+            status="applied",
+            applied=2,
+            rows=[(1, "ok", None), (2, "ok", None)],
+            changed=True,
+            stored={"n1.example": ["blue", "green"], "n2.example": ["web"]},
+        ),
+    ),
+    # ---- DEC-063 I-1/I-3 (PO-008): organisation-wide direct creation, scoped review ---------
+    dict(
+        id="IR-17",
+        req=(AST2,),
+        desc="organisation-wide importer, mixed batch, atomic: nothing applied",
+        action=("import", "csv", MIXED, "org_manager", "atomic", ()),
+        expect=dict(status="not-applied", applied=0, rows=MIXED_ORG_ROWS, changed=False, events=[]),
+    ),
+    dict(
+        id="IR-18",
+        req=(AST2,),
+        desc="same batch, valid-only: exactly the four valid rows applied",
+        action=("import", "csv", MIXED, "org_manager", "valid-only", ()),
+        expect=dict(
+            status="applied",
+            applied=4,
+            rows=MIXED_ORG_ROWS,
+            changed=True,
+            stored={
+                "new1.example": ["web"],
+                "new5.example": [],
+                "new6.example": [],
+                "new7.example": ["mail"],
+            },
+            absent=["new2.example", "new3.example", "new4.example"],
+        ),
+    ),
+    dict(
+        id="IR-19",
+        req=(AST2,),
+        desc="same batch, preview: report only",
+        action=("import", "csv", MIXED, "org_manager", "preview", ()),
+        expect=dict(status="preview", applied=0, rows=MIXED_ORG_ROWS, changed=False, events=[]),
+    ),
+    dict(
+        id="IR-20",
+        req=(AST2, SEC6),
+        desc="I-3: an absent name answers exactly like the hidden one of IR-07",
+        action=("import", "csv", csvb("name,group", "zz9.example,GA"), "mgr_a", "atomic", ()),
+        expect=dict(
+            status="submitted",
+            rows=[(1, "review-required", None)],
+            changed=False,
+            held=1,
+            events=["import.submitted:1", "import.completed:0"],
+        ),
+    ),
+    dict(
+        id="IR-21",
+        req=(AST2, SEC6),
+        desc="I-3 preview: hidden and absent alike, nothing held",
+        action=(
+            "import",
+            "csv",
+            csvb("name,group", "b.example,GA", "zz9.example,GA"),
+            "mgr_a",
+            "preview",
+            (),
+        ),
+        expect=dict(
+            status="preview",
+            rows=[(1, "review-required", None), (2, "review-required", None)],
+            changed=False,
+            held=0,
+            events=[],
+        ),
+    ),
+    dict(
+        id="IR-22",
+        req=(AST2, SEC6),
+        desc=(
+            "I-3 review: an organisation-wide reviewer applies the held rows; the submitter "
+            "sees only 'reviewed'"
+        ),
+        action=(
+            "review",
+            csvb("name,group", "n1.example,GA", "b.example,GA"),
+            "mgr_a",
+            "org_manager",
+        ),
+        expect=dict(
+            reviewer_rows=[(1, "ok", None), (2, "duplicate", "name")],
+            submitter_view="reviewed",
+            stored={"n1.example": []},
+            groups={"n1.example": ["GA"]},
+        ),
+    ),
+    dict(
+        id="IR-23",
+        req=(AST2, SEC6),
+        desc="I-3 review by a group-scoped actor refused",
+        action=("review", csvb("name,group", "n1.example,GA"), "mgr_a", "mgr_ab"),
+        expect=dict(
+            reviewer_rows="permission-denied", submitter_view="pending", stored={}, groups={}
+        ),
+    ),
+    dict(
+        id="IR-24",
+        req=(AST2, SEC6),
+        desc=(
+            "comparison (open, DEC-063): WP-011 single registration still answers "
+            "name-unavailable for a hidden name"
+        ),
+        action=("register", "mgr_a", "b.example", "GA"),
+        expect="name-unavailable",
+    ),
+    dict(
+        id="IR-25",
+        req=(AST2,),
+        desc=(
+            "comparison: the same registration of an absent name succeeds (distinguishable "
+            "until the API review)"
+        ),
+        action=("register", "mgr_a", "zz9.example", "GA"),
+        expect="ok",
+    ),
+    # ---- DEC-063 I-5 (PO-008): stored exports, all-of re-check, audit without content -------
+    dict(
+        id="EX-08",
+        req=(AST15, SEC6),
+        desc="stored export retrieved by its owner; audit holds counts and filter keys only",
+        action=("export_store", "mgr_a", {"tag": "mail"}, None, "mgr_a"),
+        expect=dict(
+            result="ok", rows=["A1", "A3"], events=["export.created:2:tag", "export.retrieved:2"]
+        ),
+    ),
+    dict(
+        id="EX-09",
+        req=(AST15, SEC6),
+        desc="an anchor leaves the owner's groups after creation: retrieval refused as a whole",
+        action=("export_store", "mgr_a", {}, "remove_A1_GA", "mgr_a"),
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
+    dict(
+        id="EX-10",
+        req=(AST15, SEC6),
+        desc="export permission withdrawn after creation (owner now view-only): refused",
+        action=("export_store", "mgr_a", {}, "revoke_export_mgr_a", "mgr_a"),
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
+    dict(
+        id="EX-11",
+        req=(AST15, SEC6),
+        desc="another actor cannot retrieve the stored export",
+        action=("export_store", "mgr_a", {}, None, "mgr_ab"),
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
+    dict(
+        id="EX-12",
+        req=(AST15, SEC6),
+        desc="a shared asset leaves its other group: still viewable and exportable, retrieved",
+        action=("export_store", "mgr_ab", {}, "remove_A3_GB", "mgr_ab"),
+        expect=dict(
+            result="ok", rows=["A1", "A3"], events=["export.created:2:", "export.retrieved:2"]
+        ),
+    ),
+    dict(
+        id="EX-15",
+        req=(AST15, SEC6),
+        desc=(
+            "all-of over both permissions: the asset stays viewable (GB) but export covers "
+            "only GA: refused"
+        ),
+        action=("export_store", "mgr_ab", {}, "remove_A3_GA", "mgr_ab"),
+        expect=dict(result="not-found", rows=["A1", "A3"], events=["export.created:2:"]),
+    ),
+    # ---- DEC-063 I-6 (PO-008): both CSV writers, OWASP prefixes --------------------------
+    dict(
+        id="EX-13",
+        req=(AST15, SEC6),
+        desc=(
+            "export writer: LF, leading space, full-width, separators and quotes round-trip safely"
+        ),
+        action=("export_parsed", "admin", {}),
+        setup="hostile_cells",
+        expect=HOSTILE_EXPECT,
+    ),
+    dict(
+        id="EX-14",
+        req=(AST2, SEC6),
+        desc="report writer applies the same escaping to every cell",
+        action=("report_writer", "admin", HOSTILE_VALUES),
+        expect=[safe for _raw, safe in HOSTILE_PAIRS],
+    ),
 ]
 
+
+def _hostile(inv: im.Inventory) -> None:
+    """Writes each hostile value as the display of a new synthetic asset (organisation scope);
+    import cannot produce these values, so the state is written directly (defence in depth)."""
+    m = inv.m
+    for k, raw in enumerate(HOSTILE_VALUES):
+        res = m.op_register(f"h{k}.example", "public", "admin", None)
+        m.assets[res.asset].display = raw
+
+
 SETUPS = {
+    "hostile_cells": _hostile,
+    "remove_A1_GA": lambda inv: inv.m.op_group_remove("A1", "GA", "admin"),
+    "remove_A3_GA": lambda inv: inv.m.op_group_remove("A3", "GA", "admin"),
+    "remove_A3_GB": lambda inv: inv.m.op_group_remove("A3", "GB", "admin"),
+    "revoke_export_mgr_a": lambda inv: inv.export.__setitem__("mgr_a", None),
     "limit1": lambda inv: setattr(inv, "max_export", 1),
     # tags that the import cannot produce (tag syntax forbids them), written directly into the
     # state to stand for data from another path: the export must still neutralise them

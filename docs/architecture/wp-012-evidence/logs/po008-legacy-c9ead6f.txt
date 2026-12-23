@@ -1,0 +1,10 @@
+model: c9ead6f inventory_model.py (git show to /tmp/old_inventory_model.py)
+F-079 600 nested arrays: RecursionError: maximum recursion depth exceeded
+F-080 tags "blue": ok stored=['blue']
+F-080 tags [""]: ok stored=[]
+F-080 tags ["blue green"]: ok stored=['blue', 'green']
+I-3 preview as mgr_a, hidden (GB) name: [('name-unavailable', 'name')]
+I-3 preview as mgr_a, absent name: [('ok', None)]
+I-6 safe_cell('\nx'): '\nx'
+I-6 safe_cell(' =1'): ' =1'
+I-6 safe_cell('＝1'): '＝1'

@@ -6,36 +6,45 @@ code: no schema, API, dependency, network or real data. It builds on the WP-011 
 (../wp-011-evidence/asset_model.py): identity, normalisation, registration, visibility and the
 single lookup are reused unchanged, so every rule of WP-011 and DEC-061 also holds here.
 
-Rules (numbered as in WP-012-import-and-inventory-design.md section 4):
+Rules (numbered as in WP-012-import-and-inventory-design.md section 4; revision 2 for
+COORD-20261223-PO-008 applies F-079, F-080 and DEC-063):
 - F1 file limits, checked before any row: at most MAX_BYTES bytes, strict UTF-8 without NUL,
   at most MAX_ROWS data rows; CSV: RFC 4180, optional BOM, a header with known, unique,
   lower-case columns including "name"; JSON: one object {"format": FORMAT, "domains": [...]},
-  no duplicate keys at any level, nesting depth at most 4. A file-level violation refuses the
-  whole import with one error and no row result.
+  no duplicate keys at any level, nesting depth at most 4, checked by one iterative scan of the
+  raw text before decoding (F-079). A file-level violation refuses the whole import with one
+  error, no row result, no write and no event.
 - R1 per-row validation: every row gets exactly one outcome with its row number, field and code;
   the report never echoes the submitted value (no reflected content in the report or its export).
-- R2 a row's name goes through the WP-011 registration (normalisation, namespace v0.2 = public,
-  mixed-script confirmation, duplicate and name-unavailable rules); group, tags and criticality
-  are validated before anything is written.
+- R2 a row's name goes through the WP-011 rules (normalisation, namespace v0.2 = public,
+  mixed-script confirmation); group, tags and criticality are validated before anything is
+  written. JSON tags are an array whose members are validated one by one: no splitting,
+  joining, dropping or merging (F-080); a CSV tags cell stays a space-separated set.
 - R3 groups: a group that does not exist and a group the importer cannot see are the same
   "unknown-group"; a visible group the importer cannot manage is "permission-denied".
-- R4 duplicates: an existing managed asset the importer can see is "duplicate" (no change, no
-  attribute update); a later row with the same identity as an earlier row is "duplicate-in-file"
-  when its attributes are identical and "conflicting-duplicate" (an error) otherwise.
-- R5 batch semantics: "preview" validates and changes nothing; "atomic" (default) applies all
-  rows or, if any row is an error, none; "valid-only" applies the rows without error and reports
-  the others. Informational outcomes (duplicate, duplicate-in-file) are not errors.
-- R6 import registers managed assets only and never sets assessment authorisation (AST-014,
-  SEC-013): no active scope is ever expanded by import, search or export.
+- R4 duplicates: an existing asset the importer can see is "duplicate" or "asset-<state>" (no
+  change); a later row with the same identity as an earlier row is "duplicate-in-file" when its
+  attributes are identical and "conflicting-duplicate" (an error) otherwise.
+- R5 batch semantics (DEC-063 I-1): "preview" validates and changes nothing; "atomic" (default)
+  applies all rows or, if any row is an error, none; "valid-only" applies the rows without error
+  and reports the others. Informational outcomes are not errors.
+- R6 (DEC-063 I-3) direct creation only for actors with organisation-wide view and manage. A
+  scoped importer's row that is not one of its visible assets is "review-required" whether the
+  name is absent or hidden; atomic and valid-only hold such rows in a submission for an
+  organisation-wide reviewer; nothing is looked up beyond the importer's visibility.
+- R7 import registers managed assets only and never sets assessment authorisation (AST-014,
+  SEC-013): no active scope is ever expanded by import, search or export. Audit events carry
+  the action and counts only, never a name or value.
 - V1 search, filter, count and facets are computed over the actor's visible assets only (WP-005
   R8); archived and excluded only with the explicit state filter (DEC-061 W-9). A filter value
   naming an absent or an invisible group, tag or name gives the same empty result as one that
   matches nothing.
-- V2 export needs "reports.export" in addition to visibility, both covering the asset (all-of);
-  the group column lists only groups visible to the actor; at most MAX_EXPORT rows, otherwise
-  refused as a whole.
-- V3 spreadsheet-safe output: every CSV cell that begins with = + - @ TAB or CR is prefixed with
-  an apostrophe; cells are quoted per RFC 4180.
+- V2 (DEC-063 I-5) export needs "reports.export" and "domains.view", both covering every domain
+  in it (all-of); the group column lists only groups visible to the actor; at most MAX_EXPORT
+  rows, otherwise refused as a whole. A stored export re-checks every anchor at retrieval;
+  one anchor no longer covered refuses the whole export.
+- V3 (DEC-063 I-6) both CSV writers quote every cell and prefix an apostrophe to a cell whose
+  first character, after leading spaces, is = + - @ (ASCII or full-width), TAB, CR or LF.
 """
 
 from __future__ import annotations
@@ -60,9 +69,15 @@ MAX_EXPORT = 10000
 MAX_DEPTH = 4  # document object, "domains" array, row object, "tags" array
 FORMAT = "aegis.domains.v1"
 COLUMNS = ("name", "namespace", "group", "tags", "criticality")
-FORMULA_PREFIX = ("=", "+", "-", "@", "\t", "\r")
+# V3 (DEC-063 I-6): formula-introducing first characters, ASCII and full-width forms, plus the
+# control characters TAB, CR and LF; leading spaces are skipped before the test.
+FORMULA_PREFIX = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+LEGACY_PREFIX = ("=", "+", "-", "@", "\t", "\r")  # DEV-080 set (mutation no_lf_escape)
+LEADING_SPACE = " \u00a0\u3000"
 MODES = ("preview", "atomic", "valid-only")
-ERRORS_INFO = ("ok", "duplicate", "duplicate-in-file")  # outcomes that are not errors
+# outcomes that are not errors; "review-required" (DEC-063 I-3) is a scoped importer's valid row
+ERRORS_INFO = ("ok", "duplicate", "duplicate-in-file", "review-required")
+TAG_RE = re.compile(r"[a-z0-9][a-z0-9:_-]{0,62}")
 # V2: export permission per actor (WP-005 "reports.export", simplified like asset_model.ACTORS)
 EXPORT: dict[str, object] = {
     "admin": am.ORG,
@@ -85,6 +100,27 @@ class FileRefusedError(Exception):
     pass
 
 
+@dataclass
+class Submission:
+    """DEC-063 I-3: rows of a scoped importer, held for an organisation-wide reviewer. Holds
+    the submitted rows only; the submitter never receives a per-row lookup outcome."""
+
+    ident: str
+    submitter: str
+    rows: list
+    state: str = "pending"  # pending, reviewed
+
+
+@dataclass
+class Export:
+    """I-5: a stored export; its anchors are every domain it contains (WP-005 all-of)."""
+
+    ident: str
+    owner: str
+    anchors: tuple[str, ...]
+    text: str
+
+
 @dataclass(frozen=True)
 class Row:
     number: int
@@ -102,10 +138,11 @@ class RowResult:
 @dataclass
 class ImportReport:
     mode: str
-    status: str  # "refused" (file), "applied", "not-applied", "preview"
+    status: str  # "refused" (file), "applied", "not-applied", "preview", "submitted"
     error: str | None = None
     rows: list[RowResult] = field(default_factory=list)
     applied: int = 0
+    submission: str | None = None
 
 
 # ---- F1 parsing ---------------------------------------------------------------------------
@@ -161,6 +198,7 @@ def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
 
 
 def _depth(value: object, level: int = 1) -> int:
+    """DEV-080 recursive depth after decoding: kept only for the mutation recursive_depth."""
     if isinstance(value, dict):
         return max([level, *(_depth(v, level + 1) for v in value.values())])
     if isinstance(value, list):
@@ -168,9 +206,35 @@ def _depth(value: object, level: int = 1) -> int:
     return level - 1
 
 
+def _scan_depth(text: str, limit: int) -> None:
+    """F-079: one iterative pass over the raw text before any decoding. Brackets inside strings
+    (with backslash escapes) do not count. Refuses as soon as nesting exceeds the limit, so a
+    deep, a very deep or a malformed deep document never reaches the recursive decoder."""
+    depth = 0
+    in_string = escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "[{":
+            depth += 1
+            if depth > limit:
+                raise FileRefusedError("too-deep")
+        elif ch in "]}":
+            depth -= 1
+
+
 def parse_json(data: bytes, w: dict | None = None) -> list[Row]:
     w = w or {}
     text = _decode(data, w, allow_bom=False)
+    if not w.get("recursive_depth"):
+        _scan_depth(text, MAX_DEPTH)
     try:
         doc = json.loads(text, object_pairs_hook=_no_duplicate_keys)
     except FileRefusedError:
@@ -183,7 +247,7 @@ def parse_json(data: bytes, w: dict | None = None) -> list[Row]:
         raise FileRefusedError("unsupported-format")
     if not isinstance(doc["domains"], list):
         raise FileRefusedError("malformed-json")
-    if _depth(doc) > MAX_DEPTH:
+    if w.get("recursive_depth") and _depth(doc) > MAX_DEPTH:
         raise FileRefusedError("too-deep")
     if len(doc["domains"]) > MAX_ROWS and not w.get("no_row_limit"):
         raise FileRefusedError("too-many-rows")
@@ -196,14 +260,24 @@ def parse_json(data: bytes, w: dict | None = None) -> list[Row]:
         if unknown and not w.get("ignore_unknown_column"):
             rows.append(Row(i, {"__error__": "unknown-field"}))
             continue
-        flat: dict[str, str] = {}
+        flat: dict = {}
         for k, v in item.items():
-            if k == "tags" and isinstance(v, list) and all(isinstance(t, str) for t in v):
+            flat_list = isinstance(v, list) and all(isinstance(t, str) for t in v)
+            if k == "tags" and w.get("flatten_tags") and flat_list:  # DEV-080 (mutation)
                 flat[k] = " ".join(v)
-            elif isinstance(v, str):
+                continue
+            if k == "tags":
+                # F-080: a JSON array whose members are validated one by one (in _validate);
+                # never split, joined or flattened
+                if isinstance(v, list) and all(isinstance(t, str) for t in v):
+                    flat[k] = list(v)
+                    continue
+                flat = {"__error__": "invalid-type", "__field__": "tags"}
+                break
+            if isinstance(v, str):
                 flat[k] = v
             else:
-                flat = {"__error__": "invalid-type"}
+                flat = {"__error__": "invalid-type", "__field__": k}
                 break
         rows.append(Row(i, flat))
     return rows
@@ -217,8 +291,11 @@ class Inventory:
     def __init__(self, **weaken: bool) -> None:
         self.w = weaken
         self.m = am.Model("v0.2")
-        self.events: list[str] = []
+        self.events: list[str] = []  # audit: action and counts only, never a name or value
         self.max_export = MAX_EXPORT
+        self.submissions: dict[str, Submission] = {}
+        self.exports: dict[str, Export] = {}
+        self.export = dict(EXPORT)  # per instance, so a case can withdraw a permission
 
     # groups the actor can see (WP-005: a group is visible with any binding on it)
     def visible_groups(self, actor: str) -> set[str]:
@@ -231,11 +308,11 @@ class Inventory:
         """-> (outcome, field). Writes nothing."""
         f = row.fields
         if "__error__" in f:
-            return f["__error__"], None
+            return f["__error__"], f.get("__field__")
         if am.ACTORS[actor].get("domains.manage") is None:
             return "permission-denied", None
         for k, v in f.items():
-            if len(v) > MAX_CELL:
+            if len(v if isinstance(v, str) else " ".join(v)) > MAX_CELL:
                 return "value-too-long", k
         group = f.get("group", "").strip() or None
         if group is not None:
@@ -247,12 +324,14 @@ class Inventory:
                 return "permission-denied", "group"
         elif am.ACTORS[actor]["domains.manage"] != am.ORG:
             return "group-required", "group"
-        tags = f.get("tags", "").split()
+        tags = _tags(f)
         if len(tags) > MAX_TAGS:
             return "too-many-tags", "tags"
         for t in tags:
-            if not re.fullmatch(r"[a-z0-9][a-z0-9:_-]{0,62}", t):
+            if not TAG_RE.fullmatch(t):  # an empty member or one with a space never matches
                 return "invalid-tag", "tags"
+        if isinstance(f.get("tags"), list) and len(set(tags)) != len(tags):
+            return "duplicate-tag", "tags"  # JSON is lossless; a CSV cell stays a set (R2)
         crit = f.get("criticality", "").strip() or None
         if crit is not None and crit not in am.CRITICALITY:
             return "invalid-criticality", "criticality"
@@ -268,13 +347,25 @@ class Inventory:
         if warnings and name not in confirm and not self.w.get("no_mixed_confirmation"):
             return "confirmation-required", "name"
         existing = self.m._find(namespace, name)
+        hidden = existing is not None and not self.m.visible(actor, existing.ident)
+        if hidden and not self.w.get("leak_hidden_name"):
+            existing = None  # only what the actor can already see is looked up
         if existing is not None:
-            if not self.m.visible(actor, existing.ident) and not self.w.get("leak_hidden_name"):
-                return "name-unavailable", "name"
             if existing.state == "managed":
                 return "duplicate", "name"
             return f"asset-{existing.state}", "name"
-        return "ok", None
+        if self.w.get("scoped_lookup"):  # DEV-080 behaviour (mutation): hidden != absent
+            return ("name-unavailable", "name") if hidden else ("ok", None)
+        if not self.org_wide(actor):
+            # DEC-063 I-3: a scoped importer's row that is not one of its visible assets is
+            # held for review; a hidden and an absent name answer alike, in every mode
+            return "review-required", None
+        return "ok", None  # organisation-wide view: nothing is hidden
+
+    def org_wide(self, actor: str) -> bool:
+        """DEC-063 I-3: direct creation only with organisation-wide view and manage."""
+        a = am.ACTORS[actor]
+        return a.get("domains.view") == am.ORG and a.get("domains.manage") == am.ORG
 
     def _key(self, row: Row) -> tuple[str, str] | None:
         try:
@@ -287,7 +378,7 @@ class Inventory:
         f = row.fields
         return (
             f.get("group", "").strip(),
-            tuple(sorted(f.get("tags", "").split())),
+            tuple(sorted(set(_tags(f)))),
             f.get("criticality", "").strip(),
         )
 
@@ -299,7 +390,7 @@ class Inventory:
         if res.result != "ok":  # validated before: only duplicate can reach here
             return res.result
         self.events.append("asset.registered")
-        for t in f.get("tags", "").split():
+        for t in _tags(f):
             self.m.op_tag(res.asset, t, actor)
         crit = f.get("criticality", "").strip() or None
         if crit is not None:
@@ -322,7 +413,7 @@ class Inventory:
         for row in rows:
             outcome, fld = self._validate(row, actor, confirm)
             key = self._key(row) if "__error__" not in row.fields else None
-            if key is not None and outcome in ("ok", "duplicate"):
+            if key is not None and outcome in ("ok", "duplicate", "review-required"):
                 if key in first and not self.w.get("no_in_file_check"):
                     same = self._attrs(first[key]) == self._attrs(row)
                     outcome = "duplicate-in-file" if same else "conflicting-duplicate"
@@ -340,13 +431,40 @@ class Inventory:
             report.status = "not-applied"
             return report
         by_number = {r.number: r for r in rows}
+        held = [by_number[r.number] for r in results if r.outcome == "review-required"]
         for r in results:
             if r.outcome == "ok":
                 r.asset = self._apply(by_number[r.number], actor, confirm)
                 report.applied += 1
         report.status = "applied"
+        if held:
+            ident = f"S{len(self.submissions) + 1}"
+            self.submissions[ident] = Submission(ident, actor, held)
+            report.status, report.submission = "submitted", ident
+            self.events.append(f"import.submitted:{len(held)}")
         self.events.append(f"import.completed:{report.applied}")
+        if self.w.get("audit_content"):
+            self.events.append("import.names:" + ",".join(str(r.fields.get("name")) for r in rows))
         return report
+
+    def review(self, ident: str, reviewer: str, confirm: frozenset[str] = frozenset()):
+        """I-3: an organisation-wide reviewer applies a submission with the ordinary rules
+        (valid-only); the reviewer sees per-row outcomes, the submitter only that it was
+        reviewed (submission_state). The reviewer's decision is an authorised human step."""
+        sub = self.submissions.get(ident)
+        if not self.org_wide(reviewer):
+            raise am.RefusalError("permission-denied")
+        if sub is None or sub.state != "pending":
+            raise am.RefusalError("not-found")
+        sub.state = "reviewed"
+        self.events.append(f"import.reviewed:{len(sub.rows)}")
+        return self.import_rows(sub.rows, reviewer, "valid-only", confirm)
+
+    def submission_state(self, ident: str, actor: str) -> str:
+        sub = self.submissions.get(ident)
+        if sub is None or (sub.submitter != actor and not self.org_wide(actor)):
+            return "not-found"
+        return sub.state
 
     # ---- V1 search, filter, count, facets ----------------------------------------------
     def search(
@@ -407,15 +525,50 @@ class Inventory:
 
     # ---- V2/V3 export ------------------------------------------------------------------
     def _export_covers(self, actor: str, a: am.Asset) -> bool:
+        """reports.export covers the domain (a domain is covered through any of its groups,
+        WP-005 R6); together with visibility this is the all-of rule over both permissions."""
         if self.w.get("export_without_permission"):
             return True
-        scope = EXPORT.get(actor)
+        scope = self.export.get(actor)
         if scope is None:
             return False
         return scope == am.ORG or bool(a.groups & scope)  # type: ignore[operator]
 
+    def _anchors_covered(self, actor: str, anchors: tuple[str, ...]) -> bool:
+        """I-5 all-of: the actor needs view and export over every domain anchor now."""
+        return all(
+            i in self.m.assets
+            and self.m.visible(actor, i)
+            and self._export_covers(actor, self.m.assets[i])
+            for i in anchors
+        )
+
+    def create_export(self, actor: str, **filters: str | None) -> str:
+        """I-5: execution re-checks (export_rows) and stores the anchors; the audit event holds
+        the filter keys and the row count, never content."""
+        text = self.export_csv(actor, **filters)
+        anchors = tuple(r["id"] for r in self.export_rows(actor, **filters))
+        ident = f"X{len(self.exports) + 1}"
+        self.exports[ident] = Export(ident, actor, anchors, text)
+        keys = ",".join(sorted(k for k, v in filters.items() if v is not None))
+        self.events.append(f"export.created:{len(anchors)}:{keys}")
+        if self.w.get("audit_content"):
+            self.events.append("export.names:" + ",".join(self.m.assets[i].name for i in anchors))
+        return ident
+
+    def retrieve_export(self, ident: str, actor: str) -> str:
+        """I-5: retrieval re-checks view and export over every anchor (all-of): one anchor no
+        longer covered refuses the whole export, like a missing one."""
+        x = self.exports.get(ident)
+        if x is None or x.owner != actor:
+            raise am.RefusalError("not-found")
+        if not self.w.get("no_retrieval_recheck") and not self._anchors_covered(actor, x.anchors):
+            raise am.RefusalError("not-found")
+        self.events.append(f"export.retrieved:{len(x.anchors)}")
+        return x.text
+
     def export_rows(self, actor: str, **filters: str | None) -> list[dict[str, str]]:
-        if EXPORT.get(actor) is None and not self.w.get("export_without_permission"):
+        if self.export.get(actor) is None and not self.w.get("export_without_permission"):
             raise am.RefusalError("permission-denied")
         hits = [
             i for i in self.search(actor, **filters) if self._export_covers(actor, self.m.assets[i])
@@ -461,7 +614,24 @@ class Inventory:
         return buf.getvalue()
 
 
+def _tags(fields: dict) -> list[str]:
+    v = fields.get("tags", "")
+    return list(v) if isinstance(v, list) else v.split()
+
+
+def unsafe(value: str, prefixes: tuple[str, ...] = FORMULA_PREFIX) -> bool:
+    """A cell a spreadsheet may evaluate: a formula or control first character, also after
+    leading spaces (OWASP CSV injection guidance; full-width forms for locale-sensitive input)."""
+    return value.lstrip(LEADING_SPACE).startswith(prefixes) or value.startswith(prefixes)
+
+
 def safe_cell(value: str, w: dict | None = None) -> str:
-    if w and w.get("no_formula_escape"):
+    """V3: prefix an apostrophe; the CSV writers quote every cell (embedded quotes doubled,
+    separators and line breaks kept inside the quotes)."""
+    w = w or {}
+    if w.get("no_formula_escape"):
         return value
-    return "'" + value if value.startswith(FORMULA_PREFIX) else value
+    prefixes = LEGACY_PREFIX if w.get("no_lf_escape") else FORMULA_PREFIX
+    if w.get("no_lf_escape"):
+        return "'" + value if value.startswith(prefixes) else value
+    return "'" + value if unsafe(value, prefixes) else value

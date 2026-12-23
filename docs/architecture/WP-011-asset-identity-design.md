@@ -95,6 +95,18 @@ un-excludes. An actor who cannot see the existing asset gets only `name-unavaila
 state, group or person (ID-20). Uniqueness necessarily reveals that a name is taken; nothing
 else leaks.
 
+**Single registration compared with import (DEC-063 I-3, COORD-20261223-PO-008).** DEC-063
+rejects bulk availability disclosure to scoped managers: for import, WP-012 now gives a scoped
+importer `review-required` for every name that is not one of its visible assets, absent or
+hidden alike, and holds the rows for an organisation-wide reviewer (WP-012 section 4.4). Single
+registration here still answers `name-unavailable` to a group manager for a hidden name and
+registers an absent one (WP-012 cases IR-24 and IR-25), so it remains a one-name-per-request
+existence oracle. The same two options apply before API approval: (a) route a scoped
+manager's registration of a name outside its visibility to the same review, answering
+`review-required` in both cases; or (b) refuse scoped registration before lookup and leave
+creation to organisation-wide managers. DEV proposes (a) for consistency with import; the
+model is unchanged until the PO decides, because the WP-011 cases record the current answer.
+
 ### 4.4 Groups and tags (G1, AST-006)
 
 As WP-005 section 3.3: adding a domain to a group needs `domains.manage` authority over that
