@@ -949,6 +949,12 @@ step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.p
 note "SQLite applicability (SEC-009) on the EXACT product app image (svc_image above binds the container to the image id"
 note "of this build): after serving the shell, metadata and 404 problems, no gunicorn process has libsqlite3 mapped"
 step sqlite_maps "$PW-app-1"
+note "F-076: OpenSSL objects mapped by every gunicorn process of the EXACT product app image, and the database link: the"
+note "server runs without TLS and no app connection uses TLS, so libpq performs no certificate validation (settings set no"
+note "sslmode; the container has no PGSSL* variable)"
+step bash -c "docker exec -i '$PW-app-1' python -I -B - maps < '$REPO/deploy/security/openssl-inventory.py'"
+step bash -c "docker exec '$PW-db-1' psql -X -q -U aegis_bootstrap -d postgres -Atc \"select 'ssl=' || current_setting('ssl'); select 'app connections ' || count(*) || ', with TLS ' || count(*) filter (where s.ssl) from pg_stat_activity a join pg_stat_ssl s using (pid) where a.application_name = 'aegis'\" | tee /dev/stderr | grep -qx 'ssl=off'"
+step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^PGSSL' && exit 1; echo 'no PGSSL* variable in the app container'"
 note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
 note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
 note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
@@ -1609,6 +1615,12 @@ print("executable sqlite3* files:", found)
 assert not found
 print("PASS: libsqlite3 only (used by the Python sqlite3 module); no sqlite3 shell in the image")'
 step bash -c "grep -i sqlite '$LOGS/app-image.syft.txt'"
+note "F-076 (COORD-20261223-PO-002, DEC-062): OpenSSL copies of the EXACT app image, the dependants of the Debian copy and"
+note "the certificate-validation paths (ELF inventory, raw-binding importers, product TLS clients, ordinary loopback"
+note "validation through Python's ssl module). Evidence only: no adversarial input, no network"
+step docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --user 10001:10001 \
+  -v "$REPO/deploy/security/openssl-inventory.py:/f076/openssl-inventory.py:ro" --entrypoint /opt/venv/bin/python \
+  "$APP_TAG" -I -B /f076/openssl-inventory.py image
 note "Syft's own JavaScript catalogue of /app/frontend (the bundle has no package manifest; the fragment below covers it)"
 step '~' bash -c "grep -iE ' (npm|javascript|node)| (react|react-dom|react-i18next|i18next|scheduler) ' '$LOGS/app-image.syft.txt' || echo 'no JavaScript component catalogued'"
 note "PO-014 (C-15i): the K1 record shipped in the image (/app/k1.cdx.json: cryptography wheel and the OpenSSL statically"
@@ -1673,6 +1685,9 @@ step timeout 900 docker run --rm -v "$SCR:/work" "$GRYPE_IMAGE" "sbom:/work/app-
 cp "$SCR/app-k1.cdx.json" "$SCR/app-k1.grype.json" "$LOGS/" 2>/dev/null
 step sha256sum "$LOGS/app-k1.cdx.json" "$LOGS/app-k1.grype.json" "$LOGS/app-k1-record.cdx.json"
 step python3 -c "import json,sys;d=json.load(open(sys.argv[1]));db=d.get('descriptor',{}).get('db',{});print('scanner', d.get('descriptor',{}).get('version'), 'database built', db.get('built') or db.get('status',{}).get('built'));k=[(m['vulnerability']['id'],m['vulnerability']['severity'],m['artifact']['name'],m['artifact']['version'],m['vulnerability'].get('fix',{}).get('state')) for m in d['matches'] if m['artifact']['name'] in ('openssl','cryptography','cffi','pycparser')];print(len(d['matches']),'matches;',len(k),'on K1 components:',sorted(k))" "$SCR/app-k1.grype.json"
+note "F-076: every OpenSSL match of the merged scan per copy (Debian packages and the wheel's statically linked copy) with"
+note "the identifiers searched; an SBOM OpenSSL component with matches=0 was evaluated and matched nothing"
+step python3 -I -B "$REPO/deploy/security/openssl-inventory.py" scan "$SCR/app-k1.grype.json" "$SCR/app-k1.cdx.json"
 note "Positive control: the merged SBOM with the K1 OpenSSL component set to 3.0.0 (published advisories) yields OpenSSL"
 note "matches and fails the gate; the same control without CPE and package URL is unrecognised and is detected as unscanned"
 step "${K1INV[@]}" control "$SCR/app-k1.cdx.json" "$SCR/app-k1-control.cdx.json"
