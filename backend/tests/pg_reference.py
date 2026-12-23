@@ -180,11 +180,19 @@ class _JobGoneError(Exception):
 BeforeCommit = Callable[[psycopg.Connection[Any]], bool]
 
 
+# Test hook (F-075): called with the request's deadline before every non-blocking attempt
+# after the first. A test that hands a lock from one transaction to another closes it for
+# the instant of the hand-off; it may only delay an attempt (as the scheduler can), never
+# past the deadline, so the contention rules are unchanged.
+AttemptGate = Callable[[float], None]
+
+
 class PgCancelService:
     def __init__(self, dsn: str, schema: str, bound: float = CONTENTION_BOUND_SECONDS) -> None:
         self.dsn = dsn
         self.schema = schema
         self.bound = bound
+        self.attempt_gate: AttemptGate | None = None
 
     def connect(self) -> psycopg.Connection[Any]:
         conn = psycopg.connect(self.dsn, autocommit=False)
@@ -219,8 +227,8 @@ class PgCancelService:
                 conn.rollback()
                 return problem(409, bound.code, request_id)
 
-    @staticmethod
     def _until(
+        self,
         deadline: float,
         attempt: Callable[[], bool],
         on_wait: Callable[[], None] | None = None,
@@ -229,6 +237,8 @@ class PgCancelService:
         delay = POLL_FIRST_SECONDS
         first = True
         while True:
+            if not first and self.attempt_gate is not None:
+                self.attempt_gate(deadline)
             if attempt():
                 return True
             if first and on_wait is not None:

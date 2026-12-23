@@ -122,6 +122,11 @@ jobs:
           uv run --project ../backend ruff check ../docs/architecture/wp-004-evidence/proxy-peer/f073_cases.py
           uv run --project ../backend ruff format --check ../docs/architecture/wp-004-evidence/proxy-peer/f073_cases.py
 
+      - name: WP-003 F-075 hand-off probe lint (COORD-20261222-PO-025; runs locally against a disposable container)
+        run: |
+          uv run --project ../backend ruff check ../docs/architecture/wp-003-evidence/f075
+          uv run --project ../backend ruff format --check ../docs/architecture/wp-003-evidence/f075
+
       - name: WP-009 backup manifest rules (F-070, F-071/F-072, COORD-20261222-PO-018/022; synthetic, discovery only)
         run: |
           python3 -I -B ../docs/architecture/wp-009-evidence/check_manifests.py

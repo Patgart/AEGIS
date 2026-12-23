@@ -567,6 +567,51 @@ def _native_waiter(db: Db, statement: str, *args: Any) -> tuple[psycopg.Connecti
     return conn, call
 
 
+def wait_until_queued(db: Db, conn: psycopg.Connection[Any], timeout: float = 5) -> float:
+    """F-075: prove the native transaction is waiting in PostgreSQL's lock queue (its backend
+    reports a heavyweight lock wait) before the first holder lets go. Returns the time it
+    took to get there."""
+    pid = conn.info.backend_pid
+    started = time.monotonic()
+    while time.monotonic() - started < timeout:
+        row = db.admin.execute(
+            "SELECT wait_event_type, wait_event FROM pg_stat_activity WHERE pid = %s", [pid]
+        ).fetchone()
+        if row is not None and row[0] == "Lock":
+            return time.monotonic() - started
+        time.sleep(0.005)
+    raise AssertionError(f"the second holder never queued: {_backends(db.admin, db.schema)}")
+
+
+class HandOff:
+    """F-075: holds the waiting request's next non-blocking attempt for the instant in which
+    the lock passes from the first holder to the queued native transaction, so the request
+    cannot take the lock in between. For a row lock that instant exists: the first holder's
+    UPDATE made a new row version, and the queued transaction must wake and lock that new
+    version, while a SKIP LOCKED attempt can lock it first. The gate delays an attempt as the
+    scheduler could; it never holds past the request's deadline."""
+
+    def __init__(self, db: Db) -> None:
+        self.db = db
+        self.open = threading.Event()
+        self.open.set()
+        self.closed_for = 0.0
+
+    def gate(self, deadline: float) -> None:
+        self.open.wait(max(0.0, deadline - time.monotonic()))
+
+    def __enter__(self) -> HandOff:
+        self.db.svc.attempt_gate = self.gate
+        self.open.clear()
+        self._closed_at = time.monotonic()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.closed_for = time.monotonic() - self._closed_at
+        self.open.set()
+        self.db.svc.attempt_gate = None
+
+
 def _end_native(conn: psycopg.Connection[Any], call: Call) -> None:
     """Roll back and close the second holder on every path (F-063). If its statement is
     still waiting, close at once (the server rolls back) instead of waiting for the
@@ -586,12 +631,18 @@ def test_successive_holders_of_a_key_do_not_extend_the_bound(db: Db) -> None:
     blocking_sql = KEY_LOCK_SQL.replace("pg_try_advisory_xact_lock", "pg_advisory_xact_lock")
     second_holder, queued = _native_waiter(db, blocking_sql, KEY_LOCK_CLASS, "alice", KEY)
     try:
+        queued_after = wait_until_queued(db, second_holder)
         time.sleep(FIRST_HOLDER_SECONDS)
-        first.end(commit=False)  # the queued transaction takes the key lock at once
-        queued.response()
+        with HandOff(db) as hand_off:
+            first.end(commit=False)  # the queued transaction takes the key lock at once
+            queued.response()
         assert not FORCE_FAILURE, "F-063 forced failure while the second holder holds the key"
         assert_bound_reached(waiting, "idempotency-key-in-use")
-        print(f"F-063 key: waited {waiting.elapsed:.3f} s (bound {CONTENTION_BOUND_SECONDS} s)")
+        print(
+            f"F-063/F-075 key: second holder queued after {queued_after:.3f} s, hand-off "
+            f"{hand_off.closed_for:.3f} s, waited {waiting.elapsed:.3f} s "
+            f"(bound {CONTENTION_BOUND_SECONDS} s)"
+        )
     finally:
         _end_native(second_holder, queued)
     assert (db.transitions(), db.one("SELECT count(*) FROM idempotency_record")) == (0, 0)
@@ -607,12 +658,20 @@ def test_successive_holders_of_a_job_do_not_extend_the_bound(db: Db) -> None:
     wait_until_blocked(db, waiting)
     second_holder, queued = _native_waiter(db, "SELECT 1 FROM job WHERE id = %s FOR UPDATE", J1)
     try:
+        queued_after = wait_until_queued(db, second_holder)
         time.sleep(FIRST_HOLDER_SECONDS)
-        first.end(commit=True)  # the queued transaction takes the row lock at once
-        queued.response()
+        with HandOff(db) as hand_off:
+            # The queued transaction wakes and locks the new row version; the gate keeps the
+            # waiting request's SKIP LOCKED attempt out of that instant (F-075).
+            first.end(commit=True)
+            queued.response()
         assert not FORCE_FAILURE, "F-063 forced failure while the second holder holds the row"
         assert_bound_reached(waiting, "job-busy")
-        print(f"F-063 job: waited {waiting.elapsed:.3f} s (bound {CONTENTION_BOUND_SECONDS} s)")
+        print(
+            f"F-063/F-075 job: second holder queued after {queued_after:.3f} s, hand-off "
+            f"{hand_off.closed_for:.3f} s, waited {waiting.elapsed:.3f} s "
+            f"(bound {CONTENTION_BOUND_SECONDS} s)"
+        )
     finally:
         _end_native(second_holder, queued)
     assert (db.transitions(), db.records()) == (1, [("bob", KEY, J1)])

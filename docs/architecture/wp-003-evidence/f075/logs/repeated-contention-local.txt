@@ -1,0 +1,51 @@
+# 10 repeated full runs: cd backend && uv run --no-sync pytest -q -p no:cacheprovider tests/test_pg_contention.py tests/test_pg_contention_teardown.py -s (local PostgreSQL 18 container, Python 3.14)
+== run 1
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.007 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.8 s, exit 1, '2 failed, 34 deselected in 4.19s'
+37 passed in 27.26s
+== run 2
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.009 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.002 s, hand-off 0.002 s, waited 2.009 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.8 s, exit 1, '2 failed, 34 deselected in 4.18s'
+37 passed in 27.29s
+== run 3
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.006 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.9 s, exit 1, '2 failed, 34 deselected in 4.23s'
+37 passed in 27.24s
+== run 4
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.008 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.008 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.8 s, exit 1, '2 failed, 34 deselected in 4.21s'
+37 passed in 27.23s
+== run 5
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.007 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.007 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.8 s, exit 1, '2 failed, 34 deselected in 4.19s'
+37 passed in 27.20s
+== run 6
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.007 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.007 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.7 s, exit 1, '2 failed, 34 deselected in 4.18s'
+37 passed in 27.04s
+== run 7
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.007 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.8 s, exit 1, '2 failed, 34 deselected in 4.20s'
+37 passed in 27.23s
+== run 8
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.8 s, exit 1, '2 failed, 34 deselected in 4.19s'
+37 passed in 27.22s
+== run 9
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.006 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.003 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.7 s, exit 1, '2 failed, 34 deselected in 4.18s'
+37 passed in 27.10s
+== run 10
+..F-063/F-075 key: second holder queued after 0.001 s, hand-off 0.001 s, waited 2.007 s (bound 2.0 s)
+.F-063/F-075 job: second holder queued after 0.001 s, hand-off 0.002 s, waited 2.007 s (bound 2.0 s)
+.....F-063 forced-failure run: 4.7 s, exit 1, '2 failed, 34 deselected in 4.17s'
+37 passed in 27.04s

@@ -1,0 +1,51 @@
+# $ cd backend && AEGIS_TEST_PG_DSN=<disposable> uv run --no-sync python -I -B ../docs/architecture/wp-003-evidence/f075/handoff_probe.py --container <pg container> --trials 5
+# PostgreSQL: postgres (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+5)
+lock=job stall=0.0 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': -0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.009}
+lock=job stall=0.0 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': 0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+lock=job stall=0.0 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': -0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+lock=job stall=0.0 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': -0.001, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+lock=job stall=0.0 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': -0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+SUMMARY lock=job stall=0.0 mode=as-before: 409 5/5
+lock=job stall=0.0 mode=gated {'queued_after_s': 0.002, 'hand_off_s': 0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.009}
+lock=job stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.001, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+lock=job stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.011}
+lock=job stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+lock=job stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.0, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+SUMMARY lock=job stall=0.0 mode=gated: 409 5/5
+lock=job stall=0.3 mode=as-before {'queued_after_s': 0.007, 'hand_off_s': 0.355, 'bob': 202, 'alice': (202, None), 'alice_elapsed_s': 1.67}
+lock=job stall=0.3 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': 0.356, 'bob': 202, 'alice': (202, None), 'alice_elapsed_s': 1.617}
+lock=job stall=0.3 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': 0.359, 'bob': 202, 'alice': (202, None), 'alice_elapsed_s': 1.618}
+lock=job stall=0.3 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': 0.36, 'bob': 202, 'alice': (202, None), 'alice_elapsed_s': 1.615}
+lock=job stall=0.3 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': 0.351, 'bob': 202, 'alice': (202, None), 'alice_elapsed_s': 1.614}
+SUMMARY lock=job stall=0.3 mode=as-before: 409 0/5
+lock=job stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.355, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.007}
+lock=job stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.356, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.009}
+lock=job stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.359, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.007}
+lock=job stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.356, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+lock=job stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.36, 'bob': 202, 'alice': (409, 'job-busy'), 'alice_elapsed_s': 2.008}
+SUMMARY lock=job stall=0.3 mode=gated: 409 5/5
+lock=key stall=0.0 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': -0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+lock=key stall=0.0 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': 0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+lock=key stall=0.0 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': -0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.01}
+lock=key stall=0.0 mode=as-before {'queued_after_s': 0.007, 'hand_off_s': -0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.008}
+lock=key stall=0.0 mode=as-before {'queued_after_s': 0.001, 'hand_off_s': 0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.008}
+SUMMARY lock=key stall=0.0 mode=as-before: 409 5/5
+lock=key stall=0.0 mode=gated {'queued_after_s': 0.002, 'hand_off_s': 0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.011}
+lock=key stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.01}
+lock=key stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.002, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+lock=key stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.008}
+lock=key stall=0.0 mode=gated {'queued_after_s': 0.001, 'hand_off_s': -0.0, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+SUMMARY lock=key stall=0.0 mode=gated: 409 5/5
+lock=key stall=0.3 mode=as-before {'queued_after_s': 0.007, 'hand_off_s': 0.363, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.008}
+lock=key stall=0.3 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': 0.364, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.009}
+lock=key stall=0.3 mode=as-before {'queued_after_s': 0.008, 'hand_off_s': 0.366, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.011}
+lock=key stall=0.3 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': 0.363, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.011}
+lock=key stall=0.3 mode=as-before {'queued_after_s': 0.002, 'hand_off_s': 0.357, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.01}
+SUMMARY lock=key stall=0.3 mode=as-before: 409 5/5
+lock=key stall=0.3 mode=gated {'queued_after_s': 0.002, 'hand_off_s': 0.361, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.008}
+lock=key stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.358, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.008}
+lock=key stall=0.3 mode=gated {'queued_after_s': 0.002, 'hand_off_s': 0.358, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+lock=key stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.374, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+lock=key stall=0.3 mode=gated {'queued_after_s': 0.001, 'hand_off_s': 0.369, 'bob': 'rolled back', 'alice': (409, 'idempotency-key-in-use'), 'alice_elapsed_s': 2.007}
+SUMMARY lock=key stall=0.3 mode=gated: 409 5/5
+F-075 hand-off probe: PASS
