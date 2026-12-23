@@ -92,3 +92,41 @@ Run [50655913249](https://github.com/Patgart/AEGIS/actions/runs/50655913249): am
 | proxy-init | `busybox:1.37@sha256:5b0da975d434…` (= Compose pin) | `sha256:aa0fa572d063…` | `sha256:049bef498eca…` | 0 / 0 | pass |
 
 The PostgreSQL Compose pin (`768da55b…`) is older than the current `18-trixie` index. The survey looks for a newer passing candidate. The deployment suite (section 90) scans the pinned image itself and fails it as F-018. No candidate PostgreSQL or Caddy image passes on either architecture, so F-018 stays open. Next trigger: the 2026-12-23 recheck.
+
+## 6. Recheck of 23 December 2026 (COORD-20261220-PO-007, dispatched at the 05:20 UTC check-in)
+
+Run [51255324846](https://github.com/Patgart/AEGIS/actions/runs/51255324846) (`workflow_dispatch` on
+`claude/project-thread-phgq1p` at `9351f24`, created 2026-12-23T05:20:52Z): amd64 job 158324242856
+and arm64 job 158324243290, both completed (the workflow records gate results and does not fail on
+them). Grype DB built **2026-12-22T06:20:55Z**, schema v6.1.11, valid, on both platforms (no newer
+database had been published at run time). Summaries with the index digest, platform manifest
+digest, version, counts, gate result and DB for every candidate:
+[amd64](logs/survey-9351f24-amd64/summary.md), [arm64](logs/survey-9351f24-arm64/summary.md);
+platform manifests and the exact outstanding lists for the tags behind the current pins in
+`logs/survey-9351f24-<arch>/`.
+
+| Role | Tag (current index) | amd64 manifest | arm64 manifest | Undisposed Critical/High (amd64/arm64) | Fixable Critical/High | Gate |
+|---|---|---|---|---|---|---|
+| db | `postgres:18-trixie@sha256:5bf055c7…` | `sha256:07315615d76e…` | `sha256:3f8da32bcff2…` | 152 / 152 | 38 | fail |
+| db | `postgres:18-bookworm@sha256:d010eedf…` | `sha256:6cac465fdb2d…` | `sha256:cbf115aa75eb…` | 166 / 166 | 38 | fail |
+| db | `postgres:18-alpine@sha256:8b91ad9f…` | `sha256:e36f9d7e8a6e…` | `sha256:b9b4c4309aca…` | 48 / 48 | 48 | fail |
+| db | `postgres:19-trixie@sha256:a3b48114…` (index changed, platform manifests unchanged) | `sha256:d455254c50c6…` | `sha256:d6722b8662a9…` | 152 / 152 | 38 | fail |
+| db | `postgres:19-bookworm@sha256:4883da92…` | `sha256:f421e087ff12…` | `sha256:36a262dd8ae8…` | 166 / 166 | 38 | fail |
+| db | `postgres:19-alpine@sha256:6b82e2d3…` | `sha256:89b4108c50af…` | `sha256:0a6a3fe9e27c…` | 48 / 48 | 48 | fail |
+| proxy | `caddy:2@sha256:ba5419d52b77…` (= Compose pin) | `sha256:fc9cbc100585…` | `sha256:9ee998103a2b…` | 42 / 42 | 42 | fail |
+| proxy | `caddy:2-alpine@sha256:003a9780…` | `sha256:fc9cbc100585…` | `sha256:9ee998103a2b…` | 43 / 43 | 42 | fail |
+| proxy-init | `busybox:1.37@sha256:5b0da975d434…` (= Compose pin) | `sha256:aa0fa572d063…` | `sha256:049bef498eca…` | 0 / 0 | 0 | pass |
+| proxy-init | `busybox:1.38` (all variants) | — | — | 3 / 3 | 0 | fail |
+
+**Result: no PostgreSQL or Caddy candidate passes on either platform; F-018 stays open, the gate
+is kept and nothing is re-pinned** (PO-007: passing candidates go to PO review first). Compared with
+the 20 December survey: every platform manifest is unchanged, so no upstream image was rebuilt; the
+`postgres:19-trixie` index digest changed without a platform change; the count changes (bookworm
+167 → 166, alpine 47 → 48) come from the newer scanner database, not from new images. The exact
+outstanding lists for `postgres:18-trixie` (152) and `caddy:2` (42) are byte-identical to the
+20 December lists. The deployment suite keeps scanning the pinned `postgres:18-trixie@sha256:768da55b…`
+and `caddy:2@sha256:ba5419d5…` and fails them as F-018 (DEV-068 accounting: 2 mismatches per
+platform).
+
+Next upstream trigger: an official PostgreSQL image with `gosu` rebuilt on a fixed Go toolchain and a
+Caddy release built with a fixed Go toolchain; the next survey is at the PO's direction.
