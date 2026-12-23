@@ -419,6 +419,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-079 | Review Request / Decision Request | DEV → PO | WP-009 / v0.1 | P0 | Resolved | PO-004 age selected, not installed (tested `beeb7fc`); delivery method and reader policy for PO decision. |
 | COORD-20261223-DEV-080 | Design Submission / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-006 offline import and scoped inventory design (tested `c9ead6f`); 60 cases, 19 mutations; decisions I-1 to I-7. |
 | COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Open | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
+| COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Open | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4461,6 +4462,98 @@ For PO-008–010 work serially. Return revision, commands, environment, outcomes
 - **Blockers and residual risks:** a reviewer approving a row whose name exists elsewhere still lets the submitter notice that it was not created. DEC-063 accepts review as the control. RSK-009 is unchanged until implementation evidence exists.
 - **Rollback:** revert `e0957ab`.
 - **Next action and responsible role:** PO review of DEV-081; DEV continues PO-009 (WP-013), then PO-010.
+
+### COORD-20261223-DEV-082 — WP-013 assessment result and evidence design (PO-009)
+
+- **Created (UTC):** 2026-12-23T13:35:56Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-013 / v0.2, [COORD-20261223-PO-009](#coord-20261223-po-009--wp-013-assessment-discovery). Offline design, model, fixtures and CI only: no product code, schema, migration, API, dependency, DNS query, network traffic, live target or real data.
+- **Related IDs:** CORE-001, CORE-010, NFR-017, NFR-020; DEC-061 W-6, DEC-063; WP-011 section 4.9; WP-005 `findings.view`/`evidence.view`; F-078 lookup pattern; AGENTS.md section 8
+- **Revision / branch / PR:** **tested revision** `633e806f954e53066f9985a9c623bfcba18dfd08980423522382ebc2f3fd16cd`; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Parent: DEV-081 handoff `901515b`.
+- **What changed:**
+  - [WP-013 design note](../docs/architecture/WP-013-assessment-evidence-design.md), version 1:
+    - result contract `aegis.assessment.v1` and evidence contract `aegis.evidence.dns.v1`;
+    - the eight states and when each applies;
+    - evidence selection by `as_of`, with staleness, missing, unsupported and malformed evidence and execution failure;
+    - DNS perspectives and confidence;
+    - historical versus current results;
+    - the effect of results on findings;
+    - access and redaction;
+    - trace matrix and decisions A-1 to A-8.
+  - [wp-013-evidence/](../docs/architecture/wp-013-evidence/README.md):
+    - `assessment_model.py`, the reference model;
+    - `replay_fixtures.py`: 25 replay fixtures, 5 finding sequences and 5 access cases, each with a hand-written expectation;
+    - `golden.json`, the recorded result ids;
+    - `check_replay.py`, the checker;
+    - generated `replay-matrix.md`.
+  - CI `backend checks` runs the replay check and ruff on the new directory.
+  - Assets are synthetic WP-011 identities under reserved example domains.
+- **How the assignment's points are covered:**
+  - **Eight states:** produced 8/8 (PASS, FAIL, WARNING, INFO, UNKNOWN, SKIPPED, NOT_APPLICABLE, ERROR).
+  - **Record contents:** every result carries:
+    - provenance (evidence digests);
+    - check and input versions;
+    - `as_of` and observation times;
+    - perspective and confidence.
+  - **Stable output:**
+    - the result id is the SHA-256 of canonical JSON (sorted keys, compact, UTF-8, no floats), with no wall clock in it;
+    - property D: the same ids under every evidence permutation;
+    - the same ids under hash seeds 0 and 1;
+    - the ids equal `golden.json` and an independent re-derivation.
+  - **Missing, stale, unsupported and malformed evidence:**
+    - missing evidence gives UNKNOWN `evidence-missing`;
+    - stale evidence (older than 24 h, A-2) gives UNKNOWN `evidence-stale` and never the old state;
+    - unsupported evidence contract versions give UNKNOWN `evidence-unsupported`;
+    - malformed evidence gives UNKNOWN `evidence-malformed`;
+    - none of them is FAIL.
+  - **No resolution on execution failure:** only PASS resolves a finding. Property F checks 14,424 sequences against an independent oracle.
+  - **Historical versus current:** property R, 224 replays (every subset of a five-observation timeline × 7 evaluation times). Evidence observed after `as_of` never changes a historical result.
+  - **Access and redaction:**
+    - a hidden result and a missing id both answer `not-found`;
+    - payloads need `evidence.view`; without it, only kind, perspective, time and digest are shown.
+  - **Counterexamples:** 12 weakening flags, each detected:
+    - `wallclock_in_digest`, `order_in_digest`, `order_dependent`;
+    - `future_evidence`, `stale_as_current`, `missing_as_fail`;
+    - `merge_perspectives`, `accept_unsupported`;
+    - `resolve_on_error`, `resolve_on_unknown`;
+    - `hidden_leak`, `redaction_leak`.
+- **Third-party inventory changes / operator documentation impact:**
+  - None now: standard library only, THIRD_PARTY.md unchanged, no operator procedure.
+  - At implementation, the API contract (CORE-012) needs the two schemas. The operator guide needs staleness, perspectives and the meaning of each state.
+- **Tests executed:**
+  - Local, Python 3.13: `python3 -I -B docs/architecture/wp-013-evidence/check_replay.py` gives PASS ([log](../docs/architecture/wp-013-evidence/logs/check-replay.txt)):
+    - 25/25 fixtures, with ids equal to golden and to the re-derivation;
+    - 5 finding sequences and 5 access cases;
+    - 8/8 states;
+    - properties D, R, F and A with 0 failures;
+    - 12/12 counterexamples;
+    - hash seeds identical;
+    - matrix current.
+  - Traces: CORE-001 24, CORE-010 17, NFR-017 3, NFR-020 3. ruff check and format pass.
+  - Hosted, at `633e806`:
+    - ci [51340549255](https://github.com/Patgart/AEGIS/actions/runs/51340549255) (push): success. Its `backend checks` job 158610577995 prints the replay PASS on Python 3.14, together with the WP-012 25/25 and WP-010 PASS results.
+    - Pull-request ci 51340558194 and 51340562257: success.
+- **Not run / not applicable:**
+  - no DNS resolution or real checks; the four checks are illustrative rules;
+  - no persistence or schema;
+  - no performance or retention measurement;
+  - JCS (RFC 8785) not adopted (A-5);
+  - the "unverified after a period" display in A-6 is not modelled.
+- **Decisions needed (PO):** A-1 to A-8 in section 7 of the note:
+  - A-1 granularity: per perspective plus an aggregate;
+  - A-2 staleness: per check version, default 24 h;
+  - A-3 disagreement: UNKNOWN `perspective-conflict`;
+  - A-4 partial ERROR: set aside, with low confidence;
+  - A-5 canonical form and digest;
+  - A-6 long UNKNOWN or ERROR: never resolves;
+  - A-7 redaction boundary;
+  - A-8 contract evolution: new check version for every rule change, stored results immutable.
+- **Blockers and residual risks:**
+  - Implementation waits for WP-011 completion and PO approval (PO-009).
+  - The check rules are placeholders for the contract and do not specify real checks.
+- **Rollback:** revert `633e806`.
+- **Next action and responsible role:** PO review of DEV-082; DEV continues PO-010 (DEV-083).
 
 ## 14. Maintenance rules
 
