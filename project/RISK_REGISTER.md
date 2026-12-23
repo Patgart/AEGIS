@@ -194,6 +194,10 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-23 — Evidence review and import privacy
+
+[PO-007](AGENT_COORDINATION.md#coord-20261223-po-007--evidence-and-import-review), DEC-063. RSK-018/021 remain open. The wheel is in the merged SBOM but the scanner missed this CVE for it. DEV owns per-copy reassessment under PO-010. RSK-017 retains custody and staging exposure until verified recovery across supported platforms. F-077 and F-078 closed only in models. RSK-009 still covers existence inference via preview as well as export and lookup. DEV must address denial before lookup, bounded parsing and lossless tag validation under PO-008. No residual rating reduced or risk accepted.
+
 ### 2026-12-23 — Backup key custody
 
 RSK-017 remains open. [COORD-20261223-PO-004](AGENT_COORDINATION.md#coord-20261223-po-004--age-dependency-approved) resolves selection of age only. Loss of every usable recipient identity would prevent recovery. DEV must document independently protected recovery identities, rotation with retained archive access, and restore drills covering key loss and reader compatibility. Preserve D12 origin checks. No rating change.
