@@ -110,9 +110,10 @@ def server(tmp_path: Path, settings: Settings) -> Iterator[Server]:
         "AEGIS_IDENTITY_KEYRING_DIR": str(ring),
         "AEGIS_PROXY_MODE": "integrated",
         "AEGIS_CLIENT_ADDRESS": "peer",
-        # PO-021: the test client connects from loopback, standing in for Caddy.
-        "AEGIS_PROXY_PEERS": "127.0.0.1",
-        "AEGIS_PROXY_EDGE_SUBNETS": "127.0.0.0/24",
+        # PO-021/F-073: loopback is never a valid peer; identity_tests.peer_wsgi presents the
+        # loopback test client as the planned Caddy address of the test edge subnet.
+        "AEGIS_PROXY_PEERS": "172.31.0.2",  # = peer_wsgi.PEER
+        "AEGIS_PROXY_EDGE_SUBNETS": "172.31.0.0/24",  # = peer_wsgi.EDGE_SUBNET
     }
     errors = tempfile.TemporaryFile(mode="w+")  # noqa: SIM115 - closed below
     # Fixed arguments and the current interpreter's gunicorn; no external input.
@@ -121,7 +122,7 @@ def server(tmp_path: Path, settings: Settings) -> Iterator[Server]:
             sys.executable,
             "-m",
             "gunicorn",
-            "apidev.identity_wsgi:application",
+            "identity_tests.peer_wsgi:application",
             "--bind",
             f"127.0.0.1:{port}",
             "--workers",

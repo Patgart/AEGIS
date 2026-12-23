@@ -586,7 +586,8 @@ def test_relay_without_attestation_disables_identity_handlers(
         "reason": "relay client address not configured",
         "proxy_mode": "relay",
         "admin_source_policy": "unset",
-        "proxy_peers": ["172.31.0.2"],
+        "proxy_peer": "configured",
+        "proxy_peers": ["172.31.0.2"],  # the test client is loopback: internal detail
         "unexpected_peer_requests": 0,
     }
     assert browser.send("DELETE", "/api/v1/session").status_code == 204  # sign-out works
@@ -601,7 +602,8 @@ def test_readiness_reports_the_policy_explicitly(settings: Settings, client: Any
         "reason": None,
         "proxy_mode": "integrated",
         "admin_source_policy": "unset",
-        "proxy_peers": ["172.31.0.2"],
+        "proxy_peer": "configured",
+        "proxy_peers": ["172.31.0.2"],  # the test client is loopback: internal detail
         "unexpected_peer_requests": 0,
     }
     settings.AEGIS_ADMIN_SOURCE_CIDRS = "192.0.2.0/28 2001:db8:1::/64"

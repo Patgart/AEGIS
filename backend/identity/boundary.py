@@ -101,20 +101,27 @@ class Boundary:
     edge_subnets: tuple[edge.Network, ...] = ()
     mismatches: _PeerMismatches = field(default_factory=lambda: _PeerMismatches(), compare=False)
 
-    def readiness(self) -> dict[str, Any]:
+    def readiness(self, *, internal: bool = False) -> dict[str, Any]:
+        """Identity part of readiness. Public answers (through the proxy) say only whether a
+        proxy peer is configured; the peer addresses and the unexpected-peer counter (an
+        internal diagnostic, DEC-029/060) are given only to an ``internal`` caller (the
+        container's loopback health check). A wrong peer never changes the service state."""
         policy = (
             "unset"
             if self.admin_networks is None
             else f"enforced ({len(self.admin_networks)} networks)"
         )
-        return {
+        body: dict[str, Any] = {
             "state": "available" if self.available else "unavailable",
             "reason": self.reason,
             "proxy_mode": self.proxy_mode,
             "admin_source_policy": policy,
-            "proxy_peers": [str(p) for p in self.peers],
-            "unexpected_peer_requests": self.mismatches.count,
+            "proxy_peer": "configured" if self.peers else "not configured",
         }
+        if internal:
+            body["proxy_peers"] = [str(p) for p in self.peers]
+            body["unexpected_peer_requests"] = self.mismatches.count
+        return body
 
 
 class _PeerMismatches:

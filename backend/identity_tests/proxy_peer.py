@@ -41,6 +41,7 @@ Exit 0 only if every case passes.
 from __future__ import annotations
 
 import argparse
+import copy
 import importlib.util
 import ipaddress
 import json
@@ -139,6 +140,11 @@ def caddyfile(*, relay: str | None = None, header: str = "set", upstream: str = 
         lines += "\t\theader_up +X-Aegis-Client-Ip 192.0.2.1\n"
     elif header == "delete":
         lines += "\t\theader_up -X-Aegis-Client-Ip\n"
+    elif header in ("cased-forged-last", "cased-forged-first"):
+        # F-073: a second, differently cased assignment carrying the client's own header
+        good = "\t\theader_up X-Aegis-Client-Ip {client_ip}\n"
+        forged = "\t\theader_up x-aegis-client-ip {http.request.header.X-Aegis-Client-Ip}\n"
+        lines += good + forged if header == "cased-forged-last" else forged + good
     return (
         f"{globals_}{HOST}:443 {{\n\ttls internal\n\treverse_proxy {upstream} {{\n{lines}\t}}\n}}\n"
     )
@@ -553,6 +559,29 @@ class Fixture:
             return {"error": (done.stdout + done.stderr)[:200]}
         return body
 
+    def internal_readiness(self, project: str) -> dict[str, Any]:
+        """Readiness as the container health check sees it (loopback inside the app)."""
+        script = (
+            "import sys,urllib.request as u; sys.stdout.write(u.urlopen(u.Request("
+            f"'http://127.0.0.1:8000/readyz', headers={{'Host': '{HOST}'}}), timeout=5)"
+            ".read().decode())"
+        )
+        done = self.docker(
+            "exec",
+            f"{project}-app-1",
+            "/opt/venv/bin/python",
+            "-I",
+            "-c",
+            script,
+            check=False,
+            timeout=60,
+        )
+        try:
+            body: dict[str, Any] = json.loads(done.stdout)
+        except ValueError:
+            return {"error": (done.stdout + done.stderr)[:200]}
+        return body
+
     def caddy_ip(self, project: str) -> str:
         out = self.docker(
             "inspect",
@@ -657,6 +686,22 @@ class Fixture:
                 [relay],
                 False,
             ),
+            (
+                "G11 two differently cased assignments, forged value last (F-073)",
+                caddyfile(header="cased-forged-last"),
+                "integrated",
+                [],
+                False,
+            ),
+            (
+                # The Caddyfile adapter merges header_up names case-insensitively (last wins),
+                # so this adapts to one assignment of {client_ip}: accepted, and correct.
+                "G12 two differently cased assignments, forged value first, adapted to one (F-073)",
+                caddyfile(header="cased-forged-first"),
+                "integrated",
+                [],
+                True,
+            ),
         ]
         for i, (name, text, mode, ranges, want) in enumerate(cases):
             problems = edge.check_adapted(
@@ -665,6 +710,51 @@ class Fixture:
             self.case(
                 name, (not problems) is want, f"accepted={not problems} problems={problems[:2]}"
             )
+        # F-073: a JSON configuration (no adapter) can carry two spellings of the header; Caddy
+        # accepts it and applies them in Go map order. Refused in both orders.
+        base = self.adapt(caddyfile(), "json-base")
+        for label, forged_last in (("G13", True), ("G14", False)):
+            config = copy.deepcopy(base)
+            for _, node in edge._walk(config, ""):
+                if node.get("handler") == "reverse_proxy":
+                    request = node["headers"]["request"]
+                    good = {"X-Aegis-Client-Ip": ["{http.vars.client_ip}"]}
+                    forged = {"x-aegis-client-ip": ["{http.request.header.X-Aegis-Client-Ip}"]}
+                    others = {
+                        k: v for k, v in request["set"].items() if k.lower() != edge.CLIENT_HEADER
+                    }
+                    request["set"] = {
+                        **others,
+                        **(good | forged if forged_last else forged | good),
+                    }
+            valid = self.caddy_validate_json(config, label)
+            problems = edge.check_adapted(config, mode="integrated", upstreams=["app:8000"])
+            order = "forged value last" if forged_last else "forged value first"
+            self.case(
+                f"{label} JSON with two spellings of the header, {order}: Caddy accepts it, the "
+                "guard refuses it (F-073)",
+                valid and bool(problems),
+                f"caddy validate ok={valid} problems={problems[:1]}",
+            )
+
+    def caddy_validate_json(self, config: dict[str, Any], name: str) -> bool:
+        path = self.work / f"guard-{name}.json"
+        path.write_text(json.dumps(config))
+        path.chmod(0o644)
+        out = self.docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "-v",
+            f"{path}:/etc/caddy/config.json:ro",
+            self.args.caddy,
+            "caddy",
+            "validate",
+            "--config",
+            "/etc/caddy/config.json",
+        )
+        return out.returncode == 0
 
     # --- scenarios ------------------------------------------------------------------------
     def fronts(self, v4: str, v6: str) -> dict[str, str]:
@@ -792,14 +882,28 @@ class Fixture:
             )
         ready = self.readiness(project, front).get("identity", {})
         self.case(
-            f"H2 {mode}: readiness through Caddy reports the peer and counts unexpected peers",
+            f"H2 {mode}: readiness through Caddy says a peer is configured, without addresses "
+            "or counter",
             self.want(
                 ready.get("state") == "available"
-                and ready.get("proxy_peers") == plan.env()["AEGIS_PROXY_PEERS"].split()
-                and ready.get("unexpected_peer_requests", 0) >= 1,
+                and ready.get("proxy_peer") == "configured"
+                and "proxy_peers" not in ready
+                and "unexpected_peer_requests" not in ready,
                 ready.get("state") == "available" and "proxy_peers" not in ready,
             ),
             f"identity={ready}",
+        )
+        inner = self.internal_readiness(project).get("identity", {})
+        self.case(
+            f"H3 {mode}: loopback readiness in the app container reports the peers and counts "
+            "unexpected peers",
+            self.want(
+                inner.get("state") == "available"
+                and inner.get("proxy_peers") == plan.env()["AEGIS_PROXY_PEERS"].split()
+                and inner.get("unexpected_peer_requests", 0) >= 1,
+                inner.get("state") == "available" and "proxy_peers" not in inner,
+            ),
+            f"identity={inner}",
         )
         # Docker refuses a second container on the peer address
         taken = self.docker(
@@ -895,7 +999,7 @@ class Fixture:
         )
 
     def missing_and_wrong_config(self, edge_subnets: list[str], front: dict[str, str]) -> None:
-        print("== M: missing peer configuration and a peer outside the subnet")
+        print("== M: missing peer configuration and peers other than the planned address")
         project = f"aegispeer{self.run_id}m"
         plan = edge.plan(edge_subnets, self.taken_networks())
         self.write(
@@ -912,33 +1016,45 @@ class Fixture:
         self.case(
             "M1 peers unset: identity unavailable (503), readiness says why, app healthy",
             self.want(
-                status == "503" and ready.get("reason") == "proxy peer not configured",
+                status == "503"
+                and ready.get("reason") == "proxy peer not configured"
+                and ready.get("proxy_peer") == "not configured",
                 status == "401" and ready.get("state") == "available",
             )
             and self.health(project) == "healthy",
             f"rc={up.returncode} status={status} identity={ready} health={self.health(project)}",
         )
-        bad = self.model(project, "integrated", plan, front, self.args.app_image)
-        bad["services"]["app"]["environment"]["AEGIS_PROXY_PEERS"] = "172.29.250.2"
-        self.write(project, bad)
-        self.compose(project, "up", "-d", "--force-recreate", "--no-deps", "app", timeout=200)
-        time.sleep(8)
-        state = self.docker(
-            "inspect",
-            f"{project}-app-1",
-            "--format",
-            "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
-        ).stdout.strip()
-        logs = (
-            self.compose(project, "logs", "app").stdout
-            + self.compose(project, "logs", "app").stderr
-        )
-        refused = "outside its subnet" in logs and not state.startswith("running")
-        self.case(
-            "M2 peer outside the edge subnet: start-up refused",
-            self.want(refused, state.startswith("running")),
-            f"state={state} log mentions refusal={'outside its subnet' in logs}",
-        )
+        v4 = plan.families[0]
+        others = [str(f.peer) for f in plan.families[1:]]
+        wrong = [
+            ("M2 peer outside the edge subnet", "172.29.250.2"),
+            # F-073: inside the subnet but not the planned Caddy address
+            ("M3 peer is the edge gateway", str(v4.gateway)),
+            ("M4 peer from Docker's dynamic pool", str(v4.ip_range.network_address + 2)),
+        ]
+        for label, peer in wrong:
+            bad = self.model(project, "integrated", plan, front, self.args.app_image)
+            bad["services"]["app"]["environment"]["AEGIS_PROXY_PEERS"] = " ".join([peer, *others])
+            self.write(project, bad)
+            self.compose(project, "up", "-d", "--force-recreate", "--no-deps", "app", timeout=200)
+            time.sleep(8)
+            state = self.docker(
+                "inspect",
+                f"{project}-app-1",
+                "--format",
+                "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
+            ).stdout.strip()
+            logs = (
+                self.compose(project, "logs", "app").stdout
+                + self.compose(project, "logs", "app").stderr
+            )
+            mentioned = "AEGIS_PROXY_PEERS" in logs
+            refused = mentioned and not state.startswith("running")
+            self.case(
+                f"{label}: start-up refused",
+                self.want(refused, state.startswith("running")),
+                f"peer={peer} state={state} log names AEGIS_PROXY_PEERS={mentioned}",
+            )
 
     def hazard(self, edge_subnets: list[str], front: dict[str, str]) -> None:
         print("== X: control (hazard): genuine Caddy at the peer address without the overwrite")

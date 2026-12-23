@@ -55,6 +55,27 @@ integrity table (the product's db-init and migration job write these), so that p
 can become ready; it uses the PostgreSQL superuser of the disposable container, not the product
 roles.
 
+## F-073 correction (DEV-071, COORD-20261222-PO-025)
+
+The PO review (COORD-20261222-PO-024) found that the DEV-068 settings accepted the gateway, pool
+addresses and special ranges, and that two spellings of the client header passed the guard in one
+order. Corrected in `backend/identity/edge.py`; the ADR-034 D7 note "F-073 correction" states the
+rules.
+
+| Check | Command (as run) | Environment | Result |
+|---|---|---|---|
+| F-073 cases against the corrected module | `python3 -I -B docs/architecture/wp-004-evidence/proxy-peer/f073_cases.py` | Python 3.13 (local), 3.14 (CI `backend checks`) | 28/28 ([log](logs/f073-cases.txt)) |
+| The same cases against the DEV-068 module (before) | `... f073_cases.py --edge <6b671ed edge.py> --legacy` | as above | 28/28 old outcomes reproduced: gateway, pool, unplanned host, loopback, link-local, documentation and benchmarking subnets **accepted**, two spellings accepted with the canonical value last ([log](logs/f073-cases-legacy-6b671ed.txt)) |
+| Unit and view tests | `cd backend && uv run --no-sync pytest -q -p no:cacheprovider identity_tests --ds=apidev.identity_settings` | K1 environment, PostgreSQL 18 container, Python 3.14 | see the DEV-071 handoff |
+| Real-Caddy boundary fixture (each Caddy at network + 2 of its own /29) | `cd backend && uv run --no-sync python -m identity_tests.caddy_boundary --caddy <pin> --nginx <pin>` | Caddy v2.11.9, nginx 1.29.8, IPv4 | PASS 25/25 ([log](logs/caddy-boundary-f073-local.txt)) |
+| Compose fixture with G11–G14, H3, M3, M4 | `python3 -I -B backend/identity_tests/proxy_peer.py ...` | local `aegis-k1-local:dev`, IPv4 | PASS 42/42 ([log](logs/compose-f073-ipv4-local.txt)); CI dual-stack: DEV-071 handoff |
+
+Changes in the fixtures: `test_workers` no longer uses loopback as the peer (loopback is refused
+now); a test-only WSGI wrapper (`identity_tests/peer_wsgi.py`) presents its loopback client as the
+planned peer `172.31.0.2`, as the view tests do through `REMOTE_ADDR`. H2 now checks that the
+answer through Caddy carries no addresses and no counter; H3 checks both on loopback inside the
+app container.
+
 ## Not verified
 
 - IPv6 locally (the DEV host has no IPv6); IPv6 runs only in CI section 86.

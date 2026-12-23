@@ -6,23 +6,26 @@ from the host. Nothing here is wired into ``aegisctl`` or the product bundle yet
 
 Three parts:
 
-1. **Edge plan** (:func:`plan`): from one private subnet per enabled address family, a
-   deterministic allocation for the internal ``edge`` network between Caddy and the app: the
-   gateway is the first host, Caddy's fixed address (the *peer*) the second, and Docker's
-   dynamic allocation is confined to the upper half of the subnet (``ip_range``), so no other
-   container can be given the peer address. A subnet that overlaps a network already in use
-   (other Docker networks, host routes, the relay or admin ranges) is refused (collision).
-   The same input always gives the same plan: restart and upgrade keep the address.
+1. **Edge plan** (:func:`plan`, :func:`allocate`): from one RFC 1918 or ``fd00::/8`` subnet
+   per enabled address family, a deterministic allocation for the internal ``edge`` network
+   between Caddy and the app: the gateway is the first host, Caddy's fixed address (the
+   *peer*) the second, and Docker's dynamic allocation is confined to the upper half of the
+   subnet (``ip_range``), so no other container can be given the peer address. A subnet that
+   overlaps a network already in use (other Docker networks, host routes, the relay or admin
+   ranges) is refused (collision). The same input always gives the same plan: restart and
+   upgrade keep the address.
 2. **Peer verification** (:func:`parse_peers`, :func:`parse_subnets`, :func:`validate`,
    :func:`peer_matches`): the app is told the exact peer per family and the declared edge
-   subnets; start-up refuses a peer outside its subnet, a family with a subnet but no peer
-   (or the reverse), more than one address per family, and non-canonical values. Per request
-   the TCP peer (``REMOTE_ADDR``) must equal the configured peer of its family exactly before
-   ``X-Aegis-Client-Ip`` is read.
+   subnets; start-up refuses a peer other than the planned Caddy address of its subnet
+   (F-073: the same :func:`allocate` as the plan, so neither the gateway nor a pool address
+   can be configured), a family with a subnet but no peer (or the reverse), more than one
+   address per family, and non-canonical values. Per request the TCP peer (``REMOTE_ADDR``)
+   must equal the configured peer of its family exactly before ``X-Aegis-Client-Ip`` is read.
 3. **Adapted configuration guard** (:func:`check_adapted`): over ``caddy adapt`` JSON, every
    ``reverse_proxy`` handler must dial only the expected upstreams and *set*
-   ``X-Aegis-Client-Ip`` to ``{http.vars.client_ip}``, with no other operation on that header
-   anywhere (add, delete, replace, a ``headers`` handler); relay mode requires exactly the
+   ``X-Aegis-Client-Ip`` to ``{http.vars.client_ip}`` under exactly one key, compared
+   case-insensitively (F-073), with no other operation on that header anywhere (add, delete,
+   replace, a ``headers`` handler); relay mode requires exactly the
    validated ``trusted_proxies`` ranges with ``trusted_proxies_strict``, integrated mode none.
    Peer verification cannot see a genuine Caddy that omits the overwrite; this guard can.
 """
@@ -42,6 +45,18 @@ CLIENT_PLACEHOLDER = "{http.vars.client_ip}"
 #: Edge subnet size limits: big enough for the halves of the plan, never wider than the relay
 #: limits of D7 (IPv4 /16, IPv6 /48).
 PREFIX_LIMITS = {4: (16, 29), 6: (48, 124)}
+#: The only ranges an edge subnet may come from (F-073): RFC 1918 for IPv4 and the locally
+#: assigned half of the RFC 4193 unique local range for IPv6. ``is_private`` is deliberately not
+#: used: it also admits loopback, link-local, documentation, benchmarking and other special
+#: ranges, which are not a container network.
+EDGE_RANGES: dict[int, tuple[Network, ...]] = {
+    4: (
+        ipaddress.IPv4Network("10.0.0.0/8"),
+        ipaddress.IPv4Network("172.16.0.0/12"),
+        ipaddress.IPv4Network("192.168.0.0/16"),
+    ),
+    6: (ipaddress.IPv6Network("fd00::/8"),),
+}
 
 
 class EdgeError(ValueError):
@@ -92,8 +107,11 @@ def _subnet(entry: str, name: str, position: int) -> Network:
     low, high = PREFIX_LIMITS[network.version]
     if not low <= network.prefixlen <= high:
         raise EdgeError(f"{name}: entry {position} must be /{low} to /{high}")
-    if not network.is_private:
-        raise EdgeError(f"{name}: entry {position} is not a private network")
+    if not any(network.subnet_of(r) for r in EDGE_RANGES[network.version]):  # type: ignore[arg-type]
+        raise EdgeError(
+            f"{name}: entry {position} is not inside 10.0.0.0/8, 172.16.0.0/12, "
+            "192.168.0.0/16 or fd00::/8"
+        )
     return network
 
 
@@ -111,17 +129,19 @@ def parse_subnets(text: str | None) -> tuple[Network, ...]:
 
 
 def validate(peers: tuple[Address, ...], subnets: tuple[Network, ...]) -> None:
-    """Every enabled family has exactly one peer inside its one subnet, and nothing else."""
+    """Every enabled family has exactly one peer, and it is the address the one edge allocation
+    (:func:`allocate`) gives Caddy in that family's subnet (F-073): not the gateway, not an
+    address of Docker's dynamic pool, not any other host of the subnet."""
     by_family = {s.version: s for s in subnets}
     if {p.version for p in peers} != set(by_family):
         raise EdgeError("AEGIS_PROXY_PEERS: one address per edge subnet family is required")
     for peer in peers:
-        subnet = by_family[peer.version]
-        reserved = {subnet.network_address}
-        if subnet.version == 4:
-            reserved.add(subnet.broadcast_address)
-        if peer not in subnet or peer in reserved:
-            raise EdgeError(f"AEGIS_PROXY_PEERS: the IPv{peer.version} peer is outside its subnet")
+        planned = allocate(by_family[peer.version])
+        if peer != planned.peer:
+            raise EdgeError(
+                f"AEGIS_PROXY_PEERS: the IPv{peer.version} peer is not the planned proxy "
+                "address of its edge subnet"
+            )
 
 
 def canonical_remote(remote: Any) -> Address | None:
@@ -177,6 +197,20 @@ class EdgePlan:
         return {f"ipv{f.peer.version}_address": str(f.peer) for f in self.families}
 
 
+def allocate(subnet: Network) -> FamilyPlan:
+    """The one edge allocation of a validated subnet, used by both :func:`plan` (Compose) and
+    :func:`validate` (the app's settings): gateway = network + 1, Caddy = network + 2, Docker's
+    dynamic pool = the upper half. The fixed addresses are outside the pool by construction
+    (the smallest subnet, /29 or /124, puts the pool at offset 4 or 8)."""
+    base = subnet.network_address
+    middle = base + subnet.num_addresses // 2
+    pool = ipaddress.ip_network(f"{middle}/{subnet.prefixlen + 1}")
+    result = FamilyPlan(subnet, base + 1, base + 2, pool)
+    if result.peer in pool or result.gateway in pool:  # pragma: no cover - by construction
+        raise EdgeError("edge plan: fixed addresses must stay outside the dynamic range")
+    return result
+
+
 def plan(subnets: Iterable[str], taken: Iterable[str] = ()) -> EdgePlan:
     """Deterministic edge allocation; refuses invalid input and collisions (no change)."""
     parsed = parse_subnets(" ".join(subnets))
@@ -191,17 +225,9 @@ def plan(subnets: Iterable[str], taken: Iterable[str] = ()) -> EdgePlan:
         for other in used:
             if other.version == subnet.version and other.overlaps(subnet):
                 raise EdgeError(f"edge IPv{subnet.version} subnet collides with a network in use")
-        hosts = subnet.network_address
-        gateway = hosts + 1
-        peer = hosts + 2
-        middle = subnet.network_address + subnet.num_addresses // 2
-        upper = ipaddress.ip_network(f"{middle}/{subnet.prefixlen + 1}")  # the upper half
-        families.append(FamilyPlan(subnet, gateway, peer, upper))
+        families.append(allocate(subnet))
     result = EdgePlan(tuple(families))
     validate(tuple(f.peer for f in families), parsed)
-    for f in families:
-        if f.peer in f.ip_range or f.gateway in f.ip_range:
-            raise EdgeError("edge plan: fixed addresses must stay outside the dynamic range")
     return result
 
 
@@ -218,16 +244,29 @@ def _walk(node: Any, path: str) -> Iterable[tuple[str, dict[str, Any]]]:
             yield from _walk(value, f"{path}/{i}")
 
 
-def _header_ops(ops: Any) -> list[str]:
-    """Operations of a Caddy header-ops object that touch ``X-Aegis-Client-Ip``."""
-    found: list[str] = []
+def _is_client_header(key: Any) -> bool:
+    # Case-insensitive, and surrounding white space does not hide the name (F-073).
+    return str(key).strip().lower() == CLIENT_HEADER
+
+
+def _header_ops(ops: Any) -> list[tuple[str, str, Any]]:
+    """Every entry of a Caddy header-ops object that names ``X-Aegis-Client-Ip``, in any case:
+    ``(operation, key, value)``. Each differently spelt key is a separate entry: Caddy applies
+    them in Go map order, so two spellings make the result depend on iteration order."""
+    found: list[tuple[str, str, Any]] = []
     if not isinstance(ops, dict):
         return found
     for op in ("add", "set", "replace"):
-        if any(str(k).lower() == CLIENT_HEADER for k in (ops.get(op) or {})):
-            found.append(op)
-    if any(str(k).lower() == CLIENT_HEADER for k in (ops.get("delete") or [])):
-        found.append("delete")
+        entries = ops.get(op) or {}
+        if isinstance(entries, dict):
+            found += [(op, str(k), v) for k, v in entries.items() if _is_client_header(k)]
+        elif entries:
+            found.append((op, "", entries))  # unexpected shape: never accepted
+    deleted = ops.get("delete") or []
+    if isinstance(deleted, list):
+        found += [("delete", str(k), None) for k in deleted if _is_client_header(k)]
+    elif deleted:
+        found.append(("delete", "", deleted))
     return found
 
 
@@ -251,12 +290,13 @@ def check_adapted(
                 problems.append(f"{path}: upstreams are not exactly the app")
             request = (node.get("headers") or {}).get("request")
             ops = _header_ops(request)
-            value = None
-            if isinstance(request, dict):
-                for key, val in (request.get("set") or {}).items():
-                    if str(key).lower() == CLIENT_HEADER:
-                        value = val
-            if ops != ["set"] or value != [CLIENT_PLACEHOLDER]:
+            exactly_one_set = (
+                len(ops) == 1
+                and ops[0][0] == "set"
+                and ops[0][1] == ops[0][1].strip()
+                and ops[0][2] == [CLIENT_PLACEHOLDER]
+            )
+            if not exactly_one_set:
                 problems.append(
                     f"{path}: X-Aegis-Client-Ip must be set to {{client_ip}} exactly once"
                 )

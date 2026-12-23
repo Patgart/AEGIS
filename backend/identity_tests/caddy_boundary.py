@@ -431,13 +431,14 @@ class Fixture:
         # configuration as A and D; all share the fixture database.
         configs["A2"] = dict(configs["A"])
         configs["D2"] = dict(configs["D"])
-        peers = {"A": "21", "B": "22", "C": "23", "A2": "24", "D2": "25", "D": "26"}
+        # F-073: each Caddy is the planned peer (network + 2) of its own /29 edge subnet.
+        peers = {"A": 66, "B": 74, "C": 82, "A2": 90, "D2": 98, "D": 106}
         ports = {}
         for name, values in configs.items():
             values = {
                 **values,
                 "AEGIS_PROXY_PEERS": f"172.31.250.{peers[name]}",
-                "AEGIS_PROXY_EDGE_SUBNETS": SUBNET,
+                "AEGIS_PROXY_EDGE_SUBNETS": f"172.31.250.{peers[name] - 2}/29",
             }
             app = start_app(name, {**base, **values}, self.work)
             self.apps.append(app)
@@ -462,12 +463,12 @@ class Fixture:
         self.docker("network", "create", "--subnet", SUBNET, f"{P}-front")
         certs = f"{self.work}:/certs:ro"
         for name, ip, conf in (
-            ("int", "172.31.250.21", "Caddyfile.int"),
-            ("relay", "172.31.250.22", "Caddyfile.relay"),
-            ("unattested", "172.31.250.23", "Caddyfile.unattested"),
-            ("noheader", "172.31.250.24", "Caddyfile.noheader"),
-            ("noheader-d", "172.31.250.25", "Caddyfile.noheader-d"),
-            ("int-d", "172.31.250.26", "Caddyfile.int-d"),
+            ("int", "172.31.250.66", "Caddyfile.int"),
+            ("relay", "172.31.250.74", "Caddyfile.relay"),
+            ("unattested", "172.31.250.82", "Caddyfile.unattested"),
+            ("noheader", "172.31.250.90", "Caddyfile.noheader"),
+            ("noheader-d", "172.31.250.98", "Caddyfile.noheader-d"),
+            ("int-d", "172.31.250.106", "Caddyfile.int-d"),
         ):
             self.container(
                 name, ip, self.caddy, certs, f"{self.work / conf}:/etc/caddy/Caddyfile:ro"
@@ -478,7 +479,7 @@ class Fixture:
             self.nginx,
             certs,
             f"{self.work / 'nginx.conf'}:/etc/nginx/nginx.conf:ro",
-            args=("--add-host", "relay:172.31.250.22", "--add-host", "unattested:172.31.250.23"),
+            args=("--add-host", "relay:172.31.250.74", "--add-host", "unattested:172.31.250.82"),
         )
         time.sleep(4)
 
@@ -698,7 +699,7 @@ class Fixture:
         account = self.account
         first, _ = self.request(
             INSIDE,
-            "172.31.250.21",
+            "172.31.250.66",
             "POST",
             "/api/v1/session",
             {"username": account["username"], "password": account["password"]},
@@ -707,7 +708,7 @@ class Fixture:
         time.sleep(31 - time.time() % 30)
         code = totp.totp(secret_bytes(account["secret"]), datetime.now(UTC))
         second, body = self.request(
-            INSIDE, "172.31.250.21", "POST", "/api/v1/session/second_factor", {"totp_code": code}
+            INSIDE, "172.31.250.66", "POST", "/api/v1/session/second_factor", {"totp_code": code}
         )
         done = isinstance(body, dict) and body.get("next") == "done"
         self.case(
@@ -797,36 +798,35 @@ class Fixture:
         relay_cert = ("--cert", "/certs/client.pem", "--key", "/certs/client.key")
         rogue = ("--cert", "/certs/rogue.pem", "--key", "/certs/rogue.key")
         print("== integrated mode (Caddy -> app A: peer, policy " + POLICY + ")")
-        self.address_case("I1 plain request keyed on the TCP peer", INSIDE, "172.31.250.21", INSIDE)
+        self.address_case("I1 plain request keyed on the TCP peer", INSIDE, "172.31.250.66", INSIDE)
         self.address_case(
-            "I2 spoofed forwarding headers ignored", INSIDE, "172.31.250.21", INSIDE, spoof=True
+            "I2 spoofed forwarding headers ignored", INSIDE, "172.31.250.66", INSIDE, spoof=True
         )
         self.refused_case(
             "I3 outside the source policy: 403 before admission",
             OUTSIDE,
-            "172.31.250.21",
+            "172.31.250.66",
             403,
             "source-not-allowed",
         )
         self.refused_case(
             "I4 outside, spoofing an allowed address",
             OUTSIDE,
-            "172.31.250.21",
+            "172.31.250.66",
             403,
             "source-not-allowed",
             spoof=True,
         )
         self.readiness_case(
             "I5 readiness",
-            "172.31.250.21",
+            "172.31.250.66",
             "",
             {
                 "state": "available",
                 "reason": None,
                 "proxy_mode": "integrated",
                 "admin_source_policy": "enforced (1 networks)",
-                "proxy_peers": ["172.31.250.21"],
-                "unexpected_peer_requests": 0,
+                "proxy_peer": "configured",  # through Caddy: no addresses, no counter
             },
         )
         print("== relay mode (operator proxy -> Caddy mTLS, trusted 172.31.250.10/32, strict)")
@@ -844,16 +844,16 @@ class Fixture:
         self.address_case(
             "R3 operator certificate from an untrusted peer: own address",
             INSIDE_2,
-            "172.31.250.22",
+            "172.31.250.74",
             INSIDE_2,
             tls=relay_cert,
             spoof=True,
         )
         self.tls_case(
-            "R4 direct without client certificate: TLS refused", INSIDE, "172.31.250.22", ()
+            "R4 direct without client certificate: TLS refused", INSIDE, "172.31.250.74", ()
         )
         self.tls_case(
-            "R5 direct with rogue client certificate: TLS refused", INSIDE, "172.31.250.22", rogue
+            "R5 direct with rogue client certificate: TLS refused", INSIDE, "172.31.250.74", rogue
         )
         self.refused_case(
             "R6 outside the source policy via proxy: 403",
@@ -890,13 +890,12 @@ class Fixture:
                 "reason": "relay client address not configured",
                 "proxy_mode": "relay",
                 "admin_source_policy": "unset",
-                "proxy_peers": ["172.31.250.23"],
-                "unexpected_peer_requests": 0,
+                "proxy_peer": "configured",
             },
         )
         print("== control: Caddy without the X-Aegis-Client-Ip header_up (app A)")
         self.refused_case(
-            "N1 no Caddy value: 400, fail closed", INSIDE, "172.31.250.24", 400, "validation-error"
+            "N1 no Caddy value: 400, fail closed", INSIDE, "172.31.250.90", 400, "validation-error"
         )
         # Hazard control: the app cannot tell a Caddy-written value from a client value that a
         # misconfigured Caddy passes through; the forged 198.51.100.9 is used (outside the
@@ -904,7 +903,7 @@ class Fixture:
         self.refused_case(
             "N2 control (hazard): without header_up a forged value reaches the app",
             INSIDE,
-            "172.31.250.24",
+            "172.31.250.90",
             403,
             "source-not-allowed",
             spoof=True,
@@ -914,11 +913,11 @@ class Fixture:
         self.session_allowed_case(
             "S1 session read from inside through Caddy: 200, activity recorded (control)",
             INSIDE,
-            "172.31.250.21",
+            "172.31.250.66",
             "GET",
             "/api/v1/session",
         )
-        for label, target in (("A, policy", "172.31.250.24"), ("D, no policy", "172.31.250.25")):
+        for label, target in (("A, policy", "172.31.250.90"), ("D, no policy", "172.31.250.98")):
             self.session_denied_case(
                 f"S2 no Caddy value ({label}): session read 401",
                 INSIDE,
@@ -940,7 +939,7 @@ class Fixture:
         self.session_denied_case(
             "S4 outside the policy (A): session read 401",
             OUTSIDE,
-            "172.31.250.21",
+            "172.31.250.66",
             "GET",
             "/api/v1/session",
             401,
@@ -949,7 +948,7 @@ class Fixture:
         self.session_denied_case(
             "S5 outside the policy (A): TOTP start 403",
             OUTSIDE,
-            "172.31.250.21",
+            "172.31.250.66",
             "POST",
             "/api/v1/session/totp",
             403,
@@ -958,7 +957,7 @@ class Fixture:
         self.session_allowed_case(
             "S6 the same session with a Caddy value and no policy (D): 200 (control)",
             OUTSIDE,
-            "172.31.250.26",
+            "172.31.250.106",
             "GET",
             "/api/v1/session",
         )

@@ -58,6 +58,37 @@ WRONG = "not-the-password-" + "x" * 8
         ("172.31.0.2", "172.31.0.0/15", False),  # wider than /16
         ("172.31.0.2", "172.31.0.0/30", False),  # narrower than /29
         ("8.8.8.2", "8.8.8.0/24", False),  # not private
+        # F-073: one allocation, so only network + 2 is a valid peer
+        ("172.31.0.1", "172.31.0.0/24", False),  # the gateway
+        ("172.31.0.3", "172.31.0.0/24", False),  # a host below the pool, not planned
+        ("172.31.0.128", "172.31.0.0/24", False),  # first address of the dynamic pool
+        ("172.31.0.200", "172.31.0.0/24", False),  # inside the dynamic pool
+        ("172.31.0.2 fd00:ae1::1", "172.31.0.0/24 fd00:ae1::/64", False),  # IPv6 gateway
+        ("172.31.0.2 fd00:ae1::8000:0:0:1", "172.31.0.0/24 fd00:ae1::/64", False),  # v6 pool
+        ("172.31.0.2 fd00:ae1::3", "172.31.0.0/24 fd00:ae1::/64", False),  # v6 not planned
+        ("172.31.0.10", "172.31.0.8/29", True),  # smallest IPv4 subnet: network + 2
+        ("172.31.0.9", "172.31.0.8/29", False),
+        ("fd00:ae1::2", "fd00:ae1::/124", True),
+        ("10.0.0.2", "10.0.0.0/16", True),
+        ("192.168.7.2", "192.168.7.0/24", True),
+        # F-073: is_private also admits special ranges; only RFC 1918 and fd00::/8 remain
+        ("127.0.0.2", "127.0.0.0/24", False),  # loopback
+        ("169.254.9.2", "169.254.9.0/24", False),  # link-local
+        ("192.0.2.2", "192.0.2.0/24", False),  # documentation (TEST-NET-1)
+        ("198.51.100.2", "198.51.100.0/24", False),  # documentation (TEST-NET-2)
+        ("203.0.113.2", "203.0.113.0/24", False),  # documentation (TEST-NET-3)
+        ("198.18.0.2", "198.18.0.0/24", False),  # benchmarking
+        ("100.64.0.2", "100.64.0.0/24", False),  # shared address space
+        ("192.0.0.2", "192.0.0.0/29", False),  # IETF protocol assignments
+        ("240.0.0.2", "240.0.0.0/24", False),  # reserved
+        ("172.15.255.2", "172.15.255.0/24", False),  # just below 172.16.0.0/12
+        ("172.32.0.2", "172.32.0.0/24", False),  # just above it
+        ("172.31.0.2 fe80::2", "172.31.0.0/24 fe80::/64", False),  # IPv6 link-local
+        ("172.31.0.2 2001:db8::2", "172.31.0.0/24 2001:db8::/64", False),  # documentation
+        ("172.31.0.2 fc00::2", "172.31.0.0/24 fc00::/64", False),  # ULA, not locally assigned
+        ("172.31.0.2 ::2", "172.31.0.0/24 ::/64", False),
+        ("172.31.0.2 64:ff9b:1::2", "172.31.0.0/24 64:ff9b:1::/64", False),  # NAT64 local
+        ("172.31.0.2 2002:ac1f::2", "172.31.0.0/24 2002:ac1f::/64", False),  # 6to4
         ("172.31.0.2", "172.31.0.1/24", False),  # host bits set
         ("172.31.0.2", "172.31.0.0/24 172.31.1.0/24", False),  # two IPv4 subnets
         ("\uff11\uff17\uff12.31.0.2", "172.31.0.0/24", False),  # full-width digits
@@ -145,11 +176,55 @@ def test_plan_is_deterministic_and_keeps_fixed_addresses_out_of_the_dynamic_rang
         (["8.8.8.0/24"], []),
         (["172.30.42.0/30"], []),
         (["172.30.42.0/24", "172.30.43.0/24"], []),
+        (["127.0.0.0/24"], []),  # F-073: loopback is not an edge network
+        (["169.254.42.0/24"], []),  # link-local
+        (["192.0.2.0/24"], []),  # documentation
+        (["172.30.42.0/24", "fe80::/64"], []),
+        (["172.30.42.0/24", "2001:db8:42::/64"], []),
+        (["172.30.42.0/24", "fc00:42::/64"], []),
     ],
 )
 def test_plan_refuses_collisions_and_invalid_subnets(subnets: list[str], taken: list[str]) -> None:
     with pytest.raises(edge.EdgeError):
         edge.plan(subnets, taken)
+
+
+@pytest.mark.parametrize(
+    "subnets",
+    [
+        ["172.30.42.0/24", "fd00:a:e:42::/64"],
+        ["10.9.0.0/16"],
+        ["192.168.200.8/29", "fd00:a:e:42::/124"],
+        ["fd00:a:e::/48"],
+    ],
+)
+def test_plan_and_settings_share_one_allocation(subnets: list[str]) -> None:
+    """F-073: whatever plan() writes into Compose is exactly what the settings accept, and the
+    settings accept nothing else in the subnet."""
+    planned = edge.plan(subnets)
+    env = planned.env()
+    edge.validate(
+        edge.parse_peers(env["AEGIS_PROXY_PEERS"]),
+        edge.parse_subnets(env["AEGIS_PROXY_EDGE_SUBNETS"]),
+    )
+    for family in planned.families:
+        assert family.peer not in family.ip_range and family.gateway not in family.ip_range
+        assert edge.allocate(family.subnet) == family
+        candidates = {
+            family.subnet.network_address,
+            family.gateway,
+            family.peer + 1,
+            family.ip_range.network_address,
+            family.ip_range.network_address + 1,
+            family.ip_range.broadcast_address,
+        }
+        others = [str(f.peer) for f in planned.families if f is not family]
+        for wrong in sorted(candidates - {family.peer}, key=str):
+            with pytest.raises(edge.EdgeError):
+                edge.validate(
+                    edge.parse_peers(" ".join([str(wrong), *others])),
+                    edge.parse_subnets(env["AEGIS_PROXY_EDGE_SUBNETS"]),
+                )
 
 
 def test_plan_ignores_networks_of_the_other_family() -> None:
@@ -195,6 +270,49 @@ def test_guard_accepts_the_rendered_shapes() -> None:
     assert check(adapted(proxy(**GOOD_SET), server=RELAY), "relay") == []
     lower = {"set": {"x-aegis-client-ip": ["{http.vars.client_ip}"]}}
     assert check(adapted(proxy(**lower))) == []
+    upper = {"set": {"X-AEGIS-CLIENT-IP": ["{http.vars.client_ip}"]}}
+    assert check(adapted(proxy(**upper))) == []
+
+
+FORGED = ["{http.request.header.X-Aegis-Client-Ip}"]
+
+
+@pytest.mark.parametrize("canonical_last", [True, False])
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("X-Aegis-Client-Ip", "x-aegis-client-ip"),
+        ("x-aegis-client-ip", "X-AEGIS-CLIENT-IP"),
+        ("X-Aegis-Client-Ip", "X-Aegis-Client-IP"),
+    ],
+)
+def test_guard_refuses_two_spellings_in_either_order(
+    first: str, second: str, canonical_last: bool
+) -> None:
+    """F-073: Caddy applies differently cased keys in Go map order, so two spellings are
+    ambiguous whichever value comes last (before: refused in one order only)."""
+    good = {first: ["{http.vars.client_ip}"]}
+    other = {second: FORGED}
+    ordered = {**other, **good} if canonical_last else {**good, **other}
+    assert check(adapted(proxy(set=ordered))) != []
+    both_good = {first: ["{http.vars.client_ip}"], second: ["{http.vars.client_ip}"]}
+    assert check(adapted(proxy(set=both_good))) != []  # still two assignments
+
+
+@pytest.mark.parametrize(
+    "request_ops",
+    [
+        {"set": {" X-Aegis-Client-Ip": ["{http.vars.client_ip}"]}},  # padded name
+        {"set": {"X-Aegis-Client-Ip ": ["{http.vars.client_ip}"]}},
+        {**GOOD_SET, "replace": {"x-aegis-client-ip": [{"search": ".*", "replace": "1"}]}},
+        {**GOOD_SET, "delete": ["X-AEGIS-CLIENT-IP"]},
+        {**GOOD_SET, "add": {"x-Aegis-client-IP": ["192.0.2.1"]}},
+        {"set": [["X-Aegis-Client-Ip", "{http.vars.client_ip}"]]},  # unexpected shape
+        {**GOOD_SET, "delete": "X-Aegis-Client-Ip"},  # unexpected shape
+    ],
+)
+def test_guard_refuses_other_ambiguous_operations(request_ops: dict[str, Any]) -> None:
+    assert check(adapted(proxy(**request_ops))) != []
 
 
 @pytest.mark.parametrize(
