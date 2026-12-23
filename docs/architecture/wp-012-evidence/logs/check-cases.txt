@@ -1,0 +1,29 @@
+cases: 60/60 as expected
+properties: 1400 actor x filter views, hidden-versus-missing and invisible-versus-absent groups for 7 actors, 2304 import runs (256 row subsets x 3 modes x 3 actors): 0 violations
+trace AST-002: 38 cases
+trace AST-015: 20 cases
+trace SEC-006: 22 cases
+trace AST-014: 3 cases
+trace SEC-013: 1 cases
+PASS mutation no_size_limit (file size limit not enforced): 1 cases, 0 property violations
+PASS mutation no_row_limit (row limit not enforced): 1 cases, 0 property violations
+PASS mutation ignore_unknown_column (unknown columns and fields silently dropped): 2 cases, 0 property violations
+PASS mutation leak_group (an existing invisible group answers differently from an absent one): 3 cases, 6 property violations
+PASS mutation leak_hidden_name (a hidden existing name answers like a visible one): 1 cases, 0 property violations
+PASS mutation no_mixed_confirmation (mixed-script rows registered without confirmation): 1 cases, 0 property violations
+PASS mutation no_in_file_check (repeated identities in one file not detected): 2 cases, 440 property violations
+PASS mutation preview_writes (preview applies rows): 2 cases, 688 property violations
+PASS mutation atomic_partial (atomic mode applies the valid rows of a failing batch): 8 cases, 628 property violations
+PASS mutation import_authorises (import sets assessment authorisation): 1 cases, 876 property violations
+PASS mutation echo_value (the report echoes the submitted name): 21 cases, 1152 property violations
+PASS mutation search_hidden (search includes hidden assets): 7 cases, 65 property violations
+PASS mutation list_frozen (archived and excluded in the default result): 8 cases, 0 property violations
+PASS mutation count_all (counts include hidden assets): 2 cases, 1088 property violations
+PASS mutation facet_all_groups (facets list invisible groups): 2 cases, 1000 property violations
+PASS mutation group_filter_any (filter by an invisible group reveals membership): 2 cases, 24 property violations
+PASS mutation export_without_permission (export without reports.export): 2 cases, 36 property violations
+PASS mutation export_all_groups (export lists invisible groups of shared assets): 1 cases, 32 property violations
+PASS mutation no_formula_escape (formula-like cells exported unchanged): 1 cases, 5 property violations
+mutations: 19/19 detected
+determinism: matrix identical under hash seeds 0 and 1: True; committed case-matrix.md current: True
+WP-012 case matrix check: PASS
