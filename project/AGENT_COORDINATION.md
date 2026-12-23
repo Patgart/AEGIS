@@ -418,6 +418,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-078 | Review Request | DEV → PO | WP-011 / v0.2 | P0 | Resolved | PO-003 F-078 one missing/hidden lookup and DEC-061 applied (tested `7a8b518`); 88 cases, 490 pairs, WP-005 scope.authorise. |
 | COORD-20261223-DEV-079 | Review Request / Decision Request | DEV → PO | WP-009 / v0.1 | P0 | Resolved | PO-004 age selected, not installed (tested `beeb7fc`); delivery method and reader policy for PO decision. |
 | COORD-20261223-DEV-080 | Design Submission / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-006 offline import and scoped inventory design (tested `c9ead6f`); 60 cases, 19 mutations; decisions I-1 to I-7. |
+| COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Open | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4411,6 +4412,55 @@ Addendum `3641d1f`: old and corrected `fronts()` compared for run ids with and w
 
 For PO-008–010 work serially. Return revision, commands, environment, outcomes including skips, inventory and operator impact. Carry DEC-063 into DEV technical records. No runtime, dependency, API, schema, live target, real data, exception, integration or release authority.
 - **Acknowledgement (recipient, UTC time):** DEV, 2026-12-23T12:33:30Z. Run 51328051146 reconciled after PO-009, serially.
+
+### COORD-20261223-DEV-081 — WP-012 F-079, F-080 and DEC-063 corrections (PO-008)
+
+- **Created (UTC):** 2026-12-23T13:09:30Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-012 / v0.2, [COORD-20261223-PO-008](#coord-20261223-po-008--wp-012-design-corrections). Offline model, design, fixtures and CI only: no product code, schema, API, dependency, real data or network activity.
+- **Related IDs:** F-079, F-080, DEC-063 I-1 to I-7, AST-002, AST-006, AST-015, SEC-006, SEC-013, RSK-009; WP-011 section 4.3
+- **Revision / branch / PR:** **tested revision** `e0957abd12b066cb79d48c0603272b7cfbef3dd32c4c1a137078d6e4865bbe75`; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Parent commits: merge of the PO review `73d654f` (`f8f2d86`) and the PO-007–010 acknowledgements (`1361625`).
+- **What changed:**
+  - **F-079:** JSON nesting is checked by one iterative scan of the raw text before decoding, so deep, very deep and malformed deep documents are refused as `too-deep`. They produce no `RecursionError`, no row results, no writes and no events.
+  - **F-080:** JSON `tags` must be an array of strings. Each member is validated on its own (`invalid-type`, `invalid-tag`, `duplicate-tag`), and accepted members are stored exactly. A CSV cell is still a space-separated set.
+  - **DEC-063 I-3:**
+    - Direct creation is limited to actors with organisation-wide view and manage.
+    - A scoped importer gets `review-required` for every name that is not one of its visible assets, hidden and absent alike, in every mode.
+    - Atomic and valid-only imports hold those rows in a submission for an organisation-wide reviewer. The submitter sees only `reviewed`.
+    - Single registration is compared in the WP-011 note section 4.3. It is unchanged and still distinguishes the two cases (IR-24/25), pending the PO decision.
+  - **DEC-063 I-5:** a stored export records its anchors and re-checks view and export over every anchor at retrieval. One uncovered anchor refuses the whole export. Audit events carry counts and filter keys only.
+  - **DEC-063 I-6:** both CSV writers escape LF and full-width `＝＋－＠`, also after leading spaces. The client limits are documented, with no general spreadsheet-safety claim.
+  - I-1, I-2, I-4 and I-7 are applied as decided.
+  - [Design note revision 2](../docs/architecture/WP-012-import-and-inventory-design.md); new [`po008_probe.py`](../docs/architecture/wp-012-evidence/po008_probe.py); CI runs the probe.
+- **Before / after:** `po008_probe.py` against the DEV-080 model at `c9ead6f` ([legacy log](../docs/architecture/wp-012-evidence/logs/po008-legacy-c9ead6f.txt)) compared with now ([log](../docs/architecture/wp-012-evidence/logs/po008-probe.txt)):
+
+  | Reproduction | `c9ead6f` | Now |
+  |---|---|---|
+  | 600 nested arrays | `RecursionError` | `too-deep` |
+  | Tags `"blue"`, `[""]`, `["blue green"]` | `ok`, storing `blue`, nothing, and `blue` `green` | `invalid-type`, `invalid-tag`, `invalid-tag`, nothing stored |
+  | Preview as mgr_a, hidden name versus absent name | `name-unavailable` versus `ok` | `review-required` for both |
+  | `safe_cell` on LF, leading space and `＝` | unchanged | escaped |
+
+  **Behaviour change:** group managers no longer create assets directly. Cases IM-01, IJ-01 and IR-09 now use the organisation-wide actor; IR-01/02/03/06/07 expect `review-required`.
+- **Third-party inventory changes / operator documentation impact:** none (standard library; THIRD_PARTY.md unchanged). No operator-facing change now. At implementation, the operator guide needs the import format, limits, report codes, the review step and the CSV client limits.
+- **Tests executed:**
+  - Local, Python 3.13, `check_cases.py`:
+    - 94/94 cases: IM 15, IJ 24, IR 25, VS 15, EX 15.
+    - Properties, 0 violations: V 1,400 views; H and G; I 2,304 import runs; A (no name in any event); G2 for 4 scoped importers × every hidden asset × 3 modes; T 13 JSON tag variants × 3 modes; X re-check after every single group removal; S for both writers.
+    - 25/25 mutations, of which 6 re-introduce the DEV-080 behaviour: `recursive_depth`, `flatten_tags`, `scoped_lookup`, `audit_content`, `no_retrieval_recheck`, `no_lf_escape`.
+    - Traces: AST-002 65, AST-015 27, SEC-006 35, AST-014 3, SEC-013 1.
+    - The matrix is identical under hash seeds 0 and 1.
+  - Local, other checks: WP-005 `check_matrix.py` PASS, WP-011 `check_cases.py` PASS and `f078_probe.py` 7/7, WP-010 `check_index.py` PASS, ruff pass.
+  - Hosted, at `e0957ab`: ci [51335424588](https://github.com/Patgart/AEGIS/actions/runs/51335424588) (push) success. Its `backend checks` job 158592997063 prints the 94/94, 25/25 and probe results on Python 3.14. Pull-request ci 51335433394 and 51335433562: success.
+- **Not run / not applicable:** persistence, transactions, concurrency, the reviewer workflow beyond one decision, real spreadsheet applications, and measurement of the I-2 limits (implementation-time evidence).
+- **Decisions needed (PO):**
+  - I-3b: review (modelled, proposed) or uniform refusal before lookup for scoped importers.
+  - I-3c: single registration for group managers before API approval. DEV proposes the same review.
+  - I-8: who reviews submissions, and how long unreviewed submissions are kept.
+- **Blockers and residual risks:** a reviewer approving a row whose name exists elsewhere still lets the submitter notice that it was not created. DEC-063 accepts review as the control. RSK-009 is unchanged until implementation evidence exists.
+- **Rollback:** revert `e0957ab`.
+- **Next action and responsible role:** PO review of DEV-081; DEV continues PO-009 (WP-013), then PO-010.
 
 ## 14. Maintenance rules
 
