@@ -158,6 +158,12 @@ jobs:
           uv run --project ../backend ruff check ../docs/architecture/wp-012-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-012-evidence
 
+      - name: WP-013 assessment result and evidence replay (COORD-20261223-PO-009; offline)
+        run: |
+          python3 -I -B ../docs/architecture/wp-013-evidence/check_replay.py
+          uv run --project ../backend ruff check ../docs/architecture/wp-013-evidence
+          uv run --project ../backend ruff format --check ../docs/architecture/wp-013-evidence
+
       - name: Image layer inventory fixtures (COORD-20261220-PO-002)
         run: python3 -I ../deploy/tests/layer-inventory-test.py
 

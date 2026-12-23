@@ -1,0 +1,25 @@
+fixtures: 25/25 as expected, result ids equal
+golden.json and an independent SHA-256 re-derivation (25 fixtures)
+finding sequences: 5, access cases: 5
+states produced: 8/8
+properties: determinism over every evidence permutation, 224 historical replays, finding sequences up to length 3, access for 5 actors: 0 failures in total
+trace CORE-001: 24
+trace CORE-010: 17
+trace NFR-017: 3
+trace NFR-020: 3
+PASS counterexample wallclock_in_digest (the wall clock enters the result): 296 detections
+PASS counterexample order_in_digest (evidence order enters the result): 5 detections
+PASS counterexample order_dependent (first evidence instead of the latest per perspective): 3 detections
+PASS counterexample future_evidence (evidence observed after as_of is used): 124 detections
+PASS counterexample stale_as_current (stale evidence treated as current): 4 detections
+PASS counterexample missing_as_fail (missing evidence reported as FAIL): 2 detections
+PASS counterexample merge_perspectives (any PASS perspective wins over a conflict): 6 detections
+PASS counterexample accept_unsupported (an unsupported evidence contract version is read): 2 detections
+PASS counterexample resolve_on_error (an execution failure resolves a finding): 261 detections
+PASS counterexample resolve_on_unknown (UNKNOWN resolves a finding): 1612 detections
+PASS counterexample hidden_leak (a hidden result answers differently from a missing one): 25 detections
+PASS counterexample redaction_leak (evidence payloads shown without evidence.view): 18 detections
+counterexamples: 12/12 detected
+determinism: result ids identical under hash seeds 0 and 1 and equal golden: True
+committed replay-matrix.md current: True
+WP-013 replay check: PASS
