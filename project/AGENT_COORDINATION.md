@@ -420,6 +420,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-080 | Design Submission / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-006 offline import and scoped inventory design (tested `c9ead6f`); 60 cases, 19 mutations; decisions I-1 to I-7. |
 | COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Open | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
 | COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Open | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
+| COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Open | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4554,6 +4555,91 @@ For PO-008–010 work serially. Return revision, commands, environment, outcomes
   - The check rules are placeholders for the contract and do not specify real checks.
 - **Rollback:** revert `633e806`.
 - **Next action and responsible role:** PO review of DEV-082; DEV continues PO-010 (DEV-083).
+
+### COORD-20261223-DEV-083 — Application image follow-up: run 51328051146 reconciled, WP-010 index and G-7 refreshed (PO-010)
+
+- **Created (UTC):** 2026-12-23T14:13:24Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / P0 / Open
+- **Work package / milestone:** WP-002 SEC-009 / WP-010, v0.1, [COORD-20261223-PO-010](#coord-20261223-po-010--application-image-follow-up). Evidence and documentation only: no pin, image, dependency, scan policy, disposition, exception, runtime, API or schema change.
+- **Related IDs:** F-076, CVE-2026-120664, SEC-009, DEC-062, DEC-063, DR-19, F-018, THIRD_PARTY G-6/G-7, TGT-006, REL-003
+- **Revision / branch / PR:** **tested revision** `091c0f126bda661800f7f27729fa6fb639f09f240d3013f57ef6832c809e9708`; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Parent: DEV-082 handoff `e854e16`. Reconciled deploy runs: [51328051146](https://github.com/Patgart/AEGIS/actions/runs/51328051146) at `bcf365b` (the assigned run) and [51340549166](https://github.com/Patgart/AEGIS/actions/runs/51340549166) at `633e806` (let finish before pushing).
+- **Outcome:**
+
+  | Revision | Job | Platform | ok | mismatch | info |
+  |---|---|---|---|---|---|
+  | `88c90a9` (DEV-076) | 158512948486 / 158512947972 | amd64 / arm64 | 870 | 4 | 10 |
+  | `bcf365b` | 158568079762 / 158568079259 | amd64 / arm64 | 870 | 4 | 10 |
+  | `633e806` | 158610613851 / 158610614402 | amd64 / arm64 | 870 | 4 | 10 |
+
+  - The counts are identical per section on both platforms.
+  - The 4 mismatches are the same in all three runs:
+    - the app-image and app-candidate gates, failing on CVE-2026-120664 (the three Debian packages, `wont-fix`, no disposition);
+    - the 2 F-018 gates (`postgres:18-trixie`, `caddy:2`).
+  - The following are the same as in DEV-076:
+    - base digest, `libpq5`, Debian OpenSSL 3.5.10-1~deb13u1 and the cryptography 51.0.1 wheel digests;
+    - two OpenSSL copies;
+    - Grype 0.122.1 with the database of 2026-12-23T06:20:21Z;
+    - 265 raw matches;
+    - the bundled `openssl 4.1.1` evaluated with `matches=0` (known miss, recorded per DEC-063);
+    - the 3.0.0 control with 83 matches (generic matching only);
+    - no process maps `_rust`.
+  - The normalised scan-result lines (match summaries, OpenSSL matches and copies, SBOM OpenSSL components, failing gate lines) are identical: 120 distinct lines per platform.
+  - **New fact:** each run produced new app image IDs from unchanged inputs:
+    - `bcf365b`: amd64 `sha256:c1c20841…`, arm64 `sha256:f6e5059f…`;
+    - `633e806`: amd64 `sha256:487cd876…`, arm64 `sha256:682747d6…`.
+
+    The image build is not bit-reproducible, so exact-image scopes (section 7 of the F-076 note) cover one build only.
+- **Retained reports:**
+
+  | Run | Artifact (amd64) | Artifact (arm64) |
+  |---|---|---|
+  | 51328051146 | [17663230453](https://github.com/Patgart/AEGIS/actions/runs/51328051146/artifacts/17663230453), `sha256:d55f08fb…` | [17662388343](https://github.com/Patgart/AEGIS/actions/runs/51328051146/artifacts/17662388343), `sha256:6dcbd3d7…` |
+  | 51340549166 | [17668600575](https://github.com/Patgart/AEGIS/actions/runs/51340549166/artifacts/17668600575), `sha256:81c139ea…` | [17668492982](https://github.com/Patgart/AEGIS/actions/runs/51340549166/artifacts/17668492982), `sha256:6735ab43…` |
+
+  - All four are kept until 2027-01-22.
+  - The SHA-256 of each SBOM and raw Grype report per platform is in [dev-083.md](../docs/architecture/deploy-accounting/dev-083.md).
+  - This environment cannot download artifact archives (storage host refused by its network policy), so the reconciliation uses the job logs.
+- **Reassessment (section 7 triggers, 2026-12-23 at 13:14 UTC):** none fired ([F-076 section 8.1](../docs/architecture/wp-002-evidence/f076/README.md)).
+  - No product code, deploy or dependency change since `88c90a9`.
+  - `ssl=off` and no `PGSSL*`.
+  - Exactly two copies, the bundled copy static.
+  - Advisory 20261222 unchanged (Low; fixed in 3.5.11 and 4.1.2).
+  - Debian tracker: trixie 3.5.10-1~deb13u1 vulnerable, `<postponed>`, unstable unfixed.
+  - PyPI: cryptography 51.0.1 is still the newest release.
+- **Fix proposal (no pin changed):**
+  - When Debian publishes the fix, DEV compares R1 (hold the three packages in `debian-updates.txt`) with R2 (a fixed `python:3.14-slim-trixie` digest) and proposes one with its retest plan.
+  - When a cryptography release bundles OpenSSL ≥ 4.1.2, DEV proposes R3 with the DR-19 hash approval.
+  - The reassessment repeats on any trigger and before candidate approval.
+- **What changed:**
+  - New [dev-083.md](../docs/architecture/deploy-accounting/dev-083.md).
+  - [F-076 note](../docs/architecture/wp-002-evidence/f076/README.md): section 8.1 added; section 9 records the DEC-063 outcomes.
+  - [WP-010 index](../docs/architecture/WP-010-foundation-evidence-index.md):
+    - DEC-063 rows in section 1;
+    - the evidence base updated;
+    - SEC-009, TGT-006, AC-ADM-008 (age H), REL-003 and the deploy row refreshed;
+    - section 4.5 now G-1 to G-7.
+  - [THIRD_PARTY.md](../docs/THIRD_PARTY.md) G-7: DEC-063 and the reconciliation, with the anchor link updated.
+- **Commands and environment:**
+  - Job logs fetched with `gh api repos/Patgart/AEGIS/actions/jobs/<job>/logs`.
+  - `python3 -I -B docs/architecture/deploy-accounting/account.py <log> <job> <run> <rev>` for all four jobs.
+  - The normalised `diff` given in dev-083.md.
+  - Trigger sources fetched with `curl`.
+  - `python3 -I -B docs/architecture/wp-010-evidence/check_index.py <15 files>` and `--self-test`, local Python 3.13 ([log](../docs/architecture/wp-010-evidence/logs/check-index.txt)): PASS, 37/37 rows, 0 link problems, self-test 8/8.
+  - Hosted ci at `091c0f1`: ci [51348416121](https://github.com/Patgart/AEGIS/actions/runs/51348416121) (push) success, its `backend checks` job 158637405237 prints `WP-010 index check: PASS` and self-test 8/8 on Python 3.14; pull-request ci 51348425507 and 51348427049 success.
+- **Not run / skipped:**
+  - no new image build or scan beyond the two CI runs;
+  - no artifact download (network policy);
+  - no exploitation-report search beyond the OpenSSL and Debian sources.
+- **Additional confirmation:** the two pull-request deploy runs of `633e806` (51340558123, 51340562238) also completed. Each of their four jobs has 870 ok, 4 mismatches and 10 info (account.py on the job logs; not added to dev-083.md).
+- **Inventory / operator impact:**
+  - No dependency change.
+  - THIRD_PARTY.md G-7 updated.
+  - No operator action. The release guide should eventually say that image IDs are per build, which matters for any exact-image record.
+- **Decisions needed (PO):** none new. Optionally, whether build reproducibility of the app image (stable image IDs) becomes a WP-010 requirement, since exact-image dispositions and records depend on it.
+- **Blockers and residual risks:** F-076 stays open (Low); both app-image gates fail until vendor fixes. RSK-018/021 unchanged.
+- **Rollback:** revert `091c0f1`.
+- **Next action and responsible role:** PO review of DEV-081, DEV-082 and DEV-083; DEV watches for the Debian and cryptography fixes and proposes R1/R2 and R3 when published.
 
 ## 14. Maintenance rules
 
