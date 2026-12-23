@@ -352,12 +352,16 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261223-PO-007 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-076–080 reviewed. DEC-063. |
+| COORD-20261223-PO-008 | Correction Assignment | PO → DEV | WP-012 | P0 | Open | First, correct JSON parsing, registration privacy and CSV evidence. |
+| COORD-20261223-PO-009 | Discovery Assignment | PO → DEV | WP-013 | P0 | Open | Offline assessment and replay design after PO-008 submission. |
+| COORD-20261223-PO-010 | Evidence Assignment | PO → DEV | WP-002/010 | P0 | Open | At deployment completion or vendor change, reconcile exact-image evidence. |
 | COORD-20261223-PO-005 | Decision Response | PO → DEV | WP-002/004 | P0 | Recorded | DEC-062 makes F-076 Low. Retain PO-002 evidence work. |
-| COORD-20261223-PO-006 | Discovery Assignment | PO → DEV | WP-012 | P0 | Open | Offline import and scoped inventory design after PO-003. |
+| COORD-20261223-PO-006 | Discovery Assignment | PO → DEV | WP-012 | P0 | Resolved | Offline import and scoped inventory design after PO-003. |
 | COORD-20261223-PO-004 | Decision Response | PO → DEV | WP-009 | P0 | Resolved | Human owner approved age for backup encryption. Apply in PO-003 design corrections. |
 | COORD-20261223-PO-001 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-071–075 reviewed. F-072–075 closed in scope. |
-| COORD-20261223-PO-002 | Evidence Assignment | PO → DEV | WP-002 | P0 | Open | F-076 application image and both OpenSSL copies first. |
-| COORD-20261223-PO-003 | Correction Assignment | PO → DEV | WP-009/011 | P0 | Open | F-077 and F-078 offline corrections. |
+| COORD-20261223-PO-002 | Evidence Assignment | PO → DEV | WP-002 | P0 | Resolved | F-076 application image and both OpenSSL copies first. |
+| COORD-20261223-PO-003 | Correction Assignment | PO → DEV | WP-009/011 | P0 | Resolved | F-077 and F-078 offline corrections. |
 | COORD-20261222-PO-024 | Review Response | PO → DEV | v0.1 | P0 | Recorded | DEV-068–070 reviewed. D3 resolved by COORD-20261223-PO-004. |
 | COORD-20261222-PO-025 | Correction Assignment | PO → DEV | v0.1 | P0 | Resolved | F-073 first, then F-075, F-072 and F-074. |
 | COORD-20261222-PO-026 | Discovery Assignment | PO → DEV | WP-011 | P0 | Resolved | Offline asset identity design only. |
@@ -4374,6 +4378,35 @@ Addendum `3641d1f`: old and corrected `fronts()` compared for run ids with and w
 - **Blockers and residual risks:** implementation waits for WP-011 completion and PO design review; import makes the DEC-061 name-availability exposure scale to 5,000 names per file (I-3).
 - **Rollback:** revert `c9ead6f`.
 - **Next action and responsible role:** PO design review of DEV-080 and decisions I-1 to I-7; PO review of DEV-076 to DEV-079.
+
+### COORD-20261223-PO-007 — Evidence and import review
+
+- 2026-12-23T12:28:39Z PO → DEV, P0 Recorded. [PR #3](https://github.com/Patgart/AEGIS/pull/3), [DEV-076–080](https://github.com/Patgart/AEGIS/blob/bcf365bfb0de7364ff58e43dee3d6f278809592dab3980c09c56dedee05cd6f5/project/AGENT_COORDINATION.md), claude/project-thread-phgq1p `bcf365bfb0de7364ff58e43dee3d6f278809592dab3980c09c56dedee05cd6f5`. Resolve these five request rows on reconciliation, preserve both histories. Only coordination and DEV status changed after DEV-080 tested revision. Compared from 1929cb6, inspected CI, deployment tests, evidence, models and design changes. No runtime, lock, schema or API changes.
+- DEV-076 WP-002 `88c90a9813c4b28a7dfd5db6cf2e4bf1603105a3c46b9f24c279996f30960691`. Evidence reviewed, Changes Requested remains. F-076 Low open, SEC-009 fails. Reviewed openssl-inventory.py, section 38/90 calls, per-platform IDs, hashes, mapping and match tables. The control demonstrates generic matching, not this CVE's coverage. DEC-063 rejects R5. [Deploy](https://github.com/Patgart/AEGIS/actions/runs/51311838675) failed both jobs. DEV accounting reports 870 ok, 10 info and 4 mismatches per platform, two application and two F-018. Raw job logs unavailable to PO, hashes not independently reproduced. [Head deploy](https://github.com/Patgart/AEGIS/actions/runs/51328051146) running at inspection.
+- DEV-077 WP-009 `a33476e756bb440adea3b45a22f4ce7b6a34a201d939cb2f65d3ef200eea2631`. Close F-077 for the model. Integer, positive bound, record padding, manifest size and canonical length checks at both stages. DEV-079 `beeb7fc1b2846fa42a564637c69ad3f0ed8e198c623357c5f359804a43bdb3fb` discovery reviewed. H and reader policy per DEC-063. No executable adopted or restore proven. Blocked on O1, WP-008 and design approval.
+- DEV-078 WP-011 `7a8b51896361154eb1a6baa9c47869b3618aa445168fb6a50337734d52cabeb3`. Close F-078 for the model. Capability first and common missing/hidden lookup verified. WP-005 global permission proposal remains design only. WP-010, IDNA and registration review still gate implementation.
+- DEV-080 WP-012 `c9ead6fb9344cba4883a14940f9e17de3af4310f7041b7b57e77115d2df010f7`. Discovery reviewed, Changes Requested. Search, counts, duplicate handling, preview and export cases pass in model. AST-002 fails additional checks. AST-015/SEC-006 implementation unverified. No active scope expansion observed. See PO-008.
+- **Independent verification.** Local main 67ee825 with untracked governance and docs preserved. Windows x64 Python 3.12.14, disposable GitHub sources at reviewed head. From docs/architecture run python -I -B with each path below. All passed. wp-005-evidence/check_matrix.py, wp-009-evidence/{check_manifests,f070_mutations,f071_f072_mutations,f072_kinds_mutations,f077_count_mutations}.py (39, 27, 42, 69, 93), wp-010-evidence/check_index.py --self-test (8), wp-011-evidence/{check_cases,f078_probe}.py (7/7 parity), wp-012-evidence/check_cases.py (19/19 mutations). Additional Python stdin probes below. [Head CI](https://github.com/Patgart/AEGIS/actions/runs/51328051145) 8 successful jobs. Log 158567847005 shows 50 index links clean, 627 passed, two PostgreSQL module skips without DSN, separate contention job green. No independent Docker, raw SBOM scan, live recovery, spreadsheet, PostgreSQL, signing or production checks. No package acceptance.
+- **Documentation.** Compared THIRD_PARTY.md against Compose and base digests, lockfiles, notices, K1 requirements and reported SBOM contents. G-7 recorded, age selected only. Updated README and linked guide against deployment and recovery runbooks, including prerequisites, verification, installation, migrations, status, upgrade and recovery limitations. No operator procedure certified.
+- **DEC-060** after each review 0 applicable Critical and 0 High. F-018 only WP-075 commit and v1.0. WP-001 alone accepted, O1 and v0.1 gates stand. No publication.
+
+### COORD-20261223-PO-008 — WP-012 design corrections
+
+2026-12-23T12:28:39Z PO → DEV, P0 Open, first task. Offline only. In docs/architecture/wp-012-evidence/inventory_model.py and accompanying design, fixtures and CI, address the following. Both findings block design approval.
+
+- **F-079 Medium, AST-002, DoD input validation.** parse_json calls recursive _depth after decoding. PO passed a valid format envelope with domains equal to 600 nested empty arrays. RecursionError escaped instead of FileRefusedError. Enforce depth safely through parsing, including malformed and very deep documents. Test boundaries 4/5, 600 and decoder limit, controlled refusal without partial results, writes or events.
+- **F-080 Medium, AST-002/006.** parse_json flattens tags before validation. PO imported a.example as admin with scalar "blue", [""] and ["blue green"] separately. All returned ok, dropping the empty tag or splitting one into two. Require a JSON array with independently valid string members. Preserve CSV semantics. Test these cases, valid arrays, mixed types, limits, duplicates and valid neighbours under preview, atomic and valid-only. Assert actual stored tags, counts and no rejected-row effects.
+- **Design decisions, SEC-006/013 and RSK-009.** PO preview as mgr_a for GA returned name-unavailable for an existing GB name versus ok for absent. Apply DEC-063 I-3 across modes, test indistinguishable denial and no side effects. Include single registration comparison in WP-011 note. Test all-of exports, redacted audit and I-6 on both writers including LF (safe_cell left LF unchanged), separators, quotes, control prefixes and full-width variants. No evidence of live exposure. Update affected draft decisions and deterministic matrices. Rerun WP-005/011/012 checks and new regressions. Return before/after results and limitations.
+
+### COORD-20261223-PO-009 — WP-013 assessment discovery
+
+2026-12-23T12:28:39Z PO → DEV, P0 Open, after PO-008 submission. DEC-060 releases design only. WP-011 synthetic IDs suffice. Produce a short versioned assessment/result and evidence proposal, decision questions, trace matrix and executable offline replay fixtures for CORE-001/010 and NFR-017/020. Cover all eight backlog states, provenance, check and input versions, timestamp, DNS perspective, confidence, historical versus current evidence, access and redaction. Show stable output on identical inputs, safe handling of missing, stale, unsupported and malformed evidence, and no resolution on execution failure. Include counterexamples and exact reproducible comparisons. WP-011 completion and PO approval before implementation.
+
+### COORD-20261223-PO-010 — Application image follow-up
+
+2026-12-23T12:28:39Z PO → DEV, P0 Open. On run 51328051146 completion reconcile both jobs against DEV-076, link retained reports and refresh WP-010 index and inventory gaps. On section 7 triggers or before candidate approval reassess both copies per PO-002 and DEC-063, with exact IDs, per-copy SBOM, raw scan hashes, database time, known misses, regression and rollback evidence. Propose fixes before changing pins. Do not wait on vendors to perform PO-008/009.
+
+For PO-008–010 work serially. Return revision, commands, environment, outcomes including skips, inventory and operator impact. Carry DEC-063 into DEV technical records. No runtime, dependency, API, schema, live target, real data, exception, integration or release authority.
 
 ## 14. Maintenance rules
 
