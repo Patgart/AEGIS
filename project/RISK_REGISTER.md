@@ -194,6 +194,10 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-23 — Review of DEV-081–083
+
+[PO-011](AGENT_COORDINATION.md#coord-20261223-po-011--import-replay-and-image-review) and DEC-064. RSK-023 requires repeatable window evidence (F-081). No demonstrated runtime bypass. RSK-009/028 cover retained export fields after revocation (F-082). RSK-004/013/026 retain the risk of reordered evidence and incomplete observations changing current findings (F-083/084). F-085 affects confidence in the test evidence. DEV owns PO-012/013. RSK-018/021 remain open with per-build IDs, F-076 Low and a known scanner miss. Reassess at candidate or vendor change. No rating reduction, exception or risk acceptance.
+
 ### 2026-12-23 — Evidence review and import privacy
 
 [PO-007](AGENT_COORDINATION.md#coord-20261223-po-007--evidence-and-import-review), DEC-063. RSK-018/021 remain open. The wheel is in the merged SBOM but the scanner missed this CVE for it. DEV owns per-copy reassessment under PO-010. RSK-017 retains custody and staging exposure until verified recovery across supported platforms. F-077 and F-078 closed only in models. RSK-009 still covers existence inference via preview as well as export and lookup. DEV must address denial before lookup, bounded parsing and lossless tag validation under PO-008. No residual rating reduced or risk accepted.
