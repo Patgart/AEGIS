@@ -93,13 +93,17 @@ GLOBAL = frozenset(
         "settings.manage",
         "backup.manage",
         "system.health.view",
+        # DEC-061 W-6 (design only, PO-003): grants per-asset assessment authorisation (WP-011
+        # L2). Global, so organisation scope only (R4); never for service accounts (R10); the
+        # operation needs a fresh second factor (R13). Holding it grants no target access.
+        "scope.authorise",
     }
 )
 ALL = SCOPED | GLOBAL
 
 BUILTIN_ROLES: dict[str, frozenset[str]] = {
     "platform_administrator": ALL,
-    "security_administrator": SCOPED | {"audit.view", "system.health.view"},
+    "security_administrator": SCOPED | {"audit.view", "system.health.view", "scope.authorise"},
     "security_analyst": frozenset(
         {
             "domains.view",

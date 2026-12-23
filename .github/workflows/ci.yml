@@ -147,6 +147,7 @@ jobs:
       - name: WP-011 asset identity case matrix (COORD-20261222-PO-026; offline)
         run: |
           python3 -I -B ../docs/architecture/wp-011-evidence/check_cases.py
+          python3 -I -B ../docs/architecture/wp-011-evidence/f078_probe.py
           uv run --project ../backend ruff check ../docs/architecture/wp-011-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-011-evidence
 

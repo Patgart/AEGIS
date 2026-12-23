@@ -37,6 +37,11 @@ A closed registry in code: `resource.action`, each **scoped** (evaluated per dom
 - `jobs.view` / `jobs.cancel` match revision 5 exactly.
 - Search has no own permission: each result type is filtered by its view permission.
 - `aggregates.view` lets executive viewers see scores and counts without detail records.
+- `scope.authorise` (global; DEC-061 W-6, design only, added by DEV-078 for WP-011): grants
+  per-asset assessment authorisation. Organisation-scope bindings only (R4), in the platform and
+  security administrator built-in roles, never in the service-account subset (R10), and the
+  operation needs a fresh second factor (R13). It grants no target access by itself; wiring
+  waits for the registry and delegation review (GLB-05, GLB-06, VAL-40).
 
 ### 3.2 Roles
 

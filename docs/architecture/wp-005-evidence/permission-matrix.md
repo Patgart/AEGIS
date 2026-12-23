@@ -33,6 +33,7 @@ or missing). For collection paths the visible ids are listed.
 | `reports.export` | S, SA | x | x | x |  | x |  |  |
 | `reports.view` | S, SA | x | x | x | x | x | x |  |
 | `roles.manage` | G | x |  |  |  |  |  |  |
+| `scope.authorise` | G | x | x |  |  |  |  |  |
 | `service_accounts.manage` | G | x |  |  |  |  |  | x |
 | `settings.manage` | G | x |  |  |  |  |  |  |
 | `system.health.view` | G | x | x |  |  |  |  | x |
@@ -114,6 +115,8 @@ or missing). For collection paths the visible ids are listed.
 | GLB-02 | ADM-004 | admin | AUD-A | `audit.view` | (global) | — | 403 | — | global permission through a group-scope binding is never effective |
 | GLB-03 | ADM-005 | admin | INT | `service_accounts.manage` | (global) | — | 200 | — |  |
 | GLB-04 | ADM-005 | admin | SA-A | `service_accounts.manage` | (global) | — | 403 | — | a service account cannot manage service accounts |
+| GLB-05 | ADM-004, SEC-013 | admin | SECADM | `scope.authorise` | (global) | — | 200 | — | DEC-061 W-6: security administrator (organisation scope) holds scope.authorise |
+| GLB-06 | ADM-004, SEC-013 | admin | DM-A | `scope.authorise` | (global) | — | 403 | — | DEC-061 W-6: a domain manager does not; managing a domain is not authorising it |
 | CHG-01 | ADM-004, SEC-006 | change | AN-A | `findings.view` | list:finding | move D-A2 G-A->G-B | 200 | F-A1 | D-A2 moved to G-B: next request no longer lists it |
 | CHG-02 | SEC-006 | change | AN-B | `findings.view` | F-A2 | move D-A2 G-A->G-B | 200 | — | and the receiving group sees it |
 | CHG-03 | SEC-006 | change | AN-A | `reports.export` | X-A | move D-A2 G-A->G-B | 404 | — | stored export containing D-A2 is withheld after D-A2 left G-A |
@@ -143,8 +146,8 @@ or missing). For collection paths the visible ids are listed.
 
 | Requirement | Positive (expected 200 / change accepted) | Negative (401/403/404 / change refused) |
 |---|---|---|
-| ADM-004 | LIST-01, LIST-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-09, DET-01, DET-07, UI-01, GLB-01, CHG-01, OVL-01, ROLE-01, MIG-01, VAL-05, VAL-08, VAL-11, VAL-17, VAL-18, VAL-20, VAL-24 | AUTH-02, DENY-01, DENY-02, DENY-03, DENY-04, DENY-05, LIST-06, UI-02, UI-03, GLB-02, CHG-05, CHG-08, ROLE-02, MIG-02, MIG-03, MIG-04, VAL-01, VAL-04, VAL-06, VAL-07, VAL-09, VAL-10, VAL-15, VAL-16, VAL-21, VAL-22, VAL-23, VAL-25, VAL-26, VAL-27, VAL-29, VAL-30, VAL-31 |
-| ADM-005 | LIST-07, EXP-05, JOB-09, GLB-03, LATER-01, LATER-02, LATER-03, F059-02, VAL-19, VAL-32 | AUTH-04, AUTH-05, AUTH-06, AUTH-07, DET-06, EXP-06, JOB-10, EVD-06, GLB-04, CHG-06, CHG-09, F059-01, VAL-02, VAL-03, VAL-12, VAL-13, VAL-14, VAL-28, VAL-33, VAL-34, VAL-35, VAL-36, VAL-37, VAL-38, VAL-39 |
+| ADM-004 | LIST-01, LIST-02, LIST-03, LIST-04, LIST-05, LIST-08, LIST-09, DET-01, DET-07, UI-01, GLB-01, GLB-05, CHG-01, OVL-01, ROLE-01, MIG-01, VAL-05, VAL-08, VAL-11, VAL-17, VAL-18, VAL-20, VAL-24 | AUTH-02, DENY-01, DENY-02, DENY-03, DENY-04, DENY-05, LIST-06, UI-02, UI-03, GLB-02, GLB-06, CHG-05, CHG-08, ROLE-02, MIG-02, MIG-03, MIG-04, VAL-01, VAL-04, VAL-06, VAL-07, VAL-09, VAL-10, VAL-15, VAL-16, VAL-21, VAL-22, VAL-23, VAL-25, VAL-26, VAL-27, VAL-29, VAL-30, VAL-31 |
+| ADM-005 | LIST-07, EXP-05, JOB-09, GLB-03, LATER-01, LATER-02, LATER-03, F059-02, VAL-19, VAL-32 | AUTH-04, AUTH-05, AUTH-06, AUTH-07, DET-06, EXP-06, JOB-10, EVD-06, GLB-04, CHG-06, CHG-09, F059-01, VAL-02, VAL-03, VAL-12, VAL-13, VAL-14, VAL-28, VAL-33, VAL-34, VAL-35, VAL-36, VAL-37, VAL-38, VAL-39, VAL-40 |
 | SEC-006 | LIST-01, LIST-02, LIST-05, LIST-07, LIST-08, SRCH-01, SRCH-02, EXP-01, EXP-02, EXP-05, EXP-07, AGG-01, AGG-02, AGG-03, AGG-07, JOB-01, JOB-02, JOB-03, JOB-04, JOB-06, JOB-09, JOB-11, EVD-01, EVD-05, CHG-01, CHG-02, CHG-04, OVL-01, OVL-02, OVL-04, LATER-01, LATER-02, LATER-03, F059-02, ROLE-01 | DENY-01, DENY-02, LIST-06, DET-02, DET-03, DET-04, DET-05, DET-06, DET-08, SRCH-03, SRCH-04, EXP-03, EXP-04, EXP-06, EXP-08, AGG-04, AGG-05, AGG-06, JOB-05, JOB-07, JOB-08, JOB-10, EVD-02, EVD-03, EVD-04, EVD-06, CHG-03, CHG-09, OVL-03, F059-01, ROLE-02, VAL-09, VAL-10, VAL-23 |
 | SEC-007 | LIST-07 | AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05, AUTH-06, AUTH-07, CHG-06, CHG-07, MIG-03, MIG-04 |
 
@@ -191,3 +194,4 @@ or missing). For collection paths the visible ids are listed.
 | VAL-37 | ADM-005 | ADMIN | token reissue for the deactivated SA-OFF | refused |
 | VAL-38 | ADM-005 | ADMIN-STALE | second factor 30 min old: token reissue for SA-A | refused |
 | VAL-39 | ADM-005 | SA-A | a service account issues a token (not a user session) | refused |
+| VAL-40 | ADM-005, SEC-013 | ADMIN | DEC-061 W-6: service account bound to a role with scope.authorise | refused |

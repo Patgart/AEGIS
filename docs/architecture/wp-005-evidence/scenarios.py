@@ -26,6 +26,7 @@ def base_world() -> World:
     roles["finding_reader"] = fs("findings.view")  # a custom role (R11 checked separately)
     roles["sa_reader"] = fs("findings.view", "evidence.view", "reports.export", "jobs.view")
     roles["sa_admin_attempt"] = fs("findings.view", "users.manage")
+    roles["sa_authorise_attempt"] = fs("assets.view", "scope.authorise")
     roles["role_manager"] = fs("roles.manage")
     roles["user_manager"] = fs("users.manage")
     org = Binding("platform_administrator", ORG)
@@ -303,6 +304,10 @@ SCENARIOS: list[Scenario] = [
     S("GLB-03", (ADM5,), "admin", "INT", "service_accounts.manage", None, 200),
     S("GLB-04", (ADM5,), "admin", "SA-A", "service_accounts.manage", None, 403,
       note="a service account cannot manage service accounts"),
+    S("GLB-05", (ADM4, "SEC-013"), "admin", "SECADM", "scope.authorise", None, 200,
+      note="DEC-061 W-6: security administrator (organisation scope) holds scope.authorise"),
+    S("GLB-06", (ADM4, "SEC-013"), "admin", "DM-A", "scope.authorise", None, 403,
+      note="DEC-061 W-6: a domain manager does not; managing a domain is not authorising it"),
     # --- changes between requests (R9) -------------------------------------------------------
     S("CHG-01", (ADM4, SEC6), "change", "AN-A", "findings.view", "list:finding", 200, fs("F-A1"),
       note="D-A2 moved to G-B: next request no longer lists it",
@@ -483,4 +488,7 @@ CHANGES: list[Change] = [
            lambda w: m.issue_token(w, "ADMIN-STALE", "SA-A", 30), True),
     Change("VAL-39", (ADM5,), "SA-A", "a service account issues a token (not a user session)",
            lambda w: m.issue_token(w, "SA-A", "SA-A", 30), True),
+    Change("VAL-40", (ADM5, "SEC-013"), "ADMIN",
+           "DEC-061 W-6: service account bound to a role with scope.authorise",
+           bind("ADMIN", "SA-A", "sa_authorise_attempt", ORG), True),
 ]

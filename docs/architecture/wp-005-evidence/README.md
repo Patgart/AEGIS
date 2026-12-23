@@ -18,6 +18,12 @@ Run (from this directory): `python3 -I -B check_matrix.py` (exit 0 on PASS); `--
 
 Recorded result DEV-055 (Python 3.13.18, [log](logs/check-matrix.txt)): 96 scenarios, 39 changes, 135/135 agree, refused changes leave the state unchanged, traceability PASS, mutations caught: any-of visibility (9), global permission through group scope (1), no capability check (28), role edit without holder revalidation (6), non-atomic role edit (9), issuer authority from current members (3), no fresh second factor (4), token replacement without the issuer check (1), blanket promotion (3), cached authorisation (11); overall PASS. Regenerating with `--write` gives no diff.
 
+DEV-078 (DEC-061 W-6, COORD-20261223-PO-003): `scope.authorise` added to the registry as a
+global permission (platform and security administrator roles, not in the service-account
+subset); scenarios GLB-05 (security administrator 200), GLB-06 (domain manager 403) and change
+VAL-40 (service account bound to a role with it: refused). 98 scenarios, 40 changes, 138/138
+agree, all ten mutation controls caught, matrix regenerated ([log](logs/check-matrix.txt)).
+
 DEV-052 result for comparison: 81 scenarios, 11 changes, 92/92, four mutations.
 
 Limits: the model and the expectations were written by the same author, so a shared

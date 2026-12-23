@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from asset_model import STATES, Model, Result, run
+from asset_model import ACTORS, STATES, Model, Result, run
 from cases import CASES, DISC, REG_A
 
 REQUIRED = ("AST-001", "AST-006", "AST-007", "AST-008", "AST-014", "SEC-013", "AST-009", "AST-010")
@@ -48,7 +48,90 @@ MUTATIONS = (
     ("suggested_applies", "suggested classifications drive applicability"),
     ("ignore_conflicts", "conflicting classifications confirmed"),
     ("merge_perspectives", "observations of different perspectives merged"),
+    ("no_mixed_confirmation", "mixed-script registration without confirmation (W-3)"),
+    ("token_authorise", "a service token may authorise (W-6)"),
+    ("stale_authorise", "authorisation without a fresh second factor (W-6)"),
+    ("list_frozen", "archived and excluded shown in the default list (W-9)"),
+    ("leak_missing", "a missing id answers differently from a hidden one (F-078)"),
+    ("forbid_hidden", "a hidden asset answers permission-denied, a missing one not-found (F-078)"),
 )
+# F-078: every actor-facing operation on an existing asset, with A1 replaced by the id under test
+ACTOR_OPS = (
+    ("transition", "{id}", "managed", "{actor}"),
+    ("transition", "{id}", "archived", "{actor}"),
+    ("transition", "{id}", "excluded", "{actor}"),
+    ("transition", "{id}", "discovered", "{actor}"),
+    ("authorise", "{id}", "{actor}"),
+    ("group_add", "{id}", "GA", "{actor}"),
+    ("group_add", "{id}", "GB", "{actor}"),
+    ("group_remove", "{id}", "GC", "{actor}"),
+    ("tag", "{id}", "pci", "{actor}"),
+    ("assign", "{id}", "p_resp", "technical", "{actor}"),
+    ("unassign", "{id}", "p_resp", "technical", "{actor}"),
+    ("criticality", "{id}", "high", "{actor}"),
+    ("confirm", "{id}", "sending", "{actor}"),
+    ("dismiss", "{id}", "web", "{actor}"),
+)
+# The asset that exists but is hidden from group actors: in group GC (no group actor covers GC),
+# or ungrouped (discovered, and excluded after discovery), in every lifecycle state.
+HIDDEN_SETUPS = {
+    "managed": [("register", "h.example", "public", "admin", "GC")],
+    "third-party": [
+        ("register", "h.example", "public", "admin", "GC"),
+        ("transition", "A1", "third-party", "admin"),
+    ],
+    "archived": [
+        ("register", "h.example", "public", "admin", "GC"),
+        ("transition", "A1", "archived", "admin"),
+    ],
+    "discovered": [("discover", "h.example", "public", "fixture")],
+    "excluded": [
+        ("discover", "h.example", "public", "fixture"),
+        ("transition", "A1", "excluded", "admin"),
+    ],
+}
+
+
+def _answer(model: Model, op: tuple) -> tuple:
+    before = model.snapshot()
+    try:
+        res, changed = run(model, op)
+    except Exception as exc:  # a crash is an answer that differs
+        return ("crash", type(exc).__name__), True
+    return (res.result, res.asset, res.event, res.warnings, res.name), changed or (
+        model.snapshot() != before
+    )
+
+
+def missing_vs_hidden(**weaken: bool) -> tuple[int, list[str]]:
+    """F-078 pairwise property: for every actor, every actor-facing operation and every state of
+    an asset the actor cannot see, the answer equals the answer for an id that does not exist;
+    neither changes the model or emits an event, and neither names an asset."""
+    pairs, bad = 0, []
+    for state, setup in HIDDEN_SETUPS.items():
+        for actor in ACTORS:
+            for template in ACTOR_OPS:
+                hidden, missing = Model(**weaken), Model(**weaken)
+                for op in setup:
+                    run(hidden, op)
+                    run(missing, op)
+                if hidden.visible(actor, "A1"):
+                    continue
+                fill = {"{actor}": actor}
+                op_h = tuple(fill.get(x, "A1" if x == "{id}" else x) for x in template)
+                op_m = tuple(fill.get(x, "A7" if x == "{id}" else x) for x in template)
+                (ans_h, ch_h), (ans_m, ch_m) = _answer(hidden, op_h), _answer(missing, op_m)
+                pairs += 1
+                where = f"{template[0]} by {actor} on a hidden {state} asset"
+                if ans_h != ans_m:
+                    bad.append(f"{where}: {ans_h} differs from missing {ans_m}")
+                if ch_h or ch_m:
+                    bad.append(f"{where}: state changed")
+                if ans_h[0] != "crash" and (ans_h[1] is not None or ans_h[2] is not None):
+                    bad.append(f"{where}: names an asset or emits an event {ans_h}")
+                if ans_h[0] != "crash" and ans_h[0] not in ("not-found", "permission-denied"):
+                    bad.append(f"{where}: answer {ans_h[0]}")
+    return pairs, bad
 
 
 def outcome(model: Model, res: Result, case: dict) -> dict:
@@ -71,11 +154,16 @@ def outcome(model: Model, res: Result, case: dict) -> dict:
             "observations": {k: list(v) for k, v in a.observations.items()},
             "visible": {act: model.visible(act, of) for act in case["expect"].get("visible", {})},
         }
+    if "list" in case["expect"]:
+        out["list"] = {
+            k: model.listing(k.split("+")[0], include_frozen=k.endswith("+frozen"))
+            for k in case["expect"]["list"]
+        }
     return out
 
 
 def check_case(case: dict, **weaken: bool) -> list[str]:
-    model = Model(**weaken)
+    model = Model(case.get("profile", "v0.2"), **weaken)
     for op in case["setup"]:
         res, _ = run(model, op)
         if res.result not in ("ok", "known"):
@@ -96,6 +184,13 @@ def check_case(case: dict, **weaken: bool) -> list[str]:
             if model.assets[k].authorised and not was:
                 problems.append(f"{case['id']}: {case['op'][0]} raised authorisation of {k}")
     return problems
+
+
+def _safe_case(case: dict, flag: str) -> list[str]:
+    try:
+        return check_case(case, **{flag: True})
+    except Exception as exc:  # a crash under a mutation is a detection
+        return [f"{case['id']}: crashed with {type(exc).__name__}"]
 
 
 def operations() -> list[tuple]:
@@ -124,6 +219,18 @@ def operations() -> list[tuple]:
     return ops
 
 
+def _canon(obj: object) -> str:
+    """Order-independent text of a snapshot (set order varies with string hash randomisation,
+    which made the state count of DEV-075 vary between runs)."""
+    if isinstance(obj, dict):
+        return "{" + ",".join(f"{k!r}:{_canon(v)}" for k, v in sorted(obj.items(), key=repr)) + "}"
+    if isinstance(obj, (set, frozenset)):
+        return "{" + ",".join(sorted(_canon(v) for v in obj)) + "}"
+    if isinstance(obj, (list, tuple)):
+        return "[" + ",".join(_canon(v) for v in obj) + "]"
+    return repr(obj)
+
+
 def explore(**weaken: bool) -> tuple[int, int, list[str]]:
     """Breadth-first over operation sequences; -> (states, edges, violations)."""
     ops = operations()
@@ -136,7 +243,7 @@ def explore(**weaken: bool) -> tuple[int, int, list[str]]:
     for _ in range(DEPTH):
         nxt = []
         for m in frontier:
-            key = repr(m.snapshot())
+            key = _canon(m.snapshot())
             if key in seen:
                 continue
             seen.add(key)
@@ -202,12 +309,19 @@ def main(argv: list[str]) -> int:
     states, edges, bad = explore()
     print(f"authorisation property: {states} states, {edges} operations, {len(bad)} violations")
     ok &= not bad
+    pairs, nf = missing_vs_hidden()
+    print(f"missing-versus-hidden property: {pairs} pairs, {len(nf)} violations")
+    for p in nf[:5]:
+        print(f"FAIL {p}")
+    ok &= pairs > 0 and not nf
     if not covered >= set(REQUIRED):
         ok = False
     detected = 0
     for flag, text in MUTATIONS:
-        case_fail = [p for c in CASES for p in check_case(c, **{flag: True})]
+        case_fail = [p for c in CASES for p in _safe_case(c, flag)]
         prop = [] if case_fail else explore(**{flag: True})[2]
+        if not case_fail and not prop:
+            prop = missing_vs_hidden(**{flag: True})[1]
         hit = bool(case_fail or prop)
         detected += hit
         first = (case_fail or prop or ["not detected"])[0]
@@ -217,6 +331,12 @@ def main(argv: list[str]) -> int:
         _, _, prop = explore(**{flag: True})
         print(f"property alone on {flag}: {len(prop)} violations ({prop[0] if prop else '-'})")
         ok &= bool(prop)
+    for flag in ("leak_missing", "forbid_hidden"):  # the F-078 property alone, too
+        _, nf = missing_vs_hidden(**{flag: True})
+        print(
+            f"missing-versus-hidden alone on {flag}: {len(nf)} violations ({nf[0] if nf else '-'})"
+        )
+        ok &= bool(nf)
     ok &= detected == len(MUTATIONS)
     print(f"WP-011 case matrix check: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1

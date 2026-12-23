@@ -1,0 +1,27 @@
+# DEV-078 F-078 + DEC-061 (COORD-20261223-PO-003), 2026-12-23T10:19:38Z, Linux x86_64, Python 3.13.18
+# DEV-075 model of 1929cb6: git show 1929cb6:docs/architecture/wp-011-evidence/asset_model.py > /tmp/old_asset_model.py
+$ python3 -I -B docs/architecture/wp-011-evidence/f078_probe.py /tmp/old_asset_model.py
+DIFFERENT tag pci mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+DIFFERENT transition archived mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+DIFFERENT authorise mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+control   authorise admin: hidden A1 -> ('ok', 'A1', 'assessment.authorised', True); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+control   transition archived admin: hidden A1 -> ('ok', 'A1', 'asset.archived', True); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+DIFFERENT group_add GB mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+DIFFERENT criticality high mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+DIFFERENT assign p_resp technical mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+DIFFERENT confirm sending mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('exception', 'KeyError', "KeyError('A9')")
+0/7 operations answer a missing and a hidden asset alike
+exit=0
+
+$ python3 -I -B docs/architecture/wp-011-evidence/f078_probe.py
+same      tag pci mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('not-found', None, None, False)
+same      transition archived mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('not-found', None, None, False)
+same      authorise mgr_b: hidden A1 -> ('permission-denied', None, None, False); missing A9 -> ('permission-denied', None, None, False)
+control   authorise admin: hidden A1 -> ('ok', 'A1', 'assessment.authorised', True); missing A9 -> ('not-found', None, None, False)
+control   transition archived admin: hidden A1 -> ('ok', 'A1', 'asset.archived', True); missing A9 -> ('not-found', None, None, False)
+same      group_add GB mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('not-found', None, None, False)
+same      criticality high mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('not-found', None, None, False)
+same      assign p_resp technical mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('not-found', None, None, False)
+same      confirm sending mgr_b: hidden A1 -> ('not-found', None, None, False); missing A9 -> ('not-found', None, None, False)
+7/7 operations answer a missing and a hidden asset alike
+exit=0
