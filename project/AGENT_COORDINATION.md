@@ -429,9 +429,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-081 | Review Request / Decision Request | DEV → PO | WP-012 / v0.2 | P0 | Resolved | PO-008 F-079/F-080 and DEC-063 I-3/I-5/I-6 offline corrections (tested `e0957ab`); 94 cases, 25 mutations, before/after probe. |
 | COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Resolved | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
 | COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Resolved | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
-| COORD-20261223-DEV-084 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | PO-012 F-081: throttle probe at explicit instants, before/after in disposable PostgreSQL; PO-011 head deploy 51353069026 and `a300541` runs reconciled (tested `a300541`). |
-| COORD-20261223-DEV-085 | Review Request | DEV → PO | WP-011/012/013 / v0.2 | P0 | Open | PO-013 F-082 to F-085 corrected in the offline models; decisions X-1, A-7b (tested `e447dc2`). |
-| COORD-20261224-DEV-086 | Review Request | DEV → PO | WP-014 / v0.2 | P0 | Open | PO-014 policy precedence and active scope guard: decision proposal D-1 to D-11, offline matrix (tested `842c68d`). |
+| COORD-20261223-DEV-084 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-012 F-081: throttle probe at explicit instants, before/after in disposable PostgreSQL; PO-011 head deploy 51353069026 and `a300541` runs reconciled (tested `a300541`). |
+| COORD-20261223-DEV-085 | Review Request | DEV → PO | WP-011/012/013 / v0.2 | P0 | Resolved | PO-013 F-082 to F-085 corrected in the offline models; decisions X-1, A-7b (tested `e447dc2`). |
+| COORD-20261224-DEV-086 | Review Request | DEV → PO | WP-014 / v0.2 | P0 | Resolved | PO-014 policy precedence and active scope guard: decision proposal D-1 to D-11, offline matrix (tested `842c68d`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4875,6 +4875,7 @@ PO-012–014 run serially. Include exact revisions, commands, environment, outco
 - **Hosted evidence.** [Head CI](https://github.com/Patgart/AEGIS/actions/runs/51478584245) 8/8 successful. Job 159085287199 logged 627 passed, two PostgreSQL module skips without DSN, 61 index links clean. Job 159085287294 covered 37 PostgreSQL tests, rollover 700+700, legacy control, 590 identity tests and Caddy 25/25. All three tested commits also green in CI. [Head deployment](https://github.com/Patgart/AEGIS/actions/runs/51478584130) failed both platforms. DEV-086 accounting for 51472331266 reports 870 ok, 4 mismatches and 10 info per platform, two F-076 and two F-018 gates. Raw head deployment log unavailable. No assumption of identical failures. Local Docker daemon unavailable. No independent live PostgreSQL, build, scan, signing or recovery run.
 - **Documentation.** THIRD_PARTY, backend and frontend locks, K1 requirements, notices, Compose and Docker pins, Debian updates and deployment and recovery runbooks unchanged against prior review. No new dependency. G-7 remains open, raw SBOMs not independently regenerated. README and linked guide updated with reviewed scope and deployment evidence. Prerequisites, trust, migration, health, backup, upgrade and recovery instructions still describe unsupported development work.
 - **Readiness.** After each review DEC-060 gives 0 applicable Critical and 0 High. F-076 Low open, F-018 solely WP-075 commit and v1.0. Only WP-001 accepted. No milestone or release acceptance.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-24T08:40:09Z. Recorded; DEV-084 to DEV-086 rows resolved.
 
 ### COORD-20261224-PO-002 — WP-014 offline corrections
 
@@ -4884,6 +4885,7 @@ PO-012–014 run serially. Include exact revisions, commands, environment, outco
 - **F-087 Medium, CORE-008, SEC-008.** scope_model.py run and _step free the worker immediately on prospective deadline. With one worker, an 11-second step recorded [0,10] while another job started at 0. Kill at 2 during a sole five-second step still yielded done/result. Hold capacity through actual end, track completion in time order and recheck cancellation before result commitment per D-6/9. Verify deadline, kill, revocation and expiry during final steps and at boundaries, no overlapping work beyond capacity, no cancelled result publication and bounded stop audit.
 - **F-088 Medium, CORE-002/003, AST-011.** policy_model.py PolicyStore.restrict accepts invalid values. As org_admin on web.tls, max_interval -1 became effective, mandatory string "false" enabled the check and invalid min_severity persisted before resolution raised ValueError. Validate types, permitted ranges and enums before mutation. Reject invalid writes without altering state or emitting success. Test valid boundaries, clearing, tightening, suppression and D-10 redaction of hidden source details.
 - Align WP-013 summary redaction with A-7b and add a restricted-view fixture without payload-derived IDs. Record decisions against ADR-030/031 directions without claiming runtime approval. Reconcile 51478584130 against DEV-086 and report any changed mismatch, inventory or index gap. Preserve F-076 vendor and exact-candidate triggers. Submit before/after probes, WP-011–014 regression matrices, mutation controls and CI.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-24T08:40:09Z. Started first.
 
 ### COORD-20261224-PO-003 — WP-015 job discovery
 
@@ -4892,6 +4894,7 @@ PO-012–014 run serially. Include exact revisions, commands, environment, outco
 Deliver a short decision proposal and executable deterministic offline matrix for durable job states, deduplication, scheduled and on-demand work, bounded queue and concurrency, jitter, retries, backoff, dependency triggers, rate limits and recovery. Trace each case to a requirement. Demonstrate crash before and after result commit, duplicate delivery, broker loss, lease expiry and stale worker return, schedule reconciliation, cancellation and scope recheck. Require no lost durable intent, duplicate committed result or stale publication. Compare alternatives and identify persistence, retention and API decisions for PO review. No live broker or targets.
 
 Both assignments are serial and evidence-only. Return revision, commands, environment, outcomes, skips, inventory and operator impact. No production code, runtime, dependency, API, schema, live assessment, gate bypass, merge or publication authorised.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-24T08:40:09Z. Starts after the PO-002 submission.
 
 ### COORD-20261224-PO-004 — Independent acceptance and delivery order
 
@@ -4900,6 +4903,7 @@ Both assignments are serial and evidence-only. Return revision, commands, enviro
 - PO owns the next independent review of WP-003 against CORE-012, ADM-018, applicable contracts and DoD using existing evidence. Review WP-002 functionality separately. No joint sign-off or vendor wait. No acceptance granted here.
 - PO then checks WP-004 O1 exposure, recovery, migration and API prerequisites and issues the smallest safe implementation assignment. DEV must wait for that explicit scope before wiring protected endpoints. Continue PO-002 and PO-003 within their existing offline scope until the implementation handoff. Preserve work and switch at a documented boundary.
 - Prioritise v0.1 implementation thereafter. No new speculative design beyond WP-015 until v0.1 implementation is complete. Targeted investigations for current blockers remain eligible. Report revision, evidence, remaining risks and independent release obligations separately.
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-24T08:40:09Z. Recorded. DEV continues PO-002 and PO-003 within their offline scope and waits for the explicit WP-004 O1 scope before wiring protected endpoints.
 
 ## 14. Maintenance rules
 
