@@ -119,8 +119,16 @@ network is recorded, attached, exempted or removed.
   proxy-check, `/readyz`, protected 404.
 
 Local runs (Docker 29.9.3, IPv4, amd64, fixture releases from `aegis-app-test:b07d2cda8107`,
-harness [local-section87.sh](f091/harness/local-section87.sh)): see
-[f091/logs](f091/logs/) for the Compose 5.7.1 and 2.38.2 summaries.
+harness [local-section87.sh](f091/harness/local-section87.sh)): section 87 with cases A–P,
+297 steps, 297 ok, 0 mismatches on Compose 2.38.2
+([summary](f091/logs/local-section87-compose-2.38.2-summary.txt),
+[cases O and P](f091/logs/local-section87-compose-2.38.2-cases-O-P.log)) and on Compose 5.7.1
+([summary](f091/logs/local-section87-compose-5.7.1-summary.txt),
+[cases O and P](f091/logs/local-section87-compose-5.7.1-cases-O-P.log)). Two earlier 5.7.1 runs
+found test defects only, both corrected before these runs: case C/D expected the edge replacement
+in D although the one-off command of C already performs it; case O1 started from `f1`, so `ffail`
+applied `fx_upgrade` before its failing migration and the gate correctly answered
+`RESTORE_REQUIRED` instead of the intended `PREVIOUS_EXACT`; `fmanaged` now carries f2's image, and its attachment check read a Compose label instead of the live network IDs.
 
 Hosted runs (amd64 and arm64, IPv4 and dual stack, Compose 2.38.2 on the runners, both OpenSSL
 SBOM/scan checks): [dev-093.md](../../../deploy-accounting/dev-093.md).
