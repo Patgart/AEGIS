@@ -129,15 +129,18 @@ jobs:
           fi
           cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/f091-f092/logs/probe-before.txt | head -n -1) "$RUNNER_TEMP/probe-before.txt"
 
-      - name: WP-004 F-093 readiness recovery evidence cases (COORD-20261224-PO-011; deterministic worker model, no engine)
+      - name: WP-004 F-093 readiness recovery evidence cases (COORD-20261224-PO-013 item 1; helper main() in a synthetic world, no engine)
         run: |
           set -euo pipefail
           python3 -I -B ../deploy/tests/f064-readiness-test.py
-          # the earlier procedure (stop at the first 200) must still fail, exactly as recorded
-          if python3 -I -B ../deploy/tests/f064-readiness-test.py --legacy > "$RUNNER_TEMP/f093-before.txt"; then
-            echo "the earlier readiness procedure unexpectedly passes"; exit 1
+          # the DEV-092 helper (807a920) must still fail the same cases, exactly as recorded
+          old=807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d
+          git cat-file -e "$old" 2>/dev/null || git fetch -q --no-tags --depth 1 origin "$old"
+          git show "$old:deploy/tests/f064-readiness.py" > "$RUNNER_TEMP/f064-readiness-dev092.py"
+          if python3 -I -B ../deploy/tests/f064-readiness-test.py --impl "$RUNNER_TEMP/f064-readiness-dev092.py" > "$RUNNER_TEMP/f093-before.txt"; then
+            echo "the DEV-092 readiness helper unexpectedly passes"; exit 1
           fi
-          cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/dec070-f093/logs/f093-before.txt | head -n -1) "$RUNNER_TEMP/f093-before.txt"
+          cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/po013/f093/logs/f093-before-807a920.txt | head -n -1) "$RUNNER_TEMP/f093-before.txt"
 
       - name: WP-004 F-073 edge allocation and header guard cases (COORD-20261222-PO-025)
         run: |

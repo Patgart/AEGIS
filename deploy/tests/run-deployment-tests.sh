@@ -836,9 +836,10 @@ f064_probe(){ local i; for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert 
 step f064_probe
 step docker start "$PA-db-1"
 # F-093: worker-local readiness; a 200 from one worker says nothing about another. Bounded /readyz
-# requests continue until every worker that logged the outage has logged its recovery (or fail with
-# the events seen); then the F-064 limits. Cases: deploy/tests/f064-readiness-test.py
-f064_ready(){ python3 -I -B "$REPO/deploy/tests/f064-readiness.py" wait --container "$PA-app-1" --attempts 60 --pause 1 \
+# requests continue until one attempt has curl exit 0 with HTTP 200, a successful log read and every
+# outage recovered (PO-013: per-call timeouts, overall deadline; failed reads never count; or fail
+# with the events seen); then the F-064 limits. Cases: deploy/tests/f064-readiness-test.py
+f064_ready(){ python3 -I -B "$REPO/deploy/tests/f064-readiness.py" wait --container "$PA-app-1" --attempts 60 --pause 1 --deadline 120 --call-timeout 10 \
   --curl --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" "https://aegis.test:$PORTA/readyz"; }
 step f064_ready
 step status_is 200 /api/v1/meta
