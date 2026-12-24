@@ -131,6 +131,15 @@ restarts the database container with another release's database image.
   selection is rewritten only if it differs, `docker compose up` leaves running services
   running, and the journal is archived. There is no second restore or cutover, and writes made
   after the services started are kept;
+- failing during finalization after the release selection (DEC-070 option A, resolve
+  forward), for example a refused edge network or a live edge difference at the start: the
+  command fails (exit 5 for a refusal, 1 for a live difference), the journal stays at
+  `finalizing`, the marker stays closed and the selected release and database stay selected; the
+  services do not run until the cause is fixed. There is no automatic return to the previous
+  release. Fix what the message names (for example remove a foreign container from the edge
+  network), then run `aegisctl resolve` again; every retry while the cause remains fails the same
+  way and changes nothing. The journal closes only when the start succeeds; no migration,
+  restore or selection is repeated (suite section 87 case N);
 - interrupted after the journal was marked closed: it is archived (exit as the outcome);
 - interrupted during a restore (`restoring`, `recovery-gate`): the attempt's database is
   recorded as abandoned and never selected; the update returns to `restore-required` (exit 3)

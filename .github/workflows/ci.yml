@@ -98,7 +98,7 @@ jobs:
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
         working-directory: deploy
         run: |
-          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py tests/edge-probe.py tests/edge-ownership-probe.py)
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py tests/edge-probe.py tests/edge-ownership-probe.py tests/f064-readiness.py tests/f064-readiness-test.py)
           uv run --project ../backend ruff check "${deploy_py[@]}"
           uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
@@ -128,6 +128,16 @@ jobs:
             echo "the DEV-089 installer unexpectedly passes"; exit 1
           fi
           cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/f091-f092/logs/probe-before.txt | head -n -1) "$RUNNER_TEMP/probe-before.txt"
+
+      - name: WP-004 F-093 readiness recovery evidence cases (COORD-20261224-PO-011; deterministic worker model, no engine)
+        run: |
+          set -euo pipefail
+          python3 -I -B ../deploy/tests/f064-readiness-test.py
+          # the earlier procedure (stop at the first 200) must still fail, exactly as recorded
+          if python3 -I -B ../deploy/tests/f064-readiness-test.py --legacy > "$RUNNER_TEMP/f093-before.txt"; then
+            echo "the earlier readiness procedure unexpectedly passes"; exit 1
+          fi
+          cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/dec070-f093/logs/f093-before.txt | head -n -1) "$RUNNER_TEMP/f093-before.txt"
 
       - name: WP-004 F-073 edge allocation and header guard cases (COORD-20261222-PO-025)
         run: |

@@ -87,7 +87,13 @@ when it is provably this installation's:
   keeps serving. A live difference after a start fails the command (exit 1); `aegisctl start`
   reattaches a disconnected app or proxy. During an update this happens after the cutover: the
   journal stays at `finalizing` and `aegisctl resolve` repeats the start; it does not return to the
-  previous release by itself.
+  previous release (DEC-070 option A, resolve forward; see the update runbook, section 5).
+- Limits of the ownership evidence (F-091 open, COORD-20261224-PO-010): the record written by
+  this revision after a Compose command does not prove who created a network that appeared
+  during the command, including a failed command. Do not run anything else that creates Docker
+  networks under this installation's project name while `aegisctl` runs. A proposed correction
+  (networks created by `aegisctl` itself) awaits the PO's decision:
+  [f091-provenance](../architecture/wp-004-evidence/o1-proxy/f091-provenance/README.md).
 
 Recovery from a refusal: inspect the named network (`docker network inspect <name>`) and the
 containers it lists. If it belongs to something else, either remove that network yourself or give

@@ -1,0 +1,20 @@
+# $ compose-network-prototype.sh "<docker compose 2.38.2>"  (2026-12-24T20:06:50Z)
+compose: 2.38.2  engine: 29.9.3 (API 1.56)
+1. Compose-managed network, configuration changed (a label added) while a container uses it:
+ Network pa32197_edge  Removed
+ Network pa32197_edge  Creating
+ Network pa32197_edge  Created
+   before 5a4fadc3ad4a after f7a6d1827c69: recreated by Compose (config hash differs)
+2. An existing empty network with this project's Compose labels but another configuration:
+ Network pb20961_edge  Removed
+ Network pb20961_edge  Creating
+ Network pb20961_edge  Created
+   foreign e7db1bcd8e29 now 4b80ab5585de: REMOVED and replaced by Compose
+3. External network: Compose never creates, recreates or removes it:
+   up without the network: exit 1 (0 network(s) created)
+   up with the network created by the caller (7746c903ad23): exit 0
+   container on: pc23074_edge 7746c903ad23 10.199.7.2
+   after down: 1 network(s) with that ID
+4. Creating a name that exists fails (no second network, no adoption):
+   Error response from daemon: network with name pc23074_edge already exists
+   networks named pc23074_edge: 1

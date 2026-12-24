@@ -835,24 +835,11 @@ step docker stop "$PA-db-1"
 f064_probe(){ local i; for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w '%{http_code} ' "https://aegis.test:$PORTA/readyz"; sleep 1; done; echo; }
 step f064_probe
 step docker start "$PA-db-1"
-step bash -c "for i in \$(seq 30); do curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTA:127.0.0.1' --fail -o /dev/null 'https://aegis.test:$PORTA/readyz' && break; sleep 2; done; sleep 4"
-f064_ready(){ docker logs "$PA-app-1" 2>&1 | python3 -c '
-import json, sys
-ev = []
-for l in sys.stdin:
-    try:
-        o = json.loads(l)
-    except ValueError:
-        continue
-    if o.get("event") == "readiness.changed":
-        ev.append((o.get("previous"), o.get("state"), tuple(o.get("reasons") or ())))
-for e in ev:
-    print(e)
-down = [e for e in ev if e[1] == "not-ready"]
-up = [e for e in ev if e[0] == "not-ready" and e[1] == "ready"]
-ok = 1 <= len(down) <= 4 and all(e[2] == ("database-unavailable",) for e in down) and 1 <= len(up) <= 2 and len(ev) <= 8
-print(("PASS" if ok else "FAIL") + f" readiness changes: {len(down)} to not-ready, {len(up)} recoveries, {len(ev)} events in total")
-sys.exit(0 if ok else 1)'; }
+# F-093: worker-local readiness; a 200 from one worker says nothing about another. Bounded /readyz
+# requests continue until every worker that logged the outage has logged its recovery (or fail with
+# the events seen); then the F-064 limits. Cases: deploy/tests/f064-readiness-test.py
+f064_ready(){ python3 -I -B "$REPO/deploy/tests/f064-readiness.py" wait --container "$PA-app-1" --attempts 60 --pause 1 \
+  --curl --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" "https://aegis.test:$PORTA/readyz"; }
 step f064_ready
 step status_is 200 /api/v1/meta
 
@@ -1790,6 +1777,69 @@ step "=5" cy install fedge; step expect_in_log "Docker network ${PE}_[a-z]+ \([0
 step bash -c "[ \"\$(docker network ls -q --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\" = '$SNAP_L' ] && test ! -e '$HY/state/current.json' && echo 'first installation untouched; nothing installed'"
 step eget /readyz
 
+note "N (DEC-070 option A, COORD-20261224-PO-011 item 3): resolve-forward after cutover on a real update. A preflight refusal leaves the previous release serving and no journal; an update interrupted after the release selection meets a live edge failure (a foreign container on the edge network), keeps its finalizing journal and the closed marker through failed retries, and closes only after the operator repairs the edge, on the same release, database, marker, migrations and data, without another migration or restore"
+HZ="$WORK/home-edgez"; PZ="${PROJECT}edgez"; PORTZ=8450
+cz(){ python3 "$WORK/bootstrap/aegisctl" --home "$HZ" "$@"; }
+czf(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$HZ" "$@"; }
+zget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTZ:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTZ$p"; }
+zjson(){ python3 -c 'import json,sys
+try:
+    d = json.load(open(sys.argv[1]))
+except FileNotFoundError:
+    print("absent"); sys.exit(0)
+for k in sys.argv[2].split("."):
+    d = d.get(k) if isinstance(d, dict) else None
+print(d)' "$HZ/state/$1.json" "$2"; }
+zsql(){ docker exec -i "$PZ-db-1" psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "$1" -Atc "$2"; }
+# zstate <db>: release and database selected, every update marker, the applied migrations (and when),
+# the items, the databases on the server and the update evidence files: what must not change
+zstate(){ echo "release=$(zjson current release) db=$(zjson current db)"
+  echo "markers=$(zsql "$1" "select string_agg(update_id || ':' || coalesce(outcome, '<open>'), ',' order by created_at) from aegis_ops.update_marker")"
+  echo "migrations=$(zsql "$1" "select count(*) || ' ' || md5(string_agg(app || '.' || name || '@' || applied, ',' order by id)) from aegis.django_migrations")"
+  echo "items=$(zsql "$1" "select string_agg(name, ',' order by id) from aegis.fx_core_item")"
+  echo "databases=$(zsql postgres "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate")"
+  echo "evidence=$(cd "$HZ/evidence" && find . -type f ! -name journal.json | sort | tr '\n' ' ')"; }   # the closed journal is archived there
+step cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTZ" --project "$PZ" --ipv4-edge 10.174.104.0/24
+cp "$SCR/server.pem" "$HZ/certs/cert.pem"; cp "$SCR/server.key" "$HZ/certs/key.pem"; chown 10002:10002 "$HZ/certs/key.pem"; chmod 0400 "$HZ/certs/key.pem"
+for r in f1 fedge fnoappedge; do step cz release-add "$REL/$r"; done
+step cz install f1
+Z_DB0=$(zjson current db)
+step zsql "$Z_DB0" "insert into aegis.fx_core_item (name) values ('dec070-before-update') returning id"
+step zget /readyz
+note "N1: preflight refusal (target app not on the edge network): exit 5, no journal, f1 keeps serving"
+Z_PRE=$(zstate "$Z_DB0")
+step "=5" cz update fnoappedge; step expect_in_log "service app is not attached to the edge network"
+step bash -c "[ \"\$1\" = \"\$2\" ] && [ \"\$(python3 -c 'import os,sys;print(os.path.exists(sys.argv[1]))' '$HZ/state/journal.json')\" = False ] && echo 'no journal; release, database, markers, migrations, data and evidence unchanged'" _ "$Z_PRE" "$(zstate "$Z_DB0")"
+step zget /readyz
+step zget /items
+note "N2: the update f1 -> fedge (migrates fx_upgrade) is interrupted right after the release selection (marker closed, fedge and its database selected, services not yet started)"
+step "=137" czf kill:finalize-after-select update fedge
+step bash -c "[ '$(zjson journal step)' = finalizing ] && [ '$(zjson journal finalize.outcome)' = completed ] && [ '$(zjson current release)' = fedge ] && echo 'journal finalizing (outcome completed), fedge selected'"
+Z_DB=$(zjson current db)
+Z_SEL=$(zstate "$Z_DB")
+step zsql "$Z_DB" "select app, count(*) from aegis.django_migrations where app like 'fx_%' group by 1 order by 1"
+step bash -c "echo \"\$1\" | grep -E '^markers=.*:completed$' && echo \"\$1\" | grep -E '^items=.*,dec070-before-update$'" _ "$Z_SEL"
+note "N3: a live edge failure after the selection: a container outside the installation joins the edge network"
+step docker run -d --name "$PZ-intruder" --network "${PZ}_edge" --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 10001:10001 "$APP_TAG" python -c "import time; time.sleep(900)"
+step "=5" cz resolve; step expect_in_log "Docker network ${PZ}_edge \([0-9a-f]{12}\) cannot be attributed to this installation: 1 container\(s\) outside this installation use it \($PZ-intruder\)"
+step cz status
+step bash -c "[ '$(zjson journal step)' = finalizing ] && [ \"\$1\" = \"\$2\" ] && echo 'journal still finalizing; release, database, marker, migrations, data and evidence unchanged'" _ "$Z_SEL" "$(zstate "$Z_DB")"
+step '!0' zget /readyz
+note "N4: retry while the edge is still broken: refused again, nothing changes"
+step "=5" cz resolve; step expect_in_log "cannot be attributed to this installation"
+step "=5" cz start; step expect_in_log "update [0-9a-f-]+ is open at step 'finalizing'"
+step bash -c "[ '$(zjson journal step)' = finalizing ] && [ \"\$1\" = \"\$2\" ] && [ \"\$(docker inspect -f '{{.State.Running}}' '$PZ-intruder')\" = true ] && echo 'journal still finalizing; state unchanged; intruder untouched'" _ "$Z_SEL" "$(zstate "$Z_DB")"
+note "N5: the operator removes the foreign container; resolve finishes the same update forward and closes the journal"
+step docker rm -f "$PZ-intruder"
+step cz resolve; step expect_in_log "finalized: completed; release fedge on database $Z_DB running"
+step bash -c "[ '$(zjson journal step)' = absent ] && ls '$HZ'/evidence/*/journal.json && echo 'journal closed and archived with the update evidence'"
+step bash -c "[ \"\$1\" = \"\$2\" ] && echo 'same release, database, marker, migrations, data and evidence: no second migration, restore or selection'" _ "$Z_SEL" "$(zstate "$Z_DB")"
+step cz proxy-check; step expect_in_log '"live_problems": \[\]'
+step zget /readyz
+step zget /items
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTZ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTZ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step cz stop --all
+
 note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
 step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
 cp "$SCR/server.pem" "$HX/certs/cert.pem"; cp "$SCR/server.key" "$HX/certs/key.pem"; chown 10002:10002 "$HX/certs/key.pem"; chmod 0400 "$HX/certs/key.pem"
@@ -2165,7 +2215,7 @@ sys.exit(0 if mine else 1)' "$r" "$host" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex; do docker rm -f \$p-n2probe 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
@@ -2237,7 +2287,7 @@ step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-ope
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex; do docker rm -f \$p-n2probe 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 for f in "$LOGS"/[0-9][0-9]-*.log; do

@@ -5,7 +5,7 @@ ADR-034 D7 (DEC-029 D7 O1 decision, DEC-067): the reviewed edge allocator and ad
 `backend/identity/edge.py` (DEV-068, F-073 correction DEV-071) now drive the **product**
 installer, deployment bundle and Compose/Caddy rendering. DEV-089 was reviewed with Changes
 Requested (DEC-069: F-091, F-092); the corrections are in [f091-f092](f091-f092/README.md)
-(DEV-091, COORD-20261224-PO-009), submitted for PO review; not accepted.
+(DEV-091, COORD-20261224-PO-009), reviewed in COORD-20261224-PO-010: F-092 closed, F-091 open. DEV-092: [provenance design proposal](f091-provenance/README.md) awaiting PO decision; [DEC-070 option A and F-093 evidence](dec070-f093/README.md). Not accepted.
 
 Not part of this change (PO-006 item 2): no identity route or other protected route, no
 `AEGIS_CLIENT_ADDRESS` attestation or other application trust activation (the product app image
