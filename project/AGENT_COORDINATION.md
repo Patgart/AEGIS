@@ -426,6 +426,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-082 | Review Request / Decision Request | DEV → PO | WP-013 / v0.2 | P0 | Resolved | PO-009 WP-013 assessment result and evidence design (tested `633e806`): 25 replay fixtures, 8/8 states, 12 counterexamples; decisions A-1 to A-8. |
 | COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Resolved | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
 | COORD-20261223-DEV-084 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | PO-012 F-081: throttle probe at explicit instants, before/after in disposable PostgreSQL; PO-011 head deploy 51353069026 and `a300541` runs reconciled (tested `a300541`). |
+| COORD-20261223-DEV-085 | Review Request | DEV → PO | WP-011/012/013 / v0.2 | P0 | Open | PO-013 F-082 to F-085 corrected in the offline models; decisions X-1, A-7b (tested `e447dc2`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4738,6 +4739,77 @@ PO-012–014 run serially. Include exact revisions, commands, environment, outco
 - **Blockers and residual risks:** none known. The probe models the per-window cap only; production's separate budget table is covered by the backend identity tests.
 - **Rollback:** revert `a300541`.
 - **Next action and responsible role:** PO review of DEV-084; DEV continues PO-013.
+
+### COORD-20261223-DEV-085 — DEC-064 applied to WP-011/012/013: F-082, F-083, F-084, F-085 corrected in the offline models (PO-013)
+
+- **Created (UTC):** 2026-12-24T00:21:37Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-011, WP-012, WP-013 offline design / v0.2, [COORD-20261223-PO-013](#coord-20261223-po-013--offline-model-corrections). Design notes, reference models, fixtures, probes, logs and CI steps only: no product code, schema, API, dependency, runtime, real data or network traffic.
+- **Related IDs:** F-082, F-083, F-084, F-085, DEC-064 (I-3b, I-3c, I-8, A-1 to A-8), DEC-063, AST-001/002/006/015, SEC-006/013, CORE-001/010, NFR-017/020, DOD-024/032
+- **Revision / branch / PR:** **tested revision** `e447dc2d2d46b66a2f1dd0118b775ecef94177287fd4bfa69826fd1e78844faf`; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Parent: DEV-084 handoff `ee1e25f`. "Before" is the tree at `a300541` (DEV-081/082 models, unchanged since), extracted with `git archive a300541 docs/architecture`.
+- **WP-011 (DEC-064 I-3b, I-3c, I-8):** [design note revision 3](../docs/architecture/WP-011-asset-identity-design.md#43-duplicates-i4), [evidence](../docs/architecture/wp-011-evidence/README.md).
+  - Registration needs organisation-wide view and manage. Anyone else gets `permission-denied` right after the capability check, before validation, confirmation or lookup: absent, hidden, own visible, invalid and mixed-script names alike, no event, no change (RG-01 to RG-05, ID-20, ID-26, GR-02). Scoped management of visible assets is unchanged (RG-05).
+  - New property: 480 scoped registration requests, 0 violations. Mutation `scoped_registration` (the DEV-078/081 path) replaces `leak_duplicate` (unreachable) and is detected (280 violations by the property alone).
+  - 93/93 cases (88 + 5), authorisation property 1,153 states / 36,896 operations, missing-versus-hidden 490 pairs, 24/24 mutations.
+- **WP-012 (F-082; DEC-064 I-3b, I-3c, I-8):** [design note revision 3](../docs/architecture/WP-012-import-and-inventory-design.md), [evidence](../docs/architecture/wp-012-evidence/README.md).
+  - Import: permission is checked before the file is parsed. A scoped importer is `refused`/`permission-denied` in every mode, including preview, for every input (hidden, absent, own visible, invalid, header-only, malformed), with no row results, no pending rows and no event. Submissions, review and `review-required` are removed.
+  - F-082: a stored export is bound to one authorised snapshot (anchors and the released `groups` value of every row). Retrieval re-checks both permissions (also for an empty export), view and export over every anchor, and visibility of every released group. Any difference answers `not-found` like a missing or foreign id and records nothing.
+  - Cases EX-16 (PO case), EX-17 (complete loss), EX-18 (unchanged), EX-19 to EX-21 (empty export), EX-22 (hidden versus missing); IR-01 to IR-07, IR-20 to IR-25 rewritten for uniform refusal.
+  - 101/101 cases, all properties 0 violations (G2 now every scoped importer with 8 inputs × 3 modes; X now every membership, view and export change for full and empty exports), 24/24 mutations: `no_field_recheck` (DEV-081 anchor-only re-check) added; `leak_group` and `leak_hidden_name` retired because DEC-064 makes their rules unreachable (kept in the model as defence in depth).
+- **WP-013 (F-083, F-084; DEC-064 A-1 to A-8):** [design note revision 2](../docs/architecture/WP-013-assessment-evidence-design.md), [evidence](../docs/architecture/wp-013-evidence/README.md).
+  - C0 strict canonical form (no floats, sets, tuples, non-string keys, out-of-range integers; refused, not coerced). Result contract `aegis.assessment.v2` with `required`, `covered` and frozen `inputs` (policy digest, asset-context digest, input evidence digests). Evidence stored as received bytes.
+  - F-083: strict decoding before any field is read; unattributable records (None, null, arrays, invalid UTF-8, floats) are ignored without error; only records of this query, kind and a required perspective observed by `as_of` are inputs; invalid ties resolved by a fixed severity order; replay from frozen references (policy and classification changes covered).
+  - F-084 / A-4, A-6: required perspectives and coverage; conflicting usable states UNKNOWN low; a favourable observation without full coverage is UNKNOWN `coverage-incomplete`; adverse states preserved; ERROR only when nothing usable and something failed. Findings ledger: only aggregates apply; historical and duplicate results change nothing; only a current, fully covered PASS resolves; reopening keeps the resolved finding; unverified after 7 days without a usable result.
+  - A-2: freshness per check version (1.0.0 24 h, 1.1.0 1 h). A-7: redacted view without digests or input references; unavailable evidence explicit; anchor re-checked at view; digest correlation through result ids demonstrated (AC-08) and returned as decision A-7b.
+  - 45/45 fixtures (25 → 45; golden ids re-recorded, all changed by the v2 contract), 14 finding sequences, 5 replay cases, 8 access cases, 8/8 states; properties D, R (224), I (8 noise records per fixture), F (22,764 sequences against an oracle), P, C, A: 0 failures; 21/21 counterexamples (6 re-introduce DEV-082 behaviour).
+- **F-085:** `check_cases.py` (WP-012) and `check_replay.py` now run their seeded children with `-s -B` and an environment holding only `PYTHONHASHSEED` and `PYTHONIOENCODING` (plus `SYSTEMROOT` on Windows): no `PYTHONPATH`, startup file or user site can add an import path. A control (`--hash-probe`) shows the seed takes effect: seed 0 twice gives the same hash with randomisation off, seed 1 another. Every WP-011/012/013 script reconfigures stdout to UTF-8 with LF. New CI step compares the committed matrices under UTF-8 and cp1252 output encodings and runs the probes under cp1252.
+- **Before / after (every case):**
+
+  | Case | Before (`a300541`) | After |
+  |---|---|---|
+  | WP-012 F-082 PO case: A1 in GA and GB exported by `mgr_ab`, view reduced to GA | retrieved, groups `GA GB` | `not-found` |
+  | WP-012 F-082 view withdrawn (complete loss) | `not-found` | `not-found` |
+  | WP-012 F-082 access unchanged | retrieved, groups `GA GB` | retrieved, groups `GA GB` |
+  | WP-012 F-082 empty export, access unchanged | retrieved, 0 rows | retrieved, 0 rows |
+  | WP-012 F-082 empty export, export permission withdrawn | retrieved, 0 rows | `not-found` |
+  | WP-012 F-082 empty export, view withdrawn | retrieved, 0 rows | `not-found` |
+  | WP-012 F-082 never-issued id (missing) | `not-found` | `not-found` (same answer as hidden) |
+  | WP-012 I-3b scoped import of a hidden name, preview / atomic / valid-only | `review-required`; atomic and valid-only stored 1 pending row and `import.submitted` | `refused permission-denied`, no rows, no pending row, no event (all three modes) |
+  | WP-012 I-3b scoped import of an absent name, three modes | as above | as above |
+  | WP-012 I-3b scoped import of an own visible name, three modes | `duplicate`, `import.completed` | `refused permission-denied`, nothing recorded |
+  | WP-012 I-3b scoped import of malformed CSV | `malformed-csv` (parsed before permission) | `refused permission-denied` (permission first) |
+  | WP-011/012 I-8 single registration by a scoped manager, hidden / absent name | `name-unavailable` / `ok` | `permission-denied` / `permission-denied` |
+  | WP-011 scoped management of a visible asset | `ok` | `ok` (unchanged) |
+  | WP-013 F-083 west unsupported and malformed at 90, east PASS at 80, both orders | UNKNOWN `perspective-conflict`, one id | UNKNOWN `coverage-incomplete`, one id |
+  | WP-013 F-083 the same two west records alone, both orders | `evidence-unsupported` 35158943… vs `evidence-malformed` 6f8df3f3… (order decides) | `evidence-malformed`, one id 31ec1578… |
+  | WP-013 F-083 east and west PASS at 80 plus a malformed west record at 110 (later than as_of) | PASS, unchanged | PASS, unchanged (later record isolated) |
+  | WP-013 F-083 east PASS alone | PASS medium | UNKNOWN `coverage-incomplete` |
+  | WP-013 F-083 east PASS plus malformed west at 110 | UNKNOWN `perspective-conflict` (later record leaked in) | UNKNOWN `coverage-incomplete`, same id as east alone |
+  | WP-013 F-083 `Evidence(None)` beside east and west | `AttributeError` | ignored; PASS, same id as without it |
+  | WP-013 F-084 open FAIL, then an earlier PASS (as_of 85) | finding resolved | open (historical) |
+  | WP-013 F-084 then east PASS + west timeout | resolved | open (ERROR perspective, coverage incomplete) |
+  | WP-013 F-084 then east PASS + west missing | resolved | open |
+  | WP-013 F-084 then east and west PASS | resolved | resolved |
+  | F-085 `-I` with `PYTHONHASHSEED=0`, three runs | three different hashes (randomisation on) | children with `-s -B`: seed 0 twice equal (randomisation off), seed 1 differs |
+  | F-085 `po008_probe.py` under cp1252 output | exit 1 (`UnicodeEncodeError`, U+FF1D) | exit 0, committed bytes |
+  | F-085 WP-012 `check_cases.py --markdown` under cp1252 | exit 1 (U+FF1D) | identical to the committed matrix |
+  | F-085 WP-011 `check_cases.py --markdown` under cp1252 | exit 1 (U+0301) | identical to the committed matrix |
+  | F-085 WP-011 `f078_probe.py`, WP-013 `check_replay.py` under cp1252 | exit 0 (ASCII output) | exit 0, UTF-8 reconfigured |
+
+  Logs: [WP-012 before](../docs/architecture/wp-012-evidence/logs/po013-probe-before.txt) / [after](../docs/architecture/wp-012-evidence/logs/po013-probe.txt); [WP-013 before](../docs/architecture/wp-013-evidence/logs/po013-probe-before.txt) / [after](../docs/architecture/wp-013-evidence/logs/po013-probe.txt); [F-085 before](../docs/architecture/wp-013-evidence/logs/f085-before.txt) / [after](../docs/architecture/wp-013-evidence/logs/f085-after.txt). Every new or changed hand-written case fails against the corrected rule's mutation (detected counts in the check logs).
+- **Third-party inventory / operator impact:** none. No dependency, image or runtime change; THIRD_PARTY.md unchanged; no operator procedure changes (the notes list what the operator guide will need at implementation).
+- **Tests executed:**
+  - Local (Linux x86_64, Python 3.13.18, standard library only): WP-005 `check_matrix.py` PASS and `repair/check_repair.py` PASS (both with `-X warn_default_encoding -W error::EncodingWarning`); WP-010 `check_index.py` PASS; WP-011 `check_cases.py` PASS; WP-012 `check_cases.py` PASS, `po008_probe.py`, `po013_probe.py`; WP-013 `check_replay.py` PASS, `po013_probe.py`; the WP-011/012/013 checks also with `EncodingWarning` as error; the F-085 encoding comparison (utf-8, cp1252, ascii) identical; `ruff check` and `ruff format --check` (backend configuration) on the three evidence directories clean.
+  - Hosted: ci [51466033342](https://github.com/Patgart/AEGIS/actions/runs/51466033342) (push) and 51466040880, 51466040153 (pull request): all jobs success. Backend checks jobs (159043211704 and the two PR jobs): WP-011 PASS, WP-012 PASS with `po013_probe.py`, WP-013 PASS with `po013_probe.py`, the new F-085 encoding step PASS (matrices identical under utf-8 and cp1252, probes run under cp1252), ruff clean, seed control effective in both checkers; 627 passed, 2 skipped (`AEGIS_TEST_PG_DSN` only in the contention job). Contention jobs 159043211104, 159043240297, 159043237556: 33 of 33 steps success, none skipped (37 contention, 590 identity, throttle probe PASS). Deploy: [dev-085.md](../docs/architecture/deploy-accounting/dev-085.md): runs 51466033307 (push), 51466040849 and 51466040137: 870 ok, the 4 known mismatches, 10 info on all six jobs; sections and normalised scan lines identical to `a300541`; new app image IDs; no new finding.
+- **Not run / skipped:** no product code or test, no PostgreSQL, no Windows host (cp1252 simulated through `PYTHONIOENCODING`); the I-3 per-row rules for invisible groups and hidden names are unreachable under DEC-064 and only kept as defence in depth.
+- **Decisions needed (PO):**
+  - **X-1 (WP-012).** Retrieve a stored export whose data changed but whose released values are all still authorised (modelled, EX-12), or refuse it.
+  - **A-7b (WP-013).** Digest correlation through result ids: opaque handles for viewers without `evidence.view`, installation-keyed ids, or accepted risk for public DNS payloads.
+  - Confirm the DEV interpretations A-4a, A-4b, C3a, C2a and A-6a (WP-013 section 7).
+- **Blockers and residual risks:** the models are specification aids; implementation needs PO design approval and WP-011 completion. Retired mutations (`leak_group`, `leak_hidden_name`) reduce the WP-012 mutation count from 25 to 24 (one added).
+- **Rollback:** revert `e447dc2`.
+- **Next action and responsible role:** PO review of DEV-085; DEV starts PO-014 (WP-014 design).
 
 ## 14. Maintenance rules
 
