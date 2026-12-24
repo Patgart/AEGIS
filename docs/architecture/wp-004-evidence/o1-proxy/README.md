@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-# WP-004 O1 proxy integration (DEV-089, COORD-20261224-PO-006)
+# WP-004 O1 proxy integration (DEV-089, COORD-20261224-PO-006; corrected in DEV-091)
 
 ADR-034 D7 (DEC-029 D7 O1 decision, DEC-067): the reviewed edge allocator and adapt guard of
 `backend/identity/edge.py` (DEV-068, F-073 correction DEV-071) now drive the **product**
-installer, deployment bundle and Compose/Caddy rendering. Submitted for PO review; not accepted.
+installer, deployment bundle and Compose/Caddy rendering. DEV-089 was reviewed with Changes
+Requested (DEC-069: F-091, F-092); the corrections are in [f091-f092](f091-f092/README.md)
+(DEV-091, COORD-20261224-PO-009), submitted for PO review; not accepted.
 
 Not part of this change (PO-006 item 2): no identity route or other protected route, no
 `AEGIS_CLIENT_ADDRESS` attestation or other application trust activation (the product app image
@@ -20,10 +22,10 @@ CSRF, migration/recovery, C-15i and the PO contract lock.
 | Plan | `Install.edge_settings` | Gateway network + 1, Caddy network + 2, Docker's range the upper half; app `AEGIS_PROXY_PEERS`/`AEGIS_PROXY_EDGE_SUBNETS` from the same plan; Caddy `AEGIS_CLIENT_TRUST` (`relay` only with validated ranges, otherwise `none`). |
 | Compose | `deploy/bundle/compose.yaml`, `compose.ipv6.yaml` | Edge `ipam` and Caddy's `ipv4_address`/`ipv6_address` only from variables `aegisctl` sets (`:?` refuses a missing one); the app gets the pair; no app port. |
 | Caddy | `deploy/bundle/caddy/Caddyfile`, `trust-none.caddy`, `trust-relay.caddy` | `header_up X-Aegis-Client-Ip {client_ip}`; `X-Forwarded-Host {host}`; trust snippet imported by `AEGIS_CLIENT_TRUST`: none, or `trusted_proxies static <ranges>` + `trusted_proxies_strict`. |
-| Collision check | `Install.taken_networks` | Every other Docker network, every host route (procfs; default routes and routes inside the own edge network excepted) and the relay ranges; unreadable sources refuse. |
-| Effective check | `Install.edge_effective` (install preflight, update preflight with the previous release still serving, every start, `proxy-check`) | `docker compose config` must equal the plan (ipam, internal, IPv6 flag, only Caddy with a fixed edge address, app pair, no app port, proxy trust values) and `caddy adapt` of the bundle's Caddyfile in the pinned Caddy image (offline, read-only, all capabilities dropped, uid 10002) must pass `edge.check_adapted`. Refusal = exit 5, nothing changed. |
-| Live check | `Install.edge_running_problems` after `up` | Live IPAM and Caddy's addresses equal the plan, else the start fails (an update then rolls back). |
-| Edge transition | `Install.settle_edge_network` (before one-off app containers and `up`) | When the release to run declares another layout and no running container uses the network: remove it and the project's stopped containers referencing it; Compose recreates them. |
+| Collision check | `Install.taken_networks` | Every other Docker network, every host route (procfs; default routes and routes inside the own edge network excepted) and the relay ranges; unreadable sources refuse. Since DEV-091 the own edge network is excepted only by its attributed ID; a network under its name that is not this installation's refuses (F-091). |
+| Effective check | `Install.edge_effective` (install preflight, update preflight with the previous release still serving, every start, `proxy-check`) | `docker compose config` must equal the plan (ipam, internal, IPv6 flag, only Caddy with a fixed edge address, app pair, no app port, proxy trust values) and `caddy adapt` of the bundle's Caddyfile in the pinned Caddy image (offline, read-only, all capabilities dropped, uid 10002) must pass `edge.check_adapted`. Refusal = exit 5, nothing changed. Since DEV-091: first every existing project network must be attributable (F-091), and app and proxy must both be attached to `edge` (F-092). |
+| Live check | `Install.edge_running_problems` after `up` | Live IPAM and Caddy's addresses equal the plan, else the start fails. Since DEV-091 also: the network is this installation's, and the running proxy and app are members of that network ID (F-092). Correction of the DEV-089 text: a live failure after an update's cutover does not roll back; the journal stays at `finalizing` for `aegisctl resolve`. |
+| Edge transition | `Install.settle_edge_network` (before one-off app containers and `up`) | When the release to run declares another layout and no running container uses the network: remove it and the project's stopped containers referencing it; Compose recreates them. Since DEV-091 only an attributed network, its ID checked again, and only this installation's stopped containers, all by ID (F-091). |
 | Diagnostics | `aegisctl proxy-check` | Read-only: plan, app pair, client trust, relay ranges, live comparison (exit 1 on a live difference, 5 for a release without plan). |
 
 ## 2. Evidence (deployment suite, amd64 and arm64)

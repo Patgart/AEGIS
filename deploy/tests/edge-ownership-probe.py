@@ -356,6 +356,29 @@ def cases(ctl: Any, root: Path) -> list[tuple[str, str, bool, str]]:
         "EO-6", "own recorded network equal to the plan: kept, not a collision", ok, f"settle={settle[0]} taken={taken}"
     )
 
+    # EO-7: the installation's own containers recreated with an operator Compose overlay after the
+    # release bundle (suite section 37) still belong to it; a container whose first Compose file is
+    # not a bundle of this installation (overlay first, or a bundle of another home) does not.
+    results = []
+    for tag, first, expect in (("own", "bundle", "ok"), ("overlay-first", "overlay", "Refused")):
+        w = World(ctl, root, f"eo7-{tag}")
+        nid = w.docker.network("aegis_edge", w.planned(), labels)
+        lab = w.labels()
+        bundle_file = lab["com.docker.compose.project.config_files"]
+        overlay = str(root / f"eo7-{tag}-overlay.yaml")
+        files = [bundle_file, overlay] if first == "bundle" else [overlay, bundle_file]
+        lab["com.docker.compose.project.config_files"] = ",".join(files)
+        w.docker.container("aegis-app-1", lab, True, {nid: "172.30.0.3"})
+        settle = attempt(lambda w=w: w.inst.settle_edge_network(w.ctx))
+        results.append((tag, settle[0], expect, w.docker.mutations()))
+    ok = all(got == exp and not muts for _, got, exp, muts in results)
+    record(
+        "EO-7",
+        "bundle first plus operator overlay: own; overlay first: refused",
+        ok,
+        " ".join(f"{t}={g}" for t, g, _, _ in results),
+    )
+
     # F-092: effective configuration without the app's edge attachment, IPv4 and dual stack.
     for v6 in (False, True):
         w = World(ctl, root, f"ea-{int(v6)}", ipv6=v6)

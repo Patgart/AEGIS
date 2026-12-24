@@ -725,7 +725,8 @@ class Install:
     # commands created it (state/networks.json), or, for a network from before that record (an
     # earlier aegisctl), it carries Compose's labels for this project and network and is used
     # only, and at least once, by containers of this installation: Compose labels that name this
-    # installation's home as working directory and only bundle files under its releases. Anything
+    # installation's home as working directory and a bundle under its releases as the first
+    # Compose file. Anything
     # else (foreign, unlabelled, shared with another installation or container, replaced under a
     # recorded name) is refused before it is reused, ignored as a collision or removed.
 
@@ -794,9 +795,11 @@ class Install:
             return False
         if labels.get("com.docker.compose.project.working_dir") != str(self.home):
             return False
+        # The first Compose file must be a release bundle of this installation; files after it are
+        # overlays its operator added (aegisctl itself adds none).
         files = [f for f in labels.get("com.docker.compose.project.config_files", "").split(",") if f]
         root = str(self.releases) + os.sep
-        return bool(files) and all(f.startswith(root) and os.sep + ".." + os.sep not in f for f in files)
+        return bool(files) and files[0].startswith(root) and os.sep + ".." + os.sep not in files[0]
 
     def owned_network(
         self,
