@@ -21,10 +21,12 @@ _APPS = {
     "fnonatomic": [*_R2, "fx_nonatomic"],
     "fslow": [*_R2, "fx_slow"],
     # PO-006 edge integration: f2's apps and migrations, each shipped with its own bundle
-    # (fedge: the product bundle; fbadcaddy / fbadedge: deliberately broken proxy configuration).
+    # (fedge: the product bundle; fbadcaddy / fbadedge / fnoappedge: deliberately broken proxy
+    # configuration).
     "fedge": _R2,
     "fbadcaddy": _R2,
     "fbadedge": _R2,
+    "fnoappedge": _R2,
 }
 INSTALLED_APPS = [*_PRODUCT_APPS, *(f"aegis_fixture.{a}" for a in _APPS[RELEASE])]
 # A corrected release ships corrected migration files under the same names.

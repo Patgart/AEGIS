@@ -1,0 +1,1345 @@
+### 87-edge-integration — started 2026-12-24T17:56:57Z
+# WP-004 O1 proxy integration (COORD-20261224-PO-006, ADR-034 D7): the installer plans the edge network from the signed bundle's aegis_edge.py (= backend/identity/edge.py), verifies the effective Compose and adapted Caddy configuration before every start, update and install, and the live addresses after it. Its own installation (integrated mode) from a release that predates the integration; no identity route, application trust or migration is added.
+--- [2026-12-24T17:56:57Z] $ ce init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w87/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8447 --project lt87edge --ipv4-edge 10.174.98.0/24
+[aegisctl 2026-12-24T17:56:57Z] initialised /tmp/lt/w87/home-edge; add the certificate source to /tmp/lt/w87/home-edge/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:56:57Z] $ ce release-add /tmp/fx2/f2pre
+[aegisctl 2026-12-24T17:56:57Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:56:58Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:56:59Z] release f2 verified from staged copies: signature, image sha256:d703d6e5a89b, bundle, artifact
+[aegisctl 2026-12-24T17:56:59Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:56:59Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:56:59Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:56:59Z] $ ce release-add /tmp/fx2/fedge
+[aegisctl 2026-12-24T17:56:59Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:57:00Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:01Z] release fedge verified from staged copies: signature, image sha256:f44c0f516cc3, bundle, artifact
+[aegisctl 2026-12-24T17:57:01Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:57:01Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:57:01Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:01Z] $ ce release-add /tmp/fx2/fbadcaddy
+[aegisctl 2026-12-24T17:57:01Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:57:02Z] WARNING: release fbadcaddy is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:03Z] release fbadcaddy verified from staged copies: signature, image sha256:f20fe9fc566d, bundle, artifact
+[aegisctl 2026-12-24T17:57:03Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:57:03Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:57:03Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:03Z] $ ce release-add /tmp/fx2/fbadedge
+[aegisctl 2026-12-24T17:57:03Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:57:04Z] WARNING: release fbadedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:05Z] release fbadedge verified from staged copies: signature, image sha256:a05c880357f1, bundle, artifact
+[aegisctl 2026-12-24T17:57:05Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:57:05Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:57:05Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:05Z] $ ce release-add /tmp/fx2/fnoappedge
+[aegisctl 2026-12-24T17:57:05Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:57:06Z] WARNING: release fnoappedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:07Z] release fnoappedge verified from staged copies: signature, image sha256:d5a19b92956d, bundle, artifact
+[aegisctl 2026-12-24T17:57:07Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:57:07Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:57:07Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:07Z] $ ce release-add /tmp/fx2/ffail
+[aegisctl 2026-12-24T17:57:07Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:57:08Z] WARNING: release ffail is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:09Z] release ffail verified from staged copies: signature, image sha256:fac45ce796ec, bundle, artifact
+[aegisctl 2026-12-24T17:57:09Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:57:09Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:57:09Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:09Z] $ bash -c tar -tf '/tmp/fx2/f2pre/bundle.tar' | grep -c aegis_edge.py; tar -tf '/tmp/fx2/fedge/bundle.tar' | grep -x aegis_edge.py
+0
+aegis_edge.py
+--- exit=0 expected==0 ok
+# A: an installation from before the integration (f2pre registers as f2: no edge plan, Docker-assigned edge subnet)
+--- [2026-12-24T17:57:09Z] $ ce install f2
+[aegisctl 2026-12-24T17:57:09Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:10Z] install preflight: release f2 has no edge plan (bundle from before PO-006); started as released
+ Network lt87edge_backend  Creating
+ Network lt87edge_backend  Created
+ Volume "lt87edge_dbdata"  Creating
+ Volume "lt87edge_dbdata"  Created
+ Container lt87edge-db-1  Creating
+ Container lt87edge-db-1  Created
+ Container lt87edge-db-1  Starting
+ Container lt87edge-db-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-db-1  Healthy
+[aegisctl 2026-12-24T17:57:13Z] network lt87edge_backend (4a06bce6f8ba) created and recorded for this installation
+[aegisctl 2026-12-24T17:57:13Z] database ready; running the locked migration job
+ Container lt87edge-db-1  Running
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_core
+Running migrations:
+  Applying fx_core.0001_initial... OK
+integrity recorded fx_core.0001_initial 2a2ac284c3e7
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_upgrade
+Running migrations:
+  Applying fx_upgrade.0001_initial... OK
+integrity recorded fx_upgrade.0001_initial 91de490faa88
+migration lock released
+[aegisctl 2026-12-24T17:57:15Z] start: release f2 has no edge plan (bundle from before PO-006); started as released
+ Network lt87edge_edge  Creating
+ Network lt87edge_edge  Created
+ Network lt87edge_ingress  Creating
+ Network lt87edge_ingress  Created
+ Volume "lt87edge_caddyconfig"  Creating
+ Volume "lt87edge_caddyconfig"  Created
+ Volume "lt87edge_caddydata"  Creating
+ Volume "lt87edge_caddydata"  Created
+ Container lt87edge-proxy-init-1  Creating
+ Container lt87edge-db-1  Running
+ Container lt87edge-app-1  Creating
+ Container lt87edge-proxy-init-1  Created
+ Container lt87edge-app-1  Created
+ Container lt87edge-proxy-1  Creating
+ Container lt87edge-proxy-1  Created
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Healthy
+[aegisctl 2026-12-24T17:57:20Z] network lt87edge_edge (f3dc368818f2) created and recorded for this installation
+[aegisctl 2026-12-24T17:57:20Z] network lt87edge_ingress (4bf3b2a12e65) created and recorded for this installation
+[aegisctl 2026-12-24T17:57:20Z] installed release f2
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:20Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:57:20Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:21Z] proxy-check: release f2 has no edge plan (bundle from before PO-006); started as released
+[aegisctl 2026-12-24T17:57:21Z] REFUSED: release f2 has no edge plan
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:57:21Z] $ expect_in_log has no edge plan
+found: has no edge plan
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:21Z] $ edge_ipam lt87edge
+[{"Subnet":"172.19.0.0/16","Gateway":"172.19.0.1"}]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:21Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# B: a target whose Caddyfile drops the client-address overwrite, and one that puts Caddy on the gateway, are refused by the update preflight; nothing changes and the previous release keeps serving
+--- [2026-12-24T17:57:21Z] $ ce update fbadcaddy
+[aegisctl 2026-12-24T17:57:21Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:21Z] WARNING: release fbadcaddy is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:22Z] REFUSED: update preflight: effective proxy configuration refused: /apps/http/servers/srv0/routes/0/handle/0/routes/0/handle/1: X-Aegis-Client-Ip must be set to {client_ip} exactly once
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:57:22Z] $ expect_in_log X-Aegis-Client-Ip must be set to \{client_ip\} exactly once
+found: X-Aegis-Client-Ip must be set to \{client_ip\} exactly once
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:22Z] $ ce update fbadedge
+[aegisctl 2026-12-24T17:57:22Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:23Z] WARNING: release fbadedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:23Z] REFUSED: update preflight: effective proxy configuration refused: proxy edge address differs from the plan
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:57:23Z] $ expect_in_log proxy edge address differs from the plan
+found: proxy edge address differs from the plan
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:23Z] $ bash -c test ! -e '/tmp/lt/w87/home-edge/state/journal.json' && [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = f2 ] && echo 'no journal; f2 still selected'
+no journal; f2 still selected
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:23Z] $ bash -c [ '[{"Subnet":"172.19.0.0/16","Gateway":"172.19.0.1"}]' = "$(docker network inspect 'lt87edge_edge' --format '{{json .IPAM.Config}}')" ] && echo 'edge network unchanged'
+edge network unchanged
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:23Z] $ eget /items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma"]} http=200
+--- exit=0 expected==0 ok
+# C: a failed update (ffail) rolls back to the pre-integration release
+--- [2026-12-24T17:57:23Z] $ ce update ffail
+[aegisctl 2026-12-24T17:57:24Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:24Z] WARNING: release ffail is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:25Z] update preflight: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+[aegisctl 2026-12-24T17:57:25Z] update c706913c-4b94-4155-8a28-541ff0baec79: stopping-writers
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-app-1  Stopped
+[aegisctl 2026-12-24T17:57:26Z] update c706913c-4b94-4155-8a28-541ff0baec79: capturing
+[aegisctl 2026-12-24T17:57:28Z] update c706913c-4b94-4155-8a28-541ff0baec79: captured
+[aegisctl 2026-12-24T17:57:28Z] update c706913c-4b94-4155-8a28-541ff0baec79: migrating
+ Container lt87edge-db-1  Recreate
+ Container lt87edge-db-1  Recreated
+ Container lt87edge-db-1  Starting
+ Container lt87edge-db-1  Started
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_fail
+Running migrations:
+  Applying fx_fail.0001_initial...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 19, in <module>
+    main()
+    ~~~~^^
+  File "/app/manage.py", line 15, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 48, in handle
+    self._migrate(cur, runtime)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 85, in _migrate
+    call_command(
+    ~~~~~~~~~~~~^
+        "migrate", migration.app_label, migration.name, interactive=False, verbosity=1
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+[aegisctl 2026-12-24T17:57:32Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-24T17:57:32Z] stopping leftover proxy container 00a77c320966
+[aegisctl 2026-12-24T17:57:33Z] update c706913c-4b94-4155-8a28-541ff0baec79: gate
+[aegisctl 2026-12-24T17:57:33Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:33Z] WARNING: release ffail is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:34Z] edge network lt87edge_edge (f3dc368818f2) removed with 2 stopped container(s) of this installation: release ffail declares another layout; Compose recreates them
+[aegisctl 2026-12-24T17:57:35Z] network lt87edge_edge (22441c34c555) created and recorded for this installation
+{
+ "action": "previous release f2 may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "f2",
+ "reasons": [],
+ "release": "ffail",
+ "target_pending": [
+  "fx_fail.0001_initial"
+ ],
+ "update_id": "c706913c-4b94-4155-8a28-541ff0baec79"
+}
+[aegisctl 2026-12-24T17:57:35Z] allow decision: restarting previous release f2
+[aegisctl 2026-12-24T17:57:35Z] update c706913c-4b94-4155-8a28-541ff0baec79: finalizing
+[aegisctl 2026-12-24T17:57:35Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:36Z] WARNING: release ffail is a development build (test artifact)
+ Container lt87edge-db-1  Recreate
+ Container lt87edge-db-1  Recreated
+ Container lt87edge-db-1  Starting
+ Container lt87edge-db-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-db-1  Healthy
+[aegisctl 2026-12-24T17:57:40Z] start: release f2 has no edge plan (bundle from before PO-006); started as released
+[aegisctl 2026-12-24T17:57:40Z] edge network lt87edge_edge (22441c34c555) removed with 0 stopped container(s) of this installation: release f2 declares another layout; Compose recreates them
+ Network lt87edge_edge  Creating
+ Network lt87edge_edge  Created
+ Container lt87edge-db-1  Running
+ Container lt87edge-app-1  Creating
+ Container lt87edge-app-1  Created
+ Container lt87edge-proxy-1  Creating
+ Container lt87edge-proxy-1  Created
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-proxy-1  Healthy
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Healthy
+[aegisctl 2026-12-24T17:57:45Z] network lt87edge_edge (140a89b5f45f) created and recorded for this installation
+[aegisctl 2026-12-24T17:57:45Z] update c706913c-4b94-4155-8a28-541ff0baec79: closed
+[aegisctl 2026-12-24T17:57:45Z] update c706913c-4b94-4155-8a28-541ff0baec79 finalized: previous-allowed; release f2 on database aegis running
+--- exit=2 expected==2 ok
+--- [2026-12-24T17:57:45Z] $ expect_in_log "decision": "PREVIOUS_EXACT"
+found: "decision": "PREVIOUS_EXACT"
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:45Z] $ bash -c [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = f2 ] && echo 'f2 selected again'
+f2 selected again
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:45Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:45Z] $ eget /items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma"]} http=200
+--- exit=0 expected==0 ok
+# D: update to the integrated bundle: the edge network is recreated with the plan and Caddy takes the planned address. F-091 legacy transition: the ownership record is removed first, as after an installation by an aegisctl from before it; the networks are attributed by this installation's containers only, the old edge network is replaced (by aegisctl by ID, or by Compose) and the new one recorded
+--- [2026-12-24T17:57:45Z] $ python3 -c import json,sys;[print(k, v['id'][:12], v['how']) for k, v in sorted(json.load(open(sys.argv[1])).items())] /tmp/lt/w87/home-edge/state/networks.json
+lt87edge_backend 4a06bce6f8ba created by this installation's Compose command
+lt87edge_edge 140a89b5f45f created by this installation's Compose command
+lt87edge_ingress 4bf3b2a12e65 created by this installation's Compose command
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:45Z] $ rm /tmp/lt/w87/home-edge/state/networks.json
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:57:45Z] $ ce update fedge
+[aegisctl 2026-12-24T17:57:45Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:46Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:46Z] update preflight: network lt87edge_backend (4a06bce6f8ba) from before the ownership record attributed by 2 container(s) of this installation
+[aegisctl 2026-12-24T17:57:46Z] update preflight: network lt87edge_edge (140a89b5f45f) from before the ownership record attributed by 2 container(s) of this installation
+[aegisctl 2026-12-24T17:57:46Z] update preflight: network lt87edge_ingress (4bf3b2a12e65) from before the ownership record attributed by 1 container(s) of this installation
+[aegisctl 2026-12-24T17:57:47Z] update preflight: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+[aegisctl 2026-12-24T17:57:47Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c: stopping-writers
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-app-1  Stopped
+[aegisctl 2026-12-24T17:57:47Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c: capturing
+[aegisctl 2026-12-24T17:57:49Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c: captured
+[aegisctl 2026-12-24T17:57:49Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c: migrating
+ Container lt87edge-db-1  Recreate
+ Container lt87edge-db-1  Recreated
+ Container lt87edge-db-1  Starting
+ Container lt87edge-db-1  Started
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-24T17:57:54Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c: finalizing
+[aegisctl 2026-12-24T17:57:54Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-24T17:57:54Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edge-db-1  Running
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-db-1  Healthy
+[aegisctl 2026-12-24T17:57:56Z] start: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+ Container lt87edge-proxy-1  Stopping
+ Container lt87edge-proxy-1  Stopped
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-app-1  Stopped
+ Network lt87edge_edge  Removed
+ Network lt87edge_edge  Creating
+ Network lt87edge_edge  Created
+ Container lt87edge-db-1  Running
+ Container lt87edge-app-1  Recreate
+ Container lt87edge-app-1  Recreated
+ Container lt87edge-proxy-1  Recreate
+ Container lt87edge-proxy-1  Recreated
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-proxy-1  Healthy
+ Container lt87edge-proxy-init-1  Exited
+[aegisctl 2026-12-24T17:58:02Z] network lt87edge_edge (ff76568513fe) created and recorded for this installation
+[aegisctl 2026-12-24T17:58:02Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-24T17:58:02Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c: closed
+[aegisctl 2026-12-24T17:58:02Z] update 80c42a6a-f0f5-4f0f-9a4e-de2ac778522c finalized: completed; release fedge on database aegis running
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:02Z] $ expect_in_log network lt87edge_edge \(140a89b5f45f\) from before the ownership record attributed by [1-9][0-9]* container\(s\) of this installation
+found: network lt87edge_edge \(140a89b5f45f\) from before the ownership record attributed by [1-9][0-9]* container\(s\) of this installation
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:02Z] $ docker network inspect 140a89b5f45f8a2c2063834a414b5c039fe2b6041d21c43615911199d3c7dacc --format {{.Name}}
+
+Error response from daemon: network 140a89b5f45f8a2c2063834a414b5c039fe2b6041d21c43615911199d3c7dacc not found
+--- exit=1 expected=!0 ok
+--- [2026-12-24T17:58:02Z] $ expect_in_log network lt87edge_edge \([0-9a-f]{12}\) created and recorded for this installation
+found: network lt87edge_edge \([0-9a-f]{12}\) created and recorded for this installation
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:02Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:02Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:03Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ expect_in_log "live_problems": \[\]
+found: "live_problems": \[\]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ edge_ipam lt87edge
+[{"Subnet":"10.174.98.0/24","IPRange":"10.174.98.128/25","Gateway":"10.174.98.1"}]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ bash -c [ "$(docker network inspect 'lt87edge_edge' --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}} {{.IPRange}}{{end}}')" = '10.174.98.0/24 10.174.98.1 10.174.98.128/25' ] && echo 'planned edge network'
+planned edge network
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ docker inspect lt87edge-app-1 --format {{json .NetworkSettings.Networks}}
+{"lt87edge_backend":{"IPAMConfig":null,"Links":null,"Aliases":["lt87edge-app-1","app"],"DriverOpts":null,"GwPriority":0,"NetworkID":"4a06bce6f8ba10344ca6c756de22fbebd2c6f5b0853a9b32ee3433c544842ec6","EndpointID":"32934d42503ca8bff0a5eada90d9b6bb40dd8c3154ac31e464f40783ea645c01","Gateway":"","IPAddress":"172.18.0.3","MacAddress":"c2:cc:7a:37:58:53","IPPrefixLen":16,"IPv6Gateway":"","GlobalIPv6Address":"","GlobalIPv6PrefixLen":0,"DNSNames":["lt87edge-app-1","app","56df58146831"]},"lt87edge_edge":{"IPAMConfig":null,"Links":null,"Aliases":["lt87edge-app-1","app"],"DriverOpts":null,"GwPriority":0,"NetworkID":"ff76568513feb24dcd1c4aab99a91a780ac4fc02f9d022ee17fc6d14a8c6bff5","EndpointID":"bf3a3789856bcf97af0ac04b8981ac676dda5fa513ce0261ea6f79de6a804503","Gateway":"","IPAddress":"10.174.98.128","MacAddress":"1e:3d:5f:a3:e2:a2","IPPrefixLen":24,"IPv6Gateway":"","GlobalIPv6Address":"","GlobalIPv6PrefixLen":0,"DNSNames":["lt87edge-app-1","app","56df58146831"]}}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ python3 -c import ipaddress,json,subprocess,sys;n=json.loads(subprocess.run(['docker','inspect',sys.argv[1],'--format','{{json .NetworkSettings.Networks}}'],capture_output=True,text=True,check=True).stdout);a=ipaddress.ip_address(n[sys.argv[2]]['IPAddress']);print('app edge address',a);sys.exit(0 if a in ipaddress.ip_network('10.174.98.128/25') else 1) lt87edge-app-1 lt87edge_edge
+app edge address 10.174.98.128
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ bash -c docker inspect 'lt87edge-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^AEGIS_PROXY_(PEERS|EDGE_SUBNETS)=' | sort | tr '\n' ' ' | grep -qx 'AEGIS_PROXY_EDGE_SUBNETS=10.174.98.0/24 AEGIS_PROXY_PEERS=10.174.98.2 ' && echo 'app told the planned peer and subnet'
+app told the planned peer and subnet
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ bash -c docker port 'lt87edge-app-1' | grep .
+--- exit=1 expected=!0 ok
+--- [2026-12-24T17:58:03Z] $ check_whoami /tmp/lt/w87/scratch/whoami-edge.txt 10.174.98.2
+{"remote_addr": "10.174.98.2", "host": "aegis.test:8447", "secure_request": true, "headers": {"HTTP_X_FORWARDED_FOR": "172.20.0.1", "HTTP_X_FORWARDED_PROTO": "https", "HTTP_X_FORWARDED_HOST": "aegis.test", "HTTP_X_FORWARDED_PORT": null, "HTTP_FORWARDED": null, "HTTP_X_REAL_IP": null, "HTTP_X_AEGIS_CLIENT_IP": "172.20.0.1"}}
+PASS header sanitisation
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ eget /api/v1/meta
+{"api_version":"1","supported_versions":["1"],"deprecated_versions":[]} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:03Z] $ bash -c [ "$(curl -sS --noproxy '*' --cacert '/tmp/lt/w87/scratch/server-ca.pem' --resolve 'aegis.test:8447:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:8447/api/v1/session')" = 404 ] && echo 'PASS protected path still 404'
+PASS protected path still 404
+--- exit=0 expected==0 ok
+# E: N2 forged headers: a probe in the app's place records what Caddy forwards
+--- [2026-12-24T17:58:03Z] $ probe_n2 lt87edge 10.174.98.2
+{"peer": "10.174.98.2", "client_ip": ["172.20.0.1"], "xff": ["172.20.0.1"]}
+PASS N2: one X-Aegis-Client-Ip set by Caddy, forged values replaced; peer is the planned Caddy address
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:05Z] $ ce start
+[aegisctl 2026-12-24T17:58:05Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:06Z] start: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+ Container lt87edge-db-1  Running
+ Container lt87edge-app-1  Running
+ Container lt87edge-proxy-1  Running
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-proxy-1  Healthy
+ Container lt87edge-db-1  Healthy
+[aegisctl 2026-12-24T17:58:09Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:09Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# F: restart, proxy restart and proxy recreation keep the planned address
+--- [2026-12-24T17:58:09Z] $ ce stop
+[aegisctl 2026-12-24T17:58:09Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edge-proxy-1  Stopping
+ Container lt87edge-proxy-1  Stopped
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-app-1  Stopped
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:10Z] $ ce start
+[aegisctl 2026-12-24T17:58:10Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:11Z] start: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+ Container lt87edge-db-1  Running
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-proxy-1  Healthy
+[aegisctl 2026-12-24T17:58:16Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:16Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:16Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:17Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:17Z] $ expect_in_log "live_problems": \[\]
+found: "live_problems": \[\]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:17Z] $ docker restart lt87edge-proxy-1
+lt87edge-proxy-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:18Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:18Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:19Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:19Z] $ DE up -d --force-recreate --no-deps proxy
+ Container lt87edge-proxy-1  Recreate
+ Container lt87edge-proxy-1  Recreated
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:20Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:20Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:21Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:21Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# G: a failed update from the integrated release rolls back with the same plan
+--- [2026-12-24T17:58:21Z] $ ce update ffail
+[aegisctl 2026-12-24T17:58:21Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:22Z] WARNING: release ffail is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:22Z] update preflight: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+[aegisctl 2026-12-24T17:58:22Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: stopping-writers
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-app-1  Stopped
+[aegisctl 2026-12-24T17:58:23Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: capturing
+[aegisctl 2026-12-24T17:58:25Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: captured
+[aegisctl 2026-12-24T17:58:25Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: migrating
+ Container lt87edge-db-1  Recreate
+ Container lt87edge-db-1  Recreated
+ Container lt87edge-db-1  Starting
+ Container lt87edge-db-1  Started
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_fail
+Running migrations:
+  Applying fx_fail.0001_initial...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 19, in <module>
+    main()
+    ~~~~^^
+  File "/app/manage.py", line 15, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 48, in handle
+    self._migrate(cur, runtime)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 85, in _migrate
+    call_command(
+    ~~~~~~~~~~~~^
+        "migrate", migration.app_label, migration.name, interactive=False, verbosity=1
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+[aegisctl 2026-12-24T17:58:30Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-24T17:58:30Z] stopping leftover proxy container a86e973cd11a
+[aegisctl 2026-12-24T17:58:30Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: gate
+[aegisctl 2026-12-24T17:58:30Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:31Z] WARNING: release ffail is a development build (test artifact)
+{
+ "action": "previous release fedge may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "fedge",
+ "reasons": [],
+ "release": "ffail",
+ "target_pending": [
+  "fx_fail.0001_initial"
+ ],
+ "update_id": "64aea3c2-31ac-44a6-a416-2473dfde9a1e"
+}
+[aegisctl 2026-12-24T17:58:33Z] allow decision: restarting previous release fedge
+[aegisctl 2026-12-24T17:58:33Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: finalizing
+[aegisctl 2026-12-24T17:58:33Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:33Z] WARNING: release ffail is a development build (test artifact)
+ Container lt87edge-db-1  Recreate
+ Container lt87edge-db-1  Recreated
+ Container lt87edge-db-1  Starting
+ Container lt87edge-db-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-db-1  Healthy
+[aegisctl 2026-12-24T17:58:37Z] start: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+ Container lt87edge-db-1  Running
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-1  Healthy
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-proxy-init-1  Exited
+[aegisctl 2026-12-24T17:58:43Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-24T17:58:43Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e: closed
+[aegisctl 2026-12-24T17:58:43Z] update 64aea3c2-31ac-44a6-a416-2473dfde9a1e finalized: previous-allowed; release fedge on database aegis running
+--- exit=2 expected==2 ok
+--- [2026-12-24T17:58:43Z] $ expect_in_log "decision": "PREVIOUS_EXACT"
+found: "decision": "PREVIOUS_EXACT"
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:43Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:43Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:44Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:44Z] $ expect_in_log "live_problems": \[\]
+found: "live_problems": \[\]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:44Z] $ check_whoami /tmp/lt/w87/scratch/whoami-edge-rollback.txt 10.174.98.2
+{"remote_addr": "10.174.98.2", "host": "aegis.test:8447", "secure_request": true, "headers": {"HTTP_X_FORWARDED_FOR": "172.20.0.1", "HTTP_X_FORWARDED_PROTO": "https", "HTTP_X_FORWARDED_HOST": "aegis.test", "HTTP_X_FORWARDED_PORT": null, "HTTP_FORWARDED": null, "HTTP_X_REAL_IP": null, "HTTP_X_AEGIS_CLIENT_IP": "172.20.0.1"}}
+PASS header sanitisation
+--- exit=0 expected==0 ok
+# I (F-092): a target whose app is not attached to the edge network is refused by the update preflight; no journal, the previous release keeps serving
+--- [2026-12-24T17:58:44Z] $ ce update fnoappedge
+[aegisctl 2026-12-24T17:58:44Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:44Z] WARNING: release fnoappedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:45Z] REFUSED: update preflight: effective proxy configuration refused: service app is not attached to the edge network
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:58:45Z] $ expect_in_log service app is not attached to the edge network
+found: service app is not attached to the edge network
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:45Z] $ bash -c test ! -e '/tmp/lt/w87/home-edge/state/journal.json' && [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = fedge ] && echo 'no journal; fedge still selected'
+no journal; fedge still selected
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:45Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# I (F-092): live drift: the app disconnected from the edge network is reported by proxy-check; start restores the membership on the same network ID
+--- [2026-12-24T17:58:45Z] $ docker network disconnect lt87edge_edge lt87edge-app-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:45Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:46Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:46Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": [
+  "running app is not attached to edge network lt87edge_edge (ff76568513fe)"
+ ]
+}
+[aegisctl 2026-12-24T17:58:47Z] live edge differs from the plan: running app is not attached to edge network lt87edge_edge (ff76568513fe)
+--- exit=1 expected==1 ok
+--- [2026-12-24T17:58:47Z] $ expect_in_log running app is not attached to edge network lt87edge_edge \(ff76568513fe\)
+found: running app is not attached to edge network lt87edge_edge \(ff76568513fe\)
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:47Z] $ ce start
+[aegisctl 2026-12-24T17:58:47Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:48Z] start: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+ Container lt87edge-db-1  Running
+ Container lt87edge-app-1  Recreate
+ Container lt87edge-app-1  Recreated
+ Container lt87edge-proxy-1  Running
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-proxy-1  Healthy
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+[aegisctl 2026-12-24T17:58:53Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:53Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:53Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:54Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:54Z] $ expect_in_log "live_problems": \[\]
+found: "live_problems": \[\]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:54Z] $ bash -c [ "$(docker inspect 'lt87edge-app-1' --format '{{(index .NetworkSettings.Networks "lt87edge_edge").NetworkID}}')" = 'ff76568513feb24dcd1c4aab99a91a780ac4fc02f9d022ee17fc6d14a8c6bff5' ] && [ "$(docker inspect 'lt87edge-proxy-1' --format '{{(index .NetworkSettings.Networks "lt87edge_edge").NetworkID}}')" = 'ff76568513feb24dcd1c4aab99a91a780ac4fc02f9d022ee17fc6d14a8c6bff5' ] && echo 'app and proxy on edge network ff76568513fe'
+app and proxy on edge network ff76568513fe
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:54Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# J (F-091): a running container outside the installation on the edge network: proxy-check and update refuse before the journal, nothing is touched
+--- [2026-12-24T17:58:54Z] $ docker run -d --name lt87edge-intruder --network lt87edge_edge --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 10001:10001 aegis-app-test:b07d2cda8107 python -c import time; time.sleep(900)
+c27e398e490d7b06bb4b78e69d05b2f1faafda0b08d74afd4a342bd70a2a8670
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:54Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:54Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:55Z] REFUSED: proxy-check: Docker network lt87edge_edge (ff76568513fe) cannot be attributed to this installation: 1 container(s) outside this installation use it (lt87edge-intruder). Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:58:55Z] $ expect_in_log container\(s\) outside this installation use it \(lt87edge-intruder\)
+found: container\(s\) outside this installation use it \(lt87edge-intruder\)
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:55Z] $ ce update ffail
+[aegisctl 2026-12-24T17:58:55Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:55Z] WARNING: release ffail is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:56Z] REFUSED: update preflight: Docker network lt87edge_edge (ff76568513fe) cannot be attributed to this installation: 1 container(s) outside this installation use it (lt87edge-intruder). Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:58:56Z] $ expect_in_log Docker network lt87edge_edge \(ff76568513fe\) cannot be attributed
+found: Docker network lt87edge_edge \(ff76568513fe\) cannot be attributed
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:56Z] $ bash -c test ! -e '/tmp/lt/w87/home-edge/state/journal.json' && [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = fedge ] && [ "$(docker inspect -f '{{.State.Running}}' 'lt87edge-intruder')" = true ] && echo 'no journal; fedge selected; intruder untouched'
+no journal; fedge selected; intruder untouched
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:56Z] $ docker rm -f lt87edge-intruder
+lt87edge-intruder
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:56Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:58:56Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:57Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+# K (F-091): the recorded edge network is replaced outside aegisctl by one with the same name, labels and IPAM: start refuses and leaves both the impostor and the installation's containers alone; after the operator removes the impostor, start recreates the network and only this installation's stopped containers
+--- [2026-12-24T17:58:57Z] $ ce stop --all
+[aegisctl 2026-12-24T17:58:57Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edge-proxy-1  Stopping
+ Container lt87edge-proxy-1  Stopped
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-app-1  Stopped
+ Container lt87edge-db-1  Stopping
+ Container lt87edge-db-1  Stopped
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:58Z] $ docker network rm ff76568513feb24dcd1c4aab99a91a780ac4fc02f9d022ee17fc6d14a8c6bff5
+ff76568513feb24dcd1c4aab99a91a780ac4fc02f9d022ee17fc6d14a8c6bff5
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:58Z] $ docker network create --internal --label com.docker.compose.project=lt87edge --label com.docker.compose.network=edge --subnet 10.174.98.0/24 --ip-range 10.174.98.128/25 --gateway 10.174.98.1 lt87edge_edge
+56e6b11ce7eb2fc03868e068d708ffb6ddd2ea9d093a2b48200bcdc99ea8205e
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:58Z] $ ce start
+[aegisctl 2026-12-24T17:58:58Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:58:59Z] REFUSED: start: Docker network lt87edge_edge (56e6b11ce7eb) cannot be attributed to this installation: this installation recorded ID ff76568513fe; the network was replaced outside aegisctl. Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:58:59Z] $ expect_in_log this installation recorded ID ff76568513fe; the network was replaced outside aegisctl
+found: this installation recorded ID ff76568513fe; the network was replaced outside aegisctl
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:59Z] $ bash -c [ "$(docker network inspect 'lt87edge_edge' --format '{{.Id}}')" = '56e6b11ce7eb2fc03868e068d708ffb6ddd2ea9d093a2b48200bcdc99ea8205e' ] && [ "$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=lt87edge' | sort | tr '\n' ' ')" = '6764d68ca9bc844928788c93c5c4ed4f8230d5681d6d27fb77af111947c6e6a7 8d9307589f37df897d6f688fdfc912a622906a803b217d29cadb347f5ecf6174 a86e973cd11a6d5d05cdd3f6d3d9975449d1af0bdf24117c57f0c99c7f9657ed ab36ca352a0bcc08b96f3da7be229327023141e2e1e18ed777ffd860c9cbadc0 ' ] && echo 'impostor and containers untouched'
+impostor and containers untouched
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:59Z] $ docker network rm 56e6b11ce7eb2fc03868e068d708ffb6ddd2ea9d093a2b48200bcdc99ea8205e
+56e6b11ce7eb2fc03868e068d708ffb6ddd2ea9d093a2b48200bcdc99ea8205e
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:58:59Z] $ ce start
+[aegisctl 2026-12-24T17:58:59Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:00Z] start: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+[aegisctl 2026-12-24T17:59:00Z] 2 stopped container(s) of this installation referenced a removed lt87edge_edge; removed
+ Network lt87edge_edge  Creating
+ Network lt87edge_edge  Created
+ Container lt87edge-app-1  Creating
+ Container lt87edge-app-1  Created
+ Container lt87edge-proxy-1  Creating
+ Container lt87edge-proxy-1  Created
+ Container lt87edge-proxy-init-1  Starting
+ Container lt87edge-db-1  Starting
+ Container lt87edge-proxy-init-1  Started
+ Container lt87edge-db-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Starting
+ Container lt87edge-app-1  Started
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-init-1  Exited
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-1  Starting
+ Container lt87edge-proxy-1  Started
+ Container lt87edge-db-1  Waiting
+ Container lt87edge-app-1  Waiting
+ Container lt87edge-proxy-init-1  Waiting
+ Container lt87edge-proxy-1  Waiting
+ Container lt87edge-proxy-1  Healthy
+ Container lt87edge-db-1  Healthy
+ Container lt87edge-app-1  Healthy
+ Container lt87edge-proxy-init-1  Exited
+[aegisctl 2026-12-24T17:59:07Z] network lt87edge_edge (f3699317cc66) created and recorded for this installation
+[aegisctl 2026-12-24T17:59:07Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:07Z] $ expect_in_log stopped container\(s\) of this installation referenced a removed lt87edge_edge; removed
+found: stopped container\(s\) of this installation referenced a removed lt87edge_edge; removed
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:07Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:59:07Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:08Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:08Z] $ expect_in_log "live_problems": \[\]
+found: "live_problems": \[\]
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:08Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# L (F-091): a third installation with the same Compose project name (another home): every existing network is the first installation's, so install refuses before any change; the first installation's networks and containers are untouched
+--- [2026-12-24T17:59:09Z] $ cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w87/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8449 --project lt87edge --ipv4-edge 10.174.102.0/24
+[aegisctl 2026-12-24T17:59:09Z] initialised /tmp/lt/w87/home-edgey; add the certificate source to /tmp/lt/w87/home-edgey/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:09Z] $ cy release-add /tmp/fx2/fedge
+[aegisctl 2026-12-24T17:59:09Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:59:09Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:11Z] release fedge verified from staged copies: signature, image sha256:f44c0f516cc3, bundle, artifact
+[aegisctl 2026-12-24T17:59:11Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:59:11Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:59:11Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:11Z] $ cy install fedge
+[aegisctl 2026-12-24T17:59:11Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:11Z] REFUSED: install preflight: Docker network lt87edge_backend (4a06bce6f8ba) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it. Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:11Z] $ expect_in_log Docker network lt87edge_[a-z]+ \([0-9a-f]{12}\) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it
+found: Docker network lt87edge_[a-z]+ \([0-9a-f]{12}\) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:11Z] $ bash -c [ "$(docker network ls -q --no-trunc --filter 'label=com.docker.compose.project=lt87edge' | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=lt87edge' | sort | tr '\n' ' ')" = '4a06bce6f8ba10344ca6c756de22fbebd2c6f5b0853a9b32ee3433c544842ec6 4bf3b2a12e655a3e35c1f9f707b201c8796e1a69f1d040bd3187f6ad1cc3c1b8 f3699317cc66dded672779644edfa96de646214d0d0386455551bf59dea7e953 6764d68ca9bc844928788c93c5c4ed4f8230d5681d6d27fb77af111947c6e6a7 6c0184d226262c6acfcfce8748ecd37ac4c2140276c2bd161c79245efe996dde 8d9307589f37df897d6f688fdfc912a622906a803b217d29cadb347f5ecf6174 dc918bbb67c6558951fc5c9f4d211db19be0658c7addf4da2ff563b158c1b013 ' ] && test ! -e '/tmp/lt/w87/home-edgey/state/current.json' && echo 'first installation untouched; nothing installed'
+first installation untouched; nothing installed
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:11Z] $ eget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# H: collisions and invalid edge settings are refused before anything starts (second installation)
+--- [2026-12-24T17:59:11Z] $ cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w87/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8448 --project lt87edgex --ipv4-edge 10.174.98.0/24
+[aegisctl 2026-12-24T17:59:11Z] initialised /tmp/lt/w87/home-edgex; add the certificate source to /tmp/lt/w87/home-edgex/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:11Z] $ cx release-add /tmp/fx2/fedge
+[aegisctl 2026-12-24T17:59:11Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T17:59:12Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:13Z] release fedge verified from staged copies: signature, image sha256:f44c0f516cc3, bundle, artifact
+[aegisctl 2026-12-24T17:59:13Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T17:59:13Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T17:59:13Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:13Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:13Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:14Z] REFUSED: install preflight: edge configuration refused: edge IPv4 subnet collides with a network in use; choose a free subnet (AEGIS_IPV4_EDGE / AEGIS_IPV6_EDGE)
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:14Z] $ expect_in_log AEGIS_IPV4_EDGE|edge IPv4 subnet collides with a network in use
+found: AEGIS_IPV4_EDGE|edge IPv4 subnet collides with a network in use
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:14Z] $ docker network create --internal --subnet 10.174.99.0/24 lt87edgex-decoy
+ca3b325d5423ed42af18c5ba8b1f69eb1d73348cf8423375a3be45caf1623bf3
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:14Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.99.128/25
+AEGIS_IPV4_EDGE=10.174.99.128/25
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:14Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:14Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:15Z] REFUSED: install preflight: edge configuration refused: edge IPv4 subnet collides with a network in use; choose a free subnet (AEGIS_IPV4_EDGE / AEGIS_IPV6_EDGE)
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:15Z] $ expect_in_log edge IPv4 subnet collides with a network in use
+found: edge IPv4 subnet collides with a network in use
+--- exit=0 expected==0 ok
+# no private host route on this runner: host-route collision not exercised
+--- [2026-12-24T17:59:15Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 192.0.2.0/24
+AEGIS_IPV4_EDGE=192.0.2.0/24
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:15Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:15Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:15Z] REFUSED: edge configuration refused: AEGIS_IPV4_EDGE is not inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fd00::/8
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:15Z] $ expect_in_log is not inside
+found: is not inside
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:15Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.99.0/30
+AEGIS_IPV4_EDGE=10.174.99.0/30
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:15Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:15Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:16Z] REFUSED: edge configuration refused: AEGIS_IPV4_EDGE must be /16 to /29
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:16Z] $ expect_in_log must be /16 to /29
+found: must be /16 to /29
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:16Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.99.1/24
+AEGIS_IPV4_EDGE=10.174.99.1/24
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:16Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:16Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:16Z] REFUSED: AEGIS_IPV4_EDGE is not a network
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:16Z] $ expect_in_log is not a network
+found: is not a network
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:16Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE fd00:ae91:77::/64
+AEGIS_IPV4_EDGE=fd00:ae91:77::/64
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:16Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:17Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:17Z] REFUSED: AEGIS_IPV4_EDGE must be an IPv4 subnet
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:17Z] $ expect_in_log must be an IPv4 subnet
+found: must be an IPv4 subnet
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.100.0/24
+AEGIS_IPV4_EDGE=10.174.100.0/24
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_RELAY_TRUSTED_CIDRS 10.1.0.0/24
+AEGIS_RELAY_TRUSTED_CIDRS=10.1.0.0/24
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:17Z] REFUSED: AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:17Z] $ expect_in_log AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay
+found: AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_RELAY_TRUSTED_CIDRS -
+AEGIS_RELAY_TRUSTED_CIDRS=-
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ bash -c n=$(docker ps -aq --filter label=com.docker.compose.project=lt87edgex | wc -l); echo "containers of lt87edgex: $n"; [ "$n" = 0 ]
+containers of lt87edgex: 0
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ bash -c test ! -e '/tmp/lt/w87/home-edgex/state/current.json' && echo 'nothing installed'
+nothing installed
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ docker network rm lt87edgex-decoy
+lt87edgex-decoy
+--- exit=0 expected==0 ok
+# M (F-091, the PO's reproduction on a real engine): an unlabelled network of another owner under the edge network's name, on the planned subnet, with a stopped neighbour: install refuses before any change and nothing is removed; with Compose labels but no record and no container of this installation, and with wrong labels, likewise
+--- [2026-12-24T17:59:17Z] $ home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.103.0/24
+AEGIS_IPV4_EDGE=10.174.103.0/24
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ docker network create --internal --subnet 10.174.103.0/24 --gateway 10.174.103.1 lt87edgex_edge
+76d8c7556ec48aee3d97e000245119a0d7af325a2f821d96c8c9c90e5229fc50
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ docker create --name lt87edgex-neighbour --network lt87edgex_edge aegis-app-test:b07d2cda8107 true
+c26e149dc10488496633d19d93d9d13bbd2c44b009abac7cac27d8a286d099d3
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:17Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:17Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:18Z] REFUSED: install preflight: Docker network lt87edgex_edge (76d8c7556ec4) cannot be attributed to this installation: its Compose labels do not name this project and network; 1 container(s) outside this installation use it (lt87edgex-neighbour). Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:18Z] $ expect_in_log Docker network lt87edgex_edge \(76d8c7556ec4\) cannot be attributed to this installation: its Compose labels do not name this project and network
+found: Docker network lt87edgex_edge \(76d8c7556ec4\) cannot be attributed to this installation: its Compose labels do not name this project and network
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:18Z] $ bash -c [ "$(docker network inspect 'lt87edgex_edge' --format '{{.Id}}')" = '76d8c7556ec48aee3d97e000245119a0d7af325a2f821d96c8c9c90e5229fc50' ] && docker inspect 'lt87edgex-neighbour' >/dev/null && test ! -e '/tmp/lt/w87/home-edgex/state/current.json' && echo 'foreign network and neighbour untouched; nothing installed'
+foreign network and neighbour untouched; nothing installed
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:18Z] $ docker rm lt87edgex-neighbour
+lt87edgex-neighbour
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:18Z] $ docker network rm 76d8c7556ec48aee3d97e000245119a0d7af325a2f821d96c8c9c90e5229fc50
+76d8c7556ec48aee3d97e000245119a0d7af325a2f821d96c8c9c90e5229fc50
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:18Z] $ docker network create --internal --label com.docker.compose.project=lt87edgex --label com.docker.compose.network=edge --subnet 10.174.103.0/24 --gateway 10.174.103.1 lt87edgex_edge
+fdcd4b55272c482a189e6712e386b0e1f1072660f8fce05f4835078118e24ade
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:18Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:18Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:19Z] REFUSED: install preflight: Docker network lt87edgex_edge (fdcd4b55272c) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it. Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:19Z] $ expect_in_log this installation has no record of it and none of its containers uses it
+found: this installation has no record of it and none of its containers uses it
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:19Z] $ docker network rm lt87edgex_edge
+lt87edgex_edge
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:19Z] $ docker network create --internal --label com.docker.compose.project=lt87edgex --label com.docker.compose.network=backend --subnet 10.174.103.0/24 lt87edgex_edge
+15855a15d09e8947ad7de9dc4ec2a36930319529abb6ea4d911025de7a1f998c
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:19Z] $ cx install fedge
+[aegisctl 2026-12-24T17:59:19Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:19Z] REFUSED: install preflight: Docker network lt87edgex_edge (15855a15d09e) cannot be attributed to this installation: its Compose labels do not name this project and network. Nothing was changed; see the operator guide, edge network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-24T17:59:19Z] $ expect_in_log its Compose labels do not name this project and network
+found: its Compose labels do not name this project and network
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:19Z] $ docker network rm lt87edgex_edge
+lt87edgex_edge
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:19Z] $ bash -c n=$(docker ps -aq --filter label=com.docker.compose.project=lt87edgex | wc -l); echo "containers of lt87edgex: $n"; [ "$n" = 0 ] && test ! -e '/tmp/lt/w87/home-edgex/state/journal.json'
+containers of lt87edgex: 0
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:19Z] $ ce proxy-check
+[aegisctl 2026-12-24T17:59:20Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T17:59:20Z] proxy-check: effective edge plan verified (Caddy at 10.174.98.2; client trust none)
+{
+ "network": "lt87edge_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.98.0/24",
+   "ip_range": "10.174.98.128/25",
+   "gateway": "10.174.98.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.98.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.98.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.98.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-24T17:59:20Z] $ DE down -v --remove-orphans
+ Container lt87edge-proxy-1  Stopping
+ Container lt87edge-proxy-1  Stopped
+ Container lt87edge-proxy-1  Removing
+ Container lt87edge-proxy-1  Removed
+ Container lt87edge-proxy-init-1  Stopping
+ Container lt87edge-app-1  Stopping
+ Container lt87edge-proxy-init-1  Stopped
+ Container lt87edge-proxy-init-1  Removing
+ Container lt87edge-proxy-init-1  Removed
+ Container lt87edge-app-1  Stopped
+ Container lt87edge-app-1  Removing
+ Container lt87edge-app-1  Removed
+ Container lt87edge-db-1  Stopping
+ Container lt87edge-db-1  Stopped
+ Container lt87edge-db-1  Removing
+ Container lt87edge-db-1  Removed
+ Network lt87edge_ingress  Removing
+ Network lt87edge_edge  Removing
+ Network lt87edge_backend  Removing
+ Volume lt87edge_caddyconfig  Removing
+ Volume lt87edge_dbdata  Removing
+ Volume lt87edge_caddydata  Removing
+ Volume lt87edge_dbdata  Removed
+ Volume lt87edge_caddyconfig  Removed
+ Volume lt87edge_caddydata  Removed
+ Network lt87edge_backend  Removed
+ Network lt87edge_edge  Removed
+ Network lt87edge_ingress  Removed
+--- exit=0 expected==0 ok

@@ -1,0 +1,27 @@
+# edge-ownership-probe.py against the DEV-089 installer (git show 8b3555a:deploy/bundle/aegisctl), 2026-12-24T17:59:29Z
+FAIL EO-1 F-091 foreign unlabelled aegis_edge: refused, nothing removed
+     taken=('ok', []) settle=ok mutations=['docker network rm aegis_edge']
+FAIL EO-2 same name and labels, other installation's stopped containers: refused, untouched
+     settle=ok mutations=['docker rm 82d88cabdf08 80fb66226017', 'docker network rm aegis_edge']
+PASS EO-3 legacy own network: attributed by its containers, removed with them; neighbour untouched
+     settle=ok mutations=['docker rm 80fb66226017 b3257390906e', 'docker network rm aegis_edge']
+FAIL EO-3b removals name immutable IDs
+     mutations=['docker rm 80fb66226017 b3257390906e', 'docker network rm aegis_edge']
+FAIL EO-4 a running container outside the installation uses it: refused
+     settle=ok taken=ok mutations=[]
+FAIL EO-5 recorded ID differs from the live network: refused
+     settle=ok mutations=['docker network rm aegis_edge']
+PASS EO-6 own recorded network equal to the plan: kept, not a collision
+     settle=ok taken=('ok', [])
+FAIL EA-1 F-092 effective app without edge attachment refused (IPv4)
+     valid=[] app=[] proxy=['proxy edge address differs from the plan']
+FAIL EA-2 F-092 effective app without edge attachment refused (dual stack)
+     valid=[] app=[] proxy=['proxy edge address differs from the plan']
+FAIL EL-wrong-network F-092 live app membership (wrong-network)
+     live=('ok', [])
+FAIL EL-detached F-092 live app membership (detached)
+     live=('ok', [])
+PASS EL-valid F-092 live app membership (valid)
+     live=('ok', [])
+edge ownership probe: 3/12 FAIL
+exit=1

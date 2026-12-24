@@ -97,6 +97,8 @@ CONFIG_KEYS = {
 # installation may choose other RFC 1918 / fd00::/8 subnets (AEGIS_IPV4_EDGE, AEGIS_IPV6_EDGE).
 EDGE_DEFAULTS = {"AEGIS_IPV4_EDGE": "10.174.91.0/24", "AEGIS_IPV6_EDGE": "fd00:ae91:5:2::/64"}
 EDGE_MODULE = "aegis_edge.py"
+COMPOSE_NETWORKS = ("backend", "edge", "ingress")  # networks every bundle declares
+COMPOSE_CREATING = ("up", "run", "create")  # Compose subcommands that may create networks
 APP_UPSTREAM = "app:8000"
 TLS_MODES = {"files", "internal", "acme", "acme-private"}
 WAIT_TIMEOUT = "180"
@@ -168,6 +170,15 @@ def write_atomic(path: Path, data: bytes, mode: int = 0o600) -> None:
         os.fsync(dfd)
     finally:
         os.close(dfd)
+
+
+def _docker_time(text: str) -> float | None:
+    """Seconds since the epoch of Docker's RFC 3339 timestamp (nanoseconds dropped), or None."""
+    m = re.match(r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$", text)
+    if not m:
+        return None
+    zone = "+00:00" if m.group(2) == "Z" else m.group(2)
+    return dt.datetime.fromisoformat(m.group(1) + zone).timestamp()
 
 
 def write_new(path: Path, data: bytes, mode: int = 0o600) -> None:
@@ -702,7 +713,173 @@ class Install:
         return {"module": edge, "plan": plan, "relay": relay, "env": env}
 
     def edge_network_name(self, cfg: dict[str, str]) -> str:
-        return f"{cfg['AEGIS_PROJECT']}_edge"
+        return self.network_name(cfg, "edge")
+
+    @staticmethod
+    def network_name(cfg: dict[str, str], key: str) -> str:
+        return f"{cfg['AEGIS_PROJECT']}_{key}"
+
+    # --- network ownership (F-091, COORD-20261224-PO-009) -----------------------------------
+    # A Docker network is this installation's only on positive evidence, never by its name or
+    # project label alone: either aegisctl recorded its immutable ID when one of its own Compose
+    # commands created it (state/networks.json), or, for a network from before that record (an
+    # earlier aegisctl), it carries Compose's labels for this project and network and is used
+    # only, and at least once, by containers of this installation: Compose labels that name this
+    # installation's home as working directory and only bundle files under its releases. Anything
+    # else (foreign, unlabelled, shared with another installation or container, replaced under a
+    # recorded name) is refused before it is reused, ignored as a collision or removed.
+
+    def network_records(self) -> dict[str, dict[str, str]]:
+        path = self.state / "networks.json"
+        if not path.is_file():
+            return {}
+        data: dict[str, dict[str, str]] = json.loads(path.read_text("utf-8"))
+        return data
+
+    def save_network_record(self, name: str, key: str, nid: str, how: str) -> None:
+        records = self.network_records()
+        records[name] = {"key": key, "id": nid, "how": how, "at": dt.datetime.now(dt.timezone.utc).isoformat()}
+        write_atomic(self.state / "networks.json", json.dumps(records, indent=1, sort_keys=True).encode())
+
+    def drop_network_record(self, name: str) -> None:
+        records = self.network_records()
+        if records.pop(name, None) is not None:
+            write_atomic(self.state / "networks.json", json.dumps(records, indent=1, sort_keys=True).encode())
+
+    @staticmethod
+    def inspect_network(ref: str) -> dict[str, Any] | None:
+        """The network's full inspection, None if it does not exist; any other failure refuses."""
+        out = run(["docker", "network", "inspect", ref], capture=True, check=False)
+        if out.returncode != 0:
+            err = (out.stderr or b"").decode(errors="replace").lower()
+            if "not found" in err or "no such network" in err:
+                return None
+            raise Refused(f"cannot inspect Docker network {ref}: {err.strip()[-200:]}")
+        found: list[dict[str, Any]] = json.loads(out.stdout)
+        return found[0] if found else None
+
+    @staticmethod
+    def all_containers() -> list[dict[str, Any]]:
+        """Inspection of every container on the host, running or not (fail closed)."""
+        for _ in range(3):  # a container removed between the listing and the inspection: retry
+            listed = run(["docker", "ps", "-aq", "--no-trunc"], capture=True, check=False)
+            if listed.returncode != 0:
+                raise Refused("cannot list Docker containers for the network ownership check")
+            ids = listed.stdout.decode().split()
+            if not ids:
+                return []
+            out = run(["docker", "inspect", *ids], capture=True, check=False)
+            if out.returncode == 0:
+                found: list[dict[str, Any]] = json.loads(out.stdout)
+                return found
+        raise Refused("cannot inspect Docker containers for the network ownership check")
+
+    @staticmethod
+    def network_users(net: dict[str, Any], containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Containers, running or stopped, whose endpoint configuration references the network."""
+        users = []
+        for info in containers:
+            nets = (info.get("NetworkSettings") or {}).get("Networks") or {}
+            for name, endpoint in nets.items():
+                nid = (endpoint or {}).get("NetworkID") or ""
+                if nid == net.get("Id") or (not nid and name == net.get("Name")):
+                    users.append(info)
+                    break
+        return users
+
+    def installation_container(self, info: dict[str, Any], cfg: dict[str, str]) -> bool:
+        """A container that Compose created for this installation (home and bundle paths)."""
+        labels = (info.get("Config") or {}).get("Labels") or {}
+        if labels.get("com.docker.compose.project") != cfg["AEGIS_PROJECT"]:
+            return False
+        if labels.get("com.docker.compose.project.working_dir") != str(self.home):
+            return False
+        files = [f for f in labels.get("com.docker.compose.project.config_files", "").split(",") if f]
+        root = str(self.releases) + os.sep
+        return bool(files) and all(f.startswith(root) and os.sep + ".." + os.sep not in f for f in files)
+
+    def owned_network(
+        self,
+        cfg: dict[str, str],
+        key: str,
+        what: str,
+        *,
+        record: bool = True,
+        containers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any] | None:
+        """This installation's network ``key`` if it exists and is attributable, None if absent;
+        refuses otherwise. A legacy network attributed by its containers is recorded."""
+        name = self.network_name(cfg, key)
+        net = self.inspect_network(name)
+        if net is None:
+            return None
+        nid = str(net.get("Id", ""))
+        labels = net.get("Labels") or {}
+        rec = self.network_records().get(name)
+        problems = []
+        if labels.get("com.docker.compose.project") != cfg["AEGIS_PROJECT"] or (
+            labels.get("com.docker.compose.network") != key
+        ):
+            problems.append("its Compose labels do not name this project and network")
+        if rec is not None and rec.get("id") != nid:
+            problems.append(
+                f"this installation recorded ID {str(rec.get('id'))[:12]}; the network was replaced outside aegisctl"
+            )
+        users = self.network_users(net, self.all_containers() if containers is None else containers)
+        foreign = [u for u in users if not self.installation_container(u, cfg)]
+        own_users = len(users) - len(foreign)
+        # The edge network is the proxy trust boundary: any other container on it refuses. On
+        # backend and ingress another container does not disprove ownership (the updater handles
+        # a foreign database writer itself); there the network's own evidence decides.
+        if foreign and key == "edge":
+            listed = ", ".join(str(u.get("Name", "?")).lstrip("/") or "?" for u in foreign[:5])
+            problems.append(f"{len(foreign)} container(s) outside this installation use it ({listed})")
+        if rec is None and not own_users and not problems:
+            problems.append("this installation has no record of it and none of its containers uses it")
+        if problems:
+            raise Refused(
+                f"{what}: Docker network {name} ({nid[:12]}) cannot be attributed to this installation: "
+                + "; ".join(problems)
+                + ". Nothing was changed; see the operator guide, edge network ownership"
+            )
+        if rec is None and record:
+            self.save_network_record(
+                name, key, nid, f"attributed: used by {own_users} container(s) of this installation"
+            )
+            log(
+                f"{what}: network {name} ({nid[:12]}) from before the ownership record attributed by "
+                f"{own_users} container(s) of this installation"
+            )
+        return net
+
+    def check_networks(self, cfg: dict[str, str], what: str, *, record: bool = True) -> dict[str, dict[str, Any]]:
+        """Every network the bundles declare (backend, edge, ingress) that exists must be this
+        installation's before Compose reuses it."""
+        containers = self.all_containers()
+        found = {}
+        for key in COMPOSE_NETWORKS:
+            net = self.owned_network(cfg, key, what, record=record, containers=containers)
+            if net is not None:
+                found[key] = net
+        return found
+
+    def record_created_networks(self, cfg: dict[str, str], before: dict[str, str | None], started: float) -> None:
+        """After one of this installation's Compose commands: record the networks it created
+        (absent or another ID before, Compose's labels for this project, created during it)."""
+        for key in COMPOSE_NETWORKS:
+            name = self.network_name(cfg, key)
+            net = self.inspect_network(name)
+            if net is None or net.get("Id") == before.get(key):
+                continue
+            labels = net.get("Labels") or {}
+            created = _docker_time(str(net.get("Created", "")))
+            mine = labels.get("com.docker.compose.project") == cfg["AEGIS_PROJECT"]
+            mine = mine and labels.get("com.docker.compose.network") == key
+            if mine and created is not None and created >= started - 2:
+                self.save_network_record(name, key, str(net["Id"]), "created by this installation's Compose command")
+                log(f"network {name} ({str(net['Id'])[:12]}) created and recorded for this installation")
+            else:
+                log(f"WARNING: network {name} changed during the Compose command but not by it; not recorded")
 
     def settle_edge_network(self, ctx: tuple[str, str, str]) -> None:
         """Remove this installation's edge network when the release about to run needs another
@@ -710,13 +887,32 @@ class Install:
         container uses it; Compose then creates it as the release declares. Compose v2.38 fails
         to recreate a changed network that stopped containers still reference ("not connected"),
         which made an update or rollback across the integration stop. Running containers are left
-        alone: Compose's own ``up`` stops and recreates them with the network."""
+        alone: Compose's own ``up`` stops and recreates them with the network.
+
+        F-091: only a network attributable to this installation (owned_network) is considered;
+        its stopped containers, all verified as this installation's, and the network are removed
+        by their immutable IDs after the network's ID was checked again."""
         cfg = self.config()
         name = self.edge_network_name(cfg)
-        out = run(["docker", "network", "inspect", name, "--format", "{{json .}}"], capture=True, check=False)
-        if out.returncode != 0:
+        containers = self.all_containers()
+        net = self.owned_network(cfg, "edge", "network transition", containers=containers)
+        # Stopped containers of this installation that still reference a removed edge network
+        # (absent, or replaced by another ID) cannot start again; they are removed by ID and
+        # Compose recreates them. Nobody else's container is touched.
+        current = str(net["Id"]) if net is not None else ""
+        orphans = []
+        for c in containers:
+            endpoint = ((c.get("NetworkSettings") or {}).get("Networks") or {}).get(name)
+            if endpoint is None or (c.get("State") or {}).get("Running") or not self.installation_container(c, cfg):
+                continue
+            if (endpoint or {}).get("NetworkID", "") not in ("", current):
+                orphans.append(str(c["Id"]))
+        if orphans:
+            run(["docker", "rm", *orphans], capture=True)  # stopped only: no --force
+            log(f"{len(orphans)} stopped container(s) of this installation referenced a removed {name}; removed")
+            containers = [c for c in containers if str(c.get("Id")) not in orphans]
+        if net is None:
             return  # absent: Compose creates it
-        net = json.loads(out.stdout)
         live = sorted(
             json.dumps(
                 {"subnet": c.get("Subnet", ""), "ip_range": c.get("IPRange", ""), "gateway": c.get("Gateway", "")},
@@ -731,50 +927,51 @@ class Install:
                 return
         elif not any(json.loads(c)["ip_range"] for c in live):
             return  # a Docker-assigned layout, as the earlier bundle declares
-        if net.get("Containers"):
-            return  # in use by a running container: left to Compose's up
-        # Stopped containers of this project that still reference the network are removed with
-        # it (Compose would otherwise restart them on the deleted network); Compose recreates
-        # them from the release's configuration.
-        listed = run(
-            ["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={cfg['AEGIS_PROJECT']}"],
-            capture=True,
-        )
-        stale = []
-        for cid in listed.stdout.decode().split():
-            info = run(["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", cid], capture=True)
-            if name in (json.loads(info.stdout or b"{}") or {}):
-                stale.append(cid)
+        users = self.network_users(net, containers)
+        if net.get("Containers") or any((u.get("State") or {}).get("Running") for u in users):
+            return  # in use by a running container (this installation's): left to Compose's up
+        stale = [str(u["Id"]) for u in users]  # stopped, all this installation's (owned_network)
+        again = self.inspect_network(name)
+        if again is None or again.get("Id") != net.get("Id"):
+            raise Refused(f"network transition: Docker network {name} changed during the check; nothing removed")
         if stale:
             run(["docker", "rm", *stale], capture=True)  # stopped only: no --force
-        run(["docker", "network", "rm", name], capture=True)
+        run(["docker", "network", "rm", str(net["Id"])], capture=True)
+        self.drop_network_record(name)
         log(
-            f"edge network {name} removed with {len(stale)} stopped container(s): release {ctx[0]} "
-            "declares another layout; Compose recreates them"
+            f"edge network {name} ({str(net['Id'])[:12]}) removed with {len(stale)} stopped container(s) of this "
+            f"installation: release {ctx[0]} declares another layout; Compose recreates them"
         )
 
     def taken_networks(self, cfg: dict[str, str], relay: tuple[Any, ...]) -> list[str]:
         """Networks the edge subnets must not overlap: every Docker network except this
-        installation's own edge network (it is recreated with the plan), the host's routes except
-        default routes and routes inside the own edge network, and the relay ranges. A list that cannot
-        be read refuses (fail closed): a collision must not be guessed away."""
-        own = self.edge_network_name(cfg)
-        listed = run(["docker", "network", "ls", "--format", "{{.Name}}"], capture=True, check=False)
+        installation's own edge network (only once attributed, F-091: it is recreated with the
+        plan), the host's routes except default routes and routes inside the own edge network,
+        and the relay ranges. A list that cannot be read refuses (fail closed): a collision must
+        not be guessed away, and a network under the edge network's name that is not this
+        installation's refuses."""
+        own = self.owned_network(cfg, "edge", "edge collision check", record=False)
+        own_id = str(own["Id"]) if own is not None else None
+        listed = run(
+            ["docker", "network", "ls", "--no-trunc", "--format", "{{.ID}} {{.Name}}"], capture=True, check=False
+        )
         if listed.returncode != 0:
             raise Refused("cannot list Docker networks for the edge collision check")
-        names = [n for n in listed.stdout.decode().split() if n]
         taken: list[str] = []
         own_subnets: list[Any] = []
-        for name in names:
+        for line in listed.stdout.decode().splitlines():
+            nid, _, name = line.strip().partition(" ")
+            if not nid:
+                continue
             out = run(
-                ["docker", "network", "inspect", name, "--format", "{{range .IPAM.Config}}{{.Subnet}} {{end}}"],
+                ["docker", "network", "inspect", nid, "--format", "{{range .IPAM.Config}}{{.Subnet}} {{end}}"],
                 capture=True,
                 check=False,
             )
             if out.returncode != 0:
                 raise Refused(f"cannot inspect Docker network {name} for the edge collision check")
             subnets = out.stdout.decode().split()
-            if name == own:
+            if nid == own_id:
                 own_subnets += [ipaddress.ip_network(x, strict=False) for x in subnets]
             else:
                 taken += subnets
@@ -810,7 +1007,7 @@ class Install:
                 routes.append(ipaddress.ip_network(f"{dest}/{int(fields[1], 16)}", strict=False))
         return routes
 
-    def edge_effective(self, ctx: tuple[str, str, str], what: str) -> dict[str, Any] | None:
+    def edge_effective(self, ctx: tuple[str, str, str], what: str, *, record: bool = True) -> dict[str, Any] | None:
         """Verify the effective configuration of a release before it is applied (PO-006).
 
         For a bundle with the edge plan: no collision with a network in use; ``docker compose
@@ -819,9 +1016,13 @@ class Install:
         subnets, no published app port and Caddy's client trust; and ``caddy adapt`` of the
         bundle's Caddyfile with that effective environment, in the pinned proxy image without
         network, passes ``check_adapted``. Any difference refuses before the caller changes
-        anything. Returns the settings, or None for a bundle from before the integration."""
+        anything. Returns the settings, or None for a bundle from before the integration.
+
+        F-091: first, every existing network the release would reuse must be this installation's
+        (check_networks), for a bundle from before the integration too."""
         bundle = self.release_dir(ctx[0]) / "bundle"
         cfg = self.config()
+        self.check_networks(cfg, what, record=record)
         edge = self.edge_settings(bundle, cfg)
         if edge is None:
             log(f"{what}: release {ctx[0]} has no edge plan (bundle from before PO-006); started as released")
@@ -880,6 +1081,10 @@ class Install:
         if bool(net.get("enable_ipv6")) != (cfg["AEGIS_IPV6"] == "1"):
             problems.append("edge network IPv6 setting differs from the installation")
         services = effective.get("services") or {}
+        for name in ("app", "proxy"):  # F-092: both ends of the edge must join the planned network
+            nets = (services.get(name) or {}).get("networks") or {}
+            if "edge" not in nets:
+                problems.append(f"service {name} is not attached to the edge network")
         for name, svc in services.items():
             nets = svc.get("networks") or {}
             attach = nets.get("edge") if isinstance(nets, dict) else None
@@ -927,42 +1132,53 @@ class Install:
         return adapted
 
     def edge_running_problems(self, edge: dict[str, Any], cfg: dict[str, str]) -> list[str]:
-        """After a start: the live edge network and Caddy's addresses equal the plan."""
+        """After a start: the live edge network is this installation's and equals the plan, Caddy
+        holds the planned addresses, and the running proxy and app are both members of that same
+        network ID (F-092)."""
         plan = edge["plan"]
         problems: list[str] = []
         name = self.edge_network_name(cfg)
-        out = run(
-            ["docker", "network", "inspect", name, "--format", "{{json .IPAM.Config}}"], capture=True, check=False
-        )
-        if out.returncode != 0:
+        try:
+            net = self.owned_network(cfg, "edge", "live edge check", record=False)
+        except Refused as exc:
+            return [str(exc)]
+        if net is None:
             return [f"edge network {name} not found"]
+        nid = str(net.get("Id", ""))
         live = sorted(
             json.dumps(
                 {"subnet": c.get("Subnet", ""), "ip_range": c.get("IPRange", ""), "gateway": c.get("Gateway", "")},
                 sort_keys=True,
             )
-            for c in json.loads(out.stdout)
+            for c in ((net.get("IPAM") or {}).get("Config") or [])
         )
         if live != sorted(json.dumps(c, sort_keys=True) for c in plan.ipam()):
             problems.append("live edge network differs from the plan")
-        proxies = self._containers("proxy", False)
-        if len(proxies) != 1:
-            return [*problems, f"expected one running proxy container, found {len(proxies)}"]
-        info = run(
-            ["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", proxies[0]],
-            capture=True,
-            check=False,
-        )
-        attached = (json.loads(info.stdout or b"{}") or {}).get(name) or {}
-        addrs = {}
-        for key in ("IPAddress", "GlobalIPv6Address"):
-            try:  # Docker 29 renders an absent address as "" or "invalid IP"
-                address = ipaddress.ip_address(str(attached.get(key) or ""))
-            except ValueError:
+        members: dict[str, dict[str, Any]] = {}
+        for service in ("proxy", "app"):
+            running = self._containers(service, False)
+            if len(running) != 1:
+                problems.append(f"expected one running {service} container, found {len(running)}")
                 continue
-            addrs[f"ipv{address.version}_address"] = str(address)
-        if addrs != plan.addresses():
-            problems.append("running proxy edge address differs from the plan")
+            info = run(
+                ["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", running[0]],
+                capture=True,
+                check=False,
+            )
+            attached = (json.loads(info.stdout or b"{}") or {}).get(name) or {}
+            if attached.get("NetworkID") != nid:
+                problems.append(f"running {service} is not attached to edge network {name} ({nid[:12]})")
+            members[service] = attached
+        if "proxy" in members:
+            addrs = {}
+            for key in ("IPAddress", "GlobalIPv6Address"):
+                try:  # Docker 29 renders an absent address as "" or "invalid IP"
+                    address = ipaddress.ip_address(str(members["proxy"].get(key) or ""))
+                except ValueError:
+                    continue
+                addrs[f"ipv{address.version}_address"] = str(address)
+            if addrs != plan.addresses():
+                problems.append("running proxy edge address differs from the plan")
         return problems
 
     def compose(
@@ -977,7 +1193,21 @@ class Install:
         stdout: Any = None,
     ) -> subprocess.CompletedProcess[bytes]:
         cmd, env = self.compose_cmd(release, image, db, *args)
-        return run(cmd, data=data, capture=capture, check=check, env=env, stdout=stdout)
+        sub = next(
+            (a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "--profile")), ""
+        )
+        if sub not in COMPOSE_CREATING:
+            return run(cmd, data=data, capture=capture, check=check, env=env, stdout=stdout)
+        # F-091: Compose reuses any existing network of the project's names; only this
+        # installation's may be reused, and what the command creates is recorded by ID.
+        cfg = self.config()
+        owned = self.check_networks(cfg, f"compose {sub}")
+        before = {key: str(net["Id"]) for key, net in owned.items()}
+        started = time.time()
+        try:
+            return run(cmd, data=data, capture=capture, check=check, env=env, stdout=stdout)
+        finally:
+            self.record_created_networks(cfg, before, started)
 
     def psql(self, ctx: tuple[str, str, str], db: str, sql: str, check: bool = True) -> str:
         result = self.compose(
@@ -1377,7 +1607,7 @@ def cmd_proxy_check(inst: Install, args: argparse.Namespace) -> int:
             raise Refused("not installed")
         rel = inst.release(cur["release"])
         ctx = (cur["release"], rel["image"]["local_id"], cur["db"])
-        edge = inst.edge_effective(ctx, "proxy-check")
+        edge = inst.edge_effective(ctx, "proxy-check", record=False)
         if edge is None:
             raise Refused(f"release {cur['release']} has no edge plan")
         problems = inst.edge_running_problems(edge, inst.config())

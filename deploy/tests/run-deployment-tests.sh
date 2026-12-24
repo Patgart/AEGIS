@@ -1614,6 +1614,18 @@ step docker inspect "$PROJECT6-proxy-1" --format '{{range $k, $v := .NetworkSett
 curl -sS --noproxy '*' -6 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:[::1]" -o - -w ' http=%{http_code}\n' "${SPOOF[@]}" "https://aegis.test:$PORT6/whoami" > "$SCR/whoami-ipv6.txt" 2>&1
 step check_whoami "$SCR/whoami-ipv6.txt"
 step python3 -c "import json,sys;b=json.loads(open(sys.argv[1]).read().rsplit(' http=',1)[0]);print(b['remote_addr']);sys.exit(0 if b['remote_addr'] in sys.argv[2:] else 1)" "$SCR/whoami-ipv6.txt" 10.174.96.2 "$PEER6"
+note "PO-009 dual stack: networks recorded by ID (F-091); a target without the app's edge attachment is refused before the journal; a disconnected app is reported and restored by start on the same network ID (F-092)"
+A6(){ python3 "$WORK/bootstrap/aegisctl" --home "$H6" "$@"; }
+step python3 -c "import json,sys;r=json.load(open(sys.argv[1]));[print(k, v['id'][:12], v['how']) for k, v in sorted(r.items())];sys.exit(0 if sorted(r) == [sys.argv[2] + '_' + n for n in ('backend', 'edge', 'ingress')] else 1)" "$H6/state/networks.json" "$PROJECT6"
+step A6 release-add "$REL/fnoappedge"
+step "=5" A6 update fnoappedge; step expect_in_log "service app is not attached to the edge network"
+step bash -c "test ! -e '$H6/state/journal.json' && echo 'no journal'"
+EDGE6_ID=$(docker network inspect "${PROJECT6}_edge" --format '{{.Id}}')
+step docker network disconnect "${PROJECT6}_edge" "$PROJECT6-app-1"
+step "=1" A6 proxy-check; step expect_in_log "running app is not attached to edge network ${PROJECT6}_edge \\(${EDGE6_ID:0:12}\\)"
+step A6 start
+step A6 proxy-check
+step bash -c "[ \"\$(docker inspect '$PROJECT6-app-1' --format '{{(index .NetworkSettings.Networks \"${PROJECT6}_edge\").NetworkID}}')\" = '$EDGE6_ID' ] && echo 'app back on edge network ${EDGE6_ID:0:12}'"
 note "The app reaches the database over IPv6 on the internal network"
 step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;a=[i[4][0] for i in socket.getaddrinfo('db',5432,socket.AF_INET6)];print(a);s=socket.create_connection((a[0],5432),timeout=5);print('connected over IPv6')"
 note "No IPv6 egress from the app"
@@ -1670,7 +1682,7 @@ PY
   rc=$?; docker rm -f "$proj-n2probe" >/dev/null; docker start "$proj-app-1" >/dev/null; return $rc; }
 step ce init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTE" --project "$PE" --ipv4-edge 10.174.98.0/24
 cp "$SCR/server.pem" "$HE/certs/cert.pem"; cp "$SCR/server.key" "$HE/certs/key.pem"; chown 10002:10002 "$HE/certs/key.pem"; chmod 0400 "$HE/certs/key.pem"
-for r in f2pre fedge fbadcaddy fbadedge ffail; do step ce release-add "$REL/$r"; done
+for r in f2pre fedge fbadcaddy fbadedge fnoappedge ffail; do step ce release-add "$REL/$r"; done
 step bash -c "tar -tf '$REL/f2pre/bundle.tar' | grep -c aegis_edge.py; tar -tf '$REL/fedge/bundle.tar' | grep -x aegis_edge.py"
 
 note "A: an installation from before the integration (f2pre registers as f2: no edge plan, Docker-assigned edge subnet)"
@@ -1693,8 +1705,14 @@ step bash -c "[ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1
 step eget /readyz
 step eget /items
 
-note "D: update to the integrated bundle: the edge network is recreated with the plan and Caddy takes the planned address"
+note "D: update to the integrated bundle: the edge network is recreated with the plan and Caddy takes the planned address. F-091 legacy transition: the ownership record is removed first, as after an installation by an aegisctl from before it; the networks are attributed by this installation's containers only, the old edge network is replaced (by aegisctl by ID, or by Compose) and the new one recorded"
+step python3 -c "import json,sys;[print(k, v['id'][:12], v['how']) for k, v in sorted(json.load(open(sys.argv[1])).items())]" "$HE/state/networks.json"
+EDGE_PRE_ID=$(docker network inspect "${PE}_edge" --format '{{.Id}}')
+step rm "$HE/state/networks.json"
 step ce update fedge
+step expect_in_log "network ${PE}_edge \(${EDGE_PRE_ID:0:12}\) from before the ownership record attributed by [1-9][0-9]* container\(s\) of this installation"
+step '!0' docker network inspect "$EDGE_PRE_ID" --format '{{.Name}}'
+step expect_in_log "network ${PE}_edge \([0-9a-f]{12}\) created and recorded for this installation"
 step ce proxy-check; step expect_in_log '"live_problems": \[\]'
 step edge_ipam "$PE"
 step bash -c "[ \"\$(docker network inspect '${PE}_edge' --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}} {{.IPRange}}{{end}}')\" = '10.174.98.0/24 10.174.98.1 10.174.98.128/25' ] && echo 'planned edge network'"
@@ -1727,6 +1745,51 @@ step ce proxy-check; step expect_in_log '"live_problems": \[\]'
 eget /whoami "${SPOOF[@]}" > "$SCR/whoami-edge-rollback.txt" 2>&1
 step check_whoami "$SCR/whoami-edge-rollback.txt" 10.174.98.2
 
+note "I (F-092): a target whose app is not attached to the edge network is refused by the update preflight; no journal, the previous release keeps serving"
+step "=5" ce update fnoappedge; step expect_in_log "service app is not attached to the edge network"
+step bash -c "test ! -e '$HE/state/journal.json' && [ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HE/state/current.json')\" = fedge ] && echo 'no journal; fedge still selected'"
+step eget /readyz
+note "I (F-092): live drift: the app disconnected from the edge network is reported by proxy-check; start restores the membership on the same network ID"
+EDGE_ID=$(docker network inspect "${PE}_edge" --format '{{.Id}}')
+step docker network disconnect "${PE}_edge" "$PE-app-1"
+step "=1" ce proxy-check; step expect_in_log "running app is not attached to edge network ${PE}_edge \(${EDGE_ID:0:12}\)"
+step ce start
+step ce proxy-check; step expect_in_log '"live_problems": \[\]'
+step bash -c "[ \"\$(docker inspect '$PE-app-1' --format '{{(index .NetworkSettings.Networks \"${PE}_edge\").NetworkID}}')\" = '$EDGE_ID' ] && [ \"\$(docker inspect '$PE-proxy-1' --format '{{(index .NetworkSettings.Networks \"${PE}_edge\").NetworkID}}')\" = '$EDGE_ID' ] && echo 'app and proxy on edge network ${EDGE_ID:0:12}'"
+step eget /readyz
+
+note "J (F-091): a running container outside the installation on the edge network: proxy-check and update refuse before the journal, nothing is touched"
+step docker run -d --name "$PE-intruder" --network "${PE}_edge" --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 10001:10001 "$APP_TAG" python -c "import time; time.sleep(900)"
+step "=5" ce proxy-check; step expect_in_log "container\(s\) outside this installation use it \($PE-intruder\)"
+step "=5" ce update ffail; step expect_in_log "Docker network ${PE}_edge \(${EDGE_ID:0:12}\) cannot be attributed"
+step bash -c "test ! -e '$HE/state/journal.json' && [ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HE/state/current.json')\" = fedge ] && [ \"\$(docker inspect -f '{{.State.Running}}' '$PE-intruder')\" = true ] && echo 'no journal; fedge selected; intruder untouched'"
+step docker rm -f "$PE-intruder"
+step ce proxy-check
+
+note "K (F-091): the recorded edge network is replaced outside aegisctl by one with the same name, labels and IPAM: start refuses and leaves both the impostor and the installation's containers alone; after the operator removes the impostor, start recreates the network and only this installation's stopped containers"
+step ce stop --all
+CTRS_K=$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')
+step docker network rm "$EDGE_ID"
+step docker network create --internal --label "com.docker.compose.project=$PE" --label com.docker.compose.network=edge --subnet 10.174.98.0/24 --ip-range 10.174.98.128/25 --gateway 10.174.98.1 "${PE}_edge"
+IMPOSTOR=$(docker network inspect "${PE}_edge" --format '{{.Id}}')
+step "=5" ce start; step expect_in_log "this installation recorded ID ${EDGE_ID:0:12}; the network was replaced outside aegisctl"
+step bash -c "[ \"\$(docker network inspect '${PE}_edge' --format '{{.Id}}')\" = '$IMPOSTOR' ] && [ \"\$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\" = '$CTRS_K' ] && echo 'impostor and containers untouched'"
+step docker network rm "$IMPOSTOR"
+step ce start; step expect_in_log "stopped container\(s\) of this installation referenced a removed ${PE}_edge; removed"
+step ce proxy-check; step expect_in_log '"live_problems": \[\]'
+step eget /readyz
+
+note "L (F-091): a third installation with the same Compose project name (another home): every existing network is the first installation's, so install refuses before any change; the first installation's networks and containers are untouched"
+HY="$WORK/home-edgey"; PORTY=8449
+cy(){ python3 "$WORK/bootstrap/aegisctl" --home "$HY" "$@"; }
+step cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTY" --project "$PE" --ipv4-edge 10.174.102.0/24
+cp "$SCR/server.pem" "$HY/certs/cert.pem"; cp "$SCR/server.key" "$HY/certs/key.pem"; chown 10002:10002 "$HY/certs/key.pem"; chmod 0400 "$HY/certs/key.pem"
+step cy release-add "$REL/fedge"
+SNAP_L=$(docker network ls -q --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')
+step "=5" cy install fedge; step expect_in_log "Docker network ${PE}_[a-z]+ \([0-9a-f]{12}\) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it"
+step bash -c "[ \"\$(docker network ls -q --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\" = '$SNAP_L' ] && test ! -e '$HY/state/current.json' && echo 'first installation untouched; nothing installed'"
+step eget /readyz
+
 note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
 step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
 cp "$SCR/server.pem" "$HX/certs/cert.pem"; cp "$SCR/server.key" "$HX/certs/key.pem"; chown 10002:10002 "$HX/certs/key.pem"; chmod 0400 "$HX/certs/key.pem"
@@ -1758,6 +1821,22 @@ step home_set "$HX" AEGIS_RELAY_TRUSTED_CIDRS -
 step bash -c "n=\$(docker ps -aq --filter label=com.docker.compose.project=$PX | wc -l); echo \"containers of $PX: \$n\"; [ \"\$n\" = 0 ]"
 step bash -c "test ! -e '$HX/state/current.json' && echo 'nothing installed'"
 step docker network rm "$PX-decoy"
+note "M (F-091, the PO's reproduction on a real engine): an unlabelled network of another owner under the edge network's name, on the planned subnet, with a stopped neighbour: install refuses before any change and nothing is removed; with Compose labels but no record and no container of this installation, and with wrong labels, likewise"
+step home_set "$HX" AEGIS_IPV4_EDGE 10.174.103.0/24
+step docker network create --internal --subnet 10.174.103.0/24 --gateway 10.174.103.1 "${PX}_edge"
+FOREIGN=$(docker network inspect "${PX}_edge" --format '{{.Id}}')
+step docker create --name "$PX-neighbour" --network "${PX}_edge" "$APP_TAG" true
+step "=5" cx install fedge; step expect_in_log "Docker network ${PX}_edge \(${FOREIGN:0:12}\) cannot be attributed to this installation: its Compose labels do not name this project and network"
+step bash -c "[ \"\$(docker network inspect '${PX}_edge' --format '{{.Id}}')\" = '$FOREIGN' ] && docker inspect '$PX-neighbour' >/dev/null && test ! -e '$HX/state/current.json' && echo 'foreign network and neighbour untouched; nothing installed'"
+step docker rm "$PX-neighbour"
+step docker network rm "$FOREIGN"
+step docker network create --internal --label "com.docker.compose.project=$PX" --label com.docker.compose.network=edge --subnet 10.174.103.0/24 --gateway 10.174.103.1 "${PX}_edge"
+step "=5" cx install fedge; step expect_in_log "this installation has no record of it and none of its containers uses it"
+step docker network rm "${PX}_edge"
+step docker network create --internal --label "com.docker.compose.project=$PX" --label com.docker.compose.network=backend --subnet 10.174.103.0/24 "${PX}_edge"
+step "=5" cx install fedge; step expect_in_log "its Compose labels do not name this project and network"
+step docker network rm "${PX}_edge"
+step bash -c "n=\$(docker ps -aq --filter label=com.docker.compose.project=$PX | wc -l); echo \"containers of $PX: \$n\"; [ \"\$n\" = 0 ] && test ! -e '$HX/state/journal.json'"
 step ce proxy-check
 step DE down -v --remove-orphans
 

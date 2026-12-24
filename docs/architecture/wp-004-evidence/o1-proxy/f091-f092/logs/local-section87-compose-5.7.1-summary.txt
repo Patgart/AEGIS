@@ -1,0 +1,166 @@
+### 00-local — started 2026-12-24T17:54:27Z
+[2026-12-24T17:54:27Z] exit=0 expected==0 ok :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS test synthetic server CA -keyout /tmp/lt/w87/scratch/server-ca.key -out /tmp/lt/w87/scratch/server-ca.pem
+[2026-12-24T17:54:27Z] exit=0 expected==0 ok :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=aegis.test -keyout /tmp/lt/w87/scratch/server.key -out /tmp/lt/w87/scratch/server.csr
+[2026-12-24T17:54:27Z] exit=0 expected==0 ok :: openssl x509 -req -in /tmp/lt/w87/scratch/server.csr -CA /tmp/lt/w87/scratch/server-ca.pem -CAkey /tmp/lt/w87/scratch/server-ca.key -CAcreateserial -days 2 -extfile /tmp/lt/w87/scratch/server.ext -out /tmp/lt/w87/scratch/server.pem
+### 87-edge-integration — started 2026-12-24T17:54:27Z
+# WP-004 O1 proxy integration (COORD-20261224-PO-006, ADR-034 D7): the installer plans the edge network from the signed bundle's aegis_edge.py (= backend/identity/edge.py), verifies the effective Compose and adapted Caddy configuration before every start, update and install, and the live addresses after it. Its own installation (integrated mode) from a release that predates the integration; no identity route, application trust or migration is added.
+[2026-12-24T17:54:27Z] exit=0 expected==0 ok :: ce init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w87/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8447 --project lt87edge --ipv4-edge 10.174.98.0/24
+[2026-12-24T17:54:27Z] exit=0 expected==0 ok :: ce release-add /tmp/fx2/f2pre
+[2026-12-24T17:54:29Z] exit=0 expected==0 ok :: ce release-add /tmp/fx2/fedge
+[2026-12-24T17:54:31Z] exit=0 expected==0 ok :: ce release-add /tmp/fx2/fbadcaddy
+[2026-12-24T17:54:33Z] exit=0 expected==0 ok :: ce release-add /tmp/fx2/fbadedge
+[2026-12-24T17:54:35Z] exit=0 expected==0 ok :: ce release-add /tmp/fx2/fnoappedge
+[2026-12-24T17:54:37Z] exit=0 expected==0 ok :: ce release-add /tmp/fx2/ffail
+[2026-12-24T17:54:39Z] exit=0 expected==0 ok :: bash -c tar -tf '/tmp/fx2/f2pre/bundle.tar' | grep -c aegis_edge.py; tar -tf '/tmp/fx2/fedge/bundle.tar' | grep -x aegis_edge.py
+# A: an installation from before the integration (f2pre registers as f2: no edge plan, Docker-assigned edge subnet)
+[2026-12-24T17:54:39Z] exit=0 expected==0 ok :: ce install f2
+[2026-12-24T17:54:49Z] exit=5 expected==5 ok :: ce proxy-check
+[2026-12-24T17:54:49Z] exit=0 expected==0 ok :: expect_in_log has no edge plan
+[2026-12-24T17:54:49Z] exit=0 expected==0 ok :: edge_ipam lt87edge
+[2026-12-24T17:54:49Z] exit=0 expected==0 ok :: eget /readyz
+# B: a target whose Caddyfile drops the client-address overwrite, and one that puts Caddy on the gateway, are refused by the update preflight; nothing changes and the previous release keeps serving
+[2026-12-24T17:54:49Z] exit=5 expected==5 ok :: ce update fbadcaddy
+[2026-12-24T17:54:51Z] exit=0 expected==0 ok :: expect_in_log X-Aegis-Client-Ip must be set to \{client_ip\} exactly once
+[2026-12-24T17:54:51Z] exit=5 expected==5 ok :: ce update fbadedge
+[2026-12-24T17:54:52Z] exit=0 expected==0 ok :: expect_in_log proxy edge address differs from the plan
+[2026-12-24T17:54:52Z] exit=0 expected==0 ok :: bash -c test ! -e '/tmp/lt/w87/home-edge/state/journal.json' && [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = f2 ] && echo 'no journal; f2 still selected'
+[2026-12-24T17:54:52Z] exit=0 expected==0 ok :: bash -c [ '[{"Subnet":"172.19.0.0/16","Gateway":"172.19.0.1"}]' = "$(docker network inspect 'lt87edge_edge' --format '{{json .IPAM.Config}}')" ] && echo 'edge network unchanged'
+[2026-12-24T17:54:52Z] exit=0 expected==0 ok :: eget /items
+# C: a failed update (ffail) rolls back to the pre-integration release
+[2026-12-24T17:54:52Z] exit=2 expected==2 ok :: ce update ffail
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: expect_in_log "decision": "PREVIOUS_EXACT"
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: bash -c [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = f2 ] && echo 'f2 selected again'
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: eget /readyz
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: eget /items
+# D: update to the integrated bundle: the edge network is recreated with the plan and Caddy takes the planned address. F-091 legacy transition: the ownership record is removed first, as after an installation by an aegisctl from before it; the networks are attributed by this installation's containers only, the old edge network is replaced (by aegisctl by ID, or by Compose) and the new one recorded
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: python3 -c import json,sys;[print(k, v['id'][:12], v['how']) for k, v in sorted(json.load(open(sys.argv[1])).items())] /tmp/lt/w87/home-edge/state/networks.json
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: rm /tmp/lt/w87/home-edge/state/networks.json
+[2026-12-24T17:55:13Z] exit=0 expected==0 ok :: ce update fedge
+[2026-12-24T17:55:30Z] exit=0 expected==0 ok :: expect_in_log network lt87edge_edge \(e807ce68cc3d\) from before the ownership record attributed by [1-9][0-9]* container\(s\) of this installation
+[2026-12-24T17:55:30Z] exit=1 expected=!0 ok :: docker network inspect e807ce68cc3ddb1112cbc88166ee819d129bdc3bf6d21a413f3d7bbe3aac043b --format {{.Name}}
+[2026-12-24T17:55:30Z] exit=0 expected==0 ok :: expect_in_log network lt87edge_edge \([0-9a-f]{12}\) created and recorded for this installation
+[2026-12-24T17:55:30Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: expect_in_log "live_problems": \[\]
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: edge_ipam lt87edge
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: bash -c [ "$(docker network inspect 'lt87edge_edge' --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}} {{.IPRange}}{{end}}')" = '10.174.98.0/24 10.174.98.1 10.174.98.128/25' ] && echo 'planned edge network'
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: docker inspect lt87edge-app-1 --format {{json .NetworkSettings.Networks}}
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: python3 -c import ipaddress,json,subprocess,sys;n=json.loads(subprocess.run(['docker','inspect',sys.argv[1],'--format','{{json .NetworkSettings.Networks}}'],capture_output=True,text=True,check=True).stdout);a=ipaddress.ip_address(n[sys.argv[2]]['IPAddress']);print('app edge address',a);sys.exit(0 if a in ipaddress.ip_network('10.174.98.128/25') else 1) lt87edge-app-1 lt87edge_edge
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: bash -c docker inspect 'lt87edge-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^AEGIS_PROXY_(PEERS|EDGE_SUBNETS)=' | sort | tr '\n' ' ' | grep -qx 'AEGIS_PROXY_EDGE_SUBNETS=10.174.98.0/24 AEGIS_PROXY_PEERS=10.174.98.2 ' && echo 'app told the planned peer and subnet'
+[2026-12-24T17:55:31Z] exit=1 expected=!0 ok :: bash -c docker port 'lt87edge-app-1' | grep .
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: check_whoami /tmp/lt/w87/scratch/whoami-edge.txt 10.174.98.2
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: eget /api/v1/meta
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: bash -c [ "$(curl -sS --noproxy '*' --cacert '/tmp/lt/w87/scratch/server-ca.pem' --resolve 'aegis.test:8447:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:8447/api/v1/session')" = 404 ] && echo 'PASS protected path still 404'
+# E: N2 forged headers: a probe in the app's place records what Caddy forwards
+[2026-12-24T17:55:31Z] exit=0 expected==0 ok :: probe_n2 lt87edge 10.174.98.2
+[2026-12-24T17:55:33Z] exit=0 expected==0 ok :: ce start
+[2026-12-24T17:55:37Z] exit=0 expected==0 ok :: eget /readyz
+# F: restart, proxy restart and proxy recreation keep the planned address
+[2026-12-24T17:55:37Z] exit=0 expected==0 ok :: ce stop
+[2026-12-24T17:55:38Z] exit=0 expected==0 ok :: ce start
+[2026-12-24T17:55:43Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:55:45Z] exit=0 expected==0 ok :: expect_in_log "live_problems": \[\]
+[2026-12-24T17:55:45Z] exit=0 expected==0 ok :: docker restart lt87edge-proxy-1
+[2026-12-24T17:55:45Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:55:46Z] exit=0 expected==0 ok :: DE up -d --force-recreate --no-deps proxy
+[2026-12-24T17:55:47Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:55:48Z] exit=0 expected==0 ok :: eget /readyz
+# G: a failed update from the integrated release rolls back with the same plan
+[2026-12-24T17:55:48Z] exit=2 expected==2 ok :: ce update ffail
+[2026-12-24T17:56:09Z] exit=0 expected==0 ok :: expect_in_log "decision": "PREVIOUS_EXACT"
+[2026-12-24T17:56:09Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:56:10Z] exit=0 expected==0 ok :: expect_in_log "live_problems": \[\]
+[2026-12-24T17:56:10Z] exit=0 expected==0 ok :: check_whoami /tmp/lt/w87/scratch/whoami-edge-rollback.txt 10.174.98.2
+# I (F-092): a target whose app is not attached to the edge network is refused by the update preflight; no journal, the previous release keeps serving
+[2026-12-24T17:56:10Z] exit=5 expected==5 ok :: ce update fnoappedge
+[2026-12-24T17:56:11Z] exit=0 expected==0 ok :: expect_in_log service app is not attached to the edge network
+[2026-12-24T17:56:11Z] exit=0 expected==0 ok :: bash -c test ! -e '/tmp/lt/w87/home-edge/state/journal.json' && [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = fedge ] && echo 'no journal; fedge still selected'
+[2026-12-24T17:56:11Z] exit=0 expected==0 ok :: eget /readyz
+# I (F-092): live drift: the app disconnected from the edge network is reported by proxy-check; start restores the membership on the same network ID
+[2026-12-24T17:56:12Z] exit=0 expected==0 ok :: docker network disconnect lt87edge_edge lt87edge-app-1
+[2026-12-24T17:56:12Z] exit=1 expected==1 ok :: ce proxy-check
+[2026-12-24T17:56:13Z] exit=0 expected==0 ok :: expect_in_log running app is not attached to edge network lt87edge_edge \(8517d315a738\)
+[2026-12-24T17:56:13Z] exit=0 expected==0 ok :: ce start
+[2026-12-24T17:56:19Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:56:20Z] exit=0 expected==0 ok :: expect_in_log "live_problems": \[\]
+[2026-12-24T17:56:20Z] exit=0 expected==0 ok :: bash -c [ "$(docker inspect 'lt87edge-app-1' --format '{{(index .NetworkSettings.Networks "lt87edge_edge").NetworkID}}')" = '8517d315a738288a2510fd99b53cef60f6d224065b64e17484a6dd6712e55833' ] && [ "$(docker inspect 'lt87edge-proxy-1' --format '{{(index .NetworkSettings.Networks "lt87edge_edge").NetworkID}}')" = '8517d315a738288a2510fd99b53cef60f6d224065b64e17484a6dd6712e55833' ] && echo 'app and proxy on edge network 8517d315a738'
+[2026-12-24T17:56:20Z] exit=0 expected==0 ok :: eget /readyz
+# J (F-091): a running container outside the installation on the edge network: proxy-check and update refuse before the journal, nothing is touched
+[2026-12-24T17:56:20Z] exit=0 expected==0 ok :: docker run -d --name lt87edge-intruder --network lt87edge_edge --read-only --cap-drop ALL --security-opt no-new-privileges:true --user 10001:10001 aegis-app-test:b07d2cda8107 python -c import time; time.sleep(900)
+[2026-12-24T17:56:20Z] exit=5 expected==5 ok :: ce proxy-check
+[2026-12-24T17:56:21Z] exit=0 expected==0 ok :: expect_in_log container\(s\) outside this installation use it \(lt87edge-intruder\)
+[2026-12-24T17:56:21Z] exit=5 expected==5 ok :: ce update ffail
+[2026-12-24T17:56:22Z] exit=0 expected==0 ok :: expect_in_log Docker network lt87edge_edge \(8517d315a738\) cannot be attributed
+[2026-12-24T17:56:22Z] exit=0 expected==0 ok :: bash -c test ! -e '/tmp/lt/w87/home-edge/state/journal.json' && [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' '/tmp/lt/w87/home-edge/state/current.json')" = fedge ] && [ "$(docker inspect -f '{{.State.Running}}' 'lt87edge-intruder')" = true ] && echo 'no journal; fedge selected; intruder untouched'
+[2026-12-24T17:56:22Z] exit=0 expected==0 ok :: docker rm -f lt87edge-intruder
+[2026-12-24T17:56:22Z] exit=0 expected==0 ok :: ce proxy-check
+# K (F-091): the recorded edge network is replaced outside aegisctl by one with the same name, labels and IPAM: start refuses and leaves both the impostor and the installation's containers alone; after the operator removes the impostor, start recreates the network and only this installation's stopped containers
+[2026-12-24T17:56:23Z] exit=0 expected==0 ok :: ce stop --all
+[2026-12-24T17:56:24Z] exit=0 expected==0 ok :: docker network rm 8517d315a738288a2510fd99b53cef60f6d224065b64e17484a6dd6712e55833
+[2026-12-24T17:56:24Z] exit=0 expected==0 ok :: docker network create --internal --label com.docker.compose.project=lt87edge --label com.docker.compose.network=edge --subnet 10.174.98.0/24 --ip-range 10.174.98.128/25 --gateway 10.174.98.1 lt87edge_edge
+[2026-12-24T17:56:24Z] exit=5 expected==5 ok :: ce start
+[2026-12-24T17:56:25Z] exit=0 expected==0 ok :: expect_in_log this installation recorded ID 8517d315a738; the network was replaced outside aegisctl
+[2026-12-24T17:56:25Z] exit=0 expected==0 ok :: bash -c [ "$(docker network inspect 'lt87edge_edge' --format '{{.Id}}')" = '54b1181d36edcc63f2ad72af01a4e664d93e7bc7df92dc0604b98966f0da6925' ] && [ "$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=lt87edge' | sort | tr '\n' ' ')" = '4dd7bd6cac61266d9b5db494275ea98b344373805a433e7cd9a8d80e6558f760 5f1e471e93ca39bd9826ef655456f662469cc742318243d2e47d4ca45fa662a7 aac3727342738e6998c98398478dbe503098efe8a7d11d435a3a2f16d29b6a0d eba761d2405c804b09b6da2e3a7807fda41114bbd86442dd0f9cd965569bfdbe ' ] && echo 'impostor and containers untouched'
+[2026-12-24T17:56:25Z] exit=0 expected==0 ok :: docker network rm 54b1181d36edcc63f2ad72af01a4e664d93e7bc7df92dc0604b98966f0da6925
+[2026-12-24T17:56:25Z] exit=0 expected==0 ok :: ce start
+[2026-12-24T17:56:33Z] exit=0 expected==0 ok :: expect_in_log stopped container\(s\) of this installation referenced a removed lt87edge_edge; removed
+[2026-12-24T17:56:33Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:56:34Z] exit=0 expected==0 ok :: expect_in_log "live_problems": \[\]
+[2026-12-24T17:56:34Z] exit=0 expected==0 ok :: eget /readyz
+# L (F-091): a third installation with the same Compose project name (another home): every existing network is the first installation's, so install refuses before any change; the first installation's networks and containers are untouched
+[2026-12-24T17:56:34Z] exit=0 expected==0 ok :: cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w87/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8449 --project lt87edge --ipv4-edge 10.174.102.0/24
+[2026-12-24T17:56:34Z] exit=0 expected==0 ok :: cy release-add /tmp/fx2/fedge
+[2026-12-24T17:56:37Z] exit=5 expected==5 ok :: cy install fedge
+[2026-12-24T17:56:37Z] exit=0 expected==0 ok :: expect_in_log Docker network lt87edge_[a-z]+ \([0-9a-f]{12}\) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it
+[2026-12-24T17:56:37Z] exit=0 expected==0 ok :: bash -c [ "$(docker network ls -q --no-trunc --filter 'label=com.docker.compose.project=lt87edge' | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=lt87edge' | sort | tr '\n' ' ')" = '31e237ab125e9300de84c11af2bec53626ecaf2216acd9c2a08de2621d4682eb 6dfadfcf7d7dbbc08b2aa08fa7ba5fd805b9c62a3214a918c65b4c908a2564de 99be7eca02ed29c8973bda1ecb8ecbddbfb5e5ff4877c47bb2e2675b4f19ee52 163320038d633395b1b730f47c5868cd6b2c3f2930d1fce1f1ccd1fec7b13863 1ac95984c7cb3dcd7cfcdfcfbdfc972370ea480ec9d829efddccbca17f9a3979 4dd7bd6cac61266d9b5db494275ea98b344373805a433e7cd9a8d80e6558f760 aac3727342738e6998c98398478dbe503098efe8a7d11d435a3a2f16d29b6a0d ' ] && test ! -e '/tmp/lt/w87/home-edgey/state/current.json' && echo 'first installation untouched; nothing installed'
+[2026-12-24T17:56:37Z] exit=0 expected==0 ok :: eget /readyz
+# H: collisions and invalid edge settings are refused before anything starts (second installation)
+[2026-12-24T17:56:37Z] exit=0 expected==0 ok :: cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w87/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8448 --project lt87edgex --ipv4-edge 10.174.98.0/24
+[2026-12-24T17:56:37Z] exit=0 expected==0 ok :: cx release-add /tmp/fx2/fedge
+[2026-12-24T17:56:39Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:40Z] exit=0 expected==0 ok :: expect_in_log AEGIS_IPV4_EDGE|edge IPv4 subnet collides with a network in use
+[2026-12-24T17:56:40Z] exit=0 expected==0 ok :: docker network create --internal --subnet 10.174.99.0/24 lt87edgex-decoy
+[2026-12-24T17:56:40Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.99.128/25
+[2026-12-24T17:56:40Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:41Z] exit=0 expected==0 ok :: expect_in_log edge IPv4 subnet collides with a network in use
+# no private host route on this runner: host-route collision not exercised
+[2026-12-24T17:56:41Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 192.0.2.0/24
+[2026-12-24T17:56:41Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:41Z] exit=0 expected==0 ok :: expect_in_log is not inside
+[2026-12-24T17:56:41Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.99.0/30
+[2026-12-24T17:56:41Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:42Z] exit=0 expected==0 ok :: expect_in_log must be /16 to /29
+[2026-12-24T17:56:42Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.99.1/24
+[2026-12-24T17:56:42Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:42Z] exit=0 expected==0 ok :: expect_in_log is not a network
+[2026-12-24T17:56:42Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE fd00:ae91:77::/64
+[2026-12-24T17:56:42Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: expect_in_log must be an IPv4 subnet
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.100.0/24
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_RELAY_TRUSTED_CIDRS 10.1.0.0/24
+[2026-12-24T17:56:43Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: expect_in_log AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_RELAY_TRUSTED_CIDRS -
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: bash -c n=$(docker ps -aq --filter label=com.docker.compose.project=lt87edgex | wc -l); echo "containers of lt87edgex: $n"; [ "$n" = 0 ]
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: bash -c test ! -e '/tmp/lt/w87/home-edgex/state/current.json' && echo 'nothing installed'
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: docker network rm lt87edgex-decoy
+# M (F-091, the PO's reproduction on a real engine): an unlabelled network of another owner under the edge network's name, on the planned subnet, with a stopped neighbour: install refuses before any change and nothing is removed; with Compose labels but no record and no container of this installation, and with wrong labels, likewise
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: home_set /tmp/lt/w87/home-edgex AEGIS_IPV4_EDGE 10.174.103.0/24
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: docker network create --internal --subnet 10.174.103.0/24 --gateway 10.174.103.1 lt87edgex_edge
+[2026-12-24T17:56:43Z] exit=0 expected==0 ok :: docker create --name lt87edgex-neighbour --network lt87edgex_edge aegis-app-test:b07d2cda8107 true
+[2026-12-24T17:56:43Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:44Z] exit=0 expected==0 ok :: expect_in_log Docker network lt87edgex_edge \(8420da54e381\) cannot be attributed to this installation: its Compose labels do not name this project and network
+[2026-12-24T17:56:44Z] exit=0 expected==0 ok :: bash -c [ "$(docker network inspect 'lt87edgex_edge' --format '{{.Id}}')" = '8420da54e381e2b827f49beaf6ea6382dfb870918b68026a689fff1ef182f017' ] && docker inspect 'lt87edgex-neighbour' >/dev/null && test ! -e '/tmp/lt/w87/home-edgex/state/current.json' && echo 'foreign network and neighbour untouched; nothing installed'
+[2026-12-24T17:56:44Z] exit=0 expected==0 ok :: docker rm lt87edgex-neighbour
+[2026-12-24T17:56:44Z] exit=0 expected==0 ok :: docker network rm 8420da54e381e2b827f49beaf6ea6382dfb870918b68026a689fff1ef182f017
+[2026-12-24T17:56:44Z] exit=0 expected==0 ok :: docker network create --internal --label com.docker.compose.project=lt87edgex --label com.docker.compose.network=edge --subnet 10.174.103.0/24 --gateway 10.174.103.1 lt87edgex_edge
+[2026-12-24T17:56:44Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: expect_in_log this installation has no record of it and none of its containers uses it
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: docker network rm lt87edgex_edge
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: docker network create --internal --label com.docker.compose.project=lt87edgex --label com.docker.compose.network=backend --subnet 10.174.103.0/24 lt87edgex_edge
+[2026-12-24T17:56:45Z] exit=5 expected==5 ok :: cx install fedge
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: expect_in_log its Compose labels do not name this project and network
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: docker network rm lt87edgex_edge
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: bash -c n=$(docker ps -aq --filter label=com.docker.compose.project=lt87edgex | wc -l); echo "containers of lt87edgex: $n"; [ "$n" = 0 ] && test ! -e '/tmp/lt/w87/home-edgex/state/journal.json'
+[2026-12-24T17:56:45Z] exit=0 expected==0 ok :: ce proxy-check
+[2026-12-24T17:56:47Z] exit=0 expected==0 ok :: DE down -v --remove-orphans
+MISMATCHES:
