@@ -47,7 +47,11 @@ Rules (numbered as in WP-013-assessment-evidence-design.md section 4):
   at every view; a hidden and a missing result answer alike (not-found). Evidence payloads need
   evidence.view, otherwise a summary shows kind, perspective and time only (no digest, which
   would let a viewer confirm a guessed payload). Evidence no longer retained is shown as
-  "unavailable".
+  "unavailable". DEC-065 A-7b (DEV-087): a viewer without evidence.view gets an opaque,
+  installation-local handle instead of the result id; the handle is issued in order of first
+  view and derived from nothing in the result, so it confirms no guessed payload. Canonical
+  digests appear only in replay and in views of actors with evidence.view (who also get the
+  handle, for links).
 - C8 replay (A-8): a result is replayed from its frozen input references (policy, asset context,
   evidence, check version, as_of); an unknown reference or contract is refused.
 """
@@ -295,6 +299,16 @@ class Assessor:
     def __init__(self, **weaken: bool) -> None:
         self.w = weaken
         self.inputs: dict[str, object] = {}  # frozen policies and asset contexts by digest
+        self.handles: dict[str, str] = {}  # A-7b: result id -> opaque handle (this installation)
+
+    def handle(self, rid: str) -> str:
+        """A-7b: an opaque handle, issued in order of first use, independent of the payload."""
+        if rid not in self.handles:
+            if self.w.get("handle_from_digest"):  # a derived id, kept as a counterexample
+                self.handles[rid] = "res-" + rid.split(":")[1][:12]
+            else:
+                self.handles[rid] = f"res-{len(self.handles) + 1:06d}"
+        return self.handles[rid]
 
     # ---- C2/C3 selection ------------------------------------------------------------------
     def _select(
@@ -615,7 +629,10 @@ class Assessor:
             elif self.w.get("redacted_digest"):
                 item["digest"] = d
             shown.append(item)
-        body = {k: v for k, v in result.items() if k not in ("evidence", "inputs")}
+        body = {k: v for k, v in result.items() if k not in ("evidence", "inputs", "id")}
+        body["handle"] = self.handle(result["id"])
+        if full or self.w.get("result_id_in_summary"):
+            body["id"] = result["id"]
         if full:
             body["inputs"] = result.get("inputs")
         return body | {"evidence": shown}

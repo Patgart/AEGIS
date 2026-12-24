@@ -86,13 +86,14 @@ hand-written, result ids are compared exactly with `golden.json`. Synthetic data
 | AC-05 | CORE-010 | actor without findings.view: not-found (nobody, RF-01) | not-found |
 | AC-06 | CORE-010 | A-7: the asset leaves the viewer's group after evaluation: re-checked, not-found (mgr_a, RF-01) | not-found |
 | AC-07 | CORE-010 | A-7: retained evidence no longer available: shown as unavailable, no error (admin, RF-01) | unavailable |
-| AC-08 | CORE-010 | A-7 digest correlation: from the redacted view and guessable inputs, a viewer can still confirm a guessed payload through the result id (open for the API review) (view_a, RF-42) | confirmable |
+| AC-08 | CORE-010 | A-7b digest correlation: from the redacted view and guessable inputs, a viewer cannot confirm a guessed payload: the view carries an opaque handle, not the result id (DEV-085 view: confirmable) (view_a, RF-42) | not-confirmable |
+| AC-09 | CORE-010 | A-7b restricted-view fixture: no result, evidence or input digest (nor any piece of one) in the view; the handle is stable here, independent of the result and not a global identifier (view_a, RF-01) | no-derived-ids |
 
 ## Traceability
 
 | Requirement | Fixtures and cases |
 |---|---|
 | CORE-001 | 36: RF-01, RF-02, RF-03, RF-04, RF-05, RF-06, RF-07, RF-08, RF-09, RF-11, RF-12, RF-13, RF-14, RF-15, RF-16, RF-17, RF-18, RF-19, RF-22, RF-39, RF-40, RF-41, FS-01, FS-02, FS-03, FS-04, FS-05, FS-06, FS-07, FS-08, FS-09, FS-10, FS-11, FS-12, FS-13, FS-14 |
-| CORE-010 | 52: RF-01, RF-08, RF-09, RF-10, RF-11, RF-12, RF-14, RF-15, RF-20, RF-21, RF-24, RF-25, RF-26, RF-27, RF-28, RF-29, RF-30, RF-31, RF-32, RF-33, RF-34, RF-35, RF-36, RF-37, RF-38, RF-39, RF-40, RF-41, RF-42, RF-43, RF-45, FS-05, FS-06, FS-07, FS-08, FS-09, FS-10, FS-11, FS-12, FS-13, FS-14, RP-01, RP-02, RP-03, AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08 |
+| CORE-010 | 53: RF-01, RF-08, RF-09, RF-10, RF-11, RF-12, RF-14, RF-15, RF-20, RF-21, RF-24, RF-25, RF-26, RF-27, RF-28, RF-29, RF-30, RF-31, RF-32, RF-33, RF-34, RF-35, RF-36, RF-37, RF-38, RF-39, RF-40, RF-41, RF-42, RF-43, RF-45, FS-05, FS-06, FS-07, FS-08, FS-09, FS-10, FS-11, FS-12, FS-13, FS-14, RP-01, RP-02, RP-03, AC-01, AC-02, AC-03, AC-04, AC-05, AC-06, AC-07, AC-08, AC-09 |
 | NFR-017 | 16: RF-11, RF-12, RF-23, RF-26, RF-27, RF-29, RF-30, RF-31, RF-32, RF-34, RF-36, RF-37, RF-38, RF-44, RP-04, RP-05 |
 | NFR-020 | 7: RF-01, RF-20, RF-21, RF-28, RP-01, RP-02, RP-03 |

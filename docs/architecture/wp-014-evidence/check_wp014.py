@@ -1,21 +1,30 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""WP-014 offline matrix check (COORD-20261223-PO-014, DEV-086). Standard library only.
+"""WP-014 offline matrix check (COORD-20261223-PO-014, DEV-086; corrected for
+COORD-20261224-PO-002, DEV-087). Standard library only.
 
 Runs the hand-written cases, the properties below and every mutation (counterexample), checks
 that every requirement is traced, that the matrix is identical under two string hash seeds and
 that the committed case-matrix.md is current.
 
 Properties:
-- PP1 no weakening: every sequence of up to three policy operations from 15 (3,616 sequences):
+- PP1 no weakening: every sequence of up to three policy operations from 17 (5,219 sequences),
+  including a malformed restriction and a confirmed loosening:
   after every operation no effective value of any domain, check and setting is weaker than the
   effective restriction, and the effective value and source equal an independent oracle.
 - PP2 refusals change nothing: every refused policy operation in PP1 leaves the stored state
   unchanged.
 - SG1 bounded stop: six stop conditions (kill switch, revocation, domain disabled, check
-  disabled by policy, window end, asset leaving managed) at every time 0..14, for three step
-  profiles, two jobs and one worker: no step starts at or after the condition, queued work stops
-  at the condition's tick, running work ends at most STEP_BOUND after it, and no stopped job
-  yields a result.
+  disabled by policy, window end, asset leaving managed) at every time 0..14, for four step
+  profiles (one with an overrunning final step), two jobs and one worker: no step starts at or
+  after the condition, queued work stops at the condition's tick, running work ends at most
+  STEP_BOUND after it, no result is committed at or after the condition (D-9), no stopped job
+  yields a result, and the two jobs never overlap.
+- SG4 capacity (F-087): every ordered triple of five step profiles (overrunning, long, short,
+  multi-step) with one or two workers, without a stop and with a kill switch at seven times:
+  at every instant at most `workers` steps run (half-open occupancy), no step lasts longer than
+  STEP_BOUND, an overrunning step ends exactly at its deadline and its job stops there with
+  ERROR, every stop is audited at most STEP_BOUND after the kill, and nothing completes at or
+  after it.
 - SG2 destinations: every ordered pair of 19 fixture addresses as the answer of an authorised
   target with an own CIDR grant, as a rebinding sequence, and with a reported peer that differs:
   allowed exactly when every answer is a public stand-in or inside the own grant; pinned to the
@@ -49,6 +58,7 @@ PROPERTY_REQ = {
     "SG1": "CORE-008 SEC-013",
     "SG2": "CORE-009 SEC-005",
     "SG3": "CORE-009 SEC-013",
+    "SG4": "CORE-008 SEC-013",
 }
 
 # -- PP1 / PP2 -------------------------------------------------------------------------------
@@ -75,6 +85,16 @@ POLICY_OPS: list[tuple[str, str, tuple]] = [
     ("override a spf disabled", "override", ("mgr_a", "a.example", "spf.record", "enabled", False)),
     ("restrict spf max 86400", "restrict", ("org_admin", "spf.record", "max_interval", 86400)),
     ("restrict spf max removed", "restrict", ("org_admin", "spf.record", "max_interval", None)),
+    (
+        "restrict spf max removed, confirmed",
+        "restrict",
+        ("org_admin", "spf.record", "max_interval", None, True),
+    ),
+    (
+        "restrict spf max -1 (malformed)",
+        "restrict",
+        ("org_admin", "spf.record", "max_interval", -1),
+    ),
     (
         "restrict dmarc min critical",
         "restrict",
@@ -222,7 +242,7 @@ STOPS = {
         ((0, 100),),
     ),
 }
-PROFILES = ((3, 3, 3), (2, 5, 10), (10, 1))
+PROFILES = ((3, 3, 3), (2, 5, 10), (10, 1), (4, 12))
 
 
 def check_bounded_stop(weaken: dict) -> tuple[list[str], int]:
@@ -257,10 +277,69 @@ def check_bounded_stop(weaken: dict) -> tuple[list[str], int]:
                     failures.append(f"{tag}: stopped job yields a result")
             if j.status == "done" and j.executed and j.executed[0][0] >= te:
                 failures.append(f"{tag}: ran entirely after the stop")
+            if j.status == "done" and j.executed[-1][1] >= te:
+                failures.append(f"{tag}: result committed at or after the stop")
+        if _overlap([iv for j in jobs for iv in j.executed]) > 1:
+            failures.append(f"SG1 {name} te={te} {prof}: steps overlap on one worker")
         if [e for e in world.events if e[0] == "assessment.stopped"] and not [
             e for e in world.events if e[0] == "assessment.refused"
         ]:
             failures.append(f"SG1 {name} te={te} {prof}: stop without refusal audit")
+    return failures, n
+
+
+def _overlap(intervals: list[tuple[int, int, str]]) -> int:
+    """Largest number of half-open [start, end) intervals running at one instant."""
+    points = sorted(
+        [(s, 1) for s, e, _ in intervals if e > s] + [(e, -1) for s, e, _ in intervals if e > s]
+    )
+    best = cur = 0
+    for _, d in points:  # ends sort before starts at the same instant (-1 < 1)
+        cur += d
+        best = max(best, cur)
+    return best
+
+
+# -- SG4 -------------------------------------------------------------------------------------
+
+CAPACITY_PROFILES = ((11,), (5,), (3, 12), (1, 1, 1), (10,))
+KILLS = (None, 0, 2, 5, 9, 10, 11, 13)
+
+
+def check_capacity(weaken: dict) -> tuple[list[str], int]:
+    failures: list[str] = []
+    n = 0
+    for workers, kill, profs in itertools.product(
+        (1, 2), KILLS, itertools.product(CAPACITY_PROFILES, repeat=3)
+    ):
+        n += 1
+        world = c._world(weaken)
+        world.authorise("org_admin", "www.a.example", ("active",), ((0, 100),))
+        jobs = [c._job(f"J{i}", durations=d) for i, d in enumerate(profs)]
+        events = [] if kill is None else [(kill, "set_kill", ("org_admin", True))]
+        sm.run(world, jobs, events, horizon=80, workers=workers)
+        tag = f"SG4 w={workers} kill={kill} {profs}"
+        if _overlap([iv for j in jobs for iv in j.executed]) > workers:
+            failures.append(f"{tag}: more than {workers} steps at once")
+        stops = {e[1]: e[3] for e in world.events if e[0] == "assessment.stopped"}
+        done = {e[1]: e[2] for e in world.events if e[0] == "assessment.completed"}
+        for j in jobs:
+            for (s, e, _), d in zip(j.executed, [d for _, _, d in j.steps], strict=False):
+                if e - s > sm.STEP_BOUND:
+                    failures.append(f"{tag} {j.id}: step longer than the bound")
+                if d > sm.STEP_BOUND and (e != s + sm.STEP_BOUND or j.reason != "deadline"):
+                    failures.append(f"{tag} {j.id}: overrun not stopped at its deadline")
+                if d > sm.STEP_BOUND and stops.get(j.id) != e:
+                    failures.append(f"{tag} {j.id}: deadline stop not at the step end")
+            if j.status not in ("done", "stopped"):
+                failures.append(f"{tag} {j.id}: left {j.status}")
+            if j.status == "stopped" and j.id in done:
+                failures.append(f"{tag} {j.id}: stopped job also completed")
+            if kill is not None:
+                if j.id in done and done[j.id] >= kill:
+                    failures.append(f"{tag} {j.id}: completed at or after the kill")
+                if j.id in stops and stops[j.id] > kill + sm.STEP_BOUND:
+                    failures.append(f"{tag} {j.id}: stop audited after the bound")
     return failures, n
 
 
@@ -371,6 +450,7 @@ PROPERTIES = {
     "SG1": check_bounded_stop,
     "SG2": check_destinations,
     "SG3": check_discovery,
+    "SG4": check_capacity,
 }
 
 
@@ -477,8 +557,8 @@ def main(argv: list[str]) -> int:
         print("FAIL case", i)
     print(
         f"properties: PP1/PP2 {counts['PP1/PP2']} policy sequences, SG1 {counts['SG1']} stop "
-        f"schedules, SG2 {counts['SG2']} destination runs, SG3 {counts['SG3']} discovery sets: "
-        f"{len(pf)} violations"
+        f"schedules, SG2 {counts['SG2']} destination runs, SG3 {counts['SG3']} discovery sets, "
+        f"SG4 {counts['SG4']} capacity schedules: {len(pf)} violations"
     )
     for f in pf[:10]:
         print("FAIL", f)

@@ -70,6 +70,8 @@ MUTATIONS = (
     ("resolve_on_unknown", "UNKNOWN resolves a finding"),
     ("hidden_leak", "a hidden result answers differently from a missing one"),
     ("redaction_leak", "evidence payloads shown without evidence.view"),
+    ("result_id_in_summary", "A-7b: the redacted view shows the result id (DEV-085)"),
+    ("handle_from_digest", "A-7b: the handle is derived from the result id"),
 )
 
 
@@ -304,8 +306,10 @@ def _view_kind(v: object) -> str:
 def _confirmable(view: dict, guess: list[str]) -> bool:
     """A viewer without evidence.view rebuilds the record from guessable inputs (default policy,
     the public asset context, one evidence record with a guessed payload) and compares the id."""
+    if "id" not in view:
+        return False  # A-7b: only an opaque handle to compare against
     e = am.ev("r1", rf.T0 - 60, payload=guess)
-    body = {k: v for k, v in view.items() if k not in ("evidence", "id")}
+    body = {k: v for k, v in view.items() if k not in ("evidence", "id", "handle")}
     body["evidence"] = [e.id]
     body["inputs"] = {
         "policy": am.digest(am.Policy().frozen()),
@@ -313,6 +317,36 @@ def _confirmable(view: dict, guess: list[str]) -> bool:
         "evidence": [e.id],
     }
     return am.digest(body) == view["id"]
+
+
+def _digest_parts(r: dict) -> list[str]:
+    """Every canonical digest a result carries (its id, evidence and frozen inputs), as hex."""
+    found = [r["id"], *r["evidence"]]
+    for v in (r.get("inputs") or {}).values():
+        found += v if isinstance(v, list) else [v]
+    return [d.split(":")[1] for d in found if isinstance(d, str) and d.startswith("sha256:")]
+
+
+def _derived_ids(view: dict, r: dict, a: am.Assessor) -> str:
+    """A-7b restricted-view check: no digest (or any 8-hex-character piece of one) in the view;
+    the handle is stable in this installation, depends on nothing in the result (a fresh
+    installation issues the same first handle for any result) and is not a global identifier
+    (another installation's history gives the same result another handle)."""
+    text = repr(view)
+    for h in _digest_parts(r):
+        if any(h[i : i + 8] in text for i in range(0, len(h) - 7, 4)):
+            return "derived id in view"
+    if a.handle(r["id"]) != view["handle"]:
+        return "handle not stable"
+    other_id = "sha256:" + "0" * 64
+    first_here, first_other = am.Assessor(**a.w), am.Assessor(**a.w)
+    if first_here.handle(r["id"]) != first_other.handle(other_id):
+        return "handle depends on the result"
+    later = am.Assessor(**a.w)
+    later.handle(other_id)
+    if later.handle(r["id"]) == first_here.handle(r["id"]):
+        return "handle shared across installations"
+    return ""
 
 
 def check_access(weaken: dict) -> list[str]:
@@ -333,8 +367,10 @@ def check_access(weaken: dict) -> list[str]:
             try:
                 v = a.view(case["actor"], r, local)
                 got = _view_kind(v)
-                if case["expect"] == "confirmable" and isinstance(v, dict):
-                    got = "confirmable" if _confirmable(v, rf.REJECT) else got
+                if case["expect"] in ("confirmable", "not-confirmable") and isinstance(v, dict):
+                    got = "confirmable" if _confirmable(v, rf.REJECT) else "not-confirmable"
+                if case["expect"] == "no-derived-ids" and isinstance(v, dict):
+                    got = _derived_ids(v, r, a) or "no-derived-ids"
             except Exception as exc:  # a crash is a failed case
                 got = f"crash {type(exc).__name__}"
             if got != case["expect"]:
@@ -358,6 +394,8 @@ def check_access(weaken: dict) -> list[str]:
                     bad.append(f"A {actor} {fid}: payload shown={not payload}")
                 if not payload and ("inputs" in v or any("digest" in e for e in v["evidence"])):
                     bad.append(f"A {actor} {fid}: redacted view shows a digest")
+                if not payload and ("id" in v or _derived_ids(v, r, a)):
+                    bad.append(f"A {actor} {fid}: redacted view carries a payload-derived id")
     return bad
 
 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """WP-014 reference model, part 1: monitoring policy resolution (CORE-002, CORE-003, AST-011).
-Offline design aid for COORD-20261223-PO-014 (DEV-086). Standard library only.
+Offline design aid for COORD-20261223-PO-014 (DEV-086), corrected for COORD-20261224-PO-002
+(DEV-087: F-088, DEC-065 D-1 to D-4, D-10). Standard library only.
 
 Not product code: no schema, API, dependency, network or real data. Domains are reserved
 example names, groups and actors are synthetic.
@@ -12,11 +13,21 @@ Rules (numbered as in WP-014-policy-and-scope-design.md section 3):
 - P2 group conflicts: only the primary policy group of a domain contributes. Without a valid
   primary (unset, or no longer a member) the single group with an assigned policy applies; a
   domain in two or more such groups gets no group layer and the display flags "primary-unset"
-  with the candidate groups. Other groups' policies are listed as not applied. No merging
-  across groups.
+  with the candidate groups (D-1; the scope guard blocks new active starts until resolved).
+  Other groups' policies are listed as not applied. No merging across groups.
 - P3 restrictions: platform restrictions (built in) and organisation restrictions; the effective
   restriction is the stricter of the two per field (mandatory check, maximum interval, minimum
-  severity). The organisation can tighten but never loosen the platform floor.
+  severity). The organisation can tighten but never loosen the platform floor (D-2). A
+  restriction value is validated before anything changes (F-088): mandatory is a boolean,
+  max_interval one of INTERVALS (an integer, not a boolean), min_severity one of SEVERITIES, and
+  a value looser than the platform floor is refused; a refusal is audited without the value and
+  changes nothing. Restrictions shape the effective policy only; they never grant assessment
+  authority (the scope guard still requires authorisation, window and enablement).
+- P3a loosening (D-3): removing or loosening an organisation restriction, which can make
+  retained suppressed values effective again, needs an explicit confirmation; without it the
+  operation answers "confirmation-required" and changes nothing, and `restriction_effects`
+  lists every domain, check and setting whose effective value would change. A confirmed
+  loosening is audited with the number of effects.
 - P4 write check: a policy version, assignment or override whose value is weaker than the
   effective restriction is refused ("restriction-violated") and changes nothing.
 - P5 resolution clamp: if a restriction is tightened later, a stored weaker value stays stored
@@ -33,7 +44,9 @@ Rules (numbered as in WP-014-policy-and-scope-design.md section 3):
   Every change needs a fresh second factor; a service account changes nothing. Capability is
   checked before lookup; a domain the actor cannot see is "not-found" like a missing one.
 - P8 display (AST-011): needs domains.view covering the domain; shows value, source, suppressed
-  values and conflicts for every check and setting.
+  values and conflicts for every check and setting. D-10: a group the viewer has no domains.view
+  over is never named: its sources (applied or suppressed) read "group:withheld", conflict
+  candidates read "withheld" and not-applied groups "withheld".
 - P9 audit: every change records actor, object and the new value; every refused weakening
   records the attempt without changing anything.
 """
@@ -123,7 +136,12 @@ MUTATIONS: dict[str, str] = {
     "view_without_cover": "P8: display without domains.view over the domain",
     "no_refusal_audit": "P9: refused weakening not recorded",
     "stale_mfa_accepted": "P7: changes accepted without a fresh second factor",
+    "restrict_unvalidated": "P3 (F-088): restriction values stored without type or range checks",
+    "loosen_without_confirmation": "P3a (D-3): loosening applies without confirmation",
+    "hidden_source_shown": "P8 (D-10): hidden group names shown to the viewer",
 }
+
+WITHHELD = "withheld"
 
 
 def sev_rank(value: object) -> int:
@@ -326,19 +344,56 @@ class PolicyStore:
         self.events.append(("policy.override_cleared", actor, domain, check, setting))
         return "ok"
 
-    def restrict(self, actor: str, check: str, f: str, value: object) -> str:
-        """Set (or with None remove) an organisation restriction field."""
+    def restrict(self, actor: str, check: str, f: str, value: object, confirm: bool = False) -> str:
+        """Set (or with None remove) an organisation restriction field (P3, P3a)."""
         g = self._gate(actor, "settings.manage")
         if g or not self._has(actor, "settings.manage", ORG):
             return g or "permission-denied"
         if check not in CHECKS or f not in RESTRICTION_FIELDS:
             return "unknown-check"
+        bad = (
+            None if self.weaken.get("restrict_unvalidated") else restriction_error(check, f, value)
+        )
+        if bad:
+            self.events.append(("policy.restriction_refused", actor, check, f, bad))
+            return bad
+        before = self.restriction(check)[f][0]
+        after = self._with_restriction(check, f, value).restriction(check)[f][0]
+        loosens = _looser(f, after, before)
+        if loosens and confirm is not True and not self.weaken.get("loosen_without_confirmation"):
+            return "confirmation-required"
+        effects = len(self.restriction_effects(check, f, value)) if loosens else 0
+        self._set_restriction(check, f, value)
+        if loosens:
+            self.events.append(("policy.restriction_loosened", actor, check, f, value, effects))
+        else:
+            self.events.append(("policy.restriction_set", actor, check, f, value))
+        return "ok"
+
+    def _set_restriction(self, check: str, f: str, value: object) -> None:
         if value is None:
             self.org_restrictions.get(check, {}).pop(f, None)
+            if not self.org_restrictions.get(check, True):
+                del self.org_restrictions[check]
         else:
             self.org_restrictions.setdefault(check, {})[f] = value
-        self.events.append(("policy.restriction_set", actor, check, f, value))
-        return "ok"
+
+    def _with_restriction(self, check: str, f: str, value: object) -> PolicyStore:
+        other = self.clone()
+        other._set_restriction(check, f, value)
+        return other
+
+    def restriction_effects(self, check: str, f: str, value: object) -> list[tuple]:
+        """D-3 preview: (domain, setting, effective now, effective after) for every domain and
+        setting of `check` that the change would alter. Changes nothing."""
+        other = self._with_restriction(check, f, value)
+        out = []
+        for d in DOMAINS:
+            now, then = self.resolve(d)["checks"][check], other.resolve(d)["checks"][check]
+            for s in SETTINGS:
+                if now[s]["value"] != then[s]["value"]:
+                    out.append((d, s, now[s]["value"], then[s]["value"]))
+        return out
 
     def move(self, domain: str, group: str, member: bool) -> None:
         """Group membership (a WP-005 operation, modelled without its authority checks)."""
@@ -414,7 +469,7 @@ class PolicyStore:
         return {"checks": effective, "conflicts": conflicts, "not_applied": not_applied}
 
     def view(self, actor: str, domain: str) -> dict | str:
-        """AST-011 display (P8)."""
+        """AST-011 display (P8, D-10)."""
         if not self._capable(actor, "domains.view"):
             return "permission-denied"
         if domain not in DOMAINS:
@@ -423,7 +478,58 @@ class PolicyStore:
             "view_without_cover"
         ):
             return "not-found"
-        return self.resolve(domain)
+        r = self.resolve(domain)
+        if self._has(actor, "domains.view", ORG) or self.weaken.get("hidden_source_shown"):
+            return r
+        hidden = {g for g in GROUPS if not self._has(actor, "domains.view", g)}
+
+        def src(source: str | None) -> str | None:
+            if source and source.startswith("group:") and source.split(":")[1] in hidden:
+                return f"group:{WITHHELD}"
+            return source
+
+        for check in r["checks"].values():
+            for e in check.values():
+                e["source"] = src(e["source"])
+                e["suppressed"] = [(src(s), v, why) for s, v, why in e["suppressed"]]
+        cands = r["conflicts"].get("primary-unset")
+        if cands and hidden & set(cands):
+            r["conflicts"]["primary-unset"] = [WITHHELD]
+        shown = [g for g in r["not_applied"] if g not in hidden]
+        r["not_applied"] = shown + ([WITHHELD] if len(shown) < len(r["not_applied"]) else [])
+        return r
+
+
+def restriction_error(check: str, f: str, value: object) -> str | None:
+    """F-088: type, range and enum of a restriction value, and the platform floor (D-2).
+    None (clearing) is always well formed."""
+    if value is None:
+        return None
+    plat = PLATFORM_RESTRICTIONS[check][f]
+    if f == "mandatory":
+        if type(value) is not bool:
+            return "invalid-value"
+        return "below-platform-floor" if plat and not value else None
+    if f == "max_interval":
+        if type(value) is not int or value not in INTERVALS:
+            return "invalid-value"
+        return "below-platform-floor" if plat is not None and value > int(plat) else None  # type: ignore[arg-type]
+    if type(value) is not str or value not in SEVERITIES:
+        return "invalid-value"
+    return "below-platform-floor" if plat is not None and sev_rank(value) < sev_rank(plat) else None
+
+
+def _looser(f: str, new: object, old: object) -> bool:
+    """Whether the effective restriction field `new` is looser than `old`."""
+    if f == "mandatory":
+        return bool(old) and not new
+    if old is None:
+        return False
+    if new is None:
+        return True
+    if f == "max_interval":
+        return int(new) > int(old)  # type: ignore[call-overload]
+    return sev_rank(new) < sev_rank(old)
 
 
 def _stricter(f: str, a: object, b: object) -> tuple[object, str]:

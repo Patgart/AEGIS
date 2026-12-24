@@ -19,8 +19,8 @@ Synthetic, offline: no traffic, no real data. Kinds: positive, negative, conflic
 | PC-12 | CORE-003 | negative | A custom policy that weakens a restriction cannot be saved | `restriction-violated; policies none` | as expected |
 | PC-13 | CORE-003 | negative | A stored policy that a tightened restriction now forbids cannot be assigned | `restriction-violated; assignments none` | as expected |
 | PC-14 | CORE-003 AST-011 | conflict | Restriction tightened after an override: restriction applies, override shown as suppressed | `86400 from restriction:organisation; suppressed domain:a.example=604800 (restriction max_interval)` | as expected |
-| PC-15 | CORE-003 | negative | Organisation restriction cannot loosen the platform floor | `medium from platform; restriction-violated` | as expected |
-| PC-16 | CORE-003 AST-011 | conflict | Removing the organisation restriction lets the stored override apply again | `604800 from domain:a.example` | as expected |
+| PC-15 | CORE-003 | negative | Organisation restriction cannot loosen the platform floor, written now or stored before a platform upgrade raised the floor | `below-platform-floor; medium from platform; restriction-violated` | as expected |
+| PC-16 | CORE-003 AST-011 | conflict | Removing the organisation restriction (D-3): unconfirmed it changes nothing and the preview shows the retained override; confirmed it applies again and is audited | `confirmation-required; 86400 from restriction:organisation; preview a.example interval 86400->604800; ok; 604800 from domain:a.example; audit policy.restriction_loosened effects 1` | as expected |
 | PC-17 | CORE-002 CORE-003 | positive | A domain may be less strict than the organisation policy within the restrictions | `ok; 86400 from domain:a.example` | as expected |
 | PC-18 | AST-011 | negative | Scoped manager: other group's assignment and invisible domain | `GB permission-denied; b.example not-found; c.example ok` | as expected |
 | PC-19 | AST-011 | negative | Group authority comes from named groups, not from covering the current members | `permission-denied` | as expected |
@@ -28,6 +28,10 @@ Synthetic, offline: no traffic, no real data. Kinds: positive, negative, conflic
 | PC-21 | AST-011 | negative | Display: hidden and missing domains answer the same | `not-found; not-found` | as expected |
 | PC-22 | AST-011 | positive | Display lists value and source for every check and setting | `12 settings; sources domain:1 group:5 platform:6` | as expected |
 | PC-23 | CORE-002 | negative | Built-in policies cannot be changed | `built-in-immutable` | as expected |
+| PC-24 | CORE-003 AST-011 | negative | F-088: malformed restriction values are refused before any change, audited without the value | `invalid-value x8; stored none; success events 0; refusals 8, values recorded 0` | as expected |
+| PC-25 | CORE-003 | positive | D-2 typed bounds: boundary values accepted, values looser than the platform floor refused (no valid interval exceeds the 604800 platform cap; malformed values are PC-24) | `ok ok ok ok ok ok; below-platform-floor below-platform-floor; web.tls enabled True from restriction:organisation` | as expected |
+| PC-26 | CORE-003 AST-011 | conflict | Tightening suppresses a stored weaker override, which is retained and shown (D-3) | `86400 from restriction:organisation; suppressed domain:a.example=604800; stored 604800` | as expected |
+| PC-27 | AST-011 | negative | D-10: a viewer without authority over a group never sees its name, applied, suppressed or in a conflict | `conflict withheld; not applied GA,withheld; primary GB: group:withheld, suppressed group:withheld; org view group:GB:spf-6h@1; names leaked none` | as expected |
 | SC-01 | CORE-008 CORE-009 SEC-005 SEC-013 | positive | Authorised active check in window, enabled, public answer: runs pinned | `done; steps at 0,3,6; last end 9; result; pinned 203.0.113.10` | as expected |
 | SC-02 | CORE-008 SEC-013 | negative | Default denial: no authorisation | `stopped not-authorised; steps at -; last end -; UNKNOWN assessment-stopped` | as expected |
 | SC-03 | SEC-013 CORE-009 | negative | A discovered name cannot be authorised | `not-managed` | as expected |
@@ -63,45 +67,64 @@ Synthetic, offline: no traffic, no real data. Kinds: positive, negative, conflic
 | SC-21 | CORE-009 SEC-005 | negative | Actual connection destination differs from the validated address | `stopped destination-mismatch; UNKNOWN assessment-stopped` | as expected |
 | SC-22 | CORE-009 | negative | Empty resolution is an execution error, not a result | `stopped resolution-failed; ERROR` | as expected |
 | SC-23 | CORE-008 SEC-005 | positive | Audit: grant, start, refusal with rule and https://host:port only, stop | `scope.authorised assessment.queued assessment.started assessment.refused assessment.stopped; addresses in events: none` | as expected |
+| SC-24 | CORE-009 SEC-005 SEC-013 | negative | F-086: a connect step naming anything but the job's target is refused before resolution, with no dial, audited only as the approved endpoint | `b.example: step-out-of-scope, resolutions 0, dials 0; WWW.A.EXAMPLE.: step-out-of-scope, resolutions 0, dials 0; a.example: step-out-of-scope, resolutions 0, dials 0; audit https://www.a.example:443` | as expected |
+| SC-25 | CORE-009 SEC-005 | negative | F-086/D-7: malformed, noncanonical or other-port redirects are refused deterministically, with no further resolution or dial and the endpoint only in the audit | `13 of 13 as listed; extra resolutions 0; extra dials 0; audit https://www.a.example:443` | as expected |
+| SC-26 | CORE-009 SEC-005 | positive | F-086 controls: the same target, a redirect with explicit :443 and a plain same-name redirect all run, each dial pinned | `done; dials 3; resolutions www.a.example=3; pinned 203.0.113.10` | as expected |
+| SC-27 | CORE-008 SEC-005 | negative | D-8: grants only canonical, at most /24 or /64, inside approved private unicast ranges; never loopback, link-local, shared, multicast, public or translated ranges | `refused 12 of 12; accepted 4 of 4` | as expected |
+| SC-28 | CORE-009 SEC-005 | negative | D-8: a loopback answer stays refused; no grant can cover it | `cidr-refused; stopped sensitive-destination; dials 0` | as expected |
+| SC-29 | CORE-008 | negative | F-087: an overrunning step holds its only worker until the deadline; the next job starts then | `J1 stopped deadline; steps at 0; last end 10; ERROR; J2 steps at 10; done` | as expected |
+| SC-30 | CORE-008 SEC-013 | negative | F-087/D-9: kill switch during the sole step: the step ends, no result is committed | `stopped kill-switch; steps at 0; last end 5; UNKNOWN assessment-stopped; stop at 5; completed events 0` | as expected |
+| SC-31 | CORE-008 SEC-013 | conflict | D-9/D-11 boundaries: the result is committed only if every condition holds at the final step's end (half-open windows) | `window [0,9): stopped outside-window; window [0,10): done; revoke at 9: stopped not-authorised; revoke at 10: done; expiry [0,9) on 12 s final step: stopped deadline` | as expected |
+| SC-32 | CORE-008 AST-011 | conflict | D-1: an unresolved group conflict blocks new active starts but does not cut running work; choosing a primary group lets new work start | `running J1 done; new J2 stopped group-conflict; after primary J3 done` | as expected |
+| SC-33 | CORE-008 SEC-013 CORE-003 | negative | D-2: a mandatory restriction on an active check enables it in policy but grants no assessment authority | `web.tls enabled True from restriction:organisation; stopped not-authorised; dials 0` | as expected |
 
 ## Requirement trace
 
 | Requirement | Positive | Negative | Conflict | Properties | Counterexamples |
 |---|---|---|---|---|---|
 | CORE-002 | 5 | 3 | 3 | PP1 | 4 |
-| CORE-003 | 1 | 6 | 2 | PP1 PP2 | 5 |
-| CORE-008 | 3 | 11 | 0 | SG1 | 12 |
-| CORE-009 | 3 | 18 | 0 | SG2 SG3 | 4 |
-| AST-011 | 5 | 4 | 4 | PP1 PP2 | 7 |
-| SEC-005 | 5 | 16 | 0 | SG2 | 7 |
-| SEC-013 | 1 | 6 | 0 | SG1 SG3 | 3 |
+| CORE-003 | 2 | 8 | 3 | PP1 PP2 | 7 |
+| CORE-008 | 3 | 15 | 2 | SG1 SG4 | 18 |
+| CORE-009 | 4 | 21 | 0 | SG2 SG3 | 9 |
+| AST-011 | 5 | 6 | 6 | PP1 PP2 | 11 |
+| SEC-005 | 6 | 20 | 0 | SG2 | 10 |
+| SEC-013 | 1 | 9 | 1 | SG1 SG3 SG4 | 9 |
 
 ## Counterexamples (mutations)
 
 | Switch | Weakened rule | Cases that fail | Property violations |
 |---|---|---|---|
 | `no_write_check` | P4 removed: weaker values are stored | PC-09, PC-10, PC-11, PC-12, PC-13, PC-15 | 0 |
-| `no_clamp` | P5 removed: only the write check protects the restriction | PC-14 | 3244 |
-| `org_loosens_platform` | P3: an organisation restriction replaces the platform floor | PC-15 | 80 |
-| `first_group_wins` | P2: the first group by name with a policy applies, not the primary | PC-05, PC-06 | 1024 |
-| `all_groups_stacked` | P2: every group's policy is stacked (the last group by name wins) | PC-05 | 1812 |
-| `least_specific_wins` | P1: the organisation layer beats group and domain | PC-03, PC-04, PC-17, SC-12 | 2622 |
+| `no_clamp` | P5 removed: only the write check protects the restriction | PC-14, PC-16, PC-25, PC-26, SC-33 | 4540 |
+| `org_loosens_platform` | P3: an organisation restriction replaces the platform floor | PC-15 | 0 |
+| `first_group_wins` | P2: the first group by name with a policy applies, not the primary | PC-05, PC-06, PC-27, SC-32 | 1192 |
+| `all_groups_stacked` | P2: every group's policy is stacked (the last group by name wins) | PC-05, PC-27 | 2100 |
+| `least_specific_wins` | P1: the organisation layer beats group and domain | PC-03, PC-04, PC-17, PC-27, SC-12 | 3115 |
 | `group_authority_by_member` | P7: group authority from current members, not named groups | PC-19 | 0 |
 | `view_without_cover` | P8: display without domains.view over the domain | PC-21 | 0 |
 | `no_refusal_audit` | P9: refused weakening not recorded | PC-09 | 0 |
 | `stale_mfa_accepted` | P7: changes accepted without a fresh second factor | PC-20 | 0 |
-| `check_at_enqueue_only` | S5: guard only at enqueue; queued and running work continues | SC-07, SC-08, SC-09, SC-11, SC-12 | 924 |
-| `no_queue_sweep` | S5: queued work is only re-checked when a worker takes it | SC-09 | 162 |
-| `kill_switch_new_only` | S2: the kill switch refuses new jobs but not further steps | SC-09 | 54 |
-| `window_start_only` | S2: the window is checked when a job starts, not before every step | SC-07 | 54 |
+| `restrict_unvalidated` | P3 (F-088): restriction values stored without type or range checks | PC-15, PC-24, PC-25 | 0 |
+| `loosen_without_confirmation` | P3a (D-3): loosening applies without confirmation | PC-16 | 0 |
+| `hidden_source_shown` | P8 (D-10): hidden group names shown to the viewer | PC-27 | 0 |
+| `check_at_enqueue_only` | S5: guard only at enqueue; queued and running work continues | SC-07, SC-08, SC-09, SC-11, SC-12, SC-30, SC-31 | 3910 |
+| `no_queue_sweep` | S5: queued work is only re-checked when a worker takes it | SC-09 | 234 |
+| `kill_switch_new_only` | S2: the kill switch refuses new jobs but not further steps | SC-09, SC-30 | 1054 |
+| `window_start_only` | S2: the window is checked when a job starts, not before every step | SC-07, SC-31 | 103 |
 | `discovery_authorises` | S3: a discovered name inherits its parent's authorisation | - | 15 |
 | `kind_conflation` | S3: an active authorisation also permits discovery | SC-05 | 0 |
 | `first_answer_only` | S4: only the first resolved address is validated | SD-01, SD-02, SD-03, SD-04, SD-05, SD-06, SD-07, SD-08, SD-09, SD-10, SD-11, SD-12 | 70 |
-| `no_pin` | S4: the connection resolves the name again instead of using the validated address | SC-18, SC-19 | 30 |
+| `no_pin` | S4: the connection resolves the name again instead of using the validated address | SC-18, SC-19, SC-25, SC-26 | 30 |
 | `peer_unchecked` | S4: the actual connection destination is not compared | SC-21 | 90 |
-| `redirect_unchecked` | S4: redirects are followed without target and address checks | SC-19, SC-23 | 0 |
+| `redirect_unchecked` | S4: redirects are followed without target and address checks | SC-19, SC-23, SC-25 | 0 |
 | `cidr_any_name` | S3: an internal CIDR grant applies to every target | SC-16 | 2 |
-| `broad_cidr` | S3: CIDR grants of any size, including metadata addresses | SC-17 | 0 |
-| `revocation_ignored_running` | S5: revocation applies to new jobs only | SC-08 | 108 |
-| `no_scope_refusal_audit` | S6: refusals are not recorded | SC-23 | 270 |
+| `broad_cidr` | S3: CIDR grants of any size, including metadata addresses | SC-17, SC-27, SC-28 | 0 |
+| `revocation_ignored_running` | S5: revocation applies to new jobs only | SC-08, SC-31 | 206 |
+| `no_scope_refusal_audit` | S6: refusals are not recorded | SC-23, SC-24, SC-25 | 360 |
 | `service_token_authorises` | S3: a service account can grant authorisation | SC-14 | 0 |
+| `step_target_unbound` | S4 (F-086): a connect step resolves its own host, not the target | SC-24 | 0 |
+| `redirect_port_truthy` | S4 (F-086): redirect port parsed loosely; port 0 counts as 443 | SC-25 | 0 |
+| `hard_denials_ignored` | S3 (D-8): a grant may name loopback or other hard-denied ranges | SC-27, SC-28 | 0 |
+| `worker_freed_at_deadline` | S5 (F-087): an overrunning step frees its worker at once | SC-29 | 2645 |
+| `no_commit_recheck` | S5 (D-9): the result is committed without a final guard | SC-30, SC-31 | 793 |
+| `group_conflict_starts` | S2 (D-1): a policy group conflict does not block new starts | SC-32 | 0 |

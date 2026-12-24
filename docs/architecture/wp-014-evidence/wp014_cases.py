@@ -275,31 +275,43 @@ def pc14(w: dict) -> str:
     "PC-15",
     "CORE-003",
     "negative",
-    "Organisation restriction cannot loosen the platform floor",
-    "medium from platform; restriction-violated",
+    "Organisation restriction cannot loosen the platform floor, written now or stored before a "
+    "platform upgrade raised the floor",
+    "below-platform-floor; medium from platform; restriction-violated",
 )
 def pc15(w: dict) -> str:
     p = _p(w)
-    p.restrict("org_admin", "dmarc.policy", "min_severity", "low")
+    r = p.restrict("org_admin", "dmarc.policy", "min_severity", "low")
+    p.org_restrictions["dmarc.policy"] = {"min_severity": "low"}  # stored under an older floor
     v, origin = p.restriction("dmarc.policy")["min_severity"]
-    return (
-        f"{v} from {origin}; {p.override('mgr_a', 'a.example', 'dmarc.policy', 'severity', 'low')}"
-    )
+    o = p.override("mgr_a", "a.example", "dmarc.policy", "severity", "low")
+    return f"{r}; {v} from {origin}; {o}"
 
 
 @case(
     "PC-16",
     "CORE-003 AST-011",
     "conflict",
-    "Removing the organisation restriction lets the stored override apply again",
-    "604800 from domain:a.example",
+    "Removing the organisation restriction (D-3): unconfirmed it changes nothing and the preview "
+    "shows the retained override; confirmed it applies again and is audited",
+    "confirmation-required; 86400 from restriction:organisation; "
+    "preview a.example interval 86400->604800; ok; 604800 from domain:a.example; "
+    "audit policy.restriction_loosened effects 1",
 )
 def pc16(w: dict) -> str:
     p = _p(w)
     p.override("mgr_a", "a.example", "spf.record", "interval", 604800)
     p.restrict("org_admin", "spf.record", "max_interval", 86400)
-    p.restrict("org_admin", "spf.record", "max_interval", None)
-    return _eff(p, "a.example", "spf.record", "interval")
+    first = p.restrict("org_admin", "spf.record", "max_interval", None)
+    held = _eff(p, "a.example", "spf.record", "interval")
+    pre = p.restriction_effects("spf.record", "max_interval", None)
+    shown = ",".join(f"{d} {s} {a}->{b}" for d, s, a, b in pre)
+    second = p.restrict("org_admin", "spf.record", "max_interval", None, confirm=True)
+    last = p.events[-1]
+    return (
+        f"{first}; {held}; preview {shown}; {second}; "
+        f"{_eff(p, 'a.example', 'spf.record', 'interval')}; audit {last[0]} effects {last[-1]}"
+    )
 
 
 @case(
@@ -412,6 +424,135 @@ def pc22(w: dict) -> str:
 @case("PC-23", "CORE-002", "negative", "Built-in policies cannot be changed", "built-in-immutable")
 def pc23(w: dict) -> str:
     return _p(w).save_policy("org_admin", "aegis.baseline", {"spf.record": {"interval": 3600}})
+
+
+# -- PO-002 corrections: F-088, D-2, D-3, D-10 (DEV-087) --------------------------------------
+
+BAD_RESTRICTIONS = (
+    ("max_interval", -1),
+    ("max_interval", True),
+    ("max_interval", 7200),
+    ("max_interval", "3600"),
+    ("mandatory", "false"),
+    ("mandatory", 1),
+    ("min_severity", "urgent"),
+    ("min_severity", 3),
+)
+
+
+@case(
+    "PC-24",
+    "CORE-003 AST-011",
+    "negative",
+    "F-088: malformed restriction values are refused before any change, audited without the value",
+    "invalid-value x8; stored none; success events 0; refusals 8, values recorded 0",
+)
+def pc24(w: dict) -> str:
+    p = _p(w)
+    out = [p.restrict("org_admin", "web.tls", f, v) for f, v in BAD_RESTRICTIONS]
+    kinds = sorted(set(out))
+    ok = [e for e in p.events if e[0] in ("policy.restriction_set", "policy.restriction_loosened")]
+    refused = [e for e in p.events if e[0] == "policy.restriction_refused"]
+    leaked = sum(any(repr(v) in repr(e) for e in refused) for _, v in BAD_RESTRICTIONS)
+    p.resolve("a.example")  # must not raise on any stored value
+    return (
+        f"{','.join(kinds)} x{len(out)}; stored {p.org_restrictions or 'none'}; "
+        f"success events {len(ok)}; refusals {len(refused)}, values recorded {leaked}"
+    )
+
+
+@case(
+    "PC-25",
+    "CORE-003",
+    "positive",
+    "D-2 typed bounds: boundary values accepted, values looser than the platform floor refused "
+    "(no valid interval exceeds the 604800 platform cap; malformed values are PC-24)",
+    "ok ok ok ok ok ok; below-platform-floor below-platform-floor; "
+    "web.tls enabled True from restriction:organisation",
+)
+def pc25(w: dict) -> str:
+    p = _p(w)
+    good = [
+        p.restrict("org_admin", "web.tls", "max_interval", 604800),
+        p.restrict("org_admin", "web.tls", "max_interval", 900),
+        p.restrict("org_admin", "dmarc.policy", "max_interval", 604800),
+        p.restrict("org_admin", "dmarc.policy", "min_severity", "critical"),
+        p.restrict("org_admin", "spf.record", "min_severity", "info"),
+        p.restrict("org_admin", "web.tls", "mandatory", True),
+    ]
+    bad = [
+        p.restrict("org_admin", "dmarc.policy", "mandatory", False),
+        p.restrict("org_admin", "dmarc.policy", "min_severity", "low"),
+    ]
+    tls = _eff(p, "a.example", "web.tls", "enabled")
+    return f"{' '.join(good)}; {' '.join(bad)}; web.tls enabled {tls}"
+
+
+@case(
+    "PC-26",
+    "CORE-003 AST-011",
+    "conflict",
+    "Tightening suppresses a stored weaker override, which is retained and shown (D-3)",
+    "86400 from restriction:organisation; suppressed domain:a.example=604800; stored 604800",
+)
+def pc26(w: dict) -> str:
+    p = _p(w)
+    p.override("mgr_a", "a.example", "spf.record", "interval", 604800)
+    p.restrict("org_admin", "spf.record", "max_interval", 86400)
+    e = p.resolve("a.example")["checks"]["spf.record"]["interval"]
+    sup = ",".join(f"{s}={v}" for s, v, _ in e["suppressed"] if s.startswith("domain"))
+    stored = p.overrides["a.example"]["spf.record"]["interval"]
+    return f"{e['value']} from {e['source']}; suppressed {sup}; stored {stored}"
+
+
+def _two_groups(w: dict) -> pm.PolicyStore:
+    p = _p(w)
+    p.save_policy("org_admin", "spf-hourly", {"spf.record": {"interval": 3600}})
+    p.save_policy("org_admin", "spf-6h", {"spf.record": {"interval": 21600}})
+    p.assign("org_admin", "GA", "spf-hourly")
+    p.assign("org_admin", "GB", "spf-6h")
+    return p
+
+
+@case(
+    "PC-27",
+    "AST-011",
+    "negative",
+    "D-10: a viewer without authority over a group never sees its name, applied, suppressed or "
+    "in a conflict",
+    "conflict withheld; not applied GA,withheld; primary GB: group:withheld, suppressed "
+    "group:withheld; org view group:GB:spf-6h@1; names leaked none",
+)
+def pc27(w: dict) -> str:
+    p = _two_groups(w)
+    v = p.view("viewer_a", "c.example")
+    if not isinstance(v, dict):
+        return str(v)
+    conflict = ",".join(v["conflicts"].get("primary-unset", [])) or "none"
+    not_applied = ",".join(v["not_applied"])
+    leaks = {"GB", "spf-6h"} & {t for t in repr(v).replace("'", " ").replace(":", " ").split()}
+    p.set_primary("org_admin", "c.example", "GB")
+    p.override("org_admin", "c.example", "spf.record", "interval", 900)
+    v2 = p.view("viewer_a", "c.example")
+    if not isinstance(v2, dict):
+        return str(v2)
+    p.clear_override("org_admin", "c.example", "spf.record", "interval")
+    v3 = p.view("viewer_a", "c.example")
+    if not isinstance(v3, dict):
+        return str(v3)
+    e3 = v3["checks"]["spf.record"]["interval"]
+    sup = ",".join(
+        s for s, _, _ in v2["checks"]["spf.record"]["interval"]["suppressed"] if "group" in s
+    )
+    leaks |= {"GB", "spf-6h"} & {
+        t for t in (repr(v2) + repr(v3)).replace("'", " ").replace(":", " ").split()
+    }
+    org = p.view("org_admin", "c.example")
+    org_src = org["checks"]["spf.record"]["interval"]["source"] if isinstance(org, dict) else org
+    return (
+        f"conflict {conflict}; not applied {not_applied}; primary GB: {e3['source']}, "
+        f"suppressed {sup}; org view {org_src}; names leaked {','.join(sorted(leaks)) or 'none'}"
+    )
 
 
 # -- active scope (CORE-008, CORE-009, SEC-005, SEC-013) -------------------------------------
@@ -861,3 +1002,261 @@ def sc23(w: dict) -> str:
             kinds.append(e[0])
     leaked = [a for a in ("10.0.0.5", PUB) if any(a in str(e) for e in world.events)]
     return f"{' '.join(kinds)}; addresses in events: {','.join(leaked) or 'none'}"
+
+
+# -- PO-002 corrections: F-086, F-087, D-1, D-2, D-7 to D-9, D-11 (DEV-087) ------------------
+
+
+def _bound(w: dict, steps: list, resolver: dict | None = None) -> tuple[sm.Job, sm.World]:
+    world = _world(w, resolver or {"www.a.example": [[PUB]], "b.example": [[PUB]]})
+    world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),))
+    j = sm.Job("J1", "www.a.example", "web.tls", steps)
+    sm.run(world, [j], [], horizon=40)
+    return j, world
+
+
+def _where(world: sm.World) -> str:
+    return ",".join(sorted({e[3] for e in world.events if e[0] == "assessment.refused"})) or "-"
+
+
+@case(
+    "SC-24",
+    "CORE-009 SEC-005 SEC-013",
+    "negative",
+    "F-086: a connect step naming anything but the job's target is refused before resolution, "
+    "with no dial, audited only as the approved endpoint",
+    "b.example: step-out-of-scope, resolutions 0, dials 0; WWW.A.EXAMPLE.: step-out-of-scope, "
+    "resolutions 0, dials 0; a.example: step-out-of-scope, resolutions 0, dials 0; "
+    "audit https://www.a.example:443",
+)
+def sc24(w: dict) -> str:
+    out, where = [], set()
+    for host in ("b.example", "WWW.A.EXAMPLE.", "a.example"):
+        j, world = _bound(w, [("connect", host, 3)], {"www.a.example": [[PUB]], host: [[PUB]]})
+        n = sum(world.resolutions.values())
+        out.append(f"{host}: {j.reason or j.status}, resolutions {n}, dials {world.attempts}")
+        where.add(_where(world))
+    return "; ".join(out) + f"; audit {','.join(sorted(where))}"
+
+
+REDIRECTS = (
+    ("https://www.a.example:0/", "redirect-out-of-scope"),
+    ("https://www.a.example:abc/", "redirect-malformed"),
+    ("https://www.a.example:99999/", "redirect-malformed"),
+    ("https://www.a.example:0443/", "redirect-out-of-scope"),
+    ("https://user@www.a.example/", "redirect-out-of-scope"),
+    ("https://WWW.A.EXAMPLE/", "redirect-out-of-scope"),
+    ("https://www.a.example./", "redirect-out-of-scope"),
+    ("https://www.a.example\\@b.example/", "redirect-malformed"),
+    ("https://www.a.example /", "redirect-malformed"),
+    ("https://www.a.example\t/", "redirect-malformed"),
+    ("HTTPS://www.a.example/", "redirect-scheme"),
+    ("//www.a.example/", "redirect-scheme"),
+    ("https://[::1]/", "redirect-out-of-scope"),
+)
+
+
+@case(
+    "SC-25",
+    "CORE-009 SEC-005",
+    "negative",
+    "F-086/D-7: malformed, noncanonical or other-port redirects are refused deterministically, "
+    "with no further resolution or dial and the endpoint only in the audit",
+    "13 of 13 as listed; extra resolutions 0; extra dials 0; audit https://www.a.example:443",
+)
+def sc25(w: dict) -> str:
+    good, extra_r, extra_d, where = 0, 0, 0, set()
+    for loc, want in REDIRECTS:
+        j, world = _bound(w, [("connect", "www.a.example", 3), ("redirect", loc, 3)])
+        good += j.reason == want
+        extra_r += sum(world.resolutions.values()) - 1
+        extra_d += world.attempts - 1
+        where.add(_where(world))
+    return (
+        f"{good} of {len(REDIRECTS)} as listed; extra resolutions {extra_r}; "
+        f"extra dials {extra_d}; audit {','.join(sorted(where))}"
+    )
+
+
+@case(
+    "SC-26",
+    "CORE-009 SEC-005",
+    "positive",
+    "F-086 controls: the same target, a redirect with explicit :443 and a plain same-name "
+    "redirect all run, each dial pinned",
+    "done; dials 3; resolutions www.a.example=3; pinned 203.0.113.10",
+)
+def sc26(w: dict) -> str:
+    j, world = _bound(
+        w,
+        [
+            ("connect", "www.a.example", 2),
+            ("redirect", "https://www.a.example:443/x", 2),
+            ("redirect", "https://www.a.example/y?z=1", 2),
+        ],
+    )
+    res = ",".join(f"{k}={v}" for k, v in sorted(world.resolutions.items()))
+    pinned = ",".join(sorted(set(j.pinned)))
+    return f"{j.status}; dials {world.attempts}; resolutions {res}; pinned {pinned}"
+
+
+@case(
+    "SC-27",
+    "CORE-008 SEC-005",
+    "negative",
+    "D-8: grants only canonical, at most /24 or /64, inside approved private unicast ranges; "
+    "never loopback, link-local, shared, multicast, public or translated ranges",
+    "refused 12 of 12; accepted 4 of 4",
+)
+def sc27(w: dict) -> str:
+    refused = (
+        "127.0.0.1/32",
+        "127.0.0.0/24",
+        "169.254.1.0/24",
+        "100.64.0.0/24",
+        "224.0.0.0/24",
+        "203.0.113.0/24",
+        "::1/128",
+        "fe80::/64",
+        "::ffff:10.20.30.0/120",
+        "FD12:3456:789A:1::/64",
+        "10.20.30.0/23",
+        "10.20.30.5/24",
+    )
+    accepted = ("10.20.30.0/24", "172.16.5.0/24", "192.168.1.128/25", "fd12:3456:789a:1::/64")
+    world = _world(w)
+    r = [
+        world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),), (x,))
+        for x in refused
+    ]
+    a = [
+        world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),), (x,))
+        for x in accepted
+    ]
+    return (
+        f"refused {r.count('cidr-refused')} of {len(refused)}; "
+        f"accepted {a.count('ok')} of {len(accepted)}"
+    )
+
+
+@case(
+    "SC-28",
+    "CORE-009 SEC-005",
+    "negative",
+    "D-8: a loopback answer stays refused; no grant can cover it",
+    "cidr-refused; stopped sensitive-destination; dials 0",
+)
+def sc28(w: dict) -> str:
+    world = _world(w, {"www.a.example": [["127.0.0.1"]]})
+    g = world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),), ("127.0.0.1/32",))
+    world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),))
+    j = _job(durations=(3,))
+    sm.run(world, [j], [], horizon=20)
+    return f"{g}; {j.status} {j.reason}; dials {world.attempts}"
+
+
+@case(
+    "SC-29",
+    "CORE-008",
+    "negative",
+    "F-087: an overrunning step holds its only worker until the deadline; the next job starts then",
+    "J1 stopped deadline; steps at 0; last end 10; ERROR; J2 steps at 10; done",
+)
+def sc29(w: dict) -> str:
+    world = _world(w)
+    world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),))
+    j1, j2 = _job("J1", durations=(11,)), _job("J2", durations=(1,))
+    sm.run(world, [j1, j2], [], horizon=40)
+    starts = ",".join(str(s) for s, _, _ in j2.executed) or "-"
+    return f"J1 {_show(j1)}; J2 steps at {starts}; {j2.status}"
+
+
+@case(
+    "SC-30",
+    "CORE-008 SEC-013",
+    "negative",
+    "F-087/D-9: kill switch during the sole step: the step ends, no result is committed",
+    "stopped kill-switch; steps at 0; last end 5; UNKNOWN assessment-stopped; stop at 5; "
+    "completed events 0",
+)
+def sc30(w: dict) -> str:
+    world = _world(w)
+    world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),))
+    j = _job(durations=(5,))
+    sm.run(world, [j], [(2, "set_kill", ("org_admin", True))], horizon=30)
+    at = [e[3] for e in world.events if e[0] == "assessment.stopped"]
+    done = [e for e in world.events if e[0] == "assessment.completed"]
+    return f"{_show(j)}; stop at {at[0] if at else '-'}; completed events {len(done)}"
+
+
+@case(
+    "SC-31",
+    "CORE-008 SEC-013",
+    "conflict",
+    "D-9/D-11 boundaries: the result is committed only if every condition holds at the final "
+    "step's end (half-open windows)",
+    "window [0,9): stopped outside-window; window [0,10): done; revoke at 9: stopped "
+    "not-authorised; revoke at 10: done; expiry [0,9) on 12 s final step: stopped deadline",
+)
+def sc31(w: dict) -> str:
+    out = []
+    for label, window, events, durs in (
+        ("window [0,9)", (0, 9), [], (3, 3, 3)),
+        ("window [0,10)", (0, 10), [], (3, 3, 3)),
+        ("revoke at 9", (0, 60), [(9, "revoke", ("org_admin", "www.a.example"))], (3, 3, 3)),
+        ("revoke at 10", (0, 60), [(10, "revoke", ("org_admin", "www.a.example"))], (3, 3, 3)),
+        ("expiry [0,9) on 12 s final step", (0, 9), [], (3, 12)),
+    ):
+        world = _world(w)
+        world.authorise("org_admin", "www.a.example", ("active",), (window,))
+        j = _job(durations=durs)
+        sm.run(world, [j], events, horizon=40)
+        out.append(f"{label}: {j.status}{' ' + j.reason if j.reason else ''}")
+    return "; ".join(out)
+
+
+@case(
+    "SC-32",
+    "CORE-008 AST-011",
+    "conflict",
+    "D-1: an unresolved group conflict blocks new active starts but does not cut running work; "
+    "choosing a primary group lets new work start",
+    "running J1 done; new J2 stopped group-conflict; after primary J3 done",
+)
+def sc32(w: dict) -> str:
+    world = _world(w)
+    world.authorise("org_admin", "www.a.example", ("active",), ((0, 60),))
+    p = world.policy
+    for name, iv in (("spf-hourly", 3600), ("spf-6h", 21600)):
+        p.save_policy("org_admin", name, {"spf.record": {"interval": iv}})
+    p.assign("org_admin", "GA", "spf-hourly")
+    p.assign("org_admin", "GB", "spf-6h")
+    j1, j2 = _job("J1", durations=(3, 3)), _job("J2", durations=(1,))
+    j2.next_at = 4
+    world.conflict = lambda: p.move("a.example", "GB", True)  # type: ignore[attr-defined]
+    sm.run(world, [j1, j2], [(2, "conflict", ())], horizon=20)
+    p.set_primary("org_admin", "a.example", "GA")
+    j3 = _job("J3", durations=(1,))
+    j3.next_at = 30
+    sm.run(world, [j3], [], horizon=40)
+    return f"running J1 {j1.status}; new J2 {j2.status} {j2.reason}; after primary J3 {j3.status}"
+
+
+@case(
+    "SC-33",
+    "CORE-008 SEC-013 CORE-003",
+    "negative",
+    "D-2: a mandatory restriction on an active check enables it in policy but grants no "
+    "assessment authority",
+    "web.tls enabled True from restriction:organisation; stopped not-authorised; dials 0",
+)
+def sc33(w: dict) -> str:
+    world = _world(w)
+    world.policy.assign("org_admin", pm.ORG, None)  # baseline: web.tls off
+    world.policy.restrict("org_admin", "web.tls", "mandatory", True)
+    j = _job(durations=(1,))
+    sm.run(world, [j], [], horizon=10)
+    return (
+        f"web.tls enabled {_eff(world.policy, 'a.example', 'web.tls', 'enabled')}; "
+        f"{j.status} {j.reason}; dials {world.attempts}"
+    )

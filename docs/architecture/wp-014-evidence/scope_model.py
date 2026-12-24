@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """WP-014 reference model, part 2: active assessment scope and destination guard (CORE-008,
-CORE-009, SEC-005, SEC-013). Offline design aid for COORD-20261223-PO-014 (DEV-086). Standard
+CORE-009, SEC-005, SEC-013). Offline design aid for COORD-20261223-PO-014 (DEV-086), corrected
+for COORD-20261224-PO-002 (DEV-087: F-086, F-087, DEC-065 D-1, D-6 to D-9, D-11). Standard
 library only.
 
 Not product code. Nothing here opens a socket: the resolver, the connection and its reported
@@ -15,23 +16,35 @@ Rules (numbered as in WP-014-policy-and-scope-design.md section 4):
   moment the step starts; anything not explicitly allowed is refused.
 - S2 order of the central guard, first failing rule wins: kill switch; target known and managed
   (WP-011); authorisation present and not revoked; the step's kind (active, discovery) is
-  authorised for this target; now inside an authorised window; active work enabled for the
-  domain; the check enabled by the effective policy (part 1); destination rules (S4).
+  authorised for this target; now inside an authorised window (absolute half-open intervals,
+  D-11); active work enabled for the domain; the check enabled by the effective policy (part 1);
+  before a new start only, no unresolved policy group conflict for the domain (D-1);
+  destination rules (S4).
 - S3 explicit authority: authorisation names one target, its kinds and windows; only an
   organisation-scope holder of scope.authorise with a fresh second factor grants or revokes it
-  (DEC-061 W-6). Internal CIDRs are granted per target name by the same authority, at most /24
-  (IPv4) or /64 (IPv6), never covering a metadata address (DEC-032). Discovery approval is a
-  separate kind. Discovery results are recorded as discovered assets and never authorised.
-- S4 destinations: one resolution per connection; every answer must be public or inside the
-  target's own CIDR grant, otherwise the whole answer is refused; the connection is pinned to
-  the validated address and the peer the connection reports must equal it ("destination-
-  mismatch"); a redirect must stay https on the same target name and port and is resolved and
-  validated again. Empty resolution is an execution error.
-- S5 bounded stop: the guard runs at enqueue, at start and before every step; queued work is
-  re-checked on every tick and dropped as soon as a condition fails; a running step is never
-  cut short by policy but ends within STEP_BOUND (the WP-007 P8 deadline), so work stops at most
-  STEP_BOUND after the condition fails. Stopped work produces no PASS or FAIL (WP-013: UNKNOWN
-  "assessment-stopped"); execution errors are ERROR.
+  (DEC-061 W-6). Internal CIDRs are granted per target name by the same authority (D-8): written
+  canonically, at most /24 (IPv4) or /64 (IPv6), inside an approved private unicast range
+  (APPROVED_PRIVATE) and never covering a metadata address, so no grant reaches a platform hard
+  denial such as loopback or link-local (DEC-032). Discovery approval is a separate kind.
+  Discovery results are recorded as discovered assets and never authorised.
+- S4 destinations: every step is bound to the approved endpoint https://<job target>:443 before
+  anything is resolved (F-086): a connect step names exactly the job's target ("step-out-of-
+  scope" otherwise) and a redirect is parsed without exceptions and must be exactly https on the
+  same canonical name with no port or port 443 ("redirect-malformed", "redirect-scheme",
+  "redirect-out-of-scope", D-7); the name resolved is always the job's target, never the step's
+  text. A refused step makes no resolution and no connection attempt, and its audit names only
+  the approved endpoint. Then: one resolution per connection; every answer must be public or
+  inside the target's own CIDR grant, otherwise the whole answer is refused; the connection is
+  pinned to the validated address and the peer the connection reports must equal it
+  ("destination-mismatch"). Empty resolution is an execution error.
+- S5 bounded stop: the guard runs at enqueue, at start, before every step and before the result
+  is committed (D-9, F-087); queued work is re-checked on every tick and dropped as soon as a
+  condition fails; a running step is never cut short by policy but ends within STEP_BOUND (the
+  WP-007 P8 deadline, D-6), so work stops at most STEP_BOUND after the condition fails. A step
+  holds its worker until its actual end (the deadline included) and completions are processed in
+  time order, so running work never exceeds the worker count. Stopped work produces no PASS or
+  FAIL and no result (WP-013: UNKNOWN "assessment-stopped"); resolution failure and deadline are
+  ERROR (D-9).
 - S6 audit: grants, revocations, kill switch, enablement, every start, every refusal (rule and
   https://host:port only, P9) and every stop are recorded.
 """
@@ -62,6 +75,15 @@ SIMULATED_PUBLIC = (
     ipaddress.ip_network("2001:db8::/32"),
 )
 METADATA = (ipaddress.ip_address("169.254.169.254"), ipaddress.ip_address("fd00:ec2::254"))
+# D-8: the only ranges an internal grant may fall in (private unicast). Everything else the WP-007
+# rule forbids (loopback, link-local, metadata, shared, multicast, unspecified, translated forms)
+# is a platform hard denial that no grant overrides.
+APPROVED_PRIVATE = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("fc00::/7"),
+)
 KINDS = ("active", "discovery")
 
 MUTATIONS: dict[str, str] = {
@@ -80,6 +102,12 @@ MUTATIONS: dict[str, str] = {
     "revocation_ignored_running": "S5: revocation applies to new jobs only",
     "no_scope_refusal_audit": "S6: refusals are not recorded",
     "service_token_authorises": "S3: a service account can grant authorisation",
+    "step_target_unbound": "S4 (F-086): a connect step resolves its own host, not the target",
+    "redirect_port_truthy": "S4 (F-086): redirect port parsed loosely; port 0 counts as 443",
+    "hard_denials_ignored": "S3 (D-8): a grant may name loopback or other hard-denied ranges",
+    "worker_freed_at_deadline": "S5 (F-087): an overrunning step frees its worker at once",
+    "no_commit_recheck": "S5 (D-9): the result is committed without a final guard",
+    "group_conflict_starts": "S2 (D-1): a policy group conflict does not block new starts",
 }
 
 
@@ -103,6 +131,7 @@ class Job:
     next_at: int = 0
     step_index: int = 0
     pinned: list[str] = field(default_factory=list)
+    overrun: bool = False  # the current step hit STEP_BOUND
 
     @property
     def kind(self) -> str:
@@ -134,6 +163,7 @@ class World:
     resolver: dict[str, list[list[str]]] = field(default_factory=dict)
     peers: dict[tuple[str, str], str] = field(default_factory=dict)
     resolutions: dict[str, int] = field(default_factory=dict)
+    attempts: int = 0  # connections dialled
     events: list[tuple] = field(default_factory=list)
 
     def clone(self) -> World:
@@ -155,14 +185,24 @@ class World:
             return "reauthentication-required"
         return None
 
-    def _cidr_ok(self, cidr: str) -> bool:
+    def _cidr_ok(self, cidr: object) -> bool:
+        if not isinstance(cidr, str):
+            return False
         try:
             net = ipaddress.ip_network(cidr, strict=True)
         except ValueError:
             return False
         if self.weaken.get("broad_cidr"):
             return True
+        if str(net) != cidr:  # noncanonical or ambiguous spelling (D-8)
+            return False
         if net.prefixlen < (24 if net.version == 4 else 64):
+            return False
+        if not self.weaken.get("hard_denials_ignored") and not any(
+            net.subnet_of(r)
+            for r in APPROVED_PRIVATE
+            if r.version == net.version  # type: ignore[arg-type]
+        ):
             return False
         return not any(m in net for m in METADATA if m.version == net.version)
 
@@ -250,12 +290,13 @@ class World:
     def conditions(self, job: Job, now: int, phase: str) -> str | None:
         """Every non-destination rule of S2 in order; None when all hold."""
         w = self.weaken
-        if self.kill and not (w.get("kill_switch_new_only") and phase == "step"):
+        running = phase in ("step", "commit")
+        if self.kill and not (w.get("kill_switch_new_only") and running):
             return "kill-switch"
         if self.assets.get(job.target) is None:
             return "unknown-target"
         auth = self.auths.get(job.target)
-        ignore_revocation = w.get("revocation_ignored_running") and phase == "step"
+        ignore_revocation = w.get("revocation_ignored_running") and running
         if (self.assets[job.target] != "managed" or auth is None) and not ignore_revocation:
             return "not-authorised"
         if auth is not None:
@@ -265,13 +306,16 @@ class World:
             if job.kind not in kinds:
                 return "kind-not-authorised"
             in_window = any(s <= now < e for s, e in auth.windows)
-            if not in_window and not (w.get("window_start_only") and phase == "step"):
+            if not in_window and not (w.get("window_start_only") and running):
                 return "outside-window"
         d = domain_of(job.target)
         if d is None or not self.enabled.get(d, False):
             return "domain-disabled"
-        if d is not None and not self.policy.resolve(d)["checks"][job.check]["enabled"]["value"]:
+        effective = self.policy.resolve(d)
+        if not effective["checks"][job.check]["enabled"]["value"]:
             return "check-disabled"
+        if effective["conflicts"] and not running and not w.get("group_conflict_starts"):
+            return "group-conflict"  # D-1: no new start until the primary group is chosen
         return None
 
     def _allowed_address(self, target: str, address: str) -> bool:
@@ -282,6 +326,9 @@ class World:
         if any(a in n for n in SIMULATED_PUBLIC):
             return True
         if not outbound.forbidden(address):
+            return False
+        hard = a in METADATA or not any(a in r for r in APPROVED_PRIVATE)
+        if hard and not self.weaken.get("hard_denials_ignored"):
             return False
         grants = (
             [c for au in self.auths.values() for c in au.cidrs]
@@ -296,27 +343,44 @@ class World:
         self.resolutions[name] = i + 1
         return list(answers[min(i, len(answers) - 1)])
 
-    def destination(self, job: Job, step: tuple[str, str, int]) -> str | None:
-        kind, arg, _ = step
-        host = arg
-        if kind == "redirect":
+    def bind(self, job: Job, step: tuple[str, str, int]) -> tuple[str | None, str]:
+        """F-086: (refusal rule, name to resolve). Every step is bound to the approved endpoint
+        https://<job.target>:443 before anything is resolved; malformed input is refused, never
+        raised."""
+        w = self.weaken
+        kind, arg = step[0], step[1]
+        if kind == "connect":
+            if w.get("step_target_unbound"):
+                return None, arg
+            return (None, job.target) if arg == job.target else ("step-out-of-scope", "")
+        if kind != "redirect":
+            return "step-malformed", ""
+        if w.get("redirect_unchecked"):
+            return None, urlsplit(arg).hostname or ""
+        if w.get("redirect_port_truthy"):  # the DEV-086 check, kept as a counterexample
             u = urlsplit(arg)
-            if not self.weaken.get("redirect_unchecked"):
-                if u.scheme != "https":
-                    return "redirect-scheme"
-                if u.hostname != job.target or (u.port or 443) != 443:
-                    return "redirect-out-of-scope"
-            host = u.hostname or ""
+            if u.scheme != "https":
+                return "redirect-scheme", ""
+            if u.hostname != job.target or (u.port or 443) != 443:
+                return "redirect-out-of-scope", ""
+            return None, u.hostname
+        return redirect_rule(arg, job.target), job.target
+
+    def destination(self, job: Job, step: tuple[str, str, int]) -> str | None:
+        rule, host = self.bind(job, step)
+        if rule:
+            return rule
         answers = self._resolve(host)
         if not answers:
             return "resolution-failed"
         checked = answers[:1] if self.weaken.get("first_answer_only") else answers
-        if kind == "redirect" and self.weaken.get("redirect_unchecked"):
+        if step[0] == "redirect" and self.weaken.get("redirect_unchecked"):
             checked = []
         if any(not self._allowed_address(job.target, a) for a in checked):
             return "sensitive-destination"
         pinned = sorted(answers, key=lambda a: (ipaddress.ip_address(a).version, a))[0]
         dialled = self._resolve(host)[0] if self.weaken.get("no_pin") else pinned
+        self.attempts += 1
         peer = self.peers.get((host, dialled), dialled)
         job.pinned.append(peer)
         if peer != pinned and not self.weaken.get("peer_unchecked"):
@@ -340,6 +404,27 @@ class World:
         return job
 
 
+def redirect_rule(location: object, target: str) -> str | None:
+    """D-7: a redirect stays on exactly https://<target> with no port or port 443. Malformed
+    input (control characters, spaces, backslashes, an unparsable or out-of-range port) is
+    refused deterministically; noncanonical spellings (case, trailing dot, userinfo, :0443) do
+    not equal the approved endpoint and are refused as out of scope."""
+    if not isinstance(location, str) or any(
+        ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F or ch == "\\" for ch in location
+    ):
+        return "redirect-malformed"
+    try:
+        u = urlsplit(location)
+        port = u.port
+    except ValueError:
+        return "redirect-malformed"
+    if not location.startswith("https://"):
+        return "redirect-scheme"
+    if u.netloc not in (target, f"{target}:443") or port not in (None, 443):
+        return "redirect-out-of-scope"
+    return None
+
+
 def outcome(job: Job) -> str:
     """WP-013 mapping of a job's end (S5)."""
     if job.status == "done":
@@ -359,7 +444,12 @@ def run(
     workers: int = 1,
 ) -> list[tuple[int, str, tuple, str]]:
     """Discrete-time scheduler. `events` are (time, operation, args) applied at the start of
-    that tick through the World's authorised operations. Returns the event outcomes."""
+    that tick through the World's authorised operations. Returns the event outcomes.
+
+    A running job holds its worker from the start of a step until the step's actual end (an
+    overrunning step until its STEP_BOUND deadline); due jobs are advanced in time order (all
+    due jobs share the tick, ordered by id), and a worker is free again in the tick its job
+    ends (half-open occupancy [start, end))."""
     log = []
     queue: list[Job] = []
     running: list[Job] = []
@@ -379,15 +469,9 @@ def run(
                 if rule:
                     queue.remove(j)
                     world._refuse(j, rule, t, f"https://{j.target}:443")
-        for j in list(running):
-            if j.next_at > t:
-                continue
-            if j.step_index == len(j.steps):
-                j.status = "done"
-                running.remove(j)
-                world.events.append(("assessment.completed", j.id, t))
-                continue
-            _step(world, j, t, running)
+        for j in sorted(running, key=lambda j: (j.next_at, j.id)):
+            if j.next_at == t:
+                _advance(world, j, t, running)
         while queue and len(running) < workers:
             j = queue.pop(0)
             if not world.weaken.get("check_at_enqueue_only"):
@@ -402,26 +486,49 @@ def run(
     return log
 
 
+def _advance(world: World, j: Job, t: int, running: list[Job]) -> None:
+    """The job's current step ended at t: stop on deadline, start the next step, or commit."""
+    endpoint = f"https://{j.target}:443"
+    if j.overrun:
+        running.remove(j)
+        world._refuse(j, "deadline", t, endpoint)
+        return
+    if j.step_index < len(j.steps):
+        _step(world, j, t, running)
+        return
+    if not world.weaken.get("no_commit_recheck") and not world.weaken.get("check_at_enqueue_only"):
+        rule = world.conditions(j, t, "commit")  # D-9: recheck before publishing the result
+        if rule:
+            running.remove(j)
+            world._refuse(j, rule, t, endpoint)
+            return
+    j.status = "done"
+    running.remove(j)
+    world.events.append(("assessment.completed", j.id, t))
+
+
 def _step(world: World, j: Job, t: int, running: list[Job]) -> None:
     step = j.steps[j.step_index]
+    endpoint = f"https://{j.target}:443"  # the only location an audit record names (P9)
     if not world.weaken.get("check_at_enqueue_only"):
         rule = world.conditions(j, t, "step")
         if rule:
             running.remove(j)
-            world._refuse(j, rule, t, f"https://{j.target}:443")
+            world._refuse(j, rule, t, endpoint)
             return
     rule = world.destination(j, step)
     if rule:
         running.remove(j)
-        host = urlsplit(step[1]).hostname if step[0] == "redirect" else step[1]
-        world._refuse(j, rule, t, f"https://{host}:443")
+        world._refuse(j, rule, t, endpoint)
         return
     duration = step[2]
+    end = t + min(duration, STEP_BOUND)
+    j.executed.append((t, end, step[1]))
+    j.next_at = end
     if duration > STEP_BOUND:
-        j.executed.append((t, t + STEP_BOUND, step[1]))
-        running.remove(j)
-        world._refuse(j, "deadline", t + STEP_BOUND, f"https://{j.target}:443")
+        j.overrun = True
+        if world.weaken.get("worker_freed_at_deadline"):  # the DEV-086 behaviour
+            running.remove(j)
+            world._refuse(j, "deadline", t, endpoint)
         return
-    j.executed.append((t, t + duration, step[1]))
     j.step_index += 1
-    j.next_at = t + duration

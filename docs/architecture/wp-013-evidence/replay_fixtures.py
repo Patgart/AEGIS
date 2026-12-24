@@ -706,11 +706,24 @@ ACCESS = [
         id="AC-08",
         req=(C10,),
         desc=(
-            "A-7 digest correlation: from the redacted view and guessable inputs, a viewer can "
-            "still confirm a guessed payload through the result id (open for the API review)"
+            "A-7b digest correlation: from the redacted view and guessable inputs, a viewer "
+            "cannot confirm a guessed payload: the view carries an opaque handle, not the result "
+            "id (DEV-085 view: confirmable)"
         ),
         actor="view_a",
         fixture="RF-42",
-        expect="confirmable",
+        expect="not-confirmable",
+    ),
+    dict(
+        id="AC-09",
+        req=(C10,),
+        desc=(
+            "A-7b restricted-view fixture: no result, evidence or input digest (nor any piece "
+            "of one) in the view; the handle is stable here, independent of the result and not "
+            "a global identifier"
+        ),
+        actor="view_a",
+        fixture="RF-01",
+        expect="no-derived-ids",
     ),
 ]

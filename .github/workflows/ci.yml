@@ -159,7 +159,7 @@ jobs:
           uv run --project ../backend ruff check ../docs/architecture/wp-012-evidence
           uv run --project ../backend ruff format --check ../docs/architecture/wp-012-evidence
 
-      - name: WP-013 assessment result and evidence replay (COORD-20261223-PO-009/PO-013; offline)
+      - name: WP-013 assessment result and evidence replay (COORD-20261223-PO-009/PO-013, COORD-20261224-PO-002; offline)
         run: |
           python3 -I -B ../docs/architecture/wp-013-evidence/check_replay.py
           python3 -I -B ../docs/architecture/wp-013-evidence/po013_probe.py
@@ -186,12 +186,15 @@ jobs:
           done
           echo "F-085 output encoding check: PASS"
 
-      - name: WP-014 policy precedence and active scope guard (COORD-20261223-PO-014; offline)
+      - name: WP-014 policy precedence and active scope guard (COORD-20261223-PO-014, COORD-20261224-PO-002; offline)
         run: |
           set -euo pipefail
           a=../docs/architecture/wp-014-evidence
           python3 -I -B "$a/check_wp014.py"
           PYTHONIOENCODING=cp1252 python3 -s -B "$a/check_wp014.py" --markdown | cmp - "$a/case-matrix.md"
+          # PO-002 probe: the corrected behaviour must equal the recorded after log (header aside)
+          python3 -I -B "$a/po002_probe.py" | cmp - <(tail -n +2 "$a/logs/po002-probe-after.txt")
+          PYTHONIOENCODING=cp1252 python3 -s -B "$a/po002_probe.py" > /dev/null
           uv run --project ../backend ruff check "$a"
           uv run --project ../backend ruff format --check "$a"
 
