@@ -1,0 +1,28 @@
+cases: 28/28 as expected
+properties: FX 2899 fault plans, CS 63 cancellation runs, SR 440 scheduler outages: 0 invariant violations
+trace CORE-006: 3 positive, 4 failure, 4 negative
+trace CORE-007: 3 positive, 9 failure, 6 negative
+trace SEC-008: 0 positive, 2 failure, 6 negative
+trace RSK-024: 0 positive, 9 failure, 2 negative
+trace RSK-027: 0 positive, 0 failure, 5 negative
+PASS mutation no_fencing (J3: commit accepts a stale token or an expired lease): 1 cases, 32 invariant violations
+PASS mutation broker_authoritative (J1/J5: no re-dispatch; the broker message is the only record): 13 cases, 17485 invariant violations
+PASS mutation no_lease_expiry (J5: expired leases are never returned to the queue): 5 cases, 308 invariant violations
+PASS mutation no_dedup (J2: submissions do not check the dedup key): 1 cases, 0 invariant violations
+PASS mutation catch_up_all (J8: every missed schedule slot is submitted after an outage): 1 cases, 979 invariant violations
+PASS mutation no_cancel_recheck (J4: the commit ignores a cancellation request): 1 cases, 5 invariant violations
+PASS mutation no_scope_recheck (J4: the commit ignores the scope guard): 1 cases, 4 invariant violations
+PASS mutation unbounded_retry (J6: no attempt limit): 1 cases, 0 invariant violations
+PASS mutation no_backoff (J6: a retry is due at once): 5 cases, 2905 invariant violations
+PASS mutation no_jitter (J6/J8: no jitter on retries and schedules): 6 cases, 32808 invariant violations
+PASS mutation unbounded_queue (J1/J7: on-demand submissions are never refused): 1 cases, 0 invariant violations
+PASS mutation no_concurrency_limit (J7: claims ignore the running bound): 1 cases, 2156 invariant violations
+PASS mutation no_rate_limit (J7: claims ignore the per-target rate): 1 cases, 11767 invariant violations
+PASS mutation trigger_on_failure (J9: dependants are triggered by failure and cancellation too): 2 cases, 446 invariant violations
+PASS mutation trigger_not_durable (J9: triggers are submitted directly and lost when the queue is full): 1 cases, 0 invariant violations
+PASS mutation redelivery_reexecutes (J3: a claim does not check that the job is still queued): 1 cases, 619 invariant violations
+PASS mutation ack_before_commit_lost (J1: a worker crash after claim loses the job (no lease expiry)): 5 cases, 308 invariant violations
+mutations: 17/17 detected
+seed control effective: True (seed 0: hash_randomization=0 hash=6828306721127281802; seed 1: hash_randomization=1 hash=-528082396309610631)
+determinism: matrix identical under hash seeds 0 and 1: True; committed case-matrix.md current: True
+WP-015 durable job check: PASS
