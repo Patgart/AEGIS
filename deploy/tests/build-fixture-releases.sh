@@ -52,6 +52,8 @@ echo "$FDBPIN_DB_REF" > "$OUT/fdbpin.db-ref"
 #   fbadedge   a scratch bundle that puts Caddy on the edge gateway address (plan check must refuse)
 #   fnoappedge a scratch bundle whose app joins only the backend network (F-092 attachment check must refuse)
 #   f2pre      f2's image with the bundle files from before the integration, without aegis_edge.py
+#   fmanaged   f2's image (registers as f2) with the bundle files of DEV-089 to DEV-092: the edge
+#              plan, but networks that Compose manages (F-091 / DEC-071 legacy transitions)
 for r in fedge fbadcaddy fbadedge fnoappedge; do
   docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" --build-arg "FIXTURE_RELEASE=$r" \
     -t "aegis-fixture:$r-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
@@ -71,6 +73,10 @@ rm -rf "${BAD_BUNDLE:?}"/* && cp -a "$HERE/../bundle/." "$BAD_BUNDLE/"
 [ "$(grep -c '^    networks: \[backend, edge\]$' "$BAD_BUNDLE/compose.yaml")" = 1 ]
 sed -i 's|^    networks: \[backend, edge\]$|    networks: [backend]|' "$BAD_BUNDLE/compose.yaml"
 bash "$HERE/../release/build-release.sh" "aegis-fixture:fnoappedge-${BASE_ID:7:12}" "$OUT/fnoappedge" "$KEY" "$@" --bundle "$BAD_BUNDLE"
+rm -rf "${BAD_BUNDLE:?}"/* && cp -a "$HERE/../bundle/." "$BAD_BUNDLE/"
+cp "$HERE/fixtures/managed-net-bundle/compose.yaml" "$HERE/fixtures/managed-net-bundle/compose.ipv6.yaml" "$BAD_BUNDLE/"
+grep -q '^    external: true$' "$BAD_BUNDLE/compose.yaml" && exit 1
+bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OUT/fmanaged" "$KEY" "$@" --bundle "$BAD_BUNDLE"
 cp -a "$HERE/../bundle/." "$PRE_BUNDLE/"
 cp "$HERE/fixtures/pre-edge-bundle/compose.yaml" "$HERE/fixtures/pre-edge-bundle/compose.ipv6.yaml" "$PRE_BUNDLE/"
 cp "$HERE/fixtures/pre-edge-bundle/caddy/Caddyfile" "$PRE_BUNDLE/caddy/Caddyfile"

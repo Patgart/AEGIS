@@ -64,44 +64,92 @@ Caddy's addresses with the plan. Changing an edge setting on an existing install
 comparison without changing anything. The application does not yet use these values for any
 operation: no identity or other protected route exists.
 
-Network ownership (F-091, F-092; COORD-20261224-PO-009). Compose reuses any existing network named
-`<AEGIS_PROJECT>_backend`, `_edge` or `_ingress`, so `aegisctl` uses or removes such a network only
-when it is provably this installation's:
+Installation-owned networks (F-091, F-092; DEC-071, COORD-20261224-PO-013). `aegisctl` creates,
+records, verifies and, in one planned case, replaces the three networks
+`<AEGIS_PROJECT>_backend`, `_edge` and `_ingress`; Compose only attaches services to them and
+never creates, changes or removes them.
 
-- When one of `aegisctl`'s own Compose commands creates a network, its immutable ID is recorded in
-  `AEGIS_HOME/state/networks.json`. Later commands require the same ID; a network of the same name
-  with another ID (replaced outside `aegisctl`) is refused.
-- A network without a record (created by an `aegisctl` from before this change) is attributed only
-  if it carries Compose's labels for this project and network and at least one of this
-  installation's containers (Compose working directory `AEGIS_HOME`, first Compose file a bundle
-  under `AEGIS_HOME/releases`; an operator overlay may follow it) uses it; the ID is then recorded. On the `edge` network any other
-  container, running or stopped, refuses; the name or project label alone never counts.
-- A refusal is exit 5 before anything changes: before `install`, before the update journal (the
-  previous release keeps serving), before `start` and before every one-off command. `proxy-check`
-  refuses the same way.
-- When a release needs another edge layout, `aegisctl` checks the network's ID again and removes
-  it and only this installation's stopped containers by their IDs; Compose recreates them.
-- Both the app and Caddy must be attached to the `edge` network in the effective configuration,
-  and after a start both running containers must be members of the same network ID. A target
-  whose configuration fails this is refused before the update journal, so the previous release
-  keeps serving. A live difference after a start fails the command (exit 1); `aegisctl start`
-  reattaches a disconnected app or proxy. During an update this happens after the cutover: the
-  journal stays at `finalizing` and `aegisctl resolve` repeats the start; it does not return to the
-  previous release (DEC-070 option A, resolve forward; see the update runbook, section 5).
-- Limits of the ownership evidence (F-091 open, COORD-20261224-PO-010): the record written by
-  this revision after a Compose command does not prove who created a network that appeared
-  during the command, including a failed command. Do not run anything else that creates Docker
-  networks under this installation's project name while `aegisctl` runs. A proposed correction
-  (networks created by `aegisctl` itself) awaits the PO's decision:
-  [f091-provenance](../architecture/wp-004-evidence/o1-proxy/f091-provenance/README.md).
+- **Projection.** Every Compose command that `aegisctl` runs gets a generated last file,
+  `AEGIS_HOME/state/compose-networks.yaml`, that declares the three networks `external` under these
+  names. Bundles of this revision declare them external themselves; older signed bundles (with
+  Compose-managed networks) run unchanged under the projection, their files are not modified.
+  Before `install`, `start`, `update`, `resolve` and `proxy-check` the rendered model
+  (`docker compose config`, profile `jobs` included) must attach services only to these three
+  external networks: no other network, no network Compose would manage, no `network_mode` other
+  than `none`.
+- **One plan.** Isolation, IPv6 and addresses come from the installation's configuration and, for
+  `edge`, the signed bundle's allocator, never from the rendered Compose file: `backend` and `edge`
+  internal, `ingress` not; with `AEGIS_IPV6=1` the unique-local subnets `AEGIS_IPV6_BACKEND`
+  (default `fd00:ae91:5:1::/64`), `AEGIS_IPV6_EDGE` and `AEGIS_IPV6_INGRESS` (default
+  `fd00:ae91:5:3::/64`); `edge` with the planned subnets, gateways and dynamic ranges (a bundle from
+  before the integration accepts any single IPv4 subnet). Driver (`bridge`, local scope),
+  isolation, IPv6 and IPAM of every live network are compared with the plan before and after
+  each start; a difference refuses (exit 5).
+- **Creation.** A missing network is created by `aegisctl` (`docker network create`) with the
+  plan and three labels: `org.aegis.installation` (this installation's random identity),
+  `org.aegis.network` (the role) and `org.aegis.intent` (random, per creation). Before the call
+  the intent is written to `state/networks.json` (format 2) as pending; afterwards the ID that
+  Docker returned replaces it as the record (origin `created`). If the creation fails (for example
+  because another owner took the name in between), nothing is recorded and the other network is
+  left alone.
+- **Use.** A network is used only as the unique network of its name (a second network of the
+  same name refuses) and with one of these origins: `created` (record ID equals the live ID and
+  all three labels match), `recovered` (see interrupted creation) or `legacy-attributed`. The
+  labels are public identifiers and never authority on their own: a network carrying this
+  installation's labels without a matching record (a copy, another installation's, or lost
+  state) refuses. On `edge` any container outside the installation, running or stopped, refuses.
+  After each Compose command the same IDs must still be there.
+- **Legacy networks** (created by Compose for an `aegisctl` before this revision, including a
+  format 1 `networks.json` of DEV-091/092, which is not provenance): attributed for use only if
+  they carry Compose's labels for this project and role and at least one of this installation's
+  containers (Compose working directory `AEGIS_HOME`, first Compose file a bundle under
+  `AEGIS_HOME/releases`) uses them; then recorded as `legacy-attributed`. A format 1 entry naming
+  another ID refuses. `aegisctl` never removes a legacy network. A legacy network that differs
+  from the plan (in particular the Docker-assigned `edge` network of a release from before the
+  edge integration, when updating to an integrated release) refuses before the update journal;
+  see reconciliation below.
+- **Edge replacement.** When the release about to start needs another `edge` layout and the
+  network is `aegisctl`'s own (`created` or `recovered`), its ID, labels and users are checked
+  again, this installation's containers on it are stopped and removed by ID, the network is
+  removed by ID and created as planned; Compose recreates the containers. This happens only on
+  `start` (also inside `update`, `resolve` and rollback) and one-off app commands, not for the
+  database or migration job.
+- **Interrupted creation.** A pending intent without a record is resolved by the next command:
+  if the unique network of the name carries exactly that intent, this installation and role,
+  equals the plan and no container references it, it is recorded (`recovered`); if no network or
+  one without the intent has the name, the intent is dropped and that network is judged on its
+  own evidence (refused unless it is this installation's). Anything else refuses.
+- **State binding.** `state/installation.json` (created by `init`, or by the first command of this
+  revision on an existing installation) binds the identity to `AEGIS_HOME` and `AEGIS_PROJECT`;
+  `networks.json` names that identity. State copied, moved or restored to another home or project
+  refuses before any network is used or created. Keep both files with the installation state
+  (0600, root) and in backups.
+- **F-092 attachment.** Both the app and Caddy must be attached to the `edge` network in the
+  effective configuration, and after a start both running containers must be members of the same
+  network ID. A target whose configuration fails this is refused before the update journal, so
+  the previous release keeps serving. A live difference after a start fails the command (exit 1);
+  `aegisctl start` reattaches a disconnected app or proxy. During an update this happens after
+  the cutover: the journal stays at `finalizing` and `aegisctl resolve` repeats the start; it does
+  not return to the previous release (DEC-070 option A, resolve forward; see the update runbook,
+  section 5).
+- **Cleanup.** `docker compose down` (and `aegisctl stop`) leaves the networks in place; the next
+  start uses them again. To uninstall, stop the installation, then remove the networks recorded
+  in `state/networks.json` by their IDs (`docker network rm <id>`).
 
-Recovery from a refusal: inspect the named network (`docker network inspect <name>`) and the
-containers it lists. If it belongs to something else, either remove that network yourself or give
-this installation another `AEGIS_PROJECT` (a new installation) or edge subnet. If it is an impostor
-that replaced this installation's network, remove it (`docker network rm <id>`) and run
-`aegisctl start`; this installation's stopped containers that still reference the removed network
-are removed and recreated. Do not delete `state/networks.json` to bypass a refusal: without the
-record the network must again be proved by this installation's containers.
+Reconciliation after a refusal (exit 5, nothing changed): inspect the named network
+(`docker network inspect <id>`) and the containers it lists. If it is someone else's, remove it
+yourself if appropriate, or give this installation another `AEGIS_PROJECT` (a new installation) or
+edge subnet. If it is this installation's legacy `edge` network with another layout, or an impostor
+that replaced a recorded network, run `aegisctl stop --all`, verify the network, remove it by ID
+(`docker network rm <id>`) and run `aegisctl start` (then repeat the update): `aegisctl` creates the
+network as planned, and this installation's stopped containers that still reference the removed
+network are removed and recreated. Do not edit or delete `state/networks.json` or
+`state/installation.json` to bypass a refusal: without them nothing is adopted. A copied home is
+not a new installation: create one with `aegisctl init`.
+
+Upgrade order: use the `aegisctl` of this revision before registering a release whose bundle
+declares external networks; an earlier `aegisctl` cannot start it (Compose refuses the missing
+external networks before creating anything).
 
 ### Logs (DEC-033, F-064)
 
@@ -267,9 +315,11 @@ proves that the scanner matched this component. Exit 64 is a usage error.
   call, by policy). Public ACME needs inbound 443 from the internet and DNS for the site.
 - Relay mode propagates the original client address (`X-Aegis-Client-Ip`) only with
   `AEGIS_RELAY_TRUSTED_CIDRS`; the application does not use the client address yet.
-- Releases from before the edge integration (no `aegis_edge.py` in the bundle) keep a
-  Docker-assigned `edge` subnet; `proxy-check` refuses them. Updating to an integrated release
-  recreates the `edge` network once; rolling back to such a release recreates it again.
+- Releases from before the edge integration (no `aegis_edge.py` in the bundle) get a
+  Docker-assigned `edge` subnet when `aegisctl` creates the network for them; `proxy-check`
+  refuses them. Updating to an integrated release replaces an `aegisctl`-created `edge` network
+  once; rolling back to such a release keeps the planned network (any single IPv4 subnet
+  satisfies its plan). A Compose-created legacy `edge` network needs the reconciliation above.
 - Ownership is proved for networks only (F-091). Volumes (`dbdata`, `caddydata`, `caddyconfig`)
   are still reused by name, as Compose does; two installations on one host need different
   `AEGIS_PROJECT` values.

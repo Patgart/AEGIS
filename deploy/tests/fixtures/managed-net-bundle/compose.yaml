@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# AEGIS v0.1 deployment (ADR-033). Operated only through `aegisctl`, which supplies the
+# project name, the bundle and home paths, the verified image ID and the configuration:
+#   db          PostgreSQL 18 (ADR-005), backend network only
+#   migrate     one-shot locked migration job (aegis_migrator), run by aegisctl
+#   app         gunicorn (aegis_app); refuses to start during an open update
+#   proxy-init  one-shot: gives the non-root proxy its volumes (CAP_CHOWN only, no network)
+#   proxy       Caddy 2, the only path to the app (integrated or relay mode), at the fixed edge
+#               address that aegisctl plans (ADR-034 D7, COORD-20261224-PO-006)
+# A plain `docker compose up` is not the update path: the app's start-up check refuses to serve
+# while an update is open or a migration is pending.
+# Runtime images (DEC-057): db, proxy-init and proxy use official Docker Hub images, fully
+# qualified and pinned by digest; aegisctl refuses any other image. A missing pin is pulled by
+# `docker compose pull --policy missing <service>` in aegisctl's preflight, before any change;
+# `pull_policy: never` keeps `up`/`run` from fetching anything during activation.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-app-env: &app-env
+  AEGIS_SECRET_KEY_FILE: /run/secrets/aegis_secret_key
+  AEGIS_DB_NAME: ${AEGIS_DB_NAME:?set by aegisctl}
+  AEGIS_ALLOWED_HOSTS: ${AEGIS_SITE:?set AEGIS_SITE}
+  # The app follows the installation's proxy mode: integrated keeps the app-side metadata
+  # limiter, relay turns it off (ADR-014 option C, aegis.api.meta_policy); any other value
+  # refuses start-up.
+  AEGIS_PROXY_MODE: ${AEGIS_PROXY_MODE:?set AEGIS_PROXY_MODE}
+
+services:
+  db:
+    image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+    pull_policy: never
+    <<: *hardening
+    user: "999:999"
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_USER: aegis_bootstrap
+      POSTGRES_DB: aegis
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_bootstrap_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+    secrets: [db_bootstrap_password, db_migrator_verifier, db_app_verifier]
+    volumes:
+      - dbdata:/var/lib/postgresql
+      - ${AEGIS_BUNDLE:?set by aegisctl}/db-init:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/run/postgresql:uid=999,gid=999,mode=0700
+      - /tmp:uid=999,gid=999,mode=1777
+    shm_size: 128m
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "aegis_bootstrap", "-d", "aegis"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+    pull_policy: never
+    <<: *hardening
+    restart: "no"
+    profiles: [jobs]
+    command: ["python", "/app/manage.py", "migrate_locked"]
+    environment:
+      <<: *app-env
+      AEGIS_DB_USER: aegis_migrator
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_migrator_password
+      AEGIS_DB_RUNTIME_ROLE: aegis_app
+    secrets: [aegis_secret_key, db_migrator_password]
+    networks: [backend]
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+    pull_policy: never
+    <<: *hardening
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      <<: *app-env
+      AEGIS_DB_USER: aegis_app
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password
+      # D7 (PO-006): Caddy's exact edge address per family and the edge subnets, rendered by
+      # aegisctl from the same validated plan as the network and the proxy address below. The
+      # product app does not act on them yet (no identity route is registered).
+      AEGIS_PROXY_PEERS: ${AEGIS_PROXY_PEERS:?set by aegisctl}
+      AEGIS_PROXY_EDGE_SUBNETS: ${AEGIS_PROXY_EDGE_SUBNETS:?set by aegisctl}
+    secrets: [aegis_secret_key, db_app_password]
+    tmpfs: [/tmp]
+    networks: [backend, edge]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      # Readiness with the configured site name, so Django's Host validation stays strict.
+      test: ["CMD", "python", "-c", "import os,sys,urllib.request as u; sys.exit(0 if u.urlopen(u.Request('http://127.0.0.1:8000/readyz', headers={'Host': os.environ['AEGIS_ALLOWED_HOSTS'].split(',')[0]}), timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  proxy-init:
+    image: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+    pull_policy: never
+    <<: *hardening
+    restart: "no"
+    user: "0:0"
+    cap_add: [CHOWN]
+    network_mode: none
+    # Not recursive: on later starts the volumes hold 0700 directories owned by 10002 that root
+    # cannot traverse without CAP_DAC_OVERRIDE. Caddy creates the rest.
+    command: ["chown", "10002:10002", "/data", "/config"]
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+
+  proxy:
+    image: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    pull_policy: never
+    <<: *hardening
+    restart: unless-stopped
+    user: "10002:10002"
+    # Lets the unprivileged proxy bind 443 inside its own network namespace (a namespaced
+    # sysctl, not a capability or host setting). ACME TLS-ALPN validation needs port 443.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "443"
+    environment:
+      AEGIS_SITE: ${AEGIS_SITE:?set AEGIS_SITE}
+      AEGIS_PROXY_MODE: ${AEGIS_PROXY_MODE:?set AEGIS_PROXY_MODE}
+      AEGIS_TLS_MODE: ${AEGIS_TLS_MODE:?set AEGIS_TLS_MODE}
+      AEGIS_ACME_DIRECTORY: ${AEGIS_ACME_DIRECTORY:-}
+      AEGIS_ACME_EMAIL: ${AEGIS_ACME_EMAIL:-}
+      # none: no forwarded client address is trusted (integrated, or relay without validated
+      # ranges); relay: trusted_proxies static <validated ranges> + trusted_proxies_strict.
+      AEGIS_CLIENT_TRUST: ${AEGIS_CLIENT_TRUST:?set by aegisctl}
+      AEGIS_RELAY_TRUSTED_CIDRS: ${AEGIS_RELAY_TRUSTED_CIDRS:-}
+    ports:
+      - "${AEGIS_HTTPS_BIND:-127.0.0.1}:${AEGIS_HTTPS_PORT:-443}:443"
+    volumes:
+      - ${AEGIS_BUNDLE:?set by aegisctl}/caddy:/etc/caddy:ro
+      - ${AEGIS_HOME:?set by aegisctl}/certs:/certs:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    networks:
+      edge:
+        # The planned peer: second host of the edge subnet, outside Docker's dynamic range.
+        ipv4_address: ${AEGIS_PROXY_PEER4:?set by aegisctl}
+      ingress:
+        # Lets an ACME CA on the ingress network reach the proxy by the site name (TLS-ALPN).
+        aliases: ["${AEGIS_SITE}"]
+    depends_on:
+      proxy-init: {condition: service_completed_successfully}
+      app: {condition: service_healthy}
+
+networks:
+  # backend: app/migrate <-> db. edge: proxy <-> app. Both internal: the app, the migration job
+  # and the database have no route off the host in every proxy mode. Only the proxy joins
+  # ingress, which carries the published port and, if selected, ACME traffic.
+  backend:
+    internal: true
+  # edge has an installer-planned subnet: gateway = first host, Caddy = second host, Docker's
+  # dynamic allocation confined to the upper half (ip_range), so no other container can hold
+  # Caddy's address (aegisctl verifies the effective configuration before every start).
+  edge:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${AEGIS_EDGE_SUBNET4:?set by aegisctl}
+          ip_range: ${AEGIS_EDGE_RANGE4:?set by aegisctl}
+          gateway: ${AEGIS_EDGE_GATEWAY4:?set by aegisctl}
+  ingress: {}
+
+volumes:
+  dbdata: {}
+  caddydata: {}
+  caddyconfig: {}
+
+secrets:
+  aegis_secret_key:
+    file: ${AEGIS_HOME}/secrets/aegis_secret_key
+  db_bootstrap_password:
+    file: ${AEGIS_HOME}/secrets/db_bootstrap_password
+  db_migrator_verifier:
+    file: ${AEGIS_HOME}/secrets/db_migrator_verifier
+  db_app_verifier:
+    file: ${AEGIS_HOME}/secrets/db_app_verifier
+  db_migrator_password:
+    file: ${AEGIS_HOME}/secrets/db_migrator_password
+  db_app_password:
+    file: ${AEGIS_HOME}/secrets/db_app_password

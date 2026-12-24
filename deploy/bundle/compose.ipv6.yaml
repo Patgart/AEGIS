@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Dual-stack overlay, enabled by aegisctl when AEGIS_IPV6=1. Every network gets an IPv6
-# unique-local subnet (internal networks stay internal) and the proxy also publishes on an
-# IPv6 address. The edge network keeps the installer's plan in both families (the IPv4 entry is
-# repeated: `!override` replaces the base list instead of relying on list merging). Requires a Docker engine with IPv6 support (ip6tables enabled, the default
-# since Docker 27).
+# Dual-stack overlay, enabled by aegisctl when AEGIS_IPV6=1: the proxy also publishes on an IPv6
+# address and holds the planned IPv6 edge address. The networks' IPv6 subnets (unique-local;
+# internal networks stay internal) are part of aegisctl's network plan (F-091 / DEC-071), not of
+# this file. Requires a Docker engine with IPv6 support (ip6tables enabled, the default since
+# Docker 27).
 services:
   proxy:
     ports:
@@ -12,24 +12,3 @@ services:
       edge:
         ipv6_address: ${AEGIS_PROXY_PEER6:?set by aegisctl}
 
-networks:
-  backend:
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: ${AEGIS_IPV6_BACKEND:-fd00:ae91:5:1::/64}
-  edge:
-    enable_ipv6: true
-    ipam:
-      config: !override
-        - subnet: ${AEGIS_EDGE_SUBNET4:?set by aegisctl}
-          ip_range: ${AEGIS_EDGE_RANGE4:?set by aegisctl}
-          gateway: ${AEGIS_EDGE_GATEWAY4:?set by aegisctl}
-        - subnet: ${AEGIS_EDGE_SUBNET6:?set by aegisctl}
-          ip_range: ${AEGIS_EDGE_RANGE6:?set by aegisctl}
-          gateway: ${AEGIS_EDGE_GATEWAY6:?set by aegisctl}
-  ingress:
-    enable_ipv6: true
-    ipam:
-      config:
-        - subnet: ${AEGIS_IPV6_INGRESS:-fd00:ae91:5:3::/64}

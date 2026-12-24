@@ -3,7 +3,9 @@
 
 Corrections to the O1 proxy integration (DEV-089, [README](../README.md)) after the PO review
 DEC-069 ([COORD-20261224-PO-008](../../../../../project/AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review)).
-Installer (`deploy/bundle/aegisctl`), suite and fixtures only: no protected route, application
+DEV-093 note: `deploy/tests/edge-ownership-probe.py` named below was replaced by
+`network-ownership-probe.py` ([po013](../po013/README.md)); retrieve it at 807a920 to rerun this
+evidence. Installer (`deploy/bundle/aegisctl`), suite and fixtures only: no protected route, application
 trust activation, schema, dependency, contract change, K1 reset, production access or release.
 Submitted for PO review; not accepted.
 

@@ -98,7 +98,7 @@ jobs:
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
         working-directory: deploy
         run: |
-          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py tests/edge-probe.py tests/edge-ownership-probe.py tests/f064-readiness.py tests/f064-readiness-test.py)
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py tests/edge-probe.py tests/network-ownership-probe.py tests/f064-readiness.py tests/f064-readiness-test.py)
           uv run --project ../backend ruff check "${deploy_py[@]}"
           uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
@@ -116,18 +116,18 @@ jobs:
       - name: K1 component record fixtures (F-069, COORD-20261222-PO-017)
         run: python3 -I -B ../deploy/tests/k1-inventory-test.py
 
-      - name: WP-004 F-091/F-092 installer edge ownership and attachment probe (COORD-20261224-PO-009; recorded Docker responses, no engine)
+      - name: WP-004 F-091/F-092 installer network provenance, ownership and attachment probe (COORD-20261224-PO-013, DEC-071; Docker double, no engine)
         run: |
           set -euo pipefail
-          python3 -I -B ../deploy/tests/edge-ownership-probe.py
-          # the DEV-089 installer must still fail the probe (before-correction regression)
-          old=8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e
+          python3 -I -B ../deploy/tests/network-ownership-probe.py
+          # the DEV-092 installer (807a920) must still fail the probe exactly as recorded (before log)
+          old=807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d
           git cat-file -e "$old" 2>/dev/null || git fetch -q --no-tags --depth 1 origin "$old"
-          git show "$old:deploy/bundle/aegisctl" > "$RUNNER_TEMP/aegisctl-dev089"
-          if python3 -I -B ../deploy/tests/edge-ownership-probe.py --aegisctl "$RUNNER_TEMP/aegisctl-dev089" > "$RUNNER_TEMP/probe-before.txt"; then
-            echo "the DEV-089 installer unexpectedly passes"; exit 1
+          git show "$old:deploy/bundle/aegisctl" > "$RUNNER_TEMP/aegisctl-dev092"
+          if python3 -I -B ../deploy/tests/network-ownership-probe.py --aegisctl "$RUNNER_TEMP/aegisctl-dev092" > "$RUNNER_TEMP/probe-before.txt"; then
+            echo "the DEV-092 installer unexpectedly passes"; exit 1
           fi
-          cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/f091-f092/logs/probe-before.txt | head -n -1) "$RUNNER_TEMP/probe-before.txt"
+          cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/po013/f091/logs/probe-before-807a920.txt | head -n -1) "$RUNNER_TEMP/probe-before.txt"
 
       - name: WP-004 F-093 readiness recovery evidence cases (COORD-20261224-PO-013 item 1; helper main() in a synthetic world, no engine)
         run: |

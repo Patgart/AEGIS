@@ -153,22 +153,25 @@ services:
       app: {condition: service_healthy}
 
 networks:
-  # backend: app/migrate <-> db. edge: proxy <-> app. Both internal: the app, the migration job
-  # and the database have no route off the host in every proxy mode. Only the proxy joins
-  # ingress, which carries the published port and, if selected, ACME traffic.
+  # F-091 / DEC-071: aegisctl owns these three networks. It creates each from one validated plan
+  # (installation configuration and the bundle's edge allocator: isolation, IPv6, subnets,
+  # gateways, dynamic ranges), records the ID Docker returns and verifies the live network
+  # against the plan before and after every Compose command; Compose only attaches services
+  # and never creates, changes or removes them. backend (app/migrate <-> db) and edge (proxy <->
+  # app) are internal: the app, the migration job and the database have no route off the host
+  # in every proxy mode. Only the proxy joins ingress, which carries the published port and, if
+  # selected, ACME traffic. On edge, gateway = first host, Caddy = second host and Docker's
+  # dynamic allocation is confined to the upper half, so no other container can hold Caddy's
+  # address.
   backend:
-    internal: true
-  # edge has an installer-planned subnet: gateway = first host, Caddy = second host, Docker's
-  # dynamic allocation confined to the upper half (ip_range), so no other container can hold
-  # Caddy's address (aegisctl verifies the effective configuration before every start).
+    external: true
+    name: ${AEGIS_PROJECT:?set by aegisctl}_backend
   edge:
-    internal: true
-    ipam:
-      config:
-        - subnet: ${AEGIS_EDGE_SUBNET4:?set by aegisctl}
-          ip_range: ${AEGIS_EDGE_RANGE4:?set by aegisctl}
-          gateway: ${AEGIS_EDGE_GATEWAY4:?set by aegisctl}
-  ingress: {}
+    external: true
+    name: ${AEGIS_PROJECT:?set by aegisctl}_edge
+  ingress:
+    external: true
+    name: ${AEGIS_PROJECT:?set by aegisctl}_ingress
 
 volumes:
   dbdata: {}

@@ -1,9 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # F-091 network provenance: design proposal (COORD-20261224-PO-011 item 1)
 
-Status: **Proposed by DEV (DEV-092), awaiting PO decision. Not implemented.** PO-011 asks for
-consequential design changes to be submitted before implementation; the installer at this
-revision still has the DEV-091 attribution that PO-010 found insufficient.
+Status: proposed by DEV (DEV-092). **Decided by the PO in DEC-071 (COORD-20261224-PO-012): option
+C with amendments** (a single plan from installation configuration and the bundle's allocator
+instead of the rendered Compose file, durable per-creation intents, format 2 records, no deletion
+of legacy networks, state bound to the installation). Implemented in DEV-093:
+[po013](../po013/README.md). This document is kept as the proposal that was reviewed.
 
 ## 1. Problem
 

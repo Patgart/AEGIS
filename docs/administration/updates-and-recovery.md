@@ -35,6 +35,13 @@ still compatible with it, or stops and requires a verified restore.
    on the host, so do not prune them. Hosts without registry access are not supported yet
    (ADM-017, planned for WP-068).
 2. Make sure `AEGIS_HOME/evidence` has room for one full `pg_dump` of the database.
+   Networks (F-091, DEC-071): `aegisctl` owns the three Docker networks; the update preflight
+   (before the journal) refuses a network that is not provably this installation's, a second
+   network of the same name, or one that differs from the target's plan and that `aegisctl` did not
+   create (for example a Compose-created `edge` network from before the edge integration). Such a
+   refusal changes nothing; reconcile as described in the deployment reference (installation-owned
+   networks), then repeat the update. Use the `aegisctl` of this revision for releases whose bundle
+   declares external networks.
 3. Expect downtime: the app is stopped for the whole update.
 
 ## 2. What `aegisctl update <release>` does
@@ -140,6 +147,11 @@ restarts the database container with another release's database image.
   network), then run `aegisctl resolve` again; every retry while the cause remains fails the same
   way and changes nothing. The journal closes only when the start succeeds; no migration,
   restore or selection is repeated (suite section 87 case N);
+- interrupted while `aegisctl` creates a network (any command): the pending intent in
+  `state/networks.json` is resolved by the next command, inside `resolve` too. A network that
+  carries exactly that intent, this installation and role, equals the plan and has no containers
+  is recorded (`recovered`); if the name is free or held by a network without the intent, the
+  intent is dropped and nothing foreign is adopted (suite section 87 case O3/O4);
 - interrupted after the journal was marked closed: it is archived (exit as the outcome);
 - interrupted during a restore (`restoring`, `recovery-gate`): the attempt's database is
   recorded as abandoned and never selected; the update returns to `restore-required` (exit 3)

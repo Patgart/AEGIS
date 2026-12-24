@@ -181,9 +181,35 @@ for key, value in sorted((edge or {}).get("env", {}).items()):
     print(f"{key}={value}")
 PY
 }
+# net_rm <home>: F-091 / DEC-071: Compose (down) leaves the installation-owned networks in place;
+# an uninstall removes the networks the installation recorded, by ID (operator guide)
+net_rm(){ python3 - "$1/state/networks.json" <<'PY' | xargs -r docker network rm
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except FileNotFoundError:
+    sys.exit(0)
+for r in (d.get("networks", {}) if d.get("format") == 2 else d).values():
+    print(r["id"])
+PY
+}
+# net_records <home> <backend> <edge> <ingress>: the format 2 network records and their origins
+net_records(){ python3 - "$@" <<'PY'
+import json, sys
+home, want = sys.argv[1], sys.argv[2:]
+d = json.load(open(f"{home}/state/networks.json"))
+r = d.get("networks", {})
+for k in sorted(r):
+    print(k, r[k]["id"][:12], r[k]["origin"], r[k].get("evidence", ""))
+got = [r.get(k, {}).get("origin", "-") for k in ("backend", "edge", "ingress")]
+print("pending:", sorted(d.get("pending", {})), "unverified:", sorted(d.get("unverified", {})))
+sys.exit(0 if d.get("format") == 2 and got == want and not d.get("pending") else 1)
+PY
+}
 DC(){ local home=$1 proj=$2 rel=$3 db=$4; shift 4
   local files=(-f "$home/releases/$rel/bundle/compose.yaml")
   grep -q '^AEGIS_IPV6=1' "$home/config/aegis.env" && files+=(-f "$home/releases/$rel/bundle/compose.ipv6.yaml")
+  [ -f "$home/state/compose-networks.yaml" ] && files+=(-f "$home/state/compose-networks.yaml")   # F-091 / DEC-071 projection
   local cfg=(); mapfile -t cfg < <(grep -E '^AEGIS_[A-Z0-9_]+=' "$home/config/aegis.env" | grep -v '^AEGIS_RELAY_TRUSTED_CIDRS=')
   local edge=(); mapfile -t edge < <(edge_env "$home" "$home/releases/$rel/bundle")
   env "${cfg[@]}" "${edge[@]}" AEGIS_HOME="$home" AEGIS_BUNDLE="$home/releases/$rel/bundle" \
@@ -862,6 +888,7 @@ for d in sorted(distributions(), key=lambda d: d.metadata["Name"].lower()):
 sys.exit(bad)'
 step docker rm -f "$PA-client-a" "$PA-client-b" "$PA-client-c" "$PA-client-d"
 step DA --profile jobs down -v --remove-orphans
+step net_rm "$HA"
 step docker ps -aq --filter "label=com.docker.compose.project=$PA"
 unset -f ca curA DA preview workersA hostA relayA netA field same_ident retry_wait status_is clean_start f064_send f064_rid f064_logs f064_probe f064_ready
 fi  # STOP_AFTER >= 37
@@ -1131,6 +1158,7 @@ for p in /api/v1/session /api/v1/jobs; do step statusW 404 "$p"; done
 step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTW:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTW/readyz"
 step docker rm -f "$PW-client-a" "$PW-client-b" "$PW-client-c"
 step DW --profile jobs down -v --remove-orphans
+step net_rm "$HW"
 step docker ps -aq --filter "label=com.docker.compose.project=$PW"
 unset -f cw curW DW envover defapp app_workers appenv hostW relayW netW statusW set_mode tree_of scope_check
 fi  # STOP_AFTER >= 38
@@ -1602,9 +1630,9 @@ step docker inspect "$PROJECT6-proxy-1" --format '{{range $k, $v := .NetworkSett
 curl -sS --noproxy '*' -6 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:[::1]" -o - -w ' http=%{http_code}\n' "${SPOOF[@]}" "https://aegis.test:$PORT6/whoami" > "$SCR/whoami-ipv6.txt" 2>&1
 step check_whoami "$SCR/whoami-ipv6.txt"
 step python3 -c "import json,sys;b=json.loads(open(sys.argv[1]).read().rsplit(' http=',1)[0]);print(b['remote_addr']);sys.exit(0 if b['remote_addr'] in sys.argv[2:] else 1)" "$SCR/whoami-ipv6.txt" 10.174.96.2 "$PEER6"
-note "PO-009 dual stack: networks recorded by ID (F-091); a target without the app's edge attachment is refused before the journal; a disconnected app is reported and restored by start on the same network ID (F-092)"
+note "PO-009 / PO-013 dual stack: the three networks created by aegisctl and recorded by ID (F-091, DEC-071); a target without the app's edge attachment is refused before the journal; a disconnected app is reported and restored by start on the same network ID (F-092)"
 A6(){ python3 "$WORK/bootstrap/aegisctl" --home "$H6" "$@"; }
-step python3 -c "import json,sys;r=json.load(open(sys.argv[1]));[print(k, v['id'][:12], v['how']) for k, v in sorted(r.items())];sys.exit(0 if sorted(r) == [sys.argv[2] + '_' + n for n in ('backend', 'edge', 'ingress')] else 1)" "$H6/state/networks.json" "$PROJECT6"
+step net_records "$H6" created created created
 step A6 release-add "$REL/fnoappedge"
 step "=5" A6 update fnoappedge; step expect_in_log "service app is not attached to the edge network"
 step bash -c "test ! -e '$H6/state/journal.json' && echo 'no journal'"
@@ -1621,6 +1649,7 @@ step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 - app < "$HERE/route-chec
 step '!0' DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;socket.create_connection(('2606:4700:4700::1111',443),timeout=5)"
 step inspect_containers "$PROJECT6"
 step DC "$H6" "$PROJECT6" f1 aegis down -v
+step net_rm "$H6"
 fi
 
 section 86-identity-proxy-peer
@@ -1687,20 +1716,25 @@ step bash -c "test ! -e '$HE/state/journal.json' && [ \"\$(python3 -c 'import js
 step bash -c "[ '$EDGE_PRE' = \"\$(docker network inspect '${PE}_edge' --format '{{json .IPAM.Config}}')\" ] && echo 'edge network unchanged'"
 step eget /items
 
-note "C: a failed update (ffail) rolls back to the pre-integration release"
+note "C: a failed update (ffail) rolls back to the pre-integration release. F-091 / DEC-071: the target's one-off app command runs on the target's planned edge network, so aegisctl replaces the edge network it created for f2 (Docker's layout) by ID; the rollback to f2 keeps the planned network (f2's plan accepts any IPv4 layout); backend and ingress stay"
+step net_records "$HE" created created created
+EDGE_PRE_ID=$(docker network inspect "${PE}_edge" --format '{{.Id}}')
+NETS_C=$(docker network inspect "${PE}_backend" "${PE}_ingress" --format '{{.Id}}' | tr '\n' ' ')
 step "=2" ce update ffail; step expect_in_log '"decision": "PREVIOUS_EXACT"'
 step bash -c "[ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HE/state/current.json')\" = f2 ] && echo 'f2 selected again'"
+step expect_in_log "edge network ${PE}_edge \(${EDGE_PRE_ID:0:12}\) removed with [0-9]+ container\(s\) of this installation"
+step '!0' docker network inspect "$EDGE_PRE_ID" --format '{{.Name}}'
+step expect_in_log "network ${PE}_edge \([0-9a-f]{12}\) created by aegisctl and recorded for this installation"
+step net_records "$HE" created created created
+step bash -c "[ \"\$(docker network inspect '${PE}_backend' '${PE}_ingress' --format '{{.Id}}' | tr '\\n' ' ')\" = '$NETS_C' ] && echo 'backend and ingress unchanged'"
 step eget /readyz
 step eget /items
 
-note "D: update to the integrated bundle: the edge network is recreated with the plan and Caddy takes the planned address. F-091 legacy transition: the ownership record is removed first, as after an installation by an aegisctl from before it; the networks are attributed by this installation's containers only, the old edge network is replaced (by aegisctl by ID, or by Compose) and the new one recorded"
-step python3 -c "import json,sys;[print(k, v['id'][:12], v['how']) for k, v in sorted(json.load(open(sys.argv[1])).items())]" "$HE/state/networks.json"
-EDGE_PRE_ID=$(docker network inspect "${PE}_edge" --format '{{.Id}}')
-step rm "$HE/state/networks.json"
+note "D: update to the integrated bundle: the planned edge network (aegisctl's own) is used as it is; all three network IDs unchanged; Caddy takes the planned address"
+NETS_D=$(docker network inspect "${PE}_backend" "${PE}_edge" "${PE}_ingress" --format '{{.Id}}' | tr '\n' ' ')
 step ce update fedge
-step expect_in_log "network ${PE}_edge \(${EDGE_PRE_ID:0:12}\) from before the ownership record attributed by [1-9][0-9]* container\(s\) of this installation"
-step '!0' docker network inspect "$EDGE_PRE_ID" --format '{{.Name}}'
-step expect_in_log "network ${PE}_edge \([0-9a-f]{12}\) created and recorded for this installation"
+step net_records "$HE" created created created
+step bash -c "[ \"\$(docker network inspect '${PE}_backend' '${PE}_edge' '${PE}_ingress' --format '{{.Id}}' | tr '\\n' ' ')\" = '$NETS_D' ] && echo 'same three network IDs'"
 step ce proxy-check; step expect_in_log '"live_problems": \[\]'
 step edge_ipam "$PE"
 step bash -c "[ \"\$(docker network inspect '${PE}_edge' --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}} {{.IPRange}}{{end}}')\" = '10.174.98.0/24 10.174.98.1 10.174.98.128/25' ] && echo 'planned edge network'"
@@ -1767,15 +1801,15 @@ step ce start; step expect_in_log "stopped container\(s\) of this installation r
 step ce proxy-check; step expect_in_log '"live_problems": \[\]'
 step eget /readyz
 
-note "L (F-091): a third installation with the same Compose project name (another home): every existing network is the first installation's, so install refuses before any change; the first installation's networks and containers are untouched"
+note "L (F-091): a third installation with the same Compose project name (another home): every existing network is the first installation's (its installation labels name another identity), so install refuses before any change; the first installation's networks and containers are untouched"
 HY="$WORK/home-edgey"; PORTY=8449
 cy(){ python3 "$WORK/bootstrap/aegisctl" --home "$HY" "$@"; }
 step cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTY" --project "$PE" --ipv4-edge 10.174.102.0/24
 cp "$SCR/server.pem" "$HY/certs/cert.pem"; cp "$SCR/server.key" "$HY/certs/key.pem"; chown 10002:10002 "$HY/certs/key.pem"; chmod 0400 "$HY/certs/key.pem"
 step cy release-add "$REL/fedge"
-SNAP_L=$(docker network ls -q --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')
-step "=5" cy install fedge; step expect_in_log "Docker network ${PE}_[a-z]+ \([0-9a-f]{12}\) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it"
-step bash -c "[ \"\$(docker network ls -q --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\" = '$SNAP_L' ] && test ! -e '$HY/state/current.json' && echo 'first installation untouched; nothing installed'"
+SNAP_L=$(docker network ls -q --no-trunc --filter "name=${PE}_" | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')
+step "=5" cy install fedge; step expect_in_log "Docker network ${PE}_[a-z]+ \([0-9a-f]{12}\) cannot be attributed to this installation: it carries AEGIS installation labels, but this installation has no creation record of it"
+step bash -c "[ \"\$(docker network ls -q --no-trunc --filter 'name=${PE}_' | sort | tr '\n' ' ')\$(docker ps -aq --no-trunc --filter 'label=com.docker.compose.project=$PE' | sort | tr '\n' ' ')\" = '$SNAP_L' ] && test ! -e '$HY/state/current.json' && echo 'first installation untouched; nothing installed'"
 step eget /readyz
 
 note "N (DEC-070 option A, COORD-20261224-PO-011 item 3): resolve-forward after cutover on a real update. A preflight refusal leaves the previous release serving and no journal; an update interrupted after the release selection meets a live edge failure (a foreign container on the edge network), keeps its finalizing journal and the closed marker through failed retries, and closes only after the operator repairs the edge, on the same release, database, marker, migrations and data, without another migration or restore"
@@ -1841,6 +1875,140 @@ step zget /items
 step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTZ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTZ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
 step cz stop --all
 
+note "O (F-091 / DEC-071, COORD-20261224-PO-013 items 2-3): installation-owned networks on a real engine. An installation made by the DEV-092 aegisctl (807a920: Compose-managed networks, format 1 records) with a bundle of that time (fmanaged = f2) is taken over by this aegisctl: legacy networks are attributed for use only, the update to the current bundle and the rollback to the old bundle run on the same three network IDs. Then: competing creation between the intent and aegisctl's own creation, interrupted creation (confirmed by its intent, or dropped when the name is taken over), copied labels and intent, missing state, duplicate names and a copied state are refused without recording, adopting or removing anything foreign; the service and protected 404 survive"
+O_OLD=807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d
+git -C "$REPO" cat-file -e "$O_OLD" 2>/dev/null || git -C "$REPO" fetch -q --no-tags --depth 1 origin "$O_OLD"
+git -C "$REPO" show "$O_OLD:deploy/bundle/aegisctl" > "$WORK/bootstrap/aegisctl-dev092"
+HO="$WORK/home-edgeo"; PO="${PROJECT}edgeo"; PORTO=8452
+co(){ python3 "$WORK/bootstrap/aegisctl" --home "$HO" "$@"; }
+cof(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$HO" "$@"; }
+cold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HO" "$@"; }
+oget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTO$p"; }
+o404(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTO/api/v1/session"); echo "protected path: HTTP $got"; [ "$got" = 404 ]; }
+oids(){ docker network inspect "${PO}_backend" "${PO}_edge" "${PO}_ingress" --format '{{.Id}}' | tr '\n' ' '; }
+ojson(){ python3 -c 'import json,sys
+d = json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."):
+    d = d.get(k) if isinstance(d, dict) else None
+print(d)' "$HO/state/networks.json" "$1"; }
+step cold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTO" --project "$PO" --ipv4-edge 10.174.106.0/24
+cp "$SCR/server.pem" "$HO/certs/cert.pem"; cp "$SCR/server.key" "$HO/certs/key.pem"; chown 10002:10002 "$HO/certs/key.pem"; chmod 0400 "$HO/certs/key.pem"
+step cold release-add "$REL/fmanaged"
+step cold install f2
+note "O1: the earlier installation: Compose's labels on all three networks, a format 1 record, no installation identity"
+step bash -c "python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(sorted(d));sys.exit(0 if \"format\" not in d and len(d) == 3 else 1)' '$HO/state/networks.json' && test ! -e '$HO/state/installation.json' && docker network inspect '${PO}_edge' --format '{{json .Labels}}' | grep -q '\"com.docker.compose.network\":\"edge\"' && echo 'format 1, Compose-managed'"
+O_IDS=$(oids)
+step co release-add "$REL/fedge"; step co release-add "$REL/ffail"
+step co proxy-check; step expect_in_log '"live_problems": \[\]'
+step bash -c "python3 -c 'import json,sys;sys.exit(0 if \"format\" not in json.load(open(sys.argv[1])) else 1)' '$HO/state/networks.json' && echo 'read-only check left the format 1 record as it was'"
+note "O1: old bundle execution: a failed update (ffail) rolls back to f2, whose bundle (fmanaged) declares Compose-managed networks and now runs under the projection: legacy networks attributed and used, same network IDs, nothing created by Compose"
+step "=2" co update ffail; step expect_in_log '"decision": "PREVIOUS_EXACT"'
+step expect_in_log "network ${PO}_edge \([0-9a-f]{12}\) from an earlier aegisctl attributed by [1-9][0-9]* container\(s\) of this installation"
+step net_records "$HO" legacy-attributed legacy-attributed legacy-attributed
+step bash -c "[ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HO/state/current.json')\" = f2 ] && [ \"\$(docker network inspect '${PO}_backend' '${PO}_edge' '${PO}_ingress' --format '{{.Id}}' | tr '\n' ' ')\" = '$O_IDS' ] && echo 'f2 selected again; same three network IDs'"
+step bash -c "[ \"\$(docker inspect '$PO-app-1' --format '{{(index .NetworkSettings.Networks \"${PO}_backend\").NetworkID}} {{(index .NetworkSettings.Networks \"${PO}_edge\").NetworkID}}')\" = \"\$(docker network inspect '${PO}_backend' '${PO}_edge' --format '{{.Id}}' | tr '\\n' ' ' | sed 's/ \$//')\" ] && echo 'app attached to the recorded backend and edge networks'"
+step oget /readyz; step o404
+note "O1: update to the current bundle (external networks) on the legacy networks: none created or removed"
+step co update fedge
+step net_records "$HO" legacy-attributed legacy-attributed legacy-attributed
+step bash -c "[ \"\$(docker network inspect '${PO}_backend' '${PO}_edge' '${PO}_ingress' --format '{{.Id}}' | tr '\n' ' ')\" = '$O_IDS' ] && echo 'same three network IDs'"
+step co proxy-check; step expect_in_log '"live_problems": \[\]'
+step oget /readyz; step o404
+note "O2: the operator removes the legacy edge network (stopped installation); a competitor creates a labelled ${PO}_edge after aegisctl stored its intent and before its own creation: the creation fails, nothing is recorded, the intent is dropped, the competitor is untouched"
+step co stop --all
+O_EDGE=$(docker network inspect "${PO}_edge" --format '{{.Id}}')
+step docker network rm "$O_EDGE"
+o_race(){ AEGIS_TEST_FAULT=stop:network-create-before python3 "$WORK/bootstrap/aegisctl" --home "$HO" start > "$SCR/o-race.log" 2>&1 &
+  local pid=$! i rc
+  for i in $(seq 300); do grep -q 'TEST FAULT: stop at network-create-before' "$SCR/o-race.log" && break; sleep 0.2; done
+  docker network create --internal --label "com.docker.compose.project=$PO" --label com.docker.compose.network=edge "${PO}_edge" > "$SCR/o-competitor"
+  kill -CONT "$pid"; wait "$pid"; rc=$?; cat "$SCR/o-race.log"; return $rc; }
+step "=5" o_race
+step expect_in_log "creating Docker network ${PO}_edge failed: .*already exists.*of that name is not this installation's"
+step bash -c "[ \"\$(docker network inspect '${PO}_edge' --format '{{.Id}}')\" = \"\$(cat '$SCR/o-competitor')\" ] && [ '$(ojson pending)' = '{}' ] && [ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"networks\"].get(\"edge\"))' '$HO/state/networks.json')\" = None ] && echo 'competitor untouched and not recorded; no pending intent'"
+step "=5" co start; step expect_in_log "Docker network ${PO}_edge \([0-9a-f]{12}\) cannot be attributed to this installation: this installation has no record of it and none of its containers uses it"
+step docker network rm "$(cat "$SCR/o-competitor")"
+note "O3: interrupted creation: aegisctl is killed after Docker created the network and before the record; the next start confirms it by its intent (one network, origin recovered)"
+step "=137" cof kill:network-create-after start
+step bash -c "[ \"\$(docker network ls -q --filter name='^${PO}_edge\$' | wc -l)\" = 1 ] && python3 -c 'import json,sys;p=json.load(open(sys.argv[1]))[\"pending\"];print(sorted(p));sys.exit(0 if list(p) == [\"edge\"] else 1)' '$HO/state/networks.json' && echo 'network created, intent pending, no record'"
+step co start; step expect_in_log "interrupted creation of network ${PO}_edge \([0-9a-f]{12}\) confirmed and recorded"
+step net_records "$HO" legacy-attributed recovered legacy-attributed
+step co proxy-check; step expect_in_log '"live_problems": \[\]'
+step oget /readyz
+note "O4: interrupted creation, then another owner takes the name (the half-created network removed, a labelled one created): the intent is dropped, the foreign network is refused and left alone"
+step co stop --all
+step docker network rm "$(ojson networks.edge.id)"
+step "=137" cof kill:network-create-after start
+step docker network rm "${PO}_edge"
+step docker network create --internal --label "com.docker.compose.project=$PO" --label com.docker.compose.network=edge "${PO}_edge"
+O_FOREIGN=$(docker network inspect "${PO}_edge" --format '{{.Id}}')
+step "=5" co start; step expect_in_log "the interrupted creation of ${PO}_edge left no network; its intent was dropped"
+step expect_in_log "cannot be attributed to this installation: this installation has no record of it and none of its containers uses it"
+step bash -c "[ \"\$(docker network inspect '${PO}_edge' --format '{{.Id}}')\" = '$O_FOREIGN' ] && [ '$(ojson pending)' = '{}' ] && echo 'foreign network untouched; no pending intent'"
+step docker network rm "$O_FOREIGN"
+step co start; step expect_in_log "network ${PO}_edge \([0-9a-f]{12}\) created by aegisctl and recorded for this installation"
+step net_records "$HO" legacy-attributed created legacy-attributed
+note "O5: copied labels: the recorded edge network is replaced by one with the same name, plan, installation, role and intent labels (all public): refused, the copy untouched"
+step co stop --all
+O_REC=$(ojson networks.edge.id); O_INTENT=$(ojson networks.edge.intent); O_IDENT=$(ojson installation)
+step docker network rm "$O_REC"
+step docker network create --internal --subnet 10.174.106.0/24 --ip-range 10.174.106.128/25 --gateway 10.174.106.1 --label "org.aegis.installation=$O_IDENT" --label org.aegis.network=edge --label "org.aegis.intent=$O_INTENT" "${PO}_edge"
+O_COPY=$(docker network inspect "${PO}_edge" --format '{{.Id}}')
+step "=5" co start; step expect_in_log "this installation recorded ID ${O_REC:0:12}; the network was replaced outside aegisctl"
+step "=5" co proxy-check
+step bash -c "[ \"\$(docker network inspect '${PO}_edge' --format '{{.Id}}')\" = '$O_COPY' ] && echo 'copy untouched'"
+note "O6: missing state: with the network record gone, the copy carrying this installation's labels is still refused, never adopted"
+step cp "$HO/state/networks.json" "$SCR/o-networks.json"
+step rm "$HO/state/networks.json"
+step "=5" co start; step expect_in_log "Docker network ${PO}_edge \(${O_COPY:0:12}\) cannot be attributed to this installation: it carries AEGIS installation labels, but this installation has no creation record of it"
+step cp "$SCR/o-networks.json" "$HO/state/networks.json"
+step docker network rm "$O_COPY"
+step co start
+step net_records "$HO" legacy-attributed created legacy-attributed
+note "O7: duplicate names: this engine refuses a second network of the name; the records are unchanged"
+step "=1" docker network create --internal "${PO}_edge"
+step net_records "$HO" legacy-attributed created legacy-attributed
+note "O8: a copy of the installation's home (state included) is refused before it uses or creates any network"
+step cp -a "$HO" "$HO-copy"
+step "=5" python3 "$WORK/bootstrap/aegisctl" --home "$HO-copy" proxy-check; step expect_in_log "the state was copied, moved or restored elsewhere"
+step rm -rf "$HO-copy"
+step co proxy-check; step expect_in_log '"live_problems": \[\]'
+step oget /readyz; step oget /items; step o404
+step co stop --all
+step DC "$HO" "$PO" "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' "$HO/state/current.json")" "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HO/state/current.json")" --profile jobs down -v --remove-orphans
+step bash -c "docker network ls --filter name='${PO}_' --format '{{.Name}}' | sort | tr '\n' ' '; [ \"\$(docker network ls -q --filter name='${PO}_' | wc -l)\" = 3 ] && echo '(Compose down leaves the installation-owned networks)'"
+step net_rm "$HO"
+step bash -c "[ \"\$(docker network ls -q --filter name='${PO}_' | wc -l)\" = 0 ] && echo 'recorded networks removed by ID'"
+
+note "P (F-091 / DEC-071): an installation made by the DEV-092 aegisctl with the pre-integration bundle (f2pre: Compose-managed, Docker's edge layout). Its edge network differs from the plan of fedge and its origin is only legacy evidence, so the update is refused before any change and nothing is removed; after the documented reconciliation (stop, verify, docker network rm) aegisctl creates and later replaces its own edge network"
+HP="$WORK/home-edgep"; PP="${PROJECT}edgep"; PORTP=8453
+cp_(){ python3 "$WORK/bootstrap/aegisctl" --home "$HP" "$@"; }
+cpold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HP" "$@"; }
+pget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTP:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTP$p"; }
+step cpold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTP" --project "$PP" --ipv4-edge 10.174.107.0/24
+cp "$SCR/server.pem" "$HP/certs/cert.pem"; cp "$SCR/server.key" "$HP/certs/key.pem"; chown 10002:10002 "$HP/certs/key.pem"; chmod 0400 "$HP/certs/key.pem"
+step cpold release-add "$REL/f2pre"
+step cpold install f2
+P_EDGE=$(docker network inspect "${PP}_edge" --format '{{.Id}}')
+step cp_ release-add "$REL/fedge"
+step "=5" cp_ update fedge; step expect_in_log "differs from the plan: subnets, gateways or ranges differ from the plan; it was not created by this aegisctl \(legacy-attributed\) and is not removed automatically \(DEC-071\)"
+step bash -c "test ! -e '$HP/state/journal.json' && [ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HP/state/current.json')\" = f2 ] && [ \"\$(docker network inspect '${PP}_edge' --format '{{.Id}}')\" = '$P_EDGE' ] && echo 'no journal; f2 selected; legacy edge network untouched'"
+step pget /readyz
+note "P: operator reconciliation: stop, remove the verified network, start; aegisctl creates its own edge network for f2 (Docker's layout), then replaces it with the plan on the update"
+step cp_ stop --all
+step docker network rm "$P_EDGE"
+step cp_ start; step expect_in_log "stopped container\(s\) of this installation referenced a removed ${PP}_edge; removed"
+step net_records "$HP" legacy-attributed created legacy-attributed
+step cp_ update fedge; step expect_in_log "edge network ${PP}_edge \([0-9a-f]{12}\) removed with [0-9]+ container\(s\) of this installation"
+step net_records "$HP" legacy-attributed created legacy-attributed
+step cp_ proxy-check; step expect_in_log '"live_problems": \[\]'
+step pget /readyz
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTP:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTP/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step cp_ stop --all
+step DC "$HP" "$PP" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HP/state/current.json")" --profile jobs down -v --remove-orphans
+step net_rm "$HP"
+unset -f co cof cold oget o404 oids ojson o_race cp_ cpold pget
+
 note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
 step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
 cp "$SCR/server.pem" "$HX/certs/cert.pem"; cp "$SCR/server.key" "$HX/certs/key.pem"; chown 10002:10002 "$HX/certs/key.pem"; chmod 0400 "$HX/certs/key.pem"
@@ -1890,6 +2058,7 @@ step docker network rm "${PX}_edge"
 step bash -c "n=\$(docker ps -aq --filter label=com.docker.compose.project=$PX | wc -l); echo \"containers of $PX: \$n\"; [ \"\$n\" = 0 ] && test ! -e '$HX/state/journal.json'"
 step ce proxy-check
 step DE down -v --remove-orphans
+step net_rm "$HE"
 
 if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
 section 90-sbom-and-scan
@@ -2216,7 +2385,8 @@ sys.exit(0 if mine else 1)' "$r" "$host" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
@@ -2279,6 +2449,7 @@ step https_get "$SCR/server-ca.pem" /readyz
 step bash -c "[ \"\$(docker exec -i '$PROJECTC-db-1' psql -X -U aegis_bootstrap -d aegis -Atc 'select installation_id from aegis_ops.installation')\" = '$CLEAN_INSTALL' ] && echo 'same installation and database after the refused and the successful start'"
 step ctc status
 step DC "$HC" "$PROJECTC" "$PRODUCT" aegis --profile jobs down -v --remove-orphans
+step net_rm "$HC"
 unset -f ctc image_count clean_state pin_digests same_state
 
 fi  # STOP_AFTER
@@ -2288,7 +2459,8 @@ step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-ope
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 for f in "$LOGS"/[0-9][0-9]-*.log; do
