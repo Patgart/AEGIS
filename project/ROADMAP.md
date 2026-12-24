@@ -325,7 +325,7 @@ A development milestone can be accepted without public publication. Do not prese
 
 ## 8. Prioritisation and change control
 
-DEC-066 permits each package to proceed and be accepted independently while WP-002 is open. Verify the deployment behaviours actually used. Prioritise WP-003 acceptance review and WP-004 operator integration, then v0.1 implementation. Retain WP-014 corrections and WP-015 discovery. Pause speculative discovery beyond WP-015 until v0.1 implementation is complete. WP-010 still requires WP-002 acceptance and passing candidate gates before v0.1 approval.
+DEC-066 permits each package to proceed and be accepted independently while WP-002 is open. Verify the deployment behaviours actually used. Prioritise WP-004 operator integration and the remaining v0.1 implementation. Pause speculative discovery beyond WP-015 until v0.1 implementation is complete. WP-010 still requires WP-002 acceptance and passing candidate gates before v0.1 approval.
 
 PO maintains BACKLOG.md and selects the next smallest dependency-ready work package. Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Document disposition and follow-up for remaining Medium or Low findings, and retain applicable acceptance and release gates. DEV estimates complexity and reports blockers, test evidence and trade-offs. Prefer security and dependency blockers, then milestone-critical vertical slices, then operational improvements and lower-priority capabilities. Do not open unrelated future epics simply to increase visible activity.
 
@@ -334,8 +334,8 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — implementation in progress.
-- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its functional acceptance is independent of release eligibility under DEC-066. Compose pull and interrupted-update preflight corrections are verified.
-- 24 December 2026 under [PO-001](AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review). F-081–085 closed in evidence only. Existing WP-014 corrections and WP-015 offline design remain assigned under DEC-066. F-076 Low stays open. WP-002/003 formal review, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed on 23 December without a passing candidate.
-- Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
+- WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-003 shell/API and WP-002 deployment functionality independently accepted at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067.
+- 24 December 2026 under [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). WP-004 proxy integration only is Ready. F-086–088 closed in models. WP-015 corrections retained, no WP-016 discovery. F-076 Low, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed on 23 December without a passing candidate.
+- Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. The v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.
