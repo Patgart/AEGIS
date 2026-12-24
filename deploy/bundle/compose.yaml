@@ -5,7 +5,8 @@
 #   migrate     one-shot locked migration job (aegis_migrator), run by aegisctl
 #   app         gunicorn (aegis_app); refuses to start during an open update
 #   proxy-init  one-shot: gives the non-root proxy its volumes (CAP_CHOWN only, no network)
-#   proxy       Caddy 2, the only path to the app (integrated or relay mode)
+#   proxy       Caddy 2, the only path to the app (integrated or relay mode), at the fixed edge
+#               address that aegisctl plans (ADR-034 D7, COORD-20261224-PO-006)
 # A plain `docker compose up` is not the update path: the app's start-up check refuses to serve
 # while an update is open or a migration is pending.
 # Runtime images (DEC-057): db, proxy-init and proxy use official Docker Hub images, fully
@@ -81,6 +82,11 @@ services:
       <<: *app-env
       AEGIS_DB_USER: aegis_app
       AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password
+      # D7 (PO-006): Caddy's exact edge address per family and the edge subnets, rendered by
+      # aegisctl from the same validated plan as the network and the proxy address below. The
+      # product app does not act on them yet (no identity route is registered).
+      AEGIS_PROXY_PEERS: ${AEGIS_PROXY_PEERS:?set by aegisctl}
+      AEGIS_PROXY_EDGE_SUBNETS: ${AEGIS_PROXY_EDGE_SUBNETS:?set by aegisctl}
     secrets: [aegis_secret_key, db_app_password]
     tmpfs: [/tmp]
     networks: [backend, edge]
@@ -124,6 +130,10 @@ services:
       AEGIS_TLS_MODE: ${AEGIS_TLS_MODE:?set AEGIS_TLS_MODE}
       AEGIS_ACME_DIRECTORY: ${AEGIS_ACME_DIRECTORY:-}
       AEGIS_ACME_EMAIL: ${AEGIS_ACME_EMAIL:-}
+      # none: no forwarded client address is trusted (integrated, or relay without validated
+      # ranges); relay: trusted_proxies static <validated ranges> + trusted_proxies_strict.
+      AEGIS_CLIENT_TRUST: ${AEGIS_CLIENT_TRUST:?set by aegisctl}
+      AEGIS_RELAY_TRUSTED_CIDRS: ${AEGIS_RELAY_TRUSTED_CIDRS:-}
     ports:
       - "${AEGIS_HTTPS_BIND:-127.0.0.1}:${AEGIS_HTTPS_PORT:-443}:443"
     volumes:
@@ -132,7 +142,9 @@ services:
       - caddydata:/data
       - caddyconfig:/config
     networks:
-      edge: {}
+      edge:
+        # The planned peer: second host of the edge subnet, outside Docker's dynamic range.
+        ipv4_address: ${AEGIS_PROXY_PEER4:?set by aegisctl}
       ingress:
         # Lets an ACME CA on the ingress network reach the proxy by the site name (TLS-ALPN).
         aliases: ["${AEGIS_SITE}"]
@@ -146,8 +158,16 @@ networks:
   # ingress, which carries the published port and, if selected, ACME traffic.
   backend:
     internal: true
+  # edge has an installer-planned subnet: gateway = first host, Caddy = second host, Docker's
+  # dynamic allocation confined to the upper half (ip_range), so no other container can hold
+  # Caddy's address (aegisctl verifies the effective configuration before every start).
   edge:
     internal: true
+    ipam:
+      config:
+        - subnet: ${AEGIS_EDGE_SUBNET4:?set by aegisctl}
+          ip_range: ${AEGIS_EDGE_RANGE4:?set by aegisctl}
+          gateway: ${AEGIS_EDGE_GATEWAY4:?set by aegisctl}
   ingress: {}
 
 volumes:

@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Proxy peer identity and effective Caddy configuration checks (ADR-034 D7, DEC-029 D7;
 COORD-20261222-PO-021). Standard library only, Python 3.10+, no Django: the identity boundary
-uses it at start-up and the isolated Compose fixture (``identity_tests/proxy_peer.py``) uses it
-from the host. Nothing here is wired into ``aegisctl`` or the product bundle yet (O1).
+uses it at start-up, the isolated Compose fixture (``identity_tests/proxy_peer.py``) uses it
+from the host, and the release build packages this exact file into the deployment bundle as
+``aegis_edge.py`` for ``aegisctl`` (O1 integration, COORD-20261224-PO-006): one source for the
+installer, the bundle and the app. It therefore stays standard library only and importable by
+Python 3.9 (``aegisctl``'s floor).
 
-Three parts:
+Four parts:
 
 1. **Edge plan** (:func:`plan`, :func:`allocate`): from one RFC 1918 or ``fd00::/8`` subnet
    per enabled address family, a deterministic allocation for the internal ``edge`` network
@@ -28,6 +31,10 @@ Three parts:
    replace, a ``headers`` handler); relay mode requires exactly the
    validated ``trusted_proxies`` ranges with ``trusted_proxies_strict``, integrated mode none.
    Peer verification cannot see a genuine Caddy that omits the overwrite; this guard can.
+4. **Relay ranges** (:func:`parse_relay_cidrs`): ``AEGIS_RELAY_TRUSTED_CIDRS`` validation of
+   D7 (not empty, canonical networks, no wildcard, nothing wider than IPv4 /16 or IPv6 /48),
+   shared by the app's boundary and by ``aegisctl``, which renders Caddy's ``trusted_proxies``
+   only from the validated value.
 """
 
 from __future__ import annotations
@@ -35,10 +42,11 @@ from __future__ import annotations
 import ipaddress
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Union
 
-Address = ipaddress.IPv4Address | ipaddress.IPv6Address
-Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+# typing.Union, not ``|``: evaluated at import, and aegisctl supports Python 3.9.
+Address = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]  # noqa: UP007 - Python 3.9 (aegisctl)
+Network = Union[ipaddress.IPv4Network, ipaddress.IPv6Network]  # noqa: UP007 - Python 3.9 (aegisctl)
 
 CLIENT_HEADER = "x-aegis-client-ip"
 CLIENT_PLACEHOLDER = "{http.vars.client_ip}"
@@ -57,6 +65,11 @@ EDGE_RANGES: dict[int, tuple[Network, ...]] = {
     ),
     6: (ipaddress.IPv6Network("fd00::/8"),),
 }
+
+
+#: D7: nothing wider than IPv4 /16 or IPv6 /48 may be trusted as an operator proxy range.
+RELAY_MIN_PREFIX = {4: 16, 6: 48}
+MAX_RELAY_ENTRIES = 64
 
 
 class EdgeError(ValueError):
@@ -163,6 +176,34 @@ def peer_matches(remote: Any, peers: tuple[Address, ...]) -> bool:
     """True only if the TCP peer is exactly the configured peer of its family."""
     address = canonical_remote(remote)
     return address is not None and any(address == p for p in peers)
+
+
+def parse_relay_cidrs(text: str | None) -> tuple[Network, ...]:
+    """``AEGIS_RELAY_TRUSTED_CIDRS`` (D7): a non-empty list (comma or space separated) of
+    networks with zero host bits, no ``/0`` wildcard, nothing wider than IPv4 /16 or IPv6 /48,
+    at most 64 entries. Messages name the position, never the value."""
+    name = "AEGIS_RELAY_TRUSTED_CIDRS"
+    entries = _entries(text)
+    if not entries:
+        raise EdgeError(f"{name}: empty")
+    if len(entries) > MAX_RELAY_ENTRIES:
+        raise EdgeError(f"{name}: more than {MAX_RELAY_ENTRIES} networks")
+    networks: list[Network] = []
+    for i, entry in enumerate(entries, 1):
+        if not entry.isascii() or "%" in entry:
+            raise EdgeError(f"{name}: entry {i} is not a network")
+        try:
+            # strict: host bits must be zero, so a mistyped range is refused, not widened.
+            networks.append(ipaddress.ip_network(entry, strict=True))
+        except ValueError:
+            raise EdgeError(f"{name}: entry {i} is not a network") from None
+    for i, network in enumerate(networks, 1):
+        if network.prefixlen == 0:
+            raise EdgeError(f"{name}: entry {i} allows every address")
+    for i, network in enumerate(networks, 1):
+        if network.prefixlen < RELAY_MIN_PREFIX[network.version]:
+            raise EdgeError(f"{name}: entry {i} is wider than /{RELAY_MIN_PREFIX[network.version]}")
+    return tuple(networks)
 
 
 # --- edge plan -------------------------------------------------------------------------------

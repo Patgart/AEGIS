@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Relay mode with validated ranges (ADR-034 D7, control C1): only the operator proxy's ranges, as
+# aegisctl validated and rendered them, may supply the client address, and strictly.
+servers {
+	trusted_proxies static {$AEGIS_RELAY_TRUSTED_CIDRS}
+	trusted_proxies_strict
+}

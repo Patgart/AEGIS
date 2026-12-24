@@ -46,4 +46,29 @@ docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" --build-arg FI
   -t "aegis-fixture:fdbpin-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
 bash "$HERE/../release/build-release.sh" "aegis-fixture:fdbpin-${BASE_ID:7:12}" "$OUT/fdbpin" "$KEY" "$@" --bundle "$DBPIN_BUNDLE"
 echo "$FDBPIN_DB_REF" > "$OUT/fdbpin.db-ref"
+# PO-006 (WP-004 O1 proxy integration), each f2's apps and migrations in its own image:
+#   fedge      the product bundle (edge plan), a good update target from f2pre
+#   fbadcaddy  a scratch bundle whose Caddyfile no longer sets X-Aegis-Client-Ip (guard must refuse)
+#   fbadedge   a scratch bundle that puts Caddy on the edge gateway address (plan check must refuse)
+#   f2pre      f2's image with the bundle files from before the integration, without aegis_edge.py
+for r in fedge fbadcaddy fbadedge; do
+  docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" --build-arg "FIXTURE_RELEASE=$r" \
+    -t "aegis-fixture:$r-${BASE_ID:7:12}" "$HERE/fixtures/app" >/dev/null
+done
+bash "$HERE/../release/build-release.sh" "aegis-fixture:fedge-${BASE_ID:7:12}" "$OUT/fedge" "$KEY" "$@"
+BAD_BUNDLE=$(mktemp -d); PRE_BUNDLE=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE"' EXIT
+cp -a "$HERE/../bundle/." "$BAD_BUNDLE/"
+grep -q '^		header_up X-Aegis-Client-Ip {client_ip}$' "$BAD_BUNDLE/caddy/Caddyfile"
+sed -i '/^		header_up X-Aegis-Client-Ip {client_ip}$/d' "$BAD_BUNDLE/caddy/Caddyfile"
+if grep -q 'X-Aegis-Client-Ip {client_ip}' "$BAD_BUNDLE/caddy/Caddyfile"; then exit 1; fi
+bash "$HERE/../release/build-release.sh" "aegis-fixture:fbadcaddy-${BASE_ID:7:12}" "$OUT/fbadcaddy" "$KEY" "$@" --bundle "$BAD_BUNDLE"
+rm -rf "${BAD_BUNDLE:?}"/* && cp -a "$HERE/../bundle/." "$BAD_BUNDLE/"
+sed -i 's|ipv4_address: ${AEGIS_PROXY_PEER4:?set by aegisctl}|ipv4_address: ${AEGIS_EDGE_GATEWAY4:?set by aegisctl}|' "$BAD_BUNDLE/compose.yaml"
+grep -q 'ipv4_address: ${AEGIS_EDGE_GATEWAY4' "$BAD_BUNDLE/compose.yaml"
+bash "$HERE/../release/build-release.sh" "aegis-fixture:fbadedge-${BASE_ID:7:12}" "$OUT/fbadedge" "$KEY" "$@" --bundle "$BAD_BUNDLE"
+cp -a "$HERE/../bundle/." "$PRE_BUNDLE/"
+cp "$HERE/fixtures/pre-edge-bundle/compose.yaml" "$HERE/fixtures/pre-edge-bundle/compose.ipv6.yaml" "$PRE_BUNDLE/"
+cp "$HERE/fixtures/pre-edge-bundle/caddy/Caddyfile" "$PRE_BUNDLE/caddy/Caddyfile"
+rm -f "$PRE_BUNDLE"/caddy/trust-*.caddy
+bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OUT/f2pre" "$KEY" "$@" --bundle "$PRE_BUNDLE" --no-edge
 echo "$REL" > "$OUT/PRODUCT_RELEASE"

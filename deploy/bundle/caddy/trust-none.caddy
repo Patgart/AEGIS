@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# No forwarded client address is trusted: {client_ip} is the TCP peer of Caddy (integrated mode,
+# or relay mode without validated AEGIS_RELAY_TRUSTED_CIDRS).

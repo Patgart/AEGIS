@@ -12,6 +12,8 @@ FORWARDING = (
     "HTTP_X_FORWARDED_PORT",
     "HTTP_FORWARDED",
     "HTTP_X_REAL_IP",
+    # PO-006: the client address Caddy sets (ADR-034 D7); the suite checks it is Caddy's value
+    "HTTP_X_AEGIS_CLIENT_IP",
 )
 
 

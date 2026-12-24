@@ -71,7 +71,7 @@ HEADER_META = "HTTP_X_AEGIS_CLIENT_IP"
 PROXY_MODES = ("integrated", "relay")
 ATTESTATION = {"integrated": "peer", "relay": "relay-trusted"}
 #: D7: nothing wider than IPv4 /16 or IPv6 /48 may be trusted as an operator proxy range.
-RELAY_MIN_PREFIX = {4: 16, 6: 48}
+RELAY_MIN_PREFIX = edge.RELAY_MIN_PREFIX
 MAX_ENTRIES = 64
 UNAVAILABLE_RELAY = "relay client address not configured"
 UNAVAILABLE_PEER = "proxy peer not configured"
@@ -169,15 +169,12 @@ def parse_networks(text: str | None, name: str) -> tuple[Network, ...]:
 
 
 def validate_relay_cidrs(text: str | None) -> tuple[Network, ...]:
-    """D7: not empty, valid, no wildcard, nothing wider than IPv4 /16 or IPv6 /48."""
-    name = "AEGIS_RELAY_TRUSTED_CIDRS"
-    networks = parse_networks(text, name)
-    for i, network in enumerate(networks, 1):
-        if network.prefixlen < RELAY_MIN_PREFIX[network.version]:
-            raise BoundaryConfigurationError(
-                f"{name}: entry {i} is wider than /{RELAY_MIN_PREFIX[network.version]}"
-            )
-    return networks
+    """D7: not empty, valid, no wildcard, nothing wider than IPv4 /16 or IPv6 /48. One rule
+    for the app and ``aegisctl``: :func:`identity.edge.parse_relay_cidrs` (PO-006)."""
+    try:
+        return edge.parse_relay_cidrs(text)
+    except edge.EdgeError as exc:
+        raise BoundaryConfigurationError(str(exc)) from None
 
 
 def validate_admin_cidrs(text: str | None) -> tuple[Network, ...] | None:

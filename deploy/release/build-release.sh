@@ -8,19 +8,23 @@
 #   bundle.tar        the deployment bundle (compose files, database init, Caddy, aegisctl)
 # Third-party runtime images are not packaged: the bundle pins each one as an official Docker Hub
 # reference by digest, and aegisctl pulls exactly that reference on the host.
-# Usage: build-release.sh <image> <new-out-dir> <signing-key> [--development] [--bundle <dir>]
+# Usage: build-release.sh <image> <new-out-dir> <signing-key> [--development] [--bundle <dir>] [--no-edge]
 # Images built with the development psycopg-binary implementation are refused unless
 # --development is given; such releases are marked "development" and are test artifacts only.
 # --bundle (test fixtures only) packages another bundle directory than deploy/bundle.
+# The bundle always carries backend/identity/edge.py as aegis_edge.py (ADR-034 D7, PO-006): the
+# one edge plan, peer check, relay validation and Caddy guard for aegisctl and the app.
+# --no-edge (test fixtures only) leaves it out: a bundle from before the proxy integration.
 set -euo pipefail
-[ "$#" -ge 3 ] || { echo "usage: $0 <image> <new-out-dir> <signing-key> [--development] [--bundle <dir>]" >&2; exit 64; }
+[ "$#" -ge 3 ] || { echo "usage: $0 <image> <new-out-dir> <signing-key> [--development] [--bundle <dir>] [--no-edge]" >&2; exit 64; }
 IMAGE=$1 OUT=$2 KEY=$3; shift 3
 HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
-DEV=; BUNDLE="$HERE/../bundle"
+DEV=; BUNDLE="$HERE/../bundle"; EDGE=("-C" "$HERE/../../backend/identity" "--transform" 's,^edge\.py$,aegis_edge.py,' "edge.py")
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --development) DEV=--development; shift ;;
     --bundle) BUNDLE=${2:?--bundle needs a directory}; shift 2 ;;
+    --no-edge) EDGE=(); shift ;;
     *) echo "unknown argument: $1" >&2; exit 64 ;;
   esac
 done
@@ -36,7 +40,7 @@ PLATFORM=$(docker image inspect "$IMAGE" --format '{{.Os}}/{{.Architecture}}')
 mkdir -p "$OUT"
 docker save -o "$OUT/image.tar" "$ID"
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$BUNDLE" -cf "$OUT/bundle.tar" \
-  compose.yaml compose.ipv6.yaml aegisctl db-init caddy
+  compose.yaml compose.ipv6.yaml aegisctl db-init caddy "${EDGE[@]}"
 ARTIFACT=$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -e "AEGIS_SECRET_KEY=$(head -c 48 /dev/urandom | base64 | tr -d '\n/+=')" "$ID" \
   python /app/manage.py schema_state --artifact)

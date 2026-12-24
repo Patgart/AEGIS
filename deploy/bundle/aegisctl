@@ -40,7 +40,9 @@ import errno
 import fcntl
 import hashlib
 import hmac
+import importlib.util
 import io
+import ipaddress
 import json
 import os
 import re
@@ -87,7 +89,15 @@ CONFIG_KEYS = {
     "AEGIS_IPV6_BACKEND",
     "AEGIS_IPV6_EDGE",
     "AEGIS_IPV6_INGRESS",
+    "AEGIS_IPV4_EDGE",
+    "AEGIS_RELAY_TRUSTED_CIDRS",
 }
+# ADR-034 D7 / COORD-20261224-PO-006: the edge network between Caddy and the app is planned by the
+# signed bundle's aegis_edge.py (the same file as the app's identity/edge.py). Defaults; an
+# installation may choose other RFC 1918 / fd00::/8 subnets (AEGIS_IPV4_EDGE, AEGIS_IPV6_EDGE).
+EDGE_DEFAULTS = {"AEGIS_IPV4_EDGE": "10.174.91.0/24", "AEGIS_IPV6_EDGE": "fd00:ae91:5:2::/64"}
+EDGE_MODULE = "aegis_edge.py"
+APP_UPSTREAM = "app:8000"
 TLS_MODES = {"files", "internal", "acme", "acme-private"}
 WAIT_TIMEOUT = "180"
 QUIESCE_POLLS = 15  # seconds to wait for writer sessions to end after their containers stop
@@ -226,6 +236,8 @@ class Install:
         cfg.setdefault("AEGIS_HTTPS_BIND", "0.0.0.0")
         cfg.setdefault("AEGIS_HTTPS_PORT", "443")
         cfg.setdefault("AEGIS_IPV6", "0")
+        for key, value in EDGE_DEFAULTS.items():
+            cfg.setdefault(key, value)
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", cfg["AEGIS_PROJECT"]):
             raise Refused("AEGIS_PROJECT must be a lower-case Compose project name")
         site = cfg.get("AEGIS_SITE", "")
@@ -245,6 +257,8 @@ class Install:
                 raise Refused("ACME needs an explicit https directory URL and an account email")
         elif cfg.get("AEGIS_ACME_DIRECTORY") or cfg.get("AEGIS_ACME_EMAIL"):
             raise Refused("ACME settings are only allowed with AEGIS_TLS_MODE=acme or acme-private")
+        if cfg.get("AEGIS_RELAY_TRUSTED_CIDRS") and mode != "relay":
+            raise Refused("AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay")
         if cfg["AEGIS_IPV6"] not in ("0", "1"):
             raise Refused("AEGIS_IPV6 must be 0 or 1")
         if not cfg["AEGIS_HTTPS_PORT"].isdigit() or not 0 < int(cfg["AEGIS_HTTPS_PORT"]) < 65536:
@@ -618,8 +632,284 @@ class Install:
         env.update(
             {"AEGIS_HOME": str(self.home), "AEGIS_BUNDLE": str(bundle), "AEGIS_APP_IMAGE": image, "AEGIS_DB_NAME": db}
         )
+        env.pop("AEGIS_RELAY_TRUSTED_CIDRS", None)  # only ever the validated rendering below
+        edge = self.edge_settings(bundle, cfg)
+        if edge is not None:
+            env.update(edge["env"])
         cmd = ["docker", "compose", "-p", cfg["AEGIS_PROJECT"], "--project-directory", str(self.home), *files, *args]
         return cmd, env
+
+    # --- edge network and proxy peer (ADR-034 D7, COORD-20261224-PO-006) --------------------
+    @staticmethod
+    def edge_module(bundle: Path) -> Any:
+        """The signed bundle's edge module, or None for a bundle from before the integration (its
+        compose files use no edge plan; it is started as it was released)."""
+        path = bundle / EDGE_MODULE
+        if not path.is_file():
+            return None
+        name = f"aegis_edge_{hashlib.sha256(str(path).encode()).hexdigest()[:12]}"
+        if name in sys.modules:
+            return sys.modules[name]
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise Refused(f"release bundle edge module cannot be loaded: {path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module  # dataclasses resolve annotations through sys.modules
+        spec.loader.exec_module(module)
+        return module
+
+    def edge_settings(self, bundle: Path, cfg: dict[str, str]) -> dict[str, Any] | None:
+        """The validated edge plan, relay ranges and the Compose variables rendered from them.
+
+        One validated input gives every value: the edge network's subnets, gateway and dynamic
+        range, Caddy's fixed address per family, the app's AEGIS_PROXY_PEERS and
+        AEGIS_PROXY_EDGE_SUBNETS, and Caddy's client-address trust. Invalid input is refused
+        before anything changes; the message names the setting, not its value."""
+        edge = self.edge_module(bundle)
+        if edge is None:
+            return None
+        keys = ["AEGIS_IPV4_EDGE"] + (["AEGIS_IPV6_EDGE"] if cfg["AEGIS_IPV6"] == "1" else [])
+        for family, key in zip((4, 6), keys):
+            try:
+                version = ipaddress.ip_network(cfg[key], strict=True).version
+            except ValueError:
+                raise Refused(f"{key} is not a network") from None
+            if version != family:
+                raise Refused(f"{key} must be an IPv{family} subnet")
+        subnets = [cfg[key] for key in keys]
+        try:
+            plan = edge.plan(subnets)
+            relay_text = cfg.get("AEGIS_RELAY_TRUSTED_CIDRS", "")
+            relay = edge.parse_relay_cidrs(relay_text) if relay_text else ()
+        except edge.EdgeError as exc:
+            text = str(exc)
+            for i, key in enumerate(keys, 1):  # name the installation setting, not the app's
+                text = text.replace(f"AEGIS_PROXY_EDGE_SUBNETS: entry {i} ", f"{key} ")
+            raise Refused(f"edge configuration refused: {text}") from None
+        env = dict(plan.env())
+        for fam in plan.families:
+            v = fam.subnet.version
+            env.update(
+                {
+                    f"AEGIS_EDGE_SUBNET{v}": str(fam.subnet),
+                    f"AEGIS_EDGE_RANGE{v}": str(fam.ip_range),
+                    f"AEGIS_EDGE_GATEWAY{v}": str(fam.gateway),
+                    f"AEGIS_PROXY_PEER{v}": str(fam.peer),
+                }
+            )
+        env["AEGIS_CLIENT_TRUST"] = "relay" if relay else "none"
+        env["AEGIS_RELAY_TRUSTED_CIDRS"] = " ".join(str(n) for n in relay)
+        return {"module": edge, "plan": plan, "relay": relay, "env": env}
+
+    def edge_network_name(self, cfg: dict[str, str]) -> str:
+        return f"{cfg['AEGIS_PROJECT']}_edge"
+
+    def taken_networks(self, cfg: dict[str, str], relay: tuple[Any, ...]) -> list[str]:
+        """Networks the edge subnets must not overlap: every Docker network except this
+        installation's own edge network (it is recreated with the plan), the host's routes except
+        default routes and the own edge network's routes, and the relay ranges. A list that cannot
+        be read refuses (fail closed): a collision must not be guessed away."""
+        own = self.edge_network_name(cfg)
+        listed = run(["docker", "network", "ls", "--format", "{{.Name}}"], capture=True, check=False)
+        if listed.returncode != 0:
+            raise Refused("cannot list Docker networks for the edge collision check")
+        names = [n for n in listed.stdout.decode().split() if n]
+        taken: list[str] = []
+        own_subnets: set[str] = set()
+        for name in names:
+            out = run(
+                ["docker", "network", "inspect", name, "--format", "{{range .IPAM.Config}}{{.Subnet}} {{end}}"],
+                capture=True,
+                check=False,
+            )
+            if out.returncode != 0:
+                raise Refused(f"cannot inspect Docker network {name} for the edge collision check")
+            subnets = out.stdout.decode().split()
+            if name == own:
+                own_subnets.update(str(ipaddress.ip_network(x, strict=False)) for x in subnets)
+            else:
+                taken += subnets
+        for route in self.host_routes():
+            if route.prefixlen and str(route) not in own_subnets:
+                taken.append(str(route))
+        taken += [str(n) for n in relay]
+        return taken
+
+    @staticmethod
+    def host_routes() -> list[Any]:
+        """Destination networks of the host's IPv4 and IPv6 routing tables (procfs)."""
+        routes: list[Any] = []
+        v4, v6 = Path("/proc/net/route"), Path("/proc/net/ipv6_route")
+        if not v4.is_file():
+            raise Refused("cannot read the host's IPv4 routes for the edge collision check")
+        for line in v4.read_text().splitlines()[1:]:
+            fields = line.split()
+            if len(fields) < 8:
+                continue
+            dest = ipaddress.IPv4Address(bytes.fromhex(fields[1])[::-1])
+            mask = bin(int.from_bytes(bytes.fromhex(fields[7])[::-1], "big")).count("1")
+            routes.append(ipaddress.ip_network(f"{dest}/{mask}", strict=False))
+        if v6.is_file():
+            for line in v6.read_text().splitlines():
+                fields = line.split()
+                if len(fields) < 2:
+                    continue
+                dest = ipaddress.IPv6Address(bytes.fromhex(fields[0]))
+                routes.append(ipaddress.ip_network(f"{dest}/{int(fields[1], 16)}", strict=False))
+        return routes
+
+    def edge_effective(self, ctx: tuple[str, str, str], what: str) -> dict[str, Any] | None:
+        """Verify the effective configuration of a release before it is applied (PO-006).
+
+        For a bundle with the edge plan: no collision with a network in use; ``docker compose
+        config`` renders exactly the planned edge network (internal, subnets, gateways, dynamic
+        ranges), Caddy's fixed addresses, no other fixed address on edge, the app's peers and
+        subnets, no published app port and Caddy's client trust; and ``caddy adapt`` of the
+        bundle's Caddyfile with that effective environment, in the pinned proxy image without
+        network, passes ``check_adapted``. Any difference refuses before the caller changes
+        anything. Returns the settings, or None for a bundle from before the integration."""
+        bundle = self.release_dir(ctx[0]) / "bundle"
+        cfg = self.config()
+        edge = self.edge_settings(bundle, cfg)
+        if edge is None:
+            log(f"{what}: release {ctx[0]} has no edge plan (bundle from before PO-006); started as released")
+            return None
+        module, plan = edge["module"], edge["plan"]
+        try:
+            module.plan([str(f.subnet) for f in plan.families], self.taken_networks(cfg, edge["relay"]))
+        except module.EdgeError as exc:
+            raise Refused(
+                f"{what}: edge configuration refused: {exc}; choose a free subnet (AEGIS_IPV4_EDGE / AEGIS_IPV6_EDGE)"
+            ) from None
+        result = self.compose(*ctx, "config", "--format", "json", capture=True, check=False)
+        if result.returncode != 0:
+            raise Refused(
+                f"{what}: compose configuration cannot be rendered: {result.stderr.decode(errors='replace')[-300:]}"
+            )
+        effective = json.loads(result.stdout)
+        problems = self.edge_config_problems(effective, edge, cfg)
+        services = effective.get("services") or {}
+        proxy = services.get("proxy") or {}
+        proxy_env = {k: ("" if v is None else str(v)) for k, v in (proxy.get("environment") or {}).items()}
+        adapted = self.caddy_adapt(bundle, str(proxy.get("image", "")), proxy_env)
+        if isinstance(adapted, str):
+            problems.append(adapted)
+        else:
+            problems += module.check_adapted(
+                adapted,
+                mode=cfg["AEGIS_PROXY_MODE"],
+                upstreams=[APP_UPSTREAM],
+                relay_ranges=[str(n) for n in edge["relay"]],
+            )
+        if problems:
+            raise Refused(f"{what}: effective proxy configuration refused: " + "; ".join(problems))
+        peers = ", ".join(str(f.peer) for f in plan.families)
+        log(
+            f"{what}: effective edge plan verified (Caddy at {peers}; client trust {edge['env']['AEGIS_CLIENT_TRUST']})"
+        )
+        return edge
+
+    @staticmethod
+    def edge_config_problems(effective: dict[str, Any], edge: dict[str, Any], cfg: dict[str, str]) -> list[str]:
+        plan, env = edge["plan"], edge["env"]
+        problems: list[str] = []
+        net = (effective.get("networks") or {}).get("edge") or {}
+        got = sorted(
+            json.dumps({k: str(c.get(k, "")) for k in ("subnet", "ip_range", "gateway")}, sort_keys=True)
+            for c in ((net.get("ipam") or {}).get("config") or [])
+        )
+        want = sorted(json.dumps(c, sort_keys=True) for c in plan.ipam())
+        if got != want:
+            problems.append("edge network subnets, gateways or ranges differ from the plan")
+        if net.get("internal") is not True:
+            problems.append("edge network is not internal")
+        if bool(net.get("enable_ipv6")) != (cfg["AEGIS_IPV6"] == "1"):
+            problems.append("edge network IPv6 setting differs from the installation")
+        services = effective.get("services") or {}
+        for name, svc in services.items():
+            nets = svc.get("networks") or {}
+            attach = nets.get("edge") if isinstance(nets, dict) else None
+            fixed = {k: v for k, v in (attach or {}).items() if k in ("ipv4_address", "ipv6_address")}
+            if name == "proxy":
+                if fixed != plan.addresses():
+                    problems.append("proxy edge address differs from the plan")
+            elif fixed:
+                problems.append(f"service {name} has a fixed edge address")
+        app = services.get("app") or {}
+        app_env = app.get("environment") or {}
+        for key, value in plan.env().items():
+            if app_env.get(key) != value:
+                problems.append(f"app {key} differs from the plan")
+        if app.get("ports"):
+            problems.append("the app publishes a port")
+        proxy_env = (services.get("proxy") or {}).get("environment") or {}
+        for key in ("AEGIS_CLIENT_TRUST", "AEGIS_RELAY_TRUSTED_CIDRS"):
+            if str(proxy_env.get(key) or "") != env[key]:
+                problems.append(f"proxy {key} differs from the validated value")
+        return problems
+
+    def caddy_adapt(self, bundle: Path, image: str, env: dict[str, str]) -> dict[str, Any] | str:
+        """``caddy adapt`` of the bundle's Caddyfile in the pinned proxy image: no network,
+        read-only, unprivileged, nothing pulled. Returns the JSON or a problem text."""
+        if not re.fullmatch(r"docker\.io/library/caddy:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[0-9a-f]{64}", image):
+            return "proxy image is not the pinned official Caddy image"
+        cmd = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL"]
+        cmd += ["--security-opt", "no-new-privileges:true", "--user", f"{PROXY_UID}:{PROXY_UID}"]
+        # /tmp is the throwaway container's own tmpfs, not the host's
+        tmp = ["--tmpfs", "/tmp", "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/tmp", "-e", "XDG_DATA_HOME=/tmp"]  # noqa: S108
+        cmd += tmp
+        cmd += ["-v", f"{bundle / 'caddy'}:/etc/caddy:ro"]
+        for key in sorted(env):
+            if key.startswith("AEGIS_"):
+                cmd += ["-e", f"{key}={env[key]}"]
+        cmd += [image, "caddy", "adapt", "--config", "/etc/caddy/Caddyfile"]
+        result = run(cmd, capture=True, check=False)
+        if result.returncode != 0:
+            return "caddy adapt failed: " + (result.stderr or b"").decode(errors="replace").strip()[-300:]
+        try:
+            adapted: dict[str, Any] = json.loads(result.stdout)
+        except ValueError:
+            return "caddy adapt did not return JSON"
+        return adapted
+
+    def edge_running_problems(self, edge: dict[str, Any], cfg: dict[str, str]) -> list[str]:
+        """After a start: the live edge network and Caddy's addresses equal the plan."""
+        plan = edge["plan"]
+        problems: list[str] = []
+        name = self.edge_network_name(cfg)
+        out = run(
+            ["docker", "network", "inspect", name, "--format", "{{json .IPAM.Config}}"], capture=True, check=False
+        )
+        if out.returncode != 0:
+            return [f"edge network {name} not found"]
+        live = sorted(
+            json.dumps(
+                {"subnet": c.get("Subnet", ""), "ip_range": c.get("IPRange", ""), "gateway": c.get("Gateway", "")},
+                sort_keys=True,
+            )
+            for c in json.loads(out.stdout)
+        )
+        if live != sorted(json.dumps(c, sort_keys=True) for c in plan.ipam()):
+            problems.append("live edge network differs from the plan")
+        proxies = self._containers("proxy", False)
+        if len(proxies) != 1:
+            return [*problems, f"expected one running proxy container, found {len(proxies)}"]
+        info = run(
+            ["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", proxies[0]],
+            capture=True,
+            check=False,
+        )
+        attached = (json.loads(info.stdout or b"{}") or {}).get(name) or {}
+        addrs = {}
+        for key in ("IPAddress", "GlobalIPv6Address"):
+            try:  # Docker 29 renders an absent address as "" or "invalid IP"
+                address = ipaddress.ip_address(str(attached.get(key) or ""))
+            except ValueError:
+                continue
+            addrs[f"ipv{address.version}_address"] = str(address)
+        if addrs != plan.addresses():
+            problems.append("running proxy edge address differs from the plan")
+        return problems
 
     def compose(
         self,
@@ -682,7 +972,13 @@ class Install:
         self.compose(*ctx, "up", "-d", "--wait", "--wait-timeout", WAIT_TIMEOUT, "db")
 
     def start_services(self, ctx: tuple[str, str, str]) -> None:
+        edge = self.edge_effective(ctx, "start")
         self.compose(*ctx, "up", "-d", "--wait", "--wait-timeout", WAIT_TIMEOUT, "db", "app", "proxy-init", "proxy")
+        if edge is not None:
+            problems = self.edge_running_problems(edge, self.config())
+            if problems:
+                raise RuntimeError("started, but the live proxy edge differs from the plan: " + "; ".join(problems))
+            log("live edge network and proxy address equal the plan")
 
     def stop_writers(self, ctx: tuple[str, str, str]) -> None:
         self.compose(*ctx, "stop", "app")
@@ -821,6 +1117,12 @@ def cmd_init(inst: Install, args: argparse.Namespace) -> int:
     }
     if args.https_bind6:
         cfg["AEGIS_HTTPS_BIND6"] = args.https_bind6
+    if args.ipv4_edge:
+        cfg["AEGIS_IPV4_EDGE"] = args.ipv4_edge
+    if args.ipv6_edge:
+        cfg["AEGIS_IPV6_EDGE"] = args.ipv6_edge
+    if args.relay_trusted_cidrs:
+        cfg["AEGIS_RELAY_TRUSTED_CIDRS"] = args.relay_trusted_cidrs
     if args.acme_directory or args.acme_email:
         cfg.update({"AEGIS_ACME_DIRECTORY": args.acme_directory or "", "AEGIS_ACME_EMAIL": args.acme_email or ""})
     inst.validate(dict(cfg))
@@ -975,6 +1277,7 @@ def cmd_install(inst: Install, args: argparse.Namespace) -> int:
         inst.check_certificate_source(cfg)
         rel = inst.release(args.release)
         ctx = (args.release, rel["image"]["local_id"], "aegis")
+        inst.edge_effective(ctx, "install preflight")  # PO-006: refused before anything starts
         inst.wait_db(ctx)
         log("database ready; running the locked migration job")
         inst.compose(*ctx, "--profile", "jobs", "run", "--rm", "-T", "migrate")
@@ -1006,6 +1309,40 @@ def cmd_stop(inst: Install, args: argparse.Namespace) -> int:
         inst.compose(cur["release"], rel["image"]["local_id"], cur["db"], "stop", "proxy", "app")
         if args.all:
             inst.compose(cur["release"], rel["image"]["local_id"], cur["db"], "stop", "db")
+    return 0
+
+
+def cmd_proxy_check(inst: Install, args: argparse.Namespace) -> int:
+    """Read-only: the current release's edge plan, effective configuration and live addresses
+    (ADR-034 D7 'doctor'); exit 0 only if everything equals the plan."""
+    with inst.locked():
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        rel = inst.release(cur["release"])
+        ctx = (cur["release"], rel["image"]["local_id"], cur["db"])
+        edge = inst.edge_effective(ctx, "proxy-check")
+        if edge is None:
+            raise Refused(f"release {cur['release']} has no edge plan")
+        problems = inst.edge_running_problems(edge, inst.config())
+        plan = edge["plan"]
+        print(
+            json.dumps(
+                {
+                    "network": inst.edge_network_name(inst.config()),
+                    "ipam": plan.ipam(),
+                    "proxy": plan.addresses(),
+                    "app": plan.env(),
+                    "client_trust": edge["env"]["AEGIS_CLIENT_TRUST"],
+                    "relay_ranges": edge["env"]["AEGIS_RELAY_TRUSTED_CIDRS"].split(),
+                    "live_problems": problems,
+                },
+                indent=1,
+            )
+        )
+        if problems:
+            log("live edge differs from the plan: " + "; ".join(problems))
+            return 1
     return 0
 
 
@@ -1227,6 +1564,9 @@ def cmd_update(inst: Install, args: argparse.Namespace) -> int:
         tgt = inst.release(args.release)
         db = cur["db"]
         pctx = (cur["release"], prev["image"]["local_id"], db)
+        # PO-006: the target's effective proxy configuration is verified while the previous release
+        # still runs untouched; a refusal leaves it serving.
+        inst.edge_effective((args.release, tgt["image"]["local_id"], db), "update preflight")
         journal: dict[str, Any] = {
             "update_id": str(uuid.uuid4()),
             "previous": cur["release"],
@@ -1425,6 +1765,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--acme-directory")
     p.add_argument("--acme-email")
     p.add_argument("--project", default="aegis")
+    p.add_argument(
+        "--ipv4-edge", help=f"edge subnet between Caddy and the app (default {EDGE_DEFAULTS['AEGIS_IPV4_EDGE']})"
+    )
+    p.add_argument("--ipv6-edge", help=f"IPv6 edge subnet (default {EDGE_DEFAULTS['AEGIS_IPV6_EDGE']})")
+    p.add_argument("--relay-trusted-cidrs", help="relay mode: the operator proxy's source ranges (D7 limits)")
     p = sub.add_parser("relay-credentials", help="generate the operator-proxy client CA and certificate")
     p.add_argument("out")
     p.add_argument("--days", type=int, default=825)
@@ -1441,6 +1786,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("stop", help="stop proxy and app (with --all also the database)")
     p.add_argument("--all", action="store_true")
     sub.add_parser("status", help="show the current release and any open update")
+    sub.add_parser("proxy-check", help="verify the proxy edge plan, effective configuration and live addresses")
     args = parser.parse_args(argv)
     inst = Install(Path(args.home))
     commands = {
@@ -1454,6 +1800,7 @@ def main(argv: list[str] | None = None) -> int:
         "start": cmd_start,
         "stop": cmd_stop,
         "status": cmd_status,
+        "proxy-check": cmd_proxy_check,
     }
     os.umask(0o022)
     try:

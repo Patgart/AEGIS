@@ -159,11 +159,34 @@ storage_verify(){ local r
   echo "checksum failures: $r"; [ "$r" = 0 ]; }
 image_of(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$H/releases/$1/local.json"; }
 # DC <home> <project> <release> <db> <compose args...>: compose with the same inputs aegisctl uses
+# edge_env <home> <bundle>: the Compose variables aegisctl renders from the installation's edge plan
+# (PO-006), computed by the bootstrap aegisctl's own code; nothing for a bundle without aegis_edge.py
+edge_env(){ python3 - "$WORK/bootstrap/aegisctl" "$1" "$2" <<'PY'
+import importlib.machinery, importlib.util, sys
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader("aegisctl_suite", sys.argv[1])
+spec = importlib.util.spec_from_loader("aegisctl_suite", loader)
+ctl = importlib.util.module_from_spec(spec); sys.modules["aegisctl_suite"] = ctl; loader.exec_module(ctl)
+inst = ctl.Install(Path(sys.argv[2]))
+cfg = {}
+for line in inst.config_file.read_text().splitlines():
+    key, sep, value = line.strip().partition("=")
+    if sep and key.startswith("AEGIS_"):
+        cfg[key] = value.strip()
+cfg.setdefault("AEGIS_IPV6", "0")
+for key, value in ctl.EDGE_DEFAULTS.items():
+    cfg.setdefault(key, value)
+edge = inst.edge_settings(Path(sys.argv[3]), cfg)
+for key, value in sorted((edge or {}).get("env", {}).items()):
+    print(f"{key}={value}")
+PY
+}
 DC(){ local home=$1 proj=$2 rel=$3 db=$4; shift 4
   local files=(-f "$home/releases/$rel/bundle/compose.yaml")
   grep -q '^AEGIS_IPV6=1' "$home/config/aegis.env" && files+=(-f "$home/releases/$rel/bundle/compose.ipv6.yaml")
-  local cfg=(); mapfile -t cfg < <(grep -E '^AEGIS_[A-Z0-9_]+=' "$home/config/aegis.env")
-  env "${cfg[@]}" AEGIS_HOME="$home" AEGIS_BUNDLE="$home/releases/$rel/bundle" \
+  local cfg=(); mapfile -t cfg < <(grep -E '^AEGIS_[A-Z0-9_]+=' "$home/config/aegis.env" | grep -v '^AEGIS_RELAY_TRUSTED_CIDRS=')
+  local edge=(); mapfile -t edge < <(edge_env "$home" "$home/releases/$rel/bundle")
+  env "${cfg[@]}" "${edge[@]}" AEGIS_HOME="$home" AEGIS_BUNDLE="$home/releases/$rel/bundle" \
     AEGIS_APP_IMAGE="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["image_id"])' "$home/releases/$rel/local.json")" \
     AEGIS_DB_NAME="$db" docker compose -p "$proj" --project-directory "$home" "${files[@]}" "$@"; }
 D(){ DC "$H" "$PROJECT" "$@"; }
@@ -214,10 +237,10 @@ registry_block(){ local p; p=$(docker info --format '{{.HTTPProxy}}{{.HTTPSProxy
   printf '%s\n' '# aegis-test: no registry' '127.0.0.9 registry-1.docker.io auth.docker.io index.docker.io docker.io production.cloudflare.docker.com' >> /etc/hosts
   sleep 6; blocked_pull; }
 registry_unblock(){ cat "$SCR/hosts.orig" > /etc/hosts && rm "$SCR/hosts.orig" && sleep 6 && echo "registry reachable again"; }
-SPOOF=(-H 'X-Forwarded-For: 203.0.113.66' -H 'X-Forwarded-Proto: http' -H 'X-Forwarded-Host: evil.test'
+SPOOF=(-H 'X-Aegis-Client-Ip: 203.0.113.67' -H 'X-Forwarded-For: 203.0.113.66' -H 'X-Forwarded-Proto: http' -H 'X-Forwarded-Host: evil.test'
        -H 'Forwarded: for=203.0.113.66;proto=http;host=evil.test' -H 'X-Real-IP: 203.0.113.66' -H 'X-Forwarded-Port: 80')
-check_whoami(){ python3 - "$1" <<'PY'
-import json, sys
+check_whoami(){ python3 - "$@" <<'PY'
+import ipaddress, json, sys
 raw = open(sys.argv[1]).read().rsplit(" http=", 1)
 status, body = raw[1].strip(), json.loads(raw[0])
 h = body["headers"]; bad = []
@@ -229,6 +252,17 @@ if "203.0.113.66" in (h["HTTP_X_FORWARDED_FOR"] or ""): bad.append("client X-For
 if (h["HTTP_X_FORWARDED_HOST"] or "aegis.test").split(":")[0] != "aegis.test": bad.append("X-Forwarded-Host %r" % h["HTTP_X_FORWARDED_HOST"])
 for k in ("HTTP_FORWARDED", "HTTP_X_REAL_IP", "HTTP_X_FORWARDED_PORT"):
     if h[k] is not None: bad.append(k + " passed through")
+# PO-006 (ADR-034 D7): Caddy replaces any client X-Aegis-Client-Ip with exactly one address; the
+# app's TCP peer is Caddy's planned edge address; [3]: the client address Caddy must have set
+cip = h.get("HTTP_X_AEGIS_CLIENT_IP")
+try:
+    ok_ip = cip is not None and str(ipaddress.ip_address(cip)) == cip
+except ValueError:
+    ok_ip = False
+if not ok_ip: bad.append("X-Aegis-Client-Ip %r is not one address" % cip)
+if cip == "203.0.113.67": bad.append("client X-Aegis-Client-Ip passed through")
+if len(sys.argv) > 2 and body["remote_addr"] != sys.argv[2]: bad.append("app peer %r, planned %r" % (body["remote_addr"], sys.argv[2]))
+if len(sys.argv) > 3 and cip != sys.argv[3]: bad.append("client address %r, expected %r" % (cip, sys.argv[3]))
 print(json.dumps(body)); print("PASS header sanitisation" if not bad else "FAIL " + "; ".join(bad)); sys.exit(1 if bad else 0)
 PY
 }
@@ -361,7 +395,8 @@ with tarfile.open(f"{d}/image.tar") as tar:
 with tarfile.open(f"{d}/bundle.tar") as tar:
     files = sorted(t.name for t in tar.getmembers() if t.isfile())
 print("bundle files:", files)
-assert all(f in ("compose.yaml", "compose.ipv6.yaml", "aegisctl") or f.startswith(("db-init/", "caddy/")) for f in files)
+assert all(f in ("compose.yaml", "compose.ipv6.yaml", "aegisctl", "aegis_edge.py") or f.startswith(("db-init/", "caddy/")) for f in files)
+assert "aegis_edge.py" in files  # PO-006: the edge plan travels with the signed bundle
 assert not any(f.endswith((".tar", ".tar.gz", ".tgz")) for f in files)
 print("PASS app-only package: one AEGIS image, configuration and aegisctl; no third-party image or source archive")
 PY
@@ -376,6 +411,7 @@ step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap" aegisctl
 note "Initialise: integrated proxy with an operator-supplied certificate (synthetic CA)"
 step ctl init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECT"
+step bash -c "grep -c '^AEGIS_IPV4_EDGE=' '$H/config/aegis.env' || echo 'default edge subnet (no setting written)'"
 step stat -c '%n uid=%u mode=%a' "$H/secrets/aegis_secret_key" "$H/secrets/db_bootstrap_password" "$H/secrets/db_migrator_password" "$H/secrets/db_app_password" "$H/secrets/db_migrator_verifier" "$H/secrets/db_app_verifier" "$H/state" "$H/evidence" "$H/config/aegis.env"
 note "Refused: a release signed by an untrusted key"
 cp -r "$REL/f1" "$SCR/rel-untrusted"; rm "$SCR/rel-untrusted/release.json.sig"
@@ -447,7 +483,7 @@ DB_ID=$(docker image inspect "$DB_REF" --format '{{.Id}}'); PROXY_ID=$(docker im
 DBPIN=$(docker image inspect "$(cat "$REL/fdbpin.db-ref")" --format '{{.Id}}')
 note "Runtime image ids: db $DB_ID proxy $PROXY_ID; fdbpin db $DBPIN"
 note "Twin releases (same names and migrations, other images) registered in a separate test home only"
-step ctl2 init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --project "${PROJECT}twin"
+step ctl2 init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --project "${PROJECT}twin" --ipv4-edge 10.174.93.0/24
 for r in f2 fpartialfix; do step ctl2 release-add "$REL/$r-twin"; done
 step python3 -c "import json;[print(r, json.load(open('$REL/'+r+'/release.json'))['image']['id']) for r in ('f2','f2-twin','fpartialfix','fpartialfix-twin')]"
 note "Refused: installing or updating to a release that is not registered"
@@ -511,7 +547,7 @@ step python3 -c "import json;r=json.load(open('$EV/record.json'));print(json.dum
 step bash -c "[ \"\$(sha256sum < '$EV/record.json' | cut -d' ' -f1)\" = \"\$(cat '$EV/record.sha256')\" ] && echo 'host digest matches' && [ \"\$(cat '$EV/record.sha256')\" = \"\$(docker exec -i '$PROJECT-db-1' psql -X -U aegis_bootstrap -d aegis -Atc \"select record_sha256 from aegis_ops.update_marker where update_id = '\$(basename '$EV')'\")\" ] && echo 'database digest matches'"
 note "Integrated mode: client-supplied forwarding headers are replaced or removed by Caddy"
 https_get "$SCR/server-ca.pem" /whoami "${SPOOF[@]}" > "$SCR/whoami-integrated.txt" 2>&1
-step check_whoami "$SCR/whoami-integrated.txt"
+step check_whoami "$SCR/whoami-integrated.txt" 10.174.91.2
 
 section 30-database-principals
 step psql_q "select rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolinherit, (select count(*) from pg_auth_members m where m.member = r.oid) as memberships, rolconfig from pg_roles r where rolname like 'aegis%' order by 1"
@@ -596,7 +632,7 @@ retry_wait(){ local w; w=$(python3 -c 'import json,sys;print(max(int(v) for v in
 FIXRATE=5; FIXALLOWED="$FIXRATE:$((2 * FIXRATE))"   # two workers, worker-local counters: rate..2*rate
 
 note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
-step ca init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTA" --project "$PA"
+step ca init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTA" --project "$PA" --ipv4-edge 10.174.94.0/24
 cp "$SCR/server.pem" "$HA/certs/cert.pem"; cp "$SCR/server.key" "$HA/certs/key.pem"; chown 10002:10002 "$HA/certs/key.pem"; chmod 0400 "$HA/certs/key.pem"
 step ca release-add "$REL/$PRODUCT"
 step ca install "$PRODUCT"
@@ -932,7 +968,7 @@ PY
 SPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
 
 note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
-step cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTW" --project "$PW"
+step cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTW" --project "$PW" --ipv4-edge 10.174.95.0/24
 cp "$SCR/server.pem" "$HW/certs/cert.pem"; cp "$SCR/server.key" "$HW/certs/key.pem"; chown 10002:10002 "$HW/certs/key.pem"; chmod 0400 "$HW/certs/key.pem"
 step cw release-add "$REL/$PRODUCT"
 step cw install "$PRODUCT"
@@ -1455,7 +1491,7 @@ sleep 2
 note "Through the operator proxy (TLS on 127.0.0.1:$OPORT) with spoofed forwarding headers"
 curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$OPORT:127.0.0.1" -o - -w ' http=%{http_code}\n' \
      "${SPOOF[@]}" "https://aegis.test:$OPORT/whoami" > "$SCR/whoami-relay.txt" 2>&1
-step check_whoami "$SCR/whoami-relay.txt"
+step check_whoami "$SCR/whoami-relay.txt" 10.174.91.2
 note "Denied in the TLS handshake: no client certificate, or one from an untrusted CA"
 step '!0' https_get "$SCR/server-ca.pem" /readyz
 step '!0' https_get "$SCR/server-ca.pem" /readyz --cert "$SCR/rogue.pem" --key "$SCR/rogue.key"
@@ -1464,6 +1500,24 @@ https_get "$SCR/server-ca.pem" /whoami --cert "$FIX/operator-client.pem" --key "
 step check_whoami "$SCR/whoami-trusted.txt"
 step "=22" https_get "$SCR/server-ca.pem" /readyz --cert "$FIX/operator-client.pem" --key "$FIX/operator-client.key" -H 'Host: evil.test'
 egress_checks app
+note "PO-006 (ADR-034 D7): relay with validated operator-proxy ranges. Too wide or wildcard ranges are refused before anything changes; with the proxy's own source range Caddy trusts the operator's X-Forwarded-For (strictly) and sets the operator's client address"
+ING=$(docker network inspect "${PROJECT}_ingress" --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | tr ' ' '\n' | grep -m1 '\.')
+step echo "ingress IPv4 subnet (Caddy's view of the operator proxy): $ING"
+set_config AEGIS_RELAY_TRUSTED_CIDRS 10.0.0.0/8
+step "=5" ctl start; step expect_in_log "AEGIS_RELAY_TRUSTED_CIDRS: entry 1 is wider than /16"
+set_config AEGIS_RELAY_TRUSTED_CIDRS 0.0.0.0/0
+step "=5" ctl start; step expect_in_log "AEGIS_RELAY_TRUSTED_CIDRS: entry 1 allows every address"
+note "The running relay keeps serving through the operator proxy after both refusals"
+step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$OPORT:127.0.0.1" -o /dev/null -w 'http=%{http_code}\n' "https://aegis.test:$OPORT/readyz"
+set_config AEGIS_RELAY_TRUSTED_CIDRS "$ING"
+step ctl start
+step ctl proxy-check; step expect_in_log '"client_trust": "relay"'
+curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$OPORT:127.0.0.1" -o - -w ' http=%{http_code}\n' \
+     "${SPOOF[@]}" "https://aegis.test:$OPORT/whoami" > "$SCR/whoami-relay-trusted.txt" 2>&1
+step check_whoami "$SCR/whoami-relay-trusted.txt" 10.174.91.2 127.0.0.1
+set_config AEGIS_RELAY_TRUSTED_CIDRS -
+step ctl start
+step ctl proxy-check; step expect_in_log '"client_trust": "none"'
 step docker rm -f "$OPERATOR"
 note "Refused configuration: relay mode with another certificate source"
 set_config AEGIS_TLS_MODE internal
@@ -1482,13 +1536,13 @@ step '!0' https_get "$SCR/server-ca.pem" /readyz
 section 80-acme-local-ca
 note "Each mode names exactly one certificate source (offline caddy adapt of the shipped configuration)"
 for mode in files internal acme acme-private; do
-  docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=integrated -e AEGIS_TLS_MODE=$mode \
+  docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=integrated -e AEGIS_CLIENT_TRUST=none -e AEGIS_TLS_MODE=$mode \
     -e AEGIS_ACME_DIRECTORY=https://acme.test:9000/acme/local/directory -e AEGIS_ACME_EMAIL=ops@aegis.test \
     -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_REF" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-$mode.json" 2>"$SCR/adapt-$mode.err"
   step python3 -c "import json,sys;d=json.load(open('$SCR/adapt-$mode.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);iss=[i for p in pol for i in p.get('issuers',[])];files=bool(t.get('certificates',{}).get('load_files'));print('$mode','load_files' if files else '',[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in iss]);n=len(iss)+int(files);sys.exit(0 if n==1 else 1)"
 done
 note "F-018 (GHSA-mgcc-cww5-fp2q): go-jose v3 parses client-supplied JWKs only in Caddy's ACME server (acme_server handler, smallstep acme/api); no shipped mode configures it"
-docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=relay -e AEGIS_TLS_MODE=files \
+docker run --rm --network none -e AEGIS_SITE=aegis.test -e AEGIS_PROXY_MODE=relay -e AEGIS_CLIENT_TRUST=none -e AEGIS_TLS_MODE=files \
   -v "$H/releases/$(cur release)/bundle/caddy:/etc/caddy:ro" "$PROXY_REF" caddy adapt --config /etc/caddy/Caddyfile > "$SCR/adapt-relay-files.json" 2>"$SCR/adapt-relay.err"
 step python3 - "$SCR" <<'PY'
 import json, pathlib, sys
@@ -1540,7 +1594,7 @@ if [ "${AEGIS_TEST_IPV6:-1}" = 1 ]; then
 section 85-ipv6
 note "A second, dual-stack installation: IPv6 subnets on all networks, HTTPS published on ::1"
 H6="$WORK/home6"
-step python3 "$WORK/bootstrap/aegisctl" --home "$H6" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT6" --ipv6 --https-bind6 ::1 --project "$PROJECT6"
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT6" --ipv6 --https-bind6 ::1 --project "$PROJECT6" --ipv4-edge 10.174.96.0/24
 cp "$SCR/server.pem" "$H6/certs/cert.pem"; cp "$SCR/server.key" "$H6/certs/key.pem"; chown 10002:10002 "$H6/certs/key.pem"; chmod 0400 "$H6/certs/key.pem"
 sed -i "s/^AEGIS_IPV6=1/AEGIS_IPV6=1\nAEGIS_IPV6_BACKEND=fd00:ae91:${RUN_ID:0:4}:1::\/64\nAEGIS_IPV6_EDGE=fd00:ae91:${RUN_ID:0:4}:2::\/64\nAEGIS_IPV6_INGRESS=fd00:ae91:${RUN_ID:0:4}:3::\/64/" "$H6/config/aegis.env"
 step python3 "$WORK/bootstrap/aegisctl" --home "$H6" release-add "$REL/f1"
@@ -1551,6 +1605,15 @@ for n in backend edge ingress; do step docker network inspect "${PROJECT6}_$n" -
 step curl -sS --fail-with-body --noproxy '*' -6 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:[::1]" -w ' http=%{http_code}\n' "https://aegis.test:$PORT6/items"
 step curl -sS --fail-with-body --noproxy '*' -4 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORT6/readyz"
 step docker inspect "$PROJECT6-app-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{$v.GlobalIPv6Address}}; {{end}}'
+note "PO-006: dual-stack edge plan: Caddy at the second host of both edge subnets, the app's peers and subnets from the same plan, forged client address replaced over IPv6"
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" proxy-check
+PEER6=$(python3 -c "import ipaddress,sys;print(ipaddress.ip_network(sys.argv[1]).network_address+2)" "fd00:ae91:${RUN_ID:0:4}:2::/64")
+step expect_in_log "\"ipv6_address\": \"$PEER6\""
+step expect_in_log '"ipv4_address": "10.174.96.2"'
+step docker inspect "$PROJECT6-proxy-1" --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{$v.IPAddress}} {{$v.GlobalIPv6Address}}; {{end}}'
+curl -sS --noproxy '*' -6 --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT6:[::1]" -o - -w ' http=%{http_code}\n' "${SPOOF[@]}" "https://aegis.test:$PORT6/whoami" > "$SCR/whoami-ipv6.txt" 2>&1
+step check_whoami "$SCR/whoami-ipv6.txt"
+step python3 -c "import json,sys;b=json.loads(open(sys.argv[1]).read().rsplit(' http=',1)[0]);print(b['remote_addr']);sys.exit(0 if b['remote_addr'] in sys.argv[2:] else 1)" "$SCR/whoami-ipv6.txt" 10.174.96.2 "$PEER6"
 note "The app reaches the database over IPv6 on the internal network"
 step DC "$H6" "$PROJECT6" f1 aegis exec -T app python3 -c "import socket;a=[i[4][0] for i in socket.getaddrinfo('db',5432,socket.AF_INET6)];print(a);s=socket.create_connection((a[0],5432),timeout=5);print('connected over IPv6')"
 note "No IPv6 egress from the app"
@@ -1565,6 +1628,138 @@ note "WP-004 isolated proxy verification (COORD-20261222-PO-021): disposable Com
 PEER_V6=""; [ "${AEGIS_TEST_IPV6:-1}" = 1 ] && PEER_V6="--ipv6"
 step python3 -I -B "$REPO/backend/identity_tests/proxy_peer.py" --app-image "$APP_TAG" --caddy "$CADDY_IMAGE" --db "$DB_REF" --client "$NGINX_IMAGE" $PEER_V6
 step expect_in_log "PO-021 proxy peer fixture: PASS"
+
+section 87-edge-integration
+note "WP-004 O1 proxy integration (COORD-20261224-PO-006, ADR-034 D7): the installer plans the edge network from the signed bundle's aegis_edge.py (= backend/identity/edge.py), verifies the effective Compose and adapted Caddy configuration before every start, update and install, and the live addresses after it. Its own installation (integrated mode) from a release that predates the integration; no identity route, application trust or migration is added."
+HE="$WORK/home-edge"; PE="${PROJECT}edge"; PORTE=8447; HX="$WORK/home-edgex"; PX="${PROJECT}edgex"; PORTX=8448
+ce(){ python3 "$WORK/bootstrap/aegisctl" --home "$HE" "$@"; }
+cx(){ python3 "$WORK/bootstrap/aegisctl" --home "$HX" "$@"; }
+eget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTE:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTE$p"; }
+home_set(){ python3 - "$1/config/aegis.env" "$2" "$3" <<'PY'
+import sys
+path, key, value = sys.argv[1:]
+lines = [l for l in open(path).read().splitlines() if not l.startswith(key + "=")]
+if value != "-":
+    lines.append(f"{key}={value}")
+open(path, "w").write("\n".join(lines) + "\n")
+print(f"{key}={value}")
+PY
+}
+edge_ipam(){ docker network inspect "$1_edge" --format '{{json .IPAM.Config}}'; }
+curE(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$HE/state/current.json" "$1"; }
+DE(){ DC "$HE" "$PE" "$(curE release)" "$(curE db)" "$@"; }
+# probe_n2 <project> <planned-peer>: a probe in the app's place (alias "app" on the edge network)
+# records what Caddy forwards for a request with forged client headers, two spellings included
+probe_n2(){ local proj=$1 peer=$2 out rc
+  docker stop "$proj-app-1" >/dev/null || return 1
+  docker run -d --name "$proj-n2probe" --network "${proj}_edge" --network-alias app --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true --user 10001:10001 -v "$HERE/edge-probe.py:/probe.py:ro" "$APP_TAG" python -I /probe.py >/dev/null || return 1
+  for _ in $(seq 1 20); do out=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTE:127.0.0.1" \
+      -H 'X-Aegis-Client-Ip: 203.0.113.67' -H 'x-aegis-client-ip: 198.51.100.67' -H 'X-Forwarded-For: 203.0.113.66' \
+      "https://aegis.test:$PORTE/n2" 2>&1) && [ "${out:0:1}" = "{" ] && break; sleep 1; done
+  echo "$out"
+  python3 - "$out" "$peer" <<'PY'
+import ipaddress, json, sys
+got, peer = json.loads(sys.argv[1]), sys.argv[2]
+cips = got["client_ip"]
+ok = got["peer"] == peer and len(cips) == 1 and cips[0] not in ("203.0.113.67", "198.51.100.67")
+ok = ok and str(ipaddress.ip_address(cips[0])) == cips[0]
+print("PASS N2: one X-Aegis-Client-Ip set by Caddy, forged values replaced; peer is the planned Caddy address" if ok else "FAIL N2")
+sys.exit(0 if ok else 1)
+PY
+  rc=$?; docker rm -f "$proj-n2probe" >/dev/null; docker start "$proj-app-1" >/dev/null; return $rc; }
+step ce init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTE" --project "$PE" --ipv4-edge 10.174.98.0/24
+cp "$SCR/server.pem" "$HE/certs/cert.pem"; cp "$SCR/server.key" "$HE/certs/key.pem"; chown 10002:10002 "$HE/certs/key.pem"; chmod 0400 "$HE/certs/key.pem"
+for r in f2pre fedge fbadcaddy fbadedge ffail; do step ce release-add "$REL/$r"; done
+step bash -c "tar -tf '$REL/f2pre/bundle.tar' | grep -c aegis_edge.py; tar -tf '$REL/fedge/bundle.tar' | grep -x aegis_edge.py"
+
+note "A: an installation from before the integration (f2pre registers as f2: no edge plan, Docker-assigned edge subnet)"
+step ce install f2
+step "=5" ce proxy-check; step expect_in_log "has no edge plan"
+step edge_ipam "$PE"
+EDGE_PRE=$(edge_ipam "$PE")
+step eget /readyz
+
+note "B: a target whose Caddyfile drops the client-address overwrite, and one that puts Caddy on the gateway, are refused by the update preflight; nothing changes and the previous release keeps serving"
+step "=5" ce update fbadcaddy; step expect_in_log "X-Aegis-Client-Ip must be set to \{client_ip\} exactly once"
+step "=5" ce update fbadedge; step expect_in_log "proxy edge address differs from the plan"
+step bash -c "test ! -e '$HE/state/journal.json' && [ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HE/state/current.json')\" = f2 ] && echo 'no journal; f2 still selected'"
+step bash -c "[ '$EDGE_PRE' = \"\$(docker network inspect '${PE}_edge' --format '{{json .IPAM.Config}}')\" ] && echo 'edge network unchanged'"
+step eget /items
+
+note "C: a failed update (ffail) rolls back to the pre-integration release"
+step "=2" ce update ffail; step expect_in_log '"decision": "PREVIOUS_EXACT"'
+step bash -c "[ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HE/state/current.json')\" = f2 ] && echo 'f2 selected again'"
+step eget /readyz
+step eget /items
+
+note "D: update to the integrated bundle: the edge network is recreated with the plan and Caddy takes the planned address"
+step ce update fedge
+step ce proxy-check; step expect_in_log '"live_problems": \[\]'
+step edge_ipam "$PE"
+step bash -c "[ \"\$(docker network inspect '${PE}_edge' --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}} {{.IPRange}}{{end}}')\" = '10.174.98.0/24 10.174.98.1 10.174.98.128/25' ] && echo 'planned edge network'"
+step docker inspect "$PE-app-1" --format '{{json .NetworkSettings.Networks}}'
+step python3 -c "import ipaddress,json,subprocess,sys;n=json.loads(subprocess.run(['docker','inspect',sys.argv[1],'--format','{{json .NetworkSettings.Networks}}'],capture_output=True,text=True,check=True).stdout);a=ipaddress.ip_address(n[sys.argv[2]]['IPAddress']);print('app edge address',a);sys.exit(0 if a in ipaddress.ip_network('10.174.98.128/25') else 1)" "$PE-app-1" "${PE}_edge"
+step bash -c "docker inspect '$PE-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^AEGIS_PROXY_(PEERS|EDGE_SUBNETS)=' | sort | tr '\n' ' ' | grep -qx 'AEGIS_PROXY_EDGE_SUBNETS=10.174.98.0/24 AEGIS_PROXY_PEERS=10.174.98.2 ' && echo 'app told the planned peer and subnet'"
+step '!0' bash -c "docker port '$PE-app-1' | grep ."
+eget /whoami "${SPOOF[@]}" > "$SCR/whoami-edge.txt" 2>&1
+step check_whoami "$SCR/whoami-edge.txt" 10.174.98.2
+step eget /api/v1/meta
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTE:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTE/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+
+note "E: N2 forged headers: a probe in the app's place records what Caddy forwards"
+step probe_n2 "$PE" 10.174.98.2
+step ce start
+step eget /readyz
+
+note "F: restart, proxy restart and proxy recreation keep the planned address"
+step ce stop; step ce start
+step ce proxy-check; step expect_in_log '"live_problems": \[\]'
+step docker restart "$PE-proxy-1"
+step ce proxy-check
+step DE up -d --force-recreate --no-deps proxy
+step ce proxy-check
+step eget /readyz
+
+note "G: a failed update from the integrated release rolls back with the same plan"
+step "=2" ce update ffail; step expect_in_log '"decision": "PREVIOUS_EXACT"'
+step ce proxy-check; step expect_in_log '"live_problems": \[\]'
+eget /whoami "${SPOOF[@]}" > "$SCR/whoami-edge-rollback.txt" 2>&1
+step check_whoami "$SCR/whoami-edge-rollback.txt" 10.174.98.2
+
+note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
+step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
+cp "$SCR/server.pem" "$HX/certs/cert.pem"; cp "$SCR/server.key" "$HX/certs/key.pem"; chown 10002:10002 "$HX/certs/key.pem"; chmod 0400 "$HX/certs/key.pem"
+step cx release-add "$REL/fedge"
+step "=5" cx install fedge; step expect_in_log "AEGIS_IPV4_EDGE|edge IPv4 subnet collides with a network in use"
+step docker network create --internal --subnet 10.174.99.0/24 "$PX-decoy"
+step home_set "$HX" AEGIS_IPV4_EDGE 10.174.99.128/25
+step "=5" cx install fedge; step expect_in_log "edge IPv4 subnet collides with a network in use"
+ROUTE4=$(python3 -c "
+import ipaddress
+for line in open('/proc/net/route').read().splitlines()[1:]:
+    f = line.split()
+    if f[0].startswith(('docker', 'br-', 'veth', 'lo')): continue
+    net = ipaddress.ip_network(f'{ipaddress.IPv4Address(bytes.fromhex(f[1])[::-1])}/{bin(int.from_bytes(bytes.fromhex(f[7])[::-1], \"big\")).count(\"1\")}', strict=False)
+    if 8 <= net.prefixlen <= 24 and any(net.subnet_of(r) for r in map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))):
+        print(list(net.subnets(new_prefix=24))[0] if net.prefixlen < 24 else net); break
+")
+if [ -n "$ROUTE4" ]; then
+  step home_set "$HX" AEGIS_IPV4_EDGE "$ROUTE4"
+  step "=5" cx install fedge; step expect_in_log "edge IPv4 subnet collides with a network in use"
+else note "no private host route on this runner: host-route collision not exercised"; fi
+for bad in "192.0.2.0/24|is not inside" "10.174.99.0/30|must be /16 to /29" "10.174.99.1/24|is not a network" "fd00:ae91:77::/64|must be an IPv4 subnet"; do
+  step home_set "$HX" AEGIS_IPV4_EDGE "${bad%%|*}"; step "=5" cx install fedge; step expect_in_log "${bad#*|}"
+done
+step home_set "$HX" AEGIS_IPV4_EDGE 10.174.100.0/24
+step home_set "$HX" AEGIS_RELAY_TRUSTED_CIDRS 10.1.0.0/24
+step "=5" cx install fedge; step expect_in_log "AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay"
+step home_set "$HX" AEGIS_RELAY_TRUSTED_CIDRS -
+step bash -c "n=\$(docker ps -aq --filter label=com.docker.compose.project=$PX | wc -l); echo \"containers of $PX: \$n\"; [ \"\$n\" = 0 ]"
+step bash -c "test ! -e '$HX/state/current.json' && echo 'nothing installed'"
+step docker network rm "$PX-decoy"
+step ce proxy-check
+step DE down -v --remove-orphans
 
 if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
 section 90-sbom-and-scan
@@ -1891,6 +2086,7 @@ sys.exit(0 if mine else 1)' "$r" "$host" || return 1; done; }
 note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex; do docker rm -f \$p-n2probe 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
@@ -1900,7 +2096,7 @@ step ssh-keygen -Y verify -f "$SCR/allowed_signers" -I aegis-release -n aegis-re
 mkdir -p "$WORK/bootstrap-clean"
 step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release.json'));d=hashlib.sha256(open('$REL/$PRODUCT/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)"
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap-clean" aegisctl
-step ctc init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECTC"
+step ctc init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECTC" --ipv4-edge 10.174.97.0/24
 cp "$SCR/server.pem" "$HC/certs/cert.pem"; cp "$SCR/server.key" "$HC/certs/key.pem"; chown 10002:10002 "$HC/certs/key.pem"; chmod 0400 "$HC/certs/key.pem"
 note "release-add on the clean host: loads the signed app image; Compose pulls the three official pins by digest"
 step traced ctc release-add "$REL/$PRODUCT"
@@ -1962,6 +2158,7 @@ step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-ope
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex; do docker rm -f \$p-n2probe 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 for f in "$LOGS"/[0-9][0-9]-*.log; do
