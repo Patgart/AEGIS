@@ -78,6 +78,14 @@ Do not overwrite or discard unrelated work.
 
 ## 4. Your responsibilities
 
+### Independent acceptance and delivery order (DEC-066)
+
+WP-002 may remain open. Its status alone cannot block another package's assignment, implementation, review or acceptance, even through an indirect dependency. Use the reviewed deployment baseline. Identify the exact revision, interfaces used and any concrete failure or missing evidence affecting this package. Keep unrelated release failures separate. Preserve F-076, both OpenSSL scans and the failed SEC-009 results for the WP-010 release gate. WP-002 functional review can proceed separately. All other applicable criteria, approvals and release gates remain in force.
+
+Apply DEC-060 only to new assignments. Zero applicable open Critical or High findings permits PO issuance. F-018 gates only the WP-075 implementation commit and v1.0. Continue authorised corrections and WP-015 design. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Allow focused investigation of current blockers.
+
+Follow the current PO assignment and keep one primary stream. Supply separate package and release evidence for WP-003 review, WP-004 operator integration and subsequent eligible v0.1 implementations. Report changed exposure immediately. Design work does not authorise implementation. Only the PO accepts work.
+
 ### Documentation ownership
 
 Create `docs/THIRD_PARTY.md` under the AGENTS.md inventory rules. Baseline the actual software in use, including tools and externally pulled images. Link verification evidence and inventory changes in the handoff or report no dependency changes.

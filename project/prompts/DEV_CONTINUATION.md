@@ -58,7 +58,15 @@ Do not treat acknowledgement as approval.
 
 ## 3. Establish the authorised work scope
 
-Under DEC-060, start a new work package only after the PO confirms zero open Critical or High review findings and marks it Ready in the backlog. F-018 applies solely to WP-075 and v1.0 under the DEC-060 follow-up. Continue existing authorised correction and evidence work while issuance is held.
+### Independent acceptance and delivery order (DEC-066)
+
+WP-002 may remain open. Its status alone cannot block another package's assignment, implementation, review or acceptance, even through an indirect dependency. Use the reviewed deployment baseline. Identify the exact revision, interfaces used and any concrete failure or missing evidence affecting this package. Keep unrelated release failures separate. Preserve F-076, both OpenSSL scans and the failed SEC-009 results for the WP-010 release gate. WP-002 functional review can proceed separately. All other applicable criteria, approvals and release gates remain in force.
+
+Apply DEC-060 only to new assignments. Zero applicable open Critical or High findings permits PO issuance. F-018 gates only the WP-075 implementation commit and v1.0. Continue authorised corrections and WP-015 design. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Allow focused investigation of current blockers.
+
+Follow the current PO assignment and keep one primary stream. Supply separate package and release evidence for WP-003 review, WP-004 operator integration and subsequent eligible v0.1 implementations. Report changed exposure immediately. Design work does not authorise implementation. Only the PO accepts work.
+
+Start a new package only when the PO marks it Ready and assigns its scope.
 
 Determine:
 

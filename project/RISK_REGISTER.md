@@ -194,6 +194,14 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-24 — Independent acceptance (DEC-066)
+
+RSK-018/021 remain open. DEV retains F-076 remediation and per-platform retest evidence for both copies under WP-010. PO checks for changes in exposure at each affected review and verifies closure at release. Functional acceptance of WP-002 or another package cannot clear a failed scan or authorise distribution. No mitigation credit or residual rating change.
+
+### 2026-12-24 — Scope and scheduling design
+
+[PO-001](AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review), DEC-065. F-081–085 closed only for probes and models. RSK-023/009/028 and RSK-004/013/026 still require runtime evidence. RSK-007/030 cover misbound destinations, invalid policy inputs and source disclosure. RSK-027/024 cover overlapping workers and late results after cancellation. DEV owns synthetic corrections and job discovery. Active execution remains gated. RSK-018/021 retain exact-build and bundled OpenSSL uncertainty. No residual rating reduced or risk accepted.
+
 ### 2026-12-23 — Review of DEV-081–083
 
 [PO-011](AGENT_COORDINATION.md#coord-20261223-po-011--import-replay-and-image-review) and DEC-064. RSK-023 requires repeatable window evidence (F-081). No demonstrated runtime bypass. RSK-009/028 cover retained export fields after revocation (F-082). RSK-004/013/026 retain the risk of reordered evidence and incomplete observations changing current findings (F-083/084). F-085 affects confidence in the test evidence. DEV owns PO-012/013. RSK-018/021 remain open with per-build IDs, F-076 Low and a known scanner miss. Reassess at candidate or vendor change. No rating reduction, exception or risk acceptance.

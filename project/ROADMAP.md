@@ -325,15 +325,17 @@ A development milestone can be accepted without public publication. Do not prese
 
 ## 8. Prioritisation and change control
 
+DEC-066 permits each package to proceed and be accepted independently while WP-002 is open. Verify the deployment behaviours actually used. Prioritise WP-003 acceptance review and WP-004 operator integration, then v0.1 implementation. Retain WP-014 corrections and WP-015 discovery. Pause speculative discovery beyond WP-015 until v0.1 implementation is complete. WP-010 still requires WP-002 acceptance and passing candidate gates before v0.1 approval.
+
 PO maintains BACKLOG.md and selects the next smallest dependency-ready work package. Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Document disposition and follow-up for remaining Medium or Low findings, and retain applicable acceptance and release gates. DEV estimates complexity and reports blockers, test evidence and trade-offs. Prefer security and dependency blockers, then milestone-critical vertical slices, then operational improvements and lower-priority capabilities. Do not open unrelated future epics simply to increase visible activity.
 
 Changes to milestone assignments require the affected requirement IDs, rationale, risk, dependency impact, new acceptance conditions and decision reference. Update REQUIREMENTS.md, ROADMAP.md, BACKLOG.md and acceptance criteria consistently where appropriate; preserve historical decisions. Human owner approval is required for material scope, licence or risk changes. Do not silently drop P2 or optional-to-enable features from stable scope.
 
 ## 9. Current execution status and next action
 
-- Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
-- 23 December 2026 under [PO-011](AGENT_COORDINATION.md#coord-20261223-po-011--import-replay-and-image-review). Correct WP-004 probe and WP-012/013 models before WP-014 offline policy discovery. DEC-060 gives zero applicable Critical or High. F-076 Low stays open. WP-002/003 formal review, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed without a passing candidate.
+- Active milestone: v0.1 — implementation in progress.
+- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its functional acceptance is independent of release eligibility under DEC-066. Compose pull and interrupted-update preflight corrections are verified.
+- 24 December 2026 under [PO-001](AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review). F-081–085 closed in evidence only. Existing WP-014 corrections and WP-015 offline design remain assigned under DEC-066. F-076 Low stays open. WP-002/003 formal review, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed on 23 December without a passing candidate.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.
