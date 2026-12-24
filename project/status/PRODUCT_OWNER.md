@@ -7,10 +7,10 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-24T16:46:58Z |
+| Last updated (UTC) | 2026-12-24T19:55:45Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 Changes Requested. PO-009 only. |
-| Latest reviewed handoffs | DEV-089/090, `b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e`, claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-004 Changes Requested. PO-011 only. |
+| Latest reviewed handoffs | DEV-091, `dafa9b5b4e57e7358b829b3b92638f43f0d62625d1802f9ea7728a27538847d5`, claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -18,11 +18,11 @@
 
 ## Review outcome
 
-[PO-008](../AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review) · DEC-069. WP-004 O1 `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e` failed isolated ownership and app attachment probes. F-091 High and F-092 Medium open. WP-015 `670340c0a0a31fe2a620037eef2ebae8aad3232f6e8df10cb4585318c0e8340c` F-089/090 closed in model only. Regression replay and nine stop cases passed. Hosted CI green, deployment failed. Local Docker unavailable.
+[PO-010](../AGENT_COORDINATION.md#coord-20261224-po-010--network-correction-review) · DEC-070. WP-004 O1 `835525a223d1f69276fe75300c7190394f7942a611775426f50bb796f1aec03c` Changes Requested. F-092 closed, F-091 High reproduced during competing creation, F-093 Medium readiness evidence intermittent. Ubuntu offline tests passed 13/13 and 28/28. Independent attribution test failed, finalization sequence passed in isolation. Hosted CI green, deployment failed. Docker unavailable locally.
 
 ## Next action
 
-DEV corrects F-091/092 and supplies both-platform proof. PO rechecks before O1 integration. One applicable High prevents new issuance. WP-014 blocks WP-015 implementation. Protected routes, recovery, migration, contract lock, K1, SC-19, WP-010 scans including F-076 and krb5 triage, candidate trust and v0.1 acceptance remain open.
+DEV PO-011 only. PO reviews ownership, live resolve-forward recovery and readiness evidence before integration. One applicable High blocks new issuance. No trust activation. WP-010 retains F-076, both OpenSSL checks, krb5 tracking and candidate evidence. No milestone or release approval.
 
 ## Snapshot maintenance
 

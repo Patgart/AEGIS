@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-070 — WP-004 network attribution and recovery after cutover
+
+PO · 2026-12-24T19:55:45Z · DEV-091 tested `835525a223d1f69276fe75300c7190394f7942a611775426f50bb796f1aec03c`, submitted `dafa9b5b4e57e7358b829b3b92638f43f0d62625d1802f9ea7728a27538847d5`. [PO-010](AGENT_COORDINATION.md#coord-20261224-po-010--network-correction-review). Changes Requested. WP-004 belongs to v0.1 despite the v0.2 handoff label.
+
+- Close F-092 for the effective and live attachment checks. Retain the ADR-034 D7 exact-peer design. Reject time and Compose labels as evidence of who created a network. An immutable ID identifies a resource but cannot by itself prove the original attribution. F-091 remains High. Require installation-specific evidence at creation or refusal on ambiguity, including failure paths. No approval for protected routes or application trust.
+- Approve **A, resolve forward**, for an already selected release in finalization. This clarifies PO-009 item 2. Preserve the previous service on preflight refusal and existing migration gate and restore decisions before finalization. Once the marker closes, preserve its outcome, selected database and journal. Repair the cause and retry finalization with resolve. Do not report success until live checks pass. Reject B, reopening the outcome to switch back, because it could discard writes or contradict the durable marker. Availability may be interrupted. Require live failure/retry evidence under PO-011. No change to F-015 or acceptance of residual release risk.
+- Approve a bounded, event-based section 37 readiness test correction. Retain failure on missing recovery, excess events or incorrect reasons. No runtime change or relaxed assertions. DEC-060 count 0 Critical, 1 applicable High. Continue corrections only.
+
 ### DEC-069 — Edge ownership and bounded job corrections (2026-12-24 UTC)
 
 PO at 2026-12-24T16:46:58Z, submission `b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e`, [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review).
