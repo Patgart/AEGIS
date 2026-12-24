@@ -333,7 +333,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
 - WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is available as the reviewed development integration baseline. Its formal acceptance requires exact-candidate verification under the standard release criteria. Compose pull and interrupted-update preflight corrections are verified.
-- 23 December 2026 under [PO-011](AGENT_COORDINATION.md#coord-20261223-po-011--import-replay-and-image-review). Correct WP-004 probe and WP-012/013 models before WP-014 offline policy discovery. DEC-060 gives zero applicable Critical or High. F-076 Low stays open. WP-002/003 formal review, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed without a passing candidate.
+- 24 December 2026 under [PO-001](AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review). F-081–085 closed in evidence only. WP-014 corrections then WP-015 offline design (DEC-060, zero applicable Critical or High). F-076 Low stays open. WP-002/003 formal review, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed on 23 December without a passing candidate.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 implementation acceptance and the v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.
