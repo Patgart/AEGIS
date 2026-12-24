@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""WP-015 offline matrix check (COORD-20261224-PO-003, DEV-088). Standard library only.
+"""WP-015 offline matrix check (COORD-20261224-PO-003, DEV-088; corrected for PO-007 F-089 and
+F-090 in DEV-090). Standard library only.
 
 Runs the hand-written cases, the properties below and every mutation (counterexample), checks
 that every requirement is traced, that the matrix is identical under two string hash seeds and
@@ -13,15 +14,20 @@ Invariants (checked after every run of every property):
   result exactly when it succeeded.
 - I3 no stale publication: no result under a superseded token or after its lease expired, after
   a cancellation request, or at or after the scope revocation of its target.
-- I4 limits: at most CONCURRENCY jobs active and QUEUE_BOUND queued at every tick, at most RATE
-  starts per target in any RATE_WINDOW.
+- I4 limits: at most CONCURRENCY jobs active and QUEUE_BOUND queued at every tick, at most
+  QUEUE_BOUND accepted unfinished jobs (F-089 reservation), at most RATE starts per target in
+  any RATE_WINDOW.
 - I5 retries: at most MAX_ATTEMPTS attempts; every retry is due exactly at the backoff (base,
   cap) plus the jitter of an independent oracle.
 - I6 cancellation: every answer matches the ADR-014 table for the state at the request; every
-  accepted cancellation of running work ends within LEASE + RECONCILE ticks.
+  accepted cancellation of running work ends within STOP_BOUND ticks (F-090, was LEASE +
+  RECONCILE) and no tick of work on it starts at or after the request.
 - I7 schedules: at most one job per slot; at most one job per schedule per tick (no catch-up
   burst); every scheduled job is due at its slot time plus the oracle jitter.
 - I8 dependency triggers: exactly one child per trigger of a succeeded parent, none otherwise.
+- I9 bounded stop (F-090): after a scope revocation at t, every job of that target unfinished at
+  t is terminal within STOP_BOUND ticks; no claim, renewal or tick of work on such a job at or
+  after t.
 
 Properties:
 - FX fault injection: a workload of three on-demand jobs (one with a transient first attempt and
@@ -32,12 +38,23 @@ Properties:
   worker and with a crashed worker.
 - SR schedule reconciliation: scheduler outages of every start 0..10 and length 1..20, with one
   and two scheduler copies.
+- QF full queue (F-089): the queue filled with parents (transient first attempts, two triggers
+  each) while running jobs hold their slots, submissions at every tick refused, all workers
+  crashing at the same tick 0..7 (simultaneous lease expiry) with or without duplicate
+  delivery and a third contending worker.
+- ST stop timing (F-090): a revocation at every tick 0..20 of a long job's target with a second
+  queued job of that target, alone, with the holder stalled across the revocation and with the
+  holder crashed.
+
+Golden replay: a SHA-256 digest of every run's event log and trace per property is compared with
+golden.json (`--update-golden` rewrites it), under hash seeds 0 and 1.
 """
 
 from __future__ import annotations
 
 import hashlib
 import itertools
+import json
 import os
 import subprocess
 import sys
@@ -54,7 +71,17 @@ PROPERTY_REQ = {
     "FX": "CORE-006 CORE-007 SEC-008 RSK-024 RSK-027",
     "CS": "CORE-007 RSK-024",
     "SR": "CORE-006 RSK-024",
+    "QF": "CORE-006 CORE-007 SEC-008 RSK-027",
+    "ST": "CORE-007 SEC-008 RSK-027",
 }
+DIGESTS: dict[str, hashlib._Hash] = {}  # golden replay, filled while properties run unmutated
+
+
+def _record(name: str, s: m.Sim, weaken: dict) -> None:
+    if weaken:
+        return
+    h = DIGESTS.setdefault(name, hashlib.sha256())
+    h.update(repr((s.store.events, s.trace, s.log, s.store.results)).encode())
 
 
 def oracle_jitter(key: str, n: int) -> int:
@@ -109,6 +136,9 @@ def invariants(s: m.Sim, horizon: int) -> list[str]:
             bad.append(f"I4 {active} active at {t}")
         if queued > m.QUEUE_BOUND:
             bad.append(f"I4 {queued} queued at {t}")
+    for t, unfinished in s.unfinished:
+        if unfinished > m.QUEUE_BOUND:
+            bad.append(f"I4 {unfinished} unfinished at {t}")
     for t0, _, target in st.starts:
         n = sum(1 for t, _, g in st.starts if g == target and t0 <= t < t0 + m.RATE_WINDOW)
         if n > m.RATE:
@@ -143,8 +173,10 @@ def invariants(s: m.Sim, horizon: int) -> list[str]:
             end = next(
                 (tt for tt, stt in st.jobs[jid].history if tt >= t and stt in m.TERMINAL), None
             )
-            if end is None or end > t + m.LEASE + m.RECONCILE:
+            if end is None or end > t + m.STOP_BOUND:
                 bad.append(f"I6 cancel {jid} at {t} ended at {end}")
+            if any(e[0] == "job.work" and e[2] == jid and e[1] >= t for e in st.events):
+                bad.append(f"I6 cancel {jid} at {t}: work started afterwards")
     # I7
     slots: dict[str, int] = {}
     ticks: dict[tuple[str, int], int] = {}
@@ -167,6 +199,21 @@ def invariants(s: m.Sim, horizon: int) -> list[str]:
             want = 1 if j.status == "succeeded" else 0
             if n != want:
                 bad.append(f"I8 {j.id} ({j.status}) has {n} children for {child}")
+    # I9
+    for target, tr in st.revoked.items():
+        for j in st.jobs.values():
+            if j.target != target:
+                continue
+            state = [x for tt, x in j.history if tt < tr]
+            if j.created >= tr or (state and state[-1] in m.TERMINAL):
+                continue
+            end = next((tt for tt, x in j.history if tt >= tr and x in m.TERMINAL), None)
+            if end is None or end > tr + m.STOP_BOUND:
+                bad.append(f"I9 {j.id} of revoked {target} (at {tr}) ended at {end}")
+        for e in st.events:
+            after = e[0] in ("job.work", "job.renewed", "job.started") and e[1] >= tr
+            if after and st.jobs[e[2]].target == target:
+                bad.append(f"I9 {e[0]} {e[2]} at {e[1]} after revocation of {target} at {tr}")
     return bad
 
 
@@ -231,6 +278,7 @@ def check_faults(weaken: dict) -> tuple[list[str], int]:
         try:
             s.run(FX_HORIZON)
             bad = invariants(s, FX_HORIZON)
+            _record("FX", s, weaken)
         except Exception as exc:  # a mutation may break the model; that counts as a detection
             bad = [f"error {type(exc).__name__}"]
         failures += [f"FX {plan}: {b}" for b in bad]
@@ -255,6 +303,7 @@ def check_cancellation(weaken: dict) -> tuple[list[str], int]:
         try:
             s.run(60)
             bad = invariants(s, 60)
+            _record("CS", s, weaken)
         except Exception as exc:
             bad = [f"error {type(exc).__name__}"]
         failures += [f"CS t={t} {extra}: {b}" for b in bad]
@@ -279,9 +328,77 @@ def check_schedules(weaken: dict) -> tuple[list[str], int]:
         try:
             s.run(90)
             bad = invariants(s, 90)
+            _record("SR", s, weaken)
         except Exception as exc:
             bad = [f"error {type(exc).__name__}"]
         failures += [f"SR {start}+{length} x{copies}: {b}" for b in bad]
+    return failures, n
+
+
+# -- QF (F-089) -------------------------------------------------------------------------------
+
+
+def check_full_queue(weaken: dict) -> tuple[list[str], int]:
+    failures: list[str] = []
+    n = 0
+    for crash_at, dup, workers in itertools.product(range(8), (False, True), (2, 3)):
+        n += 1
+        s = m.Sim(weaken=dict(weaken), workers=workers)
+        for i in range(m.QUEUE_BOUND + 2):  # more than the bound: the last ones are refused
+            s.at(
+                0,
+                "submit",
+                f"p{i}.example",
+                f"p{i}",
+                {
+                    "work": 3,
+                    "plan": ["transient", "ok"],
+                    "triggers": (f"c{i}.example", "d.example"),
+                },
+            )
+        for t in range(1, 30):  # repeated pressure: refused while full, accepted when room
+            s.at(t, "submit", f"x{t}.example", f"x{t}")
+        for w in range(workers):
+            s.at(crash_at, "crash", f"W{w + 1}")
+        if dup:
+            s.at(crash_at + 1, "duplicate")
+        try:
+            s.run(200)
+            bad = invariants(s, 200)
+            answers = {x[3] for x in s.log if x[1] == "submit"}
+            if "queue-full" not in answers:
+                bad.append("QF no backpressure: nothing was refused")
+            _record("QF", s, weaken)
+        except Exception as exc:
+            bad = [f"error {type(exc).__name__}"]
+        failures += [f"QF crash@{crash_at} dup={dup} workers={workers}: {b}" for b in bad]
+    return failures, n
+
+
+# -- ST (F-090) -------------------------------------------------------------------------------
+
+
+def check_stop_timing(weaken: dict) -> tuple[list[str], int]:
+    failures: list[str] = []
+    n = 0
+    for t, extra in itertools.product(range(21), ("alone", "stall", "crash")):
+        n += 1
+        s = m.Sim(weaken=dict(weaken), workers=2)
+        s.at(0, "submit", "a.example", "k1", {"work": 12, "triggers": ("c.example",)})
+        s.at(0, "submit", "a.example", "k2", {"work": 2, "plan": ["transient", "ok"]})
+        s.at(0, "submit", "b.example", "k3", {"work": 4})
+        if extra == "stall":
+            s.at(max(0, t - 1), "stall", "W1", 6)
+        if extra == "crash":
+            s.at(max(0, t - 1), "crash", "W1")
+        s.at(t, "revoke", "a.example")
+        try:
+            s.run(80)
+            bad = invariants(s, 80)
+            _record("ST", s, weaken)
+        except Exception as exc:
+            bad = [f"error {type(exc).__name__}"]
+        failures += [f"ST t={t} {extra}: {b}" for b in bad]
     return failures, n
 
 
@@ -298,7 +415,24 @@ def run_cases(weaken: dict) -> dict[str, str]:
     return out
 
 
-PROPERTIES = {"FX": check_faults, "CS": check_cancellation, "SR": check_schedules}
+PROPERTIES = {
+    "FX": check_faults,
+    "CS": check_cancellation,
+    "SR": check_schedules,
+    "QF": check_full_queue,
+    "ST": check_stop_timing,
+}
+GOLDEN = HERE / "golden.json"
+
+
+def golden_digests() -> dict[str, str]:
+    """Run the unmutated properties and cases and return their replay digests."""
+    DIGESTS.clear()
+    for fn in PROPERTIES.values():
+        fn({})
+    out = {name: h.hexdigest() for name, h in sorted(DIGESTS.items())}
+    cases = hashlib.sha256(repr(sorted(run_cases({}).items())).encode()).hexdigest()
+    return {"cases": cases, **out}
 
 
 def evaluate(weaken: dict) -> tuple[list[str], list[str], dict[str, int]]:
@@ -401,13 +535,21 @@ def main(argv: list[str]) -> int:
     if argv[1:] == ["--markdown"]:
         sys.stdout.write(matrix())
         return 0
+    if argv[1:] == ["--golden"]:
+        print(json.dumps(golden_digests(), indent=1, sort_keys=True))
+        return 0
+    if argv[1:] == ["--update-golden"]:
+        GOLDEN.write_text(json.dumps(golden_digests(), indent=1, sort_keys=True) + "\n")
+        print(f"wrote {GOLDEN.name}")
+        return 0
     cf, pf, counts = evaluate({})
     print(f"cases: {len(c.CASES) - len(cf)}/{len(c.CASES)} as expected")
     for i in cf:
         print("FAIL case", i)
     print(
         f"properties: FX {counts['FX']} fault plans, CS {counts['CS']} cancellation runs, "
-        f"SR {counts['SR']} scheduler outages: {len(pf)} invariant violations"
+        f"SR {counts['SR']} scheduler outages, QF {counts['QF']} full-queue runs, "
+        f"ST {counts['ST']} stop-timing runs: {len(pf)} invariant violations"
     )
     for f in pf[:10]:
         print("FAIL", f)
@@ -442,6 +584,14 @@ def main(argv: list[str]) -> int:
         f"committed case-matrix.md current: {committed == current}"
     )
     ok = ok and same and committed == current
+    replays = {run_seeded(s, "--golden") for s in ("0", "1")}
+    want = GOLDEN.read_text(encoding="utf-8") if GOLDEN.exists() else ""
+    replay_ok = len(replays) == 1 and json.loads(replays.pop()) == json.loads(want or "{}")
+    print(
+        "golden replay: digests identical under hash seeds 0 and 1 and equal to golden.json: "
+        f"{replay_ok}"
+    )
+    ok = ok and replay_ok
     print(f"WP-015 durable job check: {'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1
 

@@ -198,10 +198,12 @@ jobs:
           uv run --project ../backend ruff check "$a"
           uv run --project ../backend ruff format --check "$a"
 
-      - name: WP-015 durable job discovery matrix (COORD-20261224-PO-003; offline)
+      - name: WP-015 durable job discovery matrix (COORD-20261224-PO-003, PO-007 corrections; offline)
         run: |
           set -euo pipefail
           a=../docs/architecture/wp-015-evidence
+          # PO-007 F-089/F-090 reproductions: the corrected model must equal the recorded after log
+          python3 -I -B "$a/po007_regressions.py" | cmp - <(tail -n +2 "$a/logs/po007-after.txt")
           python3 -I -B "$a/check_wp015.py"
           PYTHONIOENCODING=cp1252 python3 -s -B "$a/check_wp015.py" --markdown | cmp - "$a/case-matrix.md"
           uv run --project ../backend ruff check "$a"

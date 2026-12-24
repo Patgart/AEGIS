@@ -487,9 +487,9 @@ def jc23(w: dict) -> str:
     "JC-24",
     "CORE-007 RSK-024",
     "negative",
-    "Cancellation while the worker is stalled: cancelled at lease expiry; the stale return "
-    "publishes nothing",
-    "J1 cancelling@2 cancelled@4; results none; stale commits 0",
+    "Cancellation while the worker is stalled: cancelled by the next reconciliation without "
+    "the worker (F-090 stop bound); the stale return publishes nothing",
+    "J1 cancelling@2 cancelled@2; results none; stale commits 0",
 )
 def jc24(w: dict) -> str:
     s = sim(w)
@@ -506,7 +506,8 @@ def jc24(w: dict) -> str:
     "JC-25",
     "CORE-007 SEC-008",
     "negative",
-    "Cancellation request in the same tick as the final commit: the commit sees it; no result",
+    "Cancellation request in the tick of the final commit: the stop check before that tick of "
+    "work sees it; no result",
     "J1 cancelled; results none",
 )
 def jc25(w: dict) -> str:
@@ -539,7 +540,7 @@ def jc26(w: dict) -> str:
     "JC-27",
     "CORE-007 RSK-027",
     "negative",
-    "Scope revoked during the run: the commit recheck refuses the result",
+    "Scope revoked during the run: the next stop check ends the job; no result",
     "J1 failed scope-stopped; results none",
 )
 def jc27(w: dict) -> str:
@@ -555,16 +556,200 @@ def jc27(w: dict) -> str:
     "JC-28",
     "CORE-007 RSK-024",
     "failure",
-    "Stale worker returns on its final tick: the commit itself is fenced and refused; the new "
-    "holder publishes the only result",
-    "commit refused token 1 at 10; results J1@12 token 2",
+    "Stale worker returns on its final tick: its stop check (renewal) is fenced and refused "
+    "before any work; the new holder publishes the only result",
+    "renewal refused token 1 at 10; commits refused 0; results J1@12 token 2",
 )
 def jc28(w: dict) -> str:
     s = sim(w, workers=2)
     s.at(0, "submit", "a.example", "k1", {"work": 2})
     s.at(2, "stall", "W1", 8)
     s.run(30)
-    refused = [e for e in s.store.events if e[0] == "job.commit_refused"]
-    shown = ", ".join(f"token {e[3]} at {e[1]}" for e in refused) or "none"
+    renew = [e for e in s.store.events if e[0] == "job.renew_refused"]
+    shown = ", ".join(f"token {e[3]} at {e[1]}" for e in renew) or "none"
+    commits = [e for e in s.store.events if e[0] == "job.commit_refused"]
     tokens = ",".join(str(k) for _, _, _, k in s.store.results)
-    return f"commit refused {shown}; results {results(s)} token {tokens}"
+    return (
+        f"renewal refused {shown}; commits refused {len(commits)}; results {results(s)} "
+        f"token {tokens}"
+    )
+
+
+# -- DEV-090 (COORD-20261224-PO-007): F-089 reserved capacity, F-090 bounded stop ---------------
+
+
+def _full_store(w: dict) -> tuple[m.Store, int, list[str]]:
+    """F-089 reproduction (PO-007): submit and claim one job at tick 0, then fill the queue."""
+    st = m.Store(dict(w))
+    st.submit(0, "a.example", "k0")
+    token = st.claim("J1", 0)
+    answers = [st.submit(0, f"t{i}.example", f"k{i}")[0] for i in range(1, 5)]
+    return st, token or 0, answers
+
+
+@case(
+    "JC-29",
+    "SEC-008 RSK-027 CORE-007",
+    "negative",
+    "F-089: a transient commit of a running job while the queue is full returns it to its "
+    "reserved slot; the queue never exceeds the bound",
+    "submissions created,created,created,queue-full; commit retry; queued 4/4; unfinished 4",
+)
+def jc29(w: dict) -> str:
+    st, token, answers = _full_store(w)
+    st.jobs["J1"].plan = ["transient", "ok"]
+    answer = st.commit("J1", token, 1, "transient")
+    return (
+        f"submissions {','.join(answers)}; commit {answer}; queued {st.queued()}/"
+        f"{m.QUEUE_BOUND}; unfinished {st.unfinished()}"
+    )
+
+
+@case(
+    "JC-30",
+    "SEC-008 RSK-027 CORE-007",
+    "negative",
+    "F-089: a lease expiring at LEASE while the queue is full is returned to its reserved slot; "
+    "the queue never exceeds the bound",
+    "submissions created,created,created,queue-full; J1 queued lease-expired; queued 4/4",
+)
+def jc30(w: dict) -> str:
+    st, _token, answers = _full_store(w)
+    st.reconcile(m.LEASE, m.Broker())
+    j = st.jobs["J1"]
+    return (
+        f"submissions {','.join(answers)}; J1 {j.status} {j.problem}; queued {st.queued()}/"
+        f"{m.QUEUE_BOUND}"
+    )
+
+
+@case(
+    "JC-31",
+    "CORE-007 RSK-024",
+    "negative",
+    "Commit fencing in the commit transaction itself: a superseded token is refused, the "
+    "current holder commits the only result",
+    "old token stale; new token succeeded; results J1 token 2",
+)
+def jc31(w: dict) -> str:
+    st = m.Store(dict(w))
+    st.submit(0, "a.example", "k1")
+    old = st.claim("J1", 0) or 0
+    st.reconcile(m.LEASE, m.Broker())  # lease expired: back to the queue (attempt spent)
+    new = st.claim("J1", st.jobs["J1"].not_before) or 0
+    a = st.commit("J1", old, st.jobs["J1"].not_before + 1, "ok")
+    b = st.commit("J1", new, st.jobs["J1"].not_before + 1, "ok")
+    tokens = ",".join(str(k) for _, _, _, k in st.results)
+    return f"old token {a}; new token {b}; results J1 token {tokens}"
+
+
+@case(
+    "JC-32",
+    "CORE-007 SEC-008 RSK-027",
+    "negative",
+    "F-090 (PO-007 reproduction): 30 ticks of work claimed at 0, scope revoked at 1, renewals "
+    "at 1 to 15: the first renewal stops the job, later ones are refused, no result",
+    "renew@1 scope-stopped; renew@2..15 stale x14; J1 failed scope-stopped@1; commit@16 stale; "
+    "results none",
+)
+def jc32(w: dict) -> str:
+    st = m.Store(dict(w))
+    st.submit(0, "a.example", "k1", work=30)
+    token = st.claim("J1", 0) or 0
+    st.revoked["a.example"] = 1
+    answers = [st.renew("J1", token, t) for t in range(1, 16)]
+    rest = set(answers[1:])
+    commit = st.commit("J1", token, 16, "ok")
+    j = st.jobs["J1"]
+    end = next((t for t, x in j.history if x in m.TERMINAL), None)
+    return (
+        f"renew@1 {answers[0]}; renew@2..15 {'/'.join(sorted(rest))} x{len(answers) - 1}; "
+        f"J1 {j.status} {j.problem}@{end}; commit@16 {commit}; "
+        f"results {','.join(r[0] for r in st.results) or 'none'}"
+    )
+
+
+@case(
+    "JC-33",
+    "CORE-007 SEC-008 RSK-027",
+    "failure",
+    "F-090: revocation while the holder is stalled: the reconciler stops the job without the "
+    "worker within STOP_BOUND; no work after the revocation; the returning worker is refused",
+    "J1 failed scope-stopped@4; work after revoke 0; renewal refused at 9; results none",
+)
+def jc33(w: dict) -> str:
+    s = sim(w, workers=1)
+    s.at(0, "submit", "a.example", "k1", {"work": 12})
+    s.at(2, "stall", "W1", 7)
+    s.at(3, "revoke", "a.example")
+    s.run(30)
+    j = s.store.jobs["J1"]
+    end = next((t for t, x in j.history if x in m.TERMINAL), None)
+    work = [e for e in s.store.events if e[0] == "job.work" and e[1] >= 3]
+    refused = ",".join(str(e[1]) for e in s.store.events if e[0] == "job.renew_refused")
+    return (
+        f"J1 {j.status} {j.problem}@{end}; work after revoke {len(work)}; "
+        f"renewal refused at {refused or 'none'}; results {results(s)}"
+    )
+
+
+@case(
+    "JC-34",
+    "CORE-007 SEC-008",
+    "negative",
+    "Race: cancellation lands after the last stop check and before the commit transaction; "
+    "the commit recheck refuses the result",
+    "commit cancelled; J1 cancelled; results none",
+)
+def jc34(w: dict) -> str:
+    s = sim(w)
+    s.at(0, "submit", "a.example", "k1", {"work": 2})
+    s.race(2, "J1", "cancel", "J1")
+    s.run(20)
+    j = s.store.jobs["J1"]
+    seen = (
+        "cancelled" if any(e[0] == "job.cancelled" and e[1] == 2 for e in s.store.events) else "?"
+    )
+    return f"commit {seen}; J1 {j.status}; results {results(s)}"
+
+
+@case(
+    "JC-35",
+    "CORE-007 SEC-008 RSK-027",
+    "negative",
+    "Race: scope revoked after the last stop check and before the commit transaction; the "
+    "commit recheck refuses the result",
+    "J1 failed scope-stopped; results none",
+)
+def jc35(w: dict) -> str:
+    s = sim(w)
+    s.at(0, "submit", "a.example", "k1", {"work": 2})
+    s.race(2, "J1", "revoke", "a.example")
+    s.run(20)
+    j = s.store.jobs["J1"]
+    return f"J1 {j.status} {j.problem}; results {results(s)}"
+
+
+@case(
+    "JC-36",
+    "CORE-006 SEC-008 RSK-027",
+    "failure",
+    "Backpressure with repeated triggers: parents succeed while the queue is full; their "
+    "trigger rows wait durably and each child is admitted exactly once",
+    "children 4 (one per trigger); trigger rows left 0; max queued 4; all terminal",
+)
+def jc36(w: dict) -> str:
+    s = sim(w, workers=2)
+    for i in range(4):
+        s.at(0, "submit", f"p{i}.example", f"p{i}", {"work": 3, "triggers": (f"c{i}.example",)})
+    for t in range(1, 12):
+        s.at(t, "submit", f"x{t}.example", f"x{t}")
+    s.at(4, "duplicate")
+    s.run(120)
+    kids = sum(j.origin == "triggered" for j in s.store.jobs.values())
+    peak = max(q for _, _, q in s.trace)
+    done = all(j.status in m.TERMINAL for j in s.store.jobs.values())
+    return (
+        f"children {kids} (one per trigger); trigger rows left {len(s.store.triggers)}; "
+        f"max queued {peak}; {'all terminal' if done else 'not all terminal'}"
+    )

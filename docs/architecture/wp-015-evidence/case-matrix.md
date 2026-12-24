@@ -28,40 +28,51 @@ Synthetic, offline: no broker, no worker process, no target. Kinds: positive, fa
 | JC-21 | CORE-006 | negative | No trigger on cancellation | `J1 cancelled; children 0` | as expected |
 | JC-22 | CORE-007 | negative | ADR-014 cancellation table: queued, running, cancelling, cancelled, succeeded | `202 cancelled; 202 cancelling; 202 cancelling; 202 cancelled; 409 job-finished` | as expected |
 | JC-23 | CORE-007 RSK-024 | negative | Cancellation during the run: the worker sees it at its next renewal (the same tick); no result | `J1 cancelling@2 cancelled@2; results none` | as expected |
-| JC-24 | CORE-007 RSK-024 | negative | Cancellation while the worker is stalled: cancelled at lease expiry; the stale return publishes nothing | `J1 cancelling@2 cancelled@4; results none; stale commits 0` | as expected |
-| JC-25 | CORE-007 SEC-008 | negative | Cancellation request in the same tick as the final commit: the commit sees it; no result | `J1 cancelled; results none` | as expected |
+| JC-24 | CORE-007 RSK-024 | negative | Cancellation while the worker is stalled: cancelled by the next reconciliation without the worker (F-090 stop bound); the stale return publishes nothing | `J1 cancelling@2 cancelled@2; results none; stale commits 0` | as expected |
+| JC-25 | CORE-007 SEC-008 | negative | Cancellation request in the tick of the final commit: the stop check before that tick of work sees it; no result | `J1 cancelled; results none` | as expected |
 | JC-26 | CORE-007 RSK-027 | negative | Scope revoked while queued: refused at the claim, failed scope-stopped, never started | `J1 failed scope-stopped; starts 0; results none` | as expected |
-| JC-27 | CORE-007 RSK-027 | negative | Scope revoked during the run: the commit recheck refuses the result | `J1 failed scope-stopped; results none` | as expected |
-| JC-28 | CORE-007 RSK-024 | failure | Stale worker returns on its final tick: the commit itself is fenced and refused; the new holder publishes the only result | `commit refused token 1 at 10; results J1@12 token 2` | as expected |
+| JC-27 | CORE-007 RSK-027 | negative | Scope revoked during the run: the next stop check ends the job; no result | `J1 failed scope-stopped; results none` | as expected |
+| JC-28 | CORE-007 RSK-024 | failure | Stale worker returns on its final tick: its stop check (renewal) is fenced and refused before any work; the new holder publishes the only result | `renewal refused token 1 at 10; commits refused 0; results J1@12 token 2` | as expected |
+| JC-29 | SEC-008 RSK-027 CORE-007 | negative | F-089: a transient commit of a running job while the queue is full returns it to its reserved slot; the queue never exceeds the bound | `submissions created,created,created,queue-full; commit retry; queued 4/4; unfinished 4` | as expected |
+| JC-30 | SEC-008 RSK-027 CORE-007 | negative | F-089: a lease expiring at LEASE while the queue is full is returned to its reserved slot; the queue never exceeds the bound | `submissions created,created,created,queue-full; J1 queued lease-expired; queued 4/4` | as expected |
+| JC-31 | CORE-007 RSK-024 | negative | Commit fencing in the commit transaction itself: a superseded token is refused, the current holder commits the only result | `old token stale; new token succeeded; results J1 token 2` | as expected |
+| JC-32 | CORE-007 SEC-008 RSK-027 | negative | F-090 (PO-007 reproduction): 30 ticks of work claimed at 0, scope revoked at 1, renewals at 1 to 15: the first renewal stops the job, later ones are refused, no result | `renew@1 scope-stopped; renew@2..15 stale x14; J1 failed scope-stopped@1; commit@16 stale; results none` | as expected |
+| JC-33 | CORE-007 SEC-008 RSK-027 | failure | F-090: revocation while the holder is stalled: the reconciler stops the job without the worker within STOP_BOUND; no work after the revocation; the returning worker is refused | `J1 failed scope-stopped@4; work after revoke 0; renewal refused at 9; results none` | as expected |
+| JC-34 | CORE-007 SEC-008 | negative | Race: cancellation lands after the last stop check and before the commit transaction; the commit recheck refuses the result | `commit cancelled; J1 cancelled; results none` | as expected |
+| JC-35 | CORE-007 SEC-008 RSK-027 | negative | Race: scope revoked after the last stop check and before the commit transaction; the commit recheck refuses the result | `J1 failed scope-stopped; results none` | as expected |
+| JC-36 | CORE-006 SEC-008 RSK-027 | failure | Backpressure with repeated triggers: parents succeed while the queue is full; their trigger rows wait durably and each child is admitted exactly once | `children 4 (one per trigger); trigger rows left 0; max queued 4; all terminal` | as expected |
 
 ## Requirement trace
 
 | Requirement | Positive | Failure | Negative | Properties | Counterexamples |
 |---|---|---|---|---|---|
-| CORE-006 | 3 | 4 | 4 | FX SR | 7 |
-| CORE-007 | 3 | 9 | 6 | FX CS | 11 |
-| SEC-008 | 0 | 2 | 6 | FX | 10 |
-| RSK-024 | 0 | 9 | 2 | FX CS SR | 8 |
-| RSK-027 | 0 | 0 | 5 | FX | 5 |
+| CORE-006 | 3 | 5 | 4 | FX SR QF | 9 |
+| CORE-007 | 3 | 10 | 12 | FX CS QF ST | 15 |
+| SEC-008 | 0 | 4 | 11 | FX QF ST | 17 |
+| RSK-024 | 0 | 9 | 3 | FX CS SR | 9 |
+| RSK-027 | 0 | 2 | 9 | FX QF ST | 11 |
 
 ## Counterexamples (mutations)
 
 | Switch | Weakened rule | Cases that fail | Property violations |
 |---|---|---|---|
-| `no_fencing` | J3: commit accepts a stale token or an expired lease | JC-07 | 32 |
-| `broker_authoritative` | J1/J5: no re-dispatch; the broker message is the only record | JC-03, JC-06, JC-07, JC-08, JC-09, JC-10, JC-13, JC-14, JC-15, JC-16, JC-17, JC-19, JC-28 | 17485 |
-| `no_lease_expiry` | J5: expired leases are never returned to the queue | JC-03, JC-07, JC-08, JC-24, JC-28 | 308 |
+| `no_fencing` | J3: commit accepts a stale token or an expired lease | JC-31 | 32 |
+| `broker_authoritative` | J1/J5: no re-dispatch; the broker message is the only record | JC-03, JC-06, JC-07, JC-08, JC-09, JC-10, JC-13, JC-14, JC-15, JC-16, JC-17, JC-19, JC-28, JC-36 | 17313 |
+| `no_lease_expiry` | J5: expired leases are never returned to the queue | JC-03, JC-07, JC-08, JC-28, JC-30, JC-31 | 330 |
 | `no_dedup` | J2: submissions do not check the dedup key | JC-02 | 0 |
-| `catch_up_all` | J8: every missed schedule slot is submitted after an outage | JC-16 | 979 |
-| `no_cancel_recheck` | J4: the commit ignores a cancellation request | JC-25 | 5 |
-| `no_scope_recheck` | J4: the commit ignores the scope guard | JC-27 | 4 |
+| `catch_up_all` | J8: every missed schedule slot is submitted after an outage | JC-16 | 1145 |
+| `no_cancel_recheck` | J4: the commit ignores a cancellation request | JC-34 | 0 |
+| `no_scope_recheck` | J4: the commit ignores the scope guard | JC-35 | 0 |
 | `unbounded_retry` | J6: no attempt limit | JC-10 | 0 |
-| `no_backoff` | J6: a retry is due at once | JC-03, JC-07, JC-08, JC-09, JC-28 | 2905 |
-| `no_jitter` | J6/J8: no jitter on retries and schedules | JC-03, JC-07, JC-08, JC-09, JC-15, JC-28 | 32808 |
-| `unbounded_queue` | J1/J7: on-demand submissions are never refused | JC-12 | 0 |
-| `no_concurrency_limit` | J7: claims ignore the running bound | JC-13 | 2156 |
-| `no_rate_limit` | J7: claims ignore the per-target rate | JC-14 | 11767 |
-| `trigger_on_failure` | J9: dependants are triggered by failure and cancellation too | JC-10, JC-21 | 446 |
-| `trigger_not_durable` | J9: triggers are submitted directly and lost when the queue is full | JC-20 | 0 |
-| `redelivery_reexecutes` | J3: a claim does not check that the job is still queued | JC-04 | 619 |
-| `ack_before_commit_lost` | J1: a worker crash after claim loses the job (no lease expiry) | JC-03, JC-07, JC-08, JC-24, JC-28 | 308 |
+| `no_backoff` | J6: a retry is due at once | JC-03, JC-07, JC-08, JC-09, JC-28 | 3103 |
+| `no_jitter` | J6/J8: no jitter on retries and schedules | JC-03, JC-07, JC-08, JC-09, JC-15, JC-28 | 32810 |
+| `unbounded_queue` | J1/J7: on-demand submissions are never refused | JC-12, JC-29, JC-30, JC-36 | 5640 |
+| `no_concurrency_limit` | J7: claims ignore the running bound | JC-13 | 2344 |
+| `no_rate_limit` | J7: claims ignore the per-target rate | JC-14 | 11904 |
+| `trigger_on_failure` | J9: dependants are triggered by failure and cancellation too | JC-10, JC-21 | 440 |
+| `trigger_not_durable` | J9: triggers are submitted directly and lost when the queue is full | JC-20 | 123 |
+| `redelivery_reexecutes` | J3: a claim does not check that the job is still queued | JC-04, JC-36 | 1120 |
+| `ack_before_commit_lost` | J1: a worker crash after claim loses the job (no lease expiry) | JC-03, JC-07, JC-08, JC-28, JC-30, JC-31 | 330 |
+| `no_reservation` | J1/J7 (F-089): admission counts only queued jobs; retries can overfill | JC-29, JC-30 | 1108 |
+| `no_renew_stop` | J3 (F-090): a renewal ignores the scope guard; a revoked job keeps running | JC-32 | 30 |
+| `no_reconcile_stop` | J5/J10 (F-090): no store-side stop; only renewals and commits stop jobs | JC-24, JC-33 | 237 |
