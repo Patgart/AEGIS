@@ -62,6 +62,11 @@ from urllib.parse import urlsplit
 import policy_model as pm
 
 _OUTBOUND = Path(__file__).resolve().parents[1] / "wp-007-evidence" / "client" / "outbound.py"
+if not _OUTBOUND.is_file():  # PO-001: a copy without the WP-007 rule must fail clearly
+    raise ImportError(
+        f"scope_model needs the WP-007 address rule {_OUTBOUND}; copy docs/architecture/"
+        "wp-007-evidence/client/outbound.py with wp-014-evidence"
+    )
 _spec = importlib.util.spec_from_file_location("wp007_outbound", _OUTBOUND)
 if _spec is None or _spec.loader is None:
     raise ImportError(_OUTBOUND)

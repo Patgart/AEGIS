@@ -1,4 +1,4 @@
-# python3 -I -B docs/architecture/wp-014-evidence/check_wp014.py (Python 3.13.18, 2026-12-24T08:51Z, working tree for DEV-087)
+# python3 -I -B docs/architecture/wp-014-evidence/check_wp014.py (Python 3.13.18, 2026-12-24T08:59Z, DEV-087 tested tree)
 cases: 72/72 as expected
 properties: PP1/PP2 5219 policy sequences, SG1 360 stop schedules, SG2 1085 destination runs, SG3 15 discovery sets, SG4 2000 capacity schedules: 0 violations
 trace CORE-002: 5 positive, 3 negative, 3 conflict

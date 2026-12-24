@@ -33,6 +33,11 @@ In the probe, "resolutions" and "dials" count the whole job: for the two redirec
 is the first (connect) step; the refused redirect adds none (SC-25 asserts this for 13
 redirects). The before tree has no dial counter ("not counted").
 
+`scope_model.py` imports the WP-007 address rule from
+`docs/architecture/wp-007-evidence/client/outbound.py`; a copy of `wp-014-evidence` without
+that file stops at import with an error naming it (the PO's first staging in PO-001 omitted
+it). Copy `docs/architecture` whole, as `git archive` above does.
+
 The determinism check runs the generator in children with `-s -B`, an environment holding only
 `PYTHONHASHSEED` and `PYTHONIOENCODING` (F-085 pattern), and compares seeds 0 and 1. CI runs
 the same in the "WP-014 policy precedence and active scope guard" step.
