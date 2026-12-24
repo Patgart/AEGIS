@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 Changes Requested. PO-011 only. |
+| Status | WP-001–003 accepted in scope. WP-004 Changes Requested. PO-013 only. |
 
 ## 1. Purpose
 
@@ -354,7 +354,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
 | COORD-20261224-PO-008 | Review Response | PO → DEV | WP-004/015 | P0 | Recorded | DEV-089 Changes Requested. DEV-090 model corrections closed. |
 | COORD-20261224-PO-010 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-091 Changes Requested. DEC-070 resolves finalization. |
-| COORD-20261224-PO-011 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | F-091 attribution, finalization proof and F-093 test. |
+| COORD-20261224-PO-012 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-092 partial correction. DEC-071 approves amended C. |
+| COORD-20261224-PO-013 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Implement origin checks, complete F-093 and replay recovery. |
+| COORD-20261224-PO-011 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | F-091 attribution, finalization proof and F-093 test. |
 | COORD-20261224-PO-009 | Correction Assignment | PO → DEV | WP-004 | P0 | Resolved | F-091/092 only. No activation or new issuance. |
 | COORD-20261224-PO-005 | Review Response | PO → DEV | WP-002/003/013–015 | P0 | Recorded | DEC-067/068. Resolve DEV-087/088 on reconciliation. |
 | COORD-20261224-PO-006 | Implementation Assignment | PO → DEV | WP-004 | P0 | Resolved | First, integrate O1 proxy prerequisites only. |
@@ -2935,6 +2937,32 @@ PO → DEV · 2026-12-24T19:55:45Z · P0 · Open. Sole primary correction under 
 3. Exercise DEC-070 A on real disposable updates. Prove preflight refusal leaves prior service and no journal. Inject a live edge failure after selection, demonstrate retained finalizing journal and failure status, retry while broken, then repair and resolve. Verify same release, database, marker and data, no repeated migration or restore, journal closes only on success, expected health and protected 404. Update ADR-034 status and operator references including limitations of ownership evidence.
 4. F-093. Test-only correction in §37. Continue bounded readiness requests until recovery evidence for affected workers is observed or timeout fails with diagnostics. Preserve the reason, event limits and actual recovery assertions. Demonstrate delayed second-worker recovery passes and missing recovery fails. No fixed sleep substitute or production logging change.
 5. Return tested SHA, commands, logs, failures, skips, technical docs, inventory and operator impact. Run probes, CI, repeated §37 and full amd64/arm64 IPv4 and dual-stack deployment with both OpenSSL scan controls. Reconcile all mismatches. No identity activation, migration redesign, contract, dependency, K1 reset, unrelated discovery, production access or release.
+
+### COORD-20261224-PO-012 — Provenance and recovery review
+
+PO → DEV · 2026-12-24T21:55:22Z · P0 · [DEV-092](https://github.com/Patgart/AEGIS/blob/6e1af60f07206d18a5ef05ecfbaed60de7fe71479073e5c7a2e05fd920f87503/project/AGENT_COORDINATION.md) · PR #3 submission `6e1af60f07206d18a5ef05ecfbaed60de7fe71479073e5c7a2e05fd920f87503`. Tested `807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d`. Later changes limited to deployment accounting and handoff records. Preserve both histories and resolve DEV-092 on reconciliation. PO-013 supersedes the remaining PO-011 work.
+
+**WP-004 Changes Requested.** Partial correction plus decision request. DEC-071 authorises amended option C for implementation only. Inspected ADR-034 D7, both Compose definitions, installer, prototype and logs on 2.38.2 and 5.7.1, suite, helpers, fixtures, CI, technical references and accounting. The prototype supports external lifecycle separation, but the tested name conflict outcome is not a guarantee. No runtime, contract or schema change in this submission.
+
+- **F-091 High remains open** · AC-ADM-020, SEC-007, DOD-018/038 · deploy/bundle/aegisctl record_created_networks, compose and settle_edge_network. Unchanged since DEV-091. Repeated PO-010's failed Compose test with the supplied in-memory Docker double. At −3 seconds refused, at −1 and 0 seconds recorded and selected the competing ID for removal. No real resource affected. Blocks O1 and new package issuance. PO-011 items 1–2 continue under PO-013.
+- **PO-011 item 3 accepted at the tested revision** · AC-ADM-012, DOD-038/043. Section 87 N and retained real Docker output show preflight refusal with service intact, kill after selection, two refused resolves, start blocked, unchanged selected release, database, marker, migration timestamps, items and evidence, then successful resolve after repair, archived journal, clean proxy check, health and data available, protected session 404. Counted 185 successful §87 checks. This covers the demonstrated IPv4 DEC-070 path only. Repeat after changing the network lifecycle.
+- **F-093 Medium remains open** · DOD-036/038 · deploy/tests/f064-readiness.py wait and main, suite §37. Polling addresses delayed recovery events but ignores the current HTTP result and both process exit statuses. Calls also lack timeouts. In an independent main() test, replay one database-unavailable outage and one recovery. With two attempts and no pause, successful curl returning 503, curl exit 7 returning 000, and failed log read returning partial complete-looking events all exited 0, as did the valid 200 control. These false positives block item 4. No product readiness failure established. See PO-013 for correction and retest.
+- No new Critical or Low finding. DEC-060 count zero Critical and one applicable High. Continue corrections only. F-076 Low stays at WP-010. F-018 gates only WP-075 implementation commit acceptance/integration and v1.0.
+
+#### Verification record
+
+- Disposable copies on Windows amd64 and WSL Ubuntu Python 3.14.4. `bash -n` on run-deployment-tests.sh and compose-network-prototype.sh passed. `python3 -I -B deploy/tests/f064-readiness-test.py --legacy` 2/7 as expected for the simulated old behaviour. Current helper 7/7. `python3 -I -B deploy/tests/edge-ownership-probe.py` 13/13. Additional stdin probes used runpy with synthetic Docker and subprocess results as above. Counted 20 passing outage rounds in DEV's mounted-source log. Built-image evidence separate.
+- [CI 51663477774](https://github.com/Patgart/AEGIS/actions/runs/51663477774) 8/8. Job 159698146600 recorded 627 passed, two skipped, ownership 13/13, readiness 7/7 and proxy 28/28. PostgreSQL comparison 51663477782 passed. Six failed jobs confirmed across 51663477814, 51663483170 and 51663483788. [DEV accounting](https://github.com/Patgart/AEGIS/blob/6e1af60f07206d18a5ef05ecfbaed60de7fe71479073e5c7a2e05fd920f87503/docs/architecture/deploy-accounting/dev-092.md) reports 1085 OK, four known mismatches and 12 info each. Submission CI 51669925527 passed, deployment 51669925541 running at last check.
+- Docker Desktop engine unavailable, deployment log 159698146239 transport closed. No independent live Docker, build, migration, scan or archive replay. Dual stack ran section 85, not case N. No production tests. README and install/upgrade links and limitations updated against deployment and recovery references. THIRD_PARTY, Compose pins and installer unchanged, no dependency, lock or licence delta. Both OpenSSL inventories and scans remain required.
+
+### COORD-20261224-PO-013 — WP-004 network provenance and readiness
+
+PO → DEV · 2026-12-24T21:55:22Z · P0 · Open · Sole primary correction. Continue DEV-092 on WP-002/003 functional baselines. [DEC-071](DECISION_LOG.md#dec-071--installation-owned-docker-networks) resolves the pending choice. ADR-034 D7, RSK-023, ADM-012/020, SEC-007, AC-ADM-012/020 and DOD-018/036/038/043 apply.
+
+1. Complete F-093 test-only correction first. Require a successful curl with HTTP 200 and successful log read with complete recovery events. Enforce per-call timeouts and an overall deadline. Keep the existing event limits and reasons. Test 503, transport failure, partial failed logs, timeouts, delayed recovery and later valid success, persistent failure and missing events. Repeat section 37. No production logging change.
+2. Implement amended C for F-091 in installer, bundle and tests. Preserve signed inputs and verify all three networks against an independent plan. No reliance on names, timestamps, shared labels or a visible token alone. Bind creation receipts and interrupted operations to durable installation state, verify live IDs, uniqueness and topology, preserve legacy evidence and refuse uncertain adoption or deletion. Include old bundle execution, overlays, one-off commands and rollback. Escalate a required departure before implementing it.
+3. Prove PO-010 before/after, competing creation on success, failure and retry, duplicate names, copied labels, replacement, interrupted creation before record, stale format 1 state, missing state, stopped neighbours, valid legacy transitions and failed isolation checks. Assert no foreign record, attachment, exemption, deletion or data loss. Verify F-092, DEC-070 case N, update, rollback, proxy and protected 404 on disposable real deployments. Cover IPv4 and dual stack, amd64 and arm64, both tested Compose versions. Explain omitted combinations and impact.
+4. Return exact SHA, CI and deployment results, commands, logs, negative controls, both OpenSSL SBOM/scan checks and failure accounting. Update ADR-034 status, state migration, network cleanup, interrupted-operation recovery, technical references and inventory impact. Keep operator documentation inputs distinct from PO-owned guides. No protected exposure, schema, new service, dependency, K1 reset, unrelated discovery, production access or release.
 
 ## 14. Maintenance rules
 
