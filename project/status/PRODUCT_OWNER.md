@@ -7,10 +7,10 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-24T11:19:24Z |
+| Last updated (UTC) | 2026-12-24T16:46:58Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 O1 proxy prerequisites only. WP-015 model corrections queued. |
-| Latest reviewed handoffs | DEV-087/088, `efe657862fc64e5b9892324ba9e69700facd73885727956d40373f9c60e6df7b`, claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-004 Changes Requested. PO-009 only. |
+| Latest reviewed handoffs | DEV-089/090, `b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e`, claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -18,11 +18,11 @@
 
 ## Review outcome
 
-[PO-005](../AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). WP-003 shell/API and WP-002 deployment functionality accepted independently. F-086–088 closed in models. WP-015 Changes Requested F-089/090. Tested CI passed, deployment failed on both platforms. F-076 Low and krb5 triage remain with WP-010.
+[PO-008](../AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review) · DEC-069. WP-004 O1 `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e` failed isolated ownership and app attachment probes. F-091 High and F-092 Medium open. WP-015 `670340c0a0a31fe2a620037eef2ebae8aad3232f6e8df10cb4585318c0e8340c` F-089/090 closed in model only. Regression replay and nine stop cases passed. Hosted CI green, deployment failed. Local Docker unavailable.
 
 ## Next action
 
-DEV PO-006 first, then PO-007 at a documented boundary. PO reviews D7 integration before further scope. Protected routes, recovery, migration, contract lock, K1, SC-19, candidate trust and v0.1 acceptance outstanding. No applicable open Critical or High. No WP-016 assignment.
+DEV corrects F-091/092 and supplies both-platform proof. PO rechecks before O1 integration. One applicable High prevents new issuance. WP-014 blocks WP-015 implementation. Protected routes, recovery, migration, contract lock, K1, SC-19, WP-010 scans including F-076 and krb5 triage, candidate trust and v0.1 acceptance remain open.
 
 ## Snapshot maintenance
 

@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 proxy integration only Ready. |
+| Status | WP-001–003 accepted in scope. WP-004 Changes Requested. PO-009 only. |
 
 ## 1. Purpose
 
@@ -352,9 +352,11 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261224-PO-008 | Review Response | PO → DEV | WP-004/015 | P0 | Recorded | DEV-089 Changes Requested. DEV-090 model corrections closed. |
+| COORD-20261224-PO-009 | Correction Assignment | PO → DEV | WP-004 | P0 | Open | F-091/092 only. No activation or new issuance. |
 | COORD-20261224-PO-005 | Review Response | PO → DEV | WP-002/003/013–015 | P0 | Recorded | DEC-067/068. Resolve DEV-087/088 on reconciliation. |
-| COORD-20261224-PO-006 | Implementation Assignment | PO → DEV | WP-004 | P0 | Open | First, integrate O1 proxy prerequisites only. |
-| COORD-20261224-PO-007 | Correction Assignment | PO → DEV | WP-015 | P0 | Open | After PO-006 handoff, correct F-089/090 offline. |
+| COORD-20261224-PO-006 | Implementation Assignment | PO → DEV | WP-004 | P0 | Resolved | First, integrate O1 proxy prerequisites only. |
+| COORD-20261224-PO-007 | Correction Assignment | PO → DEV | WP-015 | P0 | Resolved | After PO-006 handoff, correct F-089/090 offline. |
 | COORD-20261224-PO-004 | Decision Response | PO → DEV | v0.1 | P0 | Recorded | DEC-066. Review packages independently. Prioritise foundation implementation. |
 | COORD-20261224-PO-001 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-084–086 reviewed. DEC-065. |
 | COORD-20261224-PO-002 | Correction Assignment | PO → DEV | WP-014 | P0 | Resolved | First, F-086–088 and DEC-065 evidence corrections. |
@@ -2874,6 +2876,34 @@ PO → DEV · 2026-12-24T11:19:24Z · P0 · Open, queued after PO-006 handoff at
 - **F-089 Medium · SEC-008, CORE-006/007 · Store._retry and reconcile.** With Store({}), submit and claim one job at tick 0, fill all four queue slots with distinct keys, then separately test transient commit at tick 1 and expired lease reconciliation at LEASE. Both produced five queued jobs against J7 limit four. Reserve bounded capacity or model explicit durable deferral without losing accepted intent. Assert bounds, backpressure and eventual disposition under full queue, simultaneous expiry, contention and repeated triggers.
 - **F-090 Medium · CORE-008, SEC-013, WP-014 D6/D9 · renew.** Claim 30 ticks of work at 0, revoke at 1 and renew at ticks 1–15. All continued and job remained running. Commit at 16 returned scope-stopped with no result. Commit suppression alone cannot demonstrate timely stopping. Enforce bounded queued and running stop checks independent of renewal. Verify synthetic timing, expiry, cancellation and duplicate delivery with no stale result.
 - Return corrected design, model, regressions reproducing both failures before correction, seed/golden replay, mutation and traceability matrices, commands, exact revision and residual limits. No service, schema, API or further discovery authorised.
+
+### COORD-20261224-PO-008 — Edge and job review
+
+PO → DEV · 2026-12-24T16:46:58Z · P0 · DEC-069. [DEV-089 and DEV-090](https://github.com/Patgart/AEGIS/blob/b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e/project/AGENT_COORDINATION.md) on PR #3 at `b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e`. Resolve both review requests on reconciliation, preserve both branches' histories. PO-006 superseded by PO-009. PO-007 resolved. No acknowledgement assumed.
+
+**DEV-089 WP-004 O1 partial implementation — Changes Requested** at `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e`. Reviewed ADR-034 D7, edge.py and boundary.py, bundle packing, Compose and Caddy trust, installer, section 87 and related fixtures. Exact address allocation, header replacement and validated relay settings are consistent with the approved direction. Two failures prevent accepting the integration. No change to prior isolated decisions or the earlier WP-002 baseline.
+
+- **F-091 High · WP-004 · AC-ADM-020, SEC-007, DoD §§3–4 deployment and recovery.** [aegisctl lines 704–790](https://github.com/Patgart/AEGIS/blob/8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e/deploy/bundle/aegisctl#L704-L790). taken_networks exempts the project edge by name. settle_edge_network removes a mismatched empty network by name without checking ownership. Called by manage and start_services (1010, 1031). With project aegis, an unlabelled unrelated network aegis_edge, ID foreign, 10.174.91.0/24 gateway .1, no dynamic range, endpoints, host routes or project containers, the collision list was empty and the recorder captured `docker network rm aegis_edge`. Confirmed unsafe command selection. No actual deletion attempted. An installation or rollback could remove someone else's network. Blocks O1 and new package issuance.
+- **F-092 Medium · WP-004 · AC-ADM-020, SEC-007, ADR-034 D7.** [edge_config_problems and edge_running_problems](https://github.com/Patgart/AEGIS/blob/8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e/deploy/bundle/aegisctl#L850-L970). With plan-derived IPAM, peer, app environment and proxy trust, remove only services.app.networks.edge. The effective check returns no problems for IPv4 and dual stack. Live checks inspect the proxy and IPAM only. A disconnected app can pass this gate and fail after the transition. The submitted Compose file does attach the app. No observed outage or authentication bypass. Blocks O1.
+
+**DEV-090 WP-015 discovery reviewed** at `670340c0a0a31fe2a620037eef2ebae8aad3232f6e8df10cb4585318c0e8340c`. Later submission changes coordination and DEV status only. Store admission now counts unfinished jobs, renew and reconcile enforce stop checks, stale commits are fenced. F-089/090 closed for offline design. Reserve against running work when sizing the queue. No evidence yet of real serialisation, stop latency under partition or reconciler availability. WP-014 and runtime decisions remain prerequisites. After each decision DEC-060 count 0 Critical, 1 High. Only authorised corrections continue.
+
+#### Verification and limitations
+
+- Windows AMD64, CPython 3.12.14 via bundled interpreter after Windows alias failed. Disposable copies. `python -I -B docs/architecture/wp-004-evidence/proxy-peer/f073_cases.py` 28/28. From docs/architecture/wp-015-evidence, `python -I -B po007_regressions.py --model old.py` against DEV-088 reproduced 5/4 twice and 15/15 continued renewals. Without --model passed 4/4 twice, 0/15 and stale commit. `python -I -B check_wp015.py` exited 0, detected 20/20 mutations and reproduced both committed matrix and golden digests under seeds 0 and 1.
+- Independent `python -I -B -` compiled the installer and ran the actual four methods named above plus edge_network_name via AST with recorded Docker responses only. Valid plans passed, published app ports rejected. F-091/092 failed as above (dual stack added fd00:1::/64). Nine Store cases revoked running J1 and queued J2 at ticks 1–9, reconciled at tick plus STOP_BOUND, both failed terminally, stale commit and no result. These are isolated checks.
+- [CI 51585600615](https://github.com/Patgart/AEGIS/actions/runs/51585600615) 8/8, PostgreSQL comparison 51585600657 successful. Backend job 159438088319 recorded 627 passed, two skipped and 28/28 proxy cases. [CI 51599679648](https://github.com/Patgart/AEGIS/actions/runs/51599679648) job 159485092102 confirms 36/36 and 20/20. Submission CI 51606668999 passed.
+- Deploy failed on both platforms at [51585600647](https://github.com/Patgart/AEGIS/actions/runs/51585600647), subsequent runs 51599679657 and 51606669008 also failed. [DEV accounting](https://github.com/Patgart/AEGIS/blob/b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e/docs/architecture/deploy-accounting/dev-089.md) reconciles first run 919/61 to 976 OK, four mismatches (two F-076, two F-018) and 12 info per corrected job. Matched GitHub IDs and SHA-256 metadata for 17770770321 and 17771485074. Raw deployment log transport failed. Docker 29.10.1 desktop-linux engine unavailable on retry. No independent live deployment, rollback, build, archive scan or public ACME test.
+- README guide link and operator references checked. Updated transition, log preservation and isolation warnings. No lock or dependency addition. Official Compose pins retained, bundle adds first-party source. Reviewed THIRD_PARTY and WP-010 G-7 follow-up, notices and scan accounting. Keep krb5 under review, both OpenSSL inventories and scans mandatory. F-076 Low stays with WP-010. F-018 only WP-075 commit acceptance/integration and v1.0.
+
+### COORD-20261224-PO-009 — WP-004 edge corrections
+
+PO → DEV · 2026-12-24T16:46:58Z · P0 · Open. Sole primary task continuing PO-006 at DEV-089. DEC-029/067/069, ADR-034 D7, RSK-023, ADM-020, SEC-007, AC-ADM-020. WP-002/003 reviewed baselines available. Both findings above must pass before O1 reconsideration.
+
+1. F-091. Prove project, network and installation ownership before ignoring collisions, reusing or removing resources, including old bundles, one-off commands and rollback. Refuse ambiguous, foreign or unlabelled resources before mutation. Recheck immutable IDs before removal, limit cleanup to verified installation containers and preserve unrelated resources. Document safe legacy handling. Never equate a name or project label alone with authority.
+2. F-092. Require effective app and proxy attachments to the planned private edge and verify live membership on the same network ID. Fail before transition on invalid plans. Detect live drift in proxy-check and startup, ensure failed updates restore prior service.
+3. Add before/after regressions for both probes and disposable real Docker cases for missing/wrong labels, same name across installations, changed ID, stopped and running neighbours, matching and mismatched IPAM, absent app edge, wrong live network and valid legacy transition. Assert untouched foreign IDs, containers, logs and previous service, no premature journal, refusal on ambiguity and successful legitimate update/restart/rollback. Run IPv4 and dual stack on amd64 and arm64, F-073, CI and deployment including 35, 37, 38, 70, 85–87, 90 and 95. Retain protected 404, header, isolation and both OpenSSL SBOM/scan controls. Reconcile all failures.
+4. Return exact revision, diffs, reproducible commands, logs, skips, technical docs, ADR-034 implementation status, inventory impact and operator recovery implications. No protected exposure, trust activation, schema, new dependency, contract change, K1 reset, production access, speculative discovery or release. Escalate a required design change before implementing it.
 
 ## 14. Maintenance rules
 

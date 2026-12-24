@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | WP-001–003 accepted in scope. WP-004 O1 proxy prerequisites Ready. Release approval outstanding. |
+| Status | WP-001–003 accepted in scope. WP-004 Changes Requested. F-091 blocks new issuance. Release approval outstanding. |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/BACKLOG.md` |
@@ -42,7 +42,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Accepted |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 baseline (DEC-066) | Accepted |
-| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Ready (O1 proxy integration only) |
+| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Changes Requested (O1) |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (design only) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
 | WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Proposed |
@@ -53,7 +53,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-012 | v0.2 | Domain import and scoped inventory views | P0 | WP-011 | Blocked |
 | WP-013 | v0.2 | Assessment contracts and evidence | P0 | WP-011 | Blocked |
 | WP-014 | v0.2 | Policy resolution and active assessment guardrails | P0 | WP-013 | Blocked |
-| WP-015 | v0.2 | Durable jobs and adaptive scheduling | P0 | WP-014 | Changes Requested (design) |
+| WP-015 | v0.2 | Durable jobs and adaptive scheduling | P0 | WP-014 | Blocked (design reviewed) |
 | WP-016 | v0.2 | DNS query inventory and change monitoring | P0 | WP-015 | Proposed |
 | WP-017 | v0.2 | Findings engine and baseline DNS checks | P0 | WP-016 | Proposed |
 | WP-018 | v0.2 | Email authentication and MX discovery | P0 | WP-017 | Proposed |
@@ -194,7 +194,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready only for O1 proxy integration under COORD-20261224-PO-006. I1–I3c remain accepted in isolation.
+- **Status:** Changes Requested for O1, COORD-20261224-PO-009. I1–I3c remain accepted in isolation.
 - **Dependencies:** WP-003 accepted. DEC-029 D7 prerequisites approved for the limited DEC-067 scope only.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -208,9 +208,9 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve enrolment/session design; test setup race, MFA recovery and source-IP handling.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** [DEV-044](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7906448692), tested `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`, submitted `a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674`.
+- **Implementation reference:** DEV-089 O1 `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e`. Earlier [DEV-044](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7906448692), tested `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`, submitted `a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674`.
 - **Verification evidence:** D7 fixture correction previously accepted. F-073 cases rerun 28/28. F-081 closed. See [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). Earlier evidence: [I1 evidence](https://github.com/Patgart/AEGIS/blob/a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674/docs/architecture/wp-004-evidence/i1/README.md). PO compiled all four changed Python files and independently checked the context signature. Retained CI shows 66 identity tests, 27 migration checks and revision 6 draft validation passed.
-- **Review decision and revision:** Prerequisite review only at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-067. See [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review).
+- **Review decision and revision:** Changes Requested on O1 at `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e` under DEC-069. [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review) records the ownership and missing attachment probes. F-091/092 block integration.
 - **I2 review:** [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`. Accepted in isolation. F-050/F-051 closed after contention and malformed-ring regressions. See [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery).
 - **I3a review:** [DEV-049](https://github.com/Patgart/AEGIS/blob/7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6/docs/architecture/wp-004-evidence/i3a/corrections-2/README.md), tested `9e2abc18e0e711f7461921cec229a8749e6dc83d863d4daf361f4343e773491d`, submitted `7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6`. Accepted in isolation. F-052–055 closed. See [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
 - **I3b review:** [DEV-051](https://github.com/Patgart/AEGIS/blob/00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590/docs/architecture/wp-004-evidence/i3b/corrections/README.md), tested `4150fff9a53bbea83ca5900a39ef4789e98b100f1c46c1e2b118479b069bfae4`, submitted `00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590`. Accepted in isolation. F-056/F-057 closed. See [COORD-20261221-PO-012](AGENT_COORDINATION.md#coord-20261221-po-012--wp-004-i3b-acceptance-and-key-ring-reset-discovery) for test limitations and O1 follow-up.
@@ -473,7 +473,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** SEC-008
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Changes Requested for offline evidence only under COORD-20261224-PO-007.
+- **Status:** Blocked on WP-014 for implementation. Offline corrections reviewed.
 - **Dependencies:** WP-014 for implementation. Synthetic guard outcomes suffice for discovery.
 - **In scope:**
   - CORE-006: Support on-demand and adaptive scheduled checks, jitter, retries, backoff, dependency triggers and rate limits.
@@ -486,9 +486,9 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.
-- **Verification evidence:** Submitted matrix passed. Independent retry, lease and revocation cases failed. See [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review).
-- **Review decision and revision:** Changes Requested at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-067. See [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review).
-- **Remaining risks / blockers:** F-089/090 and WP-014 completion. Resolve F-029 before cancellation exposure. Verify lock identity and independent key contention against ADR-014.
+- **Verification evidence:** PO reproduced failures before and fixes after, including independent stop and fencing checks. See [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review).
+- **Review decision and revision:** Discovery reviewed at `670340c0a0a31fe2a620037eef2ebae8aad3232f6e8df10cb4585318c0e8340c` under DEC-069. F-089/090 closed in the model only.
+- **Remaining risks / blockers:** WP-014 implementation and measured live queue, lease and stop bounds. Resolve F-029 before cancellation exposure. Verify lock identity and independent key contention against ADR-014.
 
 ### WP-016 — DNS query inventory and change monitoring
 
