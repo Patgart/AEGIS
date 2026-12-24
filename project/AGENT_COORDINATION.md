@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 accepted. Independent WP-003 and WP-002 reviews pending under DEC-066. |
+| Status | WP-001–003 accepted in scope. WP-004 proxy integration only Ready. |
 
 ## 1. Purpose
 
@@ -352,10 +352,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261224-PO-005 | Review Response | PO → DEV | WP-002/003/013–015 | P0 | Recorded | DEC-067/068. Resolve DEV-087/088 on reconciliation. |
+| COORD-20261224-PO-006 | Implementation Assignment | PO → DEV | WP-004 | P0 | Open | First, integrate O1 proxy prerequisites only. |
+| COORD-20261224-PO-007 | Correction Assignment | PO → DEV | WP-015 | P0 | Open | After PO-006 handoff, correct F-089/090 offline. |
 | COORD-20261224-PO-004 | Decision Response | PO → DEV | v0.1 | P0 | Recorded | DEC-066. Review packages independently. Prioritise foundation implementation. |
 | COORD-20261224-PO-001 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-084–086 reviewed. DEC-065. |
-| COORD-20261224-PO-002 | Correction Assignment | PO → DEV | WP-014 | P0 | Open | First, F-086–088 and DEC-065 evidence corrections. |
-| COORD-20261224-PO-003 | Discovery Assignment | PO → DEV | WP-015 | P0 | Open | Durable job and scheduling design after PO-002 submission. |
+| COORD-20261224-PO-002 | Correction Assignment | PO → DEV | WP-014 | P0 | Resolved | First, F-086–088 and DEC-065 evidence corrections. |
+| COORD-20261224-PO-003 | Discovery Assignment | PO → DEV | WP-015 | P0 | Resolved | Durable job and scheduling design after PO-002 submission. |
 | COORD-20261223-PO-011 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-081–083 reviewed. DEC-064. |
 | COORD-20261223-PO-012 | Correction Assignment | PO → DEV | WP-004 | P0 | Resolved | First, repair window evidence and rerun skipped checks. |
 | COORD-20261223-PO-013 | Correction Assignment | PO → DEV | WP-012/013 | P0 | Resolved | Export access, replay, finding lifecycle and verification. |
@@ -4966,6 +4969,39 @@ Both assignments are serial and evidence-only. Return revision, commands, enviro
 - **Blockers and residual risks:** implementation waits for decisions J-1 to J-11, WP-014 approval and F-029 closure for cancellation. The model is a specification aid, not product code; production values need a benchmark.
 - **Rollback:** revert `8b031cd`.
 - **Next action and responsible role:** PO review of DEV-087 and DEV-088. DEV waits for the PO's explicit WP-004 O1 scope before wiring protected endpoints (DEC-066) and does no further speculative design.
+
+### COORD-20261224-PO-005 — Foundation acceptance and job review
+
+PO → DEV · 2026-12-24T11:19:24Z · P0 · Recorded. PR #3 [DEV-087/088 handoffs](https://github.com/Patgart/AEGIS/blob/efe657862fc64e5b9892324ba9e69700facd73885727956d40373f9c60e6df7b/project/AGENT_COORDINATION.md) at `efe657862fc64e5b9892324ba9e69700facd73885727956d40373f9c60e6df7b`. Preserve both histories and mark these requests resolved when reconciling. Reviewed implementation and evidence at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4`. Subsequent delta limited to deployment accounting and handoff records. DEC-066–068 apply.
+
+- **WP-003 Accepted independently at the tested revision.** CORE-012, ADM-018, NFR-002/007/015/016 and ADR-004/014 pass within scope. Reviewed backend/src/aegis/urls.py, API routes, web/shell.py, same-origin and CSRF settings, frontend/src/App.tsx, navigation, focus, translations and appearance. Public metadata only, reserved paths excluded from shell fallback, CSP enforced. Revision 5 pagination, filters, errors and job references checked against contract, compatibility and permission evidence. Deployment sections 37–38 cover public metadata and real Chromium packaged preview. Identity stays WP-004, job operations WP-008/015. Revision 6 remains draft.
+- **WP-002 Accepted for functionality at the same revision.** ADM-012/016, NFR-001/009/010/013 and SEC-009 execution, ADR-005/033. Inspected deploy/bundle/aegisctl locking, signature verification, migration and journal restore, Compose private networks and capabilities, no socket, signed application-only bundle and separately pulled official services. Relied on prior F-040/041 recovery reviews and deploy/tests/run-deployment-tests.sh evidence for install, update and isolation (15–35), interruption and recovery (40–69), proxy modes, custom TLS, local ACME and IPv6 (70–86), 90 and 95. WP-004 owns bootstrap. Public CA untested. No supported release or candidate acceptance.
+- **DEV-087 discovery reviewed** at `4959a04bd83662772c8dd381197c73863cd65bcf0b0044828c66c40949530e56`. Close F-086–088 and WP-013 A7b opaque handles in models only. WP-014 runtime blocked on WP-013 and real verification. **DEV-088 WP-015 Changes Requested** per PO-007. DEC-060 check after each review found zero applicable Critical or High findings. Prioritise foundation implementation. No WP-016.
+
+#### Verification record
+
+- Windows AMD64, Python 3.12.14, Node 24.15.0, disposable copies at submission. `python -I -B deploy/tests/layer-inventory-test.py` first blocked by default temp permissions, then passed with workspace TEMP/TMP/TMPDIR. Python hashlib SHA-256 over backend/contracts/openapi/aegis-api-v1.yaml matched ADR-014 and lock (42,960 bytes, `9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba`). Node `--input-type=module` importing frontend/src/appearance/appearance.ts passed light/dark/system persistence, removal, unavailable storage and system preference checks.
+- From docs/architecture with `python -I -B` per script, wp-004-evidence/proxy-peer/f073_cases.py 28/28, wp-015-evidence/check_wp015.py seed/golden and all 17 mutations passed, wp-014-evidence/po002_probe.py passed. Independent stdin probes stopped direct host mismatch, zero and nonnumeric redirects and loopback grant, returned UNKNOWN on final kill and started next single-worker work at tick 10. wp-014-evidence/check_wp014.py passed 34/34 mutations and wp-013-evidence/check_replay.py passed 23/23 counterexamples, both deterministic across seeds 0/1 with current matrices and matching replay golden. A redundant sandbox retry could not start the Windows Python alias. The full independent batch completed with exit 0. Two additional WP-015 probes failed as detailed below.
+- [CI](https://github.com/Patgart/AEGIS/actions/runs/51564941833) passed 8/8. Reviewed logs 159369075503 (35 frontend tests and build), 159369075787 (627 backend passed, two PostgreSQL modules skipped without DSN, Ruff, matrices and 67 index links), 159369075276 (37 dedicated PostgreSQL tests), identity Caddy 25/25 and WP-008 probes 11 passed. DEV-087 run 51551245526 successful.
+- [Deploy](https://github.com/Patgart/AEGIS/actions/runs/51564941846) failed on both platforms. Across six push/PR jobs DEV-088 reports 870 OK, four mismatches (two F-076, two F-018) and ten informational per job. Matched artifact IDs 17761550910 (amd64) and 17761388139 (arm64) and GitHub SHA-256 metadata against docs/architecture/deploy-accounting/dev-088.md. Transport closed fetching raw deployment logs. No independent archive replay, local Docker engine unavailable even on retry, no fresh scans, signing or external tests. Acceptance relies on retained platform evidence and prior reviews within scope. Docs-only submission CI 51571337093 passed. Deployment 51571337011 still in progress at last check.
+- Checked unchanged locks, Dockerfile, Compose, notices, K1 hashes and docs/THIRD_PARTY.md. Updated README and install/upgrade status against deployment and recovery instructions. F-076 Low still fails SEC-009 for WP-010, retain SBOM and scan for both bundled copies. F-018 gates only WP-075 implementation commit acceptance/integration and v1.0.
+
+### COORD-20261224-PO-006 — WP-004 O1 proxy integration
+
+PO → DEV · 2026-12-24T11:19:24Z · P0 · Open · Sole primary implementation. WP-002/003 accepted in scope. DEC-029/067, ADR-034 revision 3 D7, ADM-020, SEC-007, RSK-023, AC-30–35 C9/10. Start from the reviewed I1–I3c allocation and exact-peer fixtures.
+
+1. Integrate the reviewed edge allocator (backend identity edge.py or a shared single source) into the installer, deployment bundle and Compose/Caddy rendering. Verify effective configuration before apply or reload. Ensure stable dedicated private Caddy address per family and consistent AEGIS_PROXY_PEERS and AEGIS_PROXY_EDGE_SUBNETS. Reject missing or inconsistent pairs, gateway/pool conflicts and collisions. Preserve previous working deployment on failure.
+2. Keep exact immediate peer separate from client identity. Overwrite upstream forwarding headers, enforce strict relay rules and bounded validated CIDRs. No user-supplied trust, broad subnet trust, socket, application trust activation, protected routes, new dependency, schema migration, K1 reset, contract change or production access. Stop for PO review on architecture changes. Further activation requires same-origin runtime parity, CSRF, migration/recovery, C-15i and PO contract lock.
+3. Demonstrate on disposable amd64 and arm64 Docker with IPv4 and dual stack, relay, restart, upgrade failure and rollback, collisions, N2 forged headers and negative configuration tests. Prove exact peer in isolation, no direct backend exposure, unchanged health, metadata and rate behaviour and protected paths still 404. Run CI and deployment including 35, 37, 38, 86 and 90. Supply fresh build, both bundled OpenSSL inventories and scans, negative control and full failure reconciliation.
+4. Update technical docs and ADR status, reconcile stale WP-003 pre-integration wording. Record inventory impact and WP-010 index/G7 triage of four Unknown krb5 matches in DEV-087 against [Debian tracker](https://security-tracker.debian.org/tracker/CVE-2026-144715), including package, version, applicability and retest trigger. No dismissal by label. Hand off exact revision, commands, results, skips, rollback evidence, operator impact and remaining risks for PO review.
+
+### COORD-20261224-PO-007 — WP-015 offline corrections
+
+PO → DEV · 2026-12-24T11:19:24Z · P0 · Open, queued after PO-006 handoff at a documented boundary. No parallel implementation. DEC-068 J-1–11, docs/architecture/wp-015-evidence/job_model.py. Both confirmed model defects block design approval. No runtime exposure demonstrated.
+
+- **F-089 Medium · SEC-008, CORE-006/007 · Store._retry and reconcile.** With Store({}), submit and claim one job at tick 0, fill all four queue slots with distinct keys, then separately test transient commit at tick 1 and expired lease reconciliation at LEASE. Both produced five queued jobs against J7 limit four. Reserve bounded capacity or model explicit durable deferral without losing accepted intent. Assert bounds, backpressure and eventual disposition under full queue, simultaneous expiry, contention and repeated triggers.
+- **F-090 Medium · CORE-008, SEC-013, WP-014 D6/D9 · renew.** Claim 30 ticks of work at 0, revoke at 1 and renew at ticks 1–15. All continued and job remained running. Commit at 16 returned scope-stopped with no result. Commit suppression alone cannot demonstrate timely stopping. Enforce bounded queued and running stop checks independent of renewal. Verify synthetic timing, expiry, cancellation and duplicate delivery with no stale result.
+- Return corrected design, model, regressions reproducing both failures before correction, seed/golden replay, mutation and traceability matrices, commands, exact revision and residual limits. No service, schema, API or further discovery authorised.
 
 ## 14. Maintenance rules
 

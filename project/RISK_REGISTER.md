@@ -194,6 +194,12 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
 
+### 2026-12-24 — Foundation and durable jobs
+
+[PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). No residual ratings reduced. RSK-018/021 retain F-076 and the wheel scan miss. DEV-087 reports four new Unknown matches for [CVE-2026-144715](https://security-tracker.debian.org/tracker/CVE-2026-144715) in krb5 libraries. Debian lists the trixie security build as vulnerable. Track exact-image applicability, vendor changes and remediation at WP-010, escalate exposure changes immediately. Unknown is not a clean result. No exception granted.
+
+RSK-023 requires integrated D7 proof before exposure. RSK-007/030 model corrections do not demonstrate runtime enforcement. RSK-024/027 retain retry capacity and delayed revocation risks (F-089/090). DEV owns verification in PO-006/007. No production worker exists in this scope.
+
 ### 2026-12-24 — Independent acceptance (DEC-066)
 
 RSK-018/021 remain open. DEV retains F-076 remediation and per-platform retest evidence for both copies under WP-010. PO checks for changes in exposure at each affected review and verifies closure at release. Functional acceptance of WP-002 or another package cannot clear a failed scan or authorise distribution. No mitigation credit or residual rating change.

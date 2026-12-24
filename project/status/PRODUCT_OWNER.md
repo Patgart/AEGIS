@@ -7,21 +7,22 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-24T08:35:03Z |
+| Last updated (UTC) | 2026-12-24T11:19:24Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | PO to review WP-003 and WP-002 independently. DEV retains WP-014 corrections and WP-015 design pending v0.1 implementation handoff. |
-| Latest reviewed handoffs | DEV-084–086 at `87a9cf3b71f8e9c04255c2717c1829ff9b6a60d51541590da20182caa65b3f89`, claude/project-thread-phgq1p, PR #3. Tested revisions in COORD-20261224-PO-001. |
+| Active work | WP-004 O1 proxy prerequisites only. WP-015 model corrections queued. |
+| Latest reviewed handoffs | DEV-087/088, `efe657862fc64e5b9892324ba9e69700facd73885727956d40373f9c60e6df7b`, claude/project-thread-phgq1p, PR #3. |
+| Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
-| Release readiness | Formal acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
+| Release readiness | v0.1 acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
 ## Review outcome
 
-[PO-001](../AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review) and DEC-065. F-081–085 closed in probes and models. Independent suites and hosted CI passed. Additional WP-014 probes failed, Changes Requested F-086–088. Both deployment jobs failed. No release or new package accepted.
+[PO-005](../AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). WP-003 shell/API and WP-002 deployment functionality accepted independently. F-086–088 closed in models. WP-015 Changes Requested F-089/090. Tested CI passed, deployment failed on both platforms. F-076 Low and krb5 triage remain with WP-010.
 
 ## Next action
 
-Apply DEC-066 and [PO-004](../AGENT_COORDINATION.md#coord-20261224-po-004--independent-acceptance-and-delivery-order). Review WP-003 first regardless of WP-002 status. Review WP-002 functionality separately. Check WP-004 O1 prerequisites next, then prioritise v0.1 implementation. Pause new speculative discovery beyond WP-015. F-076 remains an open release obligation. No package accepted by this rule change.
+DEV PO-006 first, then PO-007 at a documented boundary. PO reviews D7 integration before further scope. Protected routes, recovery, migration, contract lock, K1, SC-19, candidate trust and v0.1 acceptance outstanding. No applicable open Critical or High. No WP-016 assignment.
 
 ## Snapshot maintenance
 

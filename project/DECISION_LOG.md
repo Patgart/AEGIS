@@ -70,8 +70,8 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-001 | Modular monolith with scalable workers | Accepted at design level against e9df9fdd33f5. See DEC-027 review. | WP-001 |
 | ADR-002 | Docker Compose primary deployment | Confirmed | WP-002 |
 | ADR-003 | Python 3.14 and Django 6.1 for bootstrap with hash-locked dependencies | Accepted for WP-001. DRF/OpenAPI adoption at WP-003. | WP-001 |
-| ADR-004 | React/TypeScript/Vite frontend | Proposed | WP-003 |
-| ADR-005 | PostgreSQL 18, separated principals and pure Psycopg with Debian system libpq | Accepted at design level for WP-002. Deployment verification pending. | WP-002 |
+| ADR-004 | React/TypeScript/Vite frontend | Accepted for WP-003 (DEC-067) | WP-003 |
+| ADR-005 | PostgreSQL 18, separated principals and pure Psycopg with Debian system libpq | Accepted for WP-002 functionality (DEC-067). | WP-002 |
 | ADR-006 | Celery/Valkey/Beat; verify interoperability and durability | Proposed | WP-008 |
 | ADR-007 | Unified asset inventory and typed relationships | Proposed | WP-011 |
 | ADR-008 | Shared assessment engine and versioned check contract | Proposed | WP-013 |
@@ -85,7 +85,7 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-016 | Isolated optional MTA-STS host | Confirmed | WP-033 |
 | ADR-017 | Authenticated application-level credential encryption | Proposed | WP-006 |
 | ADR-018 | Scoped RBAC and custom roles | Confirmed | WP-005 |
-| ADR-019 | No unrestricted Docker socket access (AGENTS.md and NFR-010) | Confirmed constraint. Deployment design pending | WP-002 |
+| ADR-019 | No unrestricted Docker socket access (AGENTS.md and NFR-010) | Confirmed constraint. Verified for WP-002 (DEC-067). | WP-002 |
 | ADR-020 | No mandatory commercial services | Confirmed | WP-001 |
 | ADR-021 | No AI functionality | Confirmed | WP-001 |
 | ADR-022 | Category-specific retention | Confirmed | WP-025 |
@@ -99,7 +99,8 @@ Each row is a summary or proposed ADR scope, not a completed ADR. DEV prepares t
 | ADR-030 | Primary policy group to resolve inheritance ambiguity | Proposed | WP-014 |
 | ADR-031 | Explicit active assessment scope enforcement | Confirmed | WP-014 |
 | ADR-032 | Phased release strategy | Confirmed | WP-001 |
-| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | Revision 3 accepted for bounded internal I1 only; operator-facing approval pending. [ADR-034 r3](https://github.com/Patgart/AEGIS/blob/86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
+| ADR-033 | Staged Compose deployment and controlled migrations | Accepted for WP-002 functionality (DEC-067) | WP-002 |
+| ADR-034 | Local identity, enrolment, sessions, MFA, recovery and client-address policy | I1–I3c accepted in isolation. D7 proxy integration only under DEC-067. Protected routes gated. [ADR-034 r3](https://github.com/Patgart/AEGIS/blob/86eff9de9ff770cb8dff81235d1ba8d14b4cabacb67fd03ece00d3d6a4236930/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md) | WP-004 / DEC-029 |
 
 ## 5. Outstanding engineering decisions and gates
 
@@ -107,7 +108,7 @@ These entries are Proposed and block affected implementation until resolved, not
 
 | ID | Decision required / recommended direction | Required evidence | Before | Authority |
 |---|---|---|---|---|
-| DEC-028 | WP-002 migration ownership and recovery design approved. Shared schema and API contracts remain open for WP-003. | Product migration and recovery evidence (WP-002); entity constraints and OpenAPI review (WP-003) | WP-002/003 | PO |
+| DEC-028 | WP-002 migration ownership and recovery design approved. API revision 5 accepted for WP-003. Later schemas and operations require separate review. | Product migration and recovery evidence (WP-002); entity constraints and OpenAPI review (WP-003) | WP-002/003 | PO |
 | DEC-029 | UI sessions, API tokens, enrolment and MFA recovery | Threat model; CSRF, revocation, bootstrap and recovery tests | WP-004 | PO |
 | DEC-030 | Resource-scoped permissions and aggregation/export filtering | Permission matrix and negative isolation fixtures | WP-005 | PO |
 | DEC-031 | Encryption key bootstrap, rotation and recovery | Key lifecycle ADR, rotation and restore exercises; no secrets in repository | WP-006 | PO |
@@ -196,6 +197,24 @@ No exceptions or deferred requirements are approved in this initial register. An
 5. Update agent coordination records for actions required by the other role. Keep decisions in this log rather than relying on chat history.
 
 ## 10. Bootstrap decisions and reconciliation
+
+### DEC-067 — Foundation acceptance and WP-004 integration (2026-12-24 UTC)
+
+PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4`, submitted `efe657862fc64e5b9892324ba9e69700facd73885727956d40373f9c60e6df7b`. See [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). Independent decisions under DEC-066.
+
+- **WP-003 Accepted.** ADR-004/014 and DEC-028. Accept the packaged English-first shell, browser preferences, revision 5 contract and public metadata implementation. HTTPS same-origin sessions and CSRF remain the design boundary. No approval for protected operations, identity or job activation. The recorded contract digest, hosted tests, actual route and preview evidence support this scope. Revision 6 stays draft.
+- **WP-002 Accepted for functionality.** ADR-005/033, DEC-028/053/057. Accept the verified Compose, proxy, controlled migration, update and recovery behaviours. No candidate or image approval. Keep the two failing F-076 checks and both OpenSSL copies under WP-010. Require exact-build evidence, known misses and fresh scans. F-018 still belongs only to WP-075 commit and v1.0.
+- **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
+- **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
+
+### DEC-068 — Durable job design (2026-12-24 UTC)
+
+PO at 2026-12-24T11:19:24Z on DEV-088 `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4`. Changes Requested in offline discovery. No schema, runtime service, API amendment or dependency approved.
+
+- J-1 prefer PostgreSQL as authoritative store with polling and optional wake-ups. Avoid additional services until benchmarks justify them. Reject broker-only authority. J-2 treat suggested thresholds as test inputs only. Size leases, renewal, concurrency, queue and rate budgets against measured contention, recovery and stop bounds. A lease does not extend assessment permission.
+- J-3 accept bounded transient retries and capped jitter, never retry a confirmed adverse result as an execution error. J-4 coalesce missed slots to latest with skipped count. J-5 support 503 with Retry-After in design only, require ADR-014 compatibility review before adding a problem type.
+- J-6/7 keep fenced commits, unique logical results by job and scoped deduplication key, atomic attempts, schedules and trigger outbox. Preserve WP-013 perspective evidence. Require crash, concurrency and backpressure proof on real PostgreSQL before acceptance. J-8 keep the locked 24-hour idempotency window. Ninety days is a planning value only. Prove bounded cleanup, privacy and deduplication across retention boundaries.
+- J-9 defer cancellation exposure until F-029. Keep job failure separate from assessment meaning. Scope stops publish no check result and must preserve UNKNOWN assessment-stopped for coverage, never resolve findings. J-10 allow aggregate health design without sensitive labels or new routes. J-11 allow adaptive timing inside policy and rate bounds only. Prevent error storms and require full current success for reset. Test with WP-014 before implementation.
 
 ### DEC-066 — Independent package acceptance and v0.1 implementation (2026-12-24 UTC)
 

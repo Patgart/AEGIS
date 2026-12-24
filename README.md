@@ -4,7 +4,7 @@ AEGIS is an open-source, self-hosted email and DNS security posture management p
 
 ## Status
 
-AEGIS v0.1 is in development. WP-001 is accepted. The development image has an [open security scan finding](project/AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review). Backup, inventory import, assessment replay and active assessment controls remain design work. No supported release is available for installation or upgrade.
+AEGIS v0.1 is in development. WP-001 through WP-003 are accepted for their assigned scope. The development build serves the application shell and public API metadata. Operator sign-in and protected routes remain unavailable. The development image has an [open security scan finding](project/AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). Backup, inventory import, assessment replay and active assessment controls remain design work. No supported release is available for installation or upgrade.
 
 ## Installation and upgrades
 
@@ -22,4 +22,4 @@ AEGIS is free software: you can redistribute it and/or modify it under the terms
 
 AEGIS is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
-Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/87a9cf3b71f8e9c04255c2717c1829ff9b6a60d51541590da20182caa65b3f89/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.
+Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/efe657862fc64e5b9892324ba9e69700facd73885727956d40373f9c60e6df7b/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.
