@@ -197,6 +197,16 @@ No exceptions or deferred requirements are approved in this initial register. An
 
 ## 10. Bootstrap decisions and reconciliation
 
+### DEC-066 — Independent package acceptance and v0.1 implementation (2026-12-24 UTC)
+
+Human owner direction recorded by PO at 2026-12-24T08:35:03Z against governance revision `5ceb767bdcb96ca8173048d10ecc4a0ac6b0946b9713a1da7df0c22842a31dd4`. Supersedes earlier instructions coupling package acceptance to WP-002 closure, including joint WP-003 review and the F-076 prerequisite for O1 review.
+
+- **Dependency rule.** Open WP-002 status cannot block another package's assignment, implementation, review or acceptance, directly or transitively. DOD-002 permits reliance on the reviewed development baseline. Record the exact revision and prove each relied-on behaviour. A real failure affecting a package remains a blocker for that package. Name its impact, required evidence and responsible role. Revalidate on change.
+- **Functional acceptance.** Apply the approved package criteria and DoD at the reviewed revision. For WP-002, verify all deployment, migration, recovery and security work including actual SEC-009 execution. Retain the existing Low F-076 on the reviewed baseline as a separate WP-010 release obligation. A failing release scan remains FAIL. DEV tracks both OpenSSL copies, vendor fixes, SBOMs and exact-image retests on both platforms. Reassess exposure changes immediately. No suppression, other exception or residual risk acceptance.
+- **Release.** WP-002 acceptance is still required for the v0.1 milestone. Keep all candidate gates including SEC-009, REL-003 and TGT-006. No package decision grants release or publication authority. F-018 still applies solely to WP-075 commit acceptance/integration and v1.0.
+- **Sequence.** Review WP-003 now on its own merits and WP-002 functionality separately. Next prioritise WP-004 operator-facing integration once its specific prerequisites are verified. Then advance eligible v0.1 implementations in dependency order. DEC-060 remains the issuance rule. Keep authorised WP-014 corrections and WP-015 discovery, then pause speculative discovery beyond WP-015 until v0.1 implementation is complete. Permit targeted blocker investigation. Maintain one primary DEV stream.
+- **Effect.** No package accepted by this decision. See COORD-20261224-PO-004.
+
 ### DEC-065 — Export snapshots, evidence access and policy design (2026-12-24 UTC)
 
 PO at 2026-12-24T08:25:03Z on DEV-084–086, `87a9cf3b71f8e9c04255c2717c1829ff9b6a60d51541590da20182caa65b3f89`, [PO-001](AGENT_COORDINATION.md#coord-20261224-po-001--window-replay-and-policy-review). Design direction only. No runtime, contract or risk exception approved.

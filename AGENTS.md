@@ -89,6 +89,12 @@ Additional states: `Blocked`, `Changes Requested`, `Deferred`, `Cancelled`.
 
 PO controls readiness, acceptance, deferral and cancellation. Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Exclude this explicitly deferred finding from earlier readiness and acceptance decisions. Existing authorised correction and evidence work may continue. Work-package readiness is distinct from implementation acceptance and public release. DEV records implementation progress and requests review. A failed review returns the package to `Changes Requested`; DEV addresses findings and resubmits evidence. A blocked package must identify the dependency, owner and required next action.
 
+### Independent package acceptance and v0.1 priorities (DEC-066)
+
+- Assess each package against its own criteria, applicable DoD and exact revision. An open WP-002 never blocks another package's assignment, implementation, review or acceptance by status alone, directly or transitively. Use the reviewed deployment baseline under DOD-002. Record the revision, interfaces relied on and evidence that they work. If a concrete defect, approval or missing test affects the package, identify that specific blocker and its owner. Recheck affected behaviour when the baseline changes.
+- For WP-002 itself, review functional completion separately from release eligibility. The existing Low F-076 on the reviewed baseline is a release obligation under WP-010. Keep both OpenSSL copies in the SBOM and scans, preserve failed SEC-009 results and reassess on exposure or component changes. No other check is waived. WP-002 and the release checks remain required for v0.1 milestone approval. No acceptance authorises publication.
+- DEC-060 controls issuance. Zero applicable Critical or High findings permits independent work, never automatic acceptance. Prioritise WP-003 review independently, then WP-004 operator integration and eligible v0.1 implementations in dependency order. Keep one primary DEV stream. Honour assigned WP-014 corrections and WP-015 discovery. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Targeted investigations needed to unblock current work may continue.
+
 ### Execution and review
 
 1. PO defines and prioritises the package, including explicit acceptance criteria.
@@ -219,7 +225,7 @@ A package is accepted only when:
 - Error handling, validation, access controls, audit and data protection are implemented where applicable.
 - Migrations, public API changes, dependencies and operational effects have been reviewed.
 - Technical/user documentation, internationalisation and accessibility are addressed as applicable.
-- No unresolved release-blocking issues remain; risk exceptions are explicitly authorised, not implied by acceptance.
+- No unresolved issue blocks the reviewed package under DEC-066. Track separate release obligations explicitly. Acceptance implies no risk exception.
 - PO records acceptance against the reviewed revision. DEV does not self-accept.
 
 A test result must distinguish **passed**, **failed**, **not run** and **not applicable**. Explain skipped tests and their impact. Passing tests alone do not prove security or production readiness. If required independent review is unavailable, escalate rather than falsely satisfying the gate.

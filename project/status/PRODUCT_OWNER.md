@@ -7,9 +7,9 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-24T08:25:03Z |
+| Last updated (UTC) | 2026-12-24T08:35:03Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-014 model corrections then WP-015 offline job discovery. |
+| Active work | PO to review WP-003 and WP-002 independently. DEV retains WP-014 corrections and WP-015 design pending v0.1 implementation handoff. |
 | Latest reviewed handoffs | DEV-084–086 at `87a9cf3b71f8e9c04255c2717c1829ff9b6a60d51541590da20182caa65b3f89`, claude/project-thread-phgq1p, PR #3. Tested revisions in COORD-20261224-PO-001. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -21,7 +21,7 @@
 
 ## Next action
 
-DEV COORD-20261224-PO-002 then PO-003. DEC-060 gives zero applicable Critical or High. PO to recheck scope, terminal state and restriction validation. WP-002/003 formal review, F-076 Low, O1, recovery and signed candidate outstanding. WP-075 monitoring completed 23 December without passing replacements.
+Apply DEC-066 and [PO-004](../AGENT_COORDINATION.md#coord-20261224-po-004--independent-acceptance-and-delivery-order). Review WP-003 first regardless of WP-002 status. Review WP-002 functionality separately. Check WP-004 O1 prerequisites next, then prioritise v0.1 implementation. Pause new speculative discovery beyond WP-015. F-076 remains an open release obligation. No package accepted by this rule change.
 
 ## Snapshot maintenance
 

@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001 accepted. WP-002 blocked on F-018. WP-003 contract corrections assigned. |
+| Status | WP-001 accepted. Independent WP-003 and WP-002 reviews pending under DEC-066. |
 
 ## 1. Purpose
 
@@ -352,6 +352,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261221-PO-005 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-046 reviewed. F-050/F-051 closed. |
 | COORD-20261221-PO-006 | Review Response / Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-047 reviewed under COORD-20261221-PO-007. |
 | COORD-20261221-PO-007 | Review Response / Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | DEV-048 reviewed under COORD-20261221-PO-008. |
+| COORD-20261224-PO-004 | Decision Response | PO → DEV | v0.1 | P0 | Recorded | DEC-066. Review packages independently. Prioritise foundation implementation. |
 | COORD-20261224-PO-001 | Review Response | PO → DEV | v0.1/0.2 | P0 | Recorded | DEV-084–086 reviewed. DEC-065. |
 | COORD-20261224-PO-002 | Correction Assignment | PO → DEV | WP-014 | P0 | Open | First, F-086–088 and DEC-065 evidence corrections. |
 | COORD-20261224-PO-003 | Discovery Assignment | PO → DEV | WP-015 | P0 | Open | Durable job and scheduling design after PO-002 submission. |
@@ -2829,6 +2830,14 @@ PO-012–014 run serially. Include exact revisions, commands, environment, outco
 Deliver a short decision proposal and executable deterministic offline matrix for durable job states, deduplication, scheduled and on-demand work, bounded queue and concurrency, jitter, retries, backoff, dependency triggers, rate limits and recovery. Trace each case to a requirement. Demonstrate crash before and after result commit, duplicate delivery, broker loss, lease expiry and stale worker return, schedule reconciliation, cancellation and scope recheck. Require no lost durable intent, duplicate committed result or stale publication. Compare alternatives and identify persistence, retention and API decisions for PO review. No live broker or targets.
 
 Both assignments are serial and evidence-only. Return revision, commands, environment, outcomes, skips, inventory and operator impact. No production code, runtime, dependency, API, schema, live assessment, gate bypass, merge or publication authorised.
+
+### COORD-20261224-PO-004 — Independent acceptance and delivery order
+
+2026-12-24T08:35:03Z PO → DEV, P0 Recorded. DEC-066 applies immediately. An open WP-002 alone cannot block any other package. Use the reviewed deployment baseline, record the exact revision and report only concrete dependency failures against affected criteria. Keep all failed scans visible. Track F-076 remediation separately for the WP-010 release gate.
+
+- PO owns the next independent review of WP-003 against CORE-012, ADM-018, applicable contracts and DoD using existing evidence. Review WP-002 functionality separately. No joint sign-off or vendor wait. No acceptance granted here.
+- PO then checks WP-004 O1 exposure, recovery, migration and API prerequisites and issues the smallest safe implementation assignment. DEV must wait for that explicit scope before wiring protected endpoints. Continue PO-002 and PO-003 within their existing offline scope until the implementation handoff. Preserve work and switch at a documented boundary.
+- Prioritise v0.1 implementation thereafter. No new speculative design beyond WP-015 until v0.1 implementation is complete. Targeted investigations for current blockers remain eligible. Report revision, evidence, remaining risks and independent release obligations separately.
 
 ## 14. Maintenance rules
 

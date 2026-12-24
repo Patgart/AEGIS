@@ -168,11 +168,19 @@ Do not generate artificial findings merely to appear critical.
 
 ## 6. Make the acceptance decision
 
+### Independent acceptance and delivery order (DEC-066)
+
+WP-002 may remain open. Its status alone cannot block another package's assignment, implementation, review or acceptance, even through an indirect dependency. Use the reviewed deployment baseline. Identify the exact revision, interfaces used and any concrete failure or missing evidence affecting this package. Keep unrelated release failures separate. Preserve F-076, both OpenSSL scans and the failed SEC-009 results for the WP-010 release gate. WP-002 functional review can proceed separately. All other applicable criteria, approvals and release gates remain in force.
+
+Apply DEC-060 only to new assignments. Zero applicable open Critical or High findings permits PO issuance. F-018 gates only the WP-075 implementation commit and v1.0. Continue authorised corrections and WP-015 design. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Allow focused investigation of current blockers.
+
+Review WP-003 independently at the next opportunity if outstanding. Do not wait for WP-002 closure. Record a separate decision and evidence for each package. Prioritise WP-004 operator integration next, then eligible v0.1 implementation in dependency order. Verify each prerequisite before authorising implementation. Keep one primary DEV stream.
+
 Select the appropriate outcome.
 
 ### Accepted
 
-Use only when all applicable acceptance criteria and Definition of Done requirements are satisfied, required evidence exists and no unresolved release-blocking issues remain.
+Use only when all applicable acceptance criteria and Definition of Done requirements are satisfied, required evidence exists and no unresolved issue blocks this package under DEC-066. Record outstanding release obligations separately.
 
 Record acceptance against the reviewed implementation revision.
 
@@ -234,7 +242,7 @@ If changes are required:
 - Create a focused correction assignment.
 - Specify the issues that must be resolved.
 - Define required verification.
-- Keep dependent implementation gated where prerequisites are missing. Release independent work under the rule above.
+- Keep dependent implementation gated where prerequisites are missing. Release eligible independent work under DEC-060 and the DEC-066 delivery priorities.
 
 If the work is accepted:
 
@@ -340,7 +348,7 @@ Provide a concise report with the following structure:
 
 - Current milestone.
 - Accepted work packages.
-- Outstanding release gates.
+- Outstanding release gates and their owners, separate from package blockers.
 
 ### Next Developer assignment
 
