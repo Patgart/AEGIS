@@ -704,10 +704,59 @@ class Install:
     def edge_network_name(self, cfg: dict[str, str]) -> str:
         return f"{cfg['AEGIS_PROJECT']}_edge"
 
+    def settle_edge_network(self, ctx: tuple[str, str, str]) -> None:
+        """Remove this installation's edge network when the release about to run needs another
+        layout (planned subnets, or Docker's own for a bundle from before PO-006) and no running
+        container uses it; Compose then creates it as the release declares. Compose v2.38 fails
+        to recreate a changed network that stopped containers still reference ("not connected"),
+        which made an update or rollback across the integration stop. Running containers are left
+        alone: Compose's own ``up`` stops and recreates them with the network."""
+        cfg = self.config()
+        name = self.edge_network_name(cfg)
+        out = run(["docker", "network", "inspect", name, "--format", "{{json .}}"], capture=True, check=False)
+        if out.returncode != 0:
+            return  # absent: Compose creates it
+        net = json.loads(out.stdout)
+        live = sorted(
+            json.dumps(
+                {"subnet": c.get("Subnet", ""), "ip_range": c.get("IPRange", ""), "gateway": c.get("Gateway", "")},
+                sort_keys=True,
+            )
+            for c in ((net.get("IPAM") or {}).get("Config") or [])
+        )
+        edge = self.edge_settings(self.release_dir(ctx[0]) / "bundle", cfg)
+        if edge is not None:
+            want = sorted(json.dumps(c, sort_keys=True) for c in edge["plan"].ipam())
+            if live == want:
+                return
+        elif not any(json.loads(c)["ip_range"] for c in live):
+            return  # a Docker-assigned layout, as the earlier bundle declares
+        if net.get("Containers"):
+            return  # in use by a running container: left to Compose's up
+        # Stopped containers of this project that still reference the network are removed with
+        # it (Compose would otherwise restart them on the deleted network); Compose recreates
+        # them from the release's configuration.
+        listed = run(
+            ["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={cfg['AEGIS_PROJECT']}"],
+            capture=True,
+        )
+        stale = []
+        for cid in listed.stdout.decode().split():
+            info = run(["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", cid], capture=True)
+            if name in (json.loads(info.stdout or b"{}") or {}):
+                stale.append(cid)
+        if stale:
+            run(["docker", "rm", *stale], capture=True)  # stopped only: no --force
+        run(["docker", "network", "rm", name], capture=True)
+        log(
+            f"edge network {name} removed with {len(stale)} stopped container(s): release {ctx[0]} "
+            "declares another layout; Compose recreates them"
+        )
+
     def taken_networks(self, cfg: dict[str, str], relay: tuple[Any, ...]) -> list[str]:
         """Networks the edge subnets must not overlap: every Docker network except this
         installation's own edge network (it is recreated with the plan), the host's routes except
-        default routes and the own edge network's routes, and the relay ranges. A list that cannot
+        default routes and routes inside the own edge network, and the relay ranges. A list that cannot
         be read refuses (fail closed): a collision must not be guessed away."""
         own = self.edge_network_name(cfg)
         listed = run(["docker", "network", "ls", "--format", "{{.Name}}"], capture=True, check=False)
@@ -715,7 +764,7 @@ class Install:
             raise Refused("cannot list Docker networks for the edge collision check")
         names = [n for n in listed.stdout.decode().split() if n]
         taken: list[str] = []
-        own_subnets: set[str] = set()
+        own_subnets: list[Any] = []
         for name in names:
             out = run(
                 ["docker", "network", "inspect", name, "--format", "{{range .IPAM.Config}}{{.Subnet}} {{end}}"],
@@ -726,11 +775,14 @@ class Install:
                 raise Refused(f"cannot inspect Docker network {name} for the edge collision check")
             subnets = out.stdout.decode().split()
             if name == own:
-                own_subnets.update(str(ipaddress.ip_network(x, strict=False)) for x in subnets)
+                own_subnets += [ipaddress.ip_network(x, strict=False) for x in subnets]
             else:
                 taken += subnets
         for route in self.host_routes():
-            if route.prefixlen and str(route) not in own_subnets:
+            # The own edge bridge's routes (its subnet, and in the IPv6 table also the gateway's
+            # local /128 route) lie inside the own subnets; everything else counts.
+            own_route = any(route.version == o.version and route.subnet_of(o) for o in own_subnets)
+            if route.prefixlen and not own_route:
                 taken.append(str(route))
         taken += [str(n) for n in relay]
         return taken
@@ -795,9 +847,11 @@ class Install:
         if isinstance(adapted, str):
             problems.append(adapted)
         else:
+            # The guard's modes name Caddy's forwarding trust, not the proxy mode: relay without
+            # validated ranges trusts no proxy, exactly like integrated mode (ADR-034 D7).
             problems += module.check_adapted(
                 adapted,
-                mode=cfg["AEGIS_PROXY_MODE"],
+                mode="relay" if edge["relay"] else "integrated",
                 upstreams=[APP_UPSTREAM],
                 relay_ranges=[str(n) for n in edge["relay"]],
             )
@@ -953,6 +1007,7 @@ class Install:
         self, ctx: tuple[str, str, str], *args: str, data: bytes | None = None, check: bool = True
     ) -> subprocess.CompletedProcess[bytes]:
         """A one-off container of the app service (runtime principal), no dependencies."""
+        self.settle_edge_network(ctx)
         return self.compose(
             *ctx,
             "run",
@@ -973,6 +1028,7 @@ class Install:
 
     def start_services(self, ctx: tuple[str, str, str]) -> None:
         edge = self.edge_effective(ctx, "start")
+        self.settle_edge_network(ctx)
         self.compose(*ctx, "up", "-d", "--wait", "--wait-timeout", WAIT_TIMEOUT, "db", "app", "proxy-init", "proxy")
         if edge is not None:
             problems = self.edge_running_problems(edge, self.config())
@@ -1547,6 +1603,9 @@ def _gate_after_failure(inst: Install, journal: dict[str, Any]) -> int:
         log("restore required: all releases stay stopped; run `aegisctl recover`")
         return 3
     inst.set_journal(journal, "stopped")
+    detail = (result.stderr or b"").decode(errors="replace").strip()[-500:]
+    if detail:
+        log(f"release gate exit {result.returncode}: {detail}")
     log("evidence not usable: no release started; investigate")
     return 4
 

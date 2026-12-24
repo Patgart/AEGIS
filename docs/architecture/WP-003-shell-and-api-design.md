@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Work package | WP-003 (CORE-012, ADM-018), isolated development under DEC-058 / COORD-20261216-PO-005 |
-| Status | Submitted for PO review. Nothing is integrated, deployed, merged or published. |
+| Status | **Accepted independently by the PO at the tested revision `8b031cd1fe37…`** ([COORD-20261224-PO-005](../../project/AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review), DEC-067). Since this design was first submitted ("nothing is integrated"), the shell and public metadata were integrated into the app image and the deployment bundle as a development candidate (packaged preview, COORD-20261217-PO-011 and COORD-20261219-PO-002; deployment sections 37 and 38). Identity stays WP-004, job operations WP-008/015, contract revision 6 is a draft. Nothing is released, merged to the default branch or published. |
 | Implementation revision | Shell: `1f08becb083c10512637a8c7cb9cdd669b7a4905bb4904a0bcd539dc8a1ab2b7` (DEV-018). Contract revision 2: see DEV-019. |
 | ADRs | [ADR-004](../adr/ADR-004-frontend-react-typescript-vite.md) (frontend, Accepted by the PO for design and isolated shell scope), [ADR-014](../adr/ADR-014-versioned-rest-api-contract.md) (API contract and same-origin boundary, Proposed) |
 

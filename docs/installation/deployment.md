@@ -43,6 +43,27 @@ listener: HTTP-01 ACME is disabled, so port 80 is not needed. PostgreSQL 5432 an
 are reachable only on internal Docker networks; the app, the migration job and the database have
 no route off the host.
 
+Edge network (WP-004 O1 proxy integration, COORD-20261224-PO-006). Releases whose bundle contains
+`aegis_edge.py` (a copy of `backend/identity/edge.py`) give the internal `edge` network between
+Caddy and the app a planned address layout instead of a Docker-assigned one:
+
+| Setting (`AEGIS_HOME/config/aegis.env`, `init` option) | Default | Rule |
+|---|---|---|
+| `AEGIS_IPV4_EDGE` (`--ipv4-edge`) | `10.174.91.0/24` | a network (host bits zero) inside `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`, `/16` to `/29` |
+| `AEGIS_IPV6_EDGE` (`--ipv6-edge`, only with `--ipv6`) | `fd00:ae91:5:2::/64` | inside `fd00::/8`, `/48` to `/124` |
+
+From each subnet `aegisctl` derives the gateway (network + 1), Caddy's fixed address (network + 2)
+and Docker's dynamic range (the upper half, so no other container can take Caddy's address). The
+app receives the same plan as `AEGIS_PROXY_PEERS` and `AEGIS_PROXY_EDGE_SUBNETS`. A subnet that
+overlaps another Docker network, a host route or a relay range is refused (exit 5) before anything
+changes. Before `install`, `start` and `update` (while the previous release still runs) `aegisctl`
+checks the effective Compose configuration and runs `caddy adapt` on the bundle's Caddyfile in the
+pinned Caddy image (offline, read-only, unprivileged); after start it compares the live network and
+Caddy's addresses with the plan. Changing an edge setting on an existing installation recreates the
+`edge` network at the next `start` or `update`. `aegisctl proxy-check` prints the plan and the live
+comparison without changing anything. The application does not yet use these values for any
+operation: no identity or other protected route exists.
+
 ### Logs (DEC-033, F-064)
 
 `docker logs <project>-app-1` shows one JSON object per line. The fields come from a fixed
@@ -86,11 +107,21 @@ certificate/key for your operator proxy in `<out-dir>`, and copies the CA certif
 certificate (`cert.pem`'s CA); never disable verification. `deploy/tests/fixtures/operator-proxy/nginx.conf`
 is the nginx example the tests use.
 
-Forwarding: Caddy is configured without `trusted_proxies`, so it ignores any `X-Forwarded-*`
-header a client sends, sets `X-Forwarded-Proto: https` itself and strips `Forwarded`,
-`X-Real-IP` and `X-Forwarded-Port`. Django trusts only `X-Forwarded-Proto` and does not use
-forwarded host or port. In relay mode the client address the app sees is the operator proxy's
-address; the original client address is not propagated (limitation, section 7).
+Forwarding: by default Caddy is configured without `trusted_proxies`, so it ignores any
+`X-Forwarded-*` header a client sends, sets `X-Forwarded-Proto: https` itself and strips
+`Forwarded`, `X-Real-IP` and `X-Forwarded-Port`. Caddy also replaces any client-supplied
+`X-Aegis-Client-Ip` with the address it determined itself (`{client_ip}`, exactly one value).
+Django trusts only `X-Forwarded-Proto` and does not use forwarded host or port.
+
+Relay client address (optional, relay mode only): `AEGIS_RELAY_TRUSTED_CIDRS`
+(`--relay-trusted-cidrs`, space- or comma-separated) names the source ranges from which Caddy
+accepts the operator proxy's `X-Forwarded-For` (`trusted_proxies static …` with
+`trusted_proxies_strict`). Each entry must be a network with zero host bits, at most 64 entries,
+nothing wider than IPv4 `/16` or IPv6 `/48` and no `0.0.0.0/0` or `::/0`; anything else, or the
+setting in integrated mode, is refused (exit 5). Name the range from which your proxy reaches
+Caddy as Caddy sees it (with Docker port publishing this is usually the `ingress` network's
+subnet, not the proxy's own address). Without the setting `X-Aegis-Client-Ip` carries the
+operator proxy's address.
 
 ## 4. Installation
 
@@ -132,6 +163,7 @@ as `aegis_migrator`, then starts the app and proxy and waits until every health 
 | `aegisctl start` | Re-verify the current release and start db, app, proxy; wait for health | 0/1/5 |
 | `aegisctl stop [--all]` | Stop proxy and app (with `--all` also the database) | 0/1/5 |
 | `aegisctl status` | Print the current release, database and any open update journal | 0 |
+| `aegisctl proxy-check` | Print the edge plan (subnets, Caddy's addresses, app peers, client trust) and compare it with the running network and proxy; read-only | 0/1/5 |
 | `aegisctl update <release>` | Serialized update (see `docs/administration/updates-and-recovery.md`) | 0/2/3/4/5 |
 | `aegisctl resolve` | Finish an interrupted update | 0/2/3/4/5 |
 | `aegisctl recover` | Restore the pre-update backup into a new database and cut over after verification | 0/4/5 |
@@ -194,7 +226,11 @@ proves that the scanner matched this component. Exit 64 is a usage error.
 
 - Public ACME was not exercised: tests use a local ACME CA on the ingress network (no public CA
   call, by policy). Public ACME needs inbound 443 from the internet and DNS for the site.
-- Relay mode does not propagate the original client address to the app.
+- Relay mode propagates the original client address (`X-Aegis-Client-Ip`) only with
+  `AEGIS_RELAY_TRUSTED_CIDRS`; the application does not use the client address yet.
+- Releases from before the edge integration (no `aegis_edge.py` in the bundle) keep a
+  Docker-assigned `edge` subnet; `proxy-check` refuses them. Updating to an integrated release
+  recreates the `edge` network once; rolling back to such a release recreates it again.
 - Host egress filtering is out of scope: internal networks have no route off the host, but the
   proxy's `ingress` network and the host firewall are the operator's to restrict.
 - Rootless Docker, sizing and resource limits are not yet validated.

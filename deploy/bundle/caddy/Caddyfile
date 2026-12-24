@@ -23,6 +23,8 @@
 		# Without trust-relay, no trusted_proxies: Caddy ignores client-supplied X-Forwarded-For/
 		# -Proto/-Host and sets its own. Other forwarding headers the app could misread are removed.
 		header_up X-Forwarded-Proto https
+		# Caddy's own host, also when a relay is trusted (it would otherwise keep the relay's value)
+		header_up X-Forwarded-Host {host}
 		header_up -Forwarded
 		header_up -X-Real-IP
 		header_up -X-Forwarded-Port

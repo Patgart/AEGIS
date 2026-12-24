@@ -136,6 +136,21 @@ From [THIRD_PARTY.md](../THIRD_PARTY.md) section 8.
 | G-6 two official runtime images fail the SEC-009 gate | P | F-018, WP-075 survey scheduled; every deploy run since DEV-061 shows exactly these 2 gates, last at `bcf365b` (run 51328051146) | DEV (WP-075), PO |
 | G-7 app image fails its SEC-009 scan gate on CVE-2026-120664; bundled OpenSSL 4.1.1 not matched | P (kept failing by DEC-063) | Every deploy run since the Grype database of 2026-12-23, last at `bcf365b`: 3 Debian packages High `wont-fix` without disposition, bundled `openssl 4.1.1` evaluated with `matches=0` (known miss); retained reports linked in [dev-083.md](deploy-accounting/dev-083.md); no Debian fix (postponed) and no cryptography release after 51.0.1 on 2026-12-23 | DEV (R1/R2 and R3 proposals when fixes are published), PO |
 
+#### G-7 addendum: CVE-2026-144715 (krb5, scanner Unknown), DEV-089 triage
+
+Requested by [COORD-20261224-PO-006](../../project/AGENT_COORDINATION.md#coord-20261224-po-006--wp-004-o1-proxy-integration) item 4; first seen in DEV-087 ([dev-087.md](deploy-accounting/dev-087.md)). Evidence: [krb5-cve-2026-144715.txt](wp-010-evidence/logs/krb5-cve-2026-144715.txt). No disposition is added, nothing is dismissed by its Unknown label, and no gate changes (SEC-009 gates on Critical/High).
+
+| Item | Record |
+|---|---|
+| Advisory | CVE-2026-144715, Debian source `krb5`; Debian tracker (fetched 2026-12-24): vulnerable in bookworm (1.20.1-2+deb12u5), trixie (1.21.3-5+deb13u1), trixie-security (1.21.3-5+deb13u2), forky and sid (1.22.3-1); unstable unfixed; no urgency, no DSA; note links Red Hat bug 2601850. No severity or description is available to the scanner (Grype DB 2026-12-24T06:22:58Z: Unknown, `not-fixed`). |
+| Packages and version | `libgssapi-krb5-2`, `libk5crypto3`, `libkrb5-3`, `libkrb5support0`, all `1.21.3-5+deb13u2` (trixie-security). |
+| Where matched | Four matches per report in 9 raw reports per job: the app image scan (and its candidate and K1 variants) and the official PostgreSQL image `postgres:18-trixie@sha256:768da55b…`. Not in Caddy or busybox. |
+| Applicability, app image | Present as dependencies of Debian `libpq5` (Dockerfile, ADR-005); loaded with libpq. The app sets `gssencmode=disable` and the database offers only SCRAM-SHA-256 for host connections (`--auth-host=scram-sha-256`), so the app's libpq takes no GSSAPI path in the shipped configuration. Not dismissed: the libraries are loaded, and the vulnerable function is unknown. |
+| Applicability, PostgreSQL | **Reachable before authentication from the internal `backend` network.** `postgres` links `libgssapi_krb5`/`libkrb5`, and the pinned image answers an unauthenticated GSSENCRequest with `G` (GSSAPI encryption accepted for negotiation) while it refuses SSL (`N`), probed on a disposable local container of the same digest. Only the app and the one-shot migration job are on that network (internal, no published port), so the exposure is to a compromised app or migration container, not to clients. Whether the flaw is in the GSSAPI acceptor path cannot be assessed until the advisory is published. |
+| Project position | Open, below the SEC-009 gate (scanner Unknown); recorded beside G-6/G-7; no DEV disposition; PO to assign severity when the advisory is public. |
+| Retest trigger | A Debian `krb5` update for trixie (DSA/DLA or a trixie point release), a severity or description in the NVD, Debian or Red Hat record, a new pinned PostgreSQL digest or app base image, or a change to libpq connection options or `pg_hba` methods. Then re-run deploy sections 90/95 and this probe. |
+| Inventory impact of PO-006 | None: the O1 proxy integration adds no package, image, dependency or layer; the bundle gains `aegis_edge.py` and two Caddy snippets (AEGIS code, AGPL-3.0-only). |
+
 ## 5. Verification commands per revision
 
 | Check | Command | Where | Latest result |
