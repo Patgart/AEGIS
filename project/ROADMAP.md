@@ -335,7 +335,8 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — implementation in progress.
 - WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-003 shell/API and WP-002 deployment functionality independently accepted at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067.
-- 24 December 2026 under [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review). WP-004 O1 Changes Requested. DEV corrects network ownership and topology validation before further integration. F-091 blocks new issuance. WP-015 offline corrections closed, runtime gated on WP-014. No milestone approval.
+- 24 December 2026 under [PO-010](AGENT_COORDINATION.md#coord-20261224-po-010--network-correction-review). WP-004 remains v0.1. F-092 closed, F-091 High prevents new issuance. DEV corrects network attribution and readiness verification under PO-011. WP-010 retains release evidence. No milestone approval.
+- Earlier on 24 December 2026 under [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review). WP-004 O1 Changes Requested. DEV corrects network ownership and topology validation before further integration. F-091 blocks new issuance. WP-015 offline corrections closed, runtime gated on WP-014. No milestone approval.
 - Earlier on 24 December 2026 under [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). WP-004 proxy integration only is Ready. F-086–088 closed in models. WP-015 corrections retained, no WP-016 discovery. F-076 Low, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed on 23 December without a passing candidate.
 - Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. The v0.1 milestone and release gates remain outstanding.
 

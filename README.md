@@ -4,7 +4,7 @@ AEGIS is an open-source, self-hosted email and DNS security posture management p
 
 ## Status
 
-AEGIS v0.1 is in development. WP-001 through WP-003 are accepted for their assigned scope. The development build serves the application shell and public API metadata. The proposed installer update has an [unresolved Docker network ownership issue](project/AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review). Operator sign-in and protected routes remain unavailable. The development image has an [open security scan finding](project/AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). Backup, inventory import, assessment replay and active assessment controls remain design work. No supported release is available for installation or upgrade.
+AEGIS v0.1 is in development. WP-001 through WP-003 are accepted for their assigned scope. The development build serves the application shell and public API metadata. The proposed installer update has an [unresolved Docker network ownership issue](project/AGENT_COORDINATION.md#coord-20261224-po-010--network-correction-review). Operator sign-in and protected routes remain unavailable. The development image has an [open security scan finding](project/AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). Backup, inventory import, assessment replay and active assessment controls remain design work. No supported release is available for installation or upgrade.
 
 ## Installation and upgrades
 
@@ -22,4 +22,4 @@ AEGIS is free software: you can redistribute it and/or modify it under the terms
 
 AEGIS is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
 
-Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.
+Third-party dependencies keep their own licences. See the [third-party software inventory](https://github.com/Patgart/AEGIS/blob/dafa9b5b4e57e7358b829b3b92638f43f0d62625d1802f9ea7728a27538847d5/docs/THIRD_PARTY.md) for versions, licences, upstream components and outstanding checks. Datasets, feeds and compliance material need separate redistribution review before they are added.
