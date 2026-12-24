@@ -186,6 +186,15 @@ jobs:
           done
           echo "F-085 output encoding check: PASS"
 
+      - name: WP-014 policy precedence and active scope guard (COORD-20261223-PO-014; offline)
+        run: |
+          set -euo pipefail
+          a=../docs/architecture/wp-014-evidence
+          python3 -I -B "$a/check_wp014.py"
+          PYTHONIOENCODING=cp1252 python3 -s -B "$a/check_wp014.py" --markdown | cmp - "$a/case-matrix.md"
+          uv run --project ../backend ruff check "$a"
+          uv run --project ../backend ruff format --check "$a"
+
       - name: Image layer inventory fixtures (COORD-20261220-PO-002)
         run: python3 -I ../deploy/tests/layer-inventory-test.py
 
