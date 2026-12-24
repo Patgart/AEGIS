@@ -427,6 +427,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261223-DEV-083 | Review Request | DEV → PO | WP-002 SEC-009 / WP-010, v0.1 | P0 | Resolved | PO-010: deploy runs 51328051146 and 51340549166 reconciled with DEV-076 (870 ok, same 4 gates), no section 7 trigger, WP-010 index and G-7 refreshed (tested `091c0f1`). |
 | COORD-20261223-DEV-084 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | PO-012 F-081: throttle probe at explicit instants, before/after in disposable PostgreSQL; PO-011 head deploy 51353069026 and `a300541` runs reconciled (tested `a300541`). |
 | COORD-20261223-DEV-085 | Review Request | DEV → PO | WP-011/012/013 / v0.2 | P0 | Open | PO-013 F-082 to F-085 corrected in the offline models; decisions X-1, A-7b (tested `e447dc2`). |
+| COORD-20261224-DEV-086 | Review Request | DEV → PO | WP-014 / v0.2 | P0 | Open | PO-014 policy precedence and active scope guard: decision proposal D-1 to D-11, offline matrix (tested `842c68d`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -4810,6 +4811,55 @@ PO-012–014 run serially. Include exact revisions, commands, environment, outco
 - **Blockers and residual risks:** the models are specification aids; implementation needs PO design approval and WP-011 completion. Retired mutations (`leak_group`, `leak_hidden_name`) reduce the WP-012 mutation count from 25 to 24 (one added).
 - **Rollback:** revert `e447dc2`.
 - **Next action and responsible role:** PO review of DEV-085; DEV starts PO-014 (WP-014 design).
+
+### COORD-20261224-DEV-086 — WP-014 policy precedence and active scope guard: decision proposal and offline matrix (PO-014)
+
+- **Created (UTC):** 2026-12-24T01:02:09Z
+- **From / To:** DEV → PO
+- **Type / priority / status:** Review Request / Decision Request / P0 / Open
+- **Work package / milestone:** WP-014 design only / v0.2, [COORD-20261223-PO-014](#coord-20261223-po-014--policy-and-scope-discovery). Design note, reference models, cases, generated matrix, log and one CI step: no product code, schema, API, contract, dependency, runtime, real data or traffic.
+- **Related IDs:** CORE-002, CORE-003, CORE-008, CORE-009, AST-011, SEC-005, SEC-013; ADR-030 (Proposed), ADR-031; DEC-032 (WP-007 P1 to P9), DEC-061 W-6, DEC-060, DEC-035, RSK-030; WP-005 R3 to R13, WP-011 L2, WP-013 states
+- **Revision / branch / PR:** **tested revision** `842c68db53f0751047f1a04b05f6ca7ee33dededf5a93f687731577a1895fe11`; [PR #3](https://github.com/Patgart/AEGIS/pull/3). Parent: DEV-085 handoff `5837bba`.
+- **Proposal:** [WP-014-policy-and-scope-design.md](../docs/architecture/WP-014-policy-and-scope-design.md), [evidence](../docs/architecture/wp-014-evidence/README.md), [case matrix](../docs/architecture/wp-014-evidence/case-matrix.md).
+  - **Effective policy (P1 to P9).** Layers are platform default, organisation, primary policy group and domain override; the most specific value wins. Each value is shown with its source (layer, policy, version) and with the values it suppressed.
+  - **Group conflicts.** Only the primary group applies; without a primary, a single group with a policy applies. With two or more candidates there is no group layer and a visible `primary-unset` conflict (PC-05 to PC-08). Group policies are never merged.
+  - **Restrictions.** Restrictions are floors (mandatory check, maximum interval, minimum severity). The organisation tightens but never loosens the platform floor (PC-15). Weaker writes are refused and audited (PC-09 to PC-13). A value made too weak by a later restriction is suppressed and shown (PC-14, PC-16).
+  - **Overrides cannot weaken restrictions.** PP1 checks every sequence of up to three of 15 operations (3,615) against an independent oracle, after every step; PP2 checks that refusals change nothing. Both: 0 violations.
+  - **Active scope (S1 to S6).** Default denial. One guard runs at enqueue, on every tick for queued work, at start and before every step. Its order is: kill switch, managed target, explicit authorisation for the exact name (`scope.authorise`, organisation scope, fresh second factor, user only; W-6), authorised kind (discovery approved separately), window, per-domain enablement, effective policy, then destination.
+  - **Destinations (WP-007 rule reused).** The simulated resolver's answers are all validated. Internal ranges need a per-name CIDR grant (at most /24 or /64, never metadata). Connections are pinned to the validated address, and the reported peer must equal it. Redirects must keep https, the same name and port, and are validated again.
+  - **Bounded stop.** Queued work stops on the tick its condition fails; running work stops within `STEP_BOUND` (SG1: 270 schedules over 6 stop conditions × 15 times × 3 step profiles). Stopped work is UNKNOWN `assessment-stopped`, never PASS or FAIL.
+  - **Discovery never authorises** (SC-03, SC-04, SG3). Audit records grants, kill switch, enablement, start, refusals (rule and `https://host:port` only) and stops (SC-23).
+- **Trace (positive / negative / conflict):**
+  - CORE-002: 5 / 3 / 3
+  - CORE-003: 1 / 6 / 2
+  - CORE-008: 3 / 11 / 0
+  - CORE-009: 3 / 18 / 0
+  - AST-011: 5 / 4 / 4
+  - SEC-005: 5 / 16 / 0
+  - SEC-013: 1 / 6 / 0
+
+  Each requirement is also covered by a property and by counterexamples that fail it (matrix "Requirement trace").
+- **Counterexamples:** 25/25 mutations detected, among them a write check without the resolution clamp, the organisation loosening the platform floor, the first group instead of the primary, the kill switch for new jobs only, the window checked at start only, revocation for new jobs only, the first resolved address only, no pinning, no peer comparison, unchecked redirects, a CIDR grant for every name, discovery inheriting authorisation and a service account granting authorisation.
+- **Third-party inventory / operator impact:** none. No dependency, image or runtime change; THIRD_PARTY.md unchanged. Operator documentation needs nothing until implementation.
+- **Tests executed:**
+  - Local (Linux x86_64, Python 3.13.18, standard library only): `python3 -I -B docs/architecture/wp-014-evidence/check_wp014.py` PASS. Results: 58/58 cases, 0 property violations, 25/25 mutations, effective seed control, the matrix identical under seeds 0 and 1, the committed matrix current ([log](../docs/architecture/wp-014-evidence/logs/check-wp014.txt)). The `--markdown` output is identical under utf-8 and cp1252. ruff check and format are clean (backend configuration). WP-010 `check_index.py` PASS.
+  - Hosted: ci [51472331273](https://github.com/Patgart/AEGIS/actions/runs/51472331273) (push) and 51472337487, 51472340418 (pull request): all jobs success. The new WP-014 step: 58/58 cases, 25/25 mutations, PASS, `cmp` under cp1252, ruff clean. Backend checks 37/37 steps and contention 33/33 steps success in all three runs; 627 passed, 2 skipped (DSN only in the contention job). Deploy: [dev-086.md](../docs/architecture/deploy-accounting/dev-086.md), runs 51472331266 (push), 51472337510 and 51472340337: 870 ok, the 4 known mismatches, 10 info on all six jobs, identical to `e447dc2`, no new finding.
+- **Not run / not modelled:** rate limits and scheduling (WP-015); network-level egress enforcement; durable job state; real resolvers and multi-perspective resolution; recurring windows; WP-005 authority over membership changes; UI. No real traffic or active assessment.
+- **Decisions needed (PO), before contracts or implementation:** D-1 to D-11 in [section 5](../docs/architecture/WP-014-policy-and-scope-design.md#5-decisions-returned-to-the-po-before-contracts-or-implementation), with DEV recommendations:
+  - D-1: ADR-030 primary group behaviour.
+  - D-2: restrictable fields.
+  - D-3: suppress versus refuse on tightening.
+  - D-4: domain less strict than the organisation.
+  - D-5: enablement authority.
+  - D-6: stop bound values.
+  - D-7: cross-target redirects.
+  - D-8: CIDR grant holder and size.
+  - D-9: result of stopped work.
+  - D-10: source group names in the display.
+  - D-11: window representation.
+- **Blockers and residual risks:** WP-013 completion and PO approval remain prerequisites for implementation. The models are specification aids; the stop bound depends on D-6.
+- **Rollback:** revert `842c68d`.
+- **Next action and responsible role:** PO review of DEV-084, DEV-085 and DEV-086.
 
 ## 14. Maintenance rules
 
