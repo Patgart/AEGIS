@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-069 — Edge ownership and bounded job corrections (2026-12-24 UTC)
+
+PO at 2026-12-24T16:46:58Z, submission `b56cc5ffc6454e556651b6d9662598378bdb254f51852acd11e897a5a8be769e`, [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review).
+
+- DEV-089 `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e` — Changes Requested. Retain ADR-034 D7 exact peers, strict relay and single-source allocation. Reject inferred ownership from a Compose name and incomplete effective topology checks. Require positive installation attribution, refusal on ambiguity and verified app attachment before accepting O1. Prior WP-002 functional acceptance applies to its recorded revision only. No activation or new release decision.
+- DEV-090 `670340c0a0a31fe2a620037eef2ebae8aad3232f6e8df10cb4585318c0e8340c` — Discovery reviewed. Approve reserved capacity across unfinished jobs, renewal checks, independent reconciliation and commit fencing for the model. This avoids an additional deferred state. Close F-089/090 only at that level. DEC-068 remains in force. Require measured runtime bounds and database contention evidence before relying on them.
+- DEC-060 count after each review is 0 Critical and 1 applicable High (F-091). Continue only corrective work for WP-004. No new package, dependency, contract, infrastructure change or risk exception.
+
 ### DEC-068 — Durable job design (2026-12-24 UTC)
 
 PO at 2026-12-24T11:19:24Z on DEV-088 `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4`. Changes Requested in offline discovery. No schema, runtime service, API amendment or dependency approved.

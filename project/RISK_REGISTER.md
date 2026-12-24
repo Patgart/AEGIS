@@ -6,7 +6,7 @@
 | Baseline date | 2026-12-14 |
 | Accountable owner | Product Owner (PO) |
 | Technical mitigation owner | Developer (DEV), unless stated otherwise |
-| Status | PO reviewed bootstrap priorities; no controls verified |
+| Status | Active review. Evidence and limits recorded by revision |
 | Location | `project/RISK_REGISTER.md` |
 
 ## 1. Purpose and governance
@@ -198,7 +198,9 @@ The PO authorisation in DEC-052 covers discovery. This triage records no materia
 
 [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). No residual ratings reduced. RSK-018/021 retain F-076 and the wheel scan miss. DEV-087 reports four new Unknown matches for [CVE-2026-144715](https://security-tracker.debian.org/tracker/CVE-2026-144715) in krb5 libraries. Debian lists the trixie security build as vulnerable. Track exact-image applicability, vendor changes and remediation at WP-010, escalate exposure changes immediately. Unknown is not a clean result. No exception granted.
 
-RSK-023 requires integrated D7 proof before exposure. RSK-007/030 model corrections do not demonstrate runtime enforcement. RSK-024/027 retain retry capacity and delayed revocation risks (F-089/090). DEV owns verification in PO-006/007. No production worker exists in this scope.
+**24 December 2026 · DEC-069 · [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review).** RSK-023 and deployment recovery remain open. F-091 High exposes unrelated Docker resources to removal by name. F-092 Medium leaves app attachment unchecked. DEV owns fail-closed attribution, attachment checks and real transition tests in PO-009. RSK-024/027 model corrections pass targeted replay. Runtime bounds remain unmeasured. RSK-018/021 retain both OpenSSL checks and krb5 G-7 triage including internal PostgreSQL exposure. Recheck on advisory, pin or connection changes. No reduced rating or accepted residual exposure.
+
+Earlier review — RSK-023 requires integrated D7 proof before exposure. RSK-007/030 model corrections do not demonstrate runtime enforcement. RSK-024/027 retain retry capacity and delayed revocation risks (F-089/090). DEV owns verification in PO-006/007. No production worker exists in this scope.
 
 ### 2026-12-24 — Independent acceptance (DEC-066)
 
