@@ -514,14 +514,224 @@ step ipsql "$IVH" "$IVP" "select action || ' ' || outcome || ' ' || count(*) fro
 step canary_scan "$IVH" "$IVP" "$IVS"
 rm -f "$SCR/identv-restore-point.dump"
 
+# --- PO-010 / PO-011 (DEC-076/077): session invalidation in the installer's own transition and ---
+# restore path (aegisctl update / resolve / recover), installations W and X. The isolated harness of
+# V is not used here: aegisctl decides from the update record and the selected release's signed
+# manifest, invalidates with that release's image while every writer is stopped, and only then
+# records `finalizing`, selects and starts.
+#   W  integrated: home-identw, port 8463, edge 10.174.123.0/24: product -> fidlegacy (raw-key
+#      sessions) -> fidentity (store transition) -> fidnext (ordinary) -> fidbroken (RESTORE_REQUIRED)
+#      and recover, five times: unsafe control (DEV-097 aegisctl), lock failure and retry, crash
+#      after the invalidation, after selection and after start; then host recovery (lost access)
+#   X  integrated: home-identx, port 8464, edge 10.174.124.0/24: fresh install of fidlegacy ->
+#      fidbroken -> recover refused (the previous release has no invalidation command)
+IWH="$WORK/home-identw"; IWP="${PROJECT}identw"; IWPORT=8463; IWS="$SCR/identity-state-installer"
+IXH="$WORK/home-identx"; IXP="${PROJECT}identx"; IXPORT=8464
+CTL097=8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f   # DEV-097 handoff: no invalidation in aegisctl
+cw(){ python3 "$WORK/bootstrap/aegisctl" --home "$IWH" "$@"; }
+cwf(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IWH" "$@"; }
+cw097(){ python3 "$SCR/aegisctl-dev097" --home "$IWH" "$@"; }
+cx(){ python3 "$WORK/bootstrap/aegisctl" --home "$IXH" "$@"; }
+DW(){ DC "$IWH" "$IWP" "$(cur_of "$IWH" release)" "$(cur_of "$IWH" db)" "$@"; }
+DX(){ DC "$IXH" "$IXP" "$(cur_of "$IXH" release)" "$(cur_of "$IXH" db)" "$@"; }
+iwc(){ docker exec "$IWP-idc-w" python -I /c/client.py aegis.test 443 /c/ca.pem "$@" --state /state; }
+# w_journal <home>: the journal step and the number of refused databases ("none" when closed)
+w_journal(){ python3 -c 'import json,sys
+try: j = json.load(open(sys.argv[1]))
+except FileNotFoundError: print("journal: none"); sys.exit()
+print("journal:", j["step"], "refused databases:", len(j.get("refused_databases", [])))' "$1/state/journal.json"; }
+w_step_is(){ local s; s=$(w_journal "$1"); echo "$s (want $2)"; case "$s" in "journal: $2"*) ;; *) return 1 ;; esac; }
+# w_newest <project>: the most recently created installation database (a restore attempt's own)
+w_newest(){ docker exec "$1-db-1" psql -X -q -U aegis_bootstrap -d postgres -Atc "select datname from pg_database where datname like 'aegis%' order by oid desc limit 1"; }
+# w_rows <db> <expected>: session rows in that database (counts only; "-" where a table does not exist)
+w_rows(){ local r; r=$(docker exec "$IWP-db-1" psql -X -q -U aegis_bootstrap -d "$1" -Atc "select concat_ws(' ',
+  'registry=' || coalesce((select count(*) from aegis.identity_sessionrecord)::text, '-'),
+  'pending=' || (select count(*) from aegis.identity_pendingsecondfactor),
+  'digest=' || case when to_regclass('aegis.identity_digestsession') is null then '-' else (xpath('/row/c/text()', query_to_xml('select count(*) as c from aegis.identity_digestsession', false, true, '')))[1]::text end,
+  'legacy=' || (select count(*) from aegis.django_session))"); echo "session rows in $1: $r (want $2)"; [ "$r" = "$2" ]; }
+w_cur_rows(){ w_rows "$(cur_of "$IWH" db)" "$1"; }
+# w_not_serving <project> <port>: no app container runs and the proxy answers no identity request
+w_not_serving(){ local run got; run=$(docker inspect "$1-app-1" --format '{{.State.Running}}' 2>/dev/null || echo absent)
+  got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$2:127.0.0.1" -o /dev/null -w '%{http_code}' --max-time 10 "https://aegis.test:$2/api/v1/session" 2>/dev/null); got=${got:-000}
+  echo "app running: $run; GET /api/v1/session through the proxy: HTTP $got"; [ "$run" != true ] && case "$got" in 2*|401|403) false ;; esac; }
+# w_paused <point> <action> <aegisctl args...>: aegisctl (W) paused at a fault point; <action>; resumed
+w_paused(){ local point=$1 action=$2 pid rc; shift 2
+  AEGIS_TEST_FAULT="stop:$point" python3 "$WORK/bootstrap/aegisctl" --home "$IWH" "$@" > "$SCR/w-paused.log" 2>&1 & pid=$!
+  for _ in $(seq 900); do grep -q "TEST FAULT: stop at $point" "$SCR/w-paused.log" && break; sleep 0.2; done
+  if ! grep -q "TEST FAULT: stop at $point" "$SCR/w-paused.log"; then kill -9 "$pid"; cat "$SCR/w-paused.log"; return 99; fi
+  echo "aegisctl paused at $point"; "$action"; kill -CONT "$pid"; wait "$pid"; rc=$?; cat "$SCR/w-paused.log"; return "$rc"; }
+# w_hold_lock: a competing transaction holds a lock on the digest store of the database about to be
+# invalidated (the newest one: the update's own, or the restore attempt's); observed as granted
+w_hold_lock(){ local db n; db=$(w_newest "$IWP")
+  docker exec -d "$IWP-db-1" psql -X -q -U aegis_bootstrap -d "$db" -c "select count(*) from aegis.identity_digestsession; select pg_sleep(300)"
+  for _ in $(seq 1 200); do
+    n=$(docker exec "$IWP-db-1" psql -X -q -U aegis_bootstrap -d "$db" -Atc "select count(*) from pg_locks l join pg_class c on c.oid = l.relation where c.relname = 'identity_digestsession' and l.granted and l.pid <> pg_backend_pid()")
+    [ "$n" -ge 1 ] && { echo "a competing transaction holds a lock on identity_digestsession in $db"; return 0; }; sleep 0.1
+  done; echo "the competing lock was not observed"; return 1; }
+w_release_lock(){ docker exec "$IWP-db-1" psql -X -q -U aegis_bootstrap -d postgres -Atc "select 'competing transactions ended: ' || count(pg_terminate_backend(pid)) from pg_stat_activity where query like '%pg_sleep(300)%' and pid <> pg_backend_pid()"; }
+# w_no_invalidation <aegisctl args...>: the command's own output shows no invalidation (after selection)
+w_no_invalidation(){ local rc; cw "$@" > "$SCR/w-once.log" 2>&1; rc=$?; cat "$SCR/w-once.log"
+  if grep -qE 'session invalidation required|sessions invalidated' "$SCR/w-once.log"; then echo "UNEXPECTED: an invalidation ran after selection"; return 98; fi
+  echo "no invalidation in this command (exit $rc)"; return "$rc"; }
+w_fp(){ identity_fp "$IWH" "$IWP"; }
+# w_admission_day: a controlled admission clock (as expire does for sessions): every admission window
+# of W moves one day back, so the per-account budget (10 attempts per 15 minutes, two per sign-in)
+# does not run out across W's many sign-ins. Counts only; nothing else changes.
+w_admission_day(){ ipsql "$IWH" "$IWP" "with b as (update aegis.identity_admissionbudget set window_start = window_start - interval '1 day' returning 1),
+  c as (update aegis.identity_admissioncounter set window_start = window_start - interval '1 day' returning 1)
+  select 'admission windows moved back one day: budgets ' || (select count(*) from b) || ', counters ' || (select count(*) from c)"; }
+# w_host_recover: lost access. The approved host recovery command on a terminal (test adapter
+# identity-host-recovery.py; the password, secret and codes never appear in arguments or logs)
+w_host_recover(){ python3 -I "$HERE/identity-host-recovery.py" "$IWS/secrets.json" admin-synthetic -- \
+  docker exec -it "$IWP-app-1" python -m identity.recover admin-synthetic; }
+
+note "(W1) PO-010 item 2: fourth disposable integrated installation; product release, then fidlegacy (identity on Django's raw-key session engine, as reviewed in DEV-095): an identity-free installation needs no invalidation"
+mkdir -p "$IWS"; chown 10001:10001 "$IWS"; chmod 0700 "$IWS"
+git -C "$REPO" cat-file -e "$CTL097" 2>/dev/null || git -C "$REPO" fetch -q --no-tags --depth 1 origin "$CTL097"
+git -C "$REPO" show "$CTL097:deploy/bundle/aegisctl" > "$SCR/aegisctl-dev097"
+step cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IWPORT" --project "$IWP" --ipv4-edge 10.174.123.0/24
+cp "$SCR/server.pem" "$IWH/certs/cert.pem"; cp "$SCR/server.key" "$IWH/certs/key.pem"; chown 10002:10002 "$IWH/certs/key.pem"; chmod 0400 "$IWH/certs/key.pem"
+for r in "$PRODUCT" fidlegacy fidentity fidnext fidbroken; do step cw release-add "$REL/$r"; done
+step cw install "$PRODUCT"
+step id_ring "$IWH"
+step cw update fidlegacy
+step expect_in_log 'session invalidation: not needed \(identity-free at capture; no session rows now\)'
+step public_identity_keys "$IWPORT" available
+step idc_start "$IWP" w "${IWP}_ingress" "$IWS"
+step id_issue DW "$IWS"
+step iwc setup-single
+step iwc sign-in --jar w-a
+step iwc sign-in --jar w-b
+step iwc sign-out --jar w-b
+step iwc probe --jar w-a --expect 200 --n 2
+step iwc probe --jar w-b --expect 401 --n 2
+step w_cur_rows "registry=2 pending=0 digest=- legacy=2"
+FPW=$(w_fp)
+
+note "(W2) Store transition fidlegacy -> fidentity by aegisctl update (DEC-075 P-2, DEC-076). Attempt 1: a competing transaction holds the digest store when the invalidation runs: the invalidation fails without change, aegisctl stops (exit 4) before selecting, journal still migrating, nothing serves. Attempt 2 (resolve): crash right after the invalidation, before finalizing: nothing serves. Attempt 3 (resolve): the invalidation repeats on the never-served database and the update completes. Old, revoked and setup cookies are refused, unrelated identity state is unchanged, a fresh sign-in works"
+step '=4' w_paused sessions-before-invalidate w_hold_lock update fidentity
+step expect_in_log 'session invalidation required \(transition\)'
+step expect_in_log 'sessions not invalidated: [A-Za-z]+; nothing was changed, retry'
+step expect_in_log 'STOP_UNVERIFIED: session invalidation in .* failed \(exit 1\); nothing was selected or started'
+step w_step_is "$IWH" migrating
+step w_not_serving "$IWP" "$IWPORT"
+step w_rows "$(w_newest "$IWP")" "registry=2 pending=0 digest=0 legacy=2"
+step w_release_lock
+step '=137' cwf kill:sessions-invalidated resolve
+step expect_in_log 'sessions invalidated: registry=2, pending=0, digest=0, legacy=2'
+step w_step_is "$IWH" migrating
+step w_not_serving "$IWP" "$IWPORT"
+step cw resolve
+step expect_in_log 'sessions invalidated: registry=0, pending=0, digest=0, legacy=0'
+step w_step_is "$IWH" none
+step same_value "current release" fidentity "$(cur_of "$IWH" release)"
+step public_identity_keys "$IWPORT" available
+step iwc probe --jar w-a --expect 401 --n 4
+step iwc probe --jar w-b --expect 401 --n 2
+step iwc probe --jar admin-s1 --expect 401 --n 2
+step w_cur_rows "registry=0 pending=0 digest=0 legacy=0"
+step same_value "identity state (accounts, factors, codes, admission, enrolment) before / after the transition" "$FPW" "$(w_fp)"
+step iwc sign-in --jar w-c
+step w_cur_rows "registry=1 pending=0 digest=1 legacy=0"
+
+note "(W3) Ordinary update fidentity -> fidnext (one expand-safe migration, same session store): no invalidation, the live session is kept"
+step cw update fidnext
+step expect_in_log 'session invalidation: not needed \(ordinary update; the session store is unchanged and sessions are kept\)'
+step iwc probe --jar w-c --expect 200 --n 2
+step w_cur_rows "registry=1 pending=0 digest=1 legacy=0"
+
+note "(W4) UNSAFE CONTROL (isolated test only): the DEV-097 aegisctl ($CTL097, no invalidation) recovers an identity-bearing RESTORE_REQUIRED update (fidbroken: non-atomic migration commits and fails); the session restored with the backup is honoured again"
+step '=3' cw update fidbroken
+step expect_in_log '"decision": "RESTORE_REQUIRED"'
+step cw097 recover
+step iwc probe --jar w-c --expect 200 --n 2
+step w_cur_rows "registry=1 pending=0 digest=1 legacy=0"
+
+note "(W5) Restore by this aegisctl (DEC-076, ADR-034 D5): fidbroken fails again (RESTORE_REQUIRED). Recover attempt 1: a competing transaction holds the digest store of the restored database: recovery refused (exit 4, journal recovery-refused, the attempt's database kept for analysis), nothing serves. Attempt 2: a fresh restore is invalidated before cutover; the session from before the update is refused, unrelated identity state equals the backup's, a fresh sign-in works"
+FPW=$(w_fp)
+step '=3' cw update fidbroken
+step '=4' w_paused sessions-before-invalidate w_hold_lock recover
+step expect_in_log 'session invalidation required \(restore\)'
+step w_step_is "$IWH" "recovery-refused refused databases: 1"
+step w_not_serving "$IWP" "$IWPORT"
+step w_release_lock
+step cw recover
+step expect_in_log 'sessions invalidated: registry=1, pending=0, digest=1, legacy=0'
+step w_step_is "$IWH" none
+step iwc probe --jar w-c --expect 401 --n 4
+step w_cur_rows "registry=0 pending=0 digest=0 legacy=0"
+step same_value "identity state before the update / after the restore" "$FPW" "$(w_fp)"
+step iwc sign-in --jar w-d
+
+note "(W6) Crash right after the invalidation of a restore, before finalizing: resolve abandons that attempt (RESTORE_REQUIRED again, exit 3) and a new recover restores and invalidates a fresh database"
+step '=3' cw update fidbroken
+step '=137' cwf kill:sessions-invalidated recover
+step w_step_is "$IWH" recovery-gate
+step w_not_serving "$IWP" "$IWPORT"
+step '=3' cw resolve
+step w_step_is "$IWH" restore-required
+step cw recover
+step expect_in_log 'session invalidation complete in .* \(restore\); every user signs in again'
+step iwc probe --jar w-d --expect 401 --n 2
+step iwc sign-in --jar w-e
+
+note "(W7) Crash after selection (finalizing recorded, current release switched, not started): resolve finishes without invalidating again; nothing served before it"
+step w_admission_day
+step '=3' cw update fidbroken
+step '=137' cwf kill:finalize-after-select recover
+step w_step_is "$IWH" finalizing
+step w_not_serving "$IWP" "$IWPORT"
+step w_no_invalidation resolve
+step iwc probe --jar w-e --expect 401 --n 2
+step iwc sign-in --jar w-f
+
+note "(W8) Crash after start: the restored release serves; a session created after the start survives resolve (no repeated invalidation, no lost post-start session)"
+step '=3' cw update fidbroken
+step '=137' cwf kill:finalize-after-start recover
+step w_step_is "$IWH" finalizing
+step iwc probe --jar w-f --expect 401 --n 2
+step iwc sign-in --jar w-g
+step w_no_invalidation resolve
+step iwc probe --jar w-g --expect 200 --n 2
+step w_cur_rows "registry=1 pending=0 digest=1 legacy=0"
+
+note "(W9) PO-011: lost access after the restores. The approved host recovery command on a terminal (test adapter; no secret in arguments or logs) replaces password, TOTP and recovery codes and revokes every session; the old session is refused and the administrator signs in with the new credentials"
+step w_host_recover
+step expect_in_log 'outcome: recovered; sessions revoked at commit: 1'
+step iwc probe --jar w-g --expect 401 --n 2
+step iwc sign-in --jar w-h
+step iwc probe --jar w-h --expect 200 --n 2
+step ipsql "$IWH" "$IWP" "select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1"
+step canary_scan "$IWH" "$IWP" "$IWS"
+
+note "(X) Unsupported rollback: fresh install of fidlegacy (no session invalidation command), update to fidbroken (RESTORE_REQUIRED); recover restores the identity-bearing backup but refuses to select it: the previous release cannot invalidate its sessions (exit 4, recovery-refused, nothing serves, refused again on retry)"
+step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IXPORT" --project "$IXP" --ipv4-edge 10.174.124.0/24
+cp "$SCR/server.pem" "$IXH/certs/cert.pem"; cp "$SCR/server.key" "$IXH/certs/key.pem"; chown 10002:10002 "$IXH/certs/key.pem"; chmod 0400 "$IXH/certs/key.pem"
+step cx release-add "$REL/fidlegacy"
+step cx release-add "$REL/fidbroken"
+step id_ring "$IXH"
+step cx install fidlegacy
+step public_identity_keys "$IXPORT" available
+step '=3' cx update fidbroken
+step '=4' cx recover
+step expect_in_log 'REFUSED: release fidlegacy has no session invalidation command \(identity.sessions\)'
+step w_step_is "$IXH" "recovery-refused refused databases: 1"
+step w_not_serving "$IXP" "$IXPORT"
+step '=4' cx recover
+step w_step_is "$IXH" "recovery-refused refused databases: 2"
+step w_not_serving "$IXP" "$IXPORT"
+rm -f "$SCR/aegisctl-dev097"
+
 note "(P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)"
-cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" > "$SCR/identity-observations.jsonl"
+cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" > "$SCR/identity-observations.jsonl"
 step uv run --project "$REPO/backend" --locked python -I "$HERE/identity-parity.py" \
   "$SCR/identity-observations.jsonl" "$REPO/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml" "$LOGS/88-identity-matrix.md"
-step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v"
+step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v" "$IWP-idc-w"
 note "Teardown of both identity installations (their own networks by recorded ID)"
 step DI --profile jobs down -v --remove-orphans
 step DR --profile jobs down -v --remove-orphans
 step DV --profile jobs down -v --remove-orphans
-step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"
-rm -rf "$IDS" "$IRS" "$IVS" "$SCR/identity-observations.jsonl"
+step DW --profile jobs down -v --remove-orphans
+step DX --profile jobs down -v --remove-orphans
+step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"; step net_rm "$IWH"; step net_rm "$IXH"
+rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$SCR/identity-observations.jsonl"

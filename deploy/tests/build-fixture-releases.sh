@@ -97,4 +97,37 @@ docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" -t "aegis-fixt
 cp -a "$HERE/../bundle/." "$ID_BUNDLE/"
 python3 -I "$HERE/fixtures/identity/patch-bundle.py" "$ID_BUNDLE"
 bash "$HERE/../release/build-release.sh" "aegis-fixture:fidentity-${BASE_ID:7:12}" "$OUT/fidentity" "$KEY" "$@" --bundle "$ID_BUNDLE"
+# PO-010 (DEC-076, test only): the installer's session invalidation needs an ordinary identity update
+# that keeps sessions (fidnext: one expand-safe migration), an identity-bearing update that ends in
+# RESTORE_REQUIRED (fidbroken: plus a non-atomic migration that commits and fails) and the identity
+# release that ran Django's raw-key session engine before the digest store (fidlegacy: the fixture,
+# identity and apidev exactly as reviewed in DEV-095 at LEGACY_REV, 19 migrations, renamed only).
+for v in fidnext fidbroken; do
+  docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" --build-arg "IDENTITY_VARIANT=$v" \
+    -t "aegis-fixture:$v-${BASE_ID:7:12}" "$ID_CTX" >/dev/null
+  bash "$HERE/../release/build-release.sh" "aegis-fixture:$v-${BASE_ID:7:12}" "$OUT/$v" "$KEY" "$@" --bundle "$ID_BUNDLE"
+done
+LEGACY_REV=79dcdcef996dd93f43a57bd43657351d2af31d2da7cc68911659bd7cab4d194f
+LEGACY_CTX=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE" "$ID_CTX" "$ID_BUNDLE" "$LEGACY_CTX"' EXIT
+git -C "$HERE/../.." cat-file -e "$LEGACY_REV" 2>/dev/null || git -C "$HERE/../.." fetch -q --no-tags --depth 1 origin "$LEGACY_REV"
+git -C "$HERE/../.." archive "$LEGACY_REV" deploy/tests/fixtures/identity backend/identity backend/apidev | tar -x -C "$LEGACY_CTX"
+mv "$LEGACY_CTX/backend/identity" "$LEGACY_CTX/backend/apidev" "$LEGACY_CTX/deploy/tests/fixtures/identity/aegis_identity_fixture" "$LEGACY_CTX/"
+cp "$LEGACY_CTX/deploy/tests/fixtures/identity/Dockerfile" "$LEGACY_CTX/deploy/tests/fixtures/identity/identity-serve" "$LEGACY_CTX/"
+python3 -I - "$LEGACY_CTX" <<'PY'
+import json, pathlib, sys
+ctx = pathlib.Path(sys.argv[1])
+man = ctx / "aegis_identity_fixture" / "manifest.json"
+data = json.loads(man.read_text())
+assert data["release"] == "fidentity" and len(data["migrations"]) == 19, data
+assert not any(m.startswith("identity.0005") for m in data["migrations"])
+data["release"] = "fidlegacy"
+man.write_text(json.dumps(data, indent=1) + "\n")
+dockerfile = ctx / "Dockerfile"
+text = dockerfile.read_text()
+assert text.count('org.opencontainers.image.version="fidentity"') == 1
+dockerfile.write_text(text.replace('image.version="fidentity"', 'image.version="fidlegacy"'))
+print("fidlegacy: 19 migrations, raw-key database sessions (identity at the legacy revision)")
+PY
+docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" -t "aegis-fixture:fidlegacy-${BASE_ID:7:12}" "$LEGACY_CTX" >/dev/null
+bash "$HERE/../release/build-release.sh" "aegis-fixture:fidlegacy-${BASE_ID:7:12}" "$OUT/fidlegacy" "$KEY" "$@" --bundle "$ID_BUNDLE"
 echo "$REL" > "$OUT/PRODUCT_RELEASE"

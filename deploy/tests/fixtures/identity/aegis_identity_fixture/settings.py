@@ -18,6 +18,11 @@ Two fixture-only additions, nothing else:
 PO-008 (DEC-075): the profile's sessions use identity's digest-keyed store
 (``identity.sessionstore``, migration ``identity.0005_digest_session_store``; ADR-034 D5), which
 replaces the PO-006 proof app. No raw-key fallback exists in this fixture.
+
+PO-010 (DEC-076) release variants, selected only by the image (``AEGIS_IDENTITY_VARIANT``, a build
+argument of this fixture): ``fidnext`` adds one expand-safe migration (an ordinary update that
+keeps sessions); ``fidbroken`` adds that and a non-atomic migration that commits a change and
+then fails, so that an identity-bearing update ends in RESTORE_REQUIRED.
 """
 
 import os
@@ -25,11 +30,16 @@ from pathlib import Path
 
 from apidev.identity_settings import *  # noqa: F403
 from apidev.identity_settings import AEGIS_PROXY_MODE
+from apidev.identity_settings import INSTALLED_APPS as _IDENTITY_APPS
 from django.core.exceptions import ImproperlyConfigured
 
 from aegis_identity_fixture import attestation
 
-AEGIS_RELEASE_MANIFEST = Path(__file__).resolve().parent / "manifest.json"
+_VARIANT = os.environ.get("AEGIS_IDENTITY_VARIANT", "")
+_VARIANT_APPS = {"": [], "fidnext": ["fx_idnext"], "fidbroken": ["fx_idnext", "fx_idbreak"]}
+INSTALLED_APPS = [*_IDENTITY_APPS, *(f"aegis_identity_fixture.{a}" for a in _VARIANT_APPS[_VARIANT])]
+_HERE = Path(__file__).resolve().parent
+AEGIS_RELEASE_MANIFEST = _HERE / "manifests" / f"{_VARIANT}.json" if _VARIANT else _HERE / "manifest.json"
 
 try:
     AEGIS_CLIENT_ADDRESS = attestation.derive(

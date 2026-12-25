@@ -79,6 +79,37 @@ At review of `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`,
 
 At review of `f97a967f4d78d42566933cdf1f9539902c50358bda1991b62f2de31a5965e660`, the phase-specific image preflight was verified in sections 65 and 69 on both architectures. Continue to verify refusal and resume for any change of official database or proxy pins. Product acceptance remains blocked on the official image scan gate. See [COORD-20261216-PO-004](../../project/AGENT_COORDINATION.md#coord-20261216-po-004--wp-002-recovery-closure-and-official-image-blocker).
 
+## Implementation notes for PO review (DEV-098, COORD-20261225-PO-010/011, DEC-076)
+
+Not accepted; recorded so the review sees every change to decisions 9 to 11 in one place. No journal
+step, record field, marker or attestation format and no outcome code changes.
+
+- **Session invalidation before selection (decision 10 steps 4 and 6; ADR-034 D5).** On success of the
+  migration job and on `RESTORED_VERIFIED`, before the journal records `finalizing`, `aegisctl` decides
+  from the record's applied migrations and the selected release's signed manifest whether the selected
+  database must lose every sign-in session (store transition to `identity.0005`; every restore of a
+  database with identity). It runs `identity.sessions invalidate` with the selected image while writers
+  are stopped, after checking that the database carries this update's open marker or recovery
+  attestation, and verifies that the session tables are empty. Any failure stops before selection
+  (update: exit 4, journal unchanged, `resolve` repeats it; recovery: `recovery-refused`, exit 4, a new
+  `recover` uses a fresh database). It never runs once `finalizing` is recorded. Operator view and
+  failure matrix: [updates-and-recovery §4a](../administration/updates-and-recovery.md).
+- **F-098, recovery gate table shapes (decision 9).** PostgreSQL deparses a check constraint
+  `(col)::text = ANY ((ARRAY['a'::character varying, …])::text[])` (Django `IN` on a varchar column)
+  differently after `pg_dump`/`pg_restore`, so the recovery gate refused every restore of a database
+  with identity (`table shapes differ from the recovery point`; seen on a real restore in suite section
+  88 W). `aegis.ops.state.canonical_shape_item` rewrites exactly that form to the restored one before
+  fingerprinting; every other item is compared verbatim. Tests: `backend/tests/test_state_shape.py`,
+  `identity_tests/migrations-pg.sh` (fingerprints equal after a real restore, raw text differs as a
+  control), suite section 88 W (five real recoveries). Cross-version effect: the recovery gate runs in
+  the record's previous release (same fingerprint code as the capture), but the update-mode gate runs in
+  the target image (decision 10.5). A failed update from an image without the correction to one with it,
+  on a database that has such a constraint, therefore sees a shape difference and decides
+  `RESTORE_REQUIRED` instead of a previous-release outcome: fail safe, never a wrong previous-release
+  decision. Only identity has such constraints; the product release ships no migrations, so no product
+  installation is affected (seen locally in section 88 I10 with a product image built before the
+  correction; in CI every image is built from the same revision).
+
 ## Rollback / reversal
 
 Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

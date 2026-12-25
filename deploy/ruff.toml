@@ -15,3 +15,4 @@ ignore = [
 [lint.per-file-ignores]
 # Django migration conventions in the synthetic fixture apps.
 "tests/fixtures/app/**/migrations*/*.py" = ["RUF012", "N999"]
+"tests/fixtures/identity/**/migrations/*.py" = ["RUF012", "N999"]

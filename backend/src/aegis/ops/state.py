@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -73,12 +74,40 @@ def _exists(relation: str) -> bool:
     return bool(_one("SELECT to_regclass(%s) IS NOT NULL", [relation]))
 
 
+# F-098 (PO-010): PostgreSQL does not deparse every CHECK constraint to a fixed point. Django's
+# ``field IN (...)`` on a varchar column is stored as ``(col)::text = ANY ((ARRAY['a'::character
+# varying, ...])::text[])``; pg_dump emits that text, and its restore stores the same condition as
+# ``ANY (ARRAY[('a'::character varying)::text, ...])``, which deparses differently. Both forms are
+# the same condition on the same column types, so the first is rewritten to the second (the form a
+# restore produces and keeps) before fingerprinting. Nothing else is normalised: any other change
+# of a constraint, a column, a type or an index still changes the fingerprint.
+_VARCHAR_LITERAL = r"'(?:[^']|'')*'::character varying"
+_VARCHAR_ARRAY_TO_TEXT = re.compile(
+    rf"\(ARRAY\[((?:{_VARCHAR_LITERAL})(?:, {_VARCHAR_LITERAL})*)\]\)::text\[\]"
+)
+_VARCHAR_ELEMENT = re.compile(_VARCHAR_LITERAL)
+
+
+def canonical_shape_item(item: str) -> str:
+    """The restore-stable form of one shape item (only CHECK constraints are ever rewritten)."""
+    if not item.startswith("con CHECK "):
+        return item
+    return _VARCHAR_ARRAY_TO_TEXT.sub(
+        lambda m: (
+            "ARRAY["
+            + ", ".join(f"({e.group(0)})::text" for e in _VARCHAR_ELEMENT.finditer(m.group(1)))
+            + "]"
+        ),
+        item,
+    )
+
+
 def table_fingerprints() -> dict[str, str]:
     rows: dict[str, list[str]] = {}
     with connection.cursor() as cur:
         cur.execute(_TABLE_SHAPE)
         for table, item in cur.fetchall():
-            rows.setdefault(table, []).append(item)
+            rows.setdefault(table, []).append(canonical_shape_item(item))
     return {
         t: hashlib.sha256("\n".join(sorted(v)).encode()).hexdigest()
         for t, v in sorted(rows.items())

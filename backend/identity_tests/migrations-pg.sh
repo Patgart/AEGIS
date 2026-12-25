@@ -299,6 +299,21 @@ docker exec "$PG" rm -f /tmp/i1.dump
 check "restore: unapplied" "$(dj $I i1_restore aegis_migrator showmigrations --plan | grep -c '^\[ \]' || true)" "0"
 check "restore: same applied set" "$(psql_su -d i1_restore -c "SELECT count(*) || ':' || md5(string_agg(app || '.' || name, '|')) FROM (SELECT app, name FROM aegis.django_migrations ORDER BY 1, 2) s")" "$(psql_su -d i1_upgrade -c "SELECT count(*) || ':' || md5(string_agg(app || '.' || name, '|')) FROM (SELECT app, name FROM aegis.django_migrations ORDER BY 1, 2) s")"
 check "restore: app DML kept" "$(psql_su -d i1_restore -c "SELECT count(*) FROM (SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' OFFSET 0) t WHERE NOT has_table_privilege('aegis_app', 'aegis.' || tablename, 'SELECT,INSERT,UPDATE,DELETE')")" "0"
+# F-098 (PO-010): the release gate's table-shape fingerprint must be the same after a dump and
+# restore; the raw catalog text is not (control: PostgreSQL re-deparses the varchar IN checks).
+shape(){ py $I "$1" aegis_migrator -c '
+import django, hashlib, json, sys
+django.setup()
+from django.db import connection
+from aegis.ops import state
+if sys.argv[1] == "raw":
+    with connection.cursor() as cur:
+        cur.execute(state._TABLE_SHAPE)
+        print(hashlib.sha256("\n".join(sorted(f"{t}|{i}" for t, i in cur.fetchall())).encode()).hexdigest())
+else:
+    print(hashlib.sha256(json.dumps(state.table_fingerprints(), sort_keys=True).encode()).hexdigest())' "$2"; }
+check "restore: release gate table fingerprints identical (F-098)" "$(shape i1_restore canonical)" "$(shape i1_upgrade canonical)"
+check "restore: raw constraint text differs (F-098 control)" "$([ "$(shape i1_restore raw)" != "$(shape i1_upgrade raw)" ] && echo differs || echo same)" "differs"
 check "restore: same enrolment state" "$(enrolment_row i1_restore)" "$(enrolment_row i1_upgrade)"
 check "restore: state as aegis_app" "$(py $I i1_restore aegis_app -m identity.enrol state)" "open"
 

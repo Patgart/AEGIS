@@ -591,6 +591,11 @@ def setup_race(ctx: Context, args: argparse.Namespace) -> None:
         results[i] = clients[i].send(f"race-complete-{i}", "POST", "/api/v1/setup/complete", body)
 
     threads = [threading.Thread(target=run, args=(i,)) for i in clients]
+    # DEV-098: the codes are computed for the previous step (Authenticator); near a step boundary
+    # some requests could reach the server one step later, outside its window, and fail as
+    # totp-code-invalid (seen once locally). Start clear of the boundary; nothing else changes.
+    if 30 - time.time() % 30 < 5:
+        time.sleep(30 - time.time() % 30 + 0.2)
     for t in threads:
         t.start()
     for t in threads:

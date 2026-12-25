@@ -2292,6 +2292,169 @@ def _releases_for(inst: Install, journal: dict[str, Any]) -> tuple[dict[str, Any
 
 FINAL_CODES = {"completed": 0, "previous-allowed": 2, "aborted": 2, "restored": 0}
 
+# --- session invalidation in the transition and restore path (DEC-075 P-2/P-3, DEC-076) ----------
+# Evidence only from the update's verified record and the selected release's signed manifest:
+# the applied migrations at capture (record "state.applied") and the target's migrations.
+SESSION_STORE = "identity.0005_digest_session_store"
+SESSION_APPS = ("identity.", "sessions.")  # a database with either app can hold sessions
+SESSION_TABLES = ("identity_sessionrecord", "identity_pendingsecondfactor", "identity_digestsession", "django_session")
+# The migration that creates each session table: the tables the evidence says must be present.
+SESSION_TABLE_ORIGIN = {
+    "identity_sessionrecord": "identity.0002_sessions_mfa_admission",
+    "identity_pendingsecondfactor": "identity.0002_sessions_mfa_admission",
+    "identity_digestsession": SESSION_STORE,
+    "django_session": "sessions.0001_initial",
+}
+SESSION_CAPABILITY = "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('identity.sessions') else 3)"
+
+
+def _session_bearing(names: list[str]) -> bool:
+    return any(n.startswith(SESSION_APPS) for n in names)
+
+
+def _session_plan(outcome: str, record: dict[str, Any], tgt: dict[str, Any]) -> str | None:
+    """Why the selected database must have every session removed before it serves, or None.
+
+    restored: the pre-update backup is restored, so sessions revoked or expired since it was
+    taken would be live again: invalidate whenever that backup can hold sessions. completed: only
+    the change to the digest-keyed store (DEC-075 P-2) invalidates; an ordinary update keeps its
+    sessions, and an installation without identity had none. Other outcomes keep the live database
+    (previous-allowed, aborted): nothing is restored and no store changes."""
+    applied = list(record["state"]["applied"])
+    if outcome == "restored":
+        return "restore" if _session_bearing(applied) else None
+    if outcome == "completed" and _session_bearing(applied) and SESSION_STORE not in applied:
+        return "transition" if SESSION_STORE in tgt["artifact"]["migrations"] else None
+    return None
+
+
+def _session_rows(inst: Install, ctx: tuple[str, str, str], db: str) -> dict[str, int]:
+    """Row counts of the session tables that exist in the selected database (counts only)."""
+    names = ", ".join(f"'{t}'" for t in SESSION_TABLES)  # fixed names of this file, never input
+    present = inst.psql(
+        ctx,
+        db,
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "  # noqa: S608
+        f"WHERE n.nspname = 'aegis' AND c.relkind = 'r' AND c.relname IN ({names}) ORDER BY 1",
+    ).split()
+    counts: dict[str, int] = {}
+    for table in SESSION_TABLES:
+        if table in present:
+            counts[table] = int(inst.psql(ctx, db, f"SELECT count(*) FROM aegis.{table}"))  # noqa: S608
+    return counts
+
+
+def _sessions_before_finalize(
+    inst: Install, journal: dict[str, Any], outcome: str, ctx: tuple[str, str, str], tgt: dict[str, Any]
+) -> None:
+    """DEC-076: with every writer stopped, after the selected database and release are verified
+    and before the outcome is finalized or anything serves, remove every session that the
+    selected database could hand out again. Runs before `finalizing` is recorded, so a retry
+    (`aegisctl resolve`, or `recover` into a fresh database) repeats it on a database that has never
+    served; once `finalizing` is recorded it is never run again. Any missing or contradictory
+    evidence, missing capability, lock timeout or command failure stops here: nothing is selected
+    or started."""
+    release, _image, db = ctx
+    raw, digest = _evidence(inst, journal)
+    record = json.loads(raw)
+    why = _session_plan(outcome, record, tgt)
+    uid = str(uuid.UUID(journal["update_id"]))
+    inst.quiesce()  # app and proxy stopped, no writer session: nothing serves or writes meanwhile
+    inst.wait_db(ctx)
+    # The database is the update's, not one that merely has the same name.
+    if outcome == "restored":
+        bound = inst.psql(
+            ctx,
+            db,
+            "SELECT count(*) FROM aegis_ops.recovery WHERE "  # noqa: S608
+            f"update_id = {lit(uid)} AND record_sha256 = {lit(digest)}",
+        )
+    else:
+        bound = inst.psql(
+            ctx,
+            db,
+            "SELECT count(*) FROM aegis_ops.update_marker WHERE "  # noqa: S608
+            f"update_id = {lit(uid)} AND record_sha256 = {lit(digest)} AND outcome IS NULL",
+        )
+    if bound != "1":
+        raise Stop(4, f"STOP_UNVERIFIED: database {db} is not bound to update {uid}; nothing was invalidated")
+    rows = _session_rows(inst, ctx, db)
+    if why is None:
+        if not _session_bearing(list(record["state"]["applied"])) and any(rows.values()):
+            raise Stop(
+                4,
+                f"STOP_UNVERIFIED: the record shows no identity at capture, but {db} holds session rows; "
+                "nothing was selected",
+            )
+        if not _session_bearing(list(record["state"]["applied"])):
+            kept = "identity-free at capture; no session rows now"
+        else:
+            kept = "ordinary update; the session store is unchanged and sessions are kept"
+        log(f"session invalidation: not needed ({kept})")
+        return
+    expected = set(record["state"]["applied"]) | (
+        set(tgt["artifact"]["migrations"]) if outcome == "completed" else set()
+    )
+    missing = [t for t, origin in SESSION_TABLE_ORIGIN.items() if origin in expected and t not in rows]
+    if missing:
+        raise Stop(4, f"STOP_UNVERIFIED: {db} lacks the session tables {missing} its evidence requires")
+    log(
+        f"session invalidation required ({why}) in {db}, with release {release}, before anything is selected or started"
+    )
+    probe = inst.compose(
+        *ctx,
+        "run",
+        "--rm",
+        "-T",
+        "--no-deps",
+        "app",
+        "python",
+        "-c",
+        SESSION_CAPABILITY,
+        capture=True,
+        check=False,
+        edge_transition=True,
+    )
+    if probe.returncode == 3:
+        raise Stop(
+            4,
+            f"REFUSED: release {release} has no session invalidation command (identity.sessions); "
+            f"{db} was not selected and nothing started",
+        )
+    if probe.returncode != 0:
+        raise Stop(4, f"STOP_UNVERIFIED: release {release} could not be checked for session invalidation")
+    fault("sessions-before-invalidate")
+    result = inst.compose(
+        *ctx,
+        "run",
+        "--rm",
+        "-T",
+        "--no-deps",
+        "app",
+        "python",
+        "-m",
+        "identity.sessions",
+        "invalidate",
+        capture=True,
+        check=False,
+        edge_transition=True,
+    )
+    for stream in (result.stdout, result.stderr):
+        line = (stream or b"").decode(errors="replace").strip().splitlines()
+        if line and line[-1].startswith("sessions "):
+            log(line[-1])  # counts or the error class only, never data
+    if result.returncode != 0:
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: session invalidation in {db} failed (exit {result.returncode}); nothing was "
+            "selected or started. Remove the cause (for example a competing transaction) and retry",
+        )
+    left = {t: n for t, n in _session_rows(inst, ctx, db).items() if n}
+    if left:
+        raise Stop(4, f"STOP_UNVERIFIED: session rows remain in {db} after the invalidation: {left}")
+    log(f"session invalidation complete in {db} ({why}); every user signs in again")
+    fault("sessions-invalidated")
+
 
 def _plan_finalize(inst: Install, journal: dict[str, Any], outcome: str, release: str, db: str) -> int:
     """Record the intended end state before acting on it, then finalize (restart-safe, F-015)."""
@@ -2429,6 +2592,7 @@ def cmd_update(inst: Install, args: argparse.Namespace) -> int:
         migrated = inst.compose(*tctx, "--profile", "jobs", "run", "--rm", "-T", "migrate", check=False).returncode
         if migrated == 0:
             fault("migrated")
+            _sessions_before_finalize(inst, journal, "completed", tctx, tgt)
             return _plan_finalize(inst, journal, "completed", args.release, db)
         log(f"migration job failed (exit {migrated}); running the release gate")
         inst.quiesce()
@@ -2491,6 +2655,8 @@ def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
             raise Refused(f"update step '{step}' has no verified target release")
         if step in ("captured", "migrating") and _target_complete(inst, journal, tgt):
             log("the migration job had completed; finalizing the update")
+            tctx = (journal["target"], tgt["image"]["local_id"], journal["db"])
+            _sessions_before_finalize(inst, journal, "completed", tctx, tgt)
             return _plan_finalize(inst, journal, "completed", journal["target"], journal["db"])
         return _gate_after_failure(inst, journal)
 
@@ -2578,6 +2744,13 @@ def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
             inst.set_journal(journal, "recovery-refused")
             log(f"recovery gate refused {new_db}; it is kept for analysis and nothing was started")
             return 4
+        try:
+            _sessions_before_finalize(inst, journal, "restored", rctx, prev)
+        except Stop:
+            journal.setdefault("refused_databases", []).append(new_db)
+            inst.set_journal(journal, "recovery-refused")
+            log(f"{new_db} is kept for analysis and nothing was started; run `aegisctl recover` again")
+            raise
         journal["restored_db"] = new_db
         log(f"recovery gate verified {new_db}; cutting over. {old_db} is kept for analysis.")
         return _plan_finalize(inst, journal, "restored", journal["previous"], new_db)
