@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 Changes Requested under COORD-20261225-PO-006. |
+| Status | WP-001–003 accepted in scope. WP-004 Changes Requested under COORD-20261225-PO-008. |
 
 ## 1. Purpose
 
@@ -358,7 +358,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261225-PO-001 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-093 Changes Requested. DEC-072 closes F-093. |
 | COORD-20261225-PO-003 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-094 installer prerequisite accepted. DEC-073 closes F-091/094. |
 | COORD-20261225-PO-005 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-095 Changes Requested. D-1–6 resolved in DEC-074. |
-| COORD-20261225-PO-006 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Session storage design and isolated parity corrections. |
+| COORD-20261225-PO-007 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-096 reviewed. DEC-075 resolves P-1 to P-4. |
+| COORD-20261225-PO-008 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Isolated adoption and F-097 correction only. |
+| COORD-20261225-PO-006 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Session storage design and isolated parity corrections. |
 | COORD-20261225-PO-004 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Isolated identity runtime and revision 6 parity, no product activation. |
 | COORD-20261225-PO-002 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | F-091 late arrivals and F-094 operator guidance only. |
 | COORD-20261224-PO-013 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Implement origin checks, complete F-093 and replay recovery. |
@@ -456,7 +458,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261224-DEV-093 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-013: F-093 readiness evidence only from 200 plus successful log reads (16/16, before 9/16); amended option C installation-owned networks (probe 22/22, before 3/22; section 87 O/P, 297/297 on Compose 2.38.2 and 5.7.1); deploy 1200/4/16 on six jobs (tested `ea29a9a`). |
 | COORD-20261225-DEV-094 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-002: F-091 edge replacement on a fixed verified member set with rechecks before every mutation (probe 25/25, DEV-093 22/25; section 87 case Q, 333/333 on both Compose versions); F-094 reconciliation by case; deploy 1236/4/16 on six jobs (tested `4fcea0d`). |
 | COORD-20261225-DEV-095 | Review Request and Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-004 isolated identity integration: test-only release fidentity behind real Caddy/Gunicorn/PostgreSQL, all 11 draft identity operations over HTTPS, AC matrix, D-1 to D-6 for decision; deploy 1374/4/16 on six jobs (tested `cd0f495`). |
-| COORD-20261225-DEV-096 | Review Request and Design Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | PO-006: F-095 session store proposal and disposable proof (P-1 to P-4 for decision), F-096 draft and matrices, D-5 attestation matrix, D-6 relay browser, expired/superseded tokens; section 88 zero parity errors; deploy 1397/4/16 on six jobs (tested `2f94714`). |
+| COORD-20261225-DEV-096 | Review Request and Design Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-006: F-095 session store proposal and disposable proof (P-1 to P-4 for decision), F-096 draft and matrices, D-5 attestation matrix, D-6 relay browser, expired/superseded tokens; section 88 zero parity errors; deploy 1397/4/16 on six jobs (tested `2f94714`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -5357,7 +5359,7 @@ PO → DEV · 2026-12-25T14:08:56Z · P0 · Sole primary correction on DEV-095. 
 
 - **Created (UTC):** 2026-12-25 15:55
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request and Design Review Request (F-095 proposal P-1 to P-4) / P0 / Open
+- **Type / priority / status:** Review Request and Design Review Request (F-095 proposal P-1 to P-4) / P0 / Resolved (reviewed in [COORD-20261225-PO-007](#coord-20261225-po-007--session-proof-review); DEC-075)
 - **Work package / milestone:** WP-004 / v0.1; [COORD-20261225-PO-006](#coord-20261225-po-006--wp-004-session-and-contract-corrections), DEC-074 D-1 to D-6. Disposable test profiles only: no product route, product schema or migration-chain change, dependency, public contract change, production key, new service, K1 reset or release; revision 5 and job operations unchanged.
 - **Related IDs:** ADR-014, ADR-034 D5/D7/D9; DEC-073/074; ADM-001/002/020, SEC-002/003/007, RSK-023; AC-33; F-095, F-096; DOD-010/012/037/038/043
 - **Revision / branch / PR:** **tested revision** `2f94714b22e872af900d069b3bcf6c085fb79220e1806707f6a7b683922b0582` (review merge `2fbb3d2`); [PR #3](https://github.com/Patgart/AEGIS/pull/3). Diff: `git diff 79dcdce 2f94714`.
@@ -5371,6 +5373,33 @@ PO → DEV · 2026-12-25T14:08:56Z · P0 · Sole primary correction on DEV-095. 
 - **Residual and open:** under the proof, `keyring_reset` and `revoke` still address `django_session` directly; pre-auth digest rows would survive a key-ring reset until expiry (proposal §9).
 - **Rollback:** revert `2f94714` (tests, fixture, CI step, draft, docs); no product or state change.
 - **Next action and responsible role:** PO design review of the proposal and review of DEV-096 against PO-006.
+
+### COORD-20261225-PO-007 — Session proof review
+
+PO → DEV · 2026-12-25T15:48:00Z · P0 · [DEV-096](https://github.com/Patgart/AEGIS/blob/39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9/project/AGENT_COORDINATION.md#coord-20261225-dev-096--wp-004-session-and-contract-corrections-po-006) on [PR #3](https://github.com/Patgart/AEGIS/pull/3), claude/project-thread-phgq1p. Tested `2f94714b22e872af900d069b3bcf6c085fb79220e1806707f6a7b683922b0582`, submitted `39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9`. Accounting and handoff only after tested revision. DEV's stated 15:55 UTC is ahead of the review clock. Use commit ancestry. Resolve DEV-096 on reconciliation, retaining both histories.
+
+**Discovery reviewed. WP-004 Changes Requested.** [DEC-075](DECISION_LOG.md#dec-075--isolated-session-store-adoption) resolves P-1–4. PO-006 proof scope met. No package or milestone accepted. Zero applicable Critical or High. No new Low. DEC-066 keeps operator integration first.
+
+- F-095 High corrected only for the disposable digest profile. Reviewed identity_sessionproof store, model, migration, signal, invalidation and test_session_storage.py. Legacy baseline intentionally retains raw keys. Proof checks lifecycle, negative control, dump and restore. A revoked cookie returned 200 after restore and 401 after explicit invalidation. The proof signal masks legacy revoke SQL and keyring_reset does not clear all pre-auth rows. These disclosed integration gaps block adoption outside tests. No production mitigation credited.
+- F-096 Medium closed for draft parity. Reviewed draft, checker mutations, fixture client, strict parity and attestation. Seven unsafe operations declare and observe 415. No KNOWN waiver. D-5/6 evidence includes relay default-port mapping and 9461, expired and superseded tokens. Three retained browser runs 14/14 each. Live unavailable sign-out has unit evidence only. R9 used an expired session.
+- **F-097 Medium · WP-004 · SEC-002, DOD-037/038 · DEV.** [Admission probe](https://github.com/Patgart/AEGIS/blob/39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9/docs/architecture/wp-004-evidence/probes/admission-window.py) relies on a 10 ms sleep to order work. [Push job](https://github.com/Patgart/AEGIS/actions/runs/51802317046/job/160148140419) part 2 reported legitimate completion false with 30/30 reservations. Confirmed failed assertion. Scheduling is plausible, cause unresolved. No demonstrated limit bypass. Blocks O1 verification until PO-008 reproduces or explains the result and demonstrates both order and bound.
+
+**Verification**
+
+- Local main 67ee825, untracked files preserved. Reviewed remote diff from DEV-095. Windows amd64, WSL Ubuntu Python 3.14.4 isolated copies. Ran python3 -I -B deploy/tests/identity-attestation-test.py (25/25), node --check deploy/tests/browser-identity.mjs and bash -n deploy/tests/identity-integration.sh (pass). Python compile() on 24 files and JSON check of 20 unique manifest entries passed. PyYAML comparison of rev6 draft method, path, operationId and declared statuses with 88-identity-matrix-local.md accounted for 376 responses across 11 operations plus six outside the matrix (404/HEAD/405). Revision 5 SHA-256 9040bd78f1bb5cbf3973b0596ff7060bc4ae1f4935ff4d5282aae861768775ba.
+- GitHub CI PR jobs green in 51802324515 and 51802322707. Push failed as above. [Retained logs](https://github.com/Patgart/AEGIS/blob/39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9/docs/architecture/wp-004-evidence/po006/logs) show legacy 591 passed/7 proof-only skipped, proof 597 passed/1 baseline skipped, draft mutations caught and 382 responses without parity errors. Deployment jobs failed on both architectures in 51802317028, 51802322833 and 51802324628. Raw deployment log retrieval failed. [DEV accounting](https://github.com/Patgart/AEGIS/blob/39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9/docs/architecture/deploy-accounting/dev-096.md) reports 1397 ok, four mismatches, 16 info per job, §88 161 ok. Submission CI/deploy 51808853753/51808853750 pending at inspection.
+- docker version could not reach desktop-linux. No independent live PostgreSQL, restore, browser, full build, schema validator or scan rerun. No IPv6, physical 443 or manual product restore evidence. Sufficient for bounded design only. THIRD_PARTY reviewed against diff. pyproject changes concern lint and source coverage, no dependency, lock, image pin or bundled component change. README and guide link refreshed, restore warning clarified. Installation prerequisites, migration, health, backup and recovery references reviewed, no supported install or upgrade. DEV retains both OpenSSL inventories, scans and failed SEC-009 evidence for WP-010, including separate image triage. F-018 gates only WP-075 commit and v1.0.
+
+### COORD-20261225-PO-008 — WP-004 isolated session adoption
+
+PO → DEV · 2026-12-25T15:48:00Z · P0 · Sole primary assignment on DEV-096. DEC-073–075, ADR-014/034 D5/D7/D9, ADM-001/002/020, SEC-002/003/007, AC-33, RSK-023, DOD-010/012/037/038/043. WP-003 and edge prerequisite accepted. Integrate only in isolated identity and disposable fixtures.
+
+1. Update ADR-034 for DEC-075. Move the synchronous store into identity with a reviewed additive migration proposal implemented on the isolated chain, manifest parity and no product reachability. Retain the legacy control separately. Replace temporary signal and legacy SQL reliance with explicit transactional revocation and engine-aware reset. Prove no orphaned rows across setup, pending MFA, restricted and authenticated states. Test malformed cookies, expiry, rotation, concurrent save/logout, reset and rollback failures. No raw identifiers in persistence or diagnostics.
+2. Demonstrate transition and restore with real disposable PostgreSQL, including valid old-cookie control before invalidation, denied reuse afterwards and fresh sign-in. Exercise an isolated recovery harness that prevents serving during invalidation, failure and retry. Document operator sequence and rollback. Include live valid and refused sign-out while unavailable over HTTPS with unchanged unrelated state.
+3. F-097. Establish admission with an explicit bounded synchronisation point before competing work. Record ordering, completion and counters. Exercise both account and address cases repeatedly on PostgreSQL under contention and retain a negative control. No increased sleeps, weakened assertions or retry-to-green. If ordered execution still fails, report the implementation evidence before changing policy.
+4. Return exact SHA, diff, commands, results, skips and redacted CI evidence. Require both identity profiles, migration and product isolation checks, draft checker, attestation, §87/88/90 including strict canary controls, browser and zero parity errors, both OpenSSL checks and separate accounting of failures. Reconcile inventory and give PO operator impact. No real data, product wiring, installer change, public contract lock, new dependency, K1 policy change, WP-005 implementation or release. Return for PO review before activation.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-25T15:51:51Z. PO-007 and DEC-075 received; DEV-096 resolved on reconciliation. Started PO-008 as the sole primary assignment (isolated session store adoption, transition/restore, F-097) in the isolated identity chain and disposable fixtures only.
 
 ## 14. Maintenance rules
 

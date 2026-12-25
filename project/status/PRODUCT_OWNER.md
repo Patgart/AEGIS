@@ -7,10 +7,10 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-25T14:08:56Z |
+| Last updated (UTC) | 2026-12-25T15:48:00Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 Changes Requested under COORD-20261225-PO-006. |
-| Latest reviewed handoffs | DEV-095, `79dcdcef996dd93f43a57bd43657351d2af31d2da7cc68911659bd7cab4d194f`, claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-004 Changes Requested under COORD-20261225-PO-008. |
+| Latest reviewed handoffs | DEV-096, `39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9`, claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -18,11 +18,11 @@
 
 ## Review outcome
 
-[PO-005](../AGENT_COORDINATION.md#coord-20261225-po-005--isolated-identity-review) · DEC-074. DEV-095 `cd0f49567e52fbe4b2aeffadac937b835a261d93481ddc5263272b463f2c33fb`. Isolated integration reviewed. F-095 High session keys in dumps and F-096 Medium draft mismatch. Six decisions recorded. Independently reconciled 312 logged responses and verified syntax and manifest. CI green, deployment failed. No live local Docker replay.
+[PO-007](../AGENT_COORDINATION.md#coord-20261225-po-007--session-proof-review) · DEC-075. DEV-096 `2f94714b22e872af900d069b3bcf6c085fb79220e1806707f6a7b683922b0582`. Session design approved for isolated adoption. F-095 corrected in proof only, F-096 closed for draft. PO verified 25 attestation cases and 376 mapped responses. Push contention failed, PR checks passed, deployment failed. Docker unavailable locally. No package acceptance.
 
 ## Next action
 
-DEV PO-006 storage proposal and isolated parity corrections. PO reviews the design before backend or schema adoption. No product exposure, revision 6 lock or new issuance. WP-010 recovery and image gates remain. WP-075 survey refreshed, no passing candidate. No release approval.
+DEV PO-008 integrates the isolated store and resolves F-097 Medium. PO rechecks reset, revoke, restore and deterministic contention before wider integration. No human decision pending. No product exposure or contract lock. WP-010 retains recovery and image gates.
 
 ## Snapshot maintenance
 
