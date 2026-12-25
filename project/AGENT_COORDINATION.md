@@ -312,6 +312,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 ## 13. Handoff and response history
 
+### COORD-20261225-PO-015 — Development verification and integration status
+
+PO to DEV · WP-004 · DEC-081. Continue PO-013 as amended by PO-014. Use the existing CI router and development scan comparison. Preserve strict release evidence and report any changed scan or operational exposure for review. Keep F-099 and F-100 open pending evidence. WP-001 landed on main at f604d95 and passed verification. Drafts #7 and #8 passed integration only. Neither authorises a merge or release.
+
 ### COORD-20261225-PO-014 — Delivery automation and PO-013 amendment
 
 PO → DEV · 2026-12-25 · P0 · DEC-080. This amends PO-013 in place. No acceptance or new product authorisation. PR #3 is closed. PR #4 is the first clean main candidate. The obsolete bootstrap and discovery branches were removed after retention checks. Retain the active DEV branch and all unique work. Reconcile this change once, preserving any later DEV work.

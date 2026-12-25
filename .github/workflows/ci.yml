@@ -47,6 +47,7 @@ jobs:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: python3 -I -B .github/ci/delivery.py plan
       - run: python3 -I -B .github/ci/test_delivery.py
+      - run: python3 -I -B .github/ci/test_development_scan.py
       - run: python3 -I -B .github/ci/delivery.py verify
 
   backend:

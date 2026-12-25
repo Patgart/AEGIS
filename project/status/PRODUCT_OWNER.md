@@ -7,12 +7,12 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-25T21:13:00Z |
+| Last updated (UTC) | 2026-12-25T22:57:39Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 Changes Requested under PO-013. |
+| Active work | WP-004 Changes Requested under PO-013/014. PO-015 records DEC-081 and the integration queue. |
 | Latest reviewed handoffs | DEV-098, `fcf061a26cf86423a5d58fd5a08a307d62f766932e50e390bb9df17c7005bd27`, claude/project-thread-phgq1p, PRs #2 and #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
-| Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
+| Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Integrated on main as f604d95 via #4. Post-merge CI passed. |
 | Local checkout | Original local checkout at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
 | Release readiness | v0.1 acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
