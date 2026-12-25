@@ -272,7 +272,7 @@
 | Dependabot and GitHub secret scanning / push protection | Unverified (config only active on default branch; settings not inspected) | PO or human owner checks repository settings |
 | Red/green CI commits share the review branch history | Disclosed | PO decides whether to squash at merge |
 | App-image scan gate fails on CVE-2026-120664 (Grype database 2026-12-23); bundled OpenSSL 4.1.1 unmatched by the scanner | Every deploy run from `3641d1f`, both platforms, besides F-018; scanner High, project Low (DEC-062) | PO decision on F-076 (DEV-076) |
-| Deployment job runtime (DEV-098) | Jobs 43–47 min of a 60-min budget after section 88 W/X; one amd64 job at `0c55722` cancelled by the timeout without a served log | Account the handoff runs; propose a job-budget change to the PO if it recurs |
+| Deployment job runtime (DEV-098) | Jobs 43–47 min at `0c55722` (one amd64 job cancelled by the 60-min timeout, no log); handoff `fcf061a` (same code) six jobs 1575/4/16 in 53.6–59.9 min, the slowest 5 s under the timeout ([dev-098.md](../../docs/architecture/deploy-accounting/dev-098.md) section 3) | PO decision requested: raise the deploy job timeout or run section 88 as its own job; DEV has changed neither |
 | Independent security review | Not available to DEV | PO escalates at high-risk gates (RSK-034) |
 | Local checkout drift on the human owner's machine | Observed, untouched | Human owner reconciles (COORD-20261214-DEV-002) |
 
