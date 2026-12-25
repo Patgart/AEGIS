@@ -92,6 +92,19 @@ jobs:
       - name: Bootstrap smoke tests
         run: uv run pytest
 
+      - name: Deployment tooling lint and format (aegisctl targets the host's Python 3.9+)
+        # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
+        working-directory: deploy
+        run: |
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app)
+          uv run --project ../backend ruff check "${deploy_py[@]}"
+          uv run --project ../backend ruff format --check "${deploy_py[@]}"
+
+      - name: Deployment shell scripts (runner-provided ShellCheck)
+        run: |
+          shellcheck --version | head -2
+          shellcheck -S warning -x ../deploy/release/*.sh ../deploy/tests/*.sh ../deploy/security/*.sh ../deploy/bundle/db-init/*.sh ../deploy/image/aegis-serve
+
       - name: Export hashed locks
         run: |
           mkdir -p ../ci-output
@@ -143,11 +156,16 @@ jobs:
       - name: Scan full history
         run: gitleaks git --redact --no-banner --exit-code 1 .
 
+  deployment:
+    needs: quality
+    if: needs.quality.outputs.tier == 'comprehensive'
+    uses: ./.github/workflows/deploy.yml
+
   gate:
     name: >-
-      ${{ github.event_name == 'pull_request' && 'AEGIS / merge gate' || 'AEGIS / verification' }}
+      ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'AEGIS / merge gate' || 'AEGIS / verification' }}
     if: always()
-    needs: [quality, backend, secret-scan]
+    needs: [quality, backend, secret-scan, deployment]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

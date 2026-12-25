@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Lint configuration for the deployment tooling (aegisctl, release and test helpers).
+# aegisctl runs on the operator's host with its system Python, so it targets Python 3.9.
+target-version = "py39"
+line-length = 120
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF"]
+ignore = [
+  "S603", "S607",  # subprocess with fixed argument lists (docker, pg tools, ssh-keygen); no shell
+  "S104",          # 0.0.0.0 binds are inside the container network namespace
+  "N818",          # aegisctl control-flow exceptions Refused and Stop name operator outcomes
+]
+
+[lint.per-file-ignores]
+# Django migration conventions in the synthetic fixture apps.
+"tests/fixtures/app/**/migrations*/*.py" = ["RUF012", "N999"]

@@ -13,7 +13,7 @@ NARRATIVE = {"project/status/DEVELOPER.md", "project/status/PRODUCT_OWNER.md",
              "project/AGENT_COORDINATION.md", "project/DECISION_LOG.md",
              "project/RISK_REGISTER.md", "project/ROADMAP.md", "project/BACKLOG.md"}
 FAST = {"quality", "secret-scan"}
-FULL = {"backend", "frontend", "backend-postgres", "k1-probe", "k1-image-probe"}
+FULL = {"backend"}
 
 
 def require(ok, message):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Django management entry point for the WP-001 bootstrap scaffold."""
+"""Django management entry point."""
 
 import os
 import sys

@@ -40,7 +40,7 @@ Total: 74 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | ID | Milestone | Package | Priority | Dependencies | State |
 |---|---|---|---|---|---|
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
-| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Proposed (design discovery assigned) |
+| WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Accepted (DEC-067, see INTEGRATED.md) |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 | Proposed |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Proposed |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Proposed |

@@ -1,0 +1,82 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+# ADR-033 — Staged Compose deployment, proxy modes and controlled migrations
+
+| Field | Value |
+|---|---|
+| Status | **Accepted for WP-002 design.** Implementation verification pending. |
+| Date / proposer | 2026-12-14, DEV (r1 at `0ac011c1d401`; r2 at `0280a786eadf`, DEV-008; r3 in DEV-009) |
+| Approver | PO, 2026-12-14, reviewed `fa8a88778f4228b451eb21e6f711cb722693e5095aa52fb5987c7d3a300547c5`: DEC-027 D-07 (proxy) and the WP-002 portion of DEC-028 (migration ownership and recovery). Gunicorn approved by the human project owner (DEC-053). |
+| Related | ADR-001, ADR-002, ADR-005, ADR-015, ADR-019, ADR-027, ADR-029, DEC-027 D-13, DEC-032, DEC-034, DEC-050, DEC-053, ADM-012, ADM-016, NFR-001, NFR-005, NFR-010, NFR-013, SEC-005, SEC-007 |
+| Evidence | [WP-002 design r3](../architecture/WP-002-deployment-design.md); [probe runner and recorded runs](../architecture/wp-002-evidence/README.md) |
+
+## Context
+
+ADR-002 makes Docker Compose the primary deployment. ADR-019 forbids an unrestricted Docker socket, and ADR-029 requires host-side updates. ADM-016 needs an integrated or existing proxy, custom certificates and optional ACME. NFR-013 needs controlled migrations and recovery from failed ones. PO-008 found that the r1 existing-proxy overlay gave the app egress and trusted forwarding headers without verifying the hop (F-012), and that r1 treated every failed release as needing only an image rollback (F-011).
+
+## Decision
+
+1. **Services for v0.1:** `db`, `migrate` (one-shot), `app` (gunicorn), `proxy` (Caddy 2) and the `proxy-init` one-shot. Worker, broker and scheduler arrive at WP-008 (D-13).
+2. **Hardening for every service:** non-root, except `proxy-init` (root, only `CAP_CHOWN`, no network, no host bind, non-recursive `chown` of the two Caddy volumes, exits); read-only root filesystem; `cap_drop: ALL`; `no-new-privileges`; no Docker socket; no privileged mode. The proxy binds 443 inside its namespace through the namespaced sysctl `net.ipv4.ip_unprivileged_port_start=443`, not through a capability.
+3. **Networks:** `backend` and `edge` are internal in every mode. Only the proxy joins `ingress`. No app or database port is published in any mode.
+4. **Proxy modes, both through Caddy:**
+   - integrated: Caddy terminates public TLS;
+   - relay: the operator's proxy terminates public TLS and must present a client certificate from the installer-generated operator-proxy CA; Caddy rejects every other client in the handshake.
+5. **Trust rule:** the app trusts `X-Forwarded-Proto` only because its only peer on `edge` is Caddy. Caddy has no `trusted_proxies`, replaces client `X-Forwarded-For/-Proto/-Host` and removes `Forwarded`, `X-Real-IP` and `X-Forwarded-Port`.
+6. **Certificates:** exactly one source per install, selected by `AEGIS_TLS_MODE`: operator files, Caddy internal CA, or ACME with a mandatory directory URL and account email (one issuer, no implicit fallback).
+7. **Migrations:** only the `migrate` job applies them, as `aegis_migrator`, under a PostgreSQL advisory lock. `/readyz` reports pending migrations as not ready. Each release ships a manifest of its migrations, marking expand-safe and non-atomic ones.
+8. **Maintenance invariant:** v0.1 has no zero-downtime update. The installer stops every application writer and confirms zero runtime database sessions before capturing the update record and the backup. Writers stay stopped until the migration job succeeds, the release gate allows the previous release, or the recovery gate allows cutover. The record and the dump therefore describe one consistent recovery point.
+9. **Installer-owned evidence:**
+   - schema `aegis_ops`, owned by the bootstrap role and only readable by the runtime role, holds the installation ID, one marker per update and recovery attestations;
+   - the migration job stores the SHA-256 of each applied migration file and refuses to run if an applied migration has none;
+   - the installer writes an update record (`aegis-update-record/1`) binding update ID, installation ID, database name, OID and schema, previous and target artifacts (release, migration file hashes, manifest lists, image), applied migrations with hashes, table shape and data fingerprints, the maintenance evidence and the backup's size, SHA-256 and catalogue digest. It keeps the record's own SHA-256 separately.
+10. **Update procedure (host-side, administrator-initiated):**
+    1. stop writers; insert the update marker; capture the record; take and hash `pg_dump -Fc`;
+    2. pull pinned and verified images;
+    3. `compose run --rm migrate`;
+    4. on success, `compose up -d --wait` and check readiness;
+    5. on failure, run the release gate in update mode from the target image. It first validates the record against the installer's digest and the live installation, database, latest update marker, artifacts and migration integrity; any missing, stale, wrong-target or unverifiable evidence is `STOP_UNVERIFIED`. Only then it classifies: `PREVIOUS_EXACT` or `PREVIOUS_COMPATIBLE` (the previous release may start; resume needs byte-identical applied migration files) or `RESTORE_REQUIRED`.
+    6. On `RESTORE_REQUIRED`: verify the dump against the record, restore it into a new database, check the catalogue, attest the restore, and run the gate in recovery mode from the previous image. Cut over and start the previous release only on `RESTORED_VERIFIED`.
+
+    A single `compose up` is not the update path.
+11. **Recovery boundary:** image rollback is never presented as schema rollback. A restore goes into a new database; the failed database is kept for analysis. Without a valid record the only path is a manual, investigated restore. Full recovery including files and keys is WP-009.
+
+## Consequences
+
+- **Security:**
+  - App, migration job and database have no route off the host in either proxy mode. Only the proxy has egress (for ACME); restricting it further is a host firewall matter.
+  - Forwarding headers cannot be injected by clients, by an untrusted local process or, in relay mode, by any peer without the operator client certificate.
+  - In relay mode the app does not see end-user client addresses until Caddy is configured to trust the authenticated relay peer (not yet tested).
+- **Operations:**
+  - The installer generates per-principal secrets, the operator-proxy client CA and certificate, and encodes the maintenance window, the update record, the gate and the gated restore.
+  - Every update is a maintenance window. A lost or altered record turns an automatic recovery into a manual one.
+  - Operators of relay mode must configure a client certificate in their proxy.
+  - Release engineering must maintain the migration manifest; the gate refuses to run if it differs from the migration graph.
+- **Complexity:** two one-shot services, three small management commands (locked migrate, schema state, release gate), one installer-owned schema and one database init script. The data fingerprint is a full scan of the previous release's tables.
+
+## Validation plan
+
+Implement the probe assertions as the WP-002 deployment test suite in CI on amd64 and arm64: clean install in both proxy modes; privilege, network and egress assertions; header sanitisation and relay denial cases with a real operator proxy; ACME issuance against a local ACME CA; concurrent migrations; atomic, partial and non-atomic failures with gate decisions, resume and fresh restore gated before cutover; refusal of missing, tampered, foreign, stale, wrong-database, wrong-artifact, unattested and modified evidence and of a corrupted backup; SBOM and scan gate; and an IPv6 network test (not yet run).
+
+Implementation evidence (DEV, for PO review; COORD-20261214-PO-011, PO-012): the suite is `deploy/tests/run-deployment-tests.sh`, run by `.github/workflows/deploy.yml` on amd64 and arm64, including IPv6. After PO-012 it also covers restart-safe finalization (interruption and retry at marker closure, selection, service start and journal closure for completed updates, previous-release restarts and restored cutovers, with writes after service start kept and no second cutover), an interrupted restore that is abandoned and never selected, release staging (a staged copy changed before verification is refused before load; later changes to the source have no effect), refusal of a validly signed twin release with the same name and migrations but another image identity before the gate or a restore, and per-image, per-architecture SBOM and scan of the app, PostgreSQL, Caddy and BusyBox images with dispositions scoped to package version, artifact and platform. Results per revision are in the DEV handoffs in `project/AGENT_COORDINATION.md`.
+
+## PO review disposition
+
+Approve the staged topology, proxy trust boundary and r3 recovery contract. The implementation must serialize the complete host-side maintenance operation, enforce writer shutdown before capture, protect the record and its independently stored digest from application writes, and bind the actual pinned previous and target image digests. The probe uses one image for simulated releases. Verify restore and privileges before cutover on the actual deployment. See [COORD-20261214-PO-011](../../project/AGENT_COORDINATION.md#coord-20261214-po-011--wp-002-design-approval-and-implementation-assignment).
+
+At the first implementation review (`1e5db57ee444f76c4dd970567e053a648d8606b49d88d8785d4318a677c1e63a`), product deployment CI was approved within WP-002. F-015 and F-016 require proof of restart-safe finalization and continuous binding of the exact signed artifacts across release registration, failure decisions and recovery. No change to this ADR's accepted design. See [COORD-20261214-PO-012](../../project/AGENT_COORDINATION.md#coord-20261214-po-012--wp-002-implementation-review-and-correction).
+
+At the correction review (`71e402b01835edb642e2371488e2c47130ab01dca5e842d92bfeb2dfadcc4ad1`), PO confirmed the staged artifact binding in source. Before implementation acceptance, verify fail-closed migration quiescence during recovery and late finalization across changed database pins. Scan every deployed image at the candidate digest. See [COORD-20261214-PO-013](../../project/AGENT_COORDINATION.md#coord-20261214-po-013--wp-002-correction-review-and-image-remediation).
+
+At review of `70f0b2f6956157bed4135ff9c948f935ac8a260dbeb6a789100f78c6c5ad65e4`, PO verified the recovery correction in source and the derived-image smoke study logs. DEC-054 permits a disposable integration candidate. The existing deployment design and required service roles remain in force. A product image change requires review of exact digests, signed provenance, operational effect, full deployment and recovery evidence and the applicable authority. See [COORD-20261214-PO-014](../../project/AGENT_COORDINATION.md#coord-20261214-po-014--wp-002-review-and-image-candidate-assignment).
+
+At review of `f3f777781f8d7e9e41b2f1cfada495c0e0ee6d4f24a27cb87749e0ad6f99fe71`, PO accepted the runtime evidence for the exercised fixture paths. DEC-055 selects the single-trust-root signed archive approach for an isolated multi-image candidate. Verify every mandatory image and the bundle against the signed manifest before loading, confirm offline deployment without a registry, and prove official-origin restore and cross-image transitions. Existing adopted image roles and product pins remain in force pending adoption. See [COORD-20261215-PO-001](../../project/AGENT_COORDINATION.md#coord-20261215-po-001--wp-002-candidate-review-and-signed-package-assignment).
+
+DEC-057 supersedes bundled third-party runtime archives. The signed AEGIS bundle pins official PostgreSQL, Caddy and BusyBox images by digest for Compose pulls. Any offline pre-staging is operator-managed outside the AEGIS package and tracked under ADM-017/WP-068. Verify the selected official images, startup failure on unavailable dependencies and the update and restore paths before accepting WP-002. See [COORD-20261216-PO-001](../../project/AGENT_COORDINATION.md#coord-20261216-po-001--wp-002-official-image-review-and-assignment).
+
+The app-only release path was reviewed in `6157e899d06fdfc0e71fdfbf16249ac43a81c17842bed7290ce720be3c242b48`. DEC-057 requires Compose to pull verified official runtime images. Correct the installer pull entry point and verify that a missing or invalid required digest prevents activation while preserving the previous release and database. See [COORD-20261216-PO-002](../../project/AGENT_COORDINATION.md#coord-20261216-po-002--wp-002-compose-pull-and-scan-recheck).
+
+At review of `d3a0a0d8376e469258423c2058c8083e31386dff86bcee03e6883c52ac940ccc`, the installer uses Compose to retrieve missing official image pins. Before any workload or database service change, resolve the images required for the specific update or recovery phase. Test missing-image refusal and preserve the release and database selection. See [COORD-20261216-PO-003](../../project/AGENT_COORDINATION.md#coord-20261216-po-003--wp-002-resolve-preflight-and-official-image-gate).
+
+## Rollback / reversal
+
+Every choice above is a Compose or configuration change before v0.1 is released. After release, changing the migration ownership model, the proxy trust rule or the gate needs a new ADR.

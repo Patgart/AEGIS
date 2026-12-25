@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""WP-001 bootstrap smoke tests.
+"""Settings and project smoke tests (WP-001, extended for WP-002).
 
-They check the behaviour the scaffold promises: it fails closed without a secret, passes
-Django's deployment checks with no warnings, stays non-deployable, and carries the
-AGPL-3.0-only licence metadata accepted in DEC-026.
+They check that the service fails closed without a secret, a database credential or an
+allowed host, passes Django's deployment checks with only documented warnings, reports
+not-ready without a database, and carries the AGPL-3.0-only licence metadata (DEC-026).
 """
 
 import os
@@ -13,21 +13,25 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import aegis.settings as production_settings
 
 BACKEND = Path(__file__).resolve().parents[1]
 REPO = BACKEND.parent
 SPDX = "SPDX-License-Identifier: AGPL-3.0-only"
-# Deliberate, documented warnings for a non-deployable scaffold (see aegis/settings.py).
+# Deliberate, documented warnings when no allowed host is configured (see aegis/settings.py).
 EXPECTED_DEPLOY_WARNINGS = {"security.W020", "security.W021"}
 
 
-def _manage(*args: str, secret: str | None) -> subprocess.CompletedProcess[str]:
-    env = {k: v for k, v in os.environ.items() if k != "AEGIS_SECRET_KEY"}
+def _manage(
+    *args: str, secret: str | None, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("AEGIS_SECRET", "AEGIS_DB"))}
     env["DJANGO_SETTINGS_MODULE"] = "aegis.settings"
     if secret is not None:
         env["AEGIS_SECRET_KEY"] = secret
+    env.update(extra_env or {})
     return subprocess.run(
         [sys.executable, str(BACKEND / "manage.py"), *args],
         capture_output=True,
@@ -60,14 +64,51 @@ def test_deploy_check_has_no_errors_and_only_documented_warnings() -> None:
     assert set(re.findall(r"\(([a-z_]+\.[EW]\d+)\)", output)) == EXPECTED_DEPLOY_WARNINGS, output
 
 
-def test_scaffold_is_not_deployable() -> None:
+def test_settings_fail_closed_by_default() -> None:
     assert production_settings.DEBUG is False
+    # Without configuration the service answers no host and has no database.
     assert production_settings.ALLOWED_HOSTS == []
     assert production_settings.DATABASES == {}
-    assert production_settings.INSTALLED_APPS == []
-    assert not hasattr(production_settings, "ROOT_URLCONF")
-    assert not (BACKEND / "src" / "aegis" / "wsgi.py").exists()
-    assert not (BACKEND / "src" / "aegis" / "asgi.py").exists()
+    assert production_settings.INSTALLED_APPS == ["aegis.ops"]
+    assert production_settings.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
+    assert production_settings.USE_X_FORWARDED_HOST is False
+
+
+def test_database_principal_requires_its_credential_file() -> None:
+    env = {"AEGIS_DB_USER": "aegis_app"}
+    result = _manage("check", secret=secrets.token_urlsafe(64), extra_env=env)
+    assert result.returncode != 0
+    assert "AEGIS_DB_PASSWORD_FILE must name" in result.stderr
+
+
+def test_secret_key_can_come_from_a_file(tmp_path: Path) -> None:
+    key = tmp_path / "key"
+    key.write_text(secrets.token_urlsafe(64))
+    result = _manage("check", secret=None, extra_env={"AEGIS_SECRET_KEY_FILE": str(key)})
+    assert result.returncode == 0, result.stderr
+    missing = {"AEGIS_SECRET_KEY_FILE": str(tmp_path / "absent")}
+    result = _manage("check", secret=None, extra_env=missing)
+    assert result.returncode != 0
+    assert "AEGIS_SECRET_KEY_FILE cannot be read" in result.stderr
+
+
+def test_readiness_without_database_is_not_ready(settings: Any) -> None:
+    from django.test import Client
+
+    settings.ALLOWED_HOSTS = ["aegis.test"]
+    response = Client(HTTP_HOST="aegis.test").get("/readyz")
+    assert response.status_code == 503
+    assert response.json() == {"status": "not-ready", "reasons": ["no database configured"]}
+    assert Client(HTTP_HOST="aegis.test").get("/livez").json() == {"status": "alive"}
+
+
+def test_release_manifest_matches_shipped_migrations() -> None:
+    from aegis.ops import state
+
+    art = state.artifact()
+    assert sorted(art["migrations"]) == art["manifest_migrations"]
+    assert set(art["expand_safe"]) <= set(art["manifest_migrations"])
+    assert set(art["non_atomic"]) <= set(art["manifest_migrations"])
 
 
 def test_licence_metadata_is_agpl_3_only() -> None:

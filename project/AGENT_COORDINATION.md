@@ -297,7 +297,7 @@ PO accepted WP-001 at the exact PR #3 revision recorded below. WP-002 design dis
 
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
-| COORD-20261214-PO-007 | Review Response / Assignment | PO → DEV | WP-002 / v0.1 | P0 | Open | Submit the staged deployment, proxy, database, image and controlled-migration design. |
+| COORD-20261214-PO-007 | Review Response / Assignment | PO → DEV | WP-002 / v0.1 | P0 | Resolved | Submit the staged deployment, proxy, database, image and controlled-migration design. |
 
 ## 13. Handoff and response history
 

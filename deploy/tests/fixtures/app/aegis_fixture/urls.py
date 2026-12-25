@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""TEST FIXTURE endpoints: a real read path of the previous release and header evidence."""
+
+from aegis.urls import urlpatterns as product_urls
+from django.http import HttpRequest, JsonResponse
+from django.urls import path
+
+FORWARDING = (
+    "HTTP_X_FORWARDED_FOR",
+    "HTTP_X_FORWARDED_PROTO",
+    "HTTP_X_FORWARDED_HOST",
+    "HTTP_X_FORWARDED_PORT",
+    "HTTP_FORWARDED",
+    "HTTP_X_REAL_IP",
+)
+
+
+def items(request: HttpRequest) -> JsonResponse:
+    from aegis_fixture.fx_core.models import Item
+
+    try:
+        names = list(Item.objects.order_by("id").values_list("name", flat=True))
+    except Exception as exc:
+        return JsonResponse({"status": "error", "reason": type(exc).__name__}, status=500)
+    return JsonResponse({"items": names})
+
+
+def whoami(request: HttpRequest) -> JsonResponse:
+    return JsonResponse(
+        {
+            "remote_addr": request.META.get("REMOTE_ADDR"),
+            "host": request.get_host(),
+            "secure_request": request.is_secure(),
+            "headers": {k: request.META.get(k) for k in FORWARDING},
+        }
+    )
+
+
+urlpatterns = [*product_urls, path("items", items), path("whoami", whoami)]
