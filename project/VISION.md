@@ -1,5 +1,7 @@
 # AEGIS — Product Vision & Project Charter
 
+Delivery reference · [DEC-080 verification and integration](DELIVERY.md). Verification timing does not change product scope, requirement IDs or acceptance thresholds.
+
 | Field | Value |
 |---|---|
 | Project | AEGIS — Email & DNS Security Platform |

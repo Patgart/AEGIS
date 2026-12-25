@@ -15,20 +15,18 @@
 name: deploy
 
 on:
-  push:
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 defaults:
   run:
-    # bash with -o pipefail, so the suite's own exit status fails the job through `| tee`.
+    # Bash with pipefail. The deployment step checks both pipeline statuses explicitly.
     shell: bash
 
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -126,12 +124,26 @@ jobs:
         # Root is needed because aegisctl gives secret files their consumers' UIDs.
         run: |
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # Capture both statuses. Only the exact DEC-081 development evidence can
+          # satisfy integration after a completed suite reports release failures.
+          set +e
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
             AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 \
             AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
             AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
             2>&1 | tee "$RUNNER_TEMP/console.txt"
+          status=("${PIPESTATUS[@]}")
+          set -e
+          test "${status[1]}" = 0
+          case "${status[0]}" in
+            0) ;;
+            1)
+              sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
+              python3 -I -B .github/ci/development_scan.py
+              ;;
+            *) exit "${status[0]}" ;;
+          esac
 
       - name: Print raw logs
         if: always()
@@ -149,6 +161,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deploy-logs-${{ matrix.runner }}
+          if-no-files-found: error
           path: |
             ${{ runner.temp }}/deploy-logs/
             ${{ runner.temp }}/console.txt

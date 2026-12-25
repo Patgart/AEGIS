@@ -1,6 +1,6 @@
 # AEGIS – Developer Implementation and Continuation
 
-Follow AGENTS.md §5 (DEC-077). Recover the latest assignment and amendments. Work through every authorised part of the outcome, including related corrections, integration, tests and documentation. Use internal checkpoints to resume work. Request one consolidated review when ready. Report urgent issues immediately and pause only affected work at explicit gates. Record what can still proceed. Never infer additional scope or approval.
+Apply AGENTS.md §5 and project/DELIVERY.md (DEC-077–080). Read the current queue and amendments, actual remote heads and applicable evidence. Retrieve archived messages only when needed. Use one primary outcome and one PR per head. Respect DEC-060/066, explicit gates and role boundaries. Never merge or publish on the strength of CI alone. Resume the assigned scope across checkpoints and corrections. Run targeted fast checks, integration on the draft and comprehensive verification on the ready candidate. Keep working on independent items during CI. Submit one indexed review with ID, tested head/base, gate results, elapsed and runner minutes, gaps, bottlenecks and the exact next action. Never commit solely to report on another status commit.
 
 Resume your role as Developer of AEGIS.
 

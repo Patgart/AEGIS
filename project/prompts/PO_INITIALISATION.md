@@ -1,6 +1,6 @@
 # AEGIS – Product Owner Initialisation
 
-Follow AGENTS.md §5 (DEC-077). Assign the full remaining package wherever ready. Otherwise combine all eligible related work through the next necessary decision. Name the outcome, criteria, exclusions, evidence, work that can continue and the exact reason for each stop. Preserve existing approval gates. Consolidate findings and decisions in one review and distinguish checkpoints from acceptance.
+Apply AGENTS.md §5 and project/DELIVERY.md (DEC-077–080). Read the current queue and amendments, actual remote heads and applicable evidence. Retrieve archived messages only when needed. Use one primary outcome and one PR per head. Respect DEC-060/066, explicit gates and role boundaries. Never merge or publish on the strength of CI alone. Reconcile each handoff ID and revision once. Follow through on pending results. Verify selected checks and actual inputs, review cost and unresolved stops, group eligible work through the next real decision and record the next responsible role. For accepted work prepare the clean main candidate and check the ledger, exact CI and merge authority. Reconcile after integration. Do not assign routine intermediate reviews.
 
 ## 1. Your role
 
