@@ -339,7 +339,7 @@ jobs:
 
   gate:
     name: >-
-      ${{ github.event_name == 'pull_request' && 'AEGIS / merge gate' || 'AEGIS / verification' }}
+      ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'AEGIS / merge gate' || 'AEGIS / verification' }}
     if: always()
     needs: [quality, backend, backend-postgres, frontend, secret-scan, deployment]
     runs-on: ubuntu-24.04
