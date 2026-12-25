@@ -98,9 +98,10 @@ harness [local-section87.sh](harness/local-section87.sh)): section 87 cases A–
 ([summary](logs/local-section87-compose-2.38.2-summary.txt),
 [case Q](logs/local-section87-compose-2.38.2-case-Q.log)). A first 5.7.1 run had case Q passing
 and two mismatches in cases C and P, whose expectations still had the old log text; corrected
-before the recorded runs. Hosted runs (amd64 and arm64,
-IPv4 and dual stack, Compose 2.38.2, both OpenSSL controls):
-[dev-094.md](../../../deploy-accounting/dev-094.md).
+before the recorded runs. Hosted runs at `4fcea0d` (amd64 and
+arm64, IPv4 and dual stack, Compose 2.38.2, both OpenSSL controls): 1236 ok / 4 known gates / 16
+info on all six jobs, section 87 +36 (case Q), all other sections unchanged
+([dev-094.md](../../../deploy-accounting/dev-094.md)).
 
 ## 2. F-094: operator reconciliation (item 3)
 
