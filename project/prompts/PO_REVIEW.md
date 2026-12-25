@@ -1,5 +1,7 @@
 # AEGIS – Product Owner Review and Continuation
 
+Apply DEC-078 in AGENTS.md §5. Inspect live PR heads, bases, tested SHAs and required jobs. Identify duplicate runs and missing coverage. Verify runtime, cancellation, failure and any reused evidence against actual inputs. Review the consolidated outcome once. Assign CI corrections alongside eligible work. Keep merge authority and release gates separate. Do not request a fresh full run solely for unchanged narrative evidence.
+
 Follow AGENTS.md §5 (DEC-077). Assign the full remaining package wherever ready. Otherwise combine all eligible related work through the next necessary decision. Name the outcome, criteria, exclusions, evidence, work that can continue and the exact reason for each stop. Preserve existing approval gates. Consolidate findings and decisions in one review and distinguish checkpoints from acceptance.
 
 Resume your role as Product Owner of AEGIS.

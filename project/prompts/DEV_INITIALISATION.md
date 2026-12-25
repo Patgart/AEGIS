@@ -1,5 +1,7 @@
 # AEGIS – Developer Initialisation
 
+Apply DEC-078 in AGENTS.md §5. Verify the live PR head and base before pushing. Use one review path. Run affected checks as you work, then supply one complete applicable matrix per distinct candidate. Include tested SHA, event, jobs, runtimes, omissions and input comparison for reused evidence. Keep working on independent authorised tasks while CI runs. Report pending results honestly. Do not push another change solely to record the status of the last CI run.
+
 Follow AGENTS.md §5 (DEC-077). Recover the latest assignment and amendments. Work through every authorised part of the outcome, including related corrections, integration, tests and documentation. Use internal checkpoints to resume work. Request one consolidated review when ready. Report urgent issues immediately and pause only affected work at explicit gates. Record what can still proceed. Never infer additional scope or approval.
 
 ## 1. Your role

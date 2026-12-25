@@ -7,10 +7,10 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-25T17:59:28Z |
+| Last updated (UTC) | 2026-12-25T20:52:53Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 In Progress, PO-010 with COORD-20261225-PO-011 extension. |
-| Latest reviewed handoffs | DEV-097, `8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f`, claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-004 Changes Requested under PO-013. |
+| Latest reviewed handoffs | DEV-098, `fcf061a26cf86423a5d58fd5a08a307d62f766932e50e390bb9df17c7005bd27`, claude/project-thread-phgq1p, PRs #2 and #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -18,11 +18,11 @@
 
 ## Review outcome
 
-[PO-009](../AGENT_COORDINATION.md#coord-20261225-po-009--isolated-session-acceptance) · DEC-076. Accepted isolated sessions at `1ec7c78940aa73355b7b459e8885b6aa4b6d514edb679c998e6fdb31df713a72`. F-097 closed. PO checked 25 attestation cases and 443 mapped responses. Handoff CI passed. Tested deployment failed. Docker unavailable locally. WP-004 remains open.
+[PO-012](../AGENT_COORDINATION.md#coord-20261225-po-012--installer-and-ci-review) · DEC-078/079 · tested `0c55722c53cdc9240e665fa5b542671179b08d8bf9d72c6ec0dddbd6bfa11974`. F-098 corrected. F-099/100 Medium open. Isolated checks passed. CI green, deployment failures and cancellation retained. No Docker replay. No workflow changes yet.
 
 ## Next action
 
-DEC-077 groups ready work into one review. DEV continues PO-010 with PO-011 through the isolated operator workflow. PO reviews the consolidated activation proposal and records criteria progress and reasons for stops at the next two reviews. No new implementation reviewed in this governance update. Revision 6 lock, operator workflows, WP-010 recovery and exact-image checks remain outstanding. No human decision pending.
+DEV PO-013 combines CI efficiency, refusal tests and isolated operator setup. PO verifies coverage and activation prerequisites at DEC-077 review 2 of 2. Existing PRs preserved. No merge or release approval.
 
 ## Snapshot maintenance
 
