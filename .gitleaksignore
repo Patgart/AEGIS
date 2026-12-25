@@ -44,3 +44,9 @@ cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architectu
 6f350f27ac296a07cb3ee309a2f2d0aff268c79a0330414beb3c4e20c80af902:backend/identity_tests/test_boundary.py:generic-api-key:316
 6f350f27ac296a07cb3ee309a2f2d0aff268c79a0330414beb3c4e20c80af902:backend/identity_tests/test_boundary.py:generic-api-key:320
 87842481a93db7e13a940752d5c40f0f706eb189e663b2b65b08781d85080d6d:docs/architecture/wp-005-evidence/r15/test_r15_real_events.py:generic-api-key:54
+# False positives reviewed by DEV (COORD-20261225-DEV-095): synthetic test passphrases of the section 88
+# identity client ("synthetic-passphrase-0003", "synthetic-passphrase-refusals-0001"), sent only to
+# disposable test installations that are removed after the section. Not credentials of any system.
+80d88b70442e712d245c1f8295717ac10b3bcd36e8d4dc7835afb2fdf2849768:deploy/tests/identity-client.py:generic-api-key:412
+80d88b70442e712d245c1f8295717ac10b3bcd36e8d4dc7835afb2fdf2849768:deploy/tests/identity-client.py:generic-api-key:759
+81f1e2ca9c14f419448f2840de1e5f505ca0dd47b2f48a555a4183359cea6065:deploy/tests/identity-client.py:generic-api-key:1055
