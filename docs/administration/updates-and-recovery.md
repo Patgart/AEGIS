@@ -40,7 +40,9 @@ still compatible with it, or stops and requires a verified restore.
    network of the same name, or one that differs from the target's plan and that `aegisctl` did not
    create (for example a Compose-created `edge` network from before the edge integration). Such a
    refusal changes nothing; reconcile as described in the deployment reference (installation-owned
-   networks), then repeat the update. Use the `aegisctl` of this revision for releases whose bundle
+   networks, reconciliation): only a verified legacy network of this installation is removed by its
+   operator; a foreign, replaced or unknown network or container is left to its owner. Then repeat
+   the update. Use the `aegisctl` of this revision for releases whose bundle
    declares external networks.
 3. Expect downtime: the app is stopped for the whole update.
 
@@ -143,9 +145,12 @@ restarts the database container with another release's database image.
   command fails (exit 5 for a refusal, 1 for a live difference), the journal stays at
   `finalizing`, the marker stays closed and the selected release and database stay selected; the
   services do not run until the cause is fixed. There is no automatic return to the previous
-  release. Fix what the message names (for example remove a foreign container from the edge
-  network), then run `aegisctl resolve` again; every retry while the cause remains fails the same
-  way and changes nothing. The journal closes only when the start succeeds; no migration,
+  release. Have what the message names fixed by whoever owns it (for example the owner of a
+  foreign container on the edge network removes it; `aegisctl` never stops, removes or disconnects
+  it, and neither should the operator without the owner), then run `aegisctl resolve` again; every
+  retry while the cause remains fails the same way and changes nothing else. A refused edge
+  replacement says which of this installation's verified containers it already stopped or removed
+  (DEC-072, suite section 87 case Q); `resolve` continues from there. The journal closes only when the start succeeds; no migration,
   restore or selection is repeated (suite section 87 case N);
 - interrupted while `aegisctl` creates a network (any command): the pending intent in
   `state/networks.json` is resolved by the next command, inside `resolve` too. A network that

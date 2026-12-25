@@ -5,7 +5,7 @@ ADR-034 D7 (DEC-029 D7 O1 decision, DEC-067): the reviewed edge allocator and ad
 `backend/identity/edge.py` (DEV-068, F-073 correction DEV-071) now drive the **product**
 installer, deployment bundle and Compose/Caddy rendering. DEV-089 was reviewed with Changes
 Requested (DEC-069: F-091, F-092); the corrections are in [f091-f092](f091-f092/README.md)
-(DEV-091, COORD-20261224-PO-009), reviewed in COORD-20261224-PO-010: F-092 closed, F-091 open. DEV-092: [provenance design proposal](f091-provenance/README.md) and [DEC-070 option A and F-093 evidence](dec070-f093/README.md), reviewed in COORD-20261224-PO-012 (DEC-071: amended option C). DEV-093: [installation-owned networks and the F-093 correction](po013/README.md) (COORD-20261224-PO-013). Not accepted.
+(DEV-091, COORD-20261224-PO-009), reviewed in COORD-20261224-PO-010: F-092 closed, F-091 open. DEV-092: [provenance design proposal](f091-provenance/README.md) and [DEC-070 option A and F-093 evidence](dec070-f093/README.md), reviewed in COORD-20261224-PO-012 (DEC-071: amended option C). DEV-093: [installation-owned networks and the F-093 correction](po013/README.md) (COORD-20261224-PO-013), reviewed in COORD-20261225-PO-001 (DEC-072: F-093 closed, F-091 open, F-094 new). DEV-094: [safe edge replacement and operator reconciliation](dec072/README.md) (COORD-20261225-PO-002). Not accepted.
 
 Not part of this change (PO-006 item 2): no identity route or other protected route, no
 `AEGIS_CLIENT_ADDRESS` attestation or other application trust activation (the product app image

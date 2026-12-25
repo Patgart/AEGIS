@@ -1722,7 +1722,7 @@ EDGE_PRE_ID=$(docker network inspect "${PE}_edge" --format '{{.Id}}')
 NETS_C=$(docker network inspect "${PE}_backend" "${PE}_ingress" --format '{{.Id}}' | tr '\n' ' ')
 step "=2" ce update ffail; step expect_in_log '"decision": "PREVIOUS_EXACT"'
 step bash -c "[ \"\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"release\"])' '$HE/state/current.json')\" = f2 ] && echo 'f2 selected again'"
-step expect_in_log "edge network ${PE}_edge \(${EDGE_PRE_ID:0:12}\) removed with [0-9]+ container\(s\) of this installation"
+step expect_in_log "edge network ${PE}_edge \(${EDGE_PRE_ID:0:12}\) removed with [0-9]+ verified container\(s\) of this installation"
 step '!0' docker network inspect "$EDGE_PRE_ID" --format '{{.Name}}'
 step expect_in_log "network ${PE}_edge \([0-9a-f]{12}\) created by aegisctl and recorded for this installation"
 step net_records "$HE" created created created
@@ -1999,7 +1999,7 @@ step cp_ stop --all
 step docker network rm "$P_EDGE"
 step cp_ start; step expect_in_log "stopped container\(s\) of this installation referenced a removed ${PP}_edge; removed"
 step net_records "$HP" legacy-attributed created legacy-attributed
-step cp_ update fedge; step expect_in_log "edge network ${PP}_edge \([0-9a-f]{12}\) removed with [0-9]+ container\(s\) of this installation"
+step cp_ update fedge; step expect_in_log "edge network ${PP}_edge \([0-9a-f]{12}\) removed with [0-9]+ verified container\(s\) of this installation"
 step net_records "$HP" legacy-attributed created legacy-attributed
 step cp_ proxy-check; step expect_in_log '"live_problems": \[\]'
 step pget /readyz
@@ -2008,6 +2008,70 @@ step cp_ stop --all
 step DC "$HP" "$PP" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HP/state/current.json")" --profile jobs down -v --remove-orphans
 step net_rm "$HP"
 unset -f co cof cold oget o404 oids ojson o_race cp_ cpold pget
+
+note "Q (F-091 / DEC-072, COORD-20261225-PO-002): an edge replacement by aegisctl (its own edge network, Docker's layout under f2pre, replaced at the update to fedge) with a container of another owner joining at a paused moment: right after the ownership check (the PO-001 timing), between stop and container removal, and just before the network removal. Each is refused without stopping, removing or disconnecting the newcomer (same ID, state, start time, network and container-local data); the update stays at finalizing (DEC-070) and resolve completes after the owner removed the container"
+HQ="$WORK/home-edgeq"; PQ="${PROJECT}edgeq"; PORTQ=8454
+cq(){ python3 "$WORK/bootstrap/aegisctl" --home "$HQ" "$@"; }
+qget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTQ:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTQ$p"; }
+qjson(){ python3 -c 'import json,sys;d=json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."): d=d.get(k) if isinstance(d,dict) else None
+print(d)' "$HQ/state/$1" "$2"; }
+# q_paused <fault point> <action> <aegisctl args...>: aegisctl paused at the point; <action> runs; resumed
+q_paused(){ local point=$1 action=$2 pid i rc; shift 2
+  : > "$SCR/docker-calls.log"
+  AEGIS_TEST_FAULT="stop:$point" PATH="$SCR/shim:$PATH" python3 "$WORK/bootstrap/aegisctl" --home "$HQ" "$@" > "$SCR/q-paused.log" 2>&1 & pid=$!
+  for i in $(seq 900); do grep -q "TEST FAULT: stop at $point" "$SCR/q-paused.log" && break; sleep 0.2; done
+  if ! grep -q "TEST FAULT: stop at $point" "$SCR/q-paused.log"; then kill -9 "$pid"; cat "$SCR/q-paused.log"; return 99; fi
+  echo "aegisctl paused at $point (state $(ps -o stat= -p "$pid"))"
+  "$action"; kill -CONT "$pid"; wait "$pid"; rc=$?; cat "$SCR/q-paused.log"; return "$rc"; }
+q_join_running(){ docker run -d --name "$PQ-intruder" --network "${PQ}_edge" --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true --user 10001:10001 "$APP_TAG" python -c "import pathlib,time; pathlib.Path('/tmp/owner-data').write_text('kept'); time.sleep(900)" && sleep 2; q_snap > "$SCR/q-before"; echo "joined: $(cat "$SCR/q-before")"; }
+q_join_stopped(){ docker create --name "$PQ-intruder" --network "${PQ}_edge" --cap-drop ALL --security-opt no-new-privileges:true --user 10001:10001 "$APP_TAG" true > /dev/null && printf kept > "$SCR/owner-data" && docker cp "$SCR/owner-data" "$PQ-intruder:/tmp/owner-data" && q_snap > "$SCR/q-before"; echo "joined (created, not running): $(cat "$SCR/q-before")"; }
+# q_snap: the newcomer's ID, status, start time, edge network ID and container-local data
+q_snap(){ printf '%s data=%s\n' "$(docker inspect "$PQ-intruder" --format "{{.Id}} {{.State.Status}} {{.State.StartedAt}} {{(index .NetworkSettings.Networks \"${PQ}_edge\").NetworkID}}")" \
+  "$(if [ "$(docker inspect -f '{{.State.Running}}' "$PQ-intruder")" = true ]; then docker exec "$PQ-intruder" cat /tmp/owner-data; else docker cp "$PQ-intruder:/tmp/owner-data" - | tar -xO; fi)"; }
+q_untouched(){ local now; now=$(q_snap); echo "now:    $now"; echo "before: $(cat "$SCR/q-before")"; [ "$now" = "$(cat "$SCR/q-before")" ] && case "$now" in *" data=kept") ;; *) false ;; esac && echo 'newcomer untouched: same ID, status, start time, network and data'; }
+# q_no_command: aegisctl's state-changing docker calls (recorded by the shim) never named the newcomer
+q_no_command(){ local id; id=$(cut -d' ' -f1 "$SCR/q-before")
+  echo "state-changing docker calls:"; grep -E '^(stop|rm|kill|restart|network (rm|disconnect|connect)) ' "$SCR/docker-calls.log" | sed 's/^/  docker /'
+  ! grep -E '^(stop|rm|kill|restart|network (rm|disconnect|connect)) ' "$SCR/docker-calls.log" | grep -qE "${id:0:12}|$PQ-intruder" && echo 'no call named the newcomer'; }
+step cq init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTQ" --project "$PQ" --ipv4-edge 10.174.108.0/24
+cp "$SCR/server.pem" "$HQ/certs/cert.pem"; cp "$SCR/server.key" "$HQ/certs/key.pem"; chown 10002:10002 "$HQ/certs/key.pem"; chmod 0400 "$HQ/certs/key.pem"
+step cq release-add "$REL/f2pre"
+step cq install f2
+step net_records "$HQ" created created created
+Q_EDGE=$(docker network inspect "${PQ}_edge" --format '{{.Id}}')
+step cq release-add "$REL/fedge"
+note "Q1: running newcomer right after the ownership check (PO-001 timing): refused before any stop; the update stays at finalizing"
+step "=5" q_paused edge-replace-checked q_join_running update fedge
+step expect_in_log "edge network ${PQ}_edge \(${Q_EDGE:0:12}\) changed before stopping: container\(s\) [0-9a-f]{12} joined it. nothing was stopped or removed"
+step q_untouched; step q_no_command
+step bash -c "[ '$(qjson journal.json step)' = finalizing ] && [ '$(qjson networks.json networks.edge.id)' = '$Q_EDGE' ] && echo 'journal finalizing; edge record kept'"
+note "Q2: retry while the newcomer is there: refused by the ownership check, nothing changed"
+step "=5" cq resolve; step expect_in_log "container\(s\) outside this installation use it \($PQ-intruder\)"
+step q_untouched
+step docker rm -f "$PQ-intruder"
+note "Q3: a created (not running) newcomer between stop and container removal: refused; this installation's verified containers stopped, none removed"
+step "=5" q_paused edge-replace-stopped q_join_stopped resolve
+step expect_in_log "changed before removing containers: container\(s\) [0-9a-f]{12} joined it. this installation's verified containers were stopped, none removed"
+step q_untouched; step q_no_command
+step docker rm "$PQ-intruder"
+note "Q4: running newcomer just before the network removal: Docker refuses the removal; reported, record kept, newcomer untouched"
+step "=5" q_paused edge-replace-before-network-rm q_join_running resolve
+step expect_in_log "Docker refused to remove edge network ${PQ}_edge \(${Q_EDGE:0:12}\)"
+step q_untouched; step q_no_command
+step bash -c "[ \"\$(docker network inspect '${PQ}_edge' --format '{{.Id}}')\" = '$Q_EDGE' ] && [ '$(qjson networks.json networks.edge.id)' = '$Q_EDGE' ] && [ '$(qjson journal.json step)' = finalizing ] && echo 'network and record kept; journal finalizing'"
+step docker rm -f "$PQ-intruder"
+note "Q5: after the owner removed the newcomer, resolve completes the replacement and the update"
+step cq resolve; step expect_in_log "edge network ${PQ}_edge \(${Q_EDGE:0:12}\) removed with [0-9]+ verified container\(s\) of this installation"
+step bash -c "test ! -e '$HQ/state/journal.json' && [ \"\$(docker network inspect '${PQ}_edge' --format '{{.Id}}')\" != '$Q_EDGE' ] && echo 'journal closed; new edge network'"
+step net_records "$HQ" created created created
+step cq proxy-check; step expect_in_log '"live_problems": \[\]'
+step qget /readyz
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTQ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTQ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step cq stop --all
+step DC "$HQ" "$PQ" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HQ/state/current.json")" --profile jobs down -v --remove-orphans
+step net_rm "$HQ"
+unset -f cq qget qjson q_paused q_join_running q_join_stopped q_snap q_untouched q_no_command
 
 note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
 step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
@@ -2386,7 +2450,7 @@ note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
@@ -2460,7 +2524,7 @@ step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filte
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 for f in "$LOGS"/[0-9][0-9]-*.log; do

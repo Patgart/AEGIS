@@ -1203,12 +1203,27 @@ class Install:
             run(["docker", "rm", *orphans], capture=True)  # stopped only: no --force
             log(f"{len(orphans)} stopped container(s) of this installation referenced a removed {name}; removed")
 
+    def edge_members(self, nid: str) -> tuple[dict[str, Any] | None, set[str], list[dict[str, Any]]]:
+        """A fresh look at the edge network ``nid``: its inspection, and every container that
+        references it, running (an endpoint of the network) or stopped (its configuration)."""
+        net = self.inspect_network(nid)
+        containers = self.all_containers()
+        if net is None:
+            return None, set(), containers
+        members = {str(c["Id"]) for c in self.network_users(net, containers)}
+        members |= {str(i) for i in (net.get("Containers") or {})}
+        return net, members, containers
+
     def settle_edge_network(self, cfg: dict[str, str], net: dict[str, Any], problems: list[str], what: str) -> None:
         """Remove this installation's edge network when the release about to run needs another
         layout; ensure_networks then creates it as planned. Only a network that aegisctl itself
-        created (origin created or recovered) is removed, after its ID, labels and users were
-        checked again; its containers are all this installation's (owned_network) and are
-        stopped and removed by ID first, Compose recreates them. A legacy network refuses."""
+        created (origin created or recovered) is removed (DEC-071), and only together with a fixed
+        set of containers that were verified as this installation's in the same snapshot as the
+        network (DEC-072). Before each step (stop, container removal, network removal) the network
+        and its members are inspected again: a member outside that set, a changed ID or a member that
+        is no longer this installation's refuses, and nothing outside the set is ever stopped,
+        removed or disconnected. A refusal leaves the record and can be retried once the cause is
+        resolved. A legacy network refuses."""
         name = self.network_name(cfg, "edge")
         nid = str(net["Id"])
         rec = self.net_state(cfg)["networks"].get("edge") or {}
@@ -1216,27 +1231,100 @@ class Install:
             raise Refused(
                 f"{what}: edge network {name} ({nid[:12]}) differs from the release's plan ({'; '.join(problems)}) and "
                 f"was not created by this aegisctl ({rec.get('origin', 'no record')}): it is not removed "
-                "automatically (DEC-071). Stop the installation (aegisctl stop --all), verify that the network is "
-                f"this installation's, remove it (docker network rm {nid}) and run the command again; see the "
-                "operator guide, network reconciliation"
+                "automatically (DEC-071). Nothing was changed; see the operator guide, network reconciliation"
             )
-        again = self.owned_network(cfg, "edge", what, record=False, containers=self.all_containers())
+        snapshot = self.all_containers()
+        again = self.owned_network(cfg, "edge", what, record=False, containers=snapshot)
         if again is None or again.get("Id") != nid:
             raise Refused(f"{what}: Docker network {name} changed during the check; nothing removed")
-        users = self.network_users(again, self.all_containers())
-        running = [str(u["Id"]) for u in users if (u.get("State") or {}).get("Running")]
+        users = self.network_users(again, snapshot)
+        approved = frozenset(str(u["Id"]) for u in users)
+        unverified = sorted(i for i in (again.get("Containers") or {}) if str(i) not in approved)
+        unverified += sorted(str(u["Id"]) for u in users if not self.installation_container(u, cfg))
+        if unverified:
+            raise Refused(
+                f"{what}: edge network {name} ({nid[:12]}) has member(s) that could not be verified as this "
+                f"installation's ({', '.join(i[:12] for i in unverified)}); nothing was stopped, removed or "
+                "disconnected. See the operator guide, network reconciliation"
+            )
+        fault("edge-replace-checked")
+
+        def verify(stage: str, expected: frozenset[str]) -> list[dict[str, Any]]:
+            now, members, containers = self.edge_members(nid)
+            if now is None or now.get("Id") != nid or now.get("Name") != name:
+                raise Refused(
+                    f"{what}: edge network {name} ({nid[:12]}) disappeared or changed {stage}; nothing further was "
+                    "changed. Run the command again"
+                )
+            extra = sorted(members - expected)
+            gone = sorted(expected - members)
+            info = {str(c["Id"]): c for c in containers}
+            lost = sorted(i for i in expected & members if not self.installation_container(info.get(i, {}), cfg))
+            if extra or gone or lost:
+                parts = []
+                if extra:
+                    parts.append(f"container(s) {', '.join(i[:12] for i in extra)} joined it")
+                if gone:
+                    parts.append(f"verified container(s) {', '.join(i[:12] for i in gone)} left it")
+                if lost:
+                    parts.append(
+                        f"container(s) {', '.join(i[:12] for i in lost)} no longer belong to this installation"
+                    )
+                done = {
+                    "before stopping": "nothing was stopped or removed",
+                    "before removing containers": "this installation's verified containers were stopped, none removed",
+                    "before removing the network": "this installation's verified containers were removed, the network "
+                    "was kept",
+                }[stage]
+                raise Refused(
+                    f"{what}: edge network {name} ({nid[:12]}) changed {stage}: {'; '.join(parts)}. {done}; no other "
+                    "container was stopped, removed or disconnected, and the record was kept. Find out who owns "
+                    "the container(s); once they are gone run the command again (see the operator guide, network "
+                    "reconciliation)"
+                )
+            return [info[i] for i in sorted(expected)]
+
+        current = verify("before stopping", approved)
+        fault("edge-replace-before-stop")
+        running = [str(c["Id"]) for c in current if (c.get("State") or {}).get("Running")]
         if running:
             run(["docker", "stop", *running], capture=True)
-        if users:
-            run(["docker", "rm", *[str(u["Id"]) for u in users]], capture=True)  # stopped now: no --force
-        run(["docker", "network", "rm", nid], capture=True)
+        fault("edge-replace-stopped")
+        verify("before removing containers", approved)
+        fault("edge-replace-before-rm")
+        if approved:
+            run(["docker", "rm", *sorted(approved)], capture=True)  # stopped now: no --force
+        fault("edge-replace-removed")
+        verify("before removing the network", frozenset())
+        fault("edge-replace-before-network-rm")
+        out = run(["docker", "network", "rm", nid], capture=True, check=False)
+        if out.returncode != 0:
+            err = (out.stderr or b"").decode(errors="replace").strip()[-300:]
+            raise Refused(
+                f"{what}: Docker refused to remove edge network {name} ({nid[:12]}): {err}. This installation's "
+                f"{len(approved)} verified container(s) were removed; no other container was stopped, removed or "
+                "disconnected, and the record was kept. A container may have joined at the last moment: find out "
+                "who owns it; once it is gone run the command again (see the operator guide, network reconciliation)"
+            )
         state = self.net_state(cfg)
         if (state["networks"].get("edge") or {}).get("id") == nid:
             state["networks"].pop("edge")
             self.save_net_state(state)
+        # Docker removes a network that only stopped containers reference, and offers no
+        # conditional removal; a container that joined between the last check and the removal is
+        # found here, reported and left alone.
+        late = self.network_users({"Id": nid, "Name": name}, self.all_containers())
+        if late:
+            ids = ", ".join(str(c["Id"])[:12] for c in late)
+            raise Refused(
+                f"{what}: edge network {name} ({nid[:12]}) was removed, but container(s) {ids} still reference it: "
+                "they joined after the last check and were not stopped, removed or disconnected. Nothing else "
+                "was changed. Find out who owns them before running the command again (see the operator guide, "
+                "network reconciliation)"
+            )
         log(
-            f"edge network {name} ({nid[:12]}) removed with {len(users)} container(s) of this installation: "
-            f"the release declares another layout ({'; '.join(problems)}); it is created as planned"
+            f"edge network {name} ({nid[:12]}) removed with {len(approved)} verified container(s) of this "
+            f"installation: the release declares another layout ({'; '.join(problems)}); it is created as planned"
         )
 
     def network_preflight(self, ctx: tuple[str, str, str], what: str, *, record: bool = True) -> None:

@@ -108,12 +108,22 @@ never creates, changes or removes them.
   from the plan (in particular the Docker-assigned `edge` network of a release from before the
   edge integration, when updating to an integrated release) refuses before the update journal;
   see reconciliation below.
-- **Edge replacement.** When the release about to start needs another `edge` layout and the
-  network is `aegisctl`'s own (`created` or `recovered`), its ID, labels and users are checked
-  again, this installation's containers on it are stopped and removed by ID, the network is
-  removed by ID and created as planned; Compose recreates the containers. This happens only on
+- **Edge replacement (DEC-072).** When the release about to start needs another `edge` layout and
+  the network is `aegisctl`'s own (`created` or `recovered`), `aegisctl` checks the network's ID,
+  labels and members in one snapshot and fixes the set of containers it may touch: only members
+  verified as this installation's (any other member refuses before anything changes). It then
+  inspects the network and all containers again before each step: before stopping, before
+  removing the containers and before removing the network. A member outside the fixed set, a
+  verified member that left or no longer belongs to the installation, or a changed network ID
+  refuses at that step; nothing outside the set is ever stopped, removed or disconnected, and the
+  record is kept. If Docker refuses the network removal (a container joined at the last moment)
+  the refusal says so; if a stopped container of someone else joined between the last check and
+  the removal (Docker removes a network that only stopped containers reference, and has no
+  conditional removal), the command reports it after the removal and leaves the container alone.
+  Compose recreates this installation's containers on the new network. This happens only on
   `start` (also inside `update`, `resolve` and rollback) and one-off app commands, not for the
-  database or migration job.
+  database or migration job. During an update the replacement runs after the cutover: a refusal
+  leaves the journal at `finalizing` and `aegisctl resolve` retries (DEC-070).
 - **Interrupted creation.** A pending intent without a record is resolved by the next command:
   if the unique network of the name carries exactly that intent, this installation and role,
   equals the plan and no container references it, it is recorded (`recovered`); if no network or
@@ -133,19 +143,31 @@ never creates, changes or removes them.
   not return to the previous release (DEC-070 option A, resolve forward; see the update runbook,
   section 5).
 - **Cleanup.** `docker compose down` (and `aegisctl stop`) leaves the networks in place; the next
-  start uses them again. To uninstall, stop the installation, then remove the networks recorded
-  in `state/networks.json` by their IDs (`docker network rm <id>`).
+  start uses them again. To uninstall, stop the installation and remove its containers, then
+  remove the networks recorded in `state/networks.json` by their IDs (`docker network rm <id>`)
+  after checking that each live network still has that ID and that no container uses it
+  (`docker ps -a --filter network=<id>` empty); a network with another ID or with another owner's
+  container is not this installation's to remove (see reconciliation).
 
-Reconciliation after a refusal (exit 5, nothing changed): inspect the named network
-(`docker network inspect <id>`) and the containers it lists. If it is someone else's, remove it
-yourself if appropriate, or give this installation another `AEGIS_PROJECT` (a new installation) or
-edge subnet. If it is this installation's legacy `edge` network with another layout, or an impostor
-that replaced a recorded network, run `aegisctl stop --all`, verify the network, remove it by ID
-(`docker network rm <id>`) and run `aegisctl start` (then repeat the update): `aegisctl` creates the
-network as planned, and this installation's stopped containers that still reference the removed
-network are removed and recreated. Do not edit or delete `state/networks.json` or
-`state/installation.json` to bypass a refusal: without them nothing is adopted. A copied home is
-not a new installation: create one with `aegisctl init`.
+Reconciliation after a network refusal (F-094, DEC-071/072). A refusal (exit 5) names the network,
+its ID and the reason; it changes nothing, except where an edge replacement says which of this
+installation's own containers it already stopped or removed. Neither a network's name, its
+labels, a record in `state/networks.json`, nor an inspection that looks familiar gives anyone
+authority to delete a network or a container: only its owner decides. Do not edit or delete
+`state/networks.json` or `state/installation.json` to bypass a refusal (without them nothing is
+adopted). Find the case from the refusal text:
+
+| Refusal says | Case | What to do |
+|---|---|---|
+| `container(s) outside this installation use it`, `joined it`, `still reference it`, `Docker refused to remove edge network` | **Foreign container** on this installation's network | Do not stop, remove or disconnect it. Find its owner (`docker inspect <container>`: name, labels, image) and ask them to remove it or move it to another network. Then repeat the command (`aegisctl start`, or `aegisctl resolve` for an open update). |
+| `this installation recorded ID …; the network was replaced outside aegisctl` | **Replaced**: another network now holds the recorded name | Do not remove it: the record shows only what this installation created, not who created the replacement. Stop the installation (`aegisctl stop --all`) and involve the host's administrators to find its owner (for example `docker events`, the host's audit records). Only the owner removes it; then `aegisctl start` creates the network as planned. |
+| `has no record of it and none of its containers uses it`, `carries AEGIS installation labels, but this installation has no creation record`, `Docker networks are named` (duplicates), `carries its intent but cannot be confirmed`, a backend or ingress network that `differs from the plan` | **Unknown** origin (another installation's, a copy, lost state, a substitution) | Stop and involve whoever administers Docker on the host. Do not delete by name. If the network belongs to someone else and must stay, give this installation another `AEGIS_PROJECT` (a new installation) or `edge` subnet. |
+| `differs from the plan … it was not created by this aegisctl (legacy-attributed) and is not removed automatically` | **Verified legacy** network of this installation (created by Compose for an earlier `aegisctl`; attributed by Compose's labels and this installation's containers) | The one case for a manual removal, by the installation's operator: `aegisctl stop --all`; check that `state/networks.json` records this exact ID with origin `legacy-attributed`; check with `docker network inspect <id>` and `docker ps -a --filter network=<id>` that every container that uses it carries this installation's Compose labels (project `AEGIS_PROJECT`, working directory `AEGIS_HOME`) and that it carries Compose's labels for this project and role; then `docker network rm <id>` and `aegisctl start` (then repeat the update). If any check fails, treat it as unknown. |
+| (no refusal) | **Installer-created** (`created`, `recovered`) | `aegisctl` replaces and verifies these itself; never remove them by hand while the installation exists (see cleanup for uninstalling). |
+| `the state was copied, moved or restored elsewhere` | **Copied state** | A copied home is not a new installation: create one with `aegisctl init`. |
+
+After a legacy removal, this installation's stopped containers that still reference the removed
+network are removed (verified as this installation's) and recreated by Compose.
 
 Upgrade order: use the `aegisctl` of this revision before registering a release whose bundle
 declares external networks; an earlier `aegisctl` cannot start it (Compose refuses the missing

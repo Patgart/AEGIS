@@ -116,18 +116,19 @@ jobs:
       - name: K1 component record fixtures (F-069, COORD-20261222-PO-017)
         run: python3 -I -B ../deploy/tests/k1-inventory-test.py
 
-      - name: WP-004 F-091/F-092 installer network provenance, ownership and attachment probe (COORD-20261224-PO-013, DEC-071; Docker double, no engine)
+      - name: WP-004 F-091/F-092 installer network provenance, ownership, attachment and edge replacement probe (COORD-20261224-PO-013, COORD-20261225-PO-002, DEC-071/072; Docker double, no engine)
         run: |
           set -euo pipefail
           python3 -I -B ../deploy/tests/network-ownership-probe.py
-          # the DEV-092 installer (807a920) must still fail the probe exactly as recorded (before log)
-          old=807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d
-          git cat-file -e "$old" 2>/dev/null || git fetch -q --no-tags --depth 1 origin "$old"
-          git show "$old:deploy/bundle/aegisctl" > "$RUNNER_TEMP/aegisctl-dev092"
-          if python3 -I -B ../deploy/tests/network-ownership-probe.py --aegisctl "$RUNNER_TEMP/aegisctl-dev092" > "$RUNNER_TEMP/probe-before.txt"; then
-            echo "the DEV-092 installer unexpectedly passes"; exit 1
-          fi
-          cmp <(tail -n +2 ../docs/architecture/wp-004-evidence/o1-proxy/po013/f091/logs/probe-before-807a920.txt | head -n -1) "$RUNNER_TEMP/probe-before.txt"
+          # the DEV-092 (807a920) and DEV-093 (ea29a9a) installers must still fail exactly as recorded (before logs)
+          for old in 807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d ea29a9aff8ca98991853c3af0c9d91b852df06cef7e172427471067ee5634e71; do
+            git cat-file -e "$old" 2>/dev/null || git fetch -q --no-tags --depth 1 origin "$old"
+            git show "$old:deploy/bundle/aegisctl" > "$RUNNER_TEMP/aegisctl-old"
+            if python3 -I -B ../deploy/tests/network-ownership-probe.py --aegisctl "$RUNNER_TEMP/aegisctl-old" > "$RUNNER_TEMP/probe-before.txt"; then
+              echo "the installer at ${old:0:7} unexpectedly passes"; exit 1
+            fi
+            cmp <(tail -n +2 "../docs/architecture/wp-004-evidence/o1-proxy/dec072/logs/probe-before-${old:0:7}.txt" | head -n -1) "$RUNNER_TEMP/probe-before.txt"
+          done
 
       - name: WP-004 F-093 readiness recovery evidence cases (COORD-20261224-PO-013 item 1; helper main() in a synthetic world, no engine)
         run: |

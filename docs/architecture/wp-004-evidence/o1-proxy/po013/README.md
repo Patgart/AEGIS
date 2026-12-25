@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # Installation-owned networks (DEC-071) and the F-093 correction (COORD-20261224-PO-013)
 
-Submitted for PO review in DEV-093; not accepted. F-091 and F-093 stay open until the PO decides.
+Submitted for PO review in DEV-093; reviewed in COORD-20261225-PO-001 (DEC-072): F-093 closed, F-091 open (edge replacement, corrected in [dec072](../dec072/README.md)), F-094 new.
 
 ## 1. F-093 first: readiness evidence only from successful reads (item 1, test only)
 

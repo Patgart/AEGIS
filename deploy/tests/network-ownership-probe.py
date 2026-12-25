@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""F-091 / F-092 probe (COORD-20261224-PO-013, DEC-071): the installer's network provenance,
-ownership and attachment checks against a Docker double.
+"""F-091 / F-092 probe (COORD-20261224-PO-013, COORD-20261225-PO-002; DEC-071, DEC-072): the
+installer's network provenance, ownership, attachment and edge replacement checks against a Docker
+double.
 
 The aegisctl under test is loaded from a path (default: this checkout's bundle) and its ``run``
 is replaced by a Docker double that keeps networks and containers in memory, answers the
@@ -9,7 +10,9 @@ command; nothing reaches a Docker engine. A competitor can act inside a Compose 
 before the installer's own ``docker network create``, and the double can be told to accept
 duplicate network names (Docker does not guarantee name-conflict detection). Each case names
 its expected verdict; the probe exits 0 only if every case holds. ``--aegisctl PATH`` runs the
-same cases against an earlier installer (CI: the DEV-092 one at 807a920, the before log).
+same cases against an earlier installer (CI: the DEV-092 one at 807a920 and the DEV-093 one at
+ea29a9a, the before logs). One-shot hooks run before or after a stop, rm or network rm, so a
+container of another owner can join at a chosen moment of an edge replacement.
 
 Standard library only; synthetic names, RFC 1918 and unique-local addresses.
 """
@@ -36,7 +39,14 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 EDGE_PY = REPO / "backend" / "identity" / "edge.py"
 KEYS = ("backend", "edge", "ingress")
-MUTATING = {("network", "rm"), ("rm",), ("stop",), ("network", "create"), ("network", "connect")}
+MUTATING = {
+    ("network", "rm"),
+    ("rm",),
+    ("stop",),
+    ("network", "create"),
+    ("network", "connect"),
+    ("network", "disconnect"),
+}
 COMPOSE_LABELS = {"com.docker.compose.project": "aegis"}
 
 
@@ -57,6 +67,8 @@ class Docker:
         self.during_compose: Callable[[Docker], None] | None = None  # runs inside docker compose
         self.compose_rc = 0
         self.own_labels: Callable[[str], dict[str, str]] | None = None
+        # one-shot hooks around a command, keyed by ("before" | "after", "stop" | "rm" | "network rm")
+        self.hooks: dict[tuple[str, str], Callable[[Docker], None]] = {}
 
     def nid(self, tag: str) -> str:
         self.next += 1
@@ -124,8 +136,15 @@ class Docker:
         return None
 
     def __call__(self, cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[bytes]:
+        verb = " ".join(cmd[1:3]) if cmd[1:3] == ["network", "rm"] else cmd[1]
+        hook = self.hooks.pop(("before", verb), None)
+        if hook is not None:
+            hook(self)
         self.calls.append(list(cmd))
         out, rc, err = self.answer(cmd[1:])
+        hook = self.hooks.pop(("after", verb), None) if rc == 0 else None
+        if hook is not None:
+            hook(self)
         if kw.get("check", True) and rc != 0:
             raise RuntimeError(f"command failed ({rc}): {' '.join(cmd[:6])} ... {err}")
         return subprocess.CompletedProcess(cmd, rc, out.encode(), err.encode())
@@ -280,6 +299,11 @@ class Docker:
     def removed(self) -> list[str]:
         """IDs named by network removals."""
         return [c[-1] for c in self.calls if c[1:3] == ["network", "rm"]]
+
+
+def is_mutation(cmd: list[str]) -> bool:
+    """A command that changes a container or network (stop, rm, disconnect, connect, create, kill)."""
+    return tuple(cmd[1:3]) in MUTATING or tuple(cmd[1:2]) in MUTATING or cmd[1] in ("kill", "restart")
 
 
 def load(path: Path) -> Any:
@@ -894,6 +918,161 @@ def cases(ctl: Any, root: Path) -> list[tuple[str, str, bool, str]]:
         bad = live[0] == "ok" and any("app" in p for p in live[1])
         ok = live == ("ok", []) if variant == "valid" else bad
         record(f"EL-{variant}", f"F-092 live app membership ({variant})", ok, f"live={live}")
+    # PN-18 (F-091, DEC-072, COORD-20261225-PO-002): edge replacement with a container of another
+    # owner joining late. The installation's own edge network (origin created) no longer matches
+    # the release's plan, so start replaces it. An unlabelled container joins the old edge network,
+    # running or stopped, at one of six moments: right after the ownership check returned (the
+    # PO-001 timing), just before the stop, between stop and container removal (before and after
+    # the second check), just before the container removal, and just before the network removal.
+    # Each must refuse (or, at the last moment, be refused by Docker or reported) without any stop,
+    # removal or disconnect naming the newcomer, whose state, labels and networks stay identical.
+    results = []
+    timings = (
+        ("po001", None),
+        ("before-stop", ("before", "stop")),
+        ("after-stop", ("after", "stop")),
+        ("before-rm", ("before", "rm")),
+        ("after-rm", ("after", "rm")),
+        ("before-network-rm", ("before", "network rm")),
+    )
+    for running in (True, False):
+        for timing, hook_at in timings:
+            w = World(ctl, root, f"pn18{timing}{int(running)}")
+            w.start()
+            nid = w.docker.named("aegis_edge")[0]
+            w.docker.networks[nid]["IPAM"]["Config"] = [
+                {"Subnet": "172.23.0.0/16", "IPRange": "", "Gateway": "172.23.0.1"}
+            ]
+            joined: dict[str, Any] = {}
+
+            def join(d: Docker, nid: str = nid, running: bool = running, joined: dict[str, Any] = joined) -> None:
+                if not joined and nid in d.networks:
+                    cid = d.container("other-1", {"org.example.owner": "someone-else"}, running, {nid: "172.23.0.132"})
+                    joined["id"] = cid
+                    joined["before"] = copy.deepcopy(d.containers[cid])
+
+            if hook_at is None:
+                orig = w.inst.owned_network
+
+                def owned(cfg: Any, key: str, *a: Any, orig: Any = orig, w: World = w, **kw: Any) -> Any:
+                    got = orig(cfg, key, *a, **kw)
+                    if key == "edge" and kw.get("record") is False:
+                        join(w.docker)
+                    return got
+
+                w.inst.owned_network = owned
+            else:
+                w.docker.hooks[hook_at] = join
+            got = w.start()
+            cid = joined.get("id", "")
+            touched = [c for c in w.docker.calls if cid and is_mutation(c) and any(cid[:12] in x for x in c[1:])]
+            intact = bool(cid) and w.docker.containers.get(cid) == joined.get("before")
+            if timing == "before-network-rm" and not running:
+                # Docker removes a network that only a stopped container references; nothing can
+                # make that call conditional. The newcomer must be untouched and the removal reported.
+                verdict = got[0] == "Refused" and "still reference" in got[1]
+            else:
+                verdict = got[0] == "Refused" and (nid in w.docker.networks or timing == "before-network-rm")
+                if timing == "before-network-rm":
+                    verdict = got[0] == "Refused" and nid in w.docker.networks
+            good = verdict and not touched and intact
+            results.append((timing, "running" if running else "stopped", got[0], len(touched), intact, good))
+    ok = all(r[-1] for r in results)
+    record(
+        "PN-18",
+        "late container on the edge network during replacement: never stopped, removed or disconnected",
+        ok,
+        str(results),
+    )
+
+    # PN-19 (DEC-072): changed IDs during the replacement. (a) the edge network is replaced under
+    # its name just before the stop; (b) a new container of this installation (another ID) joins
+    # just before the container removal; (c) one of the verified containers is removed by someone
+    # else between stop and removal. All refuse; nothing outside the verified set is targeted.
+    results = []
+    for tag in ("a", "b", "c"):
+        w = World(ctl, root, f"pn19{tag}")
+        w.start()
+        nid = w.docker.named("aegis_edge")[0]
+        w.docker.networks[nid]["IPAM"]["Config"] = [{"Subnet": "172.23.0.0/16", "IPRange": "", "Gateway": "172.23.0.1"}]
+        verified = {c for c in w.docker.containers}
+        seen: dict[str, str] = {}
+
+        def act(d: Docker, tag: str = tag, nid: str = nid, w: World = w, seen: dict[str, str] = seen) -> None:
+            if tag == "a":
+                d.networks[nid]["Containers"] = {}
+                del d.networks[nid]
+                seen["new"] = d.network("aegis_edge", [("172.23.0.0/16", "", "172.23.0.1")], {})
+            elif tag == "b":
+                seen["new"] = d.container("aegis-app-run-1", w.labels(), False, {nid: ""})
+            else:
+                app = d.find_ctr("aegis-app-1")
+                if app is not None:
+                    seen["gone"] = app["Id"]
+                    del d.containers[app["Id"]]
+
+        w.docker.hooks[{"a": ("before", "stop"), "b": ("before", "rm"), "c": ("after", "stop")}[tag]] = act
+        got = w.start()
+        new = seen.get("new", "")
+        touched = [c for c in w.docker.calls if new and is_mutation(c) and any(new[:12] in x for x in c[1:])]
+        stray = [
+            x
+            for c in w.docker.calls
+            if c[1] in ("stop", "rm")
+            for x in c[2:]
+            if not x.startswith("-") and not any(v.startswith(x) for v in verified)
+        ]
+        good = got[0] == "Refused" and not touched and not stray
+        if tag == "a":
+            good = good and new in w.docker.networks
+        results.append((tag, got[0], len(touched), len(stray), good))
+    ok = all(r[-1] for r in results)
+    record(
+        "PN-19",
+        "changed network or member IDs during the replacement: refused, nothing else targeted",
+        ok,
+        str(results),
+    )
+
+    # PN-20 (DEC-072): valid transitions and retry. (a) no other container: replaced, the new edge
+    # network recorded; (b) a stopped one-off container of this installation on the old network is
+    # verified and removed with the services; (c) after a refusal caused by a late running
+    # container, its owner removes it and start is run again: the replacement completes.
+    results = []
+    for tag in ("a", "b", "c"):
+        w = World(ctl, root, f"pn20{tag}")
+        w.start()
+        nid = w.docker.named("aegis_edge")[0]
+        w.docker.networks[nid]["IPAM"]["Config"] = [{"Subnet": "172.23.0.0/16", "IPRange": "", "Gateway": "172.23.0.1"}]
+        extra = ""
+        if tag == "b":
+            extra = w.docker.container("aegis-app-run-1", w.labels(), False, {nid: ""})
+        late: dict[str, str] = {}
+        if tag == "c":
+
+            def late_join(d: Docker, nid: str = nid, late: dict[str, str] = late) -> None:
+                late["id"] = d.container("other-1", {}, True, {nid: "172.23.0.132"})
+
+            w.docker.hooks[("before", "stop")] = late_join
+        first = w.start()
+        second = first
+        if tag == "c":
+            cid = late.get("id", "")
+            if cid in w.docker.containers:
+                w.docker.containers[cid]["State"] = {"Running": False, "Status": "exited"}
+                w.docker.networks[nid]["Containers"].pop(cid, None)
+                del w.docker.containers[cid]
+            second = w.start()
+        new_id = (w.docker.named("aegis_edge") or [""])[0]
+        good = second[0] == "ok" and nid in w.docker.removed() and new_id != nid and new_id in w.recorded_ids()
+        if tag == "b":
+            good = good and extra not in w.docker.containers
+        if tag == "c":
+            good = good and first[0] == "Refused"
+        results.append((tag, first[0], second[0], good))
+    ok = all(r[-1] for r in results)
+    record("PN-20", "valid edge transitions, and a retry after the late container is gone", ok, str(results))
+
     return out
 
 

@@ -1,0 +1,53 @@
+# python3 -I -B deploy/tests/network-ownership-probe.py (2026-12-25T09:11:48Z)
+PASS PN-1 competing labelled edge during a Compose command (failure): never recorded or removed
+     -3s: first=RuntimeError again=ok foreign=no []; -1s: first=RuntimeError again=ok foreign=no []; +0s: first=RuntimeError again=ok foreign=no []
+PASS PN-2 competing labelled edge during a Compose command (success): never recorded or removed
+     -3s: first=ok again=ok foreign=no []; -1s: first=ok again=ok foreign=no []; +0s: first=ok again=ok foreign=no []
+PASS PN-3 competing labelled edge during a Compose command (retry): never recorded or removed
+     -3s: first=RuntimeError again=ok foreign=no []; -1s: first=RuntimeError again=ok foreign=no []; +0s: first=RuntimeError again=ok foreign=no []
+PASS PN-4 competitor between lookup and creation: creation refused, nothing recorded or removed
+     start=('Refused', "compose up: creating Docker network aegis_backend failed: Error response from daemon: network with name aegis_backend already exists; network 8aff414df567 of that name is not this installation's. Nothing was recorded or removed") pending={}
+PASS PN-5 duplicate network names: refused before and after use, nothing removed
+     first=Refused again=Refused preflight=Refused compose up: 2 Docker networks are named aegis_edge (857d70890e68, e24eea9b097f); a name must identify one network. Nothing was changed; see the operator guide, 
+PASS PN-6 copied installation, role and intent labels: refused, never adopted or removed
+     first=ok [('replacement-with-copied-intent', 'Refused', True), ('copied-labels-no-record', 'Refused', True)]
+PASS PN-7 recorded network replaced under its name: refused, impostor untouched
+     again=('Refused', 'compose up: Docker network aegis_edge (b23c30712c88) cannot be attributed to this installation: this installation recorded ID 857d70890e68; the network was replaced outside aegisctl. Nothing was changed; see the operator guide, network ownership')
+PASS PN-8 interrupted creation: confirmed by its intent, else dropped; never a foreign adoption
+     [('a', 'Interrupted', True, 'ok', 'recovered', 2, True), ('b', 'Interrupted', True, 'ok', 'created', 3, True), ('c', 'Interrupted', True, 'Refused', None, 0, True)]
+PASS PN-9 format 1 records are not provenance: re-evaluated as legacy, never removed
+     [('a', 'Refused', None, True), ('b', 'ok', 'legacy-attributed', True), ('c', 'Refused', None, True)]
+PASS PN-10 lost network records or identity: refused, nothing adopted or removed
+     records=('Refused', "compose up: Docker network aegis_backend (8aff414df567) cannot be attributed to this installation: it carries AEGIS installation labels, but this installation has no creation record of it (another installation's network, a copied label or lost state). Nothing was changed; see the operator guide, network ownership") identity=('Refused', '<tmp>/pn10b/state/networks.json names another installation identity than <tmp>/pn10b/state/installation.json: lost, copied or mixed state. Nothing was changed; see the operator guide, network reconciliation')
+PASS PN-11 stopped foreign container on edge refuses; neighbours untouched; own orphan removed
+     with-stranger=Refused after=ok
+PASS PN-12 legacy networks: used when planned; another layout refused until the operator removes it
+     [('a', 'ok', 'ok', 0, True), ('b', 'Refused', 'Refused', 'ok', 'created', True)]
+PASS PN-13 isolation, IPv6 and IPAM checked against the plan; only aegisctl's own edge is replaced
+     [('a', 'Refused', True), ('b', 'Refused', True), ('c', 'ok', True)]
+PASS PN-14 state copied to another home: refused
+     start=Refused
+PASS PN-15 projection: only the external installation networks, no managed or extra network, no host mode
+     valid=[] refused=[['network edge is not the external network aegis_edge', 'network edge carries settings for Compose (internal)'], ["rendered networks ['backend', 'edge', 'ingress', 'sidecar'] differ from ['backend', 'edge', 'ingress']", 'service app attaches network sidecar'], ['service app uses network_mode host']]
+PASS PN-16 creation: planned options, labels, intent stored first, returned ID recorded (dual stack)
+     start=ok creates=3 pending-before-each=[True, True, True]
+PASS PN-17 network replaced during a Compose command: refused afterwards, impostor untouched
+     start=('Refused', 'compose up: Docker network aegis_ingress (b23c30712c88) cannot be attributed to this installation: this installation recorded ID 80966b8320c8; the network was replaced outside aegisctl. Nothing was changed; see the operator guide, network ownership')
+PASS EA-1 F-092 effective app without edge attachment refused (IPv4)
+     valid=[] app=['service app is not attached to the edge network'] proxy=['service proxy is not attached to the edge network', 'proxy edge address differs from the plan']
+PASS EA-2 F-092 effective app without edge attachment refused (dual stack)
+     valid=[] app=['service app is not attached to the edge network'] proxy=['service proxy is not attached to the edge network', 'proxy edge address differs from the plan']
+PASS EL-wrong-network F-092 live app membership (wrong-network)
+     live=('ok', ['running app is not attached to edge network aegis_edge (857d70890e68)'])
+PASS EL-detached F-092 live app membership (detached)
+     live=('ok', ['running app is not attached to edge network aegis_edge (857d70890e68)'])
+PASS EL-valid F-092 live app membership (valid)
+     live=('ok', [])
+PASS PN-18 late container on the edge network during replacement: never stopped, removed or disconnected
+     [('po001', 'running', 'Refused', 0, True, True), ('before-stop', 'running', 'Refused', 0, True, True), ('after-stop', 'running', 'Refused', 0, True, True), ('before-rm', 'running', 'Refused', 0, True, True), ('after-rm', 'running', 'Refused', 0, True, True), ('before-network-rm', 'running', 'Refused', 0, True, True), ('po001', 'stopped', 'Refused', 0, True, True), ('before-stop', 'stopped', 'Refused', 0, True, True), ('after-stop', 'stopped', 'Refused', 0, True, True), ('before-rm', 'stopped', 'Refused', 0, True, True), ('after-rm', 'stopped', 'Refused', 0, True, True), ('before-network-rm', '
+PASS PN-19 changed network or member IDs during the replacement: refused, nothing else targeted
+     [('a', 'Refused', 0, 0, True), ('b', 'Refused', 0, 0, True), ('c', 'Refused', 0, 0, True)]
+PASS PN-20 valid edge transitions, and a retry after the late container is gone
+     [('a', 'ok', 'ok', True), ('b', 'ok', 'ok', True), ('c', 'Refused', 'ok', True)]
+network ownership probe: 25/25 PASS
+exit=0
