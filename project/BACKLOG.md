@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | WP-001–003 accepted in scope. WP-004 edge prerequisite accepted. Isolated O1 integration Ready. Release approval outstanding. |
+| Status | WP-001–003 accepted in scope. WP-004 edge prerequisite accepted. WP-004 Changes Requested. F-095 blocks new issuance. Release approval outstanding. |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/BACKLOG.md` |
@@ -42,7 +42,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-001 | v0.1 | Repository bootstrap and architecture validation | P0 | None | Accepted |
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Accepted |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 baseline (DEC-066) | Accepted |
-| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Ready (isolated O1 integration only) |
+| WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | Changes Requested (O1) |
 | WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (design only) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Proposed |
 | WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Proposed |
@@ -194,7 +194,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Cross-cutting verification anchors:** NFR-001, SEC-007
 - **Owner:** DEV (PO owns acceptance and governance decisions)
 - **Priority:** P0
-- **Status:** Ready for isolated O1 runtime and contract integration only, COORD-20261225-PO-004. I1–I3c remain accepted in isolation.
+- **Status:** Changes Requested for isolated O1, COORD-20261225-PO-006. I1–I3c remain accepted in isolation.
 - **Dependencies:** WP-002/003 accepted baselines and DEC-073 installer prerequisite. Public activation requires separate approval.
 - **In scope:**
   - ADM-001: Provide secure first-start enrolment, automatic service initialisation and browser setup wizard.
@@ -208,9 +208,9 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Approve enrolment/session design; test setup race, MFA recovery and source-IP handling.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
-- **Implementation reference:** DEV-094 `4fcea0d4394b15fb6ba95550a798e13e9d55ed31fbcf891cc01dbb1a84670db5`. Earlier DEV-093 `ea29a9aff8ca98991853c3af0c9d91b852df06cef7e172427471067ee5634e71`. Earlier DEV-092 tests and design `807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d`, installer unchanged from DEV-091 `835525a223d1f69276fe75300c7190394f7942a611775426f50bb796f1aec03c` correcting DEV-089 O1 `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e`. Earlier [DEV-044](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7906448692), tested `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`, submitted `a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674`.
+- **Implementation reference:** DEV-095 test fixture `cd0f49567e52fbe4b2aeffadac937b835a261d93481ddc5263272b463f2c33fb`. Earlier DEV-094 `4fcea0d4394b15fb6ba95550a798e13e9d55ed31fbcf891cc01dbb1a84670db5`. Earlier DEV-093 `ea29a9aff8ca98991853c3af0c9d91b852df06cef7e172427471067ee5634e71`. Earlier DEV-092 tests and design `807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d`, installer unchanged from DEV-091 `835525a223d1f69276fe75300c7190394f7942a611775426f50bb796f1aec03c` correcting DEV-089 O1 `8b3555acf3b59e4b33cc29792acbab15bc1575f9ff75bb82ca62fb3e9ddd915e`. Earlier [DEV-044](https://github.com/Patgart/AEGIS/pull/3#issuecomment-7906448692), tested `c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014`, submitted `a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674`.
 - **Verification evidence:** D7 fixture correction previously accepted. F-073 cases rerun 28/28. F-081 closed. See [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). Earlier evidence: [I1 evidence](https://github.com/Patgart/AEGIS/blob/a90223e0296bd1411248ccf0871918515d88b6aeb484c5a619a2b4fe3eae9674/docs/architecture/wp-004-evidence/i1/README.md). PO compiled all four changed Python files and independently checked the context signature. Retained CI shows 66 identity tests, 27 migration checks and revision 6 draft validation passed.
-- **Review decision and revision:** Accepted O1 installer and proxy prerequisite only at `4fcea0d4394b15fb6ba95550a798e13e9d55ed31fbcf891cc01dbb1a84670db5` under DEC-073. [PO-003](AGENT_COORDINATION.md#coord-20261225-po-003--edge-replacement-acceptance) closes F-091/094. WP-004 remains unaccepted.
+- **Review decision and revision:** Changes Requested on DEV-095 `cd0f49567e52fbe4b2aeffadac937b835a261d93481ddc5263272b463f2c33fb` under DEC-074. [PO-005](AGENT_COORDINATION.md#coord-20261225-po-005--isolated-identity-review) records F-095/096 and D-1–6. DEC-073 installer prerequisite remains accepted at its original revision. No activation or revision 6 lock.
 - **I2 review:** [DEV-046](https://github.com/Patgart/AEGIS/blob/794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5/docs/architecture/wp-004-evidence/i2/corrections/README.md), tested `392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019`, submitted `794486991cfd5f0794e3da9dc2020762882261285ddfdddee427fe89b53457b5`. Accepted in isolation. F-050/F-051 closed after contention and malformed-ring regressions. See [COORD-20261221-PO-006](AGENT_COORDINATION.md#coord-20261221-po-006--wp-004-internal-host-recovery).
 - **I3a review:** [DEV-049](https://github.com/Patgart/AEGIS/blob/7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6/docs/architecture/wp-004-evidence/i3a/corrections-2/README.md), tested `9e2abc18e0e711f7461921cec229a8749e6dc83d863d4daf361f4343e773491d`, submitted `7c7ab9375769385023eec11557d6a63403172f8b0200b28e5d82e19cbb4a51c6`. Accepted in isolation. F-052–055 closed. See [COORD-20261221-PO-010](AGENT_COORDINATION.md#coord-20261221-po-010--wp-004-internal-client-address-and-source-policy).
 - **I3b review:** [DEV-051](https://github.com/Patgart/AEGIS/blob/00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590/docs/architecture/wp-004-evidence/i3b/corrections/README.md), tested `4150fff9a53bbea83ca5900a39ef4789e98b100f1c46c1e2b118479b069bfae4`, submitted `00048153e913e4b7d7665a5c5f245cb5c8cdf60e22433e321a63f2633792c590`. Accepted in isolation. F-056/F-057 closed. See [COORD-20261221-PO-012](AGENT_COORDINATION.md#coord-20261221-po-012--wp-004-i3b-acceptance-and-key-ring-reset-discovery) for test limitations and O1 follow-up.
@@ -2001,7 +2001,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
   - [ ] Selected official PostgreSQL and Caddy images pass SEC-009 on both architectures. Fixable Critical/High findings fail the gate. Other gated findings have valid, scoped dispositions.
   - [ ] Exact image identity and applicable deployment, migration and recovery results are independently reviewed before release acceptance.
 - **Required approvals / ADRs:** DEC-057 remains in force. PO reviews the exact candidate. Approval of a material risk exception is reserved to the human project owner.
-- **Implementation reference / verification evidence:** [23 December survey 51255324846](https://github.com/Patgart/AEGIS/actions/runs/51255324846). No passing PostgreSQL or Caddy candidate on amd64 or arm64. 25 December scanner change triggers the next survey under COORD-20261225-PO-004. Include the 15 new curl High matches on the pinned Caddy image and reassess before WP-075. No repin without review.
+- **Implementation reference / verification evidence:** [23 December survey 51255324846](https://github.com/Patgart/AEGIS/actions/runs/51255324846). No passing PostgreSQL or Caddy candidate on amd64 or arm64. [25 December survey 51780024197](https://github.com/Patgart/AEGIS/actions/runs/51780024197) completed on both platforms. No passing candidate. Retain the Caddy curl matches and resurvey on a relevant upstream or scanner change and before WP-075. No repin without review.
 - **Review decision and revision:** DEC-059 moved F-018 from the development dependency chain to this package. The human owner's follow-up limits package closure to the v1.0 release gate.
 - **Remaining risks / blockers:** Passing official digests and complete exact-candidate proof. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release.
 
