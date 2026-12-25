@@ -16,7 +16,7 @@ This roadmap defines the sequence, dependencies and release gates for the approv
 
 AEGIS delivers enterprise-grade email and DNS security with homelab-grade deployment simplicity. The first usable product must balance DNS monitoring and email authentication analytics. Advanced features extend the same platform rather than introducing unnecessary services.
 
-- One active primary implementation work package at a time by default; PO review and planning may overlap DEV implementation.
+- One primary implementation package at a time by default. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
 - P0: foundational or release-blocking; P1: planned capability; P2: lower sequencing priority, not permission to omit a confirmed requirement.
 - No calendar dates or effort commitments until DEV estimates approved work packages against actual capacity. Progress is measured by accepted evidence, not elapsed time or generated code.
 - All milestones are planned. Initial delivery assignments are cumulative; later stages extend earlier capabilities without removing their acceptance obligations.

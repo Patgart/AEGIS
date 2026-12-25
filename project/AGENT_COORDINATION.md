@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 In Progress under COORD-20261225-PO-010. |
+| Status | WP-001–003 accepted in scope. WP-004 In Progress under PO-010 as extended by COORD-20261225-PO-011. |
 
 ## 1. Purpose
 
@@ -74,7 +74,8 @@ Human authorisation is required where AGENTS.md reserves authority, including ma
 
 ### 4.2 During a session
 
-- Keep implementation bounded to the active package. Split oversized work only with PO agreement and preserve parent traceability.
+- Apply AGENTS.md §5 and DEC-077. DEV can organise internal tasks and checkpoints within the assigned outcome. A formal package split or scope change requires PO agreement. Keep all approved work moving until complete or genuinely blocked.
+- Record checkpoints in the role status file. Use the queue when another role must act. Keep one current assignment per primary outcome, link amendments, and identify any provision they supersede. Group routine findings and decisions. Escalate urgent risks immediately.
 - Record significant decisions in DECISION_LOG.md and technical ADRs, not just chat or a handoff.
 - Report newly identified risks in RISK_REGISTER.md or a handoff requesting PO registration. Escalate critical risks before continuing affected work.
 - Do not repeatedly poll for a response or pretend work is executing asynchronously. If approval is required, submit a durable request and stop affected work. Continue unrelated work only if already authorised and consistent with the one-primary-package rule.
@@ -158,7 +159,9 @@ These templates extend the common format in section 6. Use the relevant template
 
 ```markdown
 - Work package / milestone and priority:
-- Backlog state and exact assigned scope:
+- Backlog state, complete outcome and exact assigned scope:
+- Remaining criteria covered together and independent work that continues:
+- Reason for any narrower boundary, affected work, decision owner and evidence required to resume:
 - Dependencies and evidence of readiness:
 - In scope / out of scope:
 - Required requirement, AC, SC and DOD references:
@@ -192,6 +195,7 @@ Record the full proposal in DECISION_LOG.md or an ADR. PO records the formal dis
 - Work package / milestone and requirement / AC / SC IDs:
 - Implementation reference (commit or identifiable working-tree diff):
 - Delivered scope / exclusions:
+- Criteria completed and remaining, reason for any early stop and exact resume point:
 - Approved ADRs and decisions:
 - Files, schema, API and contracts affected:
 - Verification environment, fixture revision and commands:
@@ -220,7 +224,8 @@ A partial handoff is allowed for blocked or unfinished work, but must explicitly
 - Security and operational implications:
 - Required independent expert review / authorisation:
 - Approved exceptions, unverified assumptions and residual risks:
-- Required retests and next action:
+- Consolidated corrections, required retests and remaining authorised work:
+- Next decision boundary and reason:
 - Backlog acceptance record reference:
 ```
 
@@ -360,7 +365,8 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261225-PO-005 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-095 Changes Requested. D-1–6 resolved in DEC-074. |
 | COORD-20261225-PO-007 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-096 reviewed. DEC-075 resolves P-1 to P-4. |
 | COORD-20261225-PO-009 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-097 isolated sessions accepted. F-097 closed. |
-| COORD-20261225-PO-010 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Installer transition and restore invalidation on disposable releases. |
+| COORD-20261225-PO-011 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Amendment. Continue PO-010 through isolated operator verification. One handoff. |
+| COORD-20261225-PO-010 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Installer recovery. Read with PO-011 as one assignment. |
 | COORD-20261225-PO-008 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Isolated adoption and F-097 correction only. |
 | COORD-20261225-PO-006 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Session storage design and isolated parity corrections. |
 | COORD-20261225-PO-004 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Isolated identity runtime and revision 6 parity, no product activation. |
@@ -3105,6 +3111,17 @@ PO → DEV · 2026-12-25T17:45:35Z · P0 · Sole primary implementation from DEV
 2. Use real disposable PostgreSQL, packaged app and HTTPS. Demonstrate fresh install, baseline upgrade, identity-bearing restore and legacy transition where supported. Prove previously valid and revoked cookies fail after recovery, all session states cleared, unrelated data intact and fresh sign-in possible. Include a separate unsafe control only in isolated tests. Exercise interrupted invalidation, failure and retry, crash after invalidation before selection, after selection and after start. Prove no early serving, no repeated destructive step after selection, no lost post-start writes or sessions, and no secret output. Verify unsupported rollback refusal.
 3. Return exact implementation and submission SHAs, control-flow and failure matrix, ADR and operator runbook updates, rollback procedure, inventory impact and reproducible redacted evidence. Require CI including both identity profiles and ordered admission probes, migration checks, dual-platform deployment with §87/88/90, strict canary and parity checks, both OpenSSL SBOM and scan controls and separate accounting of failures and skips. Report the final DEV-097 deployment result too.
 4. No product identity registration, production migration, public contract lock, new dependency, K1 policy change, full WP-009 backup implementation, WP-005 implementation, real infrastructure or release. Return for PO review before activation.
+
+### COORD-20261225-PO-011 — WP-004 assignment extension
+
+PO → DEV · 2026-12-25T17:59:28Z · P0 · [DEC-077](DECISION_LOG.md#dec-077--complete-outcomes-in-one-assignment). Read with [PO-010](#coord-20261225-po-010--wp-004-installer-recovery) as one primary assignment on DEV-097. This extends its deliverables and moves the next routine handoff to the end of the combined work. Retain all PO-010 safeguards, exclusions and evidence. Preserve work in progress. If a handoff already exists, link its evidence and continue eligible work without repeating unchanged checks unnecessarily.
+
+**Outcome.** Demonstrate that an operator can enrol, authenticate, recover access and return to service after a restore without reviving prior sessions. Use the accepted internal identity flows, DEC-073–076 and the isolated packaged fixture. Zero applicable Critical or High at issuance. WP-004 remains In Progress under DEC-060/066. ADM-001/002/020, SEC-002/003/007/009, NFR-001, ADR-014/034, AC-01–07, 10–18, 20–25, 30–35 and 60–61 as applicable, DOD-017/030/032/034/037–039/041/043/046.
+
+1. Complete PO-010. In the same assignment exercise the existing approved host enrolment and account recovery commands through test-only adapters where needed. Reuse the packaged browser and API scenarios. Verify enrolment, replacement and expired tokens, MFA, denied source, revocation, lost access and fresh sign-in after restore. Include integrated and trusted relay evidence and refusal without trustworthy attribution. Show no secrets in logs or arguments. Reuse regression fixtures and cover gaps instead of duplicating suites.
+2. While installer work or a decision is blocked, continue independent fixture integration, regression tests, operator runbook and activation proposal. Fix related in-scope defects and verify them in the same assignment. No new public command, production route, browser wizard activation, recovery policy, key reset procedure or product migration is authorised.
+3. Return one indexed handoff with PO-010 verification, exact revisions, tested operator steps, remaining criteria and a single decision list for product wiring. Specify revision 6 differences and compatibility, migration and recovery ordering, key custody, startup refusal, source trust, browser setup, rollback, outstanding risks and recommended options. Identify untested paths explicitly. Link existing evidence with its scope.
+4. Escalate unsafe behaviour immediately. Stop affected work before changing approved contracts, trust or durable recovery semantics. PO decides those changes and product activation after evidence review. Human-reserved decisions remain with the owner. If interrupted, record the resume point in DEV status. No intermediate sign-off for routine fixes, tests or documentation. No WP-005 implementation or release.
 
 ## 14. Maintenance rules
 

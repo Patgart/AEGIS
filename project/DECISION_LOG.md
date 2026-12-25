@@ -207,6 +207,16 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-077 — Complete outcomes in one assignment
+
+PO · 2026-12-25T17:59:28Z · Governance review of `bca5689e4dd67c9eff67f7dd88b2350c85a2682608f257831055f29a095be2f8` at the human owner's request. Applies to AGENTS.md §5, all six prompts, coordination, backlog, roadmap and DoD. No scope, security, acceptance or release exception.
+
+The coordination index contains 29 PO assignment rows referencing WP-004 dated 20–25 December, including combined and correction rows. Five reviews on 25 December concerned DEV-093–097. Some addressed real security defects. Multiple separate assignments for proof, adoption and integration also imposed serial handoffs. These counts do not measure elapsed engineering time. DEC-060 governs issuing work but does not determine how much to include.
+
+Default to one review of the complete ready outcome. Group authorised corrections, tests, documentation and evidence. Use explicit gates only where an approval, dependency, safety condition or independent review is necessary. A progress checkpoint alone never requires a new assignment. DEV retains routine implementation discretion. PO retains approval, scope and exact-revision acceptance. Keep one primary stream and the DEC-060/066 exceptions.
+
+At the next two WP-004 reviews, record criteria completed and remaining, any intervening stops and their reasons. Adjust assignment size if avoidable handoffs persist or reviewability suffers. No deadline or automatic acceptance. [PO-011](AGENT_COORDINATION.md#coord-20261225-po-011--wp-004-assignment-extension) applies this immediately.
+
 ### DEC-076 — Isolated sessions and recovery ordering
 
 PO · 2026-12-25T17:45:35Z · DEV-097 `1ec7c78940aa73355b7b459e8885b6aa4b6d514edb679c998e6fdb31df713a72`, submitted `8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f`. [PO-009](AGENT_COORDINATION.md#coord-20261225-po-009--isolated-session-acceptance). Accept PO-008 in isolation under DEC-075 and [ADR-034 D5](https://github.com/Patgart/AEGIS/blob/8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f/docs/adr/ADR-034-local-identity-enrolment-and-sessions.md). Explicit transactional deletion replaces signal reliance. The additive 0005 and manifest are approved for the fixture only. Close F-097. Accept the bounded 35-minute contention job budget after a 25-minute cancellation and successful handoff CI with checks retained.

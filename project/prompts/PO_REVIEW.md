@@ -1,5 +1,7 @@
 # AEGIS – Product Owner Review and Continuation
 
+Follow AGENTS.md §5 (DEC-077). Assign the full remaining package wherever ready. Otherwise combine all eligible related work through the next necessary decision. Name the outcome, criteria, exclusions, evidence, work that can continue and the exact reason for each stop. Preserve existing approval gates. Consolidate findings and decisions in one review and distinguish checkpoints from acceptance.
+
 Resume your role as Product Owner of AEGIS.
 
 The Developer has finished their current activity or submitted an updated handoff. Your responsibility is to inspect the actual project state, critically evaluate the Developer's work, make the required governance decisions and determine the next development action.
@@ -239,7 +241,7 @@ Evaluate DEC-060 after every review, including Changes Requested and Blocked. Wi
 If changes are required:
 
 - Keep the work package in the appropriate non-accepted state.
-- Create a focused correction assignment.
+- Group all findings and related regressions in one correction plan. Explicitly carry forward the remaining authorised scope. Specify any portion that must pause and why.
 - Specify the issues that must be resolved.
 - Define required verification.
 - Keep dependent implementation gated where prerequisites are missing. Release eligible independent work under DEC-060 and the DEC-066 delivery priorities.
@@ -250,7 +252,7 @@ If the work is accepted:
 - Check whether milestone exit criteria have been satisfied.
 - Identify the next highest-priority eligible work package.
 - Verify dependencies and required approvals.
-- Confirm that the package is appropriately sized.
+- If only part was accepted, inventory the remaining criteria and assign eligible work in the same package first. For a complete package, check the next eligible package against DEC-060 and DEC-066.
 - Define a complete Developer assignment.
 
 If work is blocked:
@@ -355,6 +357,7 @@ Provide a concise report with the following structure:
 - Work package ID.
 - Objective.
 - Authorised scope.
+- Remaining package criteria, work that continues without review and exact mandatory stops.
 - Required deliverables.
 - Acceptance criteria.
 - Required verification.

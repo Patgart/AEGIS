@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Governance baseline amended by DEC-066. See BACKLOG.md for acceptance status. |
+| Status | Governance baseline amended by DEC-066 and DEC-077. See BACKLOG.md for acceptance status. |
 | Owner and acceptance authority | Product Owner (PO) |
 | Implementation and verification | Developer (DEV) |
 | Location | `project/DEFINITION_OF_DONE.md` |
@@ -35,6 +35,12 @@ A package is done only when the PO records **Accepted** against an identifiable 
 | Deferred / Cancelled | PO, with human approval where required | Explicit change of delivery scope; not evidence of completion |
 
 One primary implementation package is active at a time by default. Before starting, DEV confirms the Ready state, dependencies, relevant ADRs, test oracles and scope. Before handing off, DEV completes the applicable checklist below and reports any missing evidence honestly. PO reviews the actual diff and artifacts, not just the DEV summary. Corrections require renewed verification of affected behaviour and a new review decision. Prior evidence is retained for audit.
+
+### Evidence during implementation (DEC-077)
+
+Use targeted tests while iterating and run the complete applicable checks at the consolidated review boundary. Preserve mandatory per-change, CI, security and release checks. Record any failure when observed and verify its correction. Link prior evidence once with its revision and scope. Explain why unchanged evidence still applies, recheck affected behaviour and run every required exact-revision check. Never count an earlier run as a new pass.
+
+A progress checkpoint records the revision, finished and remaining criteria, tests, blockers and next action. It neither requests acceptance nor replaces DOD-046–048. A partial review must identify the exact accepted subset and the remaining work.
 
 ## 3. Mandatory completion checklist
 

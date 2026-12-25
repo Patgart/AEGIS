@@ -7,9 +7,9 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-25T17:45:35Z |
+| Last updated (UTC) | 2026-12-25T17:59:28Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 In Progress, installer recovery under COORD-20261225-PO-010. |
+| Active work | WP-004 In Progress, PO-010 with COORD-20261225-PO-011 extension. |
 | Latest reviewed handoffs | DEV-097, `8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f`, claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
@@ -22,7 +22,7 @@
 
 ## Next action
 
-DEV PO-010 verifies actual installer recovery and interruption handling against disposable releases. PO reviews before wider activation. Revision 6 lock, operator workflows, WP-010 recovery and exact-image checks remain outstanding. No human decision pending.
+DEC-077 groups ready work into one review. DEV continues PO-010 with PO-011 through the isolated operator workflow. PO reviews the consolidated activation proposal and records criteria progress and reasons for stops at the next two reviews. No new implementation reviewed in this governance update. Revision 6 lock, operator workflows, WP-010 recovery and exact-image checks remain outstanding. No human decision pending.
 
 ## Snapshot maintenance
 
