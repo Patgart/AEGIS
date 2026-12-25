@@ -177,11 +177,52 @@ def test_request_data_never_reaches_the_log(logged: Captured) -> None:
     assert "203.0.113.9" not in logged.text
 
 
+def test_positive_access_event(logged: Captured) -> None:
+    response = Client(HTTP_HOST="aegis.test").get(
+        "/api/v1/meta", HTTP_USER_AGENT=CANARY, secure=True
+    )
+    assert response.status_code == 200
+    access = logged.access()
+    assert access == [
+        {
+            "time": access[0]["time"],
+            "severity": "info",
+            "logger": "aegis.access",
+            "event": "http.request",
+            "status": 200,
+            "duration_ms": access[0]["duration_ms"],
+            "request_id": response["X-Request-ID"],
+        }
+    ]
+
+
 def test_health_probes_write_no_access_event(logged: Captured) -> None:
     client = Client(HTTP_HOST="aegis.test")
     for _ in range(5):
         assert client.get(f"/livez?q={CANARY}", secure=True).status_code == 200
     assert logged.access() == []
+
+
+def test_denied_and_malformed_requests(logged: Captured) -> None:
+    assert (
+        Client().get("/api/v1/meta", HTTP_HOST=f"{CANARY}.invalid", secure=True).status_code == 400
+    )
+    assert Client(HTTP_HOST="aegis.test").post(
+        "/api/v1/meta", {"x": CANARY}, secure=True
+    ).status_code in (403, 405)
+    assert Client(HTTP_HOST="aegis.test").get(f"/api/v1/%ff{CANARY}", secure=True).status_code in (
+        400,
+        404,
+    )
+    assert (
+        Client(HTTP_HOST="aegis.test")
+        .get("/api/v1/meta", HTTP_ACCEPT=f"{CANARY}/x", secure=True)
+        .status_code
+        < 500
+    )
+    events = logged.events()
+    assert any(e["logger"] == "django.security.DisallowedHost" for e in events)
+    assert len(logged.access()) == 4
 
 
 @pytest.mark.urls("tests.logs_urls")

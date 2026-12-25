@@ -38,7 +38,7 @@ class Routing(unittest.TestCase):
 
     def test_coverage(self):
         self.assertEqual(expected("fast", True), {"quality", "secret-scan"})
-        self.assertEqual(expected("integration", True), {"quality", "secret-scan", "backend"})
+        self.assertEqual(expected("integration", True), {"quality", "secret-scan", "backend", "backend-postgres", "frontend"})
         self.assertNotIn("deployment", expected("integration", True))
         self.assertIn("deployment", expected("comprehensive", True))
 

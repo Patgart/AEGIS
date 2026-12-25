@@ -5,7 +5,10 @@
 # Builds the system-libpq image, signs it and the synthetic fixture releases with a per-run key
 # and drives aegisctl on hosted runners that are discarded after the job, on amd64 and arm64:
 # install, upgrade, failure and recovery, serialization, both proxy modes, every certificate
-# source, IPv6, SBOM and vulnerability scan.
+# source, IPv6, SBOM and vulnerability scan. The app image carries the frontend build (built here
+# with the pinned Node.js; COORD-20261219-PO-002); section 38 checks the packaged shell and default
+# routes in both proxy modes (browser checks with test-only Playwright and a pinned Chromium under
+# an unprivileged, sandboxed account).
 # - Read-only token; no secrets; no pull_request_target; actions pinned to full commit SHAs.
 # - Synthetic data, synthetic keys and CAs and a local ACME fixture only; no public ACME call.
 # - Not a release job: nothing is pushed or published; the signing key exists only in the run.
@@ -62,18 +65,78 @@ jobs:
           python3 --version; uv --version; openssl version; ssh -V 2>&1
           sysctl net.ipv6.conf.all.disable_ipv6 || true
 
+      - name: Install Node.js (hash-verified)
+        # Official Node.js LTS tarballs, hashes from nodejs.org/dist/v26.15.0/SHASUMS256.txt (DEC-027 D-08).
+        env:
+          NODE_VERSION: 26.15.0
+          NODE_SHA256_X64: 8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
+          NODE_SHA256_ARM64: 9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
+        run: |
+          case "$(uname -m)" in
+            x86_64) arch=x64 sum=$NODE_SHA256_X64 ;; aarch64) arch=arm64 sum=$NODE_SHA256_ARM64 ;;
+            *) echo "unsupported runner architecture" >&2; exit 1 ;;
+          esac
+          tool_dir="$RUNNER_TEMP/node"; mkdir -p "$tool_dir"
+          archive="node-v${NODE_VERSION}-linux-${arch}.tar.xz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" "https://nodejs.org/dist/v${NODE_VERSION}/${archive}"
+          echo "${sum}  $tool_dir/$archive" | sha256sum -c -
+          tar -xJf "$tool_dir/$archive" -C "$tool_dir" --strip-components=1
+          echo "$tool_dir/bin" >> "$GITHUB_PATH"
+
+      - name: Build the frontend packed into the app image
+        working-directory: frontend
+        env:
+          npm_config_update_notifier: "false"
+        run: |
+          node --version; npm --version
+          npm ci
+          npm run build
+
+      - name: Stage the browser for the preview checks (test only, F-035)
+        # Playwright from deploy/tests/browser/package-lock.json (integrity-checked, no lifecycle
+        # scripts; only playwright-core is used). Chrome Headless Shell from Google's Chrome for
+        # Testing bucket, refused unless its SHA-256 matches deploy/tests/browser/chromium.lock.
+        # Staged root-owned and read-only in /opt for an unprivileged account without Docker
+        # access; section 38 runs the browser under that account with Chromium's sandbox on.
+        # The Playwright CDN copy of the same archive is compared as a second source.
+        working-directory: deploy/tests/browser
+        env:
+          npm_config_update_notifier: "false"
+        run: |
+          npm ci
+          npm audit signatures
+          # Fixed UID/GID outside the system range: `useradd --system` picked 999 here, the UID of the
+          # PostgreSQL containers' postgres user (F-036 follow-up). Section 38 re-checks exclusivity.
+          if getent passwd 61999 || getent group 61999; then echo 'UID/GID 61999 already in use' >&2; exit 1; fi
+          sudo groupadd --gid 61999 aegis-browser
+          sudo useradd --uid 61999 --gid 61999 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin aegis-browser
+          id aegis-browser
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces || true
+          sudo bash ./stage-browser.sh /opt/aegis-test-browser "$RUNNER_TEMP/node" aegis-browser
+          read -r _ version url pin < <(grep -E "^$(uname -m) " chromium.lock)
+          mirror="https://cdn.playwright.dev/builds/cft/${url#https://storage.googleapis.com/chrome-for-testing-public/}"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/mirror.zip" "$mirror"
+          got=$(sha256sum < "$RUNNER_TEMP/mirror.zip" | cut -d' ' -f1); rm -f "$RUNNER_TEMP/mirror.zip"
+          echo "Playwright CDN copy $mirror: sha256 $got (pin $pin)"
+          [ "$got" = "$pin" ]
+
       - name: Run deployment suite
         # Root is needed because aegisctl gives secret files their consumers' UIDs.
         run: |
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
             AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 \
+            AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
+            AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
             2>&1 | tee "$RUNNER_TEMP/console.txt"
 
       - name: Print raw logs
         if: always()
+        # The suite keeps its work and log directories root-only while it runs (F-035); hand the
+        # logs back to the runner account for printing and upload once the suite has finished.
         run: |
+          [ ! -d "$RUNNER_TEMP/deploy-logs" ] || sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
           for f in "$RUNNER_TEMP"/deploy-logs/*; do
             [ -f "$f" ] || continue
             echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
