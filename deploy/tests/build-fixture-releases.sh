@@ -82,4 +82,16 @@ cp "$HERE/fixtures/pre-edge-bundle/compose.yaml" "$HERE/fixtures/pre-edge-bundle
 cp "$HERE/fixtures/pre-edge-bundle/caddy/Caddyfile" "$PRE_BUNDLE/caddy/Caddyfile"
 rm -f "$PRE_BUNDLE"/caddy/trust-*.caddy
 bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OUT/f2pre" "$KEY" "$@" --bundle "$PRE_BUNDLE" --no-edge
+# PO-004 (WP-004 isolated identity integration): fidentity is the product image plus the existing
+# identity and apidev packages and a fixture settings module (fixtures/identity), shipped with a
+# scratch bundle whose app also receives the installer-rendered client trust and a test key ring
+# mount (fixtures/identity/patch-bundle.py). Test-only: the product image and bundle are unchanged.
+ID_CTX=$(mktemp -d); ID_BUNDLE=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE" "$ID_CTX" "$ID_BUNDLE"' EXIT
+cp -a "$HERE/fixtures/identity/." "$ID_CTX/"; rm -f "$ID_CTX/patch-bundle.py"
+cp -a "$HERE/../../backend/identity" "$HERE/../../backend/apidev" "$ID_CTX/"
+find "$ID_CTX" -name __pycache__ -prune -exec rm -rf {} +
+docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" -t "aegis-fixture:fidentity-${BASE_ID:7:12}" "$ID_CTX" >/dev/null
+cp -a "$HERE/../bundle/." "$ID_BUNDLE/"
+python3 -I "$HERE/fixtures/identity/patch-bundle.py" "$ID_BUNDLE"
+bash "$HERE/../release/build-release.sh" "aegis-fixture:fidentity-${BASE_ID:7:12}" "$OUT/fidentity" "$KEY" "$@" --bundle "$ID_BUNDLE"
 echo "$REL" > "$OUT/PRODUCT_RELEASE"
