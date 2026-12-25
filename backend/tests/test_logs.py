@@ -56,6 +56,8 @@ def logged(settings: Any) -> Iterator[Captured]:
 def test_settings_use_the_json_formatter() -> None:
     from django.conf import settings
 
+    assert isinstance(settings.LOGGING["formatters"], dict)
+    assert isinstance(settings.LOGGING["root"], dict)
     assert settings.LOGGING["formatters"]["json"]["()"] == "aegis.ops.logs.JsonFormatter"
     assert settings.LOGGING["root"]["handlers"] == ["console"]
     handler = logging.getLogger().handlers[0]
