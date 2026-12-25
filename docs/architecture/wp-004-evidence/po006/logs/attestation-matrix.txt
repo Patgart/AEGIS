@@ -1,0 +1,26 @@
+PASS ('integrated', 'none', '', None) -> peer
+PASS ('integrated', 'none', None, 'peer') -> peer
+PASS ('relay', 'relay', '10.174.121.0/24', None) -> relay-trusted
+PASS ('relay', 'relay', '10.174.121.0/24 192.0.2.0/24', 'relay-trusted') -> relay-trusted
+PASS ('relay', 'none', '', None) -> None
+PASS (None, None, None, None) -> None
+PASS ('integrated', None, None, None) -> None
+PASS ('relay', '', '', None) -> None
+PASS (None, 'none', '', None) -> refused: AEGIS_PROXY_MODE=(missing) with AEGIS_CLIENT_TRUST=none is not an installer rendering
+PASS (None, 'relay', '10.174.121.0/24', None) -> refused: AEGIS_PROXY_MODE=(missing) with AEGIS_CLIENT_TRUST=relay is not an installer rendering
+PASS ('integrated', None, None, 'peer') -> refused: AEGIS_PROXY_MODE=integrated with AEGIS_CLIENT_TRUST=(missing) is not an installer rendering
+PASS ('relay', None, '10.174.121.0/24', 'relay-trusted') -> refused: AEGIS_PROXY_MODE=relay with AEGIS_CLIENT_TRUST=(missing) is not an installer rendering
+PASS ('integrated', 'relay', '10.174.121.0/24', None) -> refused: AEGIS_PROXY_MODE=integrated with AEGIS_CLIENT_TRUST=relay is not an installer rendering
+PASS ('relay', 'peer', '', None) -> refused: AEGIS_PROXY_MODE=relay with AEGIS_CLIENT_TRUST=peer is not an installer rendering
+PASS ('integrated', 'relay-trusted', '', None) -> refused: AEGIS_PROXY_MODE=integrated with AEGIS_CLIENT_TRUST=relay-trusted is not an installer rendering
+PASS ('relay', 'relay', '', None) -> refused: AEGIS_CLIENT_TRUST=relay without AEGIS_RELAY_TRUSTED_CIDRS
+PASS ('relay', 'relay', '   ', None) -> refused: AEGIS_CLIENT_TRUST=relay without AEGIS_RELAY_TRUSTED_CIDRS
+PASS ('relay', 'none', '10.174.121.0/24', None) -> refused: AEGIS_RELAY_TRUSTED_CIDRS set while AEGIS_CLIENT_TRUST=none
+PASS ('integrated', 'none', '10.174.121.0/24', None) -> refused: AEGIS_RELAY_TRUSTED_CIDRS set while AEGIS_CLIENT_TRUST=none
+PASS ('relay', 'none', '', 'relay-trusted') -> refused: AEGIS_CLIENT_ADDRESS=relay-trusted differs from the installer-derived attestation (none)
+PASS ('relay', 'none', '', 'peer') -> refused: AEGIS_CLIENT_ADDRESS=peer differs from the installer-derived attestation (none)
+PASS ('integrated', 'none', '', 'relay-trusted') -> refused: AEGIS_CLIENT_ADDRESS=relay-trusted differs from the installer-derived attestation peer
+PASS ('relay', 'relay', '10.174.121.0/24', 'peer') -> refused: AEGIS_CLIENT_ADDRESS=peer differs from the installer-derived attestation relay-trusted
+PASS ('integrated', 'none', '', 'forwarded') -> refused: AEGIS_CLIENT_ADDRESS=forwarded differs from the installer-derived attestation peer
+PASS ('unknown', 'none', '', None) -> refused: AEGIS_PROXY_MODE=unknown with AEGIS_CLIENT_TRUST=none is not an installer rendering
+25/25 attestation cases passed

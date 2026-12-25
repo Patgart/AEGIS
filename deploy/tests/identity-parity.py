@@ -19,8 +19,9 @@ operation it maps to (method and path):
 
 Writes a Markdown operation matrix (observed statuses and counts per operation, parity result,
 cases) and the discrepancies. Never prints bodies or cookie values. Exit status 1 when an identity
-operation of the draft was not observed, or when a parity error is not one of the discrepancies
-documented below for PO decision (KNOWN).
+operation of the draft was not observed, when any parity error occurred (no exemptions since
+DEC-074: the draft declares 415 for every unsafe identity operation), or when an unsafe identity
+operation was not observed with its 415 (COORD-20261225-PO-006 item 2).
 """
 
 from __future__ import annotations
@@ -39,13 +40,17 @@ CHALLENGE = 'AEGIS-Session realm="aegis"'
 # Discrepancies between the running identity implementation and the revision 6 draft that this
 # integration found, keyed (operationId, status, kind). Each is recorded for PO decision in
 # docs/architecture/wp-004-evidence/po004/README.md; none is fixed here (no contract lock).
-KNOWN: dict[tuple[str, int, str], str] = {
-    # D-1: the shared ADR-014 boundary (aegis.api.boundary.enforce_json_body) answers 415
-    # unsupported-media-type for an unsafe request with a non-JSON body; the draft's identity
-    # operations declare no 415 (revision 5 declares it on its own unsafe operations).
-    ("verifySetupToken", 415, "status-undeclared"): "D-1",
-    ("verifySetupToken", 415, "problem-code"): "D-1",
-}
+#: The unsafe identity operations that reach the shared media check (DEC-074 D-1): each must be
+#: observed answering 415 unsupported-media-type to a non-empty non-JSON body.
+UNSAFE = (
+    "verifySetupToken",
+    "completeSetup",
+    "createSession",
+    "verifySessionSecondFactor",
+    "startTotpEnrolment",
+    "confirmTotpEnrolment",
+    "deleteSession",
+)
 
 
 def load(path: Path) -> list[dict[str, Any]]:
@@ -166,7 +171,7 @@ def main() -> int:
         for kind, detail in check(draft, obs, op_id, op):
             problems[(op_id, obs["status"], kind)].add(detail)
     missing = [op_id for op_id, _ in draft.ops.values() if op_id not in by_op and op_id not in JOBS]
-    unknown = {k: v for k, v in problems.items() if k not in KNOWN}
+    no_415 = [op_id for op_id in UNSAFE if 415 not in by_op[op_id]]
     lines = ["# Identity operation matrix (revision 6 draft vs. observed HTTPS responses)", ""]
     lines.append(
         f"{len(observations)} observed responses. Draft operations without observation: "
@@ -183,12 +188,12 @@ def main() -> int:
         seen = ", ".join(f"{s} ({n})" for s, n in sorted(by_op[op_id].items())) or "not observed"
         errs = sum(1 for k in problems if k[0] == op_id)
         lines.append(f"| {op_id} | {method} {path} | {seen} | {errs} | {len(cases[op_id])} |")
-    lines += ["", "## Parity findings (discrepancies for PO decision)", ""]
+    lines += ["", "## Parity errors (none tolerated)", ""]
     if not problems:
         lines.append("None.")
     for (op_id, status, kind), details in sorted(problems.items()):
-        tag = "documented" if (op_id, status, kind) in KNOWN else "NEW"
-        lines.append(f"- [{tag}] {op_id} {status} {kind}: {'; '.join(sorted(details))}")
+        lines.append(f"- {op_id} {status} {kind}: {'; '.join(sorted(details))}")
+    lines += ["", f"Unsafe operations without an observed 415: {', '.join(no_415) or 'none'}."]
     lines += ["", "## Cookies set (attributes, never values)", ""]
     for name, attrs in sorted(cookie_attrs.items()):
         for a in sorted(attrs):
@@ -200,9 +205,9 @@ def main() -> int:
     print(text)
     print(
         f"identity parity: {len(observations)} responses, missing operations {missing or 'none'}, "
-        f"undocumented parity errors {len(unknown)}"
+        f"parity errors {len(problems)}, unsafe operations without an observed 415 {no_415 or 'none'}"
     )
-    return 1 if missing or unknown else 0
+    return 1 if missing or problems or no_415 else 0
 
 
 if __name__ == "__main__":

@@ -540,6 +540,27 @@ def setup_refusals(ctx: Context, args: argparse.Namespace) -> None:
     )
 
 
+def token_check(ctx: Context, args: argparse.Namespace) -> None:
+    """PO-006 item 3: a setup token that was valid once (expired, or superseded by a reissue) is
+    refused over HTTPS like a wrong one (409 setup-unavailable), without a setup context."""
+    value = Path(ctx.state / args.token_file).read_text().strip()
+    ctx.canary(value, "setup-token")
+    c = Client(ctx, f"token-{args.expect}")
+    got = c.send(f"token-{args.expect}", "POST", "/api/v1/setup/token", {"token": value})
+    problem(got, 409, "setup-unavailable", f"verifySetupToken with the {args.expect} token")
+    problem(
+        c.send(
+            f"token-{args.expect}-complete",
+            "POST",
+            "/api/v1/setup/complete",
+            {**ADMIN, "password": "synthetic-passphrase-token-0001", "totp_code": "000000"},
+        ),
+        409,
+        "setup-unavailable",
+        f"completeSetup after the {args.expect} token (no setup context)",
+    )
+
+
 def setup_contexts(ctx: Context, args: argparse.Namespace) -> None:
     good = token(ctx)
     secrets_out: dict[str, str] = {}
@@ -1036,6 +1057,79 @@ def source(ctx: Context, args: argparse.Namespace) -> None:
         expect(f"session read from an {args.expect} address: {want}", read["status"] == want, read["status"])
 
 
+FORM = b"token=synthetic"  # a non-empty body that is not JSON (a plain HTML form's shape)
+FORM_TYPE = "application/x-www-form-urlencoded"
+PRE_AUTH_UNSAFE = (
+    ("verifySetupToken", "POST", "/api/v1/setup/token", 400),
+    ("completeSetup", "POST", "/api/v1/setup/complete", 400),
+    ("createSession", "POST", "/api/v1/session", 400),
+    ("verifySessionSecondFactor", "POST", "/api/v1/session/second_factor", 400),
+    ("deleteSession", "DELETE", "/api/v1/session", 204),
+)
+SESSION_UNSAFE = (
+    ("startTotpEnrolment", "POST", "/api/v1/session/totp", 200),
+    ("confirmTotpEnrolment", "POST", "/api/v1/session/totp/confirm", 400),
+)
+
+
+def media(ctx: Context, args: argparse.Namespace) -> None:
+    """DEC-074 D-1 (PO-006 item 2): every unsafe identity operation with a non-empty non-JSON
+    body (415 after availability, session and CSRF), an empty body with a non-JSON declared type
+    and a valid JSON body (both pass the media check), at the stage each operation needs.
+    Bodies of the JSON and empty cases are invalid on purpose ({} or nothing), so no secret is
+    verified and no admission slot is taken."""
+    for op, method, path, empty_status in PRE_AUTH_UNSAFE:
+        c = Client(ctx, f"media-{op}")
+        problem(
+            c.send("form-no-csrf", method, path, raw=FORM, content_type=FORM_TYPE, csrf=False),
+            403,
+            "csrf-failed",
+            f"{op} form body without CSRF (CSRF before the media check)",
+        )
+        problem(
+            c.send("form", method, path, raw=FORM, content_type=FORM_TYPE),
+            415,
+            "unsupported-media-type",
+            f"{op} form body",
+        )
+        empty = c.send("empty-form-type", method, path, raw=b"", content_type=FORM_TYPE)
+        json_ = c.send("json", method, path, {})
+        for label, obs in (("empty body, form type", empty), ("JSON {}", json_)):
+            if empty_status == 400:
+                problem(obs, 400, "validation-error", f"{op} {label} passes the media check")
+            else:
+                expect(f"{op} {label}: {empty_status}", obs["status"] == empty_status, obs["status"])
+    jar = load_jar(ctx, args.jar) if args.jar else {}
+    for op, method, path, empty_status in SESSION_UNSAFE:
+        anonymous = Client(ctx, f"media-{op}-anonymous")
+        problem(
+            anonymous.send("form-no-session", method, path, raw=FORM, content_type=FORM_TYPE),
+            401,
+            "unauthenticated",
+            f"{op} form body without a session (session before the media check)",
+        )
+        c = Client(ctx, f"media-{op}", dict(jar))
+        problem(
+            c.send("form-no-csrf", method, path, raw=FORM, content_type=FORM_TYPE, csrf=False),
+            403,
+            "csrf-failed",
+            f"{op} form body without CSRF",
+        )
+        problem(
+            c.send("form", method, path, raw=FORM, content_type=FORM_TYPE),
+            415,
+            "unsupported-media-type",
+            f"{op} form body",
+        )
+        empty = c.send("empty-form-type", method, path, raw=b"", content_type=FORM_TYPE)
+        json_ = c.send("json", method, path, {})
+        for label, obs in (("empty body, form type", empty), ("JSON {}", json_)):
+            if empty_status == 400:
+                problem(obs, 400, "validation-error", f"{op} {label} passes the media check")
+            else:
+                expect(f"{op} {label}: {empty_status}", obs["status"] == empty_status, obs["status"])
+
+
 def unavailable(ctx: Context, args: argparse.Namespace) -> None:
     c = Client(ctx, "unavailable")
     expect("getAuthCsrf still 200", c.send("csrf", "GET", "/api/v1/auth/csrf")["status"] == 200)
@@ -1083,6 +1177,12 @@ def unavailable(ctx: Context, args: argparse.Namespace) -> None:
         "confirmTotpEnrolment",
     )
     problem(c.send("get-session", "GET", "/api/v1/session"), 401, "unauthenticated", "getCurrentSession")
+    problem(
+        c.send("delete-session-no-csrf", "DELETE", "/api/v1/session", csrf=False),
+        403,
+        "csrf-failed",
+        "deleteSession without CSRF (failed sign-out) while identity is unavailable",
+    )
     expect("deleteSession still 204", c.send("delete-session", "DELETE", "/api/v1/session")["status"] == 204)
     if args.jar:
         s = Client(ctx, "unavailable-session", load_jar(ctx, args.jar))
@@ -1092,6 +1192,25 @@ def unavailable(ctx: Context, args: argparse.Namespace) -> None:
             "unauthenticated",
             "an existing session while identity is unavailable",
         )
+        problem(
+            s.send("existing-session-totp", "POST", "/api/v1/session/totp"),
+            503,
+            "identity-unavailable",
+            "startTotpEnrolment with an existing session while identity is unavailable",
+        )
+        problem(
+            s.send("existing-session-signout-no-csrf", "DELETE", "/api/v1/session", csrf=False),
+            403,
+            "csrf-failed",
+            "failed sign-out of an existing session",
+        )
+        if not args.keep_session:
+            out = s.send("existing-session-signout", "DELETE", "/api/v1/session")
+            expect("CSRF-checked sign-out of an existing session: 204", out["status"] == 204, out["status"])
+            expect(
+                "sign-out clears the session cookie",
+                any(k["name"] == "__Host-aegis_session" and k["deleted"] for k in out["cookies"]),
+            )
 
 
 def login_csrf(ctx: Context, args: argparse.Namespace) -> None:
@@ -1151,6 +1270,8 @@ SCENARIOS = {
     "source": source,
     "unavailable": unavailable,
     "login-csrf": login_csrf,
+    "media": media,
+    "token-check": token_check,
 }
 
 
@@ -1169,6 +1290,8 @@ def main() -> int:
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--user", default="nobody-synthetic-throttle")
     p.add_argument("--jar")
+    p.add_argument("--token-file", default="setup-token")
+    p.add_argument("--keep-session", action="store_true")
     p.add_argument("--expect")
     p.add_argument("--expect-setup", choices=["open", "closed"], default="open")
     args = p.parse_args()

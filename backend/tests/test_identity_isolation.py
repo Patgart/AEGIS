@@ -71,7 +71,7 @@ def test_image_build_copies_neither_identity_nor_apidev() -> None:
     dockerfile = (REPO / "deploy/image/Dockerfile").read_text()
     copies = re.findall(r"^COPY .*$", dockerfile, flags=re.MULTILINE)
     assert any("src/aegis/" in line for line in copies)
-    assert not any(re.search(r"\b(identity|apidev)\b", line) for line in copies)
+    assert not any(re.search(r"\b(identity\w*|apidev)\b", line) for line in copies)
     assert not (BACKEND / "src/aegis/identity").exists()
 
 

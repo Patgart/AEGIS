@@ -5,28 +5,38 @@ the test-only identity URL configuration) inside a disposable installation.
 
 Two fixture-only additions, nothing else:
 
-- The release manifest names the 19 migrations of that profile (AC-60), so that the product's
+- The release manifest names the 20 migrations of that profile (AC-60), so that the product's
   release gate, ``migrate_locked`` and ``serve_check`` run unchanged against this release.
 - The client-address attestation (ADR-034 D7, ``AEGIS_CLIENT_ADDRESS``) is derived from the
-  installer's rendering: ``AEGIS_CLIENT_TRUST`` is what aegisctl gives Caddy (``none``, or
-  ``relay`` only with validated ``AEGIS_RELAY_TRUSTED_CIDRS``) and the fixture bundle passes it
-  to the app. Integrated mode with ``none`` attests ``peer``; relay mode with ``relay`` attests
-  ``relay-trusted``; relay mode with ``none`` attests nothing, so identity is unavailable. The
-  product installer renders no attestation for the app yet (no identity route is registered);
-  rendering it is part of a later activation decision, not of this fixture. An explicit
-  ``AEGIS_CLIENT_ADDRESS`` (test overlays only) is used as given, so that a wrong attestation
-  can be shown to refuse start-up.
+  installer's rendering by ``attestation.derive`` (DEC-074 D-5): integrated mode with ``none``
+  attests ``peer``; relay mode with ``relay`` and validated ranges attests ``relay-trusted``;
+  relay mode with ``none`` attests nothing, so identity is unavailable; any other combination,
+  and an explicit ``AEGIS_CLIENT_ADDRESS`` that differs from the derived value, refuses
+  start-up. The product installer renders no attestation for the app yet; rendering it is part
+  of a later activation decision, not of this fixture.
+
+PO-006 (F-095): the profile is ``apidev.identity_digest_settings``, the disposable proof of the
+digest-keyed session store (``identity_sessionproof``, not adopted; see
+docs/architecture/wp-004-evidence/po006/session-store-proposal.md).
 """
 
 import os
 from pathlib import Path
 
-from apidev.identity_settings import *  # noqa: F403
-from apidev.identity_settings import AEGIS_PROXY_MODE
+from apidev.identity_digest_settings import *  # noqa: F403
+from apidev.identity_digest_settings import AEGIS_PROXY_MODE
+from django.core.exceptions import ImproperlyConfigured
+
+from aegis_identity_fixture import attestation
 
 AEGIS_RELEASE_MANIFEST = Path(__file__).resolve().parent / "manifest.json"
 
-_DERIVED = {("integrated", "none"): "peer", ("relay", "relay"): "relay-trusted"}
-AEGIS_CLIENT_ADDRESS = os.environ.get("AEGIS_CLIENT_ADDRESS") or _DERIVED.get(
-    (AEGIS_PROXY_MODE or "", os.environ.get("AEGIS_CLIENT_TRUST", ""))
-)
+try:
+    AEGIS_CLIENT_ADDRESS = attestation.derive(
+        AEGIS_PROXY_MODE,
+        os.environ.get("AEGIS_CLIENT_TRUST"),
+        os.environ.get("AEGIS_RELAY_TRUSTED_CIDRS"),
+        os.environ.get("AEGIS_CLIENT_ADDRESS"),
+    )
+except attestation.AttestationError as exc:
+    raise ImproperlyConfigured(str(exc)) from None

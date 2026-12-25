@@ -20,6 +20,7 @@
   "identity.0002_sessions_mfa_admission",
   "identity.0003_host_recovery_events",
   "identity.0004_keyring_reset_events",
+  "identity_sessionproof.0001_initial",
   "sessions.0001_initial"
  ],
  "expand_safe": [
@@ -41,6 +42,7 @@
   "identity.0002_sessions_mfa_admission",
   "identity.0003_host_recovery_events",
   "identity.0004_keyring_reset_events",
+  "identity_sessionproof.0001_initial",
   "sessions.0001_initial"
  ],
  "non_atomic": []

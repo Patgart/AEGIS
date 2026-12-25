@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // TEST ONLY (COORD-20261225-PO-004): same-origin behaviour of the identity operations in a real
 // browser, against a disposable installation of the test-only release fidentity (section 88).
-// Usage: node browser-identity.mjs <https-origin> <connect-ip> <server-spki-sha256-base64> <chrome-executable>
+// Usage: node browser-identity.mjs <https-origin> <connect-ip[:port]> <server-spki-sha256-base64> <chrome-executable>
+// PO-006 (DEC-074 D-6): with <connect-ip:port> the browser's own resolver sends connections for the
+// origin's host to that address and port, so a default-port origin (https://aegis.test: Origin and
+// Host without a port, exactly as on 443) can be served by a test listener on another port. Nothing
+// on the wire is rewritten; the operator proxy forwards the browser's Host unchanged.
 // Started by the suite under the same unprivileged account and isolation as browser-preview.mjs
 // (F-035; checked again here). Chromium's sandbox stays on. TLS: the synthetic server key is
 // pinned by its SPKI hash; without the pin the certificate is refused (checked first).

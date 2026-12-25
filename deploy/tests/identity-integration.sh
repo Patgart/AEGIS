@@ -49,7 +49,7 @@ idc_start(){ local p=$1 name=$2 net=$3 st=$4
 idc_ip(){ docker inspect "$IDP-idc-$1" --format "{{(index .NetworkSettings.Networks \"${IDP}_ingress\").IPAddress}}"; }
 idc(){ local name=$1; shift; docker exec "$IDP-idc-$name" python -I /c/client.py aegis.test 443 /c/ca.pem "$@" --state /state; }
 # relay clients: host network, through the operator proxy on 127.0.0.1:$IROPORT from their own loopback source
-irc(){ local src=$1; shift; docker exec "$IRP-idc-host" python -I /c/client.py 127.0.0.1 "$IROPORT" /c/ca.pem "$@" --state /state --source "$src" --origin https://aegis.test; }
+irc(){ local src=$1; shift; docker exec "$IRP-idc-host" python -I /c/client.py 127.0.0.1 "$IROPORT" /c/ca.pem "$@" --state /state --source "$src" --origin "https://aegis.test:$IROPORT"; }
 pub_get(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" -o - -w '\nhttp=%{http_code}\n' "https://aegis.test:$1$2"; }
 status_at(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" -X "$3" -o /dev/null -w '%{http_code}' "https://aegis.test:$1$2"); echo "$3 $2: HTTP $got (want $4)"; [ "$got" = "$4" ]; }
 # session_sha <state-dir> <jar>: the registry key of a stored session (SHA-256 of the session key)
@@ -60,6 +60,16 @@ expire(){ local k n; k=$(session_sha "$3" "$4") || return 1
     absolute) n=$(ipsql "$1" "$2" "with u as (update aegis.identity_sessionrecord set absolute_expiry = now() - interval '1 second' where session_key_sha256 = '$k' returning 1) select count(*) from u") ;; esac
   echo "$5 expiry set on $n session row(s) of jar $4"; [ "$n" = 1 ]; }
 # admission_fp <home> <project>: value-level fingerprint of the admission state (rows, attempts, budgets)
+# identity_fp <home> <project>: admission counters and budgets, accounts, devices, recovery codes,
+# pending contexts and enrolment state (not session rows: a valid sign-out deletes its own row)
+identity_fp(){ ipsql "$1" "$2" "select concat_ws('|',
+  (select coalesce(string_agg(kind || ':' || key_digest || ':' || window_start || ':' || attempts, ',' order by kind, key_digest, window_start), '-') from aegis.identity_admissioncounter),
+  (select coalesce(string_agg(kind || ':' || window_start || ':' || used, ',' order by kind, window_start), '-') from aegis.identity_admissionbudget),
+  (select coalesce(string_agg(username || ':' || credential_version || ':' || failed_streak || ':' || needs_reenrolment, ',' order by username), '-') from aegis.identity_account),
+  (select coalesce(string_agg(state || ':' || key_id || ':' || coalesce(last_step::text, '-') || ':' || md5(sealed_secret), ',' order by created_at, state), '-') from aegis.identity_totpdevice),
+  (select coalesce(string_agg(digest || ':' || coalesce(used_at::text, '-'), ',' order by digest), '-') from aegis.identity_recoverycode),
+  (select coalesce(string_agg(id::text || ':' || attempts, ',' order by id), '-') from aegis.identity_pendingsecondfactor),
+  (select state || ':' || token_version || ':' || coalesce(completed_at::text, '-') from aegis.identity_enrolmentstate))" | sha256sum | cut -c1-16; }
 admission_fp(){ ipsql "$1" "$2" "select coalesce(string_agg(kind || ':' || key_digest || ':' || window_start || ':' || attempts, ',' order by kind, key_digest, window_start), '-') from aegis.identity_admissioncounter" | sha256sum | cut -c1-16; }
 event_address(){ ipsql "$1" "$2" "select host(client_address) from aegis.identity_securityevent where action = '$3' order by id desc limit 1"; }
 # readiness from inside the app container (loopback: the internal view with peers and the counter)
@@ -89,13 +99,15 @@ print("direct requests from a non-Caddy edge address:", out)
 assert all(o == (503, "identity-unavailable") for o in out)
 print("PASS: identity refused from another peer (header not trusted)")'; }
 # canary_scan <home> <project> <state-dir>: none of this run's secrets in container logs, inspect output,
-# the database, the home directory or this suite's own logs (the stored evidence)
+# the database, the home directory or this suite's own logs (the stored evidence). No hit is tolerated
+# (PO-006, F-095: the fixture runs the digest-keyed session store proof). A synthetic control value
+# written into the scanned set must be found, so a scanner that sees nothing fails instead of passing.
 canary_scan(){ local h=$1 p=$2 st=$3 dump; dump="$SCR/$2-canary"; mkdir -p "$dump"; chmod 0700 "$dump"
   for c in app db proxy; do docker logs "$p-$c-1" > "$dump/log-$c.txt" 2>&1; docker inspect "$p-$c-1" > "$dump/inspect-$c.json"; done
   docker exec "$p-db-1" pg_dump -U aegis_bootstrap -d "$(cur_of "$h" db)" > "$dump/db.sql"
   docker exec "$p-app-1" sh -c 'cat /proc/[0-9]*/cmdline /proc/[0-9]*/environ 2>/dev/null' > "$dump/app-proc.bin" 2>/dev/null
   python3 - "$st/secrets.json" "$st/setup-token" "$dump" "$h" "$LOGS" <<'PY'
-import json, os, sys
+import hashlib, json, os, secrets as rnd, sys
 from collections import Counter
 secrets = json.load(open(sys.argv[1]))
 canaries = {c["value"]: c["kind"] for c in secrets.get("canaries", [])}
@@ -104,12 +116,18 @@ admin = secrets.get("admin", {})
 canaries.setdefault(admin.get("password", ""), "password")
 canaries.setdefault(admin.get("secret", ""), "totp-secret")
 canaries.pop("", None)
+digests = {hashlib.sha256(v.encode()).hexdigest() for v, k in canaries.items() if k == "session-key"}
+control = "aegis-canary-control-" + rnd.token_hex(16)
+with open(os.path.join(sys.argv[3], "control.txt"), "w") as fh:
+    fh.write(f"synthetic control line {control}\n")
+canaries[control] = "control"
 files = [os.path.join(sys.argv[3], f) for f in sorted(os.listdir(sys.argv[3]))]
 for root, _, names in [*os.walk(sys.argv[4]), *os.walk(sys.argv[5])]:
     if "identity-test-keyring" in root or "/releases" in root:
         continue
     files += [os.path.join(root, n) for n in names]
 hits = Counter()
+digest_rows = 0
 for path in files:
     try:
         data = open(path, "rb").read()
@@ -118,16 +136,14 @@ for path in files:
     for value, kind in canaries.items():
         if value.encode() in data:
             hits[(os.path.basename(path), kind)] += 1
-print(f"{len(canaries)} canaries {dict(Counter(canaries.values()))} in {len(files)} files")
+    if os.path.basename(path) == "db.sql":
+        digest_rows = sum(d.encode() in data for d in digests)
+print(f"{len(canaries) - 1} canaries {dict(Counter(v for v in canaries.values() if v != 'control'))} in {len(files)} files")
+control_hit = hits.pop(("control.txt", "control"), 0)
+print("negative control (synthetic value in control.txt) detected:", bool(control_hit))
 print("hits (file, kind): count:", dict(hits) or "none")
-# Django's database session backend keeps each live session's key in django_session.session_key
-# (the identity registry stores only its SHA-256). Reported for PO decision, not hidden: such hits
-# are listed separately and are the only ones tolerated here; any other hit fails.
-tolerated = {k: v for k, v in hits.items() if k == ("db.sql", "session-key")}
-other = {k: v for k, v in hits.items() if k not in tolerated}
-if tolerated:
-    print(f"REPORTED (PO decision): {tolerated[('db.sql', 'session-key')]} session keys in clear in the database dump (django_session)")
-sys.exit(1 if other else 0)
+print(f"session keys of this run whose SHA-256 is in the database dump (registry or digest store): {digest_rows}")
+sys.exit(1 if hits or not control_hit else 0)
 PY
   local rc=$?; rm -rf "$dump"; return $rc; }
 
@@ -147,7 +163,7 @@ PY
 recovery_rows(){ local r; r=$(ipsql "$1" "$2" "select count(*) filter (where used_at is null) || ' unused, ' || count(*) filter (where used_at is not null) || ' used; recovery-code-used events ' || (select count(*) from aegis.identity_securityevent where action = 'recovery-code-used') from aegis.identity_recoverycode"); echo "recovery codes: $r"; [ "$r" = "10 unused, 0 used; recovery-code-used events 1" ]; }
 meta_rev5(){ pub_get "$1" /api/v1/meta | head -1 | python3 -c 'import json,sys; b=json.load(sys.stdin); print(b); assert b == {"api_version": "1", "supported_versions": ["1"], "deprecated_versions": []}; print("revision 5 metadata body")'; }
 no_identity_readyz(){ pub_get "$1" /readyz | head -1 | python3 -c 'import json,sys; b=json.load(sys.stdin); print(b); assert "identity" not in b'; }
-applied_19(){ local n; ipsql "$1" "$2" "select app || '.' || name from aegis.django_migrations order by app, name"; n=$(ipsql "$1" "$2" "select count(*) from aegis.django_migrations"); echo "applied: $n"; [ "$n" = 19 ]; }
+applied_20(){ local n; ipsql "$1" "$2" "select app || '.' || name from aegis.django_migrations order by app, name"; n=$(ipsql "$1" "$2" "select count(*) from aegis.django_migrations"); echo "applied: $n"; [ "$n" = 20 ]; }
 app_dml_only(){ local n; n=$(ipsql "$1" "$2" "select count(*) from information_schema.role_table_grants where grantee = 'aegis_app' and table_schema = 'aegis' and privilege_type in ('TRUNCATE','REFERENCES','TRIGGER')"); echo "aegis_app TRUNCATE/REFERENCES/TRIGGER grants: $n"; [ "$n" = 0 ]; }
 enrol_open(){ local s; s=$(id_state "$1"); echo "enrolment state: $s"; [ "$s" = open ]; }
 app_edge_env(){ docker inspect "$1-app-1" --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E '^AEGIS_(PROXY_PEERS|PROXY_EDGE_SUBNETS|CLIENT_TRUST|PROXY_MODE|RELAY_TRUSTED_CIDRS)='; }
@@ -160,7 +176,7 @@ peer_counter(){ local _i; for _i in 1 2 3 4 5 6; do inner_readyz "$1"; done | py
 row_gone(){ local n; [ -n "$3" ] || { echo "no session key"; return 1; }; n=$(ipsql "$1" "$2" "select count(*) from aegis.identity_sessionrecord where session_key_sha256 = '$3'"); echo "session rows with that key: $n"; [ "$n" = 0 ]; }
 readyz_reason(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" "https://aegis.test:$1/readyz" | python3 -c 'import json,sys; i=json.load(sys.stdin)["identity"]; print("reason:", i["reason"]); assert i["state"] == "unavailable" and i["reason"]'; }
 
-note "WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + fixture settings (test-only URL configuration, 19-migration manifest); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are."
+note "WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + the F-095 session store proof backend/identity_sessionproof (PO-006, not adopted) + fixture settings (test-only URL configuration, digest-keyed sessions, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are."
 mkdir -p "$IDS" "$IRS"; chown 10001:10001 "$IDS" "$IRS"; chmod 0700 "$IDS" "$IRS"
 
 note "(I1) Integrated installation of the normal product release by the real installer"
@@ -182,9 +198,9 @@ step id_ring "$IDH"
 step ci update fidentity
 step ci status
 step docker inspect "$IDP-app-1" --format 'fixture app: fixture={{index .Config.Labels "org.aegis.test-fixture"}} version={{index .Config.Labels "org.opencontainers.image.version"}} cmd {{json .Config.Cmd}}'
-note "(I2) AC-60: the applied plan equals the fixture manifest (19 names), migration state clean; ownership and privileges as ADR-034"
+note "(I2) AC-60: the applied plan equals the fixture manifest (20 names: identity profile + the F-095 session store proof), migration state clean; ownership and privileges as ADR-034"
 step DI run --rm -T --no-deps app python /app/manage.py migration_status
-step applied_19 "$IDH" "$IDP"
+step applied_20 "$IDH" "$IDP"
 step ipsql "$IDH" "$IDP" "select tableowner || ' ' || count(*) from pg_tables where schemaname = 'aegis' and tablename like 'identity\_%' group by tableowner"
 step ipsql "$IDH" "$IDP" "select string_agg(distinct privilege_type, ',' order by privilege_type) from information_schema.role_table_grants where grantee = 'aegis_app' and table_schema = 'aegis' and table_name like 'identity\_%'"
 step app_dml_only "$IDH" "$IDP"
@@ -200,8 +216,14 @@ step app_edge_env "$IDP"
 step peer_is_caddy "$IDP"
 
 note "(I3) Setup token issued by digest; clients on the ingress network (one container per address)"
+for n in life rv rc thr1 thr2 thr3 spoof srca srcb tok; do step idc_start "$IDP" "$n" "${IDP}_ingress" "$IDS"; done
+note "(I3) PO-006 item 3: an expired token (registry clock moved past its expiry) and a token superseded by a reissue are refused over HTTPS (409 setup-unavailable, no setup context)"
+step id_issue DI "$IDS" setup-token-expired
+step ipsql "$IDH" "$IDP" "with u as (update aegis.identity_enrolmentstate set expires_at = now() - interval '1 second' returning 1) select 'expired token rows: ' || count(*) from u"
+step idc tok token-check --token-file setup-token-expired --expect expired
+step id_issue DI "$IDS" setup-token-superseded
 step id_issue DI "$IDS"
-for n in life rv rc thr1 thr2 thr3 spoof srca srcb; do step idc_start "$IDP" "$n" "${IDP}_ingress" "$IDS"; done
+step idc tok token-check --token-file setup-token-superseded --expect superseded
 step idc life preauth --expect-setup open
 step idc life setup-refusals
 note "(I3) AC-03: 16 setup contexts from one address, then 16 concurrent completions from another (exactly one administrator)"
@@ -219,6 +241,8 @@ step idc life lifecycle
 note "(I4) AC-25: the signed-out cookie gets 401 on every request (two gunicorn workers)"
 step idc life probe --jar admin-s1-signed-out --expect 401 --n 12
 step idc life probe --jar admin-s3 --expect 200 --n 4
+note "(I4b) DEC-074 D-1: every unsafe operation with a non-empty non-JSON body (415 after session and CSRF), an empty body and a JSON body"
+step idc life media --jar admin-s3
 note "(I5) D8 source policy (test overlay: AEGIS_ADMIN_SOURCE_CIDRS = client srca/32): srca reaches admission, srcb gets 403 before admission; admission state unchanged by the refusal"
 SRCA=$(idc_ip srca); step echo "srca $SRCA srcb $(idc_ip srcb)"
 id_overlay "$SCR/identity-source.yaml" "AEGIS_ADMIN_SOURCE_CIDRS=$SRCA/32" >/dev/null
@@ -272,12 +296,12 @@ step row_gone "$IDH" "$IDP" "$S3"
 note "(I9) AC-51/AC-50: bounded security events of this run; no secret in logs, inspect output, process environment, database dump or home"
 step ipsql "$IDH" "$IDP" "select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1"
 step canary_scan "$IDH" "$IDP" "$IDS"
-note "(I10) Recovery limits (AC-60, DEC-070): an update back to the product release stops writers and captures a backup, then the locked migration refuses the 19 applied identity migrations the product does not know; the release gate allows only the previous release (fidentity), which is restarted. No schema change; going back to the product means restoring the pre-update backup (aegisctl recover only serves an open update)"
+note "(I10) Recovery limits (AC-60, DEC-070): an update back to the product release stops writers and captures a backup, then the locked migration refuses the 20 applied identity migrations the product does not know; the release gate allows only the previous release (fidentity), which is restarted. No schema change; going back to the product means restoring the pre-update backup (aegisctl recover only serves an open update)"
 step '!0' ci update "$PRODUCT"
 step ci status
 step public_identity_keys "$IDPORT" available
 step bash -c "ls -l '$IDH/evidence'"
-for n in life rv rc thr1 thr2 thr3 spoof srca srcb; do docker rm -f "$IDP-idc-$n" >/dev/null 2>&1; done
+for n in life rv rc thr1 thr2 thr3 spoof srca srcb tok; do docker rm -f "$IDP-idc-$n" >/dev/null 2>&1; done
 
 note "(R1) Relay installation without validated operator ranges, then the upgrade (AC-61: identity unavailable)"
 step cr init --site aegis.test --proxy-mode relay --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IRPORT" --project "$IRP" --ipv4-edge 10.174.121.0/24
@@ -289,7 +313,11 @@ step cr install "$PRODUCT"
 FIXI="$SCR/operator-fixture-ident"; mkdir -p "$FIXI"
 cp "$SCR/server.pem" "$FIXI/cert.pem"; cp "$SCR/server.key" "$FIXI/key.pem"; cp "$SCR/server-ca.pem" "$FIXI/ca.pem"
 cp "$SCR/operator-credentials-ident/client.pem" "$FIXI/operator-client.pem"; cp "$SCR/operator-credentials-ident/client.key" "$FIXI/operator-client.key"
-sed "s/RELAY_PORT/$IRPORT/; s/127.0.0.1:9443/127.0.0.1:$IROPORT/" "$HERE/fixtures/operator-proxy/nginx.conf" > "$FIXI/nginx.conf"
+# DEC-074 D-6: the operator proxy forwards the browser's own Host (authority with its effective port)
+# instead of a fixed name; the Origin is never rewritten anywhere on the path.
+sed "s/RELAY_PORT/$IRPORT/; s/127.0.0.1:9443/127.0.0.1:$IROPORT/; s/proxy_set_header Host aegis.test;/proxy_set_header Host \$http_host;/" \
+    "$HERE/fixtures/operator-proxy/nginx.conf" > "$FIXI/nginx.conf"
+step grep -c 'proxy_set_header Host \$http_host;' "$FIXI/nginx.conf"
 chown -R 101:101 "$FIXI"; chmod 0400 "$FIXI"/*.key "$FIXI/key.pem"
 step docker run -d --name "$IRP-operator-proxy" --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
      --tmpfs /tmp:uid=101,gid=101 -v "$FIXI:/fixture:ro" --entrypoint nginx "$NGINX_IMAGE" -c /fixture/nginx.conf -g 'daemon off;'
@@ -301,7 +329,9 @@ step public_identity_keys "$IROPORT" unavailable
 step readyz_reason "$IROPORT"
 step enrol_open DR
 step idc_start "$IRP" host host "$IRS"
+FP1=$(identity_fp "$IRH" "$IRP")
 step irc 127.0.0.2 unavailable
+step same_value "identity state before / after the unavailable matrix (no admission, credential or setup side effect)" "$FP1" "$(identity_fp "$IRH" "$IRP")"
 note "(R2) AC-33/34 and C-9: TLS to the relay port needs the operator certificate"
 step '!0' curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$IRPORT:127.0.0.1" -o /dev/null "https://aegis.test:$IRPORT/readyz"
 note "(R3) Relay with the validated operator range (the ingress subnet Caddy sees the operator proxy from): identity available"
@@ -314,6 +344,21 @@ step id_issue DR "$IRS"
 step irc 127.0.0.2 preauth --expect-setup open
 step irc 127.0.0.2 setup-single
 step irc 127.0.0.2 login-csrf
+note "(R3b) DEC-074 D-6: a real browser through the operator proxy and the relay, same origin, on the default port (https://aegis.test: Host and Origin without a port, as on 443; the browser's resolver maps aegis.test to the operator proxy's test port) and on the non-default port https://aegis.test:$IROPORT"
+if [ "${BSTATE:-unconfigured}" = run ]; then
+  RBRUN=$(mktemp -d /tmp/aegis-browser-relay.XXXXXX); cp "$HERE/browser-identity.mjs" "$RBRUN/"; chown -R "$BUSER:" "$RBRUN"; chmod 0700 "$RBRUN"
+  rbrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
+      --reset-env env HOME="$RBRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
+  RSPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+  step rbrowser "$BROOT/node/bin/node" "$RBRUN/browser-identity.mjs" "https://aegis.test" "127.0.0.1:$IROPORT" "$RSPKI" "$EXE"
+  step rbrowser "$BROOT/node/bin/node" "$RBRUN/browser-identity.mjs" "https://aegis.test:$IROPORT" "127.0.0.1" "$RSPKI" "$EXE"
+  step rbrowser find "$RBRUN" -mindepth 1 -delete
+  step rmdir "$RBRUN"
+  unset -f rbrowser
+else
+  note "NOT RUN: the browser runtime of section 38 (AEGIS_TEST_BROWSER_ROOT/USER) is not available in this run"
+  step '~' false
+fi
 note "(R4) AC-31: the client address is the one the operator proxy appended; forged headers have no effect"
 step irc 127.0.0.3 spoof --user nobody-relay-spoof
 step same_value "sign-in-failed event address / operator-appended client" "$(event_address "$IRH" "$IRP" sign-in-failed)" 127.0.0.3
@@ -329,16 +374,29 @@ step DR -f "$SCR/identity-source-relay.yaml" up -d --no-deps --force-recreate --
 step irc 127.0.0.2 source --expect allowed --user nobody-relay-a --jar admin-recovered
 step irc 127.0.0.5 source --expect denied --user nobody-relay-b --jar admin-recovered
 step cr start
+note "(R8a) DEC-074 D-4 with a live session: relay ranges removed, the session is not honoured (401), credential and factor operations get 503 without side effects, a sign-out without CSRF is refused; ranges restored, the same session is honoured again (unavailability deletes nothing)"
+step ident_set "$IRH" AEGIS_RELAY_TRUSTED_CIDRS -
+step cr start
+step public_identity_keys "$IROPORT" unavailable
+FP8=$(identity_fp "$IRH" "$IRP")
+step irc 127.0.0.2 unavailable --jar admin-recovered --keep-session
+step same_value "identity state before / after the unavailable matrix with a live session" "$FP8" "$(identity_fp "$IRH" "$IRP")"
+step ident_set "$IRH" AEGIS_RELAY_TRUSTED_CIDRS "$ING_R"
+step cr start
+step public_identity_keys "$IROPORT" available
+step irc 127.0.0.2 probe --jar admin-recovered --expect 200 --n 2
 note "(R8) AC-22: absolute expiry (12 h) with a controlled registry clock deletes the session"
 SR=$(session_sha "$IRS" admin-recovered)
 step expire "$IRH" "$IRP" "$IRS" admin-recovered absolute
 step irc 127.0.0.2 probe --jar admin-recovered --expect 401 --n 2
 step row_gone "$IRH" "$IRP" "$SR"
-note "(R9) Relay ranges removed again: identity unavailable, the stored session is not honoured"
+note "(R9) Relay ranges removed again: identity unavailable; the expired session's cookie gets 401, a sign-out without CSRF is refused and a CSRF-checked sign-out answers 204 and clears the cookie (DEC-074 D-4; sign-out of a live session while unavailable: identity_tests/test_proxy_peer.py)"
 step ident_set "$IRH" AEGIS_RELAY_TRUSTED_CIDRS -
 step cr start
 step public_identity_keys "$IROPORT" unavailable
-step irc 127.0.0.2 unavailable
+FP9=$(identity_fp "$IRH" "$IRP")
+step irc 127.0.0.2 unavailable --jar admin-recovered
+step same_value "identity state before / after the unavailable matrix with an existing session cookie" "$FP9" "$(identity_fp "$IRH" "$IRP")"
 step ipsql "$IRH" "$IRP" "select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1"
 step canary_scan "$IRH" "$IRP" "$IRS"
 

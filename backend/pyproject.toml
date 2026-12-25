@@ -61,12 +61,15 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 "identity_tests/**" = ["S101", "S603"]
 # Generated Django migrations (reviewed): Django's class-attribute conventions.
 "identity/migrations/**" = ["RUF012"]
+"identity_sessionproof/migrations/**" = ["RUF012"]
 
 [tool.mypy]
 python_version = "3.14"
 strict = true
 mypy_path = ["src", "."]
-files = ["src", "tests", "apidev", "schema_tests", "identity", "identity_tests"]
+files = [
+    "src", "tests", "apidev", "schema_tests", "identity", "identity_tests", "identity_sessionproof",
+]
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 
 [[tool.mypy.overrides]]

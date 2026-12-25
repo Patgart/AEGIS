@@ -12,11 +12,12 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
 import pytest
-from django.contrib.sessions.models import Session
+from django.conf import settings
 from django.db import connection
 
 from identity import signin, totp
@@ -45,6 +46,11 @@ from identity_tests.support import (
 )
 
 pytestmark = pytest.mark.usefixtures("fresh_state", "key_ring")
+
+
+def session_store(key: str | None = None) -> Any:
+    """A store of the configured engine (the legacy database engine or the F-095 proof)."""
+    return import_module(settings.SESSION_ENGINE).SessionStore(key)
 
 
 def problem_code(response: Any) -> str:
@@ -113,7 +119,7 @@ def test_setup_token_response_matches_the_draft_and_keeps_internals_server_side(
     assert parity_errors("/api/v1/setup/token", "post", started) == []
     assert set(started.json()) == {"context_expires_at", "totp"}
     shown = started.json()["totp"]["secret"]
-    stored = Session.objects.get().get_decoded()["identity.setup"]
+    stored = session_store(browser.session_key())["identity.setup"]
     assert set(stored) == {"token_version", "expires_at", "nonce", "sealed_totp"}
     assert shown not in str(stored) and token not in str(stored)
 
@@ -352,7 +358,7 @@ def test_idle_expiry_deletes_the_session(admin: Admin, view_clock: Clock) -> Non
     expired = browser.get("/api/v1/session")
     assert expired.status_code == 401 and problem_code(expired) == "unauthenticated"
     assert not SessionRecord.objects.exists()
-    assert not Session.objects.filter(session_key=key).exists()
+    assert not session_store().exists(key or "")
     assert SecurityEvent.objects.filter(action="session-expired").count() == 1
 
 
@@ -391,9 +397,7 @@ def test_sign_out_revokes_registry_and_session_row(admin: Admin, view_clock: Clo
     assert unprotected.status_code == 403 and problem_code(unprotected) == "csrf-failed"
     out = browser.send("DELETE", "/api/v1/session")
     assert out.status_code == 204 and parity_errors("/api/v1/session", "delete", out) == []
-    assert (
-        not SessionRecord.objects.exists() and not Session.objects.filter(session_key=key).exists()
-    )
+    assert not SessionRecord.objects.exists() and not session_store().exists(key or "")
     assert copy.get("/api/v1/session").status_code == 401
     again = Browser("192.0.2.56").send("DELETE", "/api/v1/session")
     assert again.status_code == 204  # idempotent without a session
@@ -632,7 +636,8 @@ def test_i2_secrets_appear_nowhere(view_clock: Clock, caplog: pytest.LogCaptureF
     canaries += admin.recovery_codes
     logs = "\n".join(r.getMessage() for r in caplog.records)
     stored = database_text()
-    sessions = "\n".join(str(s.get_decoded()) for s in Session.objects.all())
+    store = session_store()
+    sessions = "\n".join(str(store.decode(s.session_data)) for s in store.model.objects.all())
     events = "\n".join(str(e) + e.target for e in SecurityEvent.objects.all())
     for canary in canaries:
         assert canary not in logs and canary not in stored and canary not in sessions

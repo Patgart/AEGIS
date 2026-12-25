@@ -162,6 +162,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
         "409": { $ref: "#/components/responses/SetupRefused" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/TooManyAttempts" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
@@ -209,6 +210,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
         "409": { $ref: "#/components/responses/SetupRefused" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/TooManyAttempts" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
@@ -222,7 +224,7 @@ paths:
         Admission first reserves a slot on the context (5 per context), then on the client
         address and the account (ADR-034 D6 r3); a refused code takes no account slot. A TOTP
         code completes sign-in (session rotated). A recovery code is consumed once and
-        restricts the session to TOTP re-enrolment (`next: enrol-totp`). A completed sign-in
+        restricts the session to TOTP re-enrolment (`next: enrol_totp`). A completed sign-in
         changes no admission state.
       security: []
       x-aegis-pre-auth: true
@@ -254,6 +256,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/InvalidCredentials" }
         "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/TooManyAttempts" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
@@ -281,6 +284,7 @@ paths:
               example: { secret: JBSWY3DPEHPK3PXPSYNTHETIC, uri: "otpauth://totp/AEGIS:admin?secret=JBSWY3DPEHPK3PXPSYNTHETIC&issuer=AEGIS" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/ForbiddenUnsafe" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/session/totp/confirm:
@@ -317,6 +321,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/ForbiddenUnsafe" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/TooManyAttempts" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
@@ -381,6 +386,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/InvalidCredentials" }
         "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/TooManyAttempts" }
         "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
@@ -403,6 +409,7 @@ paths:
           headers:
             X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
         "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/jobs:
     get:
@@ -972,6 +979,25 @@ components:
                   - pointer: "#/query/cursor"
                     code: cursor-expired
                     detail: Request the first page again.
+    UnsupportedMediaType:
+      description: >-
+        The request has a non-empty body whose media type is not application/json
+        (unsupported-media-type, DEC-074 D-1; ADR-014: plain HTML forms cannot reach the API).
+        Checked after identity availability, the session requirement and the CSRF conditions
+        and before the body is parsed. A request with an empty body passes this check
+        whatever its declared type, also on operations without a request body.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+        Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: urn:aegis:problem:unsupported-media-type
+            title: Unsupported media type
+            status: 415
+            code: unsupported-media-type
+            request_id: 01JFSYNTHETIC0000000000000
     Unauthenticated:
       description: >-
         No valid session. The browser interface shows the sign-in page. Other clients sign
