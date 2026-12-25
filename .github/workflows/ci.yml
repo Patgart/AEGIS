@@ -274,7 +274,9 @@ jobs:
     # Disposable official PostgreSQL service with synthetic data only. Two-connection
     # contention tests for the cancellation idempotency contract (ADR-014 rev. 4).
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Job budget only (no step, assertion or retry changes): PO-008 added the adopted-store tests
+    # and five ordered P-8 runs per case; one PR run at 1ec7c78 was cancelled at 25 minutes.
+    timeout-minutes: 35
     services:
       postgres:
         # Same official image and digest as the deployment baseline (deploy/bundle/compose.yaml).
