@@ -6,7 +6,7 @@
 | Initial baseline date | 2026-12-14 |
 | Owner | Product Owner (PO) |
 | Technical contributor | Developer (DEV) |
-| Status | Discovery authorised; technical approvals pending |
+| Status | Implementation underway with revision-specific approvals |
 
 ## 1. Purpose and authority
 
@@ -206,6 +206,17 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-002 Accepted for functionality.** ADR-005/033, DEC-028/053/057. Accept the verified Compose, proxy, controlled migration, update and recovery behaviours. No candidate or image approval. Keep the two failing F-076 checks and both OpenSSL copies under WP-010. Require exact-build evidence, known misses and fresh scans. F-018 still belongs only to WP-075 commit and v1.0.
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
+
+### DEC-075 — Isolated session store adoption
+
+PO · 2026-12-25T15:48:00Z · WP-004 · DEV-096 `2f94714b22e872af900d069b3bcf6c085fb79220e1806707f6a7b683922b0582`, submitted `39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9`. [PO-007](AGENT_COORDINATION.md#coord-20261225-po-007--session-proof-review). [Proposal](https://github.com/Patgart/AEGIS/blob/39d37eba6871a082328a5cc111d28e3af735c9ae8bca73043d33741abff9c7a9/docs/architecture/wp-004-evidence/po006/session-store-proposal.md) under ADR-034 D5. Applies only to synchronous isolated identity and its disposable deployment.
+
+1. P-1 approve E for Django-generated random session keys. Use the existing SHA-256 registry representation for lookup and retain framework generation, signing, expiry, rotation and concurrent deletion semantics. No raw bearer row or fallback. A keyed index would add key distribution and rotation without a demonstrated need for these random identifiers. Reject using this design for passwords or short codes. Protect payloads and backups separately.
+2. P-2 invalidate all sessions during a quiesced transition. No conversion. Require fresh authentication. Rollback must prevent reuse of old state and must never silently select the raw store.
+3. P-3 require invalidation on every restore before serving, including recovery from a pre-update dump. The restored-cookie positive control proves this is necessary. Fail closed on interruption or error and allow safe retry. Approve the aegisctl requirement only. Production wiring, operator recovery and rollback need separate review.
+4. P-4 authorise an additive identity migration and explicit engine-aware reset and revoke in isolation only. Use the next unused migration number, preserve history and verify the manifest. Remove temporary signal reliance. No product migration, activation, K1 policy change, revision 6 lock or new dependency. DEV records this scope in ADR-034.
+
+DEC-060 has zero applicable Critical and zero High after the scoped proof correction. DEC-066 prioritises WP-004 as the sole stream. WP-005 implementation still lacks integrated identity. No release or risk exception.
 
 ### DEC-074 — Isolated identity contract and session protection
 
