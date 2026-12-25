@@ -34,6 +34,8 @@ Disposable probes for [ADR-034 (draft)](../../adr/ADR-034-local-identity-enrolme
 
 **Isolated proxy verification (DEV-068, COORD-20261222-PO-021).** Exact Caddy peer per address family before the client header is read, deterministic edge allocation with collision refusal, the `caddy adapt` guard for integrated and relay mode, wrong/missing peer, forged header, direct access, restart/upgrade and health, with before (pre-PO-021 code) and after runs of a disposable Compose fixture: [proxy-peer/README.md](proxy-peer/README.md).
 
+**Isolated identity integration (DEV-095, COORD-20261225-PO-004).** The internal identity package behind the real Caddy, Gunicorn and PostgreSQL in disposable integrated and relay installations (test-only release `fidentity`, suite section 88): operation matrix against the revision 6 draft, acceptance criteria, discrepancies for PO decision and recovery limits. [po004/README.md](po004/README.md). Submitted for PO review; not accepted.
+
 Probe host: the DEV cloud container (Docker 29, linux/amd64). DEV-040 probes ran at merge `6d956ef`; DEV-041 probes ran at merge `43c701b` plus the probe files and again in CI at tested revision `91623ff` (CI run 50661687712: `backend-postgres` job 156325696998, `k1-probe` jobs 156325696321 amd64 and 156325696760 arm64). The submitted revision is posted on PR #3. Ruff format/check and ShellCheck 0.9.0 (`-S warning`) pass on the probe files.
 
 Not verified by these probes: IPv6, Django request handling (the migration probe covers the graph only), browser flows, the real `aegisctl` recovery and repair commands (P-9 models them; C-12 to C-12c PLANNED), more than one app replica, operator proxies other than nginx, and any product code (none exists for WP-004).

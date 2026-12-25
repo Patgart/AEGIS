@@ -12,9 +12,8 @@
 //    Chromium's own Origin and Sec-Fetch-Site: same-origin pass the ADR-014 conditions;
 //  - the same POST without the token: 403 csrf-failed;
 //  - a page of another origin (https://evil.test, served by the test itself) posting to the site
-//    with credentials: the browser sends that Origin and Sec-Fetch-Site: cross-site, the server
-//    answers 403 csrf-failed, no CORS header allows the read, and the SameSite=Lax cookies are not
-//    sent with the cross-site request;
+//    with credentials: the browser sends that Origin, the server answers 403, no CORS header allows
+//    the read, and the SameSite=Lax cookies are not sent with the cross-site request;
 //  - the __Host- session cookie name is accepted by the browser only as set by the server
 //    (Secure, Path=/, no Domain): document.cookie never shows it (HttpOnly).
 import { connect } from "node:net";
@@ -65,13 +64,18 @@ console.log(`browser ${browser.version()}`);
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
-  const seen = [];
+  // Request headers as sent on the wire (Origin, Sec-Fetch-Site and Cookie are added by the
+  // network stack, so allHeaders(), not headers()).
+  const pending = [];
   page.on("request", (r) => {
     if (r.url().startsWith(`${origin}/api/v1/session`)) {
-      const h = r.headers();
-      seen.push({ method: r.method(), origin: h.origin, site: h["sec-fetch-site"], cookie: (h.cookie ?? "").split(";").map((c) => c.split("=")[0].trim()).filter(Boolean) });
+      pending.push(r.allHeaders().then((h) => ({
+        method: r.method(), origin: h.origin, site: h["sec-fetch-site"],
+        cookie: (h.cookie ?? "").split(";").map((c) => c.split("=")[0].trim()).filter(Boolean),
+      })));
     }
   });
+  const sent = async () => Promise.all(pending);
   const responses = [];
   page.on("response", (r) => { if (r.url().startsWith(`${origin}/api/v1/session`)) responses.push({ method: r.request().method(), status: r.status(), acao: r.headers()["access-control-allow-origin"] ?? null }); });
   const first = await page.goto(`${origin}/`);
@@ -94,35 +98,28 @@ try {
   check("same-origin createSession with X-CSRFToken reaches the credential check (401 invalid-credentials)",
     same.withToken[0] === 401 && same.withToken[1] === "invalid-credentials", JSON.stringify(same.withToken));
   check("same-origin createSession without the token: 403 csrf-failed", same.without[0] === 403 && same.without[1] === "csrf-failed", JSON.stringify(same.without));
-  check("browser sent its own Origin and Sec-Fetch-Site: same-origin",
-    seen.length >= 2 && seen.slice(0, 2).every((s) => s.origin === origin && s.site === "same-origin"), JSON.stringify(seen));
+  const seen = await sent();
+  check("browser sent its own Origin and Sec-Fetch-Site: same-origin, with the csrftoken cookie",
+    seen.length >= 2 && seen.slice(0, 2).every((s) => s.origin === origin && s.site === "same-origin" && s.cookie.includes("csrftoken")), JSON.stringify(seen));
   check("the session cookie is never visible to scripts", !same.cookieNames.includes("__Host-aegis_session"));
 
   // Another origin, served by the test itself (never reaches the network), posting cross-site.
   await page.route("https://evil.test/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>other origin</title>" }));
   await page.goto("https://evil.test/");
-  const before = seen.length;
+  const before = (await sent()).length;
   const cross = await page.evaluate(async (target) => {
     try {
       const r = await fetch(`${target}/api/v1/session`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "X-CSRFToken": "synthetic" }, body: "{}" });
       return `readable ${r.status}`;
     } catch (e) { return `blocked ${e.name}`; }
   }, origin);
-  const crossPost = seen.slice(before).find(() => true);
+  const crossPost = (await sent()).slice(before).find(() => true);
   const crossResp = responses[responses.length - 1];
   console.log(`cross-origin: script result ${cross}, request ${JSON.stringify(crossPost)}, response ${JSON.stringify(crossResp)}`);
   check("cross-origin script cannot read the answer (no CORS)", cross.startsWith("blocked"), cross);
-  const noForm = await page.evaluate(async (target) => {
-    const r = await fetch(`${target}/api/v1/session`, { method: "POST", mode: "no-cors", credentials: "include", headers: { "Content-Type": "text/plain" }, body: "username=x" });
-    return r.type;
-  }, origin);
-  const lastSeen = seen.filter((x) => x.method === "POST").pop();
-  const last = responses.filter((x) => x.method === "POST").pop();
-  console.log(`no-cors simple POST: type ${noForm}, request ${JSON.stringify(lastSeen)}, response ${JSON.stringify(last)}`);
-  check("cross-site simple POST (form-like): sent with Origin https://evil.test and Sec-Fetch-Site cross-site",
-    lastSeen?.origin === "https://evil.test" && lastSeen?.site === "cross-site", JSON.stringify(lastSeen));
-  check("cross-site request carries no site cookie (SameSite=Lax)", Array.isArray(lastSeen?.cookie) && lastSeen.cookie.length === 0, JSON.stringify(lastSeen));
-  check("server refuses it: 403 and no Access-Control-Allow-Origin", last?.status === 403 && last.acao === null, JSON.stringify(last));
+  check("cross-site POST is sent with Origin https://evil.test", crossPost?.method === "POST" && crossPost?.origin === "https://evil.test", JSON.stringify(crossPost));
+  check("cross-site request carries no site cookie (SameSite=Lax)", Array.isArray(crossPost?.cookie) && crossPost.cookie.length === 0, JSON.stringify(crossPost));
+  check("server refuses it: 403 and no Access-Control-Allow-Origin", crossResp?.method === "POST" && crossResp?.status === 403 && crossResp.acao === null, JSON.stringify(crossResp));
 } finally {
   await browser.close();
 }

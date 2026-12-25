@@ -60,8 +60,8 @@ implementation and evidence, human owner where AGENTS.md section 6 reserves the 
 
 | Criterion | WP (state) | Evidence | Gap | Owner |
 |---|---|---|---|---|
-| AC-ADM-001 secure first-start enrolment | WP-004 (In Progress) | I1 accepted at `c2ea8625300d…`: [i1 evidence](wp-004-evidence/i1/README.md), enrolment race probe and tests | Browser wizard and product route (O1) | DEV, PO (O1 decision) |
-| AC-ADM-002 local accounts, TOTP, sessions, emergency administrator | WP-004 | I2 `392da3b207f7…`, I3a `9e2abc18e0e7…`, I3c (accepted in isolation); [i2](wp-004-evidence/i2/README.md), [i3a](wp-004-evidence/i3a/README.md), [i3c](wp-004-evidence/i3c/README.md) | O1 exposure, `aegisctl` operator commands | DEV, PO |
+| AC-ADM-001 secure first-start enrolment | WP-004 (In Progress) | I1 accepted at `c2ea8625300d…`: [i1 evidence](wp-004-evidence/i1/README.md), enrolment race probe and tests Isolated integration over HTTPS on the packaged stack (test-only release `fidentity`, suite section 88) submitted in DEV-095 for PO review: [po004](wp-004-evidence/po004/README.md). | Browser wizard and product route (O1) | DEV, PO (O1 decision) |
+| AC-ADM-002 local accounts, TOTP, sessions, emergency administrator | WP-004 | I2 `392da3b207f7…`, I3a `9e2abc18e0e7…`, I3c (accepted in isolation); [i2](wp-004-evidence/i2/README.md), [i3a](wp-004-evidence/i3a/README.md), [i3c](wp-004-evidence/i3c/README.md) Isolated integration over HTTPS on the packaged stack (test-only release `fidentity`, suite section 88) submitted in DEV-095 for PO review: [po004](wp-004-evidence/po004/README.md). | O1 exposure, `aegisctl` operator commands | DEV, PO |
 | AC-ADM-004 RBAC and domain-group scope | WP-005 (Ready, design only) | [WP-005 design](WP-005-permission-design.md) | No implementation; negative permission matrix not executed | DEV after design approval |
 | AC-ADM-005 service accounts and token revocation | WP-005 | Design only (same) | As above | DEV |
 | AC-ADM-008 full, database, configuration backup; encrypted; fresh-installation restore | WP-009 (Changes Requested, discovery) | [WP-009 discovery](WP-009-backup-discovery.md), [manifest rules and E1 evidence](wp-009-evidence/README.md) with D12 custody and decryption quarantine modelled (F-072, DEV-073); in-installation recovery `cmd_recover` in suite sections `55`, `65`, `66` | No backup command, encryption (D3: age selected, delivery H host binary chosen for design in DEC-063, not installed) or fresh-installation restore; F-077 bounded counts modelled (DEV-077) | DEV after design approval (PO) |
@@ -72,7 +72,7 @@ implementation and evidence, human owner where AGENTS.md section 6 reserves the 
 | AC-ADM-016 integrated or existing proxy, custom certificates, optional ACME | WP-002 | Suite `70-relay-mode`, `75-internal-ca`, `80-acme-local-ca`, `85-ipv6` at `c636a21` | Formal review; public ACME policy gated | PO |
 | AC-ADM-018 i18n, appearance, navigation | WP-003 (Ready for Review) | [WP-003 design](WP-003-shell-and-api-design.md); frontend tests in CI; suite `38-packaged-preview` | Formal review | PO |
 | AC-ADM-019 audit events | WP-006 (Proposed) | [WP-006 inventory](WP-006-audit-inventory.md), [controls proposal](WP-006-audit-controls-proposal.md); identity security events (I2–I3) | Shared audit service | DEV |
-| AC-ADM-020 source-IP restriction and login rate limit | WP-004 | I3b accepted at `4150fff9a53b…` ([i3b](wp-004-evidence/i3b/README.md)); D7 peer verification submitted in DEV-068, Changes Requested (F-073), corrected in DEV-071: one validated edge allocation, private ranges, unambiguous header guard ([proxy-peer](wp-004-evidence/proxy-peer/README.md)) | Installer wiring (O1) | DEV, PO |
+| AC-ADM-020 source-IP restriction and login rate limit | WP-004 | I3b accepted at `4150fff9a53b…` ([i3b](wp-004-evidence/i3b/README.md)); D7 peer verification submitted in DEV-068, Changes Requested (F-073), corrected in DEV-071: one validated edge allocation, private ranges, unambiguous header guard ([proxy-peer](wp-004-evidence/proxy-peer/README.md)) Isolated integration over HTTPS on the packaged stack (test-only release `fidentity`, suite section 88) submitted in DEV-095 for PO review: [po004](wp-004-evidence/po004/README.md). | Installer wiring (O1) | DEV, PO |
 | AC-ADM-021 encrypted integration credentials, protected report data, key recovery | WP-006 | K1 sealing in identity (I2), key ring reset (I3c); [K1 runtime](wp-004-evidence/k1-runtime/README.md) | Integration credential store; key recovery in backups (WP-009) | DEV |
 | AC-ADM-022 outbound allowlists, restricted network | WP-007 | DEC-032 policy and N-1..N-10 fixtures (WP-007 inventory); no-egress checks in suite `35` and `85` (`route-check.py`) | Product destination validation | DEV |
 | AC-CORE-012 versioned REST API, pagination, errors, jobs | WP-003 | Contract revision 5 checks in CI (`backend checks`), [WP-003 design](WP-003-shell-and-api-design.md); suite `37-api-preview` | Formal review; revision 6 lock pending (WP-004) | PO |
@@ -148,6 +148,24 @@ Requested by [COORD-20261224-PO-006](../../project/AGENT_COORDINATION.md#coord-2
 | Applicability, app image | Present as dependencies of Debian `libpq5` (Dockerfile, ADR-005); loaded with libpq. The app sets `gssencmode=disable` and the database offers only SCRAM-SHA-256 for host connections (`--auth-host=scram-sha-256`), so the app's libpq takes no GSSAPI path in the shipped configuration. Not dismissed: the libraries are loaded, and the vulnerable function is unknown. |
 | Applicability, PostgreSQL | **Reachable before authentication from the internal `backend` network.** `postgres` links `libgssapi_krb5`/`libkrb5`, and the pinned image answers an unauthenticated GSSENCRequest with `G` (GSSAPI encryption accepted for negotiation) while it refuses SSL (`N`), probed on a disposable local container of the same digest. Only the app and the one-shot migration job are on that network (internal, no published port), so the exposure is to a compromised app or migration container, not to clients. Whether the flaw is in the GSSAPI acceptor path cannot be assessed until the advisory is published. |
 | Project position | Open, below the SEC-009 gate (scanner Unknown); recorded beside G-6/G-7; no DEV disposition; PO to assign severity when the advisory is public. |
+
+#### G-7 addendum: SQLite Medium deltas of the Grype database of 2026-12-25 (DEV-095)
+
+Requested by [COORD-20261225-PO-004](../../project/AGENT_COORDINATION.md) item 4. Itemised in
+[dev-095.md](deploy-accounting/dev-095.md) from the section 90 reports of the push runs before and
+after the database change (identical on amd64 and arm64). No disposition is added and no gate
+changes (SEC-009 gates on Critical and High; these are Medium). Caddy matches (curl, 15 High and 3
+Medium) stay with F-018/WP-075 and are not repeated here.
+
+| Item | Record |
+|---|---|
+| Advisories | CVE-2026-159502 (stack exhaustion through a crafted database file with nested views), CVE-2026-159503 (session extension changeset over-read), CVE-2026-159504 (FTS5 out-of-bounds read; needs SQL execution). Medium, `not-fixed`. |
+| Package and version | Debian `libsqlite3-0` 3.46.1-7+deb13u2 (trixie); Debian tracker: trixie vulnerable, fixed in forky/sid 3.55.0-1. |
+| Where matched | App image reports (`app-image`, `app-candidate`, `app-control`, `app-k1-control`) and the pinned PostgreSQL image (`image-db`). |
+| Applicability, app image | Present as a Debian dependency (`liblastlog2-2`) and through Python's optional `_sqlite3` module. AEGIS uses PostgreSQL only; no AEGIS code imports `sqlite3`; no process of the running app maps `libsqlite3` (`/proc/*/maps`, fidentity app, local section 88 run). |
+| Applicability, PostgreSQL | The server binaries do not link `libsqlite3`; only `gpg` and `lslogins` do (ldd over the pinned image), neither run by AEGIS. |
+| Retest trigger | A Debian trixie `sqlite3` fix (rebuilt base or PostgreSQL image), a new Grype database, or a repin. |
+| Project position | Open, below the SEC-009 gate; recorded; no DEV disposition. |
 | Retest trigger | A Debian `krb5` update for trixie (DSA/DLA or a trixie point release), a severity or description in the NVD, Debian or Red Hat record, a new pinned PostgreSQL digest or app base image, or a change to libpq connection options or `pg_hba` methods. Then re-run deploy sections 90/95 and this probe. |
 | Inventory impact of PO-006 | None: the O1 proxy integration adds no package, image, dependency or layer; the bundle gains `aegis_edge.py` and two Caddy snippets (AEGIS code, AGPL-3.0-only). |
 

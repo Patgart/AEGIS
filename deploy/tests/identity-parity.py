@@ -26,7 +26,6 @@ documented below for PO decision (KNOWN).
 from __future__ import annotations
 
 import json
-
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -169,8 +168,15 @@ def main() -> int:
     missing = [op_id for op_id, _ in draft.ops.values() if op_id not in by_op and op_id not in JOBS]
     unknown = {k: v for k, v in problems.items() if k not in KNOWN}
     lines = ["# Identity operation matrix (revision 6 draft vs. observed HTTPS responses)", ""]
-    lines.append(f"{len(observations)} observed responses. Draft operations without observation: {', '.join(missing) or 'none'} (jobs out of scope).")
-    lines += ["", "| Operation | Method and path | Observed status (count) | Parity errors | Cases |", "|---|---|---|---|---|"]
+    lines.append(
+        f"{len(observations)} observed responses. Draft operations without observation: "
+        f"{', '.join(missing) or 'none'} (jobs out of scope)."
+    )
+    lines += [
+        "",
+        "| Operation | Method and path | Observed status (count) | Parity errors | Cases |",
+        "|---|---|---|---|---|",
+    ]
     for (method, path), (op_id, _) in sorted(draft.ops.items(), key=lambda kv: kv[1][0]):
         if op_id in JOBS:
             continue
@@ -192,7 +198,10 @@ def main() -> int:
     text = "\n".join(lines) + "\n"
     Path(sys.argv[3]).write_text(text)
     print(text)
-    print(f"identity parity: {len(observations)} responses, missing operations {missing or 'none'}, undocumented parity errors {len(unknown)}")
+    print(
+        f"identity parity: {len(observations)} responses, missing operations {missing or 'none'}, "
+        f"undocumented parity errors {len(unknown)}"
+    )
     return 1 if missing or unknown else 0
 
 

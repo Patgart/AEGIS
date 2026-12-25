@@ -130,3 +130,45 @@ platform).
 
 Next upstream trigger: an official PostgreSQL image with `gosu` rebuilt on a fixed Go toolchain and a
 Caddy release built with a fixed Go toolchain; the next survey is at the PO's direction.
+
+## 7. Survey after the Grype database change (PO-004 item 4, DEV-095)
+
+PO-004 asked for a refreshed official digest survey because the scanner database changed (Grype DB
+built **2026-12-25T06:20:05Z**, schema v6.1.11). Run
+[51780024197](https://github.com/Patgart/AEGIS/actions/runs/51780024197) (`workflow_dispatch` on
+`claude/project-thread-phgq1p` at `482863c`): amd64 job 160077074954 and arm64 job 160077074716,
+both completed. Summaries: [amd64](logs/survey-482863c-amd64/summary.md),
+[arm64](logs/survey-482863c-arm64/summary.md); platform manifests and the exact outstanding lists for
+the tags behind the current pins in `logs/survey-482863c-<arch>/`.
+
+| Role | Tag (current index) | Undisposed Critical/High (amd64/arm64) | Change from 23 Dec | Fixable Critical/High | Gate |
+|---|---|---|---|---|---|
+| db | `postgres:18-trixie@sha256:5bf055c7…` | 155 / 155 | +3 | 38 | fail |
+| db | `postgres:18-bookworm@sha256:d010eedf…` | 168 / 168 | +2 | 38 | fail |
+| db | `postgres:18-alpine@sha256:8b91ad9f…` | 48 / 48 | 0 | 48 | fail |
+| db | `postgres:19-trixie@sha256:a3b48114…` | 155 / 155 | +3 | 38 | fail |
+| db | `postgres:19-bookworm@sha256:4883da92…` | 168 / 168 | +2 | 38 | fail |
+| db | `postgres:19-alpine@sha256:6b82e2d3…` | 48 / 48 | 0 | 48 | fail |
+| proxy | `caddy:2@sha256:ba5419d52b77…` (= Compose pin) | 57 / 57 | +15 | 42 | fail |
+| proxy | `caddy:2-alpine@sha256:003a9780…` | 58 / 58 | +15 | 42 | fail |
+| proxy-init | `busybox:1.37@sha256:5b0da975d434…` (= Compose pin) | 0 / 0 | 0 | 0 | pass |
+| proxy-init | `busybox:1.38` (all variants) | 3 / 3 | 0 | 0 | fail |
+
+Every platform manifest file is byte-identical to the 23 December survey on both platforms, so no
+upstream image was rebuilt; all count changes come from the scanner database. Exact deltas in the
+outstanding lists (`diff` of the sorted 9351f24 and 482863c lists, identical on both platforms):
+
+- `postgres:18-trixie` +3 High: CVE-2026-120664 in `libssl3t64`, `openssl` and
+  `openssl-provider-legacy` 3.5.10-1~deb13u1 (deb, `wont-fix`). This is the same advisory that has
+  failed the app-image gate since the database of 2026-12-23 (WP-010 G-7, DEC-063); the
+  22 December database used by the previous survey did not have it. No new advisory.
+- `caddy:2` +15 High: curl 8.23.0-r0 (apk, fix unknown): CVE-2026-111483, -111484, -111878,
+  -111950 … -111954, -115528, -115529, -124332, -124334, -124335, -125700, -125701. The same 15
+  appear in the deployment suite's section 90 scan of the pinned Caddy image (DEV-095 accounting).
+  AEGIS does not run curl in the proxy container (no health check uses it). Tracked under
+  F-018/WP-075; no disposition.
+
+**Result: no PostgreSQL or Caddy candidate passes on either platform; F-018 stays open, nothing is
+re-pinned and no disposition is added.** Retest triggers: an Alpine curl fix in a rebuilt Caddy
+image, a Debian trixie OpenSSL or SQLite fix in a rebuilt PostgreSQL image, or the next Grype
+database change, at the PO's direction.

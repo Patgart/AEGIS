@@ -4,6 +4,9 @@
 # releases (fixtures/app) on top of it, each as its own image and signed release directory.
 # Every release is format aegis-release/1 (DEC-057): the app image and the product bundle, whose
 # runtime images are the official pins of deploy/bundle/compose.yaml.
+# fidentity (PO-004, test only) adds the identity app (backend/identity, backend/apidev) to the product
+# image under a test-only settings module and URL configuration, with a scratch copy of the bundle that
+# passes the client-address attestation and a synthetic key ring to the app; see fixtures/identity.
 # Usage: build-fixture-releases.sh <product-image> <new-out-dir> <signing-key> [--development]
 #   AEGIS_TEST_FDBPIN_DB_REF  the official PostgreSQL reference fdbpin pins instead of the product's
 #                             (default: FDBPIN_DB_REF below)

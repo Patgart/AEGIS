@@ -1,0 +1,178 @@
+### 00-local — started 2026-12-25T11:57:40Z
+[2026-12-25T11:57:40Z] exit=0 expected==0 ok :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS test synthetic server CA -keyout /tmp/lt/w88/scratch/server-ca.key -out /tmp/lt/w88/scratch/server-ca.pem
+[2026-12-25T11:57:40Z] exit=0 expected==0 ok :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=aegis.test -keyout /tmp/lt/w88/scratch/server.key -out /tmp/lt/w88/scratch/server.csr
+[2026-12-25T11:57:40Z] exit=0 expected==0 ok :: openssl x509 -req -in /tmp/lt/w88/scratch/server.csr -CA /tmp/lt/w88/scratch/server-ca.pem -CAkey /tmp/lt/w88/scratch/server-ca.key -CAcreateserial -days 2 -extfile /tmp/lt/w88/scratch/server.ext -out /tmp/lt/w88/scratch/server.pem
+### 88-identity-integration — started 2026-12-25T11:57:40Z
+# WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + fixture settings (test-only URL configuration, 19-migration manifest); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are.
+# (I1) Integrated installation of the normal product release by the real installer
+[2026-12-25T11:57:40Z] exit=0 expected==0 ok :: ci init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w88/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8460 --project lt88identi --ipv4-edge 10.174.120.0/24
+[2026-12-25T11:57:40Z] exit=0 expected==0 ok :: ci release-add /tmp/fx4/0.1.0.dev0
+[2026-12-25T11:57:42Z] exit=0 expected==0 ok :: ci release-add /tmp/fx4/fidentity
+[2026-12-25T11:57:44Z] exit=0 expected==0 ok :: ci install 0.1.0.dev0
+# (I1) Normal build: revision 5 metadata is public, every identity and protected route is 404, readiness has no identity member
+[2026-12-25T11:57:55Z] exit=0 expected==0 ok :: meta_rev5 8460
+[2026-12-25T11:57:55Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session GET 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session POST 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session DELETE 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/auth/csrf GET 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/setup GET 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/setup/token POST 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/setup/complete POST 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session/second_factor POST 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session/totp POST 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session/totp/confirm POST 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/jobs GET 404
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: no_identity_readyz 8460
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: docker inspect lt88identi-app-1 --format product app: image {{.Config.Image}} cmd {{json .Config.Cmd}} settings {{range .Config.Env}}{{if eq (slice . 0 7) "DJANGO_"}}{{.}}{{end}}{{end}}
+# (I2) Disposable upgrade to fidentity through aegisctl update (backup, locked migration, release gate). Key ring first (throwaway)
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: id_ring /tmp/lt/w88/home-identi
+[2026-12-25T11:57:56Z] exit=0 expected==0 ok :: ci update fidentity
+[2026-12-25T11:58:14Z] exit=0 expected==0 ok :: ci status
+[2026-12-25T11:58:14Z] exit=0 expected==0 ok :: docker inspect lt88identi-app-1 --format fixture app: fixture={{index .Config.Labels "org.aegis.test-fixture"}} version={{index .Config.Labels "org.opencontainers.image.version"}} cmd {{json .Config.Cmd}}
+# (I2) AC-60: the applied plan equals the fixture manifest (19 names), migration state clean; ownership and privileges as ADR-034
+[2026-12-25T11:58:14Z] exit=0 expected==0 ok :: DI run --rm -T --no-deps app python /app/manage.py migration_status
+[2026-12-25T11:58:15Z] exit=0 expected==0 ok :: applied_19 /tmp/lt/w88/home-identi lt88identi
+[2026-12-25T11:58:16Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identi lt88identi select tableowner || ' ' || count(*) from pg_tables where schemaname = 'aegis' and tablename like 'identity\_%' group by tableowner
+[2026-12-25T11:58:16Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identi lt88identi select string_agg(distinct privilege_type, ',' order by privilege_type) from information_schema.role_table_grants where grantee = 'aegis_app' and table_schema = 'aegis' and table_name like 'identity\_%'
+[2026-12-25T11:58:16Z] exit=0 expected==0 ok :: app_dml_only /tmp/lt/w88/home-identi lt88identi
+# (I2) AC-61 / AC-01: after the upgrade setup is open with no token and no account; only the pre-auth operations answer
+[2026-12-25T11:58:16Z] exit=0 expected==0 ok :: enrol_open DI
+[2026-12-25T11:58:17Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identi lt88identi select state || ' token_version=' || token_version || ' digest=' || coalesce(token_sha256, '-') || ' accounts=' || (select count(*) from aegis.identity_account) from aegis.identity_enrolmentstate
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/session GET 401
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: status_at 8460 /api/v1/jobs GET 404
+# (I2) Readiness: public answer without peers or counter; loopback answer names the installer's planned peer
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: public_identity_keys 8460 available
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: inner_readyz lt88identi
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: app_edge_env lt88identi
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: peer_is_caddy lt88identi
+# (I3) Setup token issued by digest; clients on the ingress network (one container per address)
+[2026-12-25T11:58:18Z] exit=0 expected==0 ok :: id_issue DI /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:19Z] exit=0 expected==0 ok :: idc_start lt88identi life lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi rv lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi rc lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi thr1 lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi thr2 lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi thr3 lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi spoof lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:20Z] exit=0 expected==0 ok :: idc_start lt88identi srca lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:21Z] exit=0 expected==0 ok :: idc_start lt88identi srcb lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+[2026-12-25T11:58:21Z] exit=0 expected==0 ok :: idc life preauth --expect-setup open
+[2026-12-25T11:58:21Z] exit=0 expected==0 ok :: idc life setup-refusals
+# (I3) AC-03: 16 setup contexts from one address, then 16 concurrent completions from another (exactly one administrator)
+[2026-12-25T11:58:22Z] exit=0 expected==0 ok :: idc rv setup-contexts --n 16
+[2026-12-25T11:58:24Z] exit=0 expected==0 ok :: idc rc setup-race
+[2026-12-25T11:58:26Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identi lt88identi select 'accounts=' || (select count(*) from aegis.identity_account) || ' enrolment=' || state || ' digest=' || coalesce(token_sha256, '-') || ' completed-events=' || (select count(*) from aegis.identity_securityevent where action = 'enrolment-completed') from aegis.identity_enrolmentstate
+[2026-12-25T11:58:26Z] exit=0 expected==0 ok :: one_account /tmp/lt/w88/home-identi lt88identi
+# (I3) AC-05: setup closed, a new issue refused (exit 3), still closed after an app restart
+[2026-12-25T11:58:26Z] exit=3 expected==3 ok :: id_issue DI /tmp/lt/w88/scratch/identity-state setup-token-reissue
+[2026-12-25T11:58:27Z] exit=0 expected==0 ok :: docker restart lt88identi-app-1
+[2026-12-25T11:58:28Z] exit=0 expected==0 ok :: wait_healthy lt88identi-app-1
+[2026-12-25T11:58:32Z] exit=0 expected==0 ok :: idc life after-setup
+# (I4) Session lifecycle over HTTPS: rotation, restricted levels, TOTP re-enrolment with revocation, refusals, replay, sign-out
+[2026-12-25T11:58:32Z] exit=0 expected==0 ok :: idc life lifecycle
+# (I4) AC-25: the signed-out cookie gets 401 on every request (two gunicorn workers)
+[2026-12-25T11:58:35Z] exit=0 expected==0 ok :: idc life probe --jar admin-s1-signed-out --expect 401 --n 12
+[2026-12-25T11:58:36Z] exit=0 expected==0 ok :: idc life probe --jar admin-s3 --expect 200 --n 4
+# (I5) D8 source policy (test overlay: AEGIS_ADMIN_SOURCE_CIDRS = client srca/32): srca reaches admission, srcb gets 403 before admission; admission state unchanged by the refusal
+[2026-12-25T11:58:36Z] exit=0 expected==0 ok :: echo srca 172.20.0.10 srcb 172.20.0.11
+[2026-12-25T11:58:36Z] exit=0 expected==0 ok :: DI -f /tmp/lt/w88/scratch/identity-source.yaml up -d --no-deps --force-recreate --wait app
+[2026-12-25T11:58:40Z] exit=0 expected==0 ok :: public_identity_keys 8460 available
+[2026-12-25T11:58:41Z] exit=0 expected==0 ok :: idc srca source --expect allowed --user nobody-source-a
+[2026-12-25T11:58:41Z] exit=0 expected==0 ok :: idc srcb source --expect denied --user nobody-source-b --jar admin-s3
+[2026-12-25T11:58:42Z] exit=0 expected==0 ok :: same_value admission fingerprint before/after the refusal 6483c7490dbb8dd7 6483c7490dbb8dd7
+[2026-12-25T11:58:42Z] exit=0 expected==0 ok :: idc srca source --expect allowed --user nobody-source-a --jar admin-s3
+# (I5) Invalid source policy refuses start-up (wildcard)
+[2026-12-25T11:58:42Z] exit=1 expected=!0 ok :: DI -f /tmp/lt/w88/scratch/identity-badsource.yaml up -d --no-deps --force-recreate --wait --wait-timeout 60 app
+[2026-12-25T11:58:51Z] exit=0 expected==0 ok :: log_has lt88identi-app-1 AEGIS_ADMIN_SOURCE_CIDRS
+# (I5) A wrong attestation (relay-trusted in integrated mode) refuses start-up
+[2026-12-25T11:58:51Z] exit=1 expected=!0 ok :: DI -f /tmp/lt/w88/scratch/identity-badattest.yaml up -d --no-deps --force-recreate --wait --wait-timeout 60 app
+[2026-12-25T11:58:59Z] exit=0 expected==0 ok :: log_has lt88identi-app-1 AEGIS_CLIENT_ADDRESS
+# (I5) aegisctl start restores the release's own configuration
+[2026-12-25T11:58:59Z] exit=0 expected==0 ok :: ci start
+[2026-12-25T11:59:06Z] exit=0 expected==0 ok :: public_identity_keys 8460 available
+# (I6) AC-10/11/12/16: admission over HTTPS (unknown accounts, so the administrator's budget is untouched)
+[2026-12-25T11:59:06Z] exit=0 expected==0 ok :: idc thr1 throttle-account --user nobody-throttle-1 --n 10
+[2026-12-25T11:59:09Z] exit=0 expected==0 ok :: idc thr2 throttle-address --n 30
+[2026-12-25T11:59:18Z] exit=0 expected==0 ok :: idc thr3 throttle-concurrent --user nobody-throttle-3 --n 20 --limit 10
+# (I6b) Real browser, same origin (F-035 isolation as section 38: unprivileged account, Chromium sandbox on, server key pinned by SPKI): Chromium's own Origin and Sec-Fetch-Site pass, a cross-site page is refused
+[2026-12-25T11:59:20Z] exit=0 expected==0 ok :: idbrowser /tmp/lt/broot/node/bin/node /tmp/aegis-browser-ident.V8P1S9/browser-identity.mjs https://aegis.test:8460 127.0.0.1 hCy8/Y9+87ea1E5ZTAW3eZrfNgwF6rdvTgkDlEeP+4w= /opt/pw-browsers/chromium-1243/chrome-linux64/chrome
+[2026-12-25T11:59:21Z] exit=0 expected==0 ok :: idbrowser find /tmp/aegis-browser-ident.V8P1S9 -mindepth 1 -delete
+[2026-12-25T11:59:21Z] exit=0 expected==0 ok :: rmdir /tmp/aegis-browser-ident.V8P1S9
+# (I7) AC-30: integrated, the client address is the TCP peer; forged forwarding headers have no effect
+[2026-12-25T11:59:21Z] exit=0 expected==0 ok :: idc spoof spoof --user nobody-spoof
+[2026-12-25T11:59:21Z] exit=0 expected==0 ok :: same_value sign-in-failed event address / client container address 172.20.0.9 172.20.0.9
+# (I7) D7 exact peer: requests from another address on the edge network are refused without reading the header
+[2026-12-25T11:59:21Z] exit=0 expected==0 ok :: direct_peer lt88identi
+[2026-12-25T11:59:22Z] exit=0 expected==0 ok :: peer_counter lt88identi
+# (I8) AC-22: idle expiry (last activity 31 minutes back) deletes the session row; the cookie gets 401
+[2026-12-25T11:59:22Z] exit=0 expected==0 ok :: expire /tmp/lt/w88/home-identi lt88identi /tmp/lt/w88/scratch/identity-state admin-s3 idle
+[2026-12-25T11:59:23Z] exit=0 expected==0 ok :: idc life probe --jar admin-s3 --expect 401 --n 2
+[2026-12-25T11:59:23Z] exit=0 expected==0 ok :: row_gone /tmp/lt/w88/home-identi lt88identi b744682e4786c4a08db5edb268e63837e5659c92d72288791e279e22bdb1db23
+# (I9) AC-51/AC-50: bounded security events of this run; no secret in logs, inspect output, process environment, database dump or home
+[2026-12-25T11:59:23Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identi lt88identi select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1
+[2026-12-25T11:59:23Z] exit=0 expected==0 ok :: canary_scan /tmp/lt/w88/home-identi lt88identi /tmp/lt/w88/scratch/identity-state
+# (I10) Recovery limits (AC-60, DEC-070): an update back to the product release stops writers and captures a backup, then the locked migration refuses the 19 applied identity migrations the product does not know; the release gate allows only the previous release (fidentity), which is restarted. No schema change; going back to the product means restoring the pre-update backup (aegisctl recover only serves an open update)
+[2026-12-25T11:59:23Z] exit=2 expected=!0 ok :: ci update 0.1.0.dev0
+[2026-12-25T11:59:46Z] exit=0 expected==0 ok :: ci status
+[2026-12-25T11:59:46Z] exit=0 expected==0 ok :: public_identity_keys 8460 available
+[2026-12-25T11:59:46Z] exit=0 expected==0 ok :: bash -c ls -l '/tmp/lt/w88/home-identi/evidence'
+# (R1) Relay installation without validated operator ranges, then the upgrade (AC-61: identity unavailable)
+[2026-12-25T11:59:47Z] exit=0 expected==0 ok :: cr init --site aegis.test --proxy-mode relay --tls-mode files --trusted-signers /tmp/lt/w88/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8461 --project lt88identr --ipv4-edge 10.174.121.0/24
+[2026-12-25T11:59:47Z] exit=0 expected==0 ok :: cr relay-credentials /tmp/lt/w88/scratch/operator-credentials-ident --days 2
+[2026-12-25T11:59:47Z] exit=0 expected==0 ok :: cr release-add /tmp/fx4/0.1.0.dev0
+[2026-12-25T11:59:50Z] exit=0 expected==0 ok :: cr release-add /tmp/fx4/fidentity
+[2026-12-25T11:59:52Z] exit=0 expected==0 ok :: cr install 0.1.0.dev0
+[2026-12-25T12:00:04Z] exit=0 expected==0 ok :: docker run -d --name lt88identr-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:uid=101,gid=101 -v /tmp/lt/w88/scratch/operator-fixture-ident:/fixture:ro --entrypoint nginx nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de -c /fixture/nginx.conf -g daemon off;
+[2026-12-25T12:00:06Z] exit=0 expected==0 ok :: status_at 9461 /api/v1/session GET 404
+[2026-12-25T12:00:06Z] exit=0 expected==0 ok :: id_ring /tmp/lt/w88/home-identr
+[2026-12-25T12:00:06Z] exit=0 expected==0 ok :: cr update fidentity
+[2026-12-25T12:00:24Z] exit=0 expected==0 ok :: public_identity_keys 9461 unavailable
+[2026-12-25T12:00:24Z] exit=0 expected==0 ok :: readyz_reason 9461
+[2026-12-25T12:00:24Z] exit=0 expected==0 ok :: enrol_open DR
+[2026-12-25T12:00:26Z] exit=0 expected==0 ok :: idc_start lt88identr host host /tmp/lt/w88/scratch/identity-state-relay
+[2026-12-25T12:00:26Z] exit=0 expected==0 ok :: irc 127.0.0.2 unavailable
+# (R2) AC-33/34 and C-9: TLS to the relay port needs the operator certificate
+[2026-12-25T12:00:26Z] exit=56 expected=!0 ok :: curl -sS --noproxy * --cacert /tmp/lt/w88/scratch/server-ca.pem --resolve aegis.test:8461:127.0.0.1 -o /dev/null https://aegis.test:8461/readyz
+# (R3) Relay with the validated operator range (the ingress subnet Caddy sees the operator proxy from): identity available
+[2026-12-25T12:00:26Z] exit=0 expected==0 ok :: ident_set /tmp/lt/w88/home-identr AEGIS_RELAY_TRUSTED_CIDRS 172.23.0.0/16
+[2026-12-25T12:00:26Z] exit=0 expected==0 ok :: cr start
+[2026-12-25T12:00:33Z] exit=0 expected==0 ok :: cr proxy-check
+[2026-12-25T12:00:35Z] exit=0 expected==0 ok :: public_identity_keys 9461 available
+[2026-12-25T12:00:35Z] exit=0 expected==0 ok :: id_issue DR /tmp/lt/w88/scratch/identity-state-relay
+[2026-12-25T12:00:36Z] exit=0 expected==0 ok :: irc 127.0.0.2 preauth --expect-setup open
+[2026-12-25T12:00:37Z] exit=0 expected==0 ok :: irc 127.0.0.2 setup-single
+[2026-12-25T12:00:37Z] exit=0 expected==0 ok :: irc 127.0.0.2 login-csrf
+# (R4) AC-31: the client address is the one the operator proxy appended; forged headers have no effect
+[2026-12-25T12:00:37Z] exit=0 expected==0 ok :: irc 127.0.0.3 spoof --user nobody-relay-spoof
+[2026-12-25T12:00:38Z] exit=0 expected==0 ok :: same_value sign-in-failed event address / operator-appended client 127.0.0.3 127.0.0.3
+# (R5) AC-13: 8 concurrent wrong codes on one password-verified context; at most 5 are checked
+[2026-12-25T12:00:38Z] exit=0 expected==0 ok :: irc 127.0.0.4 context-race --n 8
+[2026-12-25T12:00:38Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identr lt88identr select 'pending contexts with attempts: ' || coalesce(string_agg(attempts::text, ','), 'none') from aegis.identity_pendingsecondfactor
+# (R6) AC-40/23: recovery code, restricted session, re-enrolment
+[2026-12-25T12:00:38Z] exit=0 expected==0 ok :: irc 127.0.0.4 recovery-code
+[2026-12-25T12:00:39Z] exit=0 expected==0 ok :: recovery_rows /tmp/lt/w88/home-identr lt88identr
+# (R7) D8 in relay mode: AEGIS_ADMIN_SOURCE_CIDRS=127.0.0.2/32 (the operator-appended addresses)
+[2026-12-25T12:00:39Z] exit=0 expected==0 ok :: DR -f /tmp/lt/w88/scratch/identity-source-relay.yaml up -d --no-deps --force-recreate --wait app
+[2026-12-25T12:00:43Z] exit=0 expected==0 ok :: irc 127.0.0.2 source --expect allowed --user nobody-relay-a --jar admin-recovered
+[2026-12-25T12:00:44Z] exit=0 expected==0 ok :: irc 127.0.0.5 source --expect denied --user nobody-relay-b --jar admin-recovered
+[2026-12-25T12:00:44Z] exit=0 expected==0 ok :: cr start
+# (R8) AC-22: absolute expiry (12 h) with a controlled registry clock deletes the session
+[2026-12-25T12:00:51Z] exit=0 expected==0 ok :: expire /tmp/lt/w88/home-identr lt88identr /tmp/lt/w88/scratch/identity-state-relay admin-recovered absolute
+[2026-12-25T12:00:51Z] exit=0 expected==0 ok :: irc 127.0.0.2 probe --jar admin-recovered --expect 401 --n 2
+[2026-12-25T12:00:51Z] exit=0 expected==0 ok :: row_gone /tmp/lt/w88/home-identr lt88identr a8f11543f2673e589a9079c4ad90241ca7249e007ac9ca52272c7c6054f0f6f6
+# (R9) Relay ranges removed again: identity unavailable, the stored session is not honoured
+[2026-12-25T12:00:51Z] exit=0 expected==0 ok :: ident_set /tmp/lt/w88/home-identr AEGIS_RELAY_TRUSTED_CIDRS -
+[2026-12-25T12:00:51Z] exit=0 expected==0 ok :: cr start
+[2026-12-25T12:00:58Z] exit=0 expected==0 ok :: public_identity_keys 9461 unavailable
+[2026-12-25T12:00:58Z] exit=0 expected==0 ok :: irc 127.0.0.2 unavailable
+[2026-12-25T12:00:58Z] exit=0 expected==0 ok :: ipsql /tmp/lt/w88/home-identr lt88identr select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1
+[2026-12-25T12:00:58Z] exit=0 expected==0 ok :: canary_scan /tmp/lt/w88/home-identr lt88identr /tmp/lt/w88/scratch/identity-state-relay
+# (P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)
+[2026-12-25T12:00:59Z] exit=0 expected==0 ok :: uv run --project /home/user/AEGIS/backend --locked python -I /home/user/AEGIS/deploy/tests/identity-parity.py /tmp/lt/w88/scratch/identity-observations.jsonl /home/user/AEGIS/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml /tmp/lt/l88/88-identity-matrix.md
+[2026-12-25T12:01:00Z] exit=0 expected==0 ok :: docker rm -f lt88identr-idc-host lt88identr-operator-proxy
+# Teardown of both identity installations (their own networks by recorded ID)
+[2026-12-25T12:01:00Z] exit=0 expected==0 ok :: DI --profile jobs down -v --remove-orphans
+[2026-12-25T12:01:01Z] exit=0 expected==0 ok :: DR --profile jobs down -v --remove-orphans
+[2026-12-25T12:01:02Z] exit=0 expected==0 ok :: net_rm /tmp/lt/w88/home-identi
+[2026-12-25T12:01:02Z] exit=0 expected==0 ok :: net_rm /tmp/lt/w88/home-identr
+MISMATCHES:

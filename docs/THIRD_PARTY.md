@@ -79,7 +79,7 @@ From [`docs/installation/deployment.md` section 1](installation/deployment.md#1-
 | K1 test environment | cryptography 51.0.1, cffi 2.1.1, pycparser 3.12 (DR-19 hashes) | Identity tests | [`backend/identity_tests/k1-requirements.txt`](../backend/identity_tests/k1-requirements.txt) |
 | Node.js / npm | 26.15.0 (SHA-256 checked) / 11.21.3 | Frontend build and tests | `.github/workflows/ci.yml`, `frontend/package.json` `engines` |
 | Frontend dev packages | 237 locked packages (Vite 8.4.4, Vitest 5.1.2, TypeScript 6.0.3, ESLint 10.17.0, typescript-eslint 8.76.0, jsdom 31.3.0, Testing Library) | Build, lint, tests | `frontend/package-lock.json`; licences mostly MIT, also Apache-2.0, MPL-2.0, ISC, BSD, BlueOak-1.0.0, CC-BY-4.0 (data) |
-| Playwright | 1.66.1 (playwright, playwright-core) | Screenshot checks in suite section 38 | [`deploy/tests/browser/package-lock.json`](../deploy/tests/browser/package-lock.json) |
+| Playwright | 1.66.1 (playwright, playwright-core) | Screenshot checks in suite section 38; same-origin identity check in section 88 (DEV-095) | [`deploy/tests/browser/package-lock.json`](../deploy/tests/browser/package-lock.json) |
 | Chrome Headless Shell | 161.0.8219.4 (SHA-256 per architecture) | Browser for Playwright | [`deploy/tests/browser/chromium.lock`](../deploy/tests/browser/chromium.lock) |
 | Syft | `anchore/syft@sha256:e97e20b6…` | SBOM generation | [`deploy/security/scanners.env`](../deploy/security/scanners.env) |
 | Grype | `anchore/grype@sha256:66158370…` (database downloaded per run; date in each report) | Vulnerability scan | same |

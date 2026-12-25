@@ -2124,6 +2124,12 @@ step ce proxy-check
 step DE down -v --remove-orphans
 step net_rm "$HE"
 
+section 88-identity-integration
+# WP-004 isolated identity integration (COORD-20261225-PO-004): the test-only release fidentity in two
+# disposable installations (integrated, relay); see deploy/tests/identity-integration.sh.
+# shellcheck source=deploy/tests/identity-integration.sh
+. "$HERE/identity-integration.sh"
+
 if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
 section 90-sbom-and-scan
 note "Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox"
@@ -2450,7 +2456,7 @@ note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq ${PROJECT}identi ${PROJECT}identr; do docker rm -f \$p-n2probe \$p-intruder \$p-operator-proxy 2>/dev/null; docker ps -aq --filter name=^\$p-idc- | xargs -r docker rm -f; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
@@ -2524,7 +2530,7 @@ step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filte
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq; do docker rm -f \$p-n2probe \$p-intruder 2>/dev/null; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq ${PROJECT}identi ${PROJECT}identr; do docker rm -f \$p-n2probe \$p-intruder \$p-operator-proxy 2>/dev/null; docker ps -aq --filter name=^\$p-idc- | xargs -r docker rm -f; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 for f in "$LOGS"/[0-9][0-9]-*.log; do

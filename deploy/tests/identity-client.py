@@ -113,10 +113,6 @@ class Authenticator:
                 return hotp(b32(self.secret), step)
             time.sleep(30 - time.time() % 30 + 0.2)
 
-    def replay(self) -> str:
-        assert self.last is not None
-        return hotp(b32(self.secret), self.last)
-
 
 # --- HTTPS ----------------------------------------------------------------------------------
 
@@ -170,7 +166,7 @@ class Client:
         body: Any = None,
         *,
         csrf: bool = True,
-        origin: str | None | bool = True,
+        origin: str | bool | None = True,
         referer: str | None = None,
         headers: dict[str, str] | None = None,
         content_type: str = "application/json",
@@ -211,7 +207,10 @@ class Client:
             parsed: SimpleCookie[str] = SimpleCookie()
             parsed.load(value)
             for morsel in parsed.values():
-                attrs = {k: (morsel[k] if morsel[k] != "" else False) for k in ("path", "domain", "max-age", "expires", "samesite")}
+                attrs = {
+                    k: (morsel[k] if morsel[k] != "" else False)
+                    for k in ("path", "domain", "max-age", "expires", "samesite")
+                }
                 low = value.lower()
                 attrs["secure"] = "; secure" in low
                 attrs["httponly"] = "; httponly" in low
@@ -238,7 +237,21 @@ class Client:
             "body": parsed_body,
             "elapsed_ms": round(elapsed * 1000),
             "local": conn.local,
-            "sent": {k: v for k, v in hdrs.items() if k in ("Origin", "Referer", "Sec-Fetch-Site", "X-Forwarded-For", "X-Aegis-Client-Ip", "Forwarded", "X-Real-IP", "Content-Type")},
+            "sent": {
+                k: v
+                for k, v in hdrs.items()
+                if k
+                in (
+                    "Origin",
+                    "Referer",
+                    "Sec-Fetch-Site",
+                    "X-Forwarded-For",
+                    "X-Aegis-Client-Ip",
+                    "Forwarded",
+                    "X-Real-IP",
+                    "Content-Type",
+                )
+            },
             "at": round(started, 3),
         }
         self.ctx.record(obs)
@@ -369,7 +382,12 @@ def load_jar(ctx: Context, name: str) -> dict[str, str]:
 def preauth(ctx: Context, args: argparse.Namespace) -> None:
     c = Client(ctx, "preauth")
     meta = c.send("meta", "GET", "/api/v1/meta")
-    expect("getApiMeta 200 with the revision 5 body", meta["status"] == 200 and meta["body"] == {"api_version": "1", "supported_versions": ["1"], "deprecated_versions": []}, meta["body"])
+    expect(
+        "getApiMeta 200 with the revision 5 body",
+        meta["status"] == 200
+        and meta["body"] == {"api_version": "1", "supported_versions": ["1"], "deprecated_versions": []},
+        meta["body"],
+    )
     got = c.send("csrf", "GET", "/api/v1/auth/csrf")
     expect("getAuthCsrf 200 with a token", got["status"] == 200 and bool((got["body"] or {}).get("csrf_token")))
     expect("getAuthCsrf sets the csrftoken cookie", any(k["name"] == "csrftoken" for k in got["cookies"]))
@@ -391,41 +409,135 @@ def setup_refusals(ctx: Context, args: argparse.Namespace) -> None:
     good = token(ctx)
     c = Client(ctx, "refusals")
     path = "/api/v1/setup/token"
-    problem(c.send("no-csrf-header", "POST", path, {"token": good}, csrf=False), 403, "csrf-failed", "verifySetupToken without X-CSRFToken")
-    problem(c.send("wrong-origin", "POST", path, {"token": good}, origin="https://evil.example"), 403, "csrf-failed", "verifySetupToken with a foreign Origin")
-    problem(c.send("http-origin", "POST", path, {"token": good}, origin=f"http://{HOST}:{ctx.port}"), 403, "csrf-failed", "verifySetupToken with an http Origin")
-    problem(c.send("no-origin-no-referer", "POST", path, {"token": good}, origin=None), 403, "csrf-failed", "verifySetupToken without Origin and Referer")
-    problem(c.send("cross-site-fetch", "POST", path, {"token": good}, headers={"Sec-Fetch-Site": "cross-site"}), 403, "csrf-failed", "verifySetupToken with Sec-Fetch-Site cross-site")
+    problem(
+        c.send("no-csrf-header", "POST", path, {"token": good}, csrf=False),
+        403,
+        "csrf-failed",
+        "verifySetupToken without X-CSRFToken",
+    )
+    problem(
+        c.send("wrong-origin", "POST", path, {"token": good}, origin="https://evil.example"),
+        403,
+        "csrf-failed",
+        "verifySetupToken with a foreign Origin",
+    )
+    problem(
+        c.send("http-origin", "POST", path, {"token": good}, origin=f"http://{HOST}:{ctx.port}"),
+        403,
+        "csrf-failed",
+        "verifySetupToken with an http Origin",
+    )
+    problem(
+        c.send("no-origin-no-referer", "POST", path, {"token": good}, origin=None),
+        403,
+        "csrf-failed",
+        "verifySetupToken without Origin and Referer",
+    )
+    problem(
+        c.send("cross-site-fetch", "POST", path, {"token": good}, headers={"Sec-Fetch-Site": "cross-site"}),
+        403,
+        "csrf-failed",
+        "verifySetupToken with Sec-Fetch-Site cross-site",
+    )
     bad_csrf = Client(ctx, "refusals-badcsrf", c.jar)
     bad_csrf.csrf, bad_csrf.csrf_cookie = "A" * 64, c.jar.get("csrftoken")
-    problem(bad_csrf.send("wrong-csrf-token", "POST", path, {"token": good}), 403, "csrf-failed", "verifySetupToken with a wrong CSRF token")
+    problem(
+        bad_csrf.send("wrong-csrf-token", "POST", path, {"token": good}),
+        403,
+        "csrf-failed",
+        "verifySetupToken with a wrong CSRF token",
+    )
     # Precedence: CSRF before body validation, body before the token check.
-    problem(c.send("precedence-csrf-before-body", "POST", path, {"nope": 1}, csrf=False), 403, "csrf-failed", "CSRF failure wins over an invalid body")
-    problem(c.send("unknown-member", "POST", path, {"token": good, "extra": 1}), 400, "validation-error", "verifySetupToken with an unknown member")
+    problem(
+        c.send("precedence-csrf-before-body", "POST", path, {"nope": 1}, csrf=False),
+        403,
+        "csrf-failed",
+        "CSRF failure wins over an invalid body",
+    )
+    problem(
+        c.send("unknown-member", "POST", path, {"token": good, "extra": 1}),
+        400,
+        "validation-error",
+        "verifySetupToken with an unknown member",
+    )
     problem(c.send("missing-token", "POST", path, {}), 400, "validation-error", "verifySetupToken without token")
-    problem(c.send("not-json", "POST", path, raw=b"token=x", content_type="application/x-www-form-urlencoded"), 415, "unsupported-media-type", "verifySetupToken form body")
-    problem(c.send("wrong-token", "POST", path, {"token": "SYNTHETIC-WRONG-TOKEN-0000"}), 409, "setup-unavailable", "verifySetupToken with a wrong token")
-    referer = c.send("referer-only", "POST", path, {"token": "SYNTHETIC-WRONG-TOKEN-0001"}, origin=None, referer=f"{ctx.origin}/setup")
-    problem(referer, 409, "setup-unavailable", "HTTPS Referer on the trusted origin passes CSRF (then the wrong token is refused)")
+    problem(
+        c.send("not-json", "POST", path, raw=b"token=x", content_type="application/x-www-form-urlencoded"),
+        415,
+        "unsupported-media-type",
+        "verifySetupToken form body",
+    )
+    problem(
+        c.send("wrong-token", "POST", path, {"token": "SYNTHETIC-WRONG-TOKEN-0000"}),
+        409,
+        "setup-unavailable",
+        "verifySetupToken with a wrong token",
+    )
+    referer = c.send(
+        "referer-only",
+        "POST",
+        path,
+        {"token": "SYNTHETIC-WRONG-TOKEN-0001"},
+        origin=None,
+        referer=f"{ctx.origin}/setup",
+    )
+    problem(
+        referer,
+        409,
+        "setup-unavailable",
+        "HTTPS Referer on the trusted origin passes CSRF (then the wrong token is refused)",
+    )
     # completeSetup without a context, then with a real context and refused inputs.
     complete = "/api/v1/setup/complete"
     body = {**ADMIN, "password": "synthetic-passphrase-refusals-0001", "totp_code": "000000"}
-    problem(c.send("complete-no-context", "POST", complete, body), 409, "setup-unavailable", "completeSetup without a setup context")
+    problem(
+        c.send("complete-no-context", "POST", complete, body),
+        409,
+        "setup-unavailable",
+        "completeSetup without a setup context",
+    )
     ok = c.send("verify-for-refusals", "POST", path, {"token": good})
     expect("verifySetupToken with the current token 200", ok["status"] == 200, ok["status"])
     if ok["status"] != 200:
         return
     secret = ok["body"]["totp"]["secret"]
     ctx.canary(secret, "totp-secret")
-    expect("setup context rotates the session cookie", any(k["name"] == "__Host-aegis_session" and not k["deleted"] for k in ok["cookies"]))
+    expect(
+        "setup context rotates the session cookie",
+        any(k["name"] == "__Host-aegis_session" and not k["deleted"] for k in ok["cookies"]),
+    )
     auth = Authenticator(secret)
-    wrong = c.send("complete-wrong-code", "POST", complete, {**body, "totp_code": "000001" if auth.code() != "000001" else "000002"})
-    expect("completeSetup with a wrong code: 400 totp-code-invalid", wrong["status"] == 400 and "totp-code-invalid" in field_codes(wrong), (wrong["status"], field_codes(wrong)))
+    wrong = c.send(
+        "complete-wrong-code",
+        "POST",
+        complete,
+        {**body, "totp_code": "000001" if auth.code() != "000001" else "000002"},
+    )
+    expect(
+        "completeSetup with a wrong code: 400 totp-code-invalid",
+        wrong["status"] == 400 and "totp-code-invalid" in field_codes(wrong),
+        (wrong["status"], field_codes(wrong)),
+    )
     weak = c.send("complete-weak-password", "POST", complete, {**body, "password": "short", "totp_code": auth.code()})
-    expect("completeSetup with a short password: 400 validation-error", weak["status"] == 400 and code_of(weak) == "validation-error", (weak["status"], field_codes(weak)))
-    common = c.send("complete-common-password", "POST", complete, {**body, "password": "password1234", "totp_code": auth.code()})
-    expect("completeSetup with a common password: 400 validation-error", common["status"] == 400, (common["status"], field_codes(common)))
-    problem(c.send("complete-no-csrf", "POST", complete, body, csrf=False), 403, "csrf-failed", "completeSetup without X-CSRFToken")
+    expect(
+        "completeSetup with a short password: 400 validation-error",
+        weak["status"] == 400 and code_of(weak) == "validation-error",
+        (weak["status"], field_codes(weak)),
+    )
+    common = c.send(
+        "complete-common-password", "POST", complete, {**body, "password": "password1234", "totp_code": auth.code()}
+    )
+    expect(
+        "completeSetup with a common password: 400 validation-error",
+        common["status"] == 400,
+        (common["status"], field_codes(common)),
+    )
+    problem(
+        c.send("complete-no-csrf", "POST", complete, body, csrf=False),
+        403,
+        "csrf-failed",
+        "completeSetup without X-CSRFToken",
+    )
 
 
 def setup_contexts(ctx: Context, args: argparse.Namespace) -> None:
@@ -465,7 +577,11 @@ def setup_race(ctx: Context, args: argparse.Namespace) -> None:
     statuses = sorted(r["status"] for r in results.values())
     winners = [i for i, r in results.items() if r["status"] == 201]
     expect(f"{len(clients)} concurrent completions: exactly one 201", len(winners) == 1, statuses)
-    expect("every other completion: 409 setup-unavailable", all(code_of(r) == "setup-unavailable" for i, r in results.items() if i not in winners), statuses)
+    expect(
+        "every other completion: 409 setup-unavailable",
+        all(code_of(r) == "setup-unavailable" for i, r in results.items() if i not in winners),
+        statuses,
+    )
     if len(winners) == 1:
         w = winners[0]
         body = results[w]["body"]
@@ -473,7 +589,14 @@ def setup_race(ctx: Context, args: argparse.Namespace) -> None:
         for code in body["recovery_codes"]:
             ctx.canary(code, "recovery-code")
         save_jar(ctx, "admin-s1", clients[w])
-        ctx.remember(admin={"password": password, "secret": contexts[w], "recovery_codes": body["recovery_codes"], "last_step": step_now() - 1})
+        ctx.remember(
+            admin={
+                "password": password,
+                "secret": contexts[w],
+                "recovery_codes": body["recovery_codes"],
+                "last_step": step_now() - 1,
+            }
+        )
 
 
 def setup_single(ctx: Context, args: argparse.Namespace) -> None:
@@ -487,19 +610,33 @@ def setup_single(ctx: Context, args: argparse.Namespace) -> None:
     password = "synthetic-relay-" + base64.b32encode(os.urandom(10)).decode().lower()
     ctx.canary(password, "password")
     auth = Authenticator(secret)
-    done = c.send("complete", "POST", "/api/v1/setup/complete", {**ADMIN, "password": password, "totp_code": auth.code()})
+    done = c.send(
+        "complete", "POST", "/api/v1/setup/complete", {**ADMIN, "password": password, "totp_code": auth.code()}
+    )
     if expect("completeSetup 201", done["status"] == 201, done["status"]):
         for code in done["body"]["recovery_codes"]:
             ctx.canary(code, "recovery-code")
         save_jar(ctx, "admin-s1", c)
-        ctx.remember(admin={"password": password, "secret": secret, "recovery_codes": done["body"]["recovery_codes"], "last_step": auth.last})
+        ctx.remember(
+            admin={
+                "password": password,
+                "secret": secret,
+                "recovery_codes": done["body"]["recovery_codes"],
+                "last_step": auth.last,
+            }
+        )
 
 
 def after_setup(ctx: Context, args: argparse.Namespace) -> None:
     good = token(ctx)
     c = Client(ctx, "after")
     problem(c.send("setup-state", "GET", "/api/v1/setup"), 404, "setup-unavailable", "getSetupState after completion")
-    problem(c.send("token-replay", "POST", "/api/v1/setup/token", {"token": good}), 409, "setup-unavailable", "the consumed token is refused (replay)")
+    problem(
+        c.send("token-replay", "POST", "/api/v1/setup/token", {"token": good}),
+        409,
+        "setup-unavailable",
+        "the consumed token is refused (replay)",
+    )
 
 
 def admin_auth(ctx: Context) -> tuple[dict[str, Any], Authenticator]:
@@ -509,10 +646,20 @@ def admin_auth(ctx: Context) -> tuple[dict[str, Any], Authenticator]:
 
 def sign_in(ctx: Context, name: str, admin: dict[str, Any], auth: Authenticator, case: str) -> Client:
     c = Client(ctx, name)
-    pw = c.send(f"{case}/password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]})
-    expect(f"{case}: createSession 200 next second_factor", pw["status"] == 200 and (pw["body"] or {}).get("next") == "second_factor", pw["status"])
+    pw = c.send(
+        f"{case}/password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]}
+    )
+    expect(
+        f"{case}: createSession 200 next second_factor",
+        pw["status"] == 200 and (pw["body"] or {}).get("next") == "second_factor",
+        pw["status"],
+    )
     sf = c.send(f"{case}/totp", "POST", "/api/v1/session/second_factor", {"totp_code": auth.code()})
-    expect(f"{case}: verifySessionSecondFactor 200 next done", sf["status"] == 200 and (sf["body"] or {}).get("next") == "done", sf["status"])
+    expect(
+        f"{case}: verifySessionSecondFactor 200 next done",
+        sf["status"] == 200 and (sf["body"] or {}).get("next") == "done",
+        sf["status"],
+    )
     return c
 
 
@@ -520,27 +667,56 @@ def lifecycle(ctx: Context, args: argparse.Namespace) -> None:
     admin, auth = admin_auth(ctx)
     s1 = Client(ctx, "s1", load_jar(ctx, "admin-s1"))
     got = s1.send("s1-session", "GET", "/api/v1/session")
-    expect("getCurrentSession 200 with the setup session", got["status"] == 200 and got["body"]["principal"]["display_name"] == ADMIN["display_name"], got["status"])
+    expect(
+        "getCurrentSession 200 with the setup session",
+        got["status"] == 200 and got["body"]["principal"]["display_name"] == ADMIN["display_name"],
+        got["status"],
+    )
     ctx.canary(got["body"].get("csrf_token", "") if got["status"] == 200 else "", "csrf-token")
     # A second session (S2) of the same account: sign-in with password and TOTP.
     s2 = Client(ctx, "s2")
     s2.ensure_csrf("s2")
     pre = s2.session_cookie()
-    pw = s2.send("s2-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]})
-    expect("createSession 200 next second_factor", pw["status"] == 200 and pw["body"].get("next") == "second_factor", pw["body"])
+    pw = s2.send(
+        "s2-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]}
+    )
+    expect(
+        "createSession 200 next second_factor",
+        pw["status"] == 200 and pw["body"].get("next") == "second_factor",
+        pw["body"],
+    )
     mid = s2.session_cookie()
     expect("password step rotates the session key", mid is not None and mid != pre)
     restricted = Client(ctx, "s2-mid", s2.jar)
-    problem(restricted.send("password-verified-session-get", "GET", "/api/v1/session"), 401, "unauthenticated", "password-verified session cannot read the session")
-    problem(restricted.send("password-verified-totp-start", "POST", "/api/v1/session/totp"), 401, "unauthenticated", "password-verified session cannot start TOTP enrolment")
+    problem(
+        restricted.send("password-verified-session-get", "GET", "/api/v1/session"),
+        401,
+        "unauthenticated",
+        "password-verified session cannot read the session",
+    )
+    problem(
+        restricted.send("password-verified-totp-start", "POST", "/api/v1/session/totp"),
+        401,
+        "unauthenticated",
+        "password-verified session cannot start TOTP enrolment",
+    )
     # The restricted client fetched a new CSRF token; keep the two clients' tokens in step.
     s2.jar, s2.csrf, s2.csrf_cookie = dict(restricted.jar), restricted.csrf, restricted.csrf_cookie
     sf = s2.send("s2-totp", "POST", "/api/v1/session/second_factor", {"totp_code": auth.code()})
-    expect("verifySessionSecondFactor 200 next done with a session", sf["status"] == 200 and sf["body"].get("next") == "done" and "session" in sf["body"], sf["status"])
+    expect(
+        "verifySessionSecondFactor 200 next done with a session",
+        sf["status"] == 200 and sf["body"].get("next") == "done" and "session" in sf["body"],
+        sf["status"],
+    )
     after = s2.session_cookie()
     expect("second factor rotates the session key", after is not None and after != mid)
     old = Client(ctx, "s2-old", {**s2.jar, "__Host-aegis_session": mid or ""})
-    problem(old.send("pre-rotation-key", "GET", "/api/v1/session"), 401, "unauthenticated", "the pre-rotation session key gets 401")
+    problem(
+        old.send("pre-rotation-key", "GET", "/api/v1/session"),
+        401,
+        "unauthenticated",
+        "the pre-rotation session key gets 401",
+    )
     save_jar(ctx, "admin-s2", s2)
     # TOTP re-enrolment on S1: wrong code first, then the new device; S2 is revoked, S1 rotated.
     start = s1.send("totp-start", "POST", "/api/v1/session/totp")
@@ -552,46 +728,108 @@ def lifecycle(ctx: Context, args: argparse.Namespace) -> None:
     new_auth = Authenticator(new_secret)
     s1_key = s1.session_cookie()
     wrong = s1.send("totp-confirm-wrong", "POST", "/api/v1/session/totp/confirm", {"totp_code": auth.code()})
-    expect("confirmTotpEnrolment with a code of the old device: 400 totp-code-invalid", wrong["status"] == 400 and "totp-code-invalid" in field_codes(wrong), (wrong["status"], field_codes(wrong)))
+    expect(
+        "confirmTotpEnrolment with a code of the old device: 400 totp-code-invalid",
+        wrong["status"] == 400 and "totp-code-invalid" in field_codes(wrong),
+        (wrong["status"], field_codes(wrong)),
+    )
     conf = s1.send("totp-confirm", "POST", "/api/v1/session/totp/confirm", {"totp_code": new_auth.code()})
-    if expect("confirmTotpEnrolment 200 with ten new recovery codes", conf["status"] == 200 and len(conf["body"].get("recovery_codes", [])) == 10, conf["status"]):
+    if expect(
+        "confirmTotpEnrolment 200 with ten new recovery codes",
+        conf["status"] == 200 and len(conf["body"].get("recovery_codes", [])) == 10,
+        conf["status"],
+    ):
         for code in conf["body"]["recovery_codes"]:
             ctx.canary(code, "recovery-code")
     expect("confirmation rotates this session's key", s1.session_cookie() not in (None, s1_key))
-    problem(Client(ctx, "s1-old", {**s1.jar, "__Host-aegis_session": s1_key or ""}).send("s1-pre-confirm-key", "GET", "/api/v1/session"), 401, "unauthenticated", "S1's key from before the confirmation gets 401")
-    problem(Client(ctx, "s2-revoked", load_jar(ctx, "admin-s2")).send("other-session-revoked", "GET", "/api/v1/session"), 401, "unauthenticated", "the account's other session (S2) is revoked")
+    problem(
+        Client(ctx, "s1-old", {**s1.jar, "__Host-aegis_session": s1_key or ""}).send(
+            "s1-pre-confirm-key", "GET", "/api/v1/session"
+        ),
+        401,
+        "unauthenticated",
+        "S1's key from before the confirmation gets 401",
+    )
+    problem(
+        Client(ctx, "s2-revoked", load_jar(ctx, "admin-s2")).send("other-session-revoked", "GET", "/api/v1/session"),
+        401,
+        "unauthenticated",
+        "the account's other session (S2) is revoked",
+    )
     expect("S1 stays signed in", s1.send("s1-after-confirm", "GET", "/api/v1/session")["status"] == 200)
     save_jar(ctx, "admin-s1", s1)
     admin.update(secret=new_secret, recovery_codes=conf["body"].get("recovery_codes", []), last_step=new_auth.last)
     ctx.remember(admin=admin)
     # Sign-in refusals: wrong password and unknown account answer identically.
     w = Client(ctx, "wrong")
-    wp = w.send("wrong-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": "synthetic-wrong-password-0001"})
-    up = w.send("unknown-account", "POST", "/api/v1/session", {"username": "nobody-synthetic-0001", "password": "synthetic-wrong-password-0001"})
+    wp = w.send(
+        "wrong-password",
+        "POST",
+        "/api/v1/session",
+        {"username": ADMIN["username"], "password": "synthetic-wrong-password-0001"},
+    )
+    up = w.send(
+        "unknown-account",
+        "POST",
+        "/api/v1/session",
+        {"username": "nobody-synthetic-0001", "password": "synthetic-wrong-password-0001"},
+    )
     problem(wp, 401, "invalid-credentials", "createSession with a wrong password")
     problem(up, 401, "invalid-credentials", "createSession for an unknown account")
     strip = lambda o: {k: v for k, v in (o["body"] or {}).items() if k != "request_id"}  # noqa: E731
-    expect("wrong password and unknown account: same status, headers and body", (wp["status"], strip(wp), wp["headers"].get("www-authenticate")) == (up["status"], strip(up), up["headers"].get("www-authenticate")))
+    expect(
+        "wrong password and unknown account: same status, headers and body",
+        (wp["status"], strip(wp), wp["headers"].get("www-authenticate"))
+        == (up["status"], strip(up), up["headers"].get("www-authenticate")),
+    )
     # Second factor: wrong code, then replay of an already used step, then the right code.
     s3 = Client(ctx, "s3")
     s3.send("s3-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]})
     used = new_auth.last  # the step the server accepted at the confirmation
     valid = {hotp(b32(new_secret), st) for st in range(step_now() - 1, step_now() + 2)}
     wrong_code = next(c for c in ("999999", "999998", "999997", "999996") if c not in valid)
-    problem(s3.send("s3-wrong-code", "POST", "/api/v1/session/second_factor", {"totp_code": wrong_code}), 401, "invalid-credentials", "verifySessionSecondFactor with a wrong code")
-    problem(s3.send("s3-replay", "POST", "/api/v1/session/second_factor", {"totp_code": hotp(b32(new_secret), used)}), 401, "invalid-credentials", "the TOTP code of the step already used at the confirmation is refused (replay)")
-    problem(s3.send("s3-both", "POST", "/api/v1/session/second_factor", {"totp_code": "123456", "recovery_code": "AAAA-BBBB-CCCC"}), 400, "validation-error", "both totp_code and recovery_code: 400")
+    problem(
+        s3.send("s3-wrong-code", "POST", "/api/v1/session/second_factor", {"totp_code": wrong_code}),
+        401,
+        "invalid-credentials",
+        "verifySessionSecondFactor with a wrong code",
+    )
+    problem(
+        s3.send("s3-replay", "POST", "/api/v1/session/second_factor", {"totp_code": hotp(b32(new_secret), used)}),
+        401,
+        "invalid-credentials",
+        "the TOTP code of the step already used at the confirmation is refused (replay)",
+    )
+    problem(
+        s3.send(
+            "s3-both",
+            "POST",
+            "/api/v1/session/second_factor",
+            {"totp_code": "123456", "recovery_code": "AAAA-BBBB-CCCC"},
+        ),
+        400,
+        "validation-error",
+        "both totp_code and recovery_code: 400",
+    )
     ok = s3.send("s3-totp", "POST", "/api/v1/session/second_factor", {"totp_code": new_auth.code()})
     expect("verifySessionSecondFactor 200 after the refusals", ok["status"] == 200, ok["status"])
     save_jar(ctx, "admin-s3", s3)
     admin.update(last_step=new_auth.last)
     ctx.remember(admin=admin)
     # Sign-out: CSRF conditions, then 204, cookie cleared, idempotent.
-    problem(s1.send("signout-no-csrf", "POST" if False else "DELETE", "/api/v1/session", csrf=False), 403, "csrf-failed", "deleteSession without X-CSRFToken")
+    problem(
+        s1.send("signout-no-csrf", "POST" if False else "DELETE", "/api/v1/session", csrf=False),
+        403,
+        "csrf-failed",
+        "deleteSession without X-CSRFToken",
+    )
     key = s1.session_cookie()
     out = s1.send("signout", "DELETE", "/api/v1/session")
     expect("deleteSession 204", out["status"] == 204, out["status"])
-    expect("deleteSession clears the session cookie", any(k["name"] == "__Host-aegis_session" and k["deleted"] for k in out["cookies"]))
+    expect(
+        "deleteSession clears the session cookie",
+        any(k["name"] == "__Host-aegis_session" and k["deleted"] for k in out["cookies"]),
+    )
     again = s1.send("signout-again", "DELETE", "/api/v1/session")
     expect("deleteSession without a session: 204 (idempotent)", again["status"] == 204, again["status"])
     save_jar(ctx, "admin-s1-signed-out", Client(ctx, "s1-revoked", {**s1.jar, "__Host-aegis_session": key or ""}))
@@ -604,8 +842,16 @@ def probe(ctx: Context, args: argparse.Namespace) -> None:
         got = c.send(f"probe-{args.jar}-{i}", "GET", "/api/v1/session")
         statuses.append(got["status"])
         if got["status"] == 401:
-            expect(f"401 carries the challenge ({i})", got["headers"].get("www-authenticate") == 'AEGIS-Session realm="aegis"', got["headers"])
-    expect(f"{args.n} x getCurrentSession with {args.jar}: all {args.expect}", all(s == args.expect for s in statuses), statuses)
+            expect(
+                f"401 carries the challenge ({i})",
+                got["headers"].get("www-authenticate") == 'AEGIS-Session realm="aegis"',
+                got["headers"],
+            )
+    expect(
+        f"{args.n} x getCurrentSession with {args.jar}: all {args.expect}",
+        all(s == args.expect for s in statuses),
+        statuses,
+    )
 
 
 def sign_out(ctx: Context, args: argparse.Namespace) -> None:
@@ -624,7 +870,9 @@ def avoid_window_edge() -> None:
 
 
 def attempt(c: Client, case: str, user: str, extra: dict[str, str] | None = None) -> dict[str, Any]:
-    return c.send(case, "POST", "/api/v1/session", {"username": user, "password": "synthetic-wrong-password-0002"}, headers=extra)
+    return c.send(
+        case, "POST", "/api/v1/session", {"username": user, "password": "synthetic-wrong-password-0002"}, headers=extra
+    )
 
 
 def throttle_account(ctx: Context, args: argparse.Namespace) -> None:
@@ -668,14 +916,20 @@ def throttle_concurrent(ctx: Context, args: argparse.Namespace) -> None:
     for t in threads:
         t.join()
     admitted = statuses.count(401)
-    expect(f"{args.n} concurrent attempts for one account: exactly {args.limit} admitted (401), the rest 429", admitted == args.limit and statuses.count(429) == args.n - args.limit, sorted(statuses))
+    expect(
+        f"{args.n} concurrent attempts for one account: exactly {args.limit} admitted (401), the rest 429",
+        admitted == args.limit and statuses.count(429) == args.n - args.limit,
+        sorted(statuses),
+    )
 
 
 def context_race(ctx: Context, args: argparse.Namespace) -> None:
     avoid_window_edge()
     admin, auth = admin_auth(ctx)
     c = Client(ctx, "ctxrace")
-    pw = c.send("ctxrace-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]})
+    pw = c.send(
+        "ctxrace-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]}
+    )
     expect("createSession 200", pw["status"] == 200, pw["status"])
     clients = [Client(ctx, f"ctxrace{i:02d}", c.jar) for i in range(args.n)]
     for i, cl in enumerate(clients):
@@ -685,7 +939,9 @@ def context_race(ctx: Context, args: argparse.Namespace) -> None:
 
     def run(i: int) -> None:
         barrier.wait()
-        got = clients[i].send(f"ctxrace-code-{i:02d}", "POST", "/api/v1/session/second_factor", {"totp_code": f"{900000 + i:06d}"})
+        got = clients[i].send(
+            f"ctxrace-code-{i:02d}", "POST", "/api/v1/session/second_factor", {"totp_code": f"{900000 + i:06d}"}
+        )
         with LOCK:
             statuses.append(got["status"])
 
@@ -694,7 +950,11 @@ def context_race(ctx: Context, args: argparse.Namespace) -> None:
         t.start()
     for t in threads:
         t.join()
-    expect(f"{args.n} concurrent wrong codes on one context: all refused", all(s in (401, 429) for s in statuses), sorted(statuses))
+    expect(
+        f"{args.n} concurrent wrong codes on one context: all refused",
+        all(s in (401, 429) for s in statuses),
+        sorted(statuses),
+    )
     after = clients[0].send("ctxrace-after", "POST", "/api/v1/session/second_factor", {"totp_code": auth.code()})
     expect("the right code on the exhausted context is refused", after["status"] in (401, 429), after["status"])
     admin.update(last_step=auth.last)
@@ -702,13 +962,24 @@ def context_race(ctx: Context, args: argparse.Namespace) -> None:
 
 
 def recovery_code(ctx: Context, args: argparse.Namespace) -> None:
-    admin, auth = admin_auth(ctx)
+    admin, _ = admin_auth(ctx)
     c = Client(ctx, "recovery")
-    c.send("recovery-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]})
+    c.send(
+        "recovery-password", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": admin["password"]}
+    )
     code = admin["recovery_codes"][0]
     got = c.send("recovery-code", "POST", "/api/v1/session/second_factor", {"recovery_code": code})
-    expect("a recovery code: 200 next enrol_totp", got["status"] == 200 and got["body"].get("next") == "enrol_totp", got["body"])
-    problem(c.send("restricted-session-get", "GET", "/api/v1/session"), 401, "unauthenticated", "a session restricted to TOTP re-enrolment cannot read the session")
+    expect(
+        "a recovery code: 200 next enrol_totp",
+        got["status"] == 200 and got["body"].get("next") == "enrol_totp",
+        got["body"],
+    )
+    problem(
+        c.send("restricted-session-get", "GET", "/api/v1/session"),
+        401,
+        "unauthenticated",
+        "a session restricted to TOTP re-enrolment cannot read the session",
+    )
     start = c.send("restricted-totp-start", "POST", "/api/v1/session/totp")
     if not expect("restricted session: startTotpEnrolment 200", start["status"] == 200, start["status"]):
         return
@@ -722,7 +993,12 @@ def recovery_code(ctx: Context, args: argparse.Namespace) -> None:
         ctx.canary(value, "recovery-code")
     expect("the restriction is lifted", c.send("recovered-session-get", "GET", "/api/v1/session")["status"] == 200)
     save_jar(ctx, "admin-recovered", c)
-    admin.update(secret=secret, recovery_codes=conf["body"].get("recovery_codes", []), last_step=new_auth.last, used_recovery_code=code)
+    admin.update(
+        secret=secret,
+        recovery_codes=conf["body"].get("recovery_codes", []),
+        last_step=new_auth.last,
+        used_recovery_code=code,
+    )
     ctx.remember(admin=admin)
     # A second redemption of the used code is shown in the database (the account's ten codes are new
     # after the confirmation): a further sign-in here would exceed the account budget of the window.
@@ -730,9 +1006,19 @@ def recovery_code(ctx: Context, args: argparse.Namespace) -> None:
 
 def spoof(ctx: Context, args: argparse.Namespace) -> None:
     c = Client(ctx, "spoof")
-    forged = {"X-Aegis-Client-Ip": "203.0.113.7", "X-Forwarded-For": "203.0.113.8", "Forwarded": "for=203.0.113.9", "X-Real-IP": "203.0.113.10"}
+    forged = {
+        "X-Aegis-Client-Ip": "203.0.113.7",
+        "X-Forwarded-For": "203.0.113.8",
+        "Forwarded": "for=203.0.113.9",
+        "X-Real-IP": "203.0.113.10",
+    }
     got = attempt(c, "spoofed-headers", args.user, forged)
-    problem(got, 401, "invalid-credentials", "sign-in attempt with forged forwarding headers (evaluated with the real address)")
+    problem(
+        got,
+        401,
+        "invalid-credentials",
+        "sign-in attempt with forged forwarding headers (evaluated with the real address)",
+    )
     print(json.dumps({"client_local_address": got["local"]}), flush=True)
 
 
@@ -755,30 +1041,95 @@ def unavailable(ctx: Context, args: argparse.Namespace) -> None:
     expect("getAuthCsrf still 200", c.send("csrf", "GET", "/api/v1/auth/csrf")["status"] == 200)
     state = c.send("setup-state", "GET", "/api/v1/setup")
     expect("getSetupState is answered (reads state only)", state["status"] in (200, 404), state["status"])
-    problem(c.send("verify-token", "POST", "/api/v1/setup/token", {"token": "SYNTHETIC-WRONG-TOKEN-0002"}), 503, "identity-unavailable", "verifySetupToken")
-    problem(c.send("complete", "POST", "/api/v1/setup/complete", {**ADMIN, "password": "synthetic-passphrase-0003", "totp_code": "000000"}), 503, "identity-unavailable", "completeSetup")
-    problem(c.send("create-session", "POST", "/api/v1/session", {"username": ADMIN["username"], "password": "synthetic-wrong-password-0003"}), 503, "identity-unavailable", "createSession")
-    problem(c.send("second-factor", "POST", "/api/v1/session/second_factor", {"totp_code": "000000"}), 503, "identity-unavailable", "verifySessionSecondFactor")
+    problem(
+        c.send("verify-token", "POST", "/api/v1/setup/token", {"token": "SYNTHETIC-WRONG-TOKEN-0002"}),
+        503,
+        "identity-unavailable",
+        "verifySetupToken",
+    )
+    problem(
+        c.send(
+            "complete",
+            "POST",
+            "/api/v1/setup/complete",
+            {**ADMIN, "password": "synthetic-passphrase-0003", "totp_code": "000000"},
+        ),
+        503,
+        "identity-unavailable",
+        "completeSetup",
+    )
+    problem(
+        c.send(
+            "create-session",
+            "POST",
+            "/api/v1/session",
+            {"username": ADMIN["username"], "password": "synthetic-wrong-password-0003"},
+        ),
+        503,
+        "identity-unavailable",
+        "createSession",
+    )
+    problem(
+        c.send("second-factor", "POST", "/api/v1/session/second_factor", {"totp_code": "000000"}),
+        503,
+        "identity-unavailable",
+        "verifySessionSecondFactor",
+    )
     problem(c.send("totp-start", "POST", "/api/v1/session/totp"), 503, "identity-unavailable", "startTotpEnrolment")
-    problem(c.send("totp-confirm", "POST", "/api/v1/session/totp/confirm", {"totp_code": "000000"}), 503, "identity-unavailable", "confirmTotpEnrolment")
+    problem(
+        c.send("totp-confirm", "POST", "/api/v1/session/totp/confirm", {"totp_code": "000000"}),
+        503,
+        "identity-unavailable",
+        "confirmTotpEnrolment",
+    )
     problem(c.send("get-session", "GET", "/api/v1/session"), 401, "unauthenticated", "getCurrentSession")
     expect("deleteSession still 204", c.send("delete-session", "DELETE", "/api/v1/session")["status"] == 204)
     if args.jar:
         s = Client(ctx, "unavailable-session", load_jar(ctx, args.jar))
-        problem(s.send("existing-session", "GET", "/api/v1/session"), 401, "unauthenticated", "an existing session while identity is unavailable")
+        problem(
+            s.send("existing-session", "GET", "/api/v1/session"),
+            401,
+            "unauthenticated",
+            "an existing session while identity is unavailable",
+        )
 
 
 def login_csrf(ctx: Context, args: argparse.Namespace) -> None:
     c = Client(ctx, "login-csrf")
     body = {"username": "nobody-login-csrf", "password": "synthetic-wrong-password-0004"}
-    problem(c.send("no-token", "POST", "/api/v1/session", body, csrf=False, origin="https://evil.example"), 403, "csrf-failed", "cross-site sign-in without token")
-    problem(c.send("cross-origin", "POST", "/api/v1/session", body, origin="https://evil.example"), 403, "csrf-failed", "sign-in with a foreign Origin")
-    problem(c.send("cross-site", "POST", "/api/v1/session", body, headers={"Sec-Fetch-Site": "cross-site"}), 403, "csrf-failed", "sign-in with Sec-Fetch-Site cross-site")
-    problem(c.send("same-site", "POST", "/api/v1/session", body, headers={"Sec-Fetch-Site": "same-site"}), 403, "csrf-failed", "sign-in with Sec-Fetch-Site same-site")
+    problem(
+        c.send("no-token", "POST", "/api/v1/session", body, csrf=False, origin="https://evil.example"),
+        403,
+        "csrf-failed",
+        "cross-site sign-in without token",
+    )
+    problem(
+        c.send("cross-origin", "POST", "/api/v1/session", body, origin="https://evil.example"),
+        403,
+        "csrf-failed",
+        "sign-in with a foreign Origin",
+    )
+    problem(
+        c.send("cross-site", "POST", "/api/v1/session", body, headers={"Sec-Fetch-Site": "cross-site"}),
+        403,
+        "csrf-failed",
+        "sign-in with Sec-Fetch-Site cross-site",
+    )
+    problem(
+        c.send("same-site", "POST", "/api/v1/session", body, headers={"Sec-Fetch-Site": "same-site"}),
+        403,
+        "csrf-failed",
+        "sign-in with Sec-Fetch-Site same-site",
+    )
     no_cookie = Client(ctx, "login-csrf-nocookie")
     no_cookie.csrf, no_cookie.csrf_cookie = c.csrf, None
     no_cookie.jar = {}
-    problem(no_cookie.send("token-without-cookie", "POST", "/api/v1/session", body), 403, "csrf-failed", "sign-in with a token but no CSRF cookie")
+    problem(
+        no_cookie.send("token-without-cookie", "POST", "/api/v1/session", body),
+        403,
+        "csrf-failed",
+        "sign-in with a token but no CSRF cookie",
+    )
 
 
 SCENARIOS = {

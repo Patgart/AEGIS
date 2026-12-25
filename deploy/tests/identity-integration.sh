@@ -88,12 +88,13 @@ for i in range(8):
 print("direct requests from a non-Caddy edge address:", out)
 assert all(o == (503, "identity-unavailable") for o in out)
 print("PASS: identity refused from another peer (header not trusted)")'; }
-# canary_scan <home> <project> <state-dir>: none of this run's secrets in logs, inspect output, the database, home
-canary_scan(){ local h=$1 p=$2 st=$3 dump="$SCR/$p-canary"; mkdir -p "$dump"; chmod 0700 "$dump"
+# canary_scan <home> <project> <state-dir>: none of this run's secrets in container logs, inspect output,
+# the database, the home directory or this suite's own logs (the stored evidence)
+canary_scan(){ local h=$1 p=$2 st=$3 dump; dump="$SCR/$2-canary"; mkdir -p "$dump"; chmod 0700 "$dump"
   for c in app db proxy; do docker logs "$p-$c-1" > "$dump/log-$c.txt" 2>&1; docker inspect "$p-$c-1" > "$dump/inspect-$c.json"; done
   docker exec "$p-db-1" pg_dump -U aegis_bootstrap -d "$(cur_of "$h" db)" > "$dump/db.sql"
   docker exec "$p-app-1" sh -c 'cat /proc/[0-9]*/cmdline /proc/[0-9]*/environ 2>/dev/null' > "$dump/app-proc.bin" 2>/dev/null
-  python3 - "$st/secrets.json" "$st/setup-token" "$dump" "$h" <<'PY'
+  python3 - "$st/secrets.json" "$st/setup-token" "$dump" "$h" "$LOGS" <<'PY'
 import json, os, sys
 from collections import Counter
 secrets = json.load(open(sys.argv[1]))
@@ -104,7 +105,7 @@ canaries.setdefault(admin.get("password", ""), "password")
 canaries.setdefault(admin.get("secret", ""), "totp-secret")
 canaries.pop("", None)
 files = [os.path.join(sys.argv[3], f) for f in sorted(os.listdir(sys.argv[3]))]
-for root, _, names in os.walk(sys.argv[4]):
+for root, _, names in [*os.walk(sys.argv[4]), *os.walk(sys.argv[5])]:
     if "identity-test-keyring" in root or "/releases" in root:
         continue
     files += [os.path.join(root, n) for n in names]
@@ -154,8 +155,8 @@ peer_is_caddy(){ local a b; a=$(inner_readyz "$1" | python3 -c 'import json,sys;
 one_account(){ local n; n=$(ipsql "$1" "$2" "select count(*) from aegis.identity_account"); echo "accounts: $n"; [ "$n" = 1 ]; }
 wait_healthy(){ for _ in $(seq 1 60); do [ "$(docker inspect "$1" --format '{{.State.Health.Status}}')" = healthy ] && { echo "$1 healthy"; return 0; }; sleep 1; done; return 1; }
 same_value(){ echo "$1: $2 / $3"; [ -n "$2" ] && [ "$2" = "$3" ]; }
-log_has(){ local i; for i in $(seq 1 30); do docker logs "$1" 2>&1 | grep -m1 -- "$2" && return 0; sleep 1; done; docker logs "$1" 2>&1 | tail -n 20; return 1; }
-peer_counter(){ local i; for i in 1 2 3 4 5 6; do inner_readyz "$1"; done | python3 -c 'import json,sys; n=[json.loads(l)["unexpected_peer_requests"] for l in sys.stdin]; print("unexpected-peer counters seen:", n); assert max(n) >= 1'; }
+log_has(){ local _i; for _i in $(seq 1 30); do docker logs "$1" 2>&1 | grep -m1 -- "$2" && return 0; sleep 1; done; docker logs "$1" 2>&1 | tail -n 20; return 1; }
+peer_counter(){ local _i; for _i in 1 2 3 4 5 6; do inner_readyz "$1"; done | python3 -c 'import json,sys; n=[json.loads(l)["unexpected_peer_requests"] for l in sys.stdin]; print("unexpected-peer counters seen:", n); assert max(n) >= 1'; }
 row_gone(){ local n; [ -n "$3" ] || { echo "no session key"; return 1; }; n=$(ipsql "$1" "$2" "select count(*) from aegis.identity_sessionrecord where session_key_sha256 = '$3'"); echo "session rows with that key: $n"; [ "$n" = 0 ]; }
 readyz_reason(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" "https://aegis.test:$1/readyz" | python3 -c 'import json,sys; i=json.load(sys.stdin)["identity"]; print("reason:", i["reason"]); assert i["state"] == "unavailable" and i["reason"]'; }
 
