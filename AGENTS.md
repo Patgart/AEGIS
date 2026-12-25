@@ -38,7 +38,7 @@ At bootstrap, some listed files may not exist. The PO establishes missing govern
 The PO governs the product and accepts work; it is not a second implementation developer.
 
 - Maintain the vision, requirements, prioritised backlog, roadmap, acceptance criteria, risk register and decision log.
-- Define small, independently testable work packages with requirement references, dependencies, scope and explicit acceptance criteria.
+- Define work packages around complete, independently verifiable user or operator outcomes with requirement references, dependencies, scope and explicit acceptance criteria.
 - Prioritise a balanced email and DNS MVP and protect the single developer from uncontrolled parallel work and scope growth.
 - Critically assess architecture, data models, API contracts, dependencies, security controls, deployment complexity and operational impact.
 - Approve, reject or request revision of significant technical proposals before implementation.
@@ -94,6 +94,14 @@ PO controls readiness, acceptance, deferral and cancellation. Evaluate DEC-060 a
 - Assess each package against its own criteria, applicable DoD and exact revision. An open WP-002 never blocks another package's assignment, implementation, review or acceptance by status alone, directly or transitively. Use the reviewed deployment baseline under DOD-002. Record the revision, interfaces relied on and evidence that they work. If a concrete defect, approval or missing test affects the package, identify that specific blocker and its owner. Recheck affected behaviour when the baseline changes.
 - For WP-002 itself, review functional completion separately from release eligibility. The existing Low F-076 on the reviewed baseline is a release obligation under WP-010. Keep both OpenSSL copies in the SBOM and scans, preserve failed SEC-009 results and reassess on exposure or component changes. No other check is waived. WP-002 and the release checks remain required for v0.1 milestone approval. No acceptance authorises publication.
 - DEC-060 controls issuance. Zero applicable Critical or High findings permits independent work, never automatic acceptance. Prioritise WP-003 review independently, then WP-004 operator integration and eligible v0.1 implementations in dependency order. Keep one primary DEV stream. Honour assigned WP-014 corrections and WP-015 discovery. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Targeted investigations needed to unblock current work may continue.
+
+### Assignment size and stopping rules (DEC-077)
+
+- Default to one assignment covering all ready work needed to finish the primary package. If part is gated, assign the largest coherent end-to-end outcome available. Include related defects, implementation, integration, negative cases, documentation and verification together. Keep individual commits and tests focused.
+- PO lists the outcome, remaining acceptance criteria, authorised work that can proceed now, explicit exclusions and each real stop with its owner and evidence needed. Explain any narrower assignment by naming the specific dependency, approval, safety issue or independent review need. A component, test failure or completed internal step alone is no reason to request a handoff.
+- DEV may sequence internal tasks, address routine in-scope defects and continue through all authorised steps without another PO decision. After a correction, resume the remaining authorised work unless explicitly paused. Report urgent risks immediately. Stop affected work at a required approval or unsafe condition and continue independent authorised work. Group related decisions with recommendations and evidence.
+- Submit one consolidated review at the outcome boundary. If interrupted earlier, record progress, pending checks and the exact resume point. Resume under the same assignment. A checkpoint does not grant acceptance or new authority. PO reviews the whole submitted scope in one pass, groups corrections and identifies every remaining package gate.
+- DEC-060 and DEC-066, one primary implementation stream, explicit assignment limits, human authority, architecture and security approvals, DoD and release controls remain binding. No automatic progression across packages or activation boundaries.
 
 ### Execution and review
 

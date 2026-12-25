@@ -1,5 +1,7 @@
 # AEGIS – Developer Implementation and Continuation
 
+Follow AGENTS.md §5 (DEC-077). Recover the latest assignment and amendments. Work through every authorised part of the outcome, including related corrections, integration, tests and documentation. Use internal checkpoints to resume work. Request one consolidated review when ready. Report urgent issues immediately and pause only affected work at explicit gates. Record what can still proceed. Never infer additional scope or approval.
+
 Resume your role as Developer of AEGIS.
 
 The Product Owner has completed their current governance activity, review or decision process.
@@ -418,7 +420,7 @@ Submit the work for PO review.
 
 Use when meaningful progress exists but required functionality remains incomplete.
 
-Document remaining work, blockers and verification limitations.
+Document remaining work, blockers, verification limitations and the next executable step. Resume without requesting reassignment if authority is unchanged.
 
 Do not represent the package as complete.
 
@@ -541,6 +543,6 @@ Do not independently accept your own work.
 
 Do not expand product scope or bypass required governance approvals.
 
-Stop at the authorised handoff boundary when PO review or approval is required.
+At a required approval, stop affected work and continue other authorised tasks. At the final handoff, map the whole assignment to evidence and list only unresolved decisions and remaining scope.
 
 Begin processing the latest Product Owner instructions now.

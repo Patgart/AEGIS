@@ -16,7 +16,7 @@ This roadmap defines the sequence, dependencies and release gates for the approv
 
 AEGIS delivers enterprise-grade email and DNS security with homelab-grade deployment simplicity. The first usable product must balance DNS monitoring and email authentication analytics. Advanced features extend the same platform rather than introducing unnecessary services.
 
-- One active primary implementation work package at a time by default; PO review and planning may overlap DEV implementation.
+- One primary implementation package at a time by default. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
 - P0: foundational or release-blocking; P1: planned capability; P2: lower sequencing priority, not permission to omit a confirmed requirement.
 - No calendar dates or effort commitments until DEV estimates approved work packages against actual capacity. Progress is measured by accepted evidence, not elapsed time or generated code.
 - All milestones are planned. Initial delivery assignments are cumulative; later stages extend earlier capabilities without removing their acceptance obligations.
@@ -335,6 +335,7 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — implementation in progress.
 - WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-003 shell/API and WP-002 deployment functionality independently accepted at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067.
+- 25 December 2026 under [PO-009](AGENT_COORDINATION.md#coord-20261225-po-009--isolated-session-acceptance). WP-004 isolated session storage accepted, F-097 closed. Next prove installer-managed invalidation before identity activation. WP-004–010 remain open for v0.1. No release approval.
 - 25 December 2026 under [PO-007](AGENT_COORDINATION.md#coord-20261225-po-007--session-proof-review). DEC-075 approves WP-004 isolated session adoption. F-097 and integrated invalidation remain open. No product activation. WP-001–003 accepted in scope. v0.1 still requires operator access, remaining foundation packages and WP-010 candidate evidence.
 - 25 December 2026 under [PO-005](AGENT_COORDINATION.md#coord-20261225-po-005--isolated-identity-review). WP-004 fixture evidence reviewed. Changes Requested on session storage and draft parity. No product route, contract lock or new issuance. WP-010 retains backup, recovery and image checks. WP-075 survey refreshed without a passing candidate.
 - Earlier on 25 December 2026 under [PO-003](AGENT_COORDINATION.md#coord-20261225-po-003--edge-replacement-acceptance). WP-004 O1 proxy and installer prerequisite accepted. DEV advances to isolated identity runtime and contract verification. Product exposure, recovery, migration and the revision 6 lock remain gated. WP-010 retains application scans, WP-075 retains official image qualification. No milestone approval.

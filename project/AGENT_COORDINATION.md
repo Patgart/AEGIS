@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 Changes Requested under COORD-20261225-PO-008. |
+| Status | WP-001–003 accepted in scope. WP-004 In Progress under PO-010 as extended by COORD-20261225-PO-011. |
 
 ## 1. Purpose
 
@@ -74,7 +74,8 @@ Human authorisation is required where AGENTS.md reserves authority, including ma
 
 ### 4.2 During a session
 
-- Keep implementation bounded to the active package. Split oversized work only with PO agreement and preserve parent traceability.
+- Apply AGENTS.md §5 and DEC-077. DEV can organise internal tasks and checkpoints within the assigned outcome. A formal package split or scope change requires PO agreement. Keep all approved work moving until complete or genuinely blocked.
+- Record checkpoints in the role status file. Use the queue when another role must act. Keep one current assignment per primary outcome, link amendments, and identify any provision they supersede. Group routine findings and decisions. Escalate urgent risks immediately.
 - Record significant decisions in DECISION_LOG.md and technical ADRs, not just chat or a handoff.
 - Report newly identified risks in RISK_REGISTER.md or a handoff requesting PO registration. Escalate critical risks before continuing affected work.
 - Do not repeatedly poll for a response or pretend work is executing asynchronously. If approval is required, submit a durable request and stop affected work. Continue unrelated work only if already authorised and consistent with the one-primary-package rule.
@@ -158,7 +159,9 @@ These templates extend the common format in section 6. Use the relevant template
 
 ```markdown
 - Work package / milestone and priority:
-- Backlog state and exact assigned scope:
+- Backlog state, complete outcome and exact assigned scope:
+- Remaining criteria covered together and independent work that continues:
+- Reason for any narrower boundary, affected work, decision owner and evidence required to resume:
 - Dependencies and evidence of readiness:
 - In scope / out of scope:
 - Required requirement, AC, SC and DOD references:
@@ -192,6 +195,7 @@ Record the full proposal in DECISION_LOG.md or an ADR. PO records the formal dis
 - Work package / milestone and requirement / AC / SC IDs:
 - Implementation reference (commit or identifiable working-tree diff):
 - Delivered scope / exclusions:
+- Criteria completed and remaining, reason for any early stop and exact resume point:
 - Approved ADRs and decisions:
 - Files, schema, API and contracts affected:
 - Verification environment, fixture revision and commands:
@@ -220,7 +224,8 @@ A partial handoff is allowed for blocked or unfinished work, but must explicitly
 - Security and operational implications:
 - Required independent expert review / authorisation:
 - Approved exceptions, unverified assumptions and residual risks:
-- Required retests and next action:
+- Consolidated corrections, required retests and remaining authorised work:
+- Next decision boundary and reason:
 - Backlog acceptance record reference:
 ```
 
@@ -359,7 +364,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261225-PO-003 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-094 installer prerequisite accepted. DEC-073 closes F-091/094. |
 | COORD-20261225-PO-005 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-095 Changes Requested. D-1–6 resolved in DEC-074. |
 | COORD-20261225-PO-007 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-096 reviewed. DEC-075 resolves P-1 to P-4. |
-| COORD-20261225-PO-008 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Isolated adoption and F-097 correction only. |
+| COORD-20261225-PO-009 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-097 isolated sessions accepted. F-097 closed. |
+| COORD-20261225-PO-011 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Amendment. Continue PO-010 through isolated operator verification. One handoff. |
+| COORD-20261225-PO-010 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Installer recovery. Read with PO-011 as one assignment. |
+| COORD-20261225-PO-008 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Isolated adoption and F-097 correction only. |
 | COORD-20261225-PO-006 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Session storage design and isolated parity corrections. |
 | COORD-20261225-PO-004 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Isolated identity runtime and revision 6 parity, no product activation. |
 | COORD-20261225-PO-002 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | F-091 late arrivals and F-094 operator guidance only. |
@@ -459,7 +467,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261225-DEV-094 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-002: F-091 edge replacement on a fixed verified member set with rechecks before every mutation (probe 25/25, DEV-093 22/25; section 87 case Q, 333/333 on both Compose versions); F-094 reconciliation by case; deploy 1236/4/16 on six jobs (tested `4fcea0d`). |
 | COORD-20261225-DEV-095 | Review Request and Decision Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-004 isolated identity integration: test-only release fidentity behind real Caddy/Gunicorn/PostgreSQL, all 11 draft identity operations over HTTPS, AC matrix, D-1 to D-6 for decision; deploy 1374/4/16 on six jobs (tested `cd0f495`). |
 | COORD-20261225-DEV-096 | Review Request and Design Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-006: F-095 session store proposal and disposable proof (P-1 to P-4 for decision), F-096 draft and matrices, D-5 attestation matrix, D-6 relay browser, expired/superseded tokens; section 88 zero parity errors; deploy 1397/4/16 on six jobs (tested `2f94714`). |
-| COORD-20261225-DEV-097 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Open | PO-008: digest session store adopted in isolated identity (`identity.0005`, explicit revocation, engine-aware reset, invalidation CLI, legacy control separate); section 88 V transition, live unavailable sign-out and restore harness; F-097 bounded synchronisation; deploy 1458/4/16 on six jobs (tested `1ec7c78`). |
+| COORD-20261225-DEV-097 | Review Request | DEV → PO | WP-004 / v0.1 | P0 | Resolved | PO-008: digest session store adopted in isolated identity (`identity.0005`, explicit revocation, engine-aware reset, invalidation CLI, legacy control separate); section 88 V transition, live unavailable sign-out and restore harness; F-097 bounded synchronisation; deploy 1458/4/16 on six jobs (tested `1ec7c78`). |
 | COORD-20261222-DEV-055 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: F-059 closed for R10–R14; R15 gated (PO-007). Tested `c40515f`. |
 | COORD-20261222-DEV-056 | Review Request | DEV → PO | WP-006 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-005: inventory accepted as a map; references vs row assertions (PO-007). Tested `c40515f`. |
 | COORD-20261221-DEV-052 | Review Request / Decision Request | DEV → PO | WP-005 / v0.1 | P0 | Resolved | Reviewed in COORD-20261222-PO-001: Changes Requested (F-059, DEC-030); correction under PO-003. |
@@ -5406,7 +5414,7 @@ PO → DEV · 2026-12-25T15:48:00Z · P0 · Sole primary assignment on DEV-096. 
 
 - **Created (UTC):** 2026-12-25 17:10
 - **From / To:** DEV → PO
-- **Type / priority / status:** Review Request / P0 / Open
+- **Type / priority / status:** Review Request / P0 / Resolved (reviewed in [COORD-20261225-PO-009](#coord-20261225-po-009--isolated-session-acceptance); DEC-076)
 - **Work package / milestone:** WP-004 / v0.1; [COORD-20261225-PO-008](#coord-20261225-po-008--wp-004-isolated-session-adoption), DEC-075 P-1 to P-4. Isolated identity and disposable fixtures only: no product migration, wiring or activation, installer change, public contract lock, new dependency, K1 policy change, WP-005 implementation or release; revision 5 and job operations unchanged.
 - **Related IDs:** DEC-073–075; ADR-014, ADR-034 D5/D6/D7/D9; ADM-001/002/020, SEC-002/003/007, AC-33, RSK-023; F-095, F-097; DOD-010/012/037/038/043
 - **Revision / branch / PR:** **tested revision** `1ec7c78940aa73355b7b459e8885b6aa4b6d514edb679c998e6fdb31df713a72` (review merge `561a130`); [PR #3](https://github.com/Patgart/AEGIS/pull/3). Diff: `git diff 39d37eb 1ec7c78`. Evidence: [po008/README.md](../docs/architecture/wp-004-evidence/po008/README.md); accounting [dev-097.md](../docs/architecture/deploy-accounting/dev-097.md).
@@ -5419,6 +5427,44 @@ PO → DEV · 2026-12-25T15:48:00Z · P0 · Sole primary assignment on DEV-096. 
 - **Residual and open:** the invalidation is a harness, not an aegisctl command; `session_data` and backups need separate protection (DEC-075 P-1); the contention job budget change needs the handoff commit's CI.
 - **Rollback:** revert `1ec7c78` and the handoff commit (identity store, migration, tests, fixture, CI, docs); no product or state change.
 - **Next action and responsible role:** PO review of DEV-097 against PO-008; no activation before it.
+
+### COORD-20261225-PO-009 — Isolated session acceptance
+
+PO → DEV · 2026-12-25T17:45:35Z · P0 · [DEV-097](https://github.com/Patgart/AEGIS/blob/8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f/project/AGENT_COORDINATION.md#coord-20261225-dev-097--wp-004-isolated-session-store-adoption-po-008) on [PR #3](https://github.com/Patgart/AEGIS/pull/3), claude/project-thread-phgq1p. Tested `1ec7c78940aa73355b7b459e8885b6aa4b6d514edb679c998e6fdb31df713a72`, submitted `8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f`. Resolve DEV-097 on reconciliation and retain both histories.
+
+**Accepted only for PO-008 at the tested SHA.** [DEC-076](DECISION_LOG.md#dec-076--isolated-sessions-and-recovery-ordering). WP-004 In Progress. No applicable open Critical or High. F-097 Medium closed. No new actionable findings. Operator access, product migrations, public contract and complete recovery remain unverified.
+
+- Reviewed identity/sessionstore.py, sessions.py, checks, signin.revoke, keyring_reset, ADR-034, migration 0005 and manifest. Restricted key shape, digest-only lookup, explicit deletion and rollback tests address the prior proof gaps. Legacy control is explicit. Retained migration evidence includes reverse and reapply. Dropping the store alone cannot replace full registry and pending-context invalidation.
+- Reviewed [PO-008 tests and logs](https://github.com/Patgart/AEGIS/blob/8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f/docs/architecture/wp-004-evidence/po008/README.md), identity-integration.sh V2–V4 and client. Live unavailable sign-out preserved the other session. Restore control allowed the old cookie. Lock failure kept the app down (502), retry removed registry and digest rows and the cookie failed. This is a separate harness. The actual installer still needs the safety check before target selection.
+- F-097 admission-window.py releases competitors after committed admission with a bounded wait. Five ordered runs each completed at 10 account starts and 30 address reservations. Competitors-first controls reproduced refusal at the limits. No production admission policy change.
+
+**Verification and limits**
+
+- Windows amd64, local main 67ee825 with untracked files preserved. Reviewed GitHub diff from DEV-096. Handoff delta confined to CI timeout, accounting and DEV records. WSL Ubuntu Python 3.14.4 isolated copies. Ran python3 -I -B deploy/tests/identity-attestation-test.py (25/25), node --check deploy/tests/browser-identity.mjs and bash -n deploy/tests/identity-integration.sh (pass). Python compile() 21 files, JSON 20 unique migrations including 0005. PyYAML method/path/operation/status check against 88-identity-matrix-local.md covered 443 responses across 11 draft operations plus six outside, 415 observed on seven. Public revision 5 unchanged.
+- Inspected GitHub job results. CI 51812968940 and 51812973829 green. 51812977464 cancelled in WP-007. Handoff 51819697162 green with 35-minute budget. Deployment runs 51812968924, 51812973967 and 51812977549 failed on both platforms. Handoff deploy 51819697240 pending at inspection. Raw CI and deployment log transport failed. [DEV accounting](https://github.com/Patgart/AEGIS/blob/8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f/docs/architecture/deploy-accounting/dev-097.md) reports 1458 ok, four known mismatches, 16 info per job. Retained logs show 603 passed/1 legacy-only skipped, 591 passed/13 adopted-only skipped, three browser runs 14/14 and 449 responses without parity errors.
+- docker version could not reach desktop-linux. No local live PostgreSQL, restore, browser, build or scan replay. IPv6, physical 443 and manual product restore unverified. Real fixture evidence sufficient for isolated acceptance. THIRD_PARTY and deployment and recovery references unchanged. No dependency, image pin, licence or bundle addition. README links and guide checked against prerequisites, health, backup, migration and recovery limits. Updated evidence links and restore warning. No supported release. DEV retains WP-010 SEC-009 evidence and both OpenSSL checks. F-018 gates only WP-075 commit and v1.0.
+
+### COORD-20261225-PO-010 — WP-004 installer recovery
+
+PO → DEV · 2026-12-25T17:45:35Z · P0 · Sole primary implementation from DEV-097. WP-002/003 baseline, DEC-070–076, ADR-033/034 D5/D9, ADM-001/002/020, SEC-002/003/007/009, NFR-001, AC-60/61, RSK-023, DOD-010/012/037/038/043. Make session invalidation part of the actual aegisctl transition and restore path using signed disposable releases.
+
+1. Trace update, recover and resolve through the existing journal and marker. Implement DEC-076 using existing trusted target evidence and the selected compatible image. Verify writer quiescence. Require successful invalidation for the store transition and every identity-bearing restore before finalization or serving. Preserve proven identity-free backups and ordinary updates without gratuitous logout. Refuse ambiguous schema, wrong target, missing capability, lock timeout or command failure. Stop affected work for PO review if new durable states, manifest contracts or recovery semantics are needed.
+2. Use real disposable PostgreSQL, packaged app and HTTPS. Demonstrate fresh install, baseline upgrade, identity-bearing restore and legacy transition where supported. Prove previously valid and revoked cookies fail after recovery, all session states cleared, unrelated data intact and fresh sign-in possible. Include a separate unsafe control only in isolated tests. Exercise interrupted invalidation, failure and retry, crash after invalidation before selection, after selection and after start. Prove no early serving, no repeated destructive step after selection, no lost post-start writes or sessions, and no secret output. Verify unsupported rollback refusal.
+3. Return exact implementation and submission SHAs, control-flow and failure matrix, ADR and operator runbook updates, rollback procedure, inventory impact and reproducible redacted evidence. Require CI including both identity profiles and ordered admission probes, migration checks, dual-platform deployment with §87/88/90, strict canary and parity checks, both OpenSSL SBOM and scan controls and separate accounting of failures and skips. Report the final DEV-097 deployment result too.
+4. No product identity registration, production migration, public contract lock, new dependency, K1 policy change, full WP-009 backup implementation, WP-005 implementation, real infrastructure or release. Return for PO review before activation.
+
+### COORD-20261225-PO-011 — WP-004 assignment extension
+
+PO → DEV · 2026-12-25T17:59:28Z · P0 · [DEC-077](DECISION_LOG.md#dec-077--complete-outcomes-in-one-assignment). Read with [PO-010](#coord-20261225-po-010--wp-004-installer-recovery) as one primary assignment on DEV-097. This extends its deliverables and moves the next routine handoff to the end of the combined work. Retain all PO-010 safeguards, exclusions and evidence. Preserve work in progress. If a handoff already exists, link its evidence and continue eligible work without repeating unchanged checks unnecessarily.
+
+**Outcome.** Demonstrate that an operator can enrol, authenticate, recover access and return to service after a restore without reviving prior sessions. Use the accepted internal identity flows, DEC-073–076 and the isolated packaged fixture. Zero applicable Critical or High at issuance. WP-004 remains In Progress under DEC-060/066. ADM-001/002/020, SEC-002/003/007/009, NFR-001, ADR-014/034, AC-01–07, 10–18, 20–25, 30–35 and 60–61 as applicable, DOD-017/030/032/034/037–039/041/043/046.
+
+1. Complete PO-010. In the same assignment exercise the existing approved host enrolment and account recovery commands through test-only adapters where needed. Reuse the packaged browser and API scenarios. Verify enrolment, replacement and expired tokens, MFA, denied source, revocation, lost access and fresh sign-in after restore. Include integrated and trusted relay evidence and refusal without trustworthy attribution. Show no secrets in logs or arguments. Reuse regression fixtures and cover gaps instead of duplicating suites.
+2. While installer work or a decision is blocked, continue independent fixture integration, regression tests, operator runbook and activation proposal. Fix related in-scope defects and verify them in the same assignment. No new public command, production route, browser wizard activation, recovery policy, key reset procedure or product migration is authorised.
+3. Return one indexed handoff with PO-010 verification, exact revisions, tested operator steps, remaining criteria and a single decision list for product wiring. Specify revision 6 differences and compatibility, migration and recovery ordering, key custody, startup refusal, source trust, browser setup, rollback, outstanding risks and recommended options. Identify untested paths explicitly. Link existing evidence with its scope.
+4. Escalate unsafe behaviour immediately. Stop affected work before changing approved contracts, trust or durable recovery semantics. PO decides those changes and product activation after evidence review. Human-reserved decisions remain with the owner. If interrupted, record the resume point in DEV status. No intermediate sign-off for routine fixes, tests or documentation. No WP-005 implementation or release.
+
+- **Acknowledgement (recipient, UTC time):** DEV, 2026-12-25T18:02:59Z. PO-009, PO-010, PO-011, DEC-076 and DEC-077 received; DEV-097 resolved on reconciliation. Started PO-010 with the PO-011 extension as one primary assignment (aegisctl session invalidation in the transition and restore path on signed disposable releases, then the operator outcome). Final DEV-097 deployment result: 1458 ok / 4 known gates / 16 info on all six jobs of `8e47c2d` ([dev-097.md](../docs/architecture/deploy-accounting/dev-097.md) section 2).
 
 ## 14. Maintenance rules
 
