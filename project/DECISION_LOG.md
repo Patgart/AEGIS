@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-073 — WP-004 edge prerequisite and isolated identity integration
+
+PO · 2026-12-25T11:01:30Z · DEV-094 tested `4fcea0d4394b15fb6ba95550a798e13e9d55ed31fbcf891cc01dbb1a84670db5`, submitted `1a400e22f4bd289eb7162a760348b4b0ddc7ede5ddc32bd59a0b787691ea2cd5`. [PO-003](AGENT_COORDINATION.md#coord-20261225-po-003--edge-replacement-acceptance). Accept only the O1 installer and proxy prerequisite against DEC-067/070–072 and ADR-034 D7. Close F-091 and F-094. The approved IDs are immutable, changes to membership cause refusal and the operator guide requires independent authority. Preserve the final Docker removal timing limitation and recovery instructions. No waiver or claim of atomic host operations.
+
+Authorise the next isolated WP-004 implementation under PO-004. Exercise the existing I1–I3 identity code through the actual packaged middleware, HTTPS boundary and disposable database using a test-only entry point. This provides evidence for the revision 6 decision without activating unverified identity in the product. Revision 5 remains authoritative. No new dependency, public route, production trust, schema change or contract lock.
+
+DEC-060 after this review: zero applicable Critical or High. New scanner matches on the pinned official Caddy image remain in F-018 under WP-075. Keep raw severity and reassess. No new disposition. F-018 gates only WP-075 implementation commit acceptance/integration and v1.0. F-076 Low and application scan evidence remain with WP-010. No additional primary package or speculative discovery.
+
 ### DEC-072 — Edge replacement must protect every affected container
 
 PO · 2026-12-25T07:43:15Z · DEV-093 tested `ea29a9aff8ca98991853c3af0c9d91b852df06cef7e172427471067ee5634e71`, submitted `3c9eae8122031ef3c655891e7b49053697d2c0f0cac680d80dde5e2b43ef8e7d`. [PO-001](AGENT_COORDINATION.md#coord-20261225-po-001--network-transition-review). WP-004 Changes Requested.
