@@ -88,7 +88,7 @@ Recommendations are DEV's; nothing here is decided.
 7. **Browser setup.** Setup and sign-in are API-only in the fixture; the browser wizard is not active. *Recommend:* a separate assignment for the setup UI on rev 6.
 8. **F-098.** Accept the gate normalisation (recommended) or require identity constraints without varchar `IN` checks (would need identity migrations to change).
 9. **Rollback of activation.** Before activation: drop the fixture releases only. After: image rollback is not schema rollback; recovery restores the pre-update backup and now invalidates its sessions.
-10. **Outstanding risks.** Every restore and the store transition sign everyone out (by design); restored identity databases depend on F-098 normalisation; host recovery needs a terminal on the host.
+10. **Outstanding risks.** Every restore and the store transition sign everyone out (by design); restored identity databases depend on F-098 normalisation; host recovery needs a terminal on the host; the deployment suite now takes 43–47 minutes of its 60-minute job budget (one job timed out, [dev-098.md](../../deploy-accounting/dev-098.md)).
 
 ## 6. Reproduce
 
