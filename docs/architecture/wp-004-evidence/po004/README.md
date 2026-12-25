@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
 # WP-004 isolated identity integration (COORD-20261225-PO-004, DEC-073)
 
-Submitted for PO review in DEV-095; not accepted. **Test only.** The product release, image, bundle,
+Submitted for PO review in DEV-095 (tested revision `cd0f495`); not accepted. **Test only.** The product release, image, bundle,
 settings, URL configuration and installer are unchanged: no identity route is registered in the
 product, there is no activation switch, no new migration, dependency, public route, production key
 or contract lock. Revision 5 stays the authoritative public contract; the revision 6 draft is only
@@ -176,7 +176,7 @@ and is never part of a release.
 
 ## 8. Failed and omitted checks
 
-- Final local run: 141 ok, 0 mismatches (amd64), [log](logs/88-identity-integration.log), [summary](logs/local-run-summary.txt); the committed harness `harness/local-section88.sh` reproduced it (141 ok, 0 mismatches). CI results: DEV-095 deploy accounting.
+- Final local run: 141 ok, 0 mismatches (amd64), [log](logs/88-identity-integration.log), [summary](logs/local-run-summary.txt); the committed harness `harness/local-section88.sh` reproduced it (141 ok, 0 mismatches). CI at the tested revision `cd0f495`: ci green; deploy 1374 ok / 4 known gates / 16 info on all six jobs (amd64 and arm64, push and two pull request runs), section 88 138 ok / 0 / 0 with the browser step passed and the operation matrix equal to the local one on every job ([dev-095.md](../../deploy-accounting/dev-095.md)).
 - Omitted: manual restore of the pre-update backup to the product; IPv6 (O3); AC-26, AC-41–AC-49,
   AC-52; timing class over the network (unit level only); rogue operator certificate (section 70); key ring reset over HTTPS; expired/superseded setup tokens over HTTPS.
 - Local build uses the binary image variant (mirror blocked); CI uses the system variant.
