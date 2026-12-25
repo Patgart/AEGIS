@@ -4,7 +4,7 @@ AEGIS is an open-source, self-hosted email and DNS security posture management p
 
 ## Status
 
-AEGIS is at the start of milestone v0.1. The repository holds governance documents, architecture records and a minimal, **non-deployable** backend scaffold from the WP-001 bootstrap. That scaffold has no database, URLs, API, service image or product features. It exists to exercise the locked tooling and CI checks. Nothing here is ready to install or run against real systems.
+Development only. This tree includes Compose deployment and controlled migrations. No production release is approved. See the [integration ledger](project/INTEGRATED.md), [deployment guide](docs/installation/deployment.md) and [update and recovery procedure](docs/administration/updates-and-recovery.md).
 
 ## Development
 

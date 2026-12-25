@@ -1,0 +1,2 @@
+# Caddy's local CA; no outbound connection.
+tls internal

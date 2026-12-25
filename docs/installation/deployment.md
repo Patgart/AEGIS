@@ -1,0 +1,159 @@
+# Installing AEGIS v0.1 (Docker Compose, `aegisctl`)
+
+Status: WP-002 implementation, submitted for PO review (COORD-20261214-PO-011). Design: ADR-005,
+ADR-033 r3 and `docs/architecture/WP-002-deployment-design.md`. This page describes what the
+code in `deploy/` does; it is not a release announcement. No AEGIS release has been published.
+
+AEGIS runs as one Docker Compose project that only `aegisctl` operates. `aegisctl` is a single
+Python file (standard library only) shipped inside every signed release bundle.
+
+## 1. Supported platforms and preconditions
+
+| Item | Requirement | Verified by |
+|---|---|---|
+| Architecture | linux/amd64, linux/arm64 | `deploy` workflow on `ubuntu-24.04` and `ubuntu-24.04-arm` |
+| Container engine | Docker Engine 27 or later with the Compose v2 plugin (`docker compose`) and BuildKit; classic and containerd image stores | CI runners (classic store), DEV host Docker 29 (containerd store) |
+| Host Python | 3.9.17+, 3.10.12+, 3.11.4+ or 3.12+ (needs `tarfile` extraction filters) | DEV host 3.11 and 3.13, CI 3.12 |
+| OpenSSH | `ssh-keygen` 8.1+ (`-Y verify` for release signatures) | CI and DEV host |
+| OpenSSL | `openssl` CLI, only for `aegisctl relay-credentials` | CI and DEV host |
+| Privilege | root, or an administrator who owns `AEGIS_HOME` and may use Docker. Root is needed to give secret files their consumers' UIDs (10001 app, 999 PostgreSQL). | CI (root) |
+| Memory and disk | Not yet measured. The suite runs on 4-vCPU/16 GB hosted runners. The update backup needs free space for one `pg_dump` per update in `AEGIS_HOME/evidence`. | Sizing is an open limitation (section 7) |
+
+Not supported in v0.1: rootless Docker, Podman, Docker Desktop, Swarm or Kubernetes. Rootless
+Docker was not tested; its port publishing and UID mapping differ, so treat it as unsupported.
+
+## 2. What runs
+
+| Service | Image (pinned by digest) | User | Networks | Published |
+|---|---|---|---|---|
+| `db` | `postgres:18-trixie` | 999 | `backend` (internal) | nothing |
+| `migrate` (one-shot, only during install/update) | AEGIS app image | 10001 | `backend` | nothing |
+| `app` (Gunicorn, port 8000) | AEGIS app image | 10001 | `backend`, `edge` (both internal) | nothing |
+| `proxy-init` (one-shot `chown` of the proxy volumes) | `busybox:1.37` | 0, only `CAP_CHOWN` | none | nothing |
+| `proxy` (Caddy 2) | `caddy:2` | 10002 | `edge`, `ingress` | `AEGIS_HTTPS_BIND:AEGIS_HTTPS_PORT -> 443/tcp` |
+
+Every service runs with a read-only root filesystem, `cap_drop: [ALL]` and `no-new-privileges`.
+No service mounts the Docker socket, runs privileged or uses host networking. The proxy binds
+443 inside its own network namespace through the namespaced sysctl
+`net.ipv4.ip_unprivileged_port_start=443`, not through a capability.
+
+Ports: only the proxy's HTTPS port is published (default `0.0.0.0:443`, set with
+`--https-bind/--https-port`; with `--ipv6` also `[::]` or `--https-bind6`). There is no plain HTTP
+listener: HTTP-01 ACME is disabled, so port 80 is not needed. PostgreSQL 5432 and Gunicorn 8000
+are reachable only on internal Docker networks; the app, the migration job and the database have
+no route off the host.
+
+## 3. Proxy and certificate modes
+
+Choose exactly one proxy mode and one certificate source at `init`. There is no implicit
+default and no fallback between sources: if the selected source is incomplete, `install`,
+`start` and `update` refuse (exit 5) and nothing starts.
+
+| `--proxy-mode` | Meaning |
+|---|---|
+| `integrated` | Caddy is the public TLS endpoint. |
+| `relay` | Your existing reverse proxy is the public endpoint and forwards to Caddy over TLS with a client certificate. Caddy rejects any client without a certificate from the installation's operator CA during the TLS handshake. Requires `--tls-mode files`. |
+
+| `--tls-mode` | Certificate source | Files in `AEGIS_HOME/certs/` |
+|---|---|---|
+| `files` | Operator-supplied certificate and key | `cert.pem`, `key.pem` |
+| `internal` | Caddy's own local CA (clients must trust the root exported from the proxy volume) | none |
+| `acme` | ACME, TLS-ALPN-01 on port 443, against a CA your host trusts publicly | none; `--acme-directory https://...` and `--acme-email` required |
+| `acme-private` | ACME against a CA whose root you provide (for example an internal ACME CA) | `acme-root.pem`; directory and email required |
+
+Relay mode additionally needs `operator-client-ca.pem`, written by
+`aegisctl relay-credentials <out-dir>`. That command creates an EC P-256 client CA and one client
+certificate/key for your operator proxy in `<out-dir>`, and copies the CA certificate into
+`certs/`. Configure your proxy to present that client certificate and to verify the AEGIS server
+certificate (`cert.pem`'s CA); never disable verification. `deploy/tests/fixtures/operator-proxy/nginx.conf`
+is the nginx example the tests use.
+
+Forwarding: Caddy is configured without `trusted_proxies`, so it ignores any `X-Forwarded-*`
+header a client sends, sets `X-Forwarded-Proto: https` itself and strips `Forwarded`,
+`X-Real-IP` and `X-Forwarded-Port`. Django trusts only `X-Forwarded-Proto` and does not use
+forwarded host or port. In relay mode the client address the app sees is the operator proxy's
+address; the original client address is not propagated (limitation, section 7).
+
+## 4. Installation
+
+```sh
+# 1. Trust the AEGIS release key (allowed_signers format, identity "aegis-release").
+#    Obtain the key fingerprint through a channel you trust; aegisctl refuses unsigned releases.
+printf 'aegis-release namespaces="aegis-release" %s\n' "$(cat aegis-release.pub)" > allowed_signers
+
+# 2. Extract aegisctl from a release bundle and verify the release with it (release-add verifies
+#    the signature, the platform and the digests of the image and bundle archives).
+sudo ./aegisctl --home /opt/aegis init --site aegis.example.org --proxy-mode integrated \
+     --tls-mode files --trusted-signers ./allowed_signers
+sudo install -m 0444 cert.pem /opt/aegis/certs/cert.pem
+sudo install -m 0400 -o 10002 key.pem /opt/aegis/certs/key.pem
+sudo ./aegisctl --home /opt/aegis release-add ./aegis-0.1.0
+sudo ./aegisctl --home /opt/aegis install 0.1.0
+sudo ./aegisctl --home /opt/aegis status
+```
+
+A release directory contains `release.json`, `release.json.sig`, `image.tar` and `bundle.tar`.
+`release-add` copies these files into a root-only staging directory and verifies and loads only
+the copies. It refuses (exit 5) a release whose signature is missing, made with another key or
+namespace, or whose manifest, image archive, image digests or bundle archive changed after
+signing. The signed manifest lists the image's content digests; aegisctl only ever runs the
+image under one of them. A release
+built with `--development` (psycopg binary wheels instead of Debian's system libpq) is labelled
+`"development": true` and must not be installed outside a test host.
+
+`init` creates `AEGIS_HOME` (mode 0700) with `config/aegis.env`, the trusted signers, generated
+secrets (`secrets/`, one file per principal, mode 0400, owned by its consumer) and empty
+`certs/`, `releases/`, `state/` and `evidence/` directories. `install` starts PostgreSQL (the
+init script creates the bootstrap, migrator and runtime roles), runs the locked migration job
+as `aegis_migrator`, then starts the app and proxy and waits until every health check passes.
+
+## 5. Lifecycle commands, signals and stop states
+
+| Command | Effect | Exit |
+|---|---|---|
+| `aegisctl start` | Re-verify the current release and start db, app, proxy; wait for health | 0/1/5 |
+| `aegisctl stop [--all]` | Stop proxy and app (with `--all` also the database) | 0/1/5 |
+| `aegisctl status` | Print the current release, database and any open update journal | 0 |
+| `aegisctl update <release>` | Serialized update (see `docs/administration/updates-and-recovery.md`) | 0/2/3/4/5 |
+| `aegisctl resolve` | Finish an interrupted update | 0/2/3/4/5 |
+| `aegisctl recover` | Restore the pre-update backup into a new database and cut over after verification | 0/4/5 |
+
+Exit status: 0 success; 1 error; 2 update failed, previous release restarted; 3 restore
+required; 4 stopped, evidence not usable, no release started; 5 refused, nothing changed;
+64 usage.
+
+Signals: Docker stops `app` with SIGTERM and Gunicorn finishes in-flight requests within its
+25 s graceful timeout (30 s stop grace period). PostgreSQL gets SIGTERM (smart shutdown) with a
+60 s grace period. Interrupting `aegisctl` (Ctrl-C, SIGTERM or SIGKILL) during an update leaves
+the update journal in place; the app then refuses to start and every mutating command except
+`resolve` and `recover` refuses until the update is resolved.
+
+Restart policy: `db`, `app` and `proxy` use `restart: unless-stopped`; after a host reboot
+Docker restarts them. While an update is open the app's start-up check refuses to serve, so
+a reboot during an update cannot bring a half-updated release online.
+
+Do not use plain `docker compose up/down` for routine work. It is not the update path; the app
+refuses to start while an update is open, a migration is pending or the applied migrations do
+not match the release's files.
+
+## 6. Ownership of keys, backups and evidence
+
+| Material | Location | Owner | Notes |
+|---|---|---|---|
+| Release signing key | Release builder's offline key store, never on the AEGIS host | Release manager | The host only holds `config/allowed_signers`. Rotation: add the new public key to `allowed_signers` before installing releases signed with it, then remove the old key. |
+| Django secret key, database credentials | `AEGIS_HOME/secrets/` | Installer (`aegisctl init`) | Generated on the host, never printed or logged. PostgreSQL receives SCRAM verifiers for the migrator and runtime roles, not the passwords. |
+| TLS certificate and key, ACME root, relay client CA | `AEGIS_HOME/certs/` | Operator | Caddy-managed ACME and internal-CA keys live in the `caddydata` volume. |
+| Relay client key | The `<out-dir>` of `relay-credentials` | Operator (operator proxy host) | Move it to the operator proxy and delete the local copy. |
+| Registered releases (`release.json`, signature, bundle; the image is in Docker) | `AEGIS_HOME/releases/<release>/` (0700) | Installer (`aegisctl release-add`) | Re-verified before every use. Do not edit or replace; a replaced release is refused during an open update. |
+| Update backup (`backup.dump`) and update record | `AEGIS_HOME/evidence/<update-id>/` (0700; files 0600/0400) | Installer (`aegisctl`) | Contains all database contents. Protect and retain them like the database; they are not encrypted at rest. `aegisctl` never deletes them. |
+| Database volume | Docker volume `<project>_dbdata` | Operator | Regular backups beyond the per-update dump are WP-009 scope. |
+
+## 7. Limitations of this revision
+
+- Public ACME was not exercised: tests use a local ACME CA on the ingress network (no public CA
+  call, by policy). Public ACME needs inbound 443 from the internet and DNS for the site.
+- Relay mode does not propagate the original client address to the app.
+- Host egress filtering is out of scope: internal networks have no route off the host, but the
+  proxy's `ingress` network and the host firewall are the operator's to restrict.
+- Rootless Docker, sizing and resource limits are not yet validated.
+- IPv6 is verified on hosted runners only (the DEV container has no IPv6 stack).

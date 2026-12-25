@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Debian security updates installed over the pinned base image in release builds (system libpq
+# variant), each at an exact version from the base image's signed Debian archive and held, like
+# libpq5. An entry is removed once the pinned base image ships that version or a newer one.
+# CVE-2026-150246 (shadow, fixable High in base 1:4.17.4-2; found by the 2026-12-16 Grype DB)
+login.defs=1:4.17.5-0+deb13u1
+passwd=1:4.17.5-0+deb13u1
