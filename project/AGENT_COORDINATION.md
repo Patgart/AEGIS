@@ -7,7 +7,7 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 Changes Requested. COORD-20261225-PO-002 only. |
+| Status | WP-001–003 accepted in scope. WP-004 isolated O1 integration Ready under COORD-20261225-PO-004. |
 
 ## 1. Purpose
 
@@ -356,7 +356,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261224-PO-010 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-091 Changes Requested. DEC-070 resolves finalization. |
 | COORD-20261224-PO-012 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-092 partial correction. DEC-071 approves amended C. |
 | COORD-20261225-PO-001 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-093 Changes Requested. DEC-072 closes F-093. |
-| COORD-20261225-PO-002 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | F-091 late arrivals and F-094 operator guidance only. |
+| COORD-20261225-PO-003 | Review Response | PO → DEV | WP-004 / v0.1 | P0 | Recorded | DEV-094 installer prerequisite accepted. DEC-073 closes F-091/094. |
+| COORD-20261225-PO-004 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Isolated identity runtime and revision 6 parity, no product activation. |
+| COORD-20261225-PO-002 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | F-091 late arrivals and F-094 operator guidance only. |
 | COORD-20261224-PO-013 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | Implement origin checks, complete F-093 and replay recovery. |
 | COORD-20261224-PO-011 | Correction Assignment | PO → DEV | WP-004 / v0.1 | P0 | Resolved | F-091 attribution, finalization proof and F-093 test. |
 | COORD-20261224-PO-009 | Correction Assignment | PO → DEV | WP-004 | P0 | Resolved | F-091/092 only. No activation or new issuance. |
@@ -2992,6 +2994,34 @@ PO → DEV · 2026-12-25T07:43:15Z · P0 · Open. Sole primary correction on DEV
 2. Add deterministic regressions at the PO-001 timing, before stop, between stop and removal, and before network removal. Cover running and stopped neighbours, changed IDs and valid transitions. Demonstrate foreign IDs, state, logs and data untouched with no stop, removal or disconnect directed at them. Repeat on disposable Docker with controlled late attachment, safe refusal, repair and retry. Preserve prior F-091/092 cases, DEC-070 recovery, upgrade and rollback.
 3. F-094. Correct deployment and recovery references and affected messages. Distinguish foreign, replaced, unknown, verified legacy and installer-created resources. Stop and involve the owner on uncertainty. A record alone never authorises manual deletion. Verify guidance against each refusal and the legitimate legacy procedure. Update ADR-034 implementation status and provide operator impact.
 4. Return exact tested SHA, before/after evidence, commands, results, skips and remaining risks. Run CI, readiness, ownership, proxy and full amd64/arm64 IPv4 and dual-stack deployment with both OpenSSL controls. Reconcile all mismatches. No redesign, protected exposure, schema, K1 reset, new dependency, production access, unrelated discovery or release.
+
+### COORD-20261225-PO-003 — Edge replacement acceptance
+
+PO → DEV · 2026-12-25T11:01:30Z · P0 · [DEV-094](https://github.com/Patgart/AEGIS/blob/1a400e22f4bd289eb7162a760348b4b0ddc7ede5ddc32bd59a0b787691ea2cd5/project/AGENT_COORDINATION.md) · PR #3 submission `1a400e22f4bd289eb7162a760348b4b0ddc7ede5ddc32bd59a0b787691ea2cd5`. Tested `4fcea0d4394b15fb6ba95550a798e13e9d55ed31fbcf891cc01dbb1a84670db5`. Later changes limited to evidence, deployment accounting and handoff records. Preserve both histories and mark DEV-094 resolved on reconciliation.
+
+**Accepted for PO-002 and the O1 installer/proxy prerequisite only.** DEC-073. WP-004 remains open. Reviewed installer, test double and fault points, suite Q, workflow, ADR-034 D7, integration evidence and both runbooks. No public identity, schema, API or dependency change. No applicable Critical or High after review. DEC-060 permits advancement within WP-004. No milestone decision.
+
+- **F-091 High closed** · AC-ADM-020, SEC-007, DOD-018/038. In deploy/bundle/aegisctl, settle_edge_network derives a frozen ID set from the ownership snapshot. edge_members and verify compare the ID, name, live endpoints and stopped users before each mutation. Only approved IDs are targeted. Independent timing cases and retained Docker Q1–Q5 evidence show refusal, untouched neighbours and successful resolve after repair. F-092/093 regressions retained.
+- **F-094 Medium closed** · ADM-012, DOD-038/043. Refusal text, deployment reconciliation table and update runbook now distinguish verified legacy, installer-created, foreign, replaced and uncertain resources. No name or record alone authorises deletion. The guide covers partial interruption and owner-led repair.
+- **Informational limitation.** Between final inspection and network removal a stopped late arrival can retain a stale network reference. The installer reports it and stops without targeting the container. A refusal may leave verified installation containers stopped or removed. Preserve exclusive use, report state and retry after owner intervention. No atomicity guarantee or release waiver.
+
+#### Evidence
+
+- Ubuntu WSL Python 3.14.4 on Windows amd64. Disposable source copies. `bash -n deploy/tests/run-deployment-tests.sh` passed. `python3 -I -B deploy/tests/network-ownership-probe.py` against DEV-092 and DEV-093 via --aegisctl old.py and oldctl reproduced 3/25 and 22/25 respectively. DEV-094 passed 25/25. Same interpreter ran deploy/tests/f064-readiness-test.py 16/16 and docs/architecture/wp-004-evidence/proxy-peer/f073_cases.py 28/28.
+- Independent `python3 -I -B -` runpy replay of PO-001. Created planned networks through World and ensure_networks, changed 10.174.91.0/24 to 10.174.92.0/24, attached an unrelated running or stopped container before enumeration or after the final owned_network(record=False) call. All four refused, retained the old network and issued no stop or removal. Both normal transitions succeeded.
+- [CI 51764670112](https://github.com/Patgart/AEGIS/actions/runs/51764670112) 8/8. Backend 160027694167 logged 627 passed, two skipped and 25/25, 16/16, 28/28. PostgreSQL comparison 51764670143 passed. Six failed jobs confirmed across 51764670154, 51764674844, 51764675201. [Accounting](https://github.com/Patgart/AEGIS/blob/1a400e22f4bd289eb7162a760348b4b0ddc7ede5ddc32bd59a0b787691ea2cd5/docs/architecture/deploy-accounting/dev-094.md) reports 1236 OK, four gate mismatches and 16 info each. Submission CI 51770924006 passed, deploy 51770923978 failed.
+- Inspected both retained real Docker case Q logs and §87 summaries (333/333 each, Docker 29.9.3 amd64 IPv4, Compose 2.38.2 and 5.7.1). Q not run on IPv6, §85 dual-stack coverage separate. Hosted §87 lists 332 checks. Earlier local log expectation mismatches corrected. Docker Desktop daemon unavailable and GitHub log 160027693968 transport closed. No independent live deployment, rollback, build, archive scan or production test. Retained real evidence and independent probes support this bounded scope.
+- README and install/upgrade guide updated. Reviewed prerequisites, network state, backup, migration, health, reconciliation and recovery. THIRD_PARTY and Compose pins unchanged, no licence or lock delta. Grype database 2026-12-25T06:20:05Z added 15 High curl matches on Caddy within F-018 and three Medium matches per report including app SQLite. No applicability decision. F-018 blocks only WP-075 implementation commit acceptance/integration and v1.0. F-076 Low and both OpenSSL checks remain at WP-010.
+
+### COORD-20261225-PO-004 — WP-004 isolated identity integration
+
+PO → DEV · 2026-12-25T11:01:30Z · P0 · Ready. Single primary implementation. Start from DEV-094, accepted WP-002/003 functionality, I1–I3c and reviewed D7 prerequisites. DEC-028/029/067/073, ADR-014/034 r3 D1–D10, ADM-001/002/020, SEC-007/009, NFR-001, RSK-023, DOD-018/036/038/043. Objective: demonstrate actual runtime behaviour against the identity portion of the revision 6 draft before a lock decision.
+
+1. Integrate the existing identity views, session and source-policy components through a test-only URL configuration on the packaged Django/Gunicorn stack with disposable PostgreSQL and Caddy. Reuse real middleware, proxy configuration and trusted installer-derived peers. No parallel authentication implementation. Use synthetic data, loopback or isolated networks and test-only keys. Keep production settings and URL registration unchanged, with no deployable activation switch.
+2. Exercise setup, CSRF, enrolment, TOTP and session lifecycle over real HTTPS. Map every identity operation in docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml to observed methods, status, headers, cookies, schema and failure precedence. Include missing/wrong origin and CSRF, session rotation and expiry, token replay and concurrent completion, MFA refusal, throttling, revocation, redaction and audit. Reuse existing race suites. Document draft discrepancies for PO decision. No job implementation.
+3. Prove trusted and unattested relay and integrated mode, exact peer, spoofed headers, admin CIDR allow/deny, D7 unavailable semantics, sign-out and health privacy. Cover AC-01–07, AC-10–18, AC-20–25 and AC-30–35 where applicable. Demonstrate unchanged public revision 5, metadata and protected 404 on the normal build. Record actual migration plan, safe disposable upgrade and recovery limits against AC-60/61. No new migration, reset, production keys, public route, contract lock or protected exposure. Stop affected work for a consequential design change.
+4. Retain CI, real browser same-origin evidence, amd64/arm64 deployment, §87 regression and §90 both OpenSSL SBOM/scan controls with negative control. As part of scan accounting, refresh official digest survey evidence triggered by the database change. Itemise all new Medium and High deltas by platform, image, package, advisory, fix status, applicability and retest trigger. Update WP-010 index and THIRD_PARTY as affected. Keep Caddy in WP-075, application findings in WP-010. No repin, dismissal, exception or waiting on upstream images.
+5. Hand off a tested SHA, reproducible commands, environment, operation/AC matrix, real logs with synthetic identifiers only, failed and omitted checks, rollback steps, ADR-034 status and operator impact. PO reviews parity, K1/C-15i, migration and recovery before any separate activation decision. No WP-005 implementation, further speculative discovery or release.
 
 ## 14. Maintenance rules
 
