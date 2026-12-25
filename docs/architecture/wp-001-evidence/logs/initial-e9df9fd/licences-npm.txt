@@ -1,0 +1,16 @@
+runtime 9 {'MIT': 8, 'Apache-2.0': 1}
+build/dev 230 {'MIT': 183, 'Apache-2.0': 17, 'BlueOak-1.0.0': 4, 'CC-BY-4.0': 1, 'ISC': 11, 'BSD-2-Clause': 7, 'BSD-3-Clause': 3, 'MPL-2.0': 3, '0BSD': 1}
+RUNTIME:
+  @types/react 19.3.3 MIT
+  csstype 3.2.4 MIT
+  html-parse-stringify 4.0.1 MIT
+  i18next 27.2.12 MIT
+  react 19.3.1 MIT
+  react-dom 19.3.1 MIT
+  react-i18next 18.0.3 MIT
+  scheduler 0.28.0 MIT
+  typescript 6.0.3 Apache-2.0
+NON-PERMISSIVE/UNKNOWN (all scopes):
+  build/dev lightningcss 1.33.0 MPL-2.0
+  build/dev lightningcss-linux-x64-gnu 1.33.0 MPL-2.0
+  build/dev lightningcss-linux-x64-musl 1.33.0 MPL-2.0

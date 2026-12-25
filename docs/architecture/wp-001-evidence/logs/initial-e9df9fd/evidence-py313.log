@@ -1,0 +1,49 @@
+2026-12-14T11:09:21Z
+$ python -c import\ sys,django;print(sys.version.split()[0],django.__version__)
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-f079e476c906 Creating 
+ Container aegisprobe-app-run-f079e476c906 Created 
+sh: 1: Syntax error: word unexpected (expecting ")")
+
+exit=2
+$ python manage.py check
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-91a78d666c73 Creating 
+ Container aegisprobe-app-run-91a78d666c73 Created 
+System check identified no issues (0 silenced).
+exit=0
+$ python manage.py migrate --noinput
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-13ca727ca6f4 Creating 
+ Container aegisprobe-app-run-13ca727ca6f4 Created 
+Operations to perform:
+  Apply all migrations: auth, contenttypes, probeapp
+Running migrations:
+  No migrations to apply.
+exit=0
+$ python manage.py spectacular --validate --fail-on-warn --file /tmp/s.yaml
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-f4940e0850de Creating 
+ Container aegisprobe-app-run-f4940e0850de Created 
+exit=0
+3.13.18 6.1.4

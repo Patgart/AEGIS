@@ -193,3 +193,56 @@ PO reviewed the catalogue against 67ee825daf79 and the existing governance draft
 | RSK-034 | Independent expert availability is unknown. PO will identify mandatory specialist review when reviewing high-risk designs. Escalate any unavailable required review to the human owner and hold the affected gate. |
 
 The PO authorisation in DEC-052 covers discovery. This triage records no material risk acceptance or security test result.
+
+### WP-001 acceptance risk review — 2026-12-14
+
+The PO accepted WP-001 at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-016, RSK-036 | F-009 is resolved for the disposable probe runner. Both caller-controlled project overrides are refused, the runner generates distinct names and each Compose cleanup invocation is scoped. The non-destructive concurrency test and real-daemon labelled-decoy evidence were reviewed. Shared hostile daemons are outside the authorised operational boundary. Deployment migration and host-operation risk remain open at WP-002. |
+| RSK-018, RSK-021, RSK-034 | CI on the accepted bootstrap revision was green. Image supply chain, bundled-library notices and release signing remain at their owning gates. PO runtime replay was unavailable. No independent specialist review was performed for this bounded bootstrap. |
+| RSK-019, RSK-040 | WP-002 discovery will evaluate the minimal staged deployment, private service network, host-initiated updates and both HTTPS proxy paths. Preserve deployment simplicity and independence from production mail and DNS. |
+
+### WP-001 preflight correction recheck — 2026-12-14
+
+PO reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `9e70fc27c87fd21b8236da289d0e0e1cf0c1582c08994bbf2f91c54f0b2580ff`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-016, RSK-036 | F-008 inventory error handling passed the committed mutation-free refusal checks. F-009 remains: a caller-selected Compose namespace has no exclusive claim between inventory and teardown. Enforce unique namespaces or exclusive ownership and verify the second-run refusal or disjoint ownership without real deletion. Preserve the disposable-daemon restriction. |
+| RSK-018, RSK-034 | GitHub reported success for all three exact-head CI runs. PO verified source and logs statically. Local Bash and Docker were unavailable, so the real-daemon guard suite and full replay were not rerun by PO. |
+
+### WP-001 bootstrap implementation review — 2026-12-14
+
+PO reviewed [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `1b219bb49898935cb4697e1cadaec93c92a5b1b2f8255df05a86487b143b073b`. No catalogue risk was closed or re-rated.
+
+| Risk | Evidence and next treatment |
+|---|---|
+| RSK-016, RSK-036 | F-006 guards now cover deliberate opt-in and known occupied resources. F-008 records a fail-open path when Docker inventory fails. Require refusal before side effects on inventory errors and evidence of isolated project ownership before teardown. No unintended deletion was observed during review. |
+| RSK-018, RSK-021, RSK-020 | Exact-head GitHub Actions passed and the intentional red run failed as expected. The scaffold's licence metadata matches DEC-026. Runtime lock SBOM and raw audit logs are bootstrap evidence. Image contents, graph completeness where required, default-branch controls and release signing still have their owning gates. |
+| RSK-034 | No independent expert review occurred. Python, Git Bash and Docker runtime checks could not run in the PO Windows session. The PO verified existing hosted runs and the implementation statically. Retain the later expert review gates. |
+
+### WP-001 corrected discovery review — 2026-12-14
+
+PO reviewed corrected candidate `5f387d5589b8af961aef9ead5bc8810228ed9038757873d89e4b0a42a15c8777`. The three lock digests match DEV's replay logs and both backend runs used the documented tuple. No catalogue risk was closed or re-rated.
+
+| Risk | Updated evidence and treatment |
+|---|---|
+| RSK-002, RSK-018, RSK-020 | Committed replay inputs and raw audits resolve the initial discovery gaps. The pinned checkout source supports SHA-256 initialisation. Actual repository CI and a negative check remain required for WP-001 acceptance. |
+| RSK-016, RSK-036 | F-006 identifies a fixed Compose project name in a replay harness that performs volume teardown. Require isolated per-run resources and a refusal-before-cleanup check. The original replay was on a disposable runner. No shared-host harm was observed. |
+| RSK-018, RSK-021 | The 14-library binary-wheel inventory helps compare patch ownership. Per-library provenance and licence evidence, image SBOM and actual bundle attribution remain at WP-002/003. |
+| RSK-007, RSK-024, RSK-034 | Corrected claims distinguish hardening deviations, sequential delivery and later durability design. Preserve WP-002/007/008/015 tests and expert-review gates. Docker execution remained unavailable to PO. |
+
+### WP-001 discovery evidence review — 2026-12-14
+
+Reviewed [PR #2 evidence](https://github.com/Patgart/AEGIS/tree/e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3/docs/architecture/wp-001-evidence) at `e9df9fdd33f5828c249f3a6944b68b2e29cb1b09a95ed00056a19ebcc2fef9b3`. All 40 catalogue entries remain open. No residual rating changed.
+
+| Risk | Evidence and treatment |
+|---|---|
+| RSK-002, RSK-018, RSK-020 | The committed frontend probe lacks clean-checkout inputs and exact transitive resolution. The Python audit has no raw result in this revision. Require replayable inputs and evidence for the selected bootstrap slice. Verify the pinned checkout and Git-aware tools on this SHA-256 repository in WP-001 CI. |
+| RSK-018, RSK-021 | Package metadata screens 33 Python distributions and the candidate npm set. The shipping runtime bundle, wheel-bundled libraries and container image contents require their own inventory. Address runtime bundle attribution at WP-003 and image SBOM, source and notice obligations at WP-002 before distribution. |
+| RSK-024 | Probe evidence shows redelivery delay and lost broker messages with surviving DB records. It does not show simultaneous duplicate exclusion or recovery from a broker reset. Require bounded reconciliation, an atomic claim or equivalent and duplicate effects assertions at WP-008/015 under DEC-033. |
+| RSK-007, RSK-019, RSK-036, RSK-040 | Base Compose renders a private backend and no published database port. The draft must distinguish proxy→app, backend and approved outbound/ACME flows. Verify the design at WP-002/007 and the core outage at WP-010. |
+| RSK-020, RSK-038 | OpenAPI generator support is undeclared for the proposed Django line. Carry the support check and fallback to WP-003. Remote main is current and the local working copy has older Git refs with untracked governance copies. Record remote evidence identities and reconcile only with a non-destructive path. |
+| RSK-034, RSK-035 | Docker execution was unavailable to PO and no specialist review was performed. Idle probe readings are descriptive only. Retain the later independent review and representative benchmark gates. |

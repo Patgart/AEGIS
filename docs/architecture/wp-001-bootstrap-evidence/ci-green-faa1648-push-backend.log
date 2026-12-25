@@ -1,0 +1,1082 @@
+﻿2026-12-14T12:11:24.9990104Z Current runner version: '2.338.2'
+2026-12-14T12:11:25.0009927Z ##[group]Runner Image Provisioner
+2026-12-14T12:11:25.0010634Z Hosted Compute Agent
+2026-12-14T12:11:25.0011287Z Version: 20261111.635
+2026-12-14T12:11:25.0011776Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-14T12:11:25.0012339Z Build Date: 2026-11-11T01:49:01Z
+2026-12-14T12:11:25.0012828Z Worker ID: {f613684a-7d72-483e-8963-9c8abb212353}
+2026-12-14T12:11:25.0013336Z Region: us-east-1
+2026-12-14T12:11:25.0013732Z Cloud: AWS
+2026-12-14T12:11:25.0014130Z ##[endgroup]
+2026-12-14T12:11:25.0015157Z ##[group]Operating System
+2026-12-14T12:11:25.0015592Z Ubuntu
+2026-12-14T12:11:25.0015980Z 24.04.5
+2026-12-14T12:11:25.0016333Z LTS
+2026-12-14T12:11:25.0016705Z ##[endgroup]
+2026-12-14T12:11:25.0017113Z ##[group]Runner Image
+2026-12-14T12:11:25.0017532Z Image: ubuntu-24.04
+2026-12-14T12:11:25.0017926Z Version: 20261129.29.1
+2026-12-14T12:11:25.0018878Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261129.29/images/ubuntu/Ubuntu2404-Readme.md
+2026-12-14T12:11:25.0020011Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261129.29
+2026-12-14T12:11:25.0020696Z ##[endgroup]
+2026-12-14T12:11:25.0021664Z ##[group]GITHUB_TOKEN Permissions
+2026-12-14T12:11:25.0023377Z Contents: read
+2026-12-14T12:11:25.0023835Z Metadata: read
+2026-12-14T12:11:25.0024219Z ##[endgroup]
+2026-12-14T12:11:25.0025723Z Secret source: Actions
+2026-12-14T12:11:25.0026362Z Cache mode: write
+2026-12-14T12:11:25.0026871Z Prepare workflow directory
+2026-12-14T12:11:25.0310791Z Prepare all required actions
+2026-12-14T12:11:25.0364448Z Getting action download info
+2026-12-14T12:11:25.3384817Z Download action repository 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803' (SHA:d23441a48e516b6c34aea4fa41551a30e30af803)
+2026-12-14T12:11:27.2159881Z Download action repository 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0' (SHA:6d4fd22b20465ccc0f7354476588e8df7c9ca0e0)
+2026-12-14T12:11:27.4165846Z Download action repository 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-14T12:11:27.7079074Z Complete job name: backend checks
+2026-12-14T12:11:27.7892834Z ##[group]Run actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+2026-12-14T12:11:27.7894307Z with:
+2026-12-14T12:11:27.7895081Z   persist-credentials: false
+2026-12-14T12:11:27.7896049Z   repository: Patgart/AEGIS
+2026-12-14T12:11:27.7903220Z   token: ***
+2026-12-14T12:11:27.7904032Z   ssh-strict: true
+2026-12-14T12:11:27.7904817Z   ssh-user: git
+2026-12-14T12:11:27.7905569Z   clean: true
+2026-12-14T12:11:27.7906377Z   sparse-checkout-cone-mode: true
+2026-12-14T12:11:27.7907326Z   fetch-depth: 1
+2026-12-14T12:11:27.7908098Z   fetch-tags: false
+2026-12-14T12:11:27.7908933Z   show-progress: true
+2026-12-14T12:11:27.7909715Z   lfs: false
+2026-12-14T12:11:27.7910452Z   submodules: false
+2026-12-14T12:11:27.7911371Z   set-safe-directory: true
+2026-12-14T12:11:27.7912266Z   allow-unsafe-pr-checkout: false
+2026-12-14T12:11:27.7913378Z env:
+2026-12-14T12:11:27.7914091Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:27.7914931Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:27.7915826Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:27.7916712Z ##[endgroup]
+2026-12-14T12:11:31.1741491Z Syncing repository: Patgart/AEGIS
+2026-12-14T12:11:31.1742961Z ##[group]Getting Git version info
+2026-12-14T12:11:31.1743351Z Working directory is '/home/runner/work/AEGIS/AEGIS'
+2026-12-14T12:11:31.1744070Z [command]/usr/bin/git version
+2026-12-14T12:11:31.3057871Z git version 2.56.1
+2026-12-14T12:11:31.3073538Z ##[endgroup]
+2026-12-14T12:11:31.3084645Z Temporarily overriding HOME='/home/runner/work/_temp/54d8d71b-3fdd-41d2-b17f-50f0728bc6a4' before making global git config changes
+2026-12-14T12:11:31.3085903Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T12:11:31.3089740Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/AEGIS/AEGIS
+2026-12-14T12:11:31.3146720Z Deleting the contents of '/home/runner/work/AEGIS/AEGIS'
+2026-12-14T12:11:31.3149409Z ##[group]Determining repository object format
+2026-12-14T12:11:31.3150421Z Detected SHA-256 repository object format
+2026-12-14T12:11:31.3151170Z ##[endgroup]
+2026-12-14T12:11:31.3151653Z ##[group]Initializing the repository
+2026-12-14T12:11:31.3155173Z [command]/usr/bin/git init --object-format=sha256 /home/runner/work/AEGIS/AEGIS
+2026-12-14T12:11:31.4419618Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-14T12:11:31.4420271Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-14T12:11:31.4421113Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-14T12:11:31.4421593Z hint: call:
+2026-12-14T12:11:31.4421869Z hint:
+2026-12-14T12:11:31.4422234Z hint: 	git config --global init.defaultBranch <name>
+2026-12-14T12:11:31.4422554Z hint:
+2026-12-14T12:11:31.4422900Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-14T12:11:31.4423397Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-14T12:11:31.4423776Z hint:
+2026-12-14T12:11:31.4424070Z hint: 	git branch -m <name>
+2026-12-14T12:11:31.4424356Z hint:
+2026-12-14T12:11:31.4424827Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-14T12:11:31.4432225Z Initialized empty Git repository in /home/runner/work/AEGIS/AEGIS/.git/
+2026-12-14T12:11:31.4441722Z [command]/usr/bin/git remote add origin https://github.com/Patgart/AEGIS
+2026-12-14T12:11:31.4502866Z ##[endgroup]
+2026-12-14T12:11:31.4503362Z ##[group]Disabling automatic garbage collection
+2026-12-14T12:11:31.4506354Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-14T12:11:31.4528825Z ##[endgroup]
+2026-12-14T12:11:31.4529422Z ##[group]Setting up auth
+2026-12-14T12:11:31.4529858Z Removing SSH command configuration
+2026-12-14T12:11:31.4534149Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T12:11:31.4562899Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T12:11:31.6838588Z Removing HTTP extra header
+2026-12-14T12:11:31.6845790Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T12:11:31.6873905Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T12:11:31.7027957Z Removing includeIf entries pointing to credentials config files
+2026-12-14T12:11:31.7033956Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T12:11:31.7062207Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T12:11:31.7213462Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-14T12:11:31.7240593Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:31.7261950Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:31.7283208Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:31.7312040Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:31.7329919Z ##[endgroup]
+2026-12-14T12:11:31.7330519Z ##[group]Fetching the repository
+2026-12-14T12:11:31.7336462Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +faa164824b38cf5c5419f8cacc632f707237bade68c3164155ae60f5ab322495:refs/remotes/origin/claude/project-thread-phgq1p
+2026-12-14T12:11:32.0936318Z From https://github.com/Patgart/AEGIS
+2026-12-14T12:11:32.0936947Z  * [new ref]         faa164824b38cf5c5419f8cacc632f707237bade68c3164155ae60f5ab322495 -> origin/claude/project-thread-phgq1p
+2026-12-14T12:11:32.0946018Z [command]/usr/bin/git branch --list --remote origin/claude/project-thread-phgq1p
+2026-12-14T12:11:32.0981617Z   origin/claude/project-thread-phgq1p
+2026-12-14T12:11:32.0994288Z [command]/usr/bin/git rev-parse refs/remotes/origin/claude/project-thread-phgq1p
+2026-12-14T12:11:32.1008961Z faa164824b38cf5c5419f8cacc632f707237bade68c3164155ae60f5ab322495
+2026-12-14T12:11:32.1011660Z ##[endgroup]
+2026-12-14T12:11:32.1012300Z ##[group]Determining the checkout info
+2026-12-14T12:11:32.1013717Z ##[endgroup]
+2026-12-14T12:11:32.1016953Z [command]/usr/bin/git sparse-checkout disable
+2026-12-14T12:11:32.1070770Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-14T12:11:32.1092350Z ##[group]Checking out the ref
+2026-12-14T12:11:32.1095655Z [command]/usr/bin/git checkout --progress --force -B claude/project-thread-phgq1p refs/remotes/origin/claude/project-thread-phgq1p
+2026-12-14T12:11:32.1190090Z Switched to a new branch 'claude/project-thread-phgq1p'
+2026-12-14T12:11:32.1197595Z branch 'claude/project-thread-phgq1p' set up to track 'origin/claude/project-thread-phgq1p'.
+2026-12-14T12:11:32.1201135Z ##[endgroup]
+2026-12-14T12:11:32.1232748Z [command]/usr/bin/git log -1 --format=%H
+2026-12-14T12:11:32.1250556Z faa164824b38cf5c5419f8cacc632f707237bade68c3164155ae60f5ab322495
+2026-12-14T12:11:32.1260027Z ##[group]Removing auth
+2026-12-14T12:11:32.1260455Z Removing SSH command configuration
+2026-12-14T12:11:32.1262143Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T12:11:32.1285254Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T12:11:32.1439166Z Removing HTTP extra header
+2026-12-14T12:11:32.1441267Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T12:11:32.1464111Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T12:11:32.1610683Z Removing includeIf entries pointing to credentials config files
+2026-12-14T12:11:32.1615299Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T12:11:32.1635974Z includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path
+2026-12-14T12:11:32.1636579Z includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path
+2026-12-14T12:11:32.1637154Z includeif.gitdir:/github/workspace/.git.path
+2026-12-14T12:11:32.1637558Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-14T12:11:32.1642128Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path
+2026-12-14T12:11:32.1658897Z /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1665304Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git.path /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1689240Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path
+2026-12-14T12:11:32.1706577Z /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1715507Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/AEGIS/AEGIS/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1736822Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-14T12:11:32.1753691Z /github/runner_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1758435Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1781848Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-14T12:11:32.1799079Z /github/runner_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1804671Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config
+2026-12-14T12:11:32.1828335Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T12:11:32.1973125Z Removing credentials config '/home/runner/work/_temp/git-credentials-baacae17-9e2e-470a-9aa5-9d4d8c6fb76d.config'
+2026-12-14T12:11:32.1978377Z ##[endgroup]
+2026-12-14T12:11:32.2131602Z ##[group]Run git --version
+2026-12-14T12:11:32.2132115Z [36;1mgit --version[0m
+2026-12-14T12:11:32.2132468Z [36;1mecho "object-format: $(git rev-parse --show-object-format)"[0m
+2026-12-14T12:11:32.2132819Z [36;1mecho "HEAD: $(git rev-parse HEAD)"[0m
+2026-12-14T12:11:32.8903119Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:32.8903445Z env:
+2026-12-14T12:11:32.8903888Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:32.8904133Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:32.8904358Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:32.8904635Z ##[endgroup]
+2026-12-14T12:11:32.8988416Z git version 2.56.1
+2026-12-14T12:11:32.9001875Z object-format: sha256
+2026-12-14T12:11:32.9012857Z HEAD: faa164824b38cf5c5419f8cacc632f707237bade68c3164155ae60f5ab322495
+2026-12-14T12:11:32.9096751Z ##[group]Run actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+2026-12-14T12:11:32.9097220Z with:
+2026-12-14T12:11:32.9097504Z   python-version-file: backend/.python-version
+2026-12-14T12:11:32.9097790Z   check-latest: false
+2026-12-14T12:11:32.9099795Z   token: ***
+2026-12-14T12:11:32.9100155Z   mirror: https://raw.githubusercontent.com/actions/python-versions/main
+2026-12-14T12:11:32.9100510Z   update-environment: true
+2026-12-14T12:11:32.9100775Z   allow-prereleases: false
+2026-12-14T12:11:32.9101187Z   freethreaded: false
+2026-12-14T12:11:32.9101429Z env:
+2026-12-14T12:11:32.9101674Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:32.9101964Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:32.9102191Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:32.9102447Z ##[endgroup]
+2026-12-14T12:11:33.0456107Z Resolved backend/.python-version as 3.14
+2026-12-14T12:11:33.0457324Z ##[group]Installed versions
+2026-12-14T12:11:33.2375120Z Successfully set up CPython (3.14.10)
+2026-12-14T12:11:33.2375931Z ##[endgroup]
+2026-12-14T12:11:33.2496209Z ##[group]Run python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+2026-12-14T12:11:33.2497106Z [36;1mpython -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt[0m
+2026-12-14T12:11:33.2546042Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:33.2546473Z env:
+2026-12-14T12:11:33.2546810Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:33.2547123Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:33.2547497Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:33.2547917Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:33.2548487Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:33.2549020Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:33.2549664Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:33.2550170Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:33.2550756Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:33.2551338Z ##[endgroup]
+2026-12-14T12:11:38.7213300Z Collecting uv==0.13.15 (from -r ../.github/ci-tools/requirements.txt (line 3))
+2026-12-14T12:11:38.7602273Z   Downloading uv-0.13.15-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (18.2 MB)
+2026-12-14T12:11:38.8771069Z      ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 18.2/18.2 MB 195.4 MB/s  0:00:00
+2026-12-14T12:11:39.1967468Z Installing collected packages: uv
+2026-12-14T12:11:39.4146841Z Successfully installed uv-0.13.15
+2026-12-14T12:11:39.4842969Z ##[group]Run uv sync --locked
+2026-12-14T12:11:39.4843273Z [36;1muv sync --locked[0m
+2026-12-14T12:11:39.4871106Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:39.4871455Z env:
+2026-12-14T12:11:39.4871819Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:39.4872079Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:39.4872320Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:39.4872638Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:39.4873047Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:39.4873414Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:39.4873745Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:39.4874086Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:39.4874434Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:39.4874711Z ##[endgroup]
+2026-12-14T12:11:39.5755852Z Using CPython 3.14.10 interpreter at: /opt/hostedtoolcache/Python/3.14.10/x64/bin/python3.14
+2026-12-14T12:11:39.5756502Z Creating virtual environment at: .venv
+2026-12-14T12:11:39.5774205Z Resolved 68 packages in 0.75ms
+2026-12-14T12:11:39.6329034Z Downloading django (8.0MiB)
+2026-12-14T12:11:39.6392198Z Downloading mypy (14.7MiB)
+2026-12-14T12:11:39.6393100Z Downloading ast-serialize (1.3MiB)
+2026-12-14T12:11:39.6396288Z Downloading pip (1.9MiB)
+2026-12-14T12:11:39.6396757Z Downloading chardet (1.6MiB)
+2026-12-14T12:11:39.6399147Z Downloading ruff (10.2MiB)
+2026-12-14T12:11:39.6403007Z Downloading pygments (1.2MiB)
+2026-12-14T12:11:39.6404335Z Downloading lxml (5.0MiB)
+2026-12-14T12:11:39.7622368Z  Downloaded ast-serialize
+2026-12-14T12:11:39.7669626Z  Downloaded pygments
+2026-12-14T12:11:39.7781968Z  Downloaded chardet
+2026-12-14T12:11:39.7895631Z  Downloaded pip
+2026-12-14T12:11:39.8268382Z  Downloaded lxml
+2026-12-14T12:11:39.8424418Z  Downloaded ruff
+2026-12-14T12:11:39.9912722Z  Downloaded mypy
+2026-12-14T12:11:40.0013738Z  Downloaded django
+2026-12-14T12:11:40.0014410Z Prepared 66 packages in 423ms
+2026-12-14T12:11:40.0720847Z Installed 66 packages in 70ms
+2026-12-14T12:11:40.0721473Z  + arrow==1.4.0
+2026-12-14T12:11:40.0721888Z  + asgiref==3.13.0
+2026-12-14T12:11:40.0722178Z  + ast-serialize==0.13.1
+2026-12-14T12:11:40.0722601Z  + attrs==26.1.0
+2026-12-14T12:11:40.0722879Z  + boolean-py==5.0
+2026-12-14T12:11:40.0723152Z  + cachecontrol==0.15.0
+2026-12-14T12:11:40.0723449Z  + certifi==2026.11.20
+2026-12-14T12:11:40.0723717Z  + chardet==7.7.0
+2026-12-14T12:11:40.0724025Z  + charset-normalizer==3.5.3
+2026-12-14T12:11:40.0724390Z  + cyclonedx-bom==9.0.2
+2026-12-14T12:11:40.0724688Z  + cyclonedx-python-lib==11.14.0
+2026-12-14T12:11:40.0725006Z  + defusedxml==0.7.1
+2026-12-14T12:11:40.0725356Z  + django==6.1.4
+2026-12-14T12:11:40.0725645Z  + django-stubs==6.1.3
+2026-12-14T12:11:40.0725977Z  + django-stubs-ext==6.1.3
+2026-12-14T12:11:40.0726276Z  + filelock==4.5.3
+2026-12-14T12:11:40.0726544Z  + fqdn==1.6.0
+2026-12-14T12:11:40.0726828Z  + idna==3.22
+2026-12-14T12:11:40.0727166Z  + iniconfig==2.3.1
+2026-12-14T12:11:40.0727503Z  + isoduration==20.11.0
+2026-12-14T12:11:40.0727786Z  + jsonpointer==3.12
+2026-12-14T12:11:40.0728072Z  + jsonschema==4.26.0
+2026-12-14T12:11:40.0728405Z  + jsonschema-specifications==2025.9.1
+2026-12-14T12:11:40.0728964Z  + lark==1.3.1
+2026-12-14T12:11:40.0729252Z  + librt==0.17.0
+2026-12-14T12:11:40.0729527Z  + license-expression==30.4.4
+2026-12-14T12:11:40.0729818Z  + lxml==6.2.1
+2026-12-14T12:11:40.0730088Z  + markdown-it-py==4.3.0
+2026-12-14T12:11:40.0730440Z  + mdurl==0.1.2
+2026-12-14T12:11:40.0730719Z  + msgpack==1.2.4
+2026-12-14T12:11:40.0731110Z  + mypy==2.4.1
+2026-12-14T12:11:40.0731361Z  + mypy-extensions==1.2.0
+2026-12-14T12:11:40.0731637Z  + packageurl-python==0.17.6
+2026-12-14T12:11:40.0731920Z  + packaging==26.4
+2026-12-14T12:11:40.0732162Z  + pathspec==1.1.1
+2026-12-14T12:11:40.0732387Z  + pip==26.3.1
+2026-12-14T12:11:40.0732596Z  + pip-api==0.0.35
+2026-12-14T12:11:40.0732855Z  + pip-audit==2.10.1
+2026-12-14T12:11:40.0733322Z  + pip-requirements-parser==32.0.1
+2026-12-14T12:11:40.0733640Z  + platformdirs==4.14.10
+2026-12-14T12:11:40.0733927Z  + pluggy==1.7.0
+2026-12-14T12:11:40.0734200Z  + py-serializable==2.2.0
+2026-12-14T12:11:40.0734535Z  + pygments==2.21.0
+2026-12-14T12:11:40.0734783Z  + pyparsing==3.3.3
+2026-12-14T12:11:40.0735018Z  + pytest==9.2.0
+2026-12-14T12:11:40.0735276Z  + pytest-django==4.14.0
+2026-12-14T12:11:40.0735593Z  + python-dateutil==4.0.0
+2026-12-14T12:11:40.0735948Z  + referencing==0.37.0
+2026-12-14T12:11:40.0736204Z  + requests==2.34.2
+2026-12-14T12:11:40.0736497Z  + rfc3339-validator==0.1.4
+2026-12-14T12:11:40.0736782Z  + rfc3986-validator==0.1.1
+2026-12-14T12:11:40.0737026Z  + rfc3987-syntax==1.1.0
+2026-12-14T12:11:40.0737293Z  + rich==15.0.0
+2026-12-14T12:11:40.0737618Z  + rpds-py==2026.9.1
+2026-12-14T12:11:40.0739227Z  + ruff==0.17.7
+2026-12-14T12:11:40.0739459Z  + six==1.17.0
+2026-12-14T12:11:40.0739675Z  + sortedcontainers==2.4.0
+2026-12-14T12:11:40.0739965Z  + sqlparse==0.6.1
+2026-12-14T12:11:40.0740178Z  + tomli==2.5.0
+2026-12-14T12:11:40.0740371Z  + tomli-w==1.2.0
+2026-12-14T12:11:40.0740615Z  + types-pyyaml==6.0.12.20261206
+2026-12-14T12:11:40.0740865Z  + typing-extensions==4.16.0
+2026-12-14T12:11:40.0741341Z  + tzdata==2026.6
+2026-12-14T12:11:40.0741590Z  + uri-template==1.3.0
+2026-12-14T12:11:40.0741991Z  + urllib3==2.8.0
+2026-12-14T12:11:40.0742290Z  + webcolors==25.10.0
+2026-12-14T12:11:40.0794981Z ##[group]Run uv lock --check
+2026-12-14T12:11:40.0795285Z [36;1muv lock --check[0m
+2026-12-14T12:11:40.0825486Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:40.0825852Z env:
+2026-12-14T12:11:40.0826081Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:40.0826341Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:40.0826636Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:40.0826943Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.0827352Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:40.0827726Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.0828076Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.0828445Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.0828816Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:40.0829178Z ##[endgroup]
+2026-12-14T12:11:40.1364434Z Resolved 68 packages in 0.77ms
+2026-12-14T12:11:40.1397802Z ##[group]Run uv run ruff check
+2026-12-14T12:11:40.1398101Z [36;1muv run ruff check[0m
+2026-12-14T12:11:40.1426116Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:40.1426447Z env:
+2026-12-14T12:11:40.1426684Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:40.1426925Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:40.1427189Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:40.1427496Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1427859Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:40.1428258Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1428627Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1428989Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1429325Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:40.1429723Z ##[endgroup]
+2026-12-14T12:11:40.1619355Z All checks passed!
+2026-12-14T12:11:40.1657909Z ##[group]Run uv run ruff format --check
+2026-12-14T12:11:40.1658277Z [36;1muv run ruff format --check[0m
+2026-12-14T12:11:40.1683135Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:40.1683411Z env:
+2026-12-14T12:11:40.1683681Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:40.1683934Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:40.1684176Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:40.1684501Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1684869Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:40.1685402Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1685751Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1686100Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1686466Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:40.1686781Z ##[endgroup]
+2026-12-14T12:11:40.1860199Z 6 files already formatted
+2026-12-14T12:11:40.1896170Z ##[group]Run uv run mypy
+2026-12-14T12:11:40.1896480Z [36;1muv run mypy[0m
+2026-12-14T12:11:40.1919038Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:40.1919378Z env:
+2026-12-14T12:11:40.1919610Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:40.1919860Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:40.1920117Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:40.1920422Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1920820Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:40.1921384Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1921740Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1922105Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:40.1922437Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:40.1922751Z ##[endgroup]
+2026-12-14T12:11:42.8538997Z Success: no issues found in 5 source files
+2026-12-14T12:11:42.8634940Z ##[group]Run uv run pytest
+2026-12-14T12:11:42.8635350Z [36;1muv run pytest[0m
+2026-12-14T12:11:42.8663686Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:42.8664019Z env:
+2026-12-14T12:11:42.8664268Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:42.8664517Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:42.8664796Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:42.8665105Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:42.8665470Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:42.8665886Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:42.8666230Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:42.8666595Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:42.8666939Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:42.8667238Z ##[endgroup]
+2026-12-14T12:11:44.2777675Z ============================= test session starts ==============================
+2026-12-14T12:11:44.2778659Z platform linux -- Python 3.14.10, pytest-9.2.0, pluggy-1.7.0
+2026-12-14T12:11:44.2779238Z django: version: 6.1.4, settings: tests.settings (from ini)
+2026-12-14T12:11:44.2779681Z rootdir: /home/runner/work/AEGIS/AEGIS/backend
+2026-12-14T12:11:44.2780158Z configfile: pyproject.toml
+2026-12-14T12:11:44.2780484Z testpaths: tests
+2026-12-14T12:11:44.2780856Z plugins: django-4.14.0, platformdirs-4.14.10
+2026-12-14T12:11:44.2781447Z collected 6 items
+2026-12-14T12:11:44.2781673Z 
+2026-12-14T12:11:44.7902761Z tests/test_bootstrap.py ......                                           [100%]
+2026-12-14T12:11:44.7903438Z 
+2026-12-14T12:11:44.7903747Z ============================== 6 passed in 0.72s ===============================
+2026-12-14T12:11:44.8601794Z ##[group]Run mkdir -p ../ci-output
+2026-12-14T12:11:44.8602572Z [36;1mmkdir -p ../ci-output[0m
+2026-12-14T12:11:44.8603323Z [36;1muv export --frozen --format requirements-txt --all-groups --no-emit-project -o ../ci-output/requirements-all.lock.txt[0m
+2026-12-14T12:11:44.8604319Z [36;1muv export --frozen --format requirements-txt --no-dev --no-emit-project -o ../ci-output/requirements-runtime.lock.txt[0m
+2026-12-14T12:11:44.8644812Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:44.8645334Z env:
+2026-12-14T12:11:44.8645578Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:44.8645851Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:44.8646105Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:44.8646458Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.8646870Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:44.8647239Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.8647684Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.8648055Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.8648424Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:44.8648734Z ##[endgroup]
+2026-12-14T12:11:44.8766183Z # This file was autogenerated by uv via the following command:
+2026-12-14T12:11:44.8767081Z #    uv export --frozen --format requirements-txt --all-groups --no-emit-project -o ../ci-output/requirements-all.lock.txt
+2026-12-14T12:11:44.8767706Z arrow==1.4.0 \
+2026-12-14T12:11:44.8768183Z     --hash=sha256:749f0769958ebdc79c173ff0b0670d59051a535fa26e8eba02953dc19eb43205 \
+2026-12-14T12:11:44.8768928Z     --hash=sha256:ed0cc050e98001b8779e84d461b0098c4ac597e88704a655582b21d116e526d7
+2026-12-14T12:11:44.8769470Z     # via isoduration
+2026-12-14T12:11:44.8769784Z asgiref==3.13.0 \
+2026-12-14T12:11:44.8770207Z     --hash=sha256:034cc8cbf72d00553b4be256703ac545120b4e50af13b49dec99da899aeeecb4 \
+2026-12-14T12:11:44.8771054Z     --hash=sha256:f9596a2434512686473d50f96ff6207fbba49ae1a785dfac614df4aeb085674d
+2026-12-14T12:11:44.8771647Z     # via django
+2026-12-14T12:11:44.8772003Z ast-serialize==0.13.1 \
+2026-12-14T12:11:44.8772432Z     --hash=sha256:02686b281ec9b8e9614f6f0db27e12e4cac515f336c5d05b678bc9eb73ff2af5 \
+2026-12-14T12:11:44.8773415Z     --hash=sha256:032b09d86c785c3984e975378b7861f2a68ac44e22ba7b07b93a536b2524eeb8 \
+2026-12-14T12:11:44.8774029Z     --hash=sha256:0d764913374ba21df8cd618045b371ed104ce55c6276de7c59e554a4f5ba26fd \
+2026-12-14T12:11:44.8774651Z     --hash=sha256:121e1d08d58b75c15491cc3003609cbad71ac2b0016043c36d30a6b2032b6605 \
+2026-12-14T12:11:44.8775205Z     --hash=sha256:1b158f1c9e3a0d386913924c57995d6df78224868a4d0f215bdd41587c97b34a \
+2026-12-14T12:11:44.8775809Z     --hash=sha256:2015fd0165e463aac3b1aadc6a1fa1e5820c14ca950821f4fe02f8a3f6a388d6 \
+2026-12-14T12:11:44.8776280Z     --hash=sha256:23d768369b89d551077dc173da6892fad00443338417523b6732f4e8ba4a7ed5 \
+2026-12-14T12:11:44.8776725Z     --hash=sha256:2876444a5f87a7c76f371af3c07c2fda563a08bc8af52568df812e8aba4bf568 \
+2026-12-14T12:11:44.8777180Z     --hash=sha256:29422d7bcd9e7f39411571c36cec45ce8a7a9b3ad4b2e7aa64497c15a9e397f6 \
+2026-12-14T12:11:44.8777616Z     --hash=sha256:2bad302ae2427454ef9dab71bd5c3ad67188860c39d36daee38f72031edb39c4 \
+2026-12-14T12:11:44.8778031Z     --hash=sha256:2f9a9ce8b0994f757b941f7f7fe384a6666b4162b941ebc5c248081baea18e47 \
+2026-12-14T12:11:44.8778471Z     --hash=sha256:30cf89b6a6844542d116c758725d13de5b97b9410a51ee577715f761270d0c1c \
+2026-12-14T12:11:44.8778933Z     --hash=sha256:3e129d44b0cffbea24a7f40117ce49e30993c3d119e584d4817ebd6f87246456 \
+2026-12-14T12:11:44.8779373Z     --hash=sha256:401cc84e8888d4d76f2c8d296fa006ed1a5ff993b6aff90dd777c03973efd025 \
+2026-12-14T12:11:44.8779803Z     --hash=sha256:43e8ddd63e80fc280c2f790157386f27f9b9f6ccb9c4f8e803b863cbfb085769 \
+2026-12-14T12:11:44.8780210Z     --hash=sha256:48f11d96c9ec71119612f8e79a8c55c12f2b136716d68347433c561d27a25f43 \
+2026-12-14T12:11:44.8781014Z     --hash=sha256:4bcf1d5f4eefecaa325a34ecf079b2741189e7d0821523f92cb343a389a67489 \
+2026-12-14T12:11:44.8781611Z     --hash=sha256:4e385b17d5bde892a6184003a9aff3518387908b73f8f5ea539313c07c8c0ede \
+2026-12-14T12:11:44.8782045Z     --hash=sha256:4f98da562e5901d69c7dd30885594c5438f859edf354e9ac7517d188fb026c3a \
+2026-12-14T12:11:44.8782521Z     --hash=sha256:523d45bab16ddaf1399c04c4fe81bbf180f81e33c2f7bcbe76be56b0f7311ab4 \
+2026-12-14T12:11:44.8782947Z     --hash=sha256:5d99910e6b9a9b9360bcca2ae99aee36cc912ce058df2a57d1c33099b6cb2593 \
+2026-12-14T12:11:44.8783413Z     --hash=sha256:5db12d843d931b9d1f1519ce66b9cbfe72d8563b75c1204d255322254d1964dd \
+2026-12-14T12:11:44.8783914Z     --hash=sha256:638333fb8ae72c62753f9e794fda20290883ddc65b0d85e26e08f8bb227567ad \
+2026-12-14T12:11:44.8784342Z     --hash=sha256:68f8829d114dab6c9db4a8bbb8d0e342958faee1b5e15a29022678df639960f8 \
+2026-12-14T12:11:44.8784837Z     --hash=sha256:6eb0be64c9b8f1ed26637eef345abe75ea90351c92c85a8aec7838b3af971011 \
+2026-12-14T12:11:44.8785278Z     --hash=sha256:6ffb0f548a7dc126067fdfb7b2325ab5dfcdeecc29faf5e0f0461c96d6ebfa3d \
+2026-12-14T12:11:44.8785779Z     --hash=sha256:732aaae9e498c973fc63fd7f308009b57c4afa6ff59d0b674d894e57d0bca01a \
+2026-12-14T12:11:44.8786211Z     --hash=sha256:75d7750fe98f6f35a96c43aba8d98a2e623e22c778a0c17ab9ede92eb10f5d82 \
+2026-12-14T12:11:44.8786639Z     --hash=sha256:77a6201b69ce42e919f2fd9a559138d5410b5d8afff7c3a6b1f500b0481ff7d8 \
+2026-12-14T12:11:44.8787075Z     --hash=sha256:7a5c38bdb93669c596f94fb7204dd6ebe4fadb19058ac9a2faf2948c2a175f96 \
+2026-12-14T12:11:44.8787511Z     --hash=sha256:7f2427bddfca208e84de700044fadf9aef2769a70bae740a1bdabb89ee9e1117 \
+2026-12-14T12:11:44.8787977Z     --hash=sha256:7f3e8a3eff69af640db985360fef35073fb46956dfc3e5c614cf00920d2746dd \
+2026-12-14T12:11:44.8788407Z     --hash=sha256:847cad4c22953823f5e76d0b126c6f9da670cfa45b1df41b9324e22189d77611 \
+2026-12-14T12:11:44.8788857Z     --hash=sha256:87427913c325adc811e81e7c9a757b061f47ef1e29114ac479aa0953a2687a98 \
+2026-12-14T12:11:44.8789294Z     --hash=sha256:885a62ec6481ce58ab24c6357360d7a82023b62dd7e5e7ceccf59e9662a3272b \
+2026-12-14T12:11:44.8789722Z     --hash=sha256:8899c038b1c15ae8b98e379057fb3ef398ceb0b21d1737a8156dd5a0923b7e51 \
+2026-12-14T12:11:44.8790175Z     --hash=sha256:88df960e67184a71874e5b2ee014f87d1254a0dbc1f903c7bd7b1ab7733ecaef \
+2026-12-14T12:11:44.8790600Z     --hash=sha256:8c8ebd419811c435812d242fb2a173e57dfede198c9ac9a0a584666ebc9b9331 \
+2026-12-14T12:11:44.8795262Z     --hash=sha256:9221e09496fb942901993c1812ee87950cc0ecbb514c7c0f1f5fa6d78f701ed8 \
+2026-12-14T12:11:44.8795732Z     --hash=sha256:929eda0c419e622ab49df3a4c45f81c57dcc10874bbad55d0470a4a03324dac3 \
+2026-12-14T12:11:44.8796179Z     --hash=sha256:9f99786e0d62082a5b121b3437f3167562133711df22128de1e9886f57f0b226 \
+2026-12-14T12:11:44.8796622Z     --hash=sha256:a01b515b25a03184eff4acef25b981ae007916379682e908fc8785b342a0bf3e \
+2026-12-14T12:11:44.8797045Z     --hash=sha256:a789cbe14d0a0e9ec9b32a456e5abc81ad8799479c3cfd88a29e3442262aebe6 \
+2026-12-14T12:11:44.8797481Z     --hash=sha256:a8ab2c2585b2e22e48cd4aff2136fce4eab4ced569b85f150ef9a5a5d6f34d49 \
+2026-12-14T12:11:44.8797943Z     --hash=sha256:aca07de3ca8e3d9f2b716c3c31f4f384fe4bd2d03e09912417cff7a3e08036f7 \
+2026-12-14T12:11:44.8798376Z     --hash=sha256:acf4e9f055d75058ab01536da330648746f2f82b7697a85230547f2d5ebe895c \
+2026-12-14T12:11:44.8798848Z     --hash=sha256:ad88921f95b92bc144d9ad059a0e16f8c1ae69f5239f2d3c6536fd2774f73dfe \
+2026-12-14T12:11:44.8799282Z     --hash=sha256:c652d9f5d52d8b81eff3ff2c95c9dd0f281de45f6ad5d3fa95527550c396454a \
+2026-12-14T12:11:44.8799713Z     --hash=sha256:ca9acc67f796aa2554fa3037dccc022a4b08b38b2ad153edfac9c9bb7cb1f3c6 \
+2026-12-14T12:11:44.8800169Z     --hash=sha256:cc34c670747d85d4232834665e247009413eaebe47c69eaf60a5c439aaecaed9 \
+2026-12-14T12:11:44.8800598Z     --hash=sha256:d9c1a920b2aa0c1e016bed7721689717034ca0dba64ac3a3ff243b003d4e8dd8 \
+2026-12-14T12:11:44.8801233Z     --hash=sha256:ddf7cbc9c8abf70102c4a088efe154bb86bfb825b0a10e556d2b15972cf99bd7 \
+2026-12-14T12:11:44.8801812Z     --hash=sha256:e14c4de98f965647a74e6eaf37e20207124e45451ccd36e84a6f6ebab45e0372 \
+2026-12-14T12:11:44.8802316Z     --hash=sha256:eb41e1906502ac80d24ff343f45008552a3f5b5158607959fe6a07dbfc6eb037 \
+2026-12-14T12:11:44.8802764Z     --hash=sha256:f8b17e2921e56621bcb46792bd3e0b82ca3b85de78d5936e7b8174ba1758b0aa \
+2026-12-14T12:11:44.8803214Z     --hash=sha256:fb8021f4dc3296de18737e3b8b34994411da725374d74a0b9eb32a738f2a23d0
+2026-12-14T12:11:44.8803551Z     # via mypy
+2026-12-14T12:11:44.8803769Z attrs==26.1.0 \
+2026-12-14T12:11:44.8804075Z     --hash=sha256:c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309 \
+2026-12-14T12:11:44.8804513Z     --hash=sha256:d03ceb89cb322a8fd706d4fb91940737b6642aa36998fe130a9bc96c985eff32
+2026-12-14T12:11:44.8804863Z     # via
+2026-12-14T12:11:44.8805091Z     #   jsonschema
+2026-12-14T12:11:44.8805393Z     #   referencing
+2026-12-14T12:11:44.8805617Z boolean-py==5.0 \
+2026-12-14T12:11:44.8805996Z     --hash=sha256:60cbc4bad079753721d32649545505362c754e121570ada4658b852a3a318d95 \
+2026-12-14T12:11:44.8806447Z     --hash=sha256:ef28a70bd43115208441b53a045d1549e2f0ec6e3d08a9d142cbc41c1938e8d9
+2026-12-14T12:11:44.8806790Z     # via license-expression
+2026-12-14T12:11:44.8807065Z cachecontrol==0.15.0 \
+2026-12-14T12:11:44.8807381Z     --hash=sha256:10b7ab4387355ad9361d5b89bc0f6758e48099017be173241c4e0f20d9e1dad2 \
+2026-12-14T12:11:44.8807849Z     --hash=sha256:52157b539eb64d85c8c793660e86cf05cf95fad7b98c8ef6846e4a0ddffdb193
+2026-12-14T12:11:44.8808250Z     # via pip-audit
+2026-12-14T12:11:44.8808461Z certifi==2026.11.20 \
+2026-12-14T12:11:44.8808797Z     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
+2026-12-14T12:11:44.8809219Z     --hash=sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e
+2026-12-14T12:11:44.8809556Z     # via requests
+2026-12-14T12:11:44.8809800Z chardet==7.7.0 \
+2026-12-14T12:11:44.8810104Z     --hash=sha256:0ba38a05201b0abf7570c12d8af45c30b2af835bd5cc52bfc7105082eda82c1e \
+2026-12-14T12:11:44.8810544Z     --hash=sha256:11cf9b719ea3675a2a7d8a3071bbe4d7ea24b26bfe39a51588d515ddd05cacad \
+2026-12-14T12:11:44.8811142Z     --hash=sha256:259dd55b1ba05a66868151a42663483763046a3e6579bde6b0aa65d834635b5a \
+2026-12-14T12:11:44.8811575Z     --hash=sha256:4167165812219e70f311083a8e06e3b627ed5b27aa8c15c3fdd56f350fd3213e \
+2026-12-14T12:11:44.8812026Z     --hash=sha256:4f67f20c9ad3f3024bf71d4aae1d25722b12da921ca9586f3cce7a4639695aa0 \
+2026-12-14T12:11:44.8812449Z     --hash=sha256:546180f6170da39778069d16130449a9cff49a8fe144535947d1ef26f5330b96 \
+2026-12-14T12:11:44.8812872Z     --hash=sha256:56e5a5c782548b301b44371de327115d13a08de391ddaf9db4ac420d8511c5d7 \
+2026-12-14T12:11:44.8813283Z     --hash=sha256:79eec5af9d7715334695254234c8d7c29165841526c11083951d9b9f6458e372 \
+2026-12-14T12:11:44.8813727Z     --hash=sha256:a05667635c0496dab47eca8c845c044d1da6d74d34a9bf687199c9c53a38119d \
+2026-12-14T12:11:44.8814226Z     --hash=sha256:a4c2e83b09a540a4d33279d2bee8ed3bfd57ac6645b359ae8b8afd5b4578c3c2 \
+2026-12-14T12:11:44.8814672Z     --hash=sha256:ad286a0654ae7477bc454a1dee4f396cb28adffeacc6bc7d4412f607c73de0c3 \
+2026-12-14T12:11:44.8815120Z     --hash=sha256:d227d2aa329fcf848f4640ed9a4d99e1753840c1cfa19f7ca5a48f30c03982ad
+2026-12-14T12:11:44.8815467Z     # via cyclonedx-bom
+2026-12-14T12:11:44.8815697Z charset-normalizer==3.5.3 \
+2026-12-14T12:11:44.8816076Z     --hash=sha256:0c0fe07631dce6dae788a59c20ed927adc6feeb2d9ed440747eb367d89822a45 \
+2026-12-14T12:11:44.8816521Z     --hash=sha256:0ca25f1b1167e9fb94d93d3708df0b631de241bf8440947b0cb9f8c4cb66fed0 \
+2026-12-14T12:11:44.8816992Z     --hash=sha256:1714ff1ba001da5241a585fbd17a7742a61ad34efb4be8404aca5679f51e53ea \
+2026-12-14T12:11:44.8817427Z     --hash=sha256:1a34385837db59d5de814c9f1e0f4157b571f9ce0eabdaeace410aa93bf5df62 \
+2026-12-14T12:11:44.8817851Z     --hash=sha256:249bf0b6f43985c33c83adbbab0ca71246ec24c82d960fa00c4ddb2cfed25db9 \
+2026-12-14T12:11:44.8818336Z     --hash=sha256:26c6ad87bb79628954b52f8f7b9e18ab5cd9667546712ded9689fb7677e630d6 \
+2026-12-14T12:11:44.8818933Z     --hash=sha256:28ba8e6361e0f319641707484994096ceb77e05c29eaad2919756218c0c89001 \
+2026-12-14T12:11:44.8819536Z     --hash=sha256:29ac44f5878142128ffe4fa7e041ddc4cc5fafe43983245b9a141908c40b515d \
+2026-12-14T12:11:44.8820136Z     --hash=sha256:2e7fbd98443f28a5ed8004f0b058edcc4720a3d344adf007c0b7f1adbff2f59f \
+2026-12-14T12:11:44.8820766Z     --hash=sha256:39e019884c8f857393df954d35f42bf99c5ab85af226fe74d1410188c6fec31f \
+2026-12-14T12:11:44.8821587Z     --hash=sha256:3e8da696ef1935a019c10ec16555a062183ddf6d5901e296edeca4b2a8f84e1d \
+2026-12-14T12:11:44.8822217Z     --hash=sha256:45aa4ccf5a6caba138dd0f8bf36fa3e26654585d534881b62ce5e4fea2487772 \
+2026-12-14T12:11:44.8822869Z     --hash=sha256:4831fb33e98e92140fa17d4d673a9f49f9c0ddd056115b722858793e4b86b0c5 \
+2026-12-14T12:11:44.8823314Z     --hash=sha256:4ff5e27478681ef1b13b036baaf9beaf9b4c6990e903c752ad3b8764692c6d6c \
+2026-12-14T12:11:44.8823757Z     --hash=sha256:581d6e7df9b58d34147e21efde42a480b5087fe54f31e42550c26321566ba1e4 \
+2026-12-14T12:11:44.8824223Z     --hash=sha256:5f86753952f7de3abc7ce871f8239ce4e0d32a91c84d22f3a667e669907c3897 \
+2026-12-14T12:11:44.8824671Z     --hash=sha256:61e32fdbf56f4cd25a1efa451c8b5fe886fc5e00143ccaacafdf21f301fad059 \
+2026-12-14T12:11:44.8825125Z     --hash=sha256:6651fecdac146ecfa52700e02a5fa3b3677bddf5fced4983b43e904244de3f6a \
+2026-12-14T12:11:44.8825573Z     --hash=sha256:6c80b4e83e2fbddd25fe27804cdfc45ef71bb387522caa575af42118d72dc970 \
+2026-12-14T12:11:44.8826054Z     --hash=sha256:7a7e5bb8974842ad747d4a2b9fb928f84c3cdbe2c2fd7e405197fc1a1badaeaa \
+2026-12-14T12:11:44.8826503Z     --hash=sha256:7c313b46730b4a68bb31450973467313b2c496fefa42ae316b86c186cba74613 \
+2026-12-14T12:11:44.8826945Z     --hash=sha256:81132eaffa984f0a399233df4cd383caad18e8cadc6c24c568cf9324732a9768 \
+2026-12-14T12:11:44.8827371Z     --hash=sha256:8231365b03b702b516aad35c9515694177ac31c9dc6240326f07308a4c45c708 \
+2026-12-14T12:11:44.8827786Z     --hash=sha256:826d82356907350f345cf0aa744d43a69ac7948bd60f460f997cde86928beadf \
+2026-12-14T12:11:44.8828225Z     --hash=sha256:84356c7b7ddf090e3e4692cb99fc820e6189b5f6662ca7e8589f41095cc8efca \
+2026-12-14T12:11:44.8828663Z     --hash=sha256:87f7d6c595465a25d33fa3d5215a571a98c4cad00ead3ad18ebfb62adb3d3e6e \
+2026-12-14T12:11:44.8829122Z     --hash=sha256:8c4dfcd3269f13dff7f29f9c332d54a4a21f17be818b49e769e111befd4d39e6 \
+2026-12-14T12:11:44.8829546Z     --hash=sha256:94c9d5d91c16554f6397b823d9e47181ba100d830ab16b5d720adc229e17b2e2 \
+2026-12-14T12:11:44.8829970Z     --hash=sha256:96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132 \
+2026-12-14T12:11:44.8830403Z     --hash=sha256:9c1bd8321a840729a6b2620774cf4000fafe66c54cac9064972a10c4f607794b \
+2026-12-14T12:11:44.8830852Z     --hash=sha256:9eba4613d45b49196af04a5cbadfc5e9379ba94aac85184b72cb1107ad31af0d \
+2026-12-14T12:11:44.8831468Z     --hash=sha256:a094178c51530c9ebd1775e72d160af0eac4be244fb06ff1b6f182128c71903c \
+2026-12-14T12:11:44.8831922Z     --hash=sha256:a250888753faa289e2997962fbb17c4960cbdb58575533ca6fceee68c224bdff \
+2026-12-14T12:11:44.8832357Z     --hash=sha256:a312fedd182357f2c22f066d17dcd7413b6a205ee3d063d36950e94e3019d3de \
+2026-12-14T12:11:44.8832799Z     --hash=sha256:a5a7e0326566759f9a7bc44f4b9a179cc40a297e09e759b0bc7c848c06347527 \
+2026-12-14T12:11:44.8833235Z     --hash=sha256:a8f92cc9080bff47555c79b88e7fb8655438ce3bcf29c5f01ed2ed5efdf174a4 \
+2026-12-14T12:11:44.8833649Z     --hash=sha256:b66a0e045cf859d7418f26a554509b65f21ebb6d90a95152460781939e8264f4 \
+2026-12-14T12:11:44.8834056Z     --hash=sha256:b8fc4fe56992b089d6177021fe6db641321bb2bc2fc7a1abf815c29a80ca2137 \
+2026-12-14T12:11:44.8834502Z     --hash=sha256:ba26e4d073a4f7f2594676f2ff20ab80a7f03332b81c3f9964e9e53bf2305329 \
+2026-12-14T12:11:44.8834947Z     --hash=sha256:c08e06fc69750827d7ccebba63ebc97a85e479cd5c9dbdb80f5e08a77b774fdb \
+2026-12-14T12:11:44.8835414Z     --hash=sha256:c39a4fe28a16e8fa667c55c154f62c6c3cd9ca2491cca9f16330dd7360d05b76 \
+2026-12-14T12:11:44.8835913Z     --hash=sha256:c43d9737c3b85ccd16b1862b1e7aa5c4bf30a6033068403713c0a2bba5bda979 \
+2026-12-14T12:11:44.8836606Z     --hash=sha256:cbd09b22b340f846671e79e8d832167fac60c1884be4c71fd667211486a3b58e \
+2026-12-14T12:11:44.8837115Z     --hash=sha256:d313494077f849d8199f36166947785da1eeb36335fda15fde2e8f801ef271b6 \
+2026-12-14T12:11:44.8837533Z     --hash=sha256:d4e7ecaa25f0dae672ac783c2e5aa9054a62e011749d64ff47b887af360a3e82 \
+2026-12-14T12:11:44.8837969Z     --hash=sha256:d8f85e019c9f08ec134648a378ddd3f6f073c1e4b5ce9bdacd9a9e7b60749cd2 \
+2026-12-14T12:11:44.8838430Z     --hash=sha256:ddea089587432e3df6771a4a405ef249cc9727f7becb1de3f00ab571b2432002 \
+2026-12-14T12:11:44.8838851Z     --hash=sha256:e282983b8def5ada758fa1f18bf9060bb8ce6cdd73be32f62a2de59820d3286d \
+2026-12-14T12:11:44.8839317Z     --hash=sha256:e34f591669498a03cd70993b0a79b9f0ef40c4e6f8232466bac33c42f0c15742 \
+2026-12-14T12:11:44.8839738Z     --hash=sha256:e405cce4170de1fe520d9a92de9d7ececc23dfcf6888c62ab608a21be50838eb \
+2026-12-14T12:11:44.8840164Z     --hash=sha256:e4f85c34f9be32ec5568a0668fb8bc029d3e729285fb8fccc38695e185379a9b \
+2026-12-14T12:11:44.8840596Z     --hash=sha256:ea880ae1a692ae694c11bca7be74864614ff1a58bdfff4605f36d1956b4b1588 \
+2026-12-14T12:11:44.8841212Z     --hash=sha256:ee9de080e8d6221bbe4ba2667367b1cee0f47a53f60ffc5e431b698cd2f2b214 \
+2026-12-14T12:11:44.8841700Z     --hash=sha256:f160f03e15bd1e3c35db9bfc20c42ff83155d37f9b0c79806cb10051ca725f13 \
+2026-12-14T12:11:44.8842120Z     --hash=sha256:fcb17f1d40c38912a2cdb56ea47aadac3527cd0b06fe24f3a0c4896febbea063
+2026-12-14T12:11:44.8842456Z     # via requests
+2026-12-14T12:11:44.8842692Z colorama==0.4.6 ; sys_platform == 'win32' \
+2026-12-14T12:11:44.8843042Z     --hash=sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44 \
+2026-12-14T12:11:44.8843494Z     --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+2026-12-14T12:11:44.8843820Z     # via pytest
+2026-12-14T12:11:44.8844023Z cyclonedx-bom==9.0.2 \
+2026-12-14T12:11:44.8844378Z     --hash=sha256:0a5ef63f9e22fd68058fa775666cfd5c77b5764911e56f2094f6d0ffad81973d \
+2026-12-14T12:11:44.8844808Z     --hash=sha256:80db0bba11a2dcfdabd7383e374ad3b0aab9d359bb107ff12dd0e8da85bd2398
+2026-12-14T12:11:44.8845274Z cyclonedx-python-lib==11.14.0 \
+2026-12-14T12:11:44.8845623Z     --hash=sha256:c0ead422aba6888b749fa167e05fb08914d08eca54e68790099efd68637263f6 \
+2026-12-14T12:11:44.8846037Z     --hash=sha256:c8b4bf9c27c560e501b2070bb3f2513b653d65351e8516ae88fe3788efda30b9
+2026-12-14T12:11:44.8846392Z     # via
+2026-12-14T12:11:44.8846597Z     #   cyclonedx-bom
+2026-12-14T12:11:44.8846842Z     #   pip-audit
+2026-12-14T12:11:44.8847083Z defusedxml==0.7.1 \
+2026-12-14T12:11:44.8847380Z     --hash=sha256:1bb3032db185915b62d7c6209c5a8792be6a32ab2fedacc84e01b52c51aa3e69 \
+2026-12-14T12:11:44.8847991Z     --hash=sha256:a352e7e428770286cc899e2542b6cdaedb2b4953ff269a210103ec58f6198a61
+2026-12-14T12:11:44.8848440Z     # via py-serializable
+2026-12-14T12:11:44.8848829Z django==6.1.4 \
+2026-12-14T12:11:44.8849217Z     --hash=sha256:15426d60693e8d1cdeb73cbbb776a2222a6953cf9e16de32e303bd9581e3cbef \
+2026-12-14T12:11:44.8849804Z     --hash=sha256:941282c664a01ab88c5d895c53ddcd30bb171df880a8f21cae526823ee6ce57b
+2026-12-14T12:11:44.8850268Z     # via
+2026-12-14T12:11:44.8850581Z     #   aegis
+2026-12-14T12:11:44.8850854Z     #   django-stubs
+2026-12-14T12:11:44.8851325Z     #   django-stubs-ext
+2026-12-14T12:11:44.8851624Z django-stubs==6.1.3 \
+2026-12-14T12:11:44.8852081Z     --hash=sha256:e23bc1b9e700817d1f369bfea62016c55c1d9ad7bc9ba73d3a21fc2008797816 \
+2026-12-14T12:11:44.8852594Z     --hash=sha256:ee74a2ac567dcfb99a135cc5d9f092ce9a56266b8b58431e608be1211a42f7a3
+2026-12-14T12:11:44.8852945Z django-stubs-ext==6.1.3 \
+2026-12-14T12:11:44.8853288Z     --hash=sha256:b6eda763b19f469a7baefc434b0a2bfea5cf5760be7c1cadc5d63a6f10f13091 \
+2026-12-14T12:11:44.8853739Z     --hash=sha256:ff528a9b42d8b44e84b6bc4c6256995d852ca66defc41ca76d91af0af37596dc
+2026-12-14T12:11:44.8854121Z     # via django-stubs
+2026-12-14T12:11:44.8854360Z filelock==4.5.3 \
+2026-12-14T12:11:44.8854789Z     --hash=sha256:06886998a31a109eba424856c325ba935bc3a3d4c78e902b64a0179780f33ea9 \
+2026-12-14T12:11:44.8855235Z     --hash=sha256:d61a1ef06e7eb38e07eff592fc365bbb57e1811fc3f916cd571518a1f2743f60
+2026-12-14T12:11:44.8855636Z     # via cachecontrol
+2026-12-14T12:11:44.8855885Z fqdn==1.6.0 \
+2026-12-14T12:11:44.8856187Z     --hash=sha256:6c793c312ccfa29981e1135b3ef5e1277ebe639731a6b0f7350d90e96e63f0b4 \
+2026-12-14T12:11:44.8856646Z     --hash=sha256:e39bf62e2a9481aa2cb780554fdfd944dd8ee5f230eb831684d539cbafed8de2
+2026-12-14T12:11:44.8856996Z     # via jsonschema
+2026-12-14T12:11:44.8857210Z idna==3.22 \
+2026-12-14T12:11:44.8857679Z     --hash=sha256:136575f565152762663bf6bd8c7f11b78fc2e31c9b7bc2305c5a7bc61b7788ed \
+2026-12-14T12:11:44.8858279Z     --hash=sha256:31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4
+2026-12-14T12:11:44.8858679Z     # via
+2026-12-14T12:11:44.8858973Z     #   jsonschema
+2026-12-14T12:11:44.8859209Z     #   requests
+2026-12-14T12:11:44.8859440Z iniconfig==2.3.1 \
+2026-12-14T12:11:44.8859785Z     --hash=sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960 \
+2026-12-14T12:11:44.8860231Z     --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7
+2026-12-14T12:11:44.8860567Z     # via pytest
+2026-12-14T12:11:44.8860797Z isoduration==20.11.0 \
+2026-12-14T12:11:44.8861479Z     --hash=sha256:ac2f9015137935279eac671f94f89eb00584f940f5dc49462a0c4ee692ba1bd9 \
+2026-12-14T12:11:44.8861903Z     --hash=sha256:b2904c2a4228c3d44f409c8ae8e2370eb21a26f7ac2ec5446df141dde3452042
+2026-12-14T12:11:44.8862279Z     # via jsonschema
+2026-12-14T12:11:44.8862503Z jsonpointer==3.12 \
+2026-12-14T12:11:44.8862858Z     --hash=sha256:7a3dcc11b64053eaa9c549e85e413f8d40a075215f793a331bed9182a14251ae \
+2026-12-14T12:11:44.8863308Z     --hash=sha256:89f391335ee2719ae72149e1bf30a4d4c7c5d92f15a3f53faa8d20cc7c6c7f19
+2026-12-14T12:11:44.8863636Z     # via jsonschema
+2026-12-14T12:11:44.8863891Z jsonschema==4.26.0 \
+2026-12-14T12:11:44.8864213Z     --hash=sha256:0c26707e2efad8aa1bfc5b7ce170f3fccc2e4918ff85989ba9ffa9facb2be326 \
+2026-12-14T12:11:44.8864645Z     --hash=sha256:d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce
+2026-12-14T12:11:44.8865021Z     # via cyclonedx-python-lib
+2026-12-14T12:11:44.8865295Z jsonschema-specifications==2025.9.1 \
+2026-12-14T12:11:44.8865690Z     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe \
+2026-12-14T12:11:44.8866106Z     --hash=sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d
+2026-12-14T12:11:44.8866434Z     # via jsonschema
+2026-12-14T12:11:44.8866672Z lark==1.3.1 \
+2026-12-14T12:11:44.8866980Z     --hash=sha256:b426a7a6d6d53189d318f2b6236ab5d6429eaf09259f1ca33eb716eed10d2905 \
+2026-12-14T12:11:44.8867407Z     --hash=sha256:c629b661023a014c37da873b4ff58a817398d12635d3bbb2c5a03be7fe5d1e12
+2026-12-14T12:11:44.8867739Z     # via rfc3987-syntax
+2026-12-14T12:11:44.8868008Z librt==0.17.0 ; platform_python_implementation != 'PyPy' \
+2026-12-14T12:11:44.8868457Z     --hash=sha256:00bca40134bec8887a05a46188c160994414231fa5fce63a9695e0fe6120ab8e \
+2026-12-14T12:11:44.8868891Z     --hash=sha256:012f8d82d1c6c7d682f607fa2d550fbbd8331b3c4788fe5b49d44a9040dc2b15 \
+2026-12-14T12:11:44.8869372Z     --hash=sha256:09b3638d04e8089256615b776b40d3977566ee27c1d2d3e8ef7856c406410063 \
+2026-12-14T12:11:44.8869794Z     --hash=sha256:0be9d2b660ffab171b493feb27b140af2f1c4f80489445d4133e74edf6747a63 \
+2026-12-14T12:11:44.8870211Z     --hash=sha256:1399d86dbd5f78d2b733042cff1f8ff3a0ac8741a1bfd3e02130f085e16fd54b \
+2026-12-14T12:11:44.8870671Z     --hash=sha256:1f1857c8681cf16c8311bb9d452ed68799182097f4fcbe2b7875fe6d27a5c27e \
+2026-12-14T12:11:44.8871251Z     --hash=sha256:28c174fc28a859189c6c4d370029a8d33e24f0147839c8ee35110d111b0b6fc1 \
+2026-12-14T12:11:44.8871716Z     --hash=sha256:332df03f953b993fd8dea47dd05145062508b64374cc038ac0dd52c90c5fe0c4 \
+2026-12-14T12:11:44.8872143Z     --hash=sha256:55dd44d86797a521a7369f3d357d19b0431ec43fda486b5e5f878f24b0962e20 \
+2026-12-14T12:11:44.8872567Z     --hash=sha256:64b64f6401386e45b328bc9f65660d80d0a6b817ba3573b88ed1b824c15544c6 \
+2026-12-14T12:11:44.8873124Z     --hash=sha256:7731c41237794cc28470ad6f2465f347e4e0e98510cc845eed220af945bc8df4 \
+2026-12-14T12:11:44.8873671Z     --hash=sha256:810c55c2248af580c248114e3a8529677bb27fed541fdebbdad4e37339915f08 \
+2026-12-14T12:11:44.8874106Z     --hash=sha256:850005c2d225a3b36ec69280cc7887f3a4145fb953fd3009bb92f2d33b48993c \
+2026-12-14T12:11:44.8874556Z     --hash=sha256:87c5ed7bcdd937dd001d034e42de355818419a50c1d98f8f241a7cb8615c7dcd \
+2026-12-14T12:11:44.8875044Z     --hash=sha256:8d22e0daedfd28e4e0001766ee50aa294718bbe7e1903ee30ca75d6ff42dd151 \
+2026-12-14T12:11:44.8875512Z     --hash=sha256:93934824a44651145c7fa9a60a3dfc861242d21a4ebacb84e482d0daad190379 \
+2026-12-14T12:11:44.8875952Z     --hash=sha256:b1936d4823e26b7a3abda2ce86fc59536d5bb60e7988e625ac0134cc4eca30cf \
+2026-12-14T12:11:44.8876401Z     --hash=sha256:b3132402abc0063823c91012bb74ae02787c8f77086e659f9b41655d3ef18b71 \
+2026-12-14T12:11:44.8876840Z     --hash=sha256:b41ad191fc8bdc9661949850a568e3e234a2731f84985fcbe1bfceab749601dc \
+2026-12-14T12:11:44.8877303Z     --hash=sha256:b88cc48007dae6f2efff4636cbf4cc59eca733aa39472d757f95c694a3a7bfcb \
+2026-12-14T12:11:44.8877767Z     --hash=sha256:c0eb72866ecb97fc6501cba9fccee4fe510aef61a61c79a1a0112659e0e330ea \
+2026-12-14T12:11:44.8878236Z     --hash=sha256:c32d5577eafc07909517991d376051e5c9c325caac4f29bab850826847bfd821 \
+2026-12-14T12:11:44.8878678Z     --hash=sha256:c4369eb665fd320d301c0a5f3bdd47b9d85f0646f88b749da983c751edb36bd5 \
+2026-12-14T12:11:44.8879132Z     --hash=sha256:d7d471616391c6c857bbddc7101fe3ee5ae361c37b3f29f33b5bf3bcc6331389 \
+2026-12-14T12:11:44.8879592Z     --hash=sha256:de25809ee1136e41fcd54dc27c76061ca67ccb7c19686bcccd2f43f4ba100037 \
+2026-12-14T12:11:44.8880054Z     --hash=sha256:de7dd4d3ec15cf15299cd30839773f58d6dc109a057cb2c797bb11fba478721b \
+2026-12-14T12:11:44.8880484Z     --hash=sha256:e70f1366f7bb9771865aa8c22da92e36a42343b78a9ced1c379b066b2b46eca3 \
+2026-12-14T12:11:44.8881056Z     --hash=sha256:eaf8627ff98a1f0d6699c54d51c7c858188a14fe4c23690f3d7a26875c35d469 \
+2026-12-14T12:11:44.8881558Z     --hash=sha256:f8aca5ed80f46c407f8f65844cf9002d97ff4e242c08566f7fc3c9b03a6441a5 \
+2026-12-14T12:11:44.8882012Z     --hash=sha256:f91778229e88cfa7824bec109313c1ffe5c8e050318b4ec50db76af773d7ac51 \
+2026-12-14T12:11:44.8882460Z     --hash=sha256:fc93f5a5ce10be674b0707dec0e33fc5f0beb14a5077d103179f3518fcb48a9a \
+2026-12-14T12:11:44.8882890Z     --hash=sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b
+2026-12-14T12:11:44.8883207Z     # via mypy
+2026-12-14T12:11:44.8883454Z license-expression==30.4.4 \
+2026-12-14T12:11:44.8883804Z     --hash=sha256:421788fdcadb41f049d2dc934ce666626265aeccefddd25e162a26f23bcbf8a4 \
+2026-12-14T12:11:44.8884263Z     --hash=sha256:73448f0aacd8d0808895bdc4b2c8e01a8d67646e4188f887375398c761f340fd
+2026-12-14T12:11:44.8884607Z     # via cyclonedx-python-lib
+2026-12-14T12:11:44.8884834Z lxml==6.2.1 \
+2026-12-14T12:11:44.8885235Z     --hash=sha256:03208ce61adece89b583a81e2ad3b87d8b3df6a716452bdbac7fb14281d16295 \
+2026-12-14T12:11:44.8885708Z     --hash=sha256:062f55d5e4913b44b5dbd45bc407f8c64d9ee97d38815cd2c28cafdf4efcb7e3 \
+2026-12-14T12:11:44.8886157Z     --hash=sha256:0af444aa07ae84395a931dbc4f4ce65134817c1ac4f6cd4e3a5c0dcfabf0569f \
+2026-12-14T12:11:44.8886603Z     --hash=sha256:140fe591f64236a56d043f6fb890827e997d437a5be2aa75492b29640ef26c13 \
+2026-12-14T12:11:44.8887018Z     --hash=sha256:2834965e0ab23690afb7950799ed243b043556c1914b19051079dff04cf0fc2a \
+2026-12-14T12:11:44.8887476Z     --hash=sha256:2f42f649a9d5939a73f2a09da4fce97f18f4017a7c54e07f14dcda3e710550a8 \
+2026-12-14T12:11:44.8887922Z     --hash=sha256:312d704582549a616bc43d49b8a9a8414678784bcbf265146590a1f8bb89c633 \
+2026-12-14T12:11:44.8888347Z     --hash=sha256:3a7e247ea1de4ee823899ed22bc9d3b773f85db0ba824be673faee1edaa09ad7 \
+2026-12-14T12:11:44.8888788Z     --hash=sha256:3de54f9eaf79dc7d774ea0398c2c49eb5ee77931ad4436e12c64243a002348a6 \
+2026-12-14T12:11:44.8889217Z     --hash=sha256:4322c4f858cca5a0ab6c4783e41261ff95513aae0b04b99e51352a0ad514a8d5 \
+2026-12-14T12:11:44.8889715Z     --hash=sha256:446156223c073d17df2ba0b3b9c4c06af8b4b1b7592a9e5d8fae26d3e5c0177f \
+2026-12-14T12:11:44.8890256Z     --hash=sha256:4507e3c6e0586c7d26aae76afe0c397a438f428ec8b9924ed60b2a482b6c24c7 \
+2026-12-14T12:11:44.8890727Z     --hash=sha256:457d22cf82865bbe30137cf53e3914330f7f20a46a5255c621c0b3d883eff5c5 \
+2026-12-14T12:11:44.8891331Z     --hash=sha256:5358dd5661a33aaf60022f2a2367d9296a788f3f2e2560dbcdbefb6d88fefbd3 \
+2026-12-14T12:11:44.8891789Z     --hash=sha256:585fc40de519e0c54dc0cb6f187cbfe73668b81bd1c9a42e7210437b6bb4fe7e \
+2026-12-14T12:11:44.8892281Z     --hash=sha256:669ca70d038a5a1b0733b69ec19b8fc6b56e349ae1565d0ece59aedc1b8200e9 \
+2026-12-14T12:11:44.8892730Z     --hash=sha256:6cb01e7459e7a99d0e446ef323ec4e2c50549407d606756d1ed5f3e0dc82b8c6 \
+2026-12-14T12:11:44.8893164Z     --hash=sha256:7cfc60b7690f1d3315f4265619ddc6de4bea7f4667e87b75f213d001faabb90c \
+2026-12-14T12:11:44.8893674Z     --hash=sha256:85566b38fbf969f686bb8fe8dcc8be6f6d5287a6a4a76d130c14f3d09684b00a \
+2026-12-14T12:11:44.8894138Z     --hash=sha256:8acd2a7e7649a44d400e3f308b0f83ad7fe1091b1a7f49df13029f1642587649 \
+2026-12-14T12:11:44.8894624Z     --hash=sha256:8b8ccee790c2b5dda1759827a2b903d2039bdec40ef5f605216493fa6535c3ba \
+2026-12-14T12:11:44.8895081Z     --hash=sha256:8bafc9836e80cc2117ee955609039bab11df0bd572a212a1baf49edd296cc880 \
+2026-12-14T12:11:44.8895523Z     --hash=sha256:8d809a4762cc02059fa7917c7e79bb97fba54dc4d81df647e1d49594cdba4807 \
+2026-12-14T12:11:44.8896000Z     --hash=sha256:96006fc4ce76790f8d3c40a1a2ea7b5a3238ba7233ad17540460452c65720358 \
+2026-12-14T12:11:44.8896455Z     --hash=sha256:99cb9c3c456bc1a860ef937fb3c2344739085c6e407b9a7d9ceaf42a723deb97 \
+2026-12-14T12:11:44.8896968Z     --hash=sha256:a7c3045e758e57f9a454bfeb3ac74245749f5c95c108442c0825321fdaae56d9 \
+2026-12-14T12:11:44.8897415Z     --hash=sha256:b37b7063a41d2474b52414d564f31c68d1a87eb57dc22ea06699d6206d9e884c \
+2026-12-14T12:11:44.8897840Z     --hash=sha256:cc4a4660a217655059c0ca562985081772f2f661d7064c13ddcf0f00453273e5 \
+2026-12-14T12:11:44.8898319Z     --hash=sha256:d09746f437b3219e68497fb20311635787fce8e4911ff80b4fc59e56de81bc71 \
+2026-12-14T12:11:44.8898758Z     --hash=sha256:d2e060535f447de38f89445d7b25620dc203229155f2791e91ed883a06cbee7c \
+2026-12-14T12:11:44.8899225Z     --hash=sha256:d50726531dfe4f9bcd7326cdafeba47ceef8f012e580dfa8bdc8b0baafb298df \
+2026-12-14T12:11:44.8899703Z     --hash=sha256:db1b01156746743f9cfbe031ddc21e9eaaebfd558a920dd75ca839caf3e269a5 \
+2026-12-14T12:11:44.8900187Z     --hash=sha256:e33325b87fb08ca9b5b0da27dd086d2874b80b7e9d9d44e4d6a9dda9767102fd \
+2026-12-14T12:11:44.8900672Z     --hash=sha256:e36d10c7e295b7a1e4bdaf522d54e571ac1d2f8f1105a25fb4d17d9bf025c343 \
+2026-12-14T12:11:44.8901297Z     --hash=sha256:eb13891b69cc9c9af4fa6c4ec2dff69f0b705b2732d28830c91a581a3b05a0c1 \
+2026-12-14T12:11:44.8901767Z     --hash=sha256:f9fc1b67d7edd10e077689150785bb18a068eed11d700f52cf7fdc1279ce7917 \
+2026-12-14T12:11:44.8902214Z     --hash=sha256:fb38b2432ba2f9d595270b3187e15db6e5d7d19d3d6ec98ab3e6648f083ec772
+2026-12-14T12:11:44.8902568Z     # via cyclonedx-python-lib
+2026-12-14T12:11:44.8902836Z markdown-it-py==4.3.0 \
+2026-12-14T12:11:44.8903158Z     --hash=sha256:7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa \
+2026-12-14T12:11:44.8903634Z     --hash=sha256:91a58fa5b72c71a40cf7177250fd767480d7a2bb3ac426ccfb76fb90305fdaaa
+2026-12-14T12:11:44.8903982Z     # via rich
+2026-12-14T12:11:44.8904190Z mdurl==0.1.2 \
+2026-12-14T12:11:44.8904504Z     --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8 \
+2026-12-14T12:11:44.8904925Z     --hash=sha256:bb413d29f5eea38f31dd4754dd7377d4465116fb207585f97bf925588687c1ba
+2026-12-14T12:11:44.8905265Z     # via markdown-it-py
+2026-12-14T12:11:44.8905520Z msgpack==1.2.4 \
+2026-12-14T12:11:44.8905817Z     --hash=sha256:06a0657a4110d563255006b7cb7147432f67827144e429c2cdb1c967548d1817 \
+2026-12-14T12:11:44.8906271Z     --hash=sha256:0bef691e2a95119cc6bf3ded29325dbd89c4b6f8ff233070431948ed70902421 \
+2026-12-14T12:11:44.8906792Z     --hash=sha256:2444a4e04f924630d059ae6eae8f91fdfcd28ed9fd17b21bacf4e74550a091f7 \
+2026-12-14T12:11:44.8907260Z     --hash=sha256:287e52c2ebaa94f8eca045628374859f51584e77bc07086e6835a9bb2204c774 \
+2026-12-14T12:11:44.8907709Z     --hash=sha256:2b597bb01aff61d65e305c2cf2589c93c86609929d42d575bfc359f3c54ea8e1 \
+2026-12-14T12:11:44.8908132Z     --hash=sha256:45506bfb902cde24a0d33fb0581f58497ddb2682686dd1f6aa07e7b769df7ca4 \
+2026-12-14T12:11:44.8908551Z     --hash=sha256:475c44e12f2a5de766a8448783f149c9b33f3f49b88953c6cd739a77d93c732c \
+2026-12-14T12:11:44.8908998Z     --hash=sha256:55e6106d2d085af42b2de72efeb38ed255241a24b32295ca889707c1d679c442 \
+2026-12-14T12:11:44.8909439Z     --hash=sha256:5d65b791ce4283e02b6267742ad540899155e1b32887b9cbdda47f38f5a076b5 \
+2026-12-14T12:11:44.8909886Z     --hash=sha256:5e4c67dbac05dce90a3fa1d845137617383c415e6b319062baac9734540706ae \
+2026-12-14T12:11:44.8910315Z     --hash=sha256:727a65b35db9f5ef516fc0229c4b05cab983092b1ae274a8a769b2d517fb0499 \
+2026-12-14T12:11:44.8910738Z     --hash=sha256:781e856db4f2cb398e4992e2a74305295d3ebf694eec26fa0f4bc766eb9fa0a0 \
+2026-12-14T12:11:44.8911388Z     --hash=sha256:80f5d4fda1ba373d95933f98e6c1d18247feffac839fda3930bdd85e6561bb5f \
+2026-12-14T12:11:44.8911819Z     --hash=sha256:895e9369185df4a874768849405c30cba7990caceb3fcb1692ebe62bb050f55e \
+2026-12-14T12:11:44.8912285Z     --hash=sha256:996dfc4774c240c8e6adf1166ae102141cfbed33c8856fde821bd6c0bd35ee41 \
+2026-12-14T12:11:44.8912712Z     --hash=sha256:ad5bc540cbc34db236f8535721a9a872d12a9d88d1322470f1fc7c5e9dadfdb2 \
+2026-12-14T12:11:44.8913138Z     --hash=sha256:b9270b63409e70c8c6deb5faedc81fc27c6bd0196b38084a8773f68286abf034 \
+2026-12-14T12:11:44.8913598Z     --hash=sha256:c97f5f17407e1761f23f1944be33cbf1d5ce67017db32544dcd5e16e0b1b4a3b \
+2026-12-14T12:11:44.8914022Z     --hash=sha256:cfc1cc237792f9a5664002b66acb961027d4184528ec9d10e0e42330f7972383 \
+2026-12-14T12:11:44.8914460Z     --hash=sha256:dc9dc681958e69f46b9f37def3e7fd6cc5dcfaa5943fb00bfe9c223a1a1052f6 \
+2026-12-14T12:11:44.8914905Z     --hash=sha256:e5f67f0286f2ba2c6dbb4998404ed880112ca204ceda729cf239879cd89d3acf \
+2026-12-14T12:11:44.8915364Z     --hash=sha256:efa1357fb0c7201e833de28638be371ee127476f7ccff9e7a94211b0afc33ddf \
+2026-12-14T12:11:44.8915821Z     --hash=sha256:f3f19fe5decd348b35b003ae5f32d3fa90877413a0183da676f748a3a7ab9270 \
+2026-12-14T12:11:44.8916249Z     --hash=sha256:f60de6ae13d4d2a12a483f15c5e47cb6fa2731aa32d92fb31178e2017d6574a8
+2026-12-14T12:11:44.8916659Z     # via cachecontrol
+2026-12-14T12:11:44.8916881Z mypy==2.4.1 \
+2026-12-14T12:11:44.8917181Z     --hash=sha256:0c5bf267645351887b72903fd2f5fbddcf85234e0e6c4ad94e2fcfb4f0c3f971 \
+2026-12-14T12:11:44.8917666Z     --hash=sha256:0e95ad0bec03ced9a73b42514208abd24c789e67f0e1eba476e276dd7a2dea3a \
+2026-12-14T12:11:44.8918105Z     --hash=sha256:1784648d6ec8c2b5465e3f26241b845a0b3cb4e56c993c64abe16989e7698999 \
+2026-12-14T12:11:44.8918576Z     --hash=sha256:2875280687e64740e6ddcef43bd4c5852ad45ff34549740f6aea3f0373870b93 \
+2026-12-14T12:11:44.8919011Z     --hash=sha256:51f742d4154824837ca6e92aa81f00eec222700a3c337bd258e5562a3880d75a \
+2026-12-14T12:11:44.8919433Z     --hash=sha256:63b590965691e540a335fa74dadf31a7069142f6b72e234689bbd244edf55623 \
+2026-12-14T12:11:44.8919922Z     --hash=sha256:63c6ff0e7ea546943001a91639c9f0c64b60d239268fa5d29e4a6c87f82c2373 \
+2026-12-14T12:11:44.8920339Z     --hash=sha256:727890a32f1858c09549eb55a8b234fe990d460450b28f03e8213ef925f1247c \
+2026-12-14T12:11:44.8920768Z     --hash=sha256:a5b5da107dc2c93fb0a22f7a45dbaea5dc131afc7056b5468d78e819f9a138e6 \
+2026-12-14T12:11:44.8921349Z     --hash=sha256:beb254fec368c4e7f7f82a5f310c6470b893ec88a90b66426da971c6826b0453 \
+2026-12-14T12:11:44.8921807Z     --hash=sha256:c3a4d0c47053cc90035dd3a2c321112b593ad42935d0cbfd747288e1564fa8ca \
+2026-12-14T12:11:44.8922280Z     --hash=sha256:c45485061ba08f700acc12cfc8b177e6997e6bc353605babfc0abb081e079456 \
+2026-12-14T12:11:44.8922716Z     --hash=sha256:ea0714d2bccaf6d010c970e1d3ba2c9c2add79d2030aad2ef03167d788948276 \
+2026-12-14T12:11:44.8923210Z     --hash=sha256:ec416d5d2ae689e681f5727e328723f18d8b5dc8c903a146b7851dc5727aad8a \
+2026-12-14T12:11:44.8923701Z     --hash=sha256:f44dd4c5ab22df21206dd926c98381ebdbf5bfd696df37dd38ded2d23143fcb6
+2026-12-14T12:11:44.8924074Z mypy-extensions==1.2.0 \
+2026-12-14T12:11:44.8924413Z     --hash=sha256:993e7a20aa5671eb41a7132cf555af30062da99729601601b9a8382b11cae768 \
+2026-12-14T12:11:44.8924857Z     --hash=sha256:c6e275a07f1c2fc096b62940452d0eaa3f3af7de45d704787866240a7c6d5a51
+2026-12-14T12:11:44.8925267Z     # via
+2026-12-14T12:11:44.8925488Z     #   librt
+2026-12-14T12:11:44.8925715Z     #   mypy
+2026-12-14T12:11:44.8925959Z packageurl-python==0.17.6 \
+2026-12-14T12:11:44.8926306Z     --hash=sha256:1252ce3a102372ca6f86eb968e16f9014c4ba511c5c37d95a7f023e2ca6e5c25 \
+2026-12-14T12:11:44.8926724Z     --hash=sha256:31a85c2717bc41dd818f3c62908685ff9eebcb68588213745b14a6ee9e7df7c9
+2026-12-14T12:11:44.8927082Z     # via
+2026-12-14T12:11:44.8927332Z     #   cyclonedx-bom
+2026-12-14T12:11:44.8927581Z     #   cyclonedx-python-lib
+2026-12-14T12:11:44.8927827Z packaging==26.4 \
+2026-12-14T12:11:44.8928129Z     --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
+2026-12-14T12:11:44.8928659Z     --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
+2026-12-14T12:11:44.8929001Z     # via
+2026-12-14T12:11:44.8929217Z     #   cyclonedx-bom
+2026-12-14T12:11:44.8929441Z     #   pip-audit
+2026-12-14T12:11:44.8929663Z     #   pip-requirements-parser
+2026-12-14T12:11:44.8929972Z     #   pytest
+2026-12-14T12:11:44.8930188Z pathspec==1.1.1 \
+2026-12-14T12:11:44.8930503Z     --hash=sha256:17db5ecd524104a120e173814c90367a96a98d07c45b2e10c2f3919fff91bf5a \
+2026-12-14T12:11:44.8931068Z     --hash=sha256:a00ce642f577bf7f473932318056212bc4f8bfdf53128c78bbd5af0b9b20b189
+2026-12-14T12:11:44.8931401Z     # via mypy
+2026-12-14T12:11:44.8931657Z pip==26.3.1 \
+2026-12-14T12:11:44.8932008Z     --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb \
+2026-12-14T12:11:44.8932451Z     --hash=sha256:ee241985dd691cdaad474d27452e5014a546fb24b174c8b6419f8b77792c6a79
+2026-12-14T12:11:44.8932833Z     # via pip-api
+2026-12-14T12:11:44.8933037Z pip-api==0.0.35 \
+2026-12-14T12:11:44.8933392Z     --hash=sha256:14dea05d7b3b68f4c7582213e3ae8932bbba8e1f754bf06b95263d5fa6ab4363 \
+2026-12-14T12:11:44.8933823Z     --hash=sha256:66990d0da25378555cbb538db79384bab92d4617c6350dfd7a2126ba2a3a9894
+2026-12-14T12:11:44.8934170Z     # via pip-audit
+2026-12-14T12:11:44.8934403Z pip-audit==2.10.1 \
+2026-12-14T12:11:44.8934721Z     --hash=sha256:1eb4565d19ebe5d48996f4b770b4d2b32887e12cb12cfa637f1a064011b55ffc \
+2026-12-14T12:11:44.8935178Z     --hash=sha256:99ef3f600a317c1945f1e89e227ef26e1c2d618429b8bd3fa6f4f7c440c4611a
+2026-12-14T12:11:44.8935541Z pip-requirements-parser==32.0.1 \
+2026-12-14T12:11:44.8935922Z     --hash=sha256:4659bc2a667783e7a15d190f6fccf8b2486685b6dba4c19c3876314769c57526 \
+2026-12-14T12:11:44.8936375Z     --hash=sha256:b4fa3a7a0be38243123cf9d1f3518da10c51bdb165a2b2985566247f9155a7d3
+2026-12-14T12:11:44.8936718Z     # via
+2026-12-14T12:11:44.8936963Z     #   cyclonedx-bom
+2026-12-14T12:11:44.8937190Z     #   pip-audit
+2026-12-14T12:11:44.8937402Z platformdirs==4.14.10 \
+2026-12-14T12:11:44.8937761Z     --hash=sha256:07e98f10d92bf06a67da3ed7c0ddaf972b44d2325294e42e63bf7ac56eb98207 \
+2026-12-14T12:11:44.8938203Z     --hash=sha256:4c3da89ceb5c706064290a7c1e38bda618f8efeeecb10b738312a35ed6d9e2f0
+2026-12-14T12:11:44.8938600Z     # via pip-audit
+2026-12-14T12:11:44.8938825Z pluggy==1.7.0 \
+2026-12-14T12:11:44.8939126Z     --hash=sha256:7dd7b0d8832ba3cb632c306926ded123429211b83641b35dc5c41ad2d34f9bec \
+2026-12-14T12:11:44.8939590Z     --hash=sha256:d1eaa46ebb595891b860ab086b4d09c8588af65ebd4361b8e8f4bb8920b90ba8
+2026-12-14T12:11:44.8939940Z     # via pytest
+2026-12-14T12:11:44.8940186Z py-serializable==2.2.0 \
+2026-12-14T12:11:44.8940538Z     --hash=sha256:2cce775abc5aac12115f9ff572a145c7276d04a770090334bd4e51ed9c782415 \
+2026-12-14T12:11:44.8941149Z     --hash=sha256:8e4fa02e8de819c0488ccdb69c2d3109274adcf224c02357fd8729cb12727aab
+2026-12-14T12:11:44.8941651Z     # via cyclonedx-python-lib
+2026-12-14T12:11:44.8941974Z pygments==2.21.0 \
+2026-12-14T12:11:44.8942286Z     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
+2026-12-14T12:11:44.8942739Z     --hash=sha256:610ca751c9bc2492b38eb9a38a7fbc93edbbb2d7182edaf34e66ae493dee5c8c
+2026-12-14T12:11:44.8943087Z     # via
+2026-12-14T12:11:44.8943298Z     #   pytest
+2026-12-14T12:11:44.8943512Z     #   rich
+2026-12-14T12:11:44.8943735Z pyparsing==3.3.3 \
+2026-12-14T12:11:44.8944072Z     --hash=sha256:928ae7e20211f3b6f3915a72f06a0cfd29ab9d24279dd6346b6b1a7146397d36 \
+2026-12-14T12:11:44.8944547Z     --hash=sha256:ece8c00a69cf01b45d0b1dedabb469c90d8caf996d4fda40f147627a122849a4
+2026-12-14T12:11:44.8944931Z     # via pip-requirements-parser
+2026-12-14T12:11:44.8945204Z pytest==9.2.0 \
+2026-12-14T12:11:44.8945524Z     --hash=sha256:07acdcf88ec174f907dc01af70bf52d49b014bbab03faeeade31c96b18c2e588 \
+2026-12-14T12:11:44.8945995Z     --hash=sha256:97c4f3b1f3c7414aa36465e09b8220f1d03627993bd51b1282e193753c80557b
+2026-12-14T12:11:44.8946348Z     # via pytest-django
+2026-12-14T12:11:44.8946588Z pytest-django==4.14.0 \
+2026-12-14T12:11:44.8946938Z     --hash=sha256:26787dd3f422cfbab8f55b80a776e2edea7a11092cb74e960bef1312515708ef \
+2026-12-14T12:11:44.8947422Z     --hash=sha256:c533b08d89cc675efcd5398eea270b34547e35f9a3608e2c9748dd88428ea187
+2026-12-14T12:11:44.8947793Z python-dateutil==4.0.0 \
+2026-12-14T12:11:44.8948129Z     --hash=sha256:a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c \
+2026-12-14T12:11:44.8948578Z     --hash=sha256:d7295ff14fdc0f92f662100bfb6c551d160ca090f2939f1ec5b9794265c03f06
+2026-12-14T12:11:44.8948942Z     # via arrow
+2026-12-14T12:11:44.8949172Z referencing==0.37.0 \
+2026-12-14T12:11:44.8949500Z     --hash=sha256:381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231 \
+2026-12-14T12:11:44.8949934Z     --hash=sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8
+2026-12-14T12:11:44.8950312Z     # via
+2026-12-14T12:11:44.8950559Z     #   cyclonedx-python-lib
+2026-12-14T12:11:44.8950800Z     #   jsonschema
+2026-12-14T12:11:44.8951182Z     #   jsonschema-specifications
+2026-12-14T12:11:44.8951439Z requests==2.34.2 \
+2026-12-14T12:11:44.8951736Z     --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0 \
+2026-12-14T12:11:44.8952213Z     --hash=sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed
+2026-12-14T12:11:44.8952550Z     # via
+2026-12-14T12:11:44.8952758Z     #   cachecontrol
+2026-12-14T12:11:44.8953020Z     #   pip-audit
+2026-12-14T12:11:44.8953232Z rfc3339-validator==0.1.4 \
+2026-12-14T12:11:44.8953597Z     --hash=sha256:138a2abdf93304ad60530167e51d2dfb9549521a836871b88d7f4695d0022f6b \
+2026-12-14T12:11:44.8954156Z     --hash=sha256:24f6ec1eda14ef823da9e36ec7113124b39c04d50a4d3d3a3c2859577e7791fa
+2026-12-14T12:11:44.8954558Z     # via jsonschema
+2026-12-14T12:11:44.8954845Z rfc3986-validator==0.1.1 \
+2026-12-14T12:11:44.8955358Z     --hash=sha256:2f235c432ef459970b4306369336b9d5dbdda31b510ca1e327636e01f528bfa9 \
+2026-12-14T12:11:44.8955994Z     --hash=sha256:3d44bde7921b3b9ec3ae4e3adca370438eccebc676456449b145d533b240d055
+2026-12-14T12:11:44.8956419Z     # via jsonschema
+2026-12-14T12:11:44.8956668Z rfc3987-syntax==1.1.0 \
+2026-12-14T12:11:44.8957029Z     --hash=sha256:6c3d97604e4c5ce9f714898e05401a0445a641cfa276432b0a648c80856f6a3f \
+2026-12-14T12:11:44.8957613Z     --hash=sha256:717a62cbf33cffdd16dfa3a497d81ce48a660ea691b1ddd7be710c22f00b4a0d
+2026-12-14T12:11:44.8958160Z     # via jsonschema
+2026-12-14T12:11:44.8958450Z rich==15.0.0 \
+2026-12-14T12:11:44.8958790Z     --hash=sha256:33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb \
+2026-12-14T12:11:44.8959338Z     --hash=sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36
+2026-12-14T12:11:44.8959722Z     # via pip-audit
+2026-12-14T12:11:44.8960010Z rpds-py==2026.9.1 \
+2026-12-14T12:11:44.8960388Z     --hash=sha256:028ad274ea951dac64491b5d1e65712a4aeabfdbdb9fccf797b57bd899b0c495 \
+2026-12-14T12:11:44.8961209Z     --hash=sha256:068c37bba854ec2fe42f7365c640af11dd9895890ccbf2df5070d0c059bd7f96 \
+2026-12-14T12:11:44.8961806Z     --hash=sha256:07deecbfce94c78473018bc7d10b337cc651d12df87a1eb2cb3e4024bc9c33d0 \
+2026-12-14T12:11:44.8962410Z     --hash=sha256:0da298fb372dc192610a4b9ecbc68a0cd8b675bbbd1fc519d01b41cfd658333e \
+2026-12-14T12:11:44.8962962Z     --hash=sha256:0f045bb053c9057720d72c56dffe30dffdc05997b2897a827b9325f0ab6623fa \
+2026-12-14T12:11:44.8963403Z     --hash=sha256:1e8d4d79d828299bf44a55db22a9388ab967b49d17132c88eab0f4360b48da8e \
+2026-12-14T12:11:44.8963848Z     --hash=sha256:3a72c11530d71abfb66c8d7696a2f86c43e63fca8b948f1a784ac490f4ec688e \
+2026-12-14T12:11:44.8964276Z     --hash=sha256:3c91c210ae7645626c608400e3519b4a642f837cce09ca830db3beb2e9f274d4 \
+2026-12-14T12:11:44.8964694Z     --hash=sha256:3edae8c5ddfdb6985d49ae9d150516e5076888879022f91a26c2de9276ce0bdb \
+2026-12-14T12:11:44.8965255Z     --hash=sha256:3f0e9ac28fc067d4d34b88ae43c48e9489455c97fee9633d851f7eeed5a05d35 \
+2026-12-14T12:11:44.8965740Z     --hash=sha256:42e75466f83cd43f6026c81eab74246efb2bdadafb307b85700632d06c68f299 \
+2026-12-14T12:11:44.8966200Z     --hash=sha256:4793ef7f78268b124b73fa933440f01d258bbae01de9fa53e9080c9ab0425a12 \
+2026-12-14T12:11:44.8966656Z     --hash=sha256:54ac2158a6f96cfbabff0b2eedaf94b90c5ec7ca8317fcadc61e1c2b2e0ff6ef \
+2026-12-14T12:11:44.8967113Z     --hash=sha256:5c90e7fa02e8f5de0d10c17595c568ada48c5302e749462c0ea1a4c362111a86 \
+2026-12-14T12:11:44.8967587Z     --hash=sha256:617f59cde379b4f648a09797b7f683d04b90a46344cddab85639da5aff0f5531 \
+2026-12-14T12:11:44.8968025Z     --hash=sha256:740d0a99cf9de0b17a3943388e9294a59becf75e7c43421f387bd3c7a9901f7c \
+2026-12-14T12:11:44.8968499Z     --hash=sha256:821b2755db9194409254012f429c56643416fb96ef9be090be82ec8826b7f477 \
+2026-12-14T12:11:44.8968943Z     --hash=sha256:837c6b305e26fe0f75b15c92cf3b2ba29e0ae19dc40b1c557b026cb426347d0c \
+2026-12-14T12:11:44.8969388Z     --hash=sha256:8aa5dda18d39b6143eb24809d158f9252c88f402749b6f1b62a506cc7d96cc35 \
+2026-12-14T12:11:44.8969857Z     --hash=sha256:96beca19ec79de272e8668585380ff9092c47077c1d7a1e098e00bbd921f4785 \
+2026-12-14T12:11:44.8970300Z     --hash=sha256:a03d57b86d2a51d0a66c92177e2be154ad015f357791d306e714569999cdb4cc \
+2026-12-14T12:11:44.8970742Z     --hash=sha256:a5cf77eb04f20b720be95265a3e00eb2a14814074255cc27069c551b2db53118 \
+2026-12-14T12:11:44.8971344Z     --hash=sha256:bf35d0568abda97233239ce32896d3ad53fccc537832c104e30c94aa5fb93569 \
+2026-12-14T12:11:44.8971822Z     --hash=sha256:c933c6678c6f116ff8af47a4c6db0868b8ace74af0343016c0ef00f00272ea69 \
+2026-12-14T12:11:44.8972304Z     --hash=sha256:c9d1aca01f49170fdcf5c92761b1fafe97f554b721ca4570c5949fff778f0d4b \
+2026-12-14T12:11:44.8972759Z     --hash=sha256:d7fca4eb6df565e2a928f1c7dad92d27db8f9df0f449e76423ed5d7e713ed445 \
+2026-12-14T12:11:44.8973209Z     --hash=sha256:e6d198bad4e49dd6732fbd636e2fc5c082f45c8cad0b4acb756b00c82c76072e \
+2026-12-14T12:11:44.8973682Z     --hash=sha256:eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd \
+2026-12-14T12:11:44.8974210Z     --hash=sha256:eb61be926bb81567c1f48bdc8aa22b9855048dc2efd53871f9f7e6e9a5632346 \
+2026-12-14T12:11:44.8974675Z     --hash=sha256:fce4b85234a0cbad67bf8e6e1201ee815d172c9aebad75f25645bc4d834f8e31
+2026-12-14T12:11:44.8975049Z     # via
+2026-12-14T12:11:44.8975255Z     #   jsonschema
+2026-12-14T12:11:44.8975483Z     #   referencing
+2026-12-14T12:11:44.8975723Z ruff==0.17.7 \
+2026-12-14T12:11:44.8976046Z     --hash=sha256:07883a843afd3bc75e484363c0ea6d32e983cd87e40c58601f7792c064a9e12e \
+2026-12-14T12:11:44.8976492Z     --hash=sha256:21434120bed4413219f624dc04125ba422a9fc9bf4cf1213531b97f1197a3d10 \
+2026-12-14T12:11:44.8976919Z     --hash=sha256:2efb76d650e55ea77211887e8ebfad1ba419e289fe17ec2db543bdc07553489f \
+2026-12-14T12:11:44.8977399Z     --hash=sha256:3a1bbc782cf763ebb988372c60d63ec789b57909acbe755e68d1c1a797f0c90e \
+2026-12-14T12:11:44.8977871Z     --hash=sha256:41cd3bef2a845d39dbda78bebee7e5b87d69a22e21a095575be53cd847f55317 \
+2026-12-14T12:11:44.8978518Z     --hash=sha256:699e0f54294962ee15cdf3aff81cbdfb9f3beb7785b397d8a13b622b8b258251 \
+2026-12-14T12:11:44.8979012Z     --hash=sha256:6fa5ef81d44ddfaa149ed7c837287537da050272b0127af0449e9c97b2e34d10 \
+2026-12-14T12:11:44.8979451Z     --hash=sha256:74362b58b8ddc34a6f7072b338e2d03022c4469debaad8a9b8079fe8ee73cc8c \
+2026-12-14T12:11:44.8979937Z     --hash=sha256:92210232f44599ec0eebe5ab3464064f73a4c0472ecc40b7e6d5c7cc2a7542fe \
+2026-12-14T12:11:44.8980381Z     --hash=sha256:9277cff36ca5b733e9a20d5ab6c72728477f11215d44c68fec033bd9bf42a4e4 \
+2026-12-14T12:11:44.8980826Z     --hash=sha256:ab4ec74f703b4f268742013c3ea0de5c532c1c234f43eebd8b03be6d6407db4c \
+2026-12-14T12:11:44.8981472Z     --hash=sha256:b16bc3ef5265807c01f9121eb45f9a06deefe3ad5c459f933b3ce9055f6a9e59 \
+2026-12-14T12:11:44.8981910Z     --hash=sha256:c8bfa02dcaadfe0d207470ee0ec72146e6c9d9c6344883c941681f48ffd72d73 \
+2026-12-14T12:11:44.8982411Z     --hash=sha256:cc801abca6532236c7786cb54197dad6b173157af6e4da5b48706e25e2693b9d \
+2026-12-14T12:11:44.8982863Z     --hash=sha256:ce9915aa189ff1155a9c63b3fd65127735e7b1c7029cea164fed28e26088df3a \
+2026-12-14T12:11:44.8983305Z     --hash=sha256:d2527c1c60390bea5673730609244654bec120c9360071ea1b1669b95302f884 \
+2026-12-14T12:11:44.8983754Z     --hash=sha256:e0c44e4a0c62d8e14a33bae9858f95877c84eacc88caee8bc9e03a1bec3eb238 \
+2026-12-14T12:11:44.8984202Z     --hash=sha256:f7719af6a816271e40e3b1744952a2864df20104a172b0cebb711cf4ba1bbb82
+2026-12-14T12:11:44.8984605Z six==1.17.0 \
+2026-12-14T12:11:44.8984927Z     --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274 \
+2026-12-14T12:11:44.8985371Z     --hash=sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81
+2026-12-14T12:11:44.8985740Z     # via rfc3339-validator
+2026-12-14T12:11:44.8986001Z sortedcontainers==2.4.0 \
+2026-12-14T12:11:44.8986366Z     --hash=sha256:25caa5a06cc30b6b83d11423433f65d1f9d76c4c6a0c90e3379eaa43b9bfdb88 \
+2026-12-14T12:11:44.8986805Z     --hash=sha256:a163dcaede0f1c021485e957a39245190e74249897e2ae4b2aa38595db237ee0
+2026-12-14T12:11:44.8987165Z     # via cyclonedx-python-lib
+2026-12-14T12:11:44.8987459Z sqlparse==0.6.1 \
+2026-12-14T12:11:44.8987774Z     --hash=sha256:3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f \
+2026-12-14T12:11:44.8988232Z     --hash=sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7
+2026-12-14T12:11:44.8988572Z     # via django
+2026-12-14T12:11:44.8988774Z tomli==2.5.0 \
+2026-12-14T12:11:44.8989110Z     --hash=sha256:20aa36de8f2cf87237143bc1fa1aae8d6612c09118f4da21c6a684db5dd1f6f9 \
+2026-12-14T12:11:44.8989544Z     --hash=sha256:22185fad8a1e622f064e78008018a0dd3323550dcb479cb7a1d296888d74024f \
+2026-12-14T12:11:44.8989985Z     --hash=sha256:264507556cd8b8c8e7c6ee037cdf443a463f03f4c958e57195e3d369711b8ff6 \
+2026-12-14T12:11:44.8990441Z     --hash=sha256:32a7b79ac57a2e83670ce329ccf675798bc5a2094783a63676866b70503f2e2b \
+2026-12-14T12:11:44.8990850Z     --hash=sha256:3f89d10c1ff6a38d992c27fc8a4816af71a909e08a40ec66934240b1e74347c3 \
+2026-12-14T12:11:44.8991468Z     --hash=sha256:521345fd1f19d45b8df87657aaa38b6f2ca3800059fadf428e7ebf479a383646 \
+2026-12-14T12:11:44.8991899Z     --hash=sha256:6664b7ae7af7294256c53960a6103077f4914cec8ff98479c352f622c6f6b2f0 \
+2026-12-14T12:11:44.8992343Z     --hash=sha256:6e95c7614e705bfe2b04b27aa124adec59752d15813df37e2156747cab3a006b \
+2026-12-14T12:11:44.8992773Z     --hash=sha256:6f041843c4d3a37245c0c056fd955b186bf8b1fb85690cbe40b81230891dc34b \
+2026-12-14T12:11:44.8993198Z     --hash=sha256:7ac2027d37c3afbdf4bdd377f2676f6f1d2122a5be1f1137b49dced590b37e75 \
+2026-12-14T12:11:44.8993674Z     --hash=sha256:91294a9fb94a75542f6e46e4a2ae709bd8d9b51134098cae5cf3bea5478b6d03 \
+2026-12-14T12:11:44.8994096Z     --hash=sha256:984012f71908165449a951de2050d52f276bfe3aa5d5f570f63ddad814370374 \
+2026-12-14T12:11:44.8994541Z     --hash=sha256:9b03d7dc168353b4132965bde20feceabaa470e570c6f59660dfae59b1f9eeb3 \
+2026-12-14T12:11:44.8994977Z     --hash=sha256:c414be4ed9d3cac80c42e348fa5a956117d1a48227f48026e31f59cb4a7671eb \
+2026-12-14T12:11:44.8995483Z     --hash=sha256:d3182ee2d887e507bd67319a0a61105d1dd33facc111329559a233b772c1a105 \
+2026-12-14T12:11:44.8995954Z     --hash=sha256:e12bbcd32897272fb05929110362ae9ff4c1b9bb26bd9e971e71dcd3275b4c3d \
+2026-12-14T12:11:44.8996403Z     --hash=sha256:e9e15b4a6c7dd6b85b5fbab29488a73f1f70de516942308daa266bf0e0aeb0d4 \
+2026-12-14T12:11:44.8996860Z     --hash=sha256:f15e3e0b835a6d68b10c86bf80a3149780498d6911c93c3ffd1861d19f9200f1 \
+2026-12-14T12:11:44.8997289Z     --hash=sha256:f4b653094e18f9031102d3a1da5c729c8f222d85225b18037dac621695e46e1a \
+2026-12-14T12:11:44.8997708Z     --hash=sha256:f79203b3965b4000e91808aaa7c040206093f2b8bf86f455982f2274c9ccf442
+2026-12-14T12:11:44.8998053Z     # via pip-audit
+2026-12-14T12:11:44.8998286Z tomli-w==1.2.0 \
+2026-12-14T12:11:44.8998577Z     --hash=sha256:188306098d013b691fcadc011abd66727d3c414c571bb01b1a174ba8c983cf90 \
+2026-12-14T12:11:44.8999032Z     --hash=sha256:2dd14fac5a47c27be9cd4c976af5a12d87fb1f0b4512f81d69cce3b35ae25021
+2026-12-14T12:11:44.8999401Z     # via pip-audit
+2026-12-14T12:11:44.8999648Z types-pyyaml==6.0.12.20261206 \
+2026-12-14T12:11:44.9000000Z     --hash=sha256:1acf26554738b7149f32e6ee4337cbee0ac2223d385f8369fdfb0c2c6b70a44e \
+2026-12-14T12:11:44.9000423Z     --hash=sha256:ff9edf01ca2e513a10bfee745e6be045dc4e835491ecb4b2c55b583bfc6675a6
+2026-12-14T12:11:44.9000796Z     # via django-stubs
+2026-12-14T12:11:44.9001160Z typing-extensions==4.16.0 \
+2026-12-14T12:11:44.9001505Z     --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8 \
+2026-12-14T12:11:44.9001964Z     --hash=sha256:dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5
+2026-12-14T12:11:44.9002317Z     # via
+2026-12-14T12:11:44.9002546Z     #   django-stubs
+2026-12-14T12:11:44.9002767Z     #   django-stubs-ext
+2026-12-14T12:11:44.9002994Z     #   mypy
+2026-12-14T12:11:44.9003221Z tzdata==2026.6 \
+2026-12-14T12:11:44.9003535Z     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
+2026-12-14T12:11:44.9003989Z     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
+2026-12-14T12:11:44.9004327Z     # via
+2026-12-14T12:11:44.9004514Z     #   arrow
+2026-12-14T12:11:44.9004751Z     #   django
+2026-12-14T12:11:44.9004989Z     #   python-dateutil
+2026-12-14T12:11:44.9005307Z uri-template==1.3.0 \
+2026-12-14T12:11:44.9005647Z     --hash=sha256:0e00f8eb65e18c7de20d595a14336e9f337ead580c70934141624b6d1ffdacc7 \
+2026-12-14T12:11:44.9006080Z     --hash=sha256:a44a133ea12d44a0c0f06d7d42a52d71282e77e2f937d8abd5655b8d56fc1363
+2026-12-14T12:11:44.9006471Z     # via jsonschema
+2026-12-14T12:11:44.9006687Z urllib3==2.8.0 \
+2026-12-14T12:11:44.9007000Z     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3 \
+2026-12-14T12:11:44.9007453Z     --hash=sha256:63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63
+2026-12-14T12:11:44.9007818Z     # via requests
+2026-12-14T12:11:44.9008086Z webcolors==25.10.0 \
+2026-12-14T12:11:44.9008390Z     --hash=sha256:032c727334856fc0b968f63daa252a1ac93d33db2f5267756623c210e57a4f1d \
+2026-12-14T12:11:44.9008816Z     --hash=sha256:62abae86504f66d0f6364c2a8520de4a0c47b80c03fc3a5f1815fedbef7c19bf
+2026-12-14T12:11:44.9009163Z     # via jsonschema
+2026-12-14T12:11:44.9009500Z # This file was autogenerated by uv via the following command:
+2026-12-14T12:11:44.9010031Z #    uv export --frozen --format requirements-txt --no-dev --no-emit-project -o ../ci-output/requirements-runtime.lock.txt
+2026-12-14T12:11:44.9010501Z asgiref==3.13.0 \
+2026-12-14T12:11:44.9010816Z     --hash=sha256:034cc8cbf72d00553b4be256703ac545120b4e50af13b49dec99da899aeeecb4 \
+2026-12-14T12:11:44.9011400Z     --hash=sha256:f9596a2434512686473d50f96ff6207fbba49ae1a785dfac614df4aeb085674d
+2026-12-14T12:11:44.9011753Z     # via django
+2026-12-14T12:11:44.9011974Z django==6.1.4 \
+2026-12-14T12:11:44.9012276Z     --hash=sha256:15426d60693e8d1cdeb73cbbb776a2222a6953cf9e16de32e303bd9581e3cbef \
+2026-12-14T12:11:44.9012689Z     --hash=sha256:941282c664a01ab88c5d895c53ddcd30bb171df880a8f21cae526823ee6ce57b
+2026-12-14T12:11:44.9013122Z     # via aegis
+2026-12-14T12:11:44.9013381Z sqlparse==0.6.1 \
+2026-12-14T12:11:44.9013755Z     --hash=sha256:3be5a72d04c873d690d7c6dedd33d6fae2ef82759881ceec02fc2efd0cba564f \
+2026-12-14T12:11:44.9014193Z     --hash=sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7
+2026-12-14T12:11:44.9014515Z     # via django
+2026-12-14T12:11:44.9014764Z tzdata==2026.6 ; sys_platform == 'win32' \
+2026-12-14T12:11:44.9015133Z     --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec \
+2026-12-14T12:11:44.9015565Z     --hash=sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d
+2026-12-14T12:11:44.9015908Z     # via django
+2026-12-14T12:11:44.9039261Z ##[group]Run uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r ../ci-output/requirements-all.lock.txt
+2026-12-14T12:11:44.9039971Z [36;1muv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r ../ci-output/requirements-all.lock.txt[0m
+2026-12-14T12:11:44.9066721Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:44.9067097Z env:
+2026-12-14T12:11:44.9067341Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:44.9067599Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:44.9067895Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:44.9068205Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.9068576Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:44.9068950Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.9069289Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.9069722Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:44.9070058Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:44.9070370Z ##[endgroup]
+2026-12-14T12:11:46.1380026Z No known vulnerabilities found
+2026-12-14T12:11:46.1982469Z ##[group]Run uv run cyclonedx-py requirements --pyproject pyproject.toml --of JSON --sv 1.6 --output-reproducible --validate -o ../ci-output/sbom-backend-runtime.cdx.json ../ci-output/requirements-runtime.lock.txt
+2026-12-14T12:11:46.1983652Z [36;1muv run cyclonedx-py requirements --pyproject pyproject.toml --of JSON --sv 1.6 --output-reproducible --validate -o ../ci-output/sbom-backend-runtime.cdx.json ../ci-output/requirements-runtime.lock.txt[0m
+2026-12-14T12:11:46.2012592Z shell: /usr/bin/bash -e {0}
+2026-12-14T12:11:46.2012883Z env:
+2026-12-14T12:11:46.2013109Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:46.2013379Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:46.2013609Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:46.2013901Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:46.2014297Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:46.2014685Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:46.2015120Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:46.2015456Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:46.2015812Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:46.2016102Z ##[endgroup]
+2026-12-14T12:11:46.3988457Z /home/runner/work/AEGIS/AEGIS/backend/.venv/lib/python3.14/site-packages/cyclonedx/model/bom.py:847: UserWarning: The Component this BOM is describing None has no defined dependencies which means the Dependency Graph is incomplete - you should add direct dependencies to this "root" Component to complete the Dependency Graph data.
+2026-12-14T12:11:46.3989561Z   warn(
+2026-12-14T12:11:47.7479408Z ##[group]Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+2026-12-14T12:11:47.7479732Z with:
+2026-12-14T12:11:47.7479896Z   name: backend-sbom
+2026-12-14T12:11:47.7480061Z   path: ci-output/
+2026-12-14T12:11:47.7480265Z   if-no-files-found: error
+2026-12-14T12:11:47.7480441Z   retention-days: 30
+2026-12-14T12:11:47.7480627Z   compression-level: 6
+2026-12-14T12:11:47.7480801Z   overwrite: false
+2026-12-14T12:11:47.7481132Z   include-hidden-files: false
+2026-12-14T12:11:47.7481415Z   archive: true
+2026-12-14T12:11:47.7481552Z env:
+2026-12-14T12:11:47.7481696Z   UV_PYTHON_DOWNLOADS: never
+2026-12-14T12:11:47.7481865Z   UV_NO_PROGRESS: 1
+2026-12-14T12:11:47.7482040Z   PIP_DISABLE_PIP_VERSION_CHECK: 1
+2026-12-14T12:11:47.7482287Z   pythonLocation: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:47.7482604Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib/pkgconfig
+2026-12-14T12:11:47.7482927Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:47.7483196Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:47.7483480Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.14.10/x64
+2026-12-14T12:11:47.7483748Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.10/x64/lib
+2026-12-14T12:11:47.7483970Z ##[endgroup]
+2026-12-14T12:11:47.8625857Z With the provided path, there will be 3 files uploaded
+2026-12-14T12:11:47.8626280Z Artifact name is valid!
+2026-12-14T12:11:47.8626462Z Root directory input is valid!
+2026-12-14T12:11:48.2504832Z Uploading artifact: backend-sbom.zip
+2026-12-14T12:11:48.2531920Z Beginning upload of artifact content to blob storage
+2026-12-14T12:11:48.3673860Z Uploaded bytes 19462
+2026-12-14T12:11:48.4135175Z Finished uploading artifact content to blob storage!
+2026-12-14T12:11:48.4135767Z SHA256 digest of uploaded artifact is e8976abf31fb5706fc70a14b80d56d2ef58d82c1fb56888473d4f77d12110bc1
+2026-12-14T12:11:48.4136139Z Finalizing artifact upload
+2026-12-14T12:11:48.7896341Z Artifact backend-sbom successfully finalized. Artifact ID 16748888178
+2026-12-14T12:11:48.7896905Z Artifact backend-sbom has been successfully uploaded! Final size is 19462 bytes. Artifact ID is 16748888178
+2026-12-14T12:11:48.7899588Z Artifact download URL: https://github.com/Patgart/AEGIS/actions/runs/49283197473/artifacts/16748888178
+2026-12-14T12:11:48.8020306Z Post job cleanup.
+2026-12-14T12:11:48.8944737Z Post job cleanup.
+2026-12-14T12:11:48.9586267Z [command]/usr/bin/git version
+2026-12-14T12:11:48.9616734Z git version 2.56.1
+2026-12-14T12:11:48.9642730Z Temporarily overriding HOME='/home/runner/work/_temp/bc1e0317-c73b-4420-90de-199fb612e3cc' before making global git config changes
+2026-12-14T12:11:48.9643920Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-14T12:11:48.9646525Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/AEGIS/AEGIS
+2026-12-14T12:11:48.9670058Z Removing SSH command configuration
+2026-12-14T12:11:48.9675073Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-14T12:11:48.9697917Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-14T12:11:48.9856193Z Removing HTTP extra header
+2026-12-14T12:11:48.9856955Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-14T12:11:48.9888128Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-14T12:11:49.0046382Z Removing includeIf entries pointing to credentials config files
+2026-12-14T12:11:49.0051682Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-14T12:11:49.0085696Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-14T12:11:49.0381124Z Cleaning up orphan processes

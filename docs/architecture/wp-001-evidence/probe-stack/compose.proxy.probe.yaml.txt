@@ -1,0 +1,19 @@
+services:
+  proxy:
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    user: "10002:10002"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment: {XDG_DATA_HOME: /data, XDG_CONFIG_HOME: /config}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddydata:/data", "caddyconfig:/config"]
+    tmpfs: ["/tmp"]
+    ports: ["127.0.0.1:8443:443"]
+    networks: [edge, backend]
+  app:
+    networks: [backend, edge]
+networks:
+  edge: {}
+volumes:
+  caddydata: {}
+  caddyconfig: {}

@@ -1,0 +1,120 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-001 CI and security baseline (DEC-027 D-09/D-10/D-11, COORD-20261214-PO-004).
+# - Read-only token for every job; no secrets; no pull_request_target.
+# - Third-party actions pinned to full commit SHAs; downloaded tools verified by hash.
+# - actions/checkout v6.1.0 includes SHA-256 object-format support (actions/checkout#2439).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_PYTHON_DOWNLOADS: never
+  UV_NO_PROGRESS: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  backend:
+    name: backend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Record revision and object format
+        run: |
+          git --version
+          echo "object-format: $(git rev-parse --show-object-format)"
+          echo "HEAD: $(git rev-parse HEAD)"
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv (hash-locked)
+        run: python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Lockfile consistency
+        run: uv lock --check
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Format
+        run: uv run ruff format --check
+
+      - name: Types
+        run: uv run mypy
+
+      - name: Bootstrap smoke tests
+        run: uv run pytest
+
+      - name: Export hashed locks
+        run: |
+          mkdir -p ../ci-output
+          uv export --frozen --format requirements-txt --all-groups --no-emit-project -o ../ci-output/requirements-all.lock.txt
+          uv export --frozen --format requirements-txt --no-dev --no-emit-project -o ../ci-output/requirements-runtime.lock.txt
+
+      - name: Dependency audit (all groups)
+        run: uv run pip-audit --strict --require-hashes --disable-pip --progress-spinner off -r ../ci-output/requirements-all.lock.txt
+
+      - name: Lockfile SBOM (runtime, CycloneDX 1.6)
+        run: >-
+          uv run cyclonedx-py requirements --pyproject pyproject.toml --of JSON --sv 1.6
+          --output-reproducible --validate
+          -o ../ci-output/sbom-backend-runtime.cdx.json ../ci-output/requirements-runtime.lock.txt
+
+      - name: Upload SBOM and exported locks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-sbom
+          path: ci-output/
+          if-no-files-found: error
+          retention-days: 30
+
+  secret-scan:
+    name: secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Check out repository (full history)
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install gitleaks (hash-verified)
+        run: |
+          tool_dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$tool_dir"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$tool_dir/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $tool_dir/$archive" | sha256sum -c -
+          tar -xzf "$tool_dir/$archive" -C "$tool_dir" gitleaks
+          echo "$tool_dir" >> "$GITHUB_PATH"
+
+      - name: Scan full history
+        run: gitleaks git --redact --no-banner --exit-code 1 .

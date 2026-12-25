@@ -1,0 +1,21 @@
+Terminated
+invocation 2 exit=143
+Terminated
+invocation 1 exit=143
+invocation 1: Compose project for this run: aegisprobe-shared
+invocation 2: Compose project for this run: aegisprobe-shared
+--- test-double calls
+docker info --format {{.ServerVersion}}
+docker info --format {{.ServerVersion}}
+docker compose version
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-shared
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-shared
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-shared
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-shared
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-shared
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-shared
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-shared docker version --format {{.Server.Version}} / client {{.Client.Version}}
+docker version --format {{.Server.Version}} / client {{.Client.Version}}
+STOP project=aegisprobe-shared docker version --format {{.Server.Version}} / client {{.Client.Version}}

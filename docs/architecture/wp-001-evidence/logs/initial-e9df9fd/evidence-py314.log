@@ -1,0 +1,154 @@
+2026-12-14T11:03:32Z
+$ docker compose up -d --wait db broker
+ Network aegisprobe_backend Creating 
+ Volume aegisprobe_dbdata Creating 
+ Volume aegisprobe_brokerdata Creating 
+ Volume aegisprobe_brokerdata Created 
+ Volume aegisprobe_dbdata Created 
+ Network aegisprobe_backend Created 
+ Container aegisprobe-db-1 Creating 
+ Container aegisprobe-broker-1 Creating 
+ Container aegisprobe-broker-1 Created 
+ Container aegisprobe-db-1 Created 
+ Container aegisprobe-db-1 Starting 
+ Container aegisprobe-broker-1 Starting 
+ Container aegisprobe-db-1 Started 
+ Container aegisprobe-broker-1 Started 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+exit=0
+$ docker compose run --rm --no-deps app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,drf_spectacular.__version__)
+ Container aegisprobe-app-run-eca6c7ec8c34 Creating 
+ Container aegisprobe-app-run-eca6c7ec8c34 Created 
+3.14.11 6.1.4 3.18.3 5.7.0 5.7.0 8.2.0 3.3.10 0.30.0
+exit=0
+$ docker compose run --rm app python manage.py check
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-633dad5499d7 Creating 
+ Container aegisprobe-app-run-633dad5499d7 Created 
+System check identified no issues (0 silenced).
+exit=0
+$ docker compose run --rm app python manage.py check --deploy
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-dec8e64363e9 Creating 
+ Container aegisprobe-app-run-dec8e64363e9 Created 
+System check identified some issues:
+
+WARNINGS:
+?: (security.W002) You do not have 'django.middleware.clickjacking.XFrameOptionsMiddleware' in your MIDDLEWARE, so your pages will not be served with an 'x-frame-options' header. Unless there is a good reason for your site to be served in a frame, you should consider enabling this header to help prevent clickjacking attacks.
+?: (security.W003) You don't appear to be using Django's built-in cross-site request forgery protection via the middleware ('django.middleware.csrf.CsrfViewMiddleware' is not in your MIDDLEWARE). Enabling the middleware is the safest approach to ensure you don't leave any holes.
+?: (security.W004) You have not set a value for the SECURE_HSTS_SECONDS setting. If your entire site is served only over SSL, you may want to consider setting a value and enabling HTTP Strict Transport Security. Be sure to read the documentation first; enabling HSTS carelessly can cause serious, irreversible problems.
+?: (security.W008) Your SECURE_SSL_REDIRECT setting is not set to True. Unless your site should be available over both SSL and non-SSL connections, you may want to either set this setting True or configure a load balancer or reverse-proxy server to redirect all connections to HTTPS.
+
+System check identified 4 issues (0 silenced).
+exit=0
+$ docker compose run --rm app python manage.py migrate --noinput
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-be5dbf66c47a Creating 
+ Container aegisprobe-app-run-be5dbf66c47a Created 
+Operations to perform:
+  Apply all migrations: auth, contenttypes, probeapp
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying probeapp.0001_initial... OK
+exit=0
+$ docker compose run --rm app python manage.py makemigrations --check --dry-run
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-e0d485c77f8c Creating 
+ Container aegisprobe-app-run-e0d485c77f8c Created 
+No changes detected
+exit=0
+$ docker compose run --rm app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-b8235caf56af Creating 
+ Container aegisprobe-app-run-b8235caf56af Created 
+exit=0
+$ docker compose up -d --wait app worker
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-worker-1 Creating 
+ Container aegisprobe-app-1 Creating 
+ Container aegisprobe-app-1 Created 
+ Container aegisprobe-worker-1 Created 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Starting 
+ Container aegisprobe-app-1 Starting 
+ Container aegisprobe-worker-1 Started 
+ Container aegisprobe-app-1 Started 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-app-1 Waiting 
+ Container aegisprobe-worker-1 Waiting 
+ Container aegisprobe-app-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-worker-1 Healthy 
+exit=0
+$ docker compose exec app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+b'{"status":"ok"}'
+exit=0
+$ docker compose exec app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/schema').read()[:80])
+b'openapi: 3.0.3\ninfo:\n  title: probe\n  version: 0.0.0-probe\npaths:\n  /api/schema:'
+exit=0
+$ docker compose exec app id
+uid=10001(app) gid=999(app) groups=999(app)
+exit=0
+$ docker compose exec broker id
+uid=999(valkey) gid=999(valkey) groups=999(valkey)
+exit=0
+$ docker compose exec app python -c import socket;socket.create_connection(('pypi.org',443),timeout=5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.create_connection(('pypi.org',443),timeout=5)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 854, in create_connection
+    for res in getaddrinfo(host, port, 0, SOCK_STREAM):
+               ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 993, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+               ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+exit=1

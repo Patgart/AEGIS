@@ -331,9 +331,9 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 ## 9. Current execution status and next action
 
 - Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- Active work package: WP-001 (Proposed, discovery authorised). WP-002 depends on WP-001 acceptance.
-- Next DEV action: acknowledge COORD-20261214-PO-001 and submit compatibility, licensing, trust-boundary and CI evidence for PO review.
-- Next PO action: review the DEV proposal and applicable ADRs before setting WP-001 implementation Ready. DEC-026 is approved by the human project owner.
-- Implementation blockers: DEV discovery evidence, DEC-027 and the applicable ADRs. Runtime evidence requires an authorised runner with access to the relevant tooling.
+- WP-001 is accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-002 is Proposed with bounded design discovery authorised.
+- Next DEV action: acknowledge COORD-20261214-PO-007 and submit WP-002 deployment, database, proxy and migration design for PO review.
+- Next PO action: review the WP-002 proposal and its evidence. DEC-027, ADR-003, ADR-001 and DEC-026 retain their approved scopes.
+- Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. WP-002 design and all v0.1 release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.
