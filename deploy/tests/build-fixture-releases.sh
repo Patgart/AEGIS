@@ -91,7 +91,7 @@ bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OU
 # mount (fixtures/identity/patch-bundle.py). Test-only: the product image and bundle are unchanged.
 ID_CTX=$(mktemp -d); ID_BUNDLE=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE" "$ID_CTX" "$ID_BUNDLE"' EXIT
 cp -a "$HERE/fixtures/identity/." "$ID_CTX/"; rm -f "$ID_CTX/patch-bundle.py"
-cp -a "$HERE/../../backend/identity" "$HERE/../../backend/apidev" "$HERE/../../backend/identity_sessionproof" "$ID_CTX/"
+cp -a "$HERE/../../backend/identity" "$HERE/../../backend/apidev" "$ID_CTX/"
 find "$ID_CTX" -name __pycache__ -prune -exec rm -rf {} +
 docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" -t "aegis-fixture:fidentity-${BASE_ID:7:12}" "$ID_CTX" >/dev/null
 cp -a "$HERE/../bundle/." "$ID_BUNDLE/"

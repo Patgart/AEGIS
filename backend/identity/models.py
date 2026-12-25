@@ -336,6 +336,30 @@ class SessionRecord(models.Model):
         return f"session {self.level}"
 
 
+class DigestSession(models.Model):
+    """Server-side session data keyed by the SHA-256 of the session key (ADR-034 D5, DEC-075).
+
+    The session key is the bearer secret in ``__Host-aegis_session``; it is never stored. The
+    row key is the same digest as ``SessionRecord.session_key_sha256`` (``signin.key_digest``).
+    Used by ``identity.sessionstore`` only; isolated identity, never in the product.
+    """
+
+    key_sha256 = models.CharField(max_length=64, primary_key=True)
+    session_data = models.TextField()
+    expire_date = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints: ClassVar[list[Any]] = [
+            models.CheckConstraint(
+                condition=models.Q(key_sha256__regex=DIGEST_PATTERN),
+                name="identity_digestsession_key_digest",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return "digest session"
+
+
 ADMISSION_KINDS = ("account", "address")
 
 

@@ -385,15 +385,16 @@ jobs:
           AEGIS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
         run: uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings
 
-      # COORD-20261225-PO-006 (DEC-074 D-3, F-095): the same identity suite with the disposable
-      # digest-keyed session store proof (identity_sessionproof, not adopted). The legacy-engine
-      # baseline (raw key in django_session) runs only in the step above, as the expected failure.
-      - name: WP-004 F-095 - identity tests with the digest-keyed session store proof
+      # COORD-20261225-PO-008 (DEC-075 P-1/P-4): the step above runs identity on its adopted
+      # digest-keyed store (identity.sessionstore). This step is the separate legacy control:
+      # Django's raw-key engine, declared by apidev.identity_legacy_settings, where only the
+      # expected-failure baseline (raw key in django_session) and the engine-agnostic tests run.
+      - name: WP-004 F-095 - identity tests, legacy raw-key engine control (expected-failure baseline)
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
           AEGIS_TEST_PG_REQUIRED: "1"
           AEGIS_TEST_PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_digest_settings
+        run: uv run --no-sync pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_legacy_settings
 
       # COORD-20261225-PO-006 (DEC-074 D-5): installer-to-attestation derivation of the fidentity fixture.
       - name: WP-004 D-5 - fixture attestation matrix (missing, mismatched, untrusted refused)

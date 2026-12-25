@@ -60,12 +60,12 @@ from datetime import datetime
 from pathlib import Path
 
 import psycopg
-from django.contrib.sessions.models import Session
 from django.db import connection, transaction
 from django.utils import timezone
 from psycopg.conninfo import make_conninfo
 
 from identity import keyring
+from identity import sessions as sessions_store
 from identity.models import (
     Account,
     PendingSecondFactor,
@@ -775,7 +775,7 @@ def commit(prepared: Prepared, *, clock: Clock = timezone.now) -> tuple[int, int
             RecoveryCode.objects.all().delete()
             PendingSecondFactor.objects.all().delete()
             SessionRecord.objects.all().delete()
-            Session.objects.all().delete()
+            sessions_store.delete_all()  # both stores, pre-authentication rows included
             with connection.cursor() as cursor:
                 cursor.execute(
                     "UPDATE identity_account SET needs_reenrolment = true, "

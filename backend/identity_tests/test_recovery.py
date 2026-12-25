@@ -22,7 +22,6 @@ from typing import Any
 
 import psycopg
 import pytest
-from django.contrib.sessions.models import Session
 from django.db import OperationalError, connection, transaction
 from psycopg.conninfo import make_conninfo
 
@@ -45,6 +44,8 @@ from identity_tests.support import (
     db_conninfo,
     enrol_admin,
     secret_bytes,
+    session_rows_exist,
+    stored_session_rows,
 )
 
 pytestmark = pytest.mark.usefixtures("fresh_state", "key_ring")
@@ -90,7 +91,7 @@ def snapshot() -> tuple[Any, ...]:
         sorted(TotpDevice.objects.values_list("id", "state", "sealed_secret", "last_step")),
         sorted(RecoveryCode.objects.values_list("digest", "used_at")),
         sorted(SessionRecord.objects.values_list("session_key_sha256", flat=True)),
-        sorted(Session.objects.values_list("session_key", flat=True)),
+        stored_session_rows(),
         sorted(PendingSecondFactor.objects.values_list("id", flat=True)),
     )
 
@@ -144,7 +145,7 @@ def test_recovery_replaces_everything_and_revokes_every_session(
     assert account.credential_version == version + 1 and not account.needs_reenrolment
     assert not SessionRecord.objects.exists()
     keys = {b.session_key() for b in [*signed, restricted]}
-    assert not Session.objects.filter(session_key__in=keys).exists()  # Django rows too
+    assert not session_rows_exist(keys)  # session store rows too (either engine)
     assert not PendingSecondFactor.objects.exists()
     for browser in [*signed, restricted]:
         assert browser.get("/api/v1/session").status_code == 401

@@ -24,3 +24,18 @@ def check_boundary(app_configs: Any = None, **kwargs: Any) -> list[checks.CheckM
     except boundary.BoundaryConfigurationError as exc:
         return [checks.Error(str(exc), id="identity.E001")]
     return []
+
+
+@checks.register("identity")
+def check_session_storage(app_configs: Any = None, **kwargs: Any) -> list[checks.CheckMessage]:
+    """DEC-075 P-2: identity never runs on raw-key session storage unless a settings module
+    declares itself the F-095 legacy control (``identity.sessions.mode``)."""
+    from django.core.exceptions import ImproperlyConfigured
+
+    from identity import sessions
+
+    try:
+        sessions.mode()
+    except ImproperlyConfigured as exc:
+        return [checks.Error(str(exc), id="identity.E002")]
+    return []

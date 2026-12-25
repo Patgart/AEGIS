@@ -26,6 +26,11 @@ Parts (each PASS/FAIL, exit status 1 on any FAIL):
      completes while 8 attacker processes x 8 threads send wrong passwords; account starts stay
      exactly at the limit; a control with the r2 rule (delete on completion) exceeds it;
   2. address limit with a completion in flight, attackers spread over 20 accounts, one address;
+     F-097 (COORD-20261225-PO-008): in parts 1 and 2 the attackers are released by an explicit,
+     bounded synchronisation point (a multiprocessing Event set after the legitimate code step's
+     admission has committed), not by a sleep; each case runs REPEAT times and records ordering
+     (legitimate admission before the first attack), completion and counters; a negative control
+     releases the attackers first and shows the legitimate step refused at the limit;
   3. second-factor codes on one context: at most 5 checked, each consuming an account slot;
   4. exact key bound under concurrent spraying of unknown usernames and addresses (8 processes),
      with an existing account still keyed on its own row afterwards;
@@ -58,6 +63,8 @@ BUDGET = {"account": 200, "address": 200}  # product proposal: 10,000 each; scal
 VERIFY_S = 0.03  # stands in for PBKDF2 / TOTP verification
 PEPPER = b"probe-only-hmac-key"
 T0 = datetime(2026, 12, 21, 10, 0, 0, tzinfo=UTC)  # a window start
+SYNC_TIMEOUT_S = 20.0  # F-097: bound on every synchronisation wait; a timeout is a failure
+REPEAT = 5  # F-097: repetitions of the ordered account and address cases
 WINDOW = timedelta(minutes=15)
 OVERFLOW = "0" * 64
 
@@ -185,7 +192,15 @@ def password_step(dsn: str, name: str, password: str, address: str, ts: datetime
 
 
 def code_step(
-    dsn: str, ctx: int, name: str, code: str, address: str, ts: datetime, starts: list, reset_rule: str
+    dsn: str,
+    ctx: int,
+    name: str,
+    code: str,
+    address: str,
+    ts: datetime,
+    starts: list,
+    reset_rule: str,
+    on_admitted=None,
 ) -> bool:
     with psycopg.connect(dsn, autocommit=True) as c:
         # Context first: a code refused by the context consumes no address or account slot.
@@ -198,6 +213,8 @@ def code_step(
         if not admit_request(c, name, address, ts):
             return False
         starts.append(("code", name))
+        if on_admitted is not None:
+            on_admitted()  # F-097: the admission above is committed (autocommit) before this call
         time.sleep(VERIFY_S)
         row = c.execute("SELECT totp FROM wp004_adm.account WHERE name_key = %s", (digest(name),)).fetchone()
         if not hmac.compare_digest(row[0], code):
@@ -216,18 +233,30 @@ def code_step(
 
 
 def _attacker(dsn: str, seed: int, target: str, address_mode: str, go, stop_at: float, q: mp.Queue) -> None:
-    """8 threads repeating wrong-password attempts until stop_at (wall clock), all in window T0."""
+    """8 threads repeating wrong-password attempts until stop_at (wall clock), all in window T0.
+
+    F-097: every thread waits on ``go`` with a bound (SYNC_TIMEOUT_S) instead of sleeping. Reports
+    the verification starts, the wall-clock time of the first attempt and whether the
+    synchronisation point was reached in time."""
     starts: list = []
+    first: list[int] = []
+    released: list[bool] = []
     lock = threading.Lock()
 
     def run(i: int) -> None:
         local: list = []
-        go.wait()
-        time.sleep(0.01)  # the legitimate code step is admitted first; its verification is in flight
+        ok = go.wait(SYNC_TIMEOUT_S)
+        with lock:
+            released.append(ok)
+        if not ok:
+            return
         n = 0
         while time.time() < stop_at:
             name = target or f"user{(seed * 8 + i + n) % 20}"
             address = f"198.51.100.{seed * 8 + i}" if address_mode == "spread" else "203.0.113.9"
+            if n == 0:
+                with lock:
+                    first.append(time.time_ns())
             password_step(dsn, name, "wrong", address, T0, local)
             n += 1
             time.sleep(0.002)
@@ -239,16 +268,36 @@ def _attacker(dsn: str, seed: int, target: str, address_mode: str, go, stop_at: 
         t.start()
     for t in ts:
         t.join()
-    q.put(starts)
+    q.put((starts, min(first) if first else None, all(released)))
 
 
-def flood_with_completion(dsn: str, target: str, address_mode: str, rule: str) -> tuple[list, bool, bool]:
+def _attempts(dsn: str, kind: str, key: str) -> int:
+    with psycopg.connect(dsn, autocommit=True) as c:
+        row = c.execute(
+            "SELECT attempts FROM wp004_adm.admission WHERE kind = %s AND key_digest = %s", (kind, digest(key))
+        ).fetchone()
+    return row[0] if row else 0
+
+
+def flood_with_completion(dsn: str, target: str, address_mode: str, rule: str, order: str = "legit-first") -> dict:
     """A legitimate sign-in (password, then code) completes while 8 attacker processes are in flight.
 
-    Returns (all verification starts, legitimate completion, a second legitimate attempt admitted)."""
+    F-097 ordering (explicit synchronisation point, no sleep):
+
+    - ``legit-first``: the attackers are released by ``go`` only after the legitimate code step's
+      admission has committed (``on_admitted``), so its verification is in flight while they
+      compete. The legitimate request must complete.
+    - ``attackers-first`` (negative control): the attackers are released first and the
+      legitimate code step waits, bounded, until the contested key is at its limit; it must then
+      be refused, and the limit must still hold.
+
+    Returns the verification starts, completion, a second legitimate attempt, and the ordering
+    record (admission time of the legitimate step, first attacker attempt, release in time)."""
     reset(dsn)
     legit = target or "user0"
     legit_addr = "192.0.2.77" if address_mode == "spread" else "203.0.113.9"
+    contested = ("account", legit) if address_mode == "spread" else ("address", "ip:" + legit_addr)
+    limit = ACCOUNT_LIMIT if contested[0] == "account" else ADDRESS_LIMIT
     starts: list = []
     ctx = password_step(dsn, legit, "right", legit_addr, T0, starts)
     go = mp.Event()
@@ -257,68 +306,150 @@ def flood_with_completion(dsn: str, target: str, address_mode: str, rule: str) -
     ps = [mp.Process(target=_attacker, args=(dsn, s, target, address_mode, go, stop_at, q)) for s in range(8)]
     for p in ps:
         p.start()
-    go.set()
-    completed = code_step(dsn, ctx, legit, "123456", legit_addr, T0, starts, rule)
-    time.sleep(0.5)
-    again = password_step(dsn, legit, "right", legit_addr, T0, starts) is not None
-    for _ in ps:
-        starts += q.get()
+    admitted_at: list[int] = []
+
+    def release() -> None:
+        admitted_at.append(time.time_ns())
+        go.set()
+
+    waited_to_limit = None
+    if order == "legit-first":
+        completed = code_step(dsn, ctx, legit, "123456", legit_addr, T0, starts, rule, on_admitted=release)
+        go.set()  # also when the legitimate step was refused before admission: never strand attackers
+    else:
+        go.set()
+        deadline = time.time() + SYNC_TIMEOUT_S
+        while _attempts(dsn, *contested) < limit and time.time() < deadline:
+            time.sleep(0.005)
+        waited_to_limit = _attempts(dsn, *contested) >= limit
+        completed = code_step(dsn, ctx, legit, "123456", legit_addr, T0, starts, rule, on_admitted=release)
     for p in ps:
-        p.join()
-    return starts, completed, again
+        p.join(timeout=SYNC_TIMEOUT_S + 5)
+    firsts = []
+    released = True
+    for _ in ps:
+        more, first, ok = q.get(timeout=5)
+        starts += more
+        released = released and ok
+        if first is not None:
+            firsts.append(first)
+    again = password_step(dsn, legit, "right", legit_addr, T0, starts) is not None
+    first_attack = min(firsts) if firsts else None
+    ordered = bool(admitted_at) and first_attack is not None and admitted_at[0] < first_attack
+    return {
+        "starts": starts,
+        "completed": completed,
+        "again": again,
+        "released": released,
+        "ordered": ordered,
+        "waited_to_limit": waited_to_limit,
+        "contested_attempts": _attempts(dsn, *contested),
+        "limit": limit,
+    }
 
 
 def part1(dsn: str) -> list[tuple[bool, str]]:
     out = []
-    for rule in ("r3-hard-window", "r2-delete-on-completion"):
-        starts, completed, again = flood_with_completion(dsn, "admin", "spread", rule)
-        n = sum(1 for s in starts if s[1] == "admin")
-        with psycopg.connect(dsn, autocommit=True) as c:
-            row = c.execute(
-                "SELECT attempts FROM wp004_adm.admission WHERE kind = 'account' AND key_digest = %s",
-                (digest("admin"),),
-            ).fetchone()
-        if rule == "r3-hard-window":
-            ok = n == ACCOUNT_LIMIT and completed and row == (ACCOUNT_LIMIT,) and not again
-            out.append(
-                (
-                    ok,
-                    f"hard account limit with a completion in flight: legitimate sign-in completed={completed} "
-                    f"while 8 processes x 8 threads attacked for 1.5 s; verification starts on the account "
-                    f"(password + code)={n} (limit {ACCOUNT_LIMIT}); row attempts={row[0] if row else None}; "
-                    f"later legitimate attempt in the same window admitted={again}",
-                )
-            )
-        else:
-            out.append(
-                (
-                    completed and n > ACCOUNT_LIMIT,
-                    f"(over-admission reproduced) control, r2 rule deleting the row on completion: "
-                    f"completed={completed}, starts={n} (limit {ACCOUNT_LIMIT})",
-                )
-            )
+    runs = []
+    for _ in range(REPEAT):
+        r = flood_with_completion(dsn, "admin", "spread", "r3-hard-window")
+        r["n"] = sum(1 for s in r["starts"] if s[1] == "admin")
+        runs.append(r)
+    ok = all(
+        r["released"]
+        and r["ordered"]
+        and r["completed"]
+        and r["n"] == ACCOUNT_LIMIT
+        and r["contested_attempts"] == ACCOUNT_LIMIT
+        and not r["again"]
+        for r in runs
+    )
+    out.append(
+        (
+            ok,
+            f"hard account limit with a completion in flight, {REPEAT} runs: attackers released only after the "
+            f"legitimate code step's admission committed (bounded wait {SYNC_TIMEOUT_S:.0f} s, no sleep); "
+            f"per run: released={[r['released'] for r in runs]}, legitimate admission before the first attack="
+            f"{[r['ordered'] for r in runs]}, completed={[r['completed'] for r in runs]}, account starts="
+            f"{[r['n'] for r in runs]} (limit {ACCOUNT_LIMIT}), "
+            f"row attempts={[r['contested_attempts'] for r in runs]}, "
+            f"later legitimate attempt admitted={[r['again'] for r in runs]}",
+        )
+    )
+    c = flood_with_completion(dsn, "admin", "spread", "r3-hard-window", order="attackers-first")
+    n = sum(1 for s in c["starts"] if s[1] == "admin")
+    out.append(
+        (
+            c["waited_to_limit"]
+            and not c["completed"]
+            and n == ACCOUNT_LIMIT
+            and c["contested_attempts"] == ACCOUNT_LIMIT,
+            f"(negative control) attackers released first, legitimate code step after the account key reached "
+            f"its limit (reached={c['waited_to_limit']}): completed={c['completed']} (refused), account starts={n}, "
+            f"row attempts={c['contested_attempts']} (limit {ACCOUNT_LIMIT})",
+        )
+    )
+    r2 = flood_with_completion(dsn, "admin", "spread", "r2-delete-on-completion")
+    n = sum(1 for s in r2["starts"] if s[1] == "admin")
+    out.append(
+        (
+            r2["completed"] and n > ACCOUNT_LIMIT,
+            f"(over-admission reproduced) control, r2 rule deleting the row on completion: "
+            f"completed={r2['completed']}, starts={n} (limit {ACCOUNT_LIMIT})",
+        )
+    )
     return out
 
 
-def part2(dsn: str) -> tuple[bool, str]:
-    starts, completed, _ = flood_with_completion(dsn, "", "one", "r3-hard-window")
-    n = len(starts)
-    with psycopg.connect(dsn, autocommit=True) as c:
-        reserved = c.execute(
-            "SELECT attempts FROM wp004_adm.admission WHERE kind = 'address' AND key_digest = %s",
-            (digest("ip:203.0.113.9"),),
-        ).fetchone()[0]
-        other = admit_request(c, "user1", "203.0.113.10", T0)
-        per_account = c.execute("SELECT max(attempts) FROM wp004_adm.admission WHERE kind = 'account'").fetchone()[0]
+def part2(dsn: str) -> list[tuple[bool, str]]:
+    out = []
+    runs = []
+    for _ in range(REPEAT):
+        r = flood_with_completion(dsn, "", "one", "r3-hard-window")
+        with psycopg.connect(dsn, autocommit=True) as c:
+            r["other"] = admit_request(c, "user1", "203.0.113.10", T0)
+            r["per_account"] = c.execute(
+                "SELECT max(attempts) FROM wp004_adm.admission WHERE kind = 'account'"
+            ).fetchone()[0]
+        runs.append(r)
     # A slot reserved on the address stays spent when the account key then refuses, so
     # verification starts can stay below the limit while the reservations reach it.
-    ok = n <= ADDRESS_LIMIT and reserved == ADDRESS_LIMIT and completed and other and per_account <= ACCOUNT_LIMIT
-    return ok, (
-        f"address limit with a completion in flight: 8 processes x 8 threads over 20 accounts from one "
-        f"address; legitimate completion={completed}; address reservations={reserved} (limit {ADDRESS_LIMIT}); "
-        f"verification starts from the address={n} (<= limit; slots taken before an account refusal stay "
-        f"spent); max per account={per_account}; another address admitted={other}"
+    ok = all(
+        r["released"]
+        and r["ordered"]
+        and r["completed"]
+        and len(r["starts"]) <= ADDRESS_LIMIT
+        and r["contested_attempts"] == ADDRESS_LIMIT
+        and r["other"]
+        and r["per_account"] <= ACCOUNT_LIMIT
+        for r in runs
     )
+    out.append(
+        (
+            ok,
+            f"address limit with a completion in flight, {REPEAT} runs: 8 processes x 8 threads over 20 accounts "
+            f"from one address, released only after the legitimate code step's admission committed; per run: "
+            f"released={[r['released'] for r in runs]}, legitimate admission before the first attack="
+            f"{[r['ordered'] for r in runs]}, completed={[r['completed'] for r in runs]}, address reservations="
+            f"{[r['contested_attempts'] for r in runs]} (limit {ADDRESS_LIMIT}), verification starts="
+            f"{[len(r['starts']) for r in runs]} (<= limit; slots taken before an account refusal stay spent), "
+            f"max per account={[r['per_account'] for r in runs]}, "
+            f"another address admitted={[r['other'] for r in runs]}",
+        )
+    )
+    c = flood_with_completion(dsn, "", "one", "r3-hard-window", order="attackers-first")
+    out.append(
+        (
+            c["waited_to_limit"]
+            and not c["completed"]
+            and c["contested_attempts"] == ADDRESS_LIMIT
+            and len(c["starts"]) <= ADDRESS_LIMIT,
+            f"(negative control) attackers released first, legitimate code step after the address key reached its "
+            f"limit (reached={c['waited_to_limit']}): completed={c['completed']} (refused), address reservations="
+            f"{c['contested_attempts']} (limit {ADDRESS_LIMIT}), verification starts={len(c['starts'])}",
+        )
+    )
+    return out
 
 
 def part3(dsn: str) -> tuple[bool, str]:
@@ -464,7 +595,7 @@ def main() -> int:
         print(__doc__)
         return 2
     dsn = sys.argv[1]
-    results = [*part1(dsn), part2(dsn), part3(dsn), part4(dsn), part5(dsn), part6(dsn)]
+    results = [*part1(dsn), *part2(dsn), part3(dsn), part4(dsn), part5(dsn), part6(dsn)]
     for ok, msg in results:
         print(("PASS " if ok else "FAIL ") + msg)
     with psycopg.connect(dsn, autocommit=True) as c:

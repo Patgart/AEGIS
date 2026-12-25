@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """TEST FIXTURE ONLY (COORD-20261225-PO-004): the identity profile's settings
-(``apidev.identity_settings``: the product settings, the identity apps, database sessions and
+(``apidev.identity_settings``: the product settings, the identity apps, digest-keyed sessions and
 the test-only identity URL configuration) inside a disposable installation.
 
 Two fixture-only additions, nothing else:
@@ -15,16 +15,16 @@ Two fixture-only additions, nothing else:
   start-up. The product installer renders no attestation for the app yet; rendering it is part
   of a later activation decision, not of this fixture.
 
-PO-006 (F-095): the profile is ``apidev.identity_digest_settings``, the disposable proof of the
-digest-keyed session store (``identity_sessionproof``, not adopted; see
-docs/architecture/wp-004-evidence/po006/session-store-proposal.md).
+PO-008 (DEC-075): the profile's sessions use identity's digest-keyed store
+(``identity.sessionstore``, migration ``identity.0005_digest_session_store``; ADR-034 D5), which
+replaces the PO-006 proof app. No raw-key fallback exists in this fixture.
 """
 
 import os
 from pathlib import Path
 
-from apidev.identity_digest_settings import *  # noqa: F403
-from apidev.identity_digest_settings import AEGIS_PROXY_MODE
+from apidev.identity_settings import *  # noqa: F403
+from apidev.identity_settings import AEGIS_PROXY_MODE
 from django.core.exceptions import ImproperlyConfigured
 
 from aegis_identity_fixture import attestation

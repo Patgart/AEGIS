@@ -1,39 +1,49 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Django session engine storing only ``sha256(session_key)`` (F-095 proof, not adopted).
+"""Django session engine that stores only ``sha256(session key)`` (ADR-034 D5, DEC-075 P-1).
 
-Reuses Django's database backend (``django.contrib.sessions.backends.db``) unchanged except
-for the lookup column: key generation, encoding, signing of the data, ``cycle_key``,
-``flush``, ``must_create`` and the ``UpdateError`` on a concurrently deleted row (Django's
-``SessionInterrupted``) behave as in Django. The cookie still carries Django's random key
-(32 characters from ``[a-z0-9]``, about 165 bits); the digest is unkeyed SHA-256 like the
-registry's, so no key ring is needed and no key loss can make sessions unreadable.
+``SESSION_ENGINE = "identity.sessionstore"``. A subclass of Django's database backend
+(``django.contrib.sessions.backends.db``): key generation, signing and encoding of the data,
+expiry, ``cycle_key``, ``flush``, ``must_create`` and the ``UpdateError`` on a concurrently
+deleted row (Django's ``SessionInterrupted``) are Django's. Only the row key differs: the
+table ``identity_digestsession`` is keyed by ``identity.signin.key_digest(key)``, the same
+representation the session registry uses. There is no raw-key row and no fallback to
+``django_session``.
+
+Session keys are Django-generated random values (32 characters from ``[a-z0-9]``, about 165
+bits), so an unkeyed digest is sufficient (DEC-075 P-1); this design is not for passwords or
+short codes. A cookie that is not of that shape is treated as no session (never hashed, never
+looked up, never logged). Synchronous only: the identity views are synchronous, and the
+asynchronous methods refuse so that no inherited raw-key query is reachable.
 """
 
 from __future__ import annotations
 
-import hashlib
 import logging
+import re
 from typing import Any
 
 from django.contrib.sessions.backends.db import SessionStore as DbSessionStore
 from django.core.exceptions import SuspiciousOperation
 from django.utils import timezone
 
+from identity.signin import key_digest
 
-def key_digest(session_key: str) -> str:
-    """Same digest as ``identity.signin.key_digest``."""
-    return hashlib.sha256(session_key.encode("ascii")).hexdigest()
+KEY_SHAPE = re.compile(r"[a-z0-9]{32}")
 
 
 class SessionStore(DbSessionStore):
     @classmethod
     def get_model_class(cls) -> Any:
-        from identity_sessionproof.models import DigestSession
+        from identity.models import DigestSession
 
         return DigestSession
 
+    def _validate_session_key(self, key: Any) -> bool:
+        # Django accepts any key of 8 characters or more; here only its own generator's shape.
+        return isinstance(key, str) and KEY_SHAPE.fullmatch(key) is not None
+
     def _get_session_from_db(self) -> Any:
-        if not self.session_key:
+        if self.session_key is None:  # absent or malformed cookie (rejected by the validator)
             return None
         try:
             return self.model.objects.get(
@@ -46,6 +56,8 @@ class SessionStore(DbSessionStore):
             return None
 
     def exists(self, session_key: str) -> bool:
+        if not self._validate_session_key(session_key):
+            return False
         return bool(self.model.objects.filter(key_sha256=key_digest(session_key)).exists())
 
     def create_model_instance(self, data: dict[str, Any]) -> Any:
@@ -62,18 +74,18 @@ class SessionStore(DbSessionStore):
             if self.session_key is None:
                 return
             session_key = self.session_key
+        if not self._validate_session_key(session_key):
+            return
         self.model.objects.filter(key_sha256=key_digest(session_key)).delete()
 
-    # The identity views are synchronous; the asynchronous variants are not offered so that no
-    # path can reach the inherited raw-key queries.
     async def _aget_session_from_db(self) -> Any:  # pragma: no cover
-        raise NotImplementedError("synchronous only (F-095 proof)")
+        raise NotImplementedError("identity sessions are synchronous")
 
     async def aexists(self, session_key: str) -> bool:  # pragma: no cover
-        raise NotImplementedError("synchronous only (F-095 proof)")
+        raise NotImplementedError("identity sessions are synchronous")
 
     async def acreate_model_instance(self, data: dict[str, Any]) -> Any:  # pragma: no cover
-        raise NotImplementedError("synchronous only (F-095 proof)")
+        raise NotImplementedError("identity sessions are synchronous")
 
     async def adelete(self, session_key: str | None = None) -> None:  # pragma: no cover
-        raise NotImplementedError("synchronous only (F-095 proof)")
+        raise NotImplementedError("identity sessions are synchronous")

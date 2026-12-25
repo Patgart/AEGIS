@@ -24,6 +24,11 @@
 # with data kept; with host recovery events only, a downgrade to 0002 reverses 0004 and stops
 # at 0003 (refused, rows kept); a key ring reset run as aegis_app (real K1 ring, lost ring);
 # with reset events, the downgrade to 0003 is refused and leaves schema and rows unchanged.
+# PO-008 (DEC-075 P-4): the plan has 20 migrations (identity.0005 adds the digest-keyed session
+# store table identity_digestsession, additive and expand-safe); 0005 reversed with live session
+# rows (the table is dropped: every session is signed out, never converted) and re-applied empty;
+# its ownership, privileges and digest check constraint as aegis_app; the refused downgrades
+# above now reverse 0005 first (it holds no history) and stop where they stopped before.
 # Synthetic, disposable databases only. Usage (from backend/): migrations-pg.sh <pg container>
 # Required: K1_ENV (the separate hash-locked K1 environment of identity_tests/k1-env.sh).
 # Optional: PG_PORT (default 55433), PLAN_OUT (planned manifest JSON output path).
@@ -85,7 +90,7 @@ print(json.dumps({
 [ -z "${PLAN_OUT:-}" ] || cp "$work/planned-manifest.json" "$PLAN_OUT"
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(f"  {k} {v}" for k, v in d["planned_migrations"].items()))' "$work/planned-manifest.json"
 check "planned manifest names = plan" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "$(grep -c '^\[' "$work/plan.txt")"
-check "planned manifest count" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "19"
+check "planned manifest count" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "20"
 check "shipped manifest unchanged (no migrations)" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["shipped_manifest"]; print(s["migrations"], s["expand_safe"], s["non_atomic"])' "$work/planned-manifest.json")" "[] [] []"
 check "product settings: no migrations shipped" "$(py $B i1_fresh aegis_migrator -c 'import django; django.setup(); from aegis.ops import state; print(len(state.artifact_migrations()))')" "0"
 
@@ -101,7 +106,7 @@ for target in "identity 0001" auth sessions; do dj $I i1_upgrade aegis_migrator 
 check "upgrade to I1: applied" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "16"
 check "upgrade to I1: enrolment open, no token (AC-61)" "$(enrolment_row i1_upgrade)" "open:0:-:-"
 dj $I i1_upgrade aegis_migrator migrate --noinput | tail -3
-check "upgrade: applied = plan" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "upgrade: applied = plan" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
 check "upgrade: enrolment open, no token (AC-61)" "$(enrolment_row i1_upgrade)" "open:0:-:-"
 check "upgrade: no account" "$(psql_su -d i1_upgrade -c 'SELECT count(*) FROM aegis.identity_account')" "0"
 
@@ -111,7 +116,7 @@ check "tables without app DML" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM
 check "tables where app has TRUNCATE/REFERENCES/TRIGGER" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM (SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' OFFSET 0) t WHERE has_table_privilege('aegis_app', 'aegis.' || tablename, 'TRUNCATE,REFERENCES,TRIGGER')")" "0"
 check "app cannot create in schema aegis" "$(psql_su -d i1_upgrade -c "SELECT has_schema_privilege('aegis_app', 'aegis', 'CREATE')")" "f"
 check "no tables outside schema aegis" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM pg_tables WHERE tableowner = 'aegis_migrator' AND schemaname <> 'aegis'")" "0"
-check "identity check constraints present" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'aegis' AND t.relname LIKE 'identity_%' AND c.contype = 'c'")" "22"
+check "identity check constraints present" "$(psql_su -d i1_upgrade -c "SELECT count(*) FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace WHERE n.nspname = 'aegis' AND t.relname LIKE 'identity_%' AND c.contype = 'c'")" "23"
 psql_su -d i1_upgrade -c "SELECT tablename FROM pg_tables WHERE schemaname = 'aegis' ORDER BY 1" | tr '\n' ' '; echo
 
 echo "== enrolment command as aegis_app (digest on stdin; the token never leaves this script)"
@@ -134,7 +139,7 @@ before=$(enrolment_row i1_fresh)
 dj $I i1_fresh aegis_migrator migrate --noinput | tail -2
 check "I1->I2: enrolment row kept" "$(enrolment_row i1_fresh)" "$before"
 check "I1->I2: event kept" "$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent WHERE action = 'enrolment-token-issued'")" "1"
-check "I1->I2: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "I1->I2: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
 
 echo "== I2 -> I3a with data: identity.0003 reversed (host recovery actions refused), applied again"
 dj $I i1_fresh aegis_migrator migrate identity 0002 --noinput | tail -2
@@ -142,7 +147,7 @@ check "I3a reversed: applied" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM ae
 check "I3a reversed: host recovery action refused" "$(psql_su -d i1_fresh -c "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(), 'host', 'host-recovery-aborted', 'interrupted', 'refused', '')" >/dev/null 2>&1 && echo inserted || echo refused)" "refused"
 before=$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent")
 dj $I i1_fresh aegis_migrator migrate --noinput | tail -2
-check "I2->I3a: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "I2->I3a: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
 check "I2->I3a: events kept" "$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent")" "$before"
 
 echo "== I3a -> I3c with data: identity.0004 reversed (key ring reset actions refused), applied again"
@@ -151,7 +156,7 @@ check "I3c reversed: applied" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM ae
 check "I3c reversed: key ring reset action refused" "$(psql_su -d i1_fresh -c "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(), 'host', 'keyring-reset-aborted', 'interrupted', 'refused', '')" >/dev/null 2>&1 && echo inserted || echo refused)" "refused"
 before=$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent")
 dj $I i1_fresh aegis_migrator migrate --noinput | tail -2
-check "I3a->I3c: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "I3a->I3c: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
 check "I3a->I3c: events kept" "$(psql_su -d i1_fresh -c "SELECT count(*) FROM aegis.identity_securityevent")" "$before"
 
 echo "== I3a host recovery as aegis_app (DML only), real K1 ring"
@@ -196,7 +201,7 @@ check "after refused downgrade: 0004 reversed (no reset events), stopped at 0003
 check "after refused downgrade: 0003 constraint (17 actions incl. host recovery)" "$(constraint_values i1_fresh | grep -c '^17:.*host-recovery-aborted,host-recovery-completed' || true)" "1"
 check "after refused downgrade: event rows unchanged" "$(events_digest i1_fresh)" "$events_before"
 dj $I i1_fresh aegis_migrator migrate --noinput | tail -1
-check "re-applied after the refused downgrade: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "re-applied after the refused downgrade: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
 check "re-applied: constraint as before" "$(constraint_def i1_fresh)" "$schema_before"
 
 echo "== I3c key ring reset as aegis_app (DML only), real K1 ring lost, then resumed run and recovery"
@@ -229,9 +234,37 @@ schema_before=$(constraint_def i1_fresh); events_before=$(events_digest i1_fresh
 if dj $I i1_fresh aegis_migrator migrate identity 0003 --noinput >"$work/downgrade-0004.log" 2>&1; then down=applied; else down=refused; fi
 check "downgrade to 0003 with both reset event types: refused" "$down" "refused"
 check "downgrade refused by the check constraint" "$(grep -q 'identity_event_action_bounded' "$work/downgrade-0004.log" && echo yes || echo no)" "yes"
-check "after refused downgrade: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "after refused downgrade: 0005 reversed (no history), stopped at 0004" "$(psql_su -d i1_fresh -c "SELECT count(*) || ':' || count(*) FILTER (WHERE app = 'identity' AND name LIKE '0005%') FROM aegis.django_migrations")" "19:0"
 check "after refused downgrade: constraint unchanged" "$(constraint_def i1_fresh)" "$schema_before"
 check "after refused downgrade: event rows unchanged" "$(events_digest i1_fresh)" "$events_before"
+
+dj $I i1_fresh aegis_migrator migrate --noinput | tail -1
+check "re-applied after the refused downgrade to 0003: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
+
+echo "== identity.0005 digest-keyed session store (PO-008, DEC-075 P-4): privileges, constraint, reverse and re-apply"
+check "digest store owned by aegis_migrator" "$(psql_su -d i1_fresh -c "SELECT tableowner FROM pg_tables WHERE schemaname = 'aegis' AND tablename = 'identity_digestsession'")" "aegis_migrator"
+check "digest store: app DML, no TRUNCATE/REFERENCES/TRIGGER" "$(psql_su -d i1_fresh -c "SELECT has_table_privilege('aegis_app', 'aegis.identity_digestsession', 'SELECT,INSERT,UPDATE,DELETE') || ':' || has_table_privilege('aegis_app', 'aegis.identity_digestsession', 'TRUNCATE,REFERENCES,TRIGGER')")" "true:false"
+store_out=$(py $I i1_fresh aegis_app -c 'import django; django.setup()
+from django.db import IntegrityError, transaction
+from identity import sessions
+from identity.models import DigestSession
+from identity.sessionstore import SessionStore
+s = SessionStore(); s["synthetic"] = 1; s.create()
+raw = DigestSession.objects.filter(key_sha256=s.session_key).exists()
+try:
+    with transaction.atomic():
+        DigestSession.objects.create(key_sha256="not-a-digest", session_data="", expire_date="2030-01-01T00:00:00Z")
+    bad = "inserted"
+except IntegrityError:
+    bad = "refused"
+print(sessions.mode(), DigestSession.objects.count(), raw, bad)' 2>&1 | tail -1)
+check "as aegis_app: digest mode, one row keyed by digest (not the key), malformed row key refused" "$store_out" "digest 1 False refused"
+dj $I i1_fresh aegis_migrator migrate identity 0004 --noinput | tail -1
+check "0005 reversed: applied" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "19"
+check "0005 reversed: table dropped (sessions signed out, never converted)" "$(psql_su -d i1_fresh -c "SELECT coalesce(to_regclass('aegis.identity_digestsession')::text, 'absent')")" "absent"
+dj $I i1_fresh aegis_migrator migrate --noinput | tail -1
+check "0005 re-applied: applied = plan" "$(psql_su -d i1_fresh -c 'SELECT count(*) FROM aegis.django_migrations')" "20"
+check "0005 re-applied: empty store, app DML" "$(psql_su -d i1_fresh -c "SELECT (SELECT count(*) FROM aegis.identity_digestsession) || ':' || has_table_privilege('aegis_app', 'aegis.identity_digestsession', 'DELETE')")" "0:true"
 
 echo "== dump and restore with host recovery events (PO-007)"
 docker exec "$PG" pg_dump -U postgres -Fc -n aegis -f /tmp/i3a.dump i1_fresh

@@ -875,6 +875,17 @@ def probe(ctx: Context, args: argparse.Namespace) -> None:
     )
 
 
+def sign_in_jar(ctx: Context, args: argparse.Namespace) -> None:
+    """PO-008 item 2: one administrator sign-in (password and TOTP), stored as jar ``--jar``."""
+    admin, auth = admin_auth(ctx)
+    c = sign_in(ctx, f"signin-{args.jar}", admin, auth, f"sign-in {args.jar}")
+    me = c.send(f"signin-{args.jar}-me", "GET", "/api/v1/session")
+    if expect("the new session answers getCurrentSession 200", me["status"] == 200, me["status"]):
+        save_jar(ctx, args.jar, c)
+    admin.update(last_step=auth.last)
+    ctx.remember(admin=admin)
+
+
 def sign_out(ctx: Context, args: argparse.Namespace) -> None:
     c = Client(ctx, f"signout-{args.jar}", load_jar(ctx, args.jar))
     got = c.send(f"signout-{args.jar}", "DELETE", "/api/v1/session")
@@ -1260,6 +1271,7 @@ SCENARIOS = {
     "after-setup": after_setup,
     "lifecycle": lifecycle,
     "probe": probe,
+    "sign-in": sign_in_jar,
     "sign-out": sign_out,
     "throttle-account": throttle_account,
     "throttle-address": throttle_address,

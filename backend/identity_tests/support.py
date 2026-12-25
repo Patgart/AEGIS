@@ -253,3 +253,31 @@ def db_conninfo() -> dict[str, str]:
         "dbname": db["NAME"],
     }
     return {k: str(v) for k, v in params.items() if v}
+
+
+def stored_session_rows() -> list[str]:
+    """Row keys of both session stores (DEC-075): digest rows and legacy raw-key rows."""
+    from django.contrib.sessions.models import Session
+
+    from identity.models import DigestSession
+
+    return sorted(
+        [
+            *DigestSession.objects.values_list("key_sha256", flat=True),
+            *Session.objects.values_list("session_key", flat=True),
+        ]
+    )
+
+
+def session_rows_exist(keys: set[str | None]) -> bool:
+    """Is any of these session keys still stored, in either store (engine-agnostic)?"""
+    from django.contrib.sessions.models import Session
+
+    from identity.models import DigestSession
+    from identity.signin import key_digest
+
+    real = [k for k in keys if k]
+    return (
+        DigestSession.objects.filter(key_sha256__in=[key_digest(k) for k in real]).exists()
+        or Session.objects.filter(session_key__in=real).exists()
+    )

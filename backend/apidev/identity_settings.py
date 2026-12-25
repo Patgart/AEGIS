@@ -41,7 +41,11 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     *MIDDLEWARE[2:],
 ]
-SESSION_ENGINE = "django.contrib.sessions.backends.db"
+# DEC-075 P-1: the digest-keyed engine (``identity.sessionstore``): rows keyed by the SHA-256 of
+# the session key, never the key itself. ``identity.sessions.mode`` refuses any other engine
+# unless a settings module declares itself the legacy control (apidev.identity_legacy_settings).
+SESSION_ENGINE = "identity.sessionstore"
+IDENTITY_LEGACY_SESSION_CONTROL = False
 SESSION_COOKIE_NAME = "__Host-aegis_session"
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True

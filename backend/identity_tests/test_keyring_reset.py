@@ -24,7 +24,6 @@ from typing import Any
 import psycopg
 import pytest
 from django.conf import settings
-from django.contrib.sessions.models import Session
 from django.db import OperationalError, connection
 from psycopg.conninfo import make_conninfo
 
@@ -47,6 +46,7 @@ from identity_tests.support import (
     enrol_admin,
     make_account,
     make_ring,
+    stored_session_rows,
     write_marker,
 )
 from identity_tests.terminal import child_env, start
@@ -139,7 +139,7 @@ def snapshot() -> tuple[Any, ...]:
         sorted(TotpDevice.objects.values_list("id", "key_id", "sealed_secret", "last_step")),
         sorted(RecoveryCode.objects.values_list("digest", "key_id", "used_at")),
         sorted(SessionRecord.objects.values_list("session_key_sha256", flat=True)),
-        sorted(Session.objects.values_list("session_key", flat=True)),
+        stored_session_rows(),
         sorted(PendingSecondFactor.objects.values_list("id", flat=True)),
         markers(),
     )
@@ -492,7 +492,7 @@ def test_k7_sign_in_inside_its_transaction_is_revoked_by_the_later_reset(
     b.join(30)
     assert "verified" in outcome and "reset" in outcome, outcome
     assert not SessionRecord.objects.exists()
-    assert not Session.objects.exists()
+    assert stored_session_rows() == []
 
 
 def test_k7_lock_order_account_first_no_deadlock(

@@ -13,15 +13,21 @@
 # registers a route in the product.
 #   I  integrated mode: home-identi, port 8460, edge 10.174.120.0/24, clients on the ingress network
 #   R  relay mode: home-identr, Caddy 8461, operator nginx 9461 (host network), edge 10.174.121.0/24
+#   V  integrated mode: home-identv, port 8462, edge 10.174.122.0/24 (PO-008 item 2: session store
+#      transition, live sign-out while unavailable, restore with the isolated recovery harness)
 IDH="$WORK/home-identi"; IDP="${PROJECT}identi"; IDPORT=8460
 IRH="$WORK/home-identr"; IRP="${PROJECT}identr"; IRPORT=8461; IROPORT=9461
+IVH="$WORK/home-identv"; IVP="${PROJECT}identv"; IVPORT=8462
 IDS="$SCR/identity-state"; IRS="$SCR/identity-state-relay"   # private: secrets, jars, observations (0700, uid 10001)
+IVS="$SCR/identity-state-restore"
 IDC="$HERE/identity-client.py"
 ci(){ python3 "$WORK/bootstrap/aegisctl" --home "$IDH" "$@"; }
 cr(){ python3 "$WORK/bootstrap/aegisctl" --home "$IRH" "$@"; }
 cur_of(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1/state/current.json" "$2"; }
 DI(){ DC "$IDH" "$IDP" "$(cur_of "$IDH" release)" "$(cur_of "$IDH" db)" "$@"; }
 DR(){ DC "$IRH" "$IRP" "$(cur_of "$IRH" release)" "$(cur_of "$IRH" db)" "$@"; }
+cv(){ python3 "$WORK/bootstrap/aegisctl" --home "$IVH" "$@"; }
+DV(){ DC "$IVH" "$IVP" "$(cur_of "$IVH" release)" "$(cur_of "$IVH" db)" "$@"; }
 # ipsql <home> <project> <sql>: the installation's database as the bootstrap superuser (host side)
 ipsql(){ docker exec -i "$2-db-1" psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "$(cur_of "$1" db)" -Atc "$3"; }
 # id_ring <home>: a throwaway one-key test ring (ADR-034 D4) for the app user; prints the key id only
@@ -48,6 +54,7 @@ idc_start(){ local p=$1 name=$2 net=$3 st=$4
     --entrypoint sleep "$APP_TAG" infinity >/dev/null && docker inspect "$p-idc-$name" --format "client $name: {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.IPAddress}} {{end}}"; }
 idc_ip(){ docker inspect "$IDP-idc-$1" --format "{{(index .NetworkSettings.Networks \"${IDP}_ingress\").IPAddress}}"; }
 idc(){ local name=$1; shift; docker exec "$IDP-idc-$name" python -I /c/client.py aegis.test 443 /c/ca.pem "$@" --state /state; }
+ivc(){ docker exec "$IVP-idc-v" python -I /c/client.py aegis.test 443 /c/ca.pem "$@" --state /state; }
 # relay clients: host network, through the operator proxy on 127.0.0.1:$IROPORT from their own loopback source
 irc(){ local src=$1; shift; docker exec "$IRP-idc-host" python -I /c/client.py 127.0.0.1 "$IROPORT" /c/ca.pem "$@" --state /state --source "$src" --origin "https://aegis.test:$IROPORT"; }
 pub_get(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" -o - -w '\nhttp=%{http_code}\n' "https://aegis.test:$1$2"; }
@@ -100,7 +107,7 @@ assert all(o == (503, "identity-unavailable") for o in out)
 print("PASS: identity refused from another peer (header not trusted)")'; }
 # canary_scan <home> <project> <state-dir>: none of this run's secrets in container logs, inspect output,
 # the database, the home directory or this suite's own logs (the stored evidence). No hit is tolerated
-# (PO-006, F-095: the fixture runs the digest-keyed session store proof). A synthetic control value
+# (PO-006/PO-008, F-095: the fixture runs identity's digest-keyed session store). A synthetic control value
 # written into the scanned set must be found, so a scanner that sees nothing fails instead of passing.
 canary_scan(){ local h=$1 p=$2 st=$3 dump; dump="$SCR/$2-canary"; mkdir -p "$dump"; chmod 0700 "$dump"
   for c in app db proxy; do docker logs "$p-$c-1" > "$dump/log-$c.txt" 2>&1; docker inspect "$p-$c-1" > "$dump/inspect-$c.json"; done
@@ -147,6 +154,40 @@ sys.exit(1 if hits or not control_hit else 0)
 PY
   local rc=$?; rm -rf "$dump"; return $rc; }
 
+# --- PO-008 item 2 (DEC-075 P-2/P-3): session store transition and restore (installation V) ---
+# store_rows <expected>: registry rows, digest-store rows and legacy raw-key rows (counts only)
+store_rows(){ local r; r=$(ipsql "$IVH" "$IVP" "select 'registry=' || (select count(*) from aegis.identity_sessionrecord) || ' pending=' || (select count(*) from aegis.identity_pendingsecondfactor) || ' digest=' || (select count(*) from aegis.identity_digestsession) || ' legacy=' || (select count(*) from aegis.django_session)"); echo "session rows: $r (want $1)"; [ "$r" = "$1" ]; }
+# legacy_raw_row <jar>: the legacy control stores the cookie's key itself as the row key (matched
+# by digest here, so the key never appears in this suite's commands or logs)
+legacy_raw_row(){ local k n; k=$(session_sha "$IVS" "$1") || return 1; n=$(ipsql "$IVH" "$IVP" "select count(*) from aegis.django_session where encode(sha256(convert_to(session_key, 'UTF8')), 'hex') = '$k'"); echo "legacy rows whose key is the cookie value of jar $1: $n"; [ "$n" = 1 ]; }
+# other_sessions <jar>: registry and digest rows of every session except this jar's (unrelated state)
+other_sessions(){ local k; k=$(session_sha "$IVS" "$1") || return 1; ipsql "$IVH" "$IVP" "select coalesce(string_agg(session_key_sha256, ',' order by session_key_sha256), '-') || '|' || (select count(*) from aegis.identity_digestsession where key_sha256 <> '$k') from aegis.identity_sessionrecord where session_key_sha256 <> '$k'" | sha256sum | cut -c1-16; }
+# not_serving: the app is stopped and the proxy answers no identity request (no 2xx, 401 or 403)
+not_serving(){ local run got; run=$(docker inspect "$IVP-app-1" --format '{{.State.Running}}'); got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$IVPORT:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$IVPORT/api/v1/session"); echo "app running: $run; GET /api/v1/session through Caddy: HTTP $got"; [ "$run" = false ] && [ "${got#5}" != "$got" ]; }
+# restore_invalidate: the isolated recovery harness (DEC-075 P-3; production wiring is a separate
+# review). Serving stops first; the invalidation runs as a one-off container of the current release
+# (identity.sessions invalidate: one transaction, exclusive locks, bounded lock wait); only its exit
+# 0 starts the app again. Any failure leaves the app stopped (fail closed); a re-run is safe.
+restore_invalidate(){ local rc
+  DV stop app || return 1
+  [ "$(docker inspect "$IVP-app-1" --format '{{.State.Running}}')" = false ] || { echo "the app is still running: not invalidating"; return 1; }
+  DV run --rm -T --no-deps app python -m identity.sessions invalidate; rc=$?
+  if [ "$rc" != 0 ]; then echo "invalidation failed (exit $rc): the app stays stopped; retry the harness"; return "$rc"; fi
+  cv start; }
+# hold_lock / release_lock: a competing transaction on the digest store (the failure case). The
+# harness starts only after the lock is observed as granted (bounded wait, no fixed sleep).
+hold_lock(){ local n
+  docker exec -d "$IVP-db-1" psql -X -q -U aegis_bootstrap -d "$(cur_of "$IVH" db)" -c "select count(*) from aegis.identity_digestsession; select pg_sleep(300)"
+  for _ in $(seq 1 200); do
+    n=$(ipsql "$IVH" "$IVP" "select count(*) from pg_locks l join pg_class c on c.oid = l.relation where c.relname = 'identity_digestsession' and l.granted and l.pid <> pg_backend_pid()")
+    [ "$n" -ge 1 ] && { echo "a competing transaction holds a lock on identity_digestsession"; return 0; }; sleep 0.1
+  done; echo "the competing lock was not observed"; return 1; }
+release_lock(){ ipsql "$IVH" "$IVP" "select 'competing transactions ended: ' || count(pg_terminate_backend(pid)) from pg_stat_activity where query like '%pg_sleep(300)%' and pid <> pg_backend_pid()"; }
+# v_dump / v_restore: a disposable restore point of the identity schema (digests only; private
+# scratch file, never kept) and its restore into the same database while the app is stopped
+v_dump(){ docker exec "$IVP-db-1" pg_dump -U aegis_bootstrap -Fc -n aegis -d "$(cur_of "$IVH" db)" > "$SCR/identv-restore-point.dump" && chmod 0600 "$SCR/identv-restore-point.dump" && echo "restore point: $(stat -c %s "$SCR/identv-restore-point.dump") bytes"; }
+v_restore(){ docker exec -i "$IVP-db-1" pg_restore -U aegis_bootstrap -d "$(cur_of "$IVH" db)" --clean --if-exists --single-transaction < "$SCR/identv-restore-point.dump" && echo "restored the restore point"; }
+
 ident_set(){ python3 - "$1/config/aegis.env" "$2" "$3" <<'PY'
 import sys
 path, key, value = sys.argv[1:]
@@ -176,7 +217,7 @@ peer_counter(){ local _i; for _i in 1 2 3 4 5 6; do inner_readyz "$1"; done | py
 row_gone(){ local n; [ -n "$3" ] || { echo "no session key"; return 1; }; n=$(ipsql "$1" "$2" "select count(*) from aegis.identity_sessionrecord where session_key_sha256 = '$3'"); echo "session rows with that key: $n"; [ "$n" = 0 ]; }
 readyz_reason(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" "https://aegis.test:$1/readyz" | python3 -c 'import json,sys; i=json.load(sys.stdin)["identity"]; print("reason:", i["reason"]); assert i["state"] == "unavailable" and i["reason"]'; }
 
-note "WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + the F-095 session store proof backend/identity_sessionproof (PO-006, not adopted) + fixture settings (test-only URL configuration, digest-keyed sessions, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are."
+note "WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + fixture settings (test-only URL configuration, identity's digest-keyed session store identity.sessionstore with migration identity.0005 per DEC-075, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are."
 mkdir -p "$IDS" "$IRS"; chown 10001:10001 "$IDS" "$IRS"; chmod 0700 "$IDS" "$IRS"
 
 note "(I1) Integrated installation of the normal product release by the real installer"
@@ -198,7 +239,7 @@ step id_ring "$IDH"
 step ci update fidentity
 step ci status
 step docker inspect "$IDP-app-1" --format 'fixture app: fixture={{index .Config.Labels "org.aegis.test-fixture"}} version={{index .Config.Labels "org.opencontainers.image.version"}} cmd {{json .Config.Cmd}}'
-note "(I2) AC-60: the applied plan equals the fixture manifest (20 names: identity profile + the F-095 session store proof), migration state clean; ownership and privileges as ADR-034"
+note "(I2) AC-60: the applied plan equals the fixture manifest (20 names: the identity profile with identity.0005, the digest-keyed session store of DEC-075), migration state clean; ownership and privileges as ADR-034"
 step DI run --rm -T --no-deps app python /app/manage.py migration_status
 step applied_20 "$IDH" "$IDP"
 step ipsql "$IDH" "$IDP" "select tableowner || ' ' || count(*) from pg_tables where schemaname = 'aegis' and tablename like 'identity\_%' group by tableowner"
@@ -400,13 +441,87 @@ step same_value "identity state before / after the unavailable matrix with an ex
 step ipsql "$IRH" "$IRP" "select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1"
 step canary_scan "$IRH" "$IRP" "$IRS"
 
+note "(V1) PO-008 item 2: a third disposable integrated installation (fresh account budget), product release then fidentity, setup by one client"
+mkdir -p "$IVS"; chown 10001:10001 "$IVS"; chmod 0700 "$IVS"
+step cv init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IVPORT" --project "$IVP" --ipv4-edge 10.174.122.0/24
+cp "$SCR/server.pem" "$IVH/certs/cert.pem"; cp "$SCR/server.key" "$IVH/certs/key.pem"; chown 10002:10002 "$IVH/certs/key.pem"; chmod 0400 "$IVH/certs/key.pem"
+step cv release-add "$REL/$PRODUCT"
+step cv release-add "$REL/fidentity"
+step cv install "$PRODUCT"
+step id_ring "$IVH"
+step cv update fidentity
+step public_identity_keys "$IVPORT" available
+step idc_start "$IVP" v "${IVP}_ingress" "$IVS"
+step id_issue DV "$IVS"
+step ivc setup-single
+step store_rows "registry=1 pending=0 digest=1 legacy=0"
+step ivc sign-out --jar admin-s1
+step store_rows "registry=0 pending=0 digest=0 legacy=0"
+
+note "(V2) Transition (DEC-075 P-2): the declared legacy control (test overlay DJANGO_SETTINGS_MODULE=aegis_identity_fixture.legacy_settings) issues a raw-key session; the old cookie is valid before the invalidation (control), the harness stops serving, invalidates everything and starts the digest store; the old cookie is refused and a fresh sign-in works"
+id_overlay "$SCR/identity-legacy.yaml" "DJANGO_SETTINGS_MODULE=aegis_identity_fixture.legacy_settings" >/dev/null
+step DV -f "$SCR/identity-legacy.yaml" up -d --no-deps --force-recreate --wait app
+step ivc sign-in --jar v-legacy
+step ivc probe --jar v-legacy --expect 200 --n 4
+step legacy_raw_row v-legacy
+step store_rows "registry=1 pending=0 digest=0 legacy=1"
+step restore_invalidate
+step public_identity_keys "$IVPORT" available
+step ivc probe --jar v-legacy --expect 401 --n 4
+step store_rows "registry=0 pending=0 digest=0 legacy=0"
+step ivc sign-in --jar v-s1
+step store_rows "registry=1 pending=0 digest=1 legacy=0"
+
+note "(V3) DEC-074 D-4 over HTTPS with a live session (PO-007 F-096 follow-up): identity unavailable (test overlay: no proxy peer); the live session's sign-out without CSRF is refused (403), the CSRF-checked sign-out answers 204 and deletes its rows; every other identity state, the other live session included, is unchanged"
+step ivc sign-in --jar v-s2
+step ivc probe --jar v-s1 --expect 200 --n 2
+id_overlay "$SCR/identity-nopeer.yaml" "AEGIS_PROXY_PEERS=" "AEGIS_PROXY_EDGE_SUBNETS=" >/dev/null
+step DV -f "$SCR/identity-nopeer.yaml" up -d --no-deps --force-recreate --wait app
+step public_identity_keys "$IVPORT" unavailable
+step readyz_reason "$IVPORT"
+FPV=$(identity_fp "$IVH" "$IVP"); OSV=$(other_sessions v-s1); SV1=$(session_sha "$IVS" v-s1)
+step ivc unavailable --jar v-s1
+step same_value "identity state before / after the live sign-out while unavailable" "$FPV" "$(identity_fp "$IVH" "$IVP")"
+step same_value "the other sessions before / after the live sign-out while unavailable" "$OSV" "$(other_sessions v-s1)"
+step row_gone "$IVH" "$IVP" "$SV1"
+step store_rows "registry=1 pending=0 digest=1 legacy=0"
+step cv start
+step public_identity_keys "$IVPORT" available
+step ivc probe --jar v-s1 --expect 401 --n 2
+step ivc probe --jar v-s2 --expect 200 --n 2
+
+note "(V4) Restore (DEC-075 P-3): restore point with a live session; sign-out; restore. Control: started without the invalidation the signed-out cookie is accepted again. Harness: a competing lock makes the invalidation fail (exit 1, nothing changed, app stays stopped, nothing served); the retry invalidates and starts; the restored cookie is refused and a fresh sign-in works"
+step v_dump
+step ivc sign-out --jar v-s2
+step ivc probe --jar v-s2 --expect 401 --n 2
+step DV stop app
+step v_restore
+step store_rows "registry=1 pending=0 digest=1 legacy=0"
+step cv start
+step ivc probe --jar v-s2 --expect 200 --n 2
+step hold_lock
+step '=1' restore_invalidate
+step not_serving
+step store_rows "registry=1 pending=0 digest=1 legacy=0"
+step release_lock
+step restore_invalidate
+step public_identity_keys "$IVPORT" available
+step ivc probe --jar v-s2 --expect 401 --n 4
+step store_rows "registry=0 pending=0 digest=0 legacy=0"
+step ivc sign-in --jar v-s3
+step store_rows "registry=1 pending=0 digest=1 legacy=0"
+step ipsql "$IVH" "$IVP" "select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1"
+step canary_scan "$IVH" "$IVP" "$IVS"
+rm -f "$SCR/identv-restore-point.dump"
+
 note "(P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)"
-cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" > "$SCR/identity-observations.jsonl"
+cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" > "$SCR/identity-observations.jsonl"
 step uv run --project "$REPO/backend" --locked python -I "$HERE/identity-parity.py" \
   "$SCR/identity-observations.jsonl" "$REPO/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml" "$LOGS/88-identity-matrix.md"
-step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy"
+step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v"
 note "Teardown of both identity installations (their own networks by recorded ID)"
 step DI --profile jobs down -v --remove-orphans
 step DR --profile jobs down -v --remove-orphans
-step net_rm "$IDH"; step net_rm "$IRH"
-rm -rf "$IDS" "$IRS" "$SCR/identity-observations.jsonl"
+step DV --profile jobs down -v --remove-orphans
+step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"
+rm -rf "$IDS" "$IRS" "$IVS" "$SCR/identity-observations.jsonl"

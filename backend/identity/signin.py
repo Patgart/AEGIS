@@ -398,22 +398,15 @@ def expires_at(record: SessionRecord) -> datetime:
     return min(record.last_seen_at + IDLE_TIMEOUT, record.absolute_expiry)
 
 
-def _delete_django_sessions(digests: list[str]) -> None:
-    if digests:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM django_session WHERE "
-                "encode(sha256(convert_to(session_key, 'UTF8')), 'hex') = ANY(%s)",
-                [digests],
-            )
-
-
 def revoke(records: list[SessionRecord]) -> int:
-    """Delete registry rows and their Django session rows in one transaction (D9)."""
+    """Delete registry rows and their session rows in one transaction (D9). Engine-aware and
+    explicit (``identity.sessions.delete_by_digests``); no signal is involved (DEC-075 P-4)."""
+    from identity import sessions
+
     digests = [r.session_key_sha256 for r in records]
     with transaction.atomic():
         SessionRecord.objects.filter(session_key_sha256__in=digests).delete()
-        _delete_django_sessions(digests)
+        sessions.delete_by_digests(digests)
     return len(digests)
 
 
