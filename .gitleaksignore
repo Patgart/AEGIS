@@ -1,0 +1,52 @@
+# False positives reviewed by DEV (COORD-20261216-DEV-017): ssh-keygen's "Good signature ... ED25519 key
+# SHA256:<fingerprint>" line of the disposable CI test signing key, in compact evidence logs. A public
+# key fingerprint, not a secret; redacted in the following commit, kept here because history is not rewritten.
+f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architecture/wp-002-evidence/logs/run-124e3c8-arm64/15-release-verification.log:generic-api-key:4
+f8cab9d63084f47fd0d4fe4d9431733ac54296a7bb5198e537934d370bb008df:docs/architecture/wp-002-evidence/logs/run-124e3c8-amd64/15-release-verification.log:generic-api-key:4
+# False positives reviewed by DEV (COORD-20261220-DEV-035), commit 56f26e1:
+# - 15-release-verification.log:4 is the disposable CI test key's public fingerprint (redacted in the following commit);
+# - the 10-build.log lines are layer-inventory "delta" entries: dpkg info file paths ("libgssapi-krb5-2:amd64...",
+#   "libkeyutils1:amd64...") followed by the file's SHA-256 content digest. Neither is a secret.
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/15-release-verification.log:generic-api-key:4
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-arm64/15-release-verification.log:generic-api-key:4
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64-rerun/10-build.log:generic-api-key:2008
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64-rerun/10-build.log:generic-api-key:2018
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/10-build.log:generic-api-key:2011
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-amd64/10-build.log:generic-api-key:2021
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-pg19-amd64/10-build.log:generic-api-key:1998
+56f26e16a9a840da539876379bd556bd21dfa9d282ae1211f2842327e5fa00bd:docs/architecture/wp-002-evidence/logs/run-2dbe965-pg19-amd64/10-build.log:generic-api-key:2008
+# COORD-20261220-DEV-036 (commit 37db3d61): the same two layer-inventory delta lines (dpkg info paths + content SHA-256) in the
+# new 10-build.log copies for 8bf0823 and 20352af. Exact commit/path/rule/line scope; no rule change.
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-large/10-build.log:generic-api-key:2036
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-large/10-build.log:generic-api-key:2046
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-small/10-build.log:generic-api-key:2027
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64-pr-small/10-build.log:generic-api-key:2037
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-20352af-pg19-amd64/10-build.log:generic-api-key:2027
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-20352af-pg19-amd64/10-build.log:generic-api-key:2037
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64/10-build.log:generic-api-key:2034
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-amd64/10-build.log:generic-api-key:2044
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-pg19-amd64/10-build.log:generic-api-key:2043
+37db3d61200673d255e33485ed93aacb7178a21edb50a0bc9e1d4998df4bcbf9:docs/architecture/wp-002-evidence/logs/run-8bf0823-pg19-amd64/10-build.log:generic-api-key:2053
+# COORD-20261220-DEV-037 (commit cd8664d5): the same two layer-inventory delta lines (dpkg info paths + content SHA-256) in the
+# 10-build.log copies for 89ef653. Exact commit/path/rule/line scope; no rule change.
+cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architecture/wp-002-evidence/logs/run-89ef653-amd64-pr-large/10-build.log:generic-api-key:2052
+cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architecture/wp-002-evidence/logs/run-89ef653-amd64-pr-large/10-build.log:generic-api-key:2062
+cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architecture/wp-002-evidence/logs/run-89ef653-pg19-amd64/10-build.log:generic-api-key:2049
+cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architecture/wp-002-evidence/logs/run-89ef653-pg19-amd64/10-build.log:generic-api-key:2059
+cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architecture/wp-002-evidence/logs/run-89ef653-amd64/10-build.log:generic-api-key:2042
+cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architecture/wp-002-evidence/logs/run-89ef653-amd64/10-build.log:generic-api-key:2052
+166db7ecc65899ebff2933333b3ed4f2175505222effb8d2e518557f663b32b0:docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml:generic-api-key:366
+907bff85d8bc2710437c887841328170f68e44dd1758882b185d91fa6484d71d:docs/architecture/wp-004-evidence/i1/logs/planned-manifest.json:generic-api-key:3
+60b1b890d6495220c36b97d2bf43b0da71c19d8b52a28ca5855d08f2af8c29fd:docs/architecture/wp-004-evidence/i2/logs/planned-manifest.json:generic-api-key:3
+1a9b3fe9e6cf088bc4c819ba0aef5d898e7f59e6880939d53d411a1089261a91:docs/architecture/wp-004-evidence/i3a/logs/planned-manifest.json:generic-api-key:3
+6f350f27ac296a07cb3ee309a2f2d0aff268c79a0330414beb3c4e20c80af902:backend/identity_tests/test_boundary.py:generic-api-key:292
+6f350f27ac296a07cb3ee309a2f2d0aff268c79a0330414beb3c4e20c80af902:backend/identity_tests/test_boundary.py:generic-api-key:312
+6f350f27ac296a07cb3ee309a2f2d0aff268c79a0330414beb3c4e20c80af902:backend/identity_tests/test_boundary.py:generic-api-key:316
+6f350f27ac296a07cb3ee309a2f2d0aff268c79a0330414beb3c4e20c80af902:backend/identity_tests/test_boundary.py:generic-api-key:320
+87842481a93db7e13a940752d5c40f0f706eb189e663b2b65b08781d85080d6d:docs/architecture/wp-005-evidence/r15/test_r15_real_events.py:generic-api-key:54
+# False positives reviewed by DEV (COORD-20261225-DEV-095): synthetic test passphrases of the section 88
+# identity client ("synthetic-passphrase-0003", "synthetic-passphrase-refusals-0001"), sent only to
+# disposable test installations that are removed after the section. Not credentials of any system.
+80d88b70442e712d245c1f8295717ac10b3bcd36e8d4dc7835afb2fdf2849768:deploy/tests/identity-client.py:generic-api-key:412
+80d88b70442e712d245c1f8295717ac10b3bcd36e8d4dc7835afb2fdf2849768:deploy/tests/identity-client.py:generic-api-key:759
+81f1e2ca9c14f419448f2840de1e5f505ca0dd47b2f48a555a4183359cea6065:deploy/tests/identity-client.py:generic-api-key:1055

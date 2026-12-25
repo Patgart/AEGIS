@@ -1,0 +1,350 @@
+### 10-backend-django61 — started 2026-12-14T11:33:01Z
+--- [2026-12-14T11:33:01Z] $ sha256sum /tmp/replay/scratch/backend/requirements.lock.probe
+dbbf06fbd846684e85d170f5291c272681cf8954f2b55ff06701c142897a5be5  /tmp/replay/scratch/backend/requirements.lock.probe
+--- exit=0
+--- [2026-12-14T11:33:01Z] $ pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --python-version 3.14 --require-hashes -r /tmp/replay/scratch/backend/requirements.lock.probe -d /tmp/replay/scratch/backend/wheels-django61
+Collecting amqp==5.4.2 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 3))
+  Using cached amqp-5.4.2-py3-none-any.whl (51 kB)
+Collecting asgiref==3.13.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 7))
+  Using cached asgiref-3.13.0-py3-none-any.whl (27 kB)
+Collecting attrs==26.1.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 11))
+  Using cached attrs-26.1.0-py3-none-any.whl (67 kB)
+Collecting billiard==4.3.2 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 17))
+  Using cached billiard-4.3.2-py3-none-any.whl (90 kB)
+Collecting celery==5.7.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 21))
+  Using cached celery-5.7.0-py3-none-any.whl (519 kB)
+Collecting click==8.5.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 25))
+  Using cached click-8.5.1-py3-none-any.whl (126 kB)
+Collecting click-didyoumean==0.3.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 33))
+  Using cached click_didyoumean-0.3.1-py3-none-any.whl (3.6 kB)
+Collecting click-plugins==1.1.1.2 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 37))
+  Using cached click_plugins-1.1.1.2-py2.py3-none-any.whl (11 kB)
+Collecting click-repl==0.4.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 41))
+  Using cached click_repl-0.4.1-py3-none-any.whl (14 kB)
+Collecting django==6.1.4 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 45))
+  Using cached django-6.1.4-py3-none-any.whl (8.4 MB)
+Collecting djangorestframework==3.18.3 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 52))
+  Using cached djangorestframework-3.18.3-py3-none-any.whl (903 kB)
+Collecting drf-spectacular==0.30.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 58))
+  Using cached drf_spectacular-0.30.0-py3-none-any.whl (111 kB)
+Collecting gunicorn==27.0.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 62))
+  Using cached gunicorn-27.0.1-py3-none-any.whl (263 kB)
+Collecting inflection==0.6.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 66))
+  Using cached inflection-0.6.1-py3-none-any.whl (6.3 kB)
+Collecting jsonschema==4.26.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 70))
+  Using cached jsonschema-4.26.0-py3-none-any.whl (90 kB)
+Collecting jsonschema-specifications==2025.9.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 74))
+  Using cached jsonschema_specifications-2025.9.1-py3-none-any.whl (18 kB)
+Collecting kombu==5.7.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 78))
+  Using cached kombu-5.7.0-py3-none-any.whl (266 kB)
+Collecting packaging==26.3 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 82))
+  Using cached packaging-26.3-py3-none-any.whl (129 kB)
+Collecting prompt-toolkit==3.0.53 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 86))
+  Using cached prompt_toolkit-3.0.53-py3-none-any.whl (392 kB)
+Collecting psycopg==3.3.10 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 90))
+  Using cached psycopg-3.3.10-py3-none-any.whl (228 kB)
+Collecting psycopg-binary==3.3.10 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 94))
+  Using cached psycopg_binary-3.3.10-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (3.9 MB)
+Collecting python-dateutil==2.9.0.post0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 162))
+  Using cached python_dateutil-2.9.0.post0-py2.py3-none-any.whl (229 kB)
+Collecting pyyaml==6.0.4 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 166))
+  Using cached pyyaml-6.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (819 kB)
+Collecting redis==8.2.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 243))
+  Using cached redis-8.2.0-py3-none-any.whl (732 kB)
+Collecting referencing==0.37.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 247))
+  Using cached referencing-0.37.0-py3-none-any.whl (26 kB)
+Collecting rpds-py==2026.9.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 253))
+  Using cached rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (371 kB)
+Collecting six==1.17.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 385))
+  Using cached six-1.17.0-py2.py3-none-any.whl (11 kB)
+Collecting sqlparse==0.6.1 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 389))
+  Using cached sqlparse-0.6.1-py3-none-any.whl (51 kB)
+Collecting typing-extensions==4.16.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 393))
+  Using cached typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+Collecting tzlocal==5.4.5 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 397))
+  Using cached tzlocal-5.4.5-py3-none-any.whl (18 kB)
+Collecting uritemplate==4.2.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 401))
+  Using cached uritemplate-4.2.0-py3-none-any.whl (11 kB)
+Collecting vine==5.1.0 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 405))
+  Using cached vine-5.1.0-py3-none-any.whl (9.6 kB)
+Collecting wcwidth==0.9.6 (from -r /tmp/replay/scratch/backend/requirements.lock.probe (line 412))
+  Using cached wcwidth-0.9.6-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (827 kB)
+Saved ./scratch/backend/wheels-django61/amqp-5.4.2-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/asgiref-3.13.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/attrs-26.1.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/billiard-4.3.2-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/celery-5.7.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/click-8.5.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/click_didyoumean-0.3.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/click_plugins-1.1.1.2-py2.py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/click_repl-0.4.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/django-6.1.4-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/djangorestframework-3.18.3-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/drf_spectacular-0.30.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/gunicorn-27.0.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/inflection-0.6.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/jsonschema-4.26.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/jsonschema_specifications-2025.9.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/kombu-5.7.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/packaging-26.3-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/prompt_toolkit-3.0.53-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/psycopg-3.3.10-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/psycopg_binary-3.3.10-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+Saved ./scratch/backend/wheels-django61/python_dateutil-2.9.0.post0-py2.py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/pyyaml-6.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
+Saved ./scratch/backend/wheels-django61/redis-8.2.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/referencing-0.37.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+Saved ./scratch/backend/wheels-django61/six-1.17.0-py2.py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/sqlparse-0.6.1-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/typing_extensions-4.16.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/tzlocal-5.4.5-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/uritemplate-4.2.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/vine-5.1.0-py3-none-any.whl
+Saved ./scratch/backend/wheels-django61/wcwidth-0.9.6-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
+Successfully downloaded amqp asgiref attrs billiard celery click click-didyoumean click-plugins click-repl django djangorestframework drf-spectacular gunicorn inflection jsonschema jsonschema-specifications kombu packaging prompt-toolkit psycopg psycopg-binary python-dateutil pyyaml redis referencing rpds-py six sqlparse typing-extensions tzlocal uritemplate vine wcwidth
+--- exit=0
+--- [2026-12-14T11:33:04Z] $ docker build -f /tmp/replay/scratch/backend/Dockerfile.probe -t aegis-probe-py:django61 --build-arg WHEELS=wheels-django61 --build-arg LOCK=requirements.lock.probe /tmp/replay/scratch/backend
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile.probe
+#1 transferring dockerfile: 567B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/8] FROM docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#4 resolve docker.io/library/python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e 0.0s done
+#4 DONE 0.0s
+
+#5 [2/8] WORKDIR /app
+#5 CACHED
+
+#6 [internal] load build context
+#6 transferring context: 18.89MB 0.1s done
+#6 DONE 0.1s
+
+#7 [3/8] COPY requirements.lock.probe /tmp/requirements.txt
+#7 DONE 0.0s
+
+#8 [4/8] COPY wheels-django61/ /wheels/
+#8 DONE 0.0s
+
+#9 [5/8] RUN pip install --no-cache-dir --no-index --find-links /wheels --require-hashes -r /tmp/requirements.txt && rm -rf /wheels /tmp/requirements.txt
+#9 2.990 Looking in links: /wheels
+#9 2.994 Processing /wheels/amqp-5.4.2-py3-none-any.whl (from -r /tmp/requirements.txt (line 3))
+#9 3.000 Processing /wheels/asgiref-3.13.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 7))
+#9 3.003 Processing /wheels/attrs-26.1.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 11))
+#9 3.006 Processing /wheels/billiard-4.3.2-py3-none-any.whl (from -r /tmp/requirements.txt (line 17))
+#9 3.008 Processing /wheels/celery-5.7.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 21))
+#9 3.016 Processing /wheels/click-8.5.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 25))
+#9 3.018 Processing /wheels/click_didyoumean-0.3.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 33))
+#9 3.020 Processing /wheels/click_plugins-1.1.1.2-py2.py3-none-any.whl (from -r /tmp/requirements.txt (line 37))
+#9 3.022 Processing /wheels/click_repl-0.4.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 41))
+#9 3.024 Processing /wheels/django-6.1.4-py3-none-any.whl (from -r /tmp/requirements.txt (line 45))
+#9 3.052 Processing /wheels/djangorestframework-3.18.3-py3-none-any.whl (from -r /tmp/requirements.txt (line 52))
+#9 3.057 Processing /wheels/drf_spectacular-0.30.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 58))
+#9 3.060 Processing /wheels/gunicorn-27.0.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 62))
+#9 3.063 Processing /wheels/inflection-0.6.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 66))
+#9 3.065 Processing /wheels/jsonschema-4.26.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 70))
+#9 3.068 Processing /wheels/jsonschema_specifications-2025.9.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 74))
+#9 3.069 Processing /wheels/kombu-5.7.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 78))
+#9 3.074 Processing /wheels/packaging-26.3-py3-none-any.whl (from -r /tmp/requirements.txt (line 82))
+#9 3.076 Processing /wheels/prompt_toolkit-3.0.53-py3-none-any.whl (from -r /tmp/requirements.txt (line 86))
+#9 3.079 Processing /wheels/psycopg-3.3.10-py3-none-any.whl (from -r /tmp/requirements.txt (line 90))
+#9 3.082 Processing /wheels/psycopg_binary-3.3.10-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r /tmp/requirements.txt (line 94))
+#9 3.091 Processing /wheels/python_dateutil-2.9.0.post0-py2.py3-none-any.whl (from -r /tmp/requirements.txt (line 162))
+#9 3.094 Processing /wheels/pyyaml-6.0.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (from -r /tmp/requirements.txt (line 166))
+#9 3.097 Processing /wheels/redis-8.2.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 243))
+#9 3.101 Processing /wheels/referencing-0.37.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 247))
+#9 3.107 Processing /wheels/rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (from -r /tmp/requirements.txt (line 253))
+#9 3.109 Processing /wheels/six-1.17.0-py2.py3-none-any.whl (from -r /tmp/requirements.txt (line 385))
+#9 3.111 Processing /wheels/sqlparse-0.6.1-py3-none-any.whl (from -r /tmp/requirements.txt (line 389))
+#9 3.113 Processing /wheels/typing_extensions-4.16.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 393))
+#9 3.115 Processing /wheels/tzlocal-5.4.5-py3-none-any.whl (from -r /tmp/requirements.txt (line 397))
+#9 3.117 Processing /wheels/uritemplate-4.2.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 401))
+#9 3.119 Processing /wheels/vine-5.1.0-py3-none-any.whl (from -r /tmp/requirements.txt (line 405))
+#9 3.121 Processing /wheels/wcwidth-0.9.6-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from -r /tmp/requirements.txt (line 412))
+#9 3.293 Installing collected packages: wcwidth, vine, uritemplate, tzlocal, typing-extensions, sqlparse, six, rpds-py, redis, pyyaml, psycopg-binary, psycopg, packaging, inflection, gunicorn, click, billiard, attrs, asgiref, referencing, python-dateutil, prompt-toolkit, django, click-plugins, click-didyoumean, amqp, kombu, jsonschema-specifications, djangorestframework, click-repl, jsonschema, celery, drf-spectacular
+#9 7.164 
+#9 7.167 Successfully installed amqp-5.4.2 asgiref-3.13.0 attrs-26.1.0 billiard-4.3.2 celery-5.7.0 click-8.5.1 click-didyoumean-0.3.1 click-plugins-1.1.1.2 click-repl-0.4.1 django-6.1.4 djangorestframework-3.18.3 drf-spectacular-0.30.0 gunicorn-27.0.1 inflection-0.6.1 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 kombu-5.7.0 packaging-26.3 prompt-toolkit-3.0.53 psycopg-3.3.10 psycopg-binary-3.3.10 python-dateutil-2.9.0.post0 pyyaml-6.0.4 redis-8.2.0 referencing-0.37.0 rpds-py-2026.9.1 six-1.17.0 sqlparse-0.6.1 typing-extensions-4.16.0 tzlocal-5.4.5 uritemplate-4.2.0 vine-5.1.0 wcwidth-0.9.6
+#9 7.167 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#9 DONE 7.4s
+
+#10 [6/8] COPY manage.py ./
+#10 DONE 0.1s
+
+#11 [7/8] COPY probeproj ./probeproj
+#11 DONE 0.0s
+
+#12 [8/8] RUN useradd -r -u 10001 app
+#12 0.318 useradd warning: app's uid 10001 is greater than SYS_UID_MAX 999
+#12 DONE 0.3s
+
+#13 exporting to image
+#13 exporting layers
+#13 exporting layers 2.7s done
+#13 exporting manifest sha256:6ed1d10f4072791f21a777aa92b26a629968bec73de55832347402a2ac4495f3 done
+#13 exporting config sha256:e26ec2d8276b7114d65e0b69034f1b3b9169132a93ac04586ee505b7107b94c3 done
+#13 exporting attestation manifest sha256:85f5b4c3048a0535f309813715a8bb5811fbf14bac97a46f631a2738cfe88101 done
+#13 exporting manifest list sha256:88b7c88a9e5ff227bac817da1685161cc3b038a66386e162ce2a6880f8a82d3e done
+#13 naming to docker.io/library/aegis-probe-py:django61 done
+#13 unpacking to docker.io/library/aegis-probe-py:django61
+#13 unpacking to docker.io/library/aegis-probe-py:django61 1.1s done
+#13 DONE 3.9s
+--- exit=0
+--- [2026-12-14T11:33:16Z] $ docker image inspect aegis-probe-py:django61 --format {{.Id}}
+sha256:88b7c88a9e5ff227bac817da1685161cc3b038a66386e162ce2a6880f8a82d3e
+--- exit=0
+--- [2026-12-14T11:33:16Z] $ dc down -v
+--- exit=0
+--- [2026-12-14T11:33:16Z] $ dc up -d --wait db broker
+ Network aegisprobe_backend Creating 
+ Volume aegisprobe_dbdata Creating 
+ Volume aegisprobe_brokerdata Creating 
+ Volume aegisprobe_dbdata Created 
+ Volume aegisprobe_brokerdata Created 
+ Network aegisprobe_backend Created 
+ Container aegisprobe-db-1 Creating 
+ Container aegisprobe-broker-1 Creating 
+ Container aegisprobe-broker-1 Created 
+ Container aegisprobe-db-1 Created 
+ Container aegisprobe-db-1 Starting 
+ Container aegisprobe-broker-1 Starting 
+ Container aegisprobe-db-1 Started 
+ Container aegisprobe-broker-1 Started 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:33:22Z] $ dc run --rm --no-deps -T app python -c import sys,django,rest_framework,celery,kombu,redis,psycopg,drf_spectacular as s;print(sys.version.split()[0],django.__version__,rest_framework.__version__,celery.__version__,kombu.__version__,redis.__version__,psycopg.__version__,s.__version__)
+ Container aegisprobe-app-run-9341c3ac217d Creating 
+ Container aegisprobe-app-run-9341c3ac217d Created 
+3.14.11 6.1.4 3.18.3 5.7.0 5.7.0 8.2.0 3.3.10 0.30.0
+--- exit=0
+--- [2026-12-14T11:33:23Z] $ dc run --rm -T app python manage.py check
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-6aa3a7ee65ba Creating 
+ Container aegisprobe-app-run-6aa3a7ee65ba Created 
+System check identified no issues (0 silenced).
+--- exit=0
+--- [2026-12-14T11:33:24Z] $ dc run --rm -T app python manage.py check --deploy
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-ccee0c70f05c Creating 
+ Container aegisprobe-app-run-ccee0c70f05c Created 
+System check identified some issues:
+
+WARNINGS:
+?: (security.W002) You do not have 'django.middleware.clickjacking.XFrameOptionsMiddleware' in your MIDDLEWARE, so your pages will not be served with an 'x-frame-options' header. Unless there is a good reason for your site to be served in a frame, you should consider enabling this header to help prevent clickjacking attacks.
+?: (security.W003) You don't appear to be using Django's built-in cross-site request forgery protection via the middleware ('django.middleware.csrf.CsrfViewMiddleware' is not in your MIDDLEWARE). Enabling the middleware is the safest approach to ensure you don't leave any holes.
+?: (security.W004) You have not set a value for the SECURE_HSTS_SECONDS setting. If your entire site is served only over SSL, you may want to consider setting a value and enabling HTTP Strict Transport Security. Be sure to read the documentation first; enabling HSTS carelessly can cause serious, irreversible problems.
+?: (security.W008) Your SECURE_SSL_REDIRECT setting is not set to True. Unless your site should be available over both SSL and non-SSL connections, you may want to either set this setting True or configure a load balancer or reverse-proxy server to redirect all connections to HTTPS.
+
+System check identified 4 issues (0 silenced).
+--- exit=0
+--- [2026-12-14T11:33:25Z] $ dc run --rm -T app python manage.py migrate --noinput
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-7192a83cae85 Creating 
+ Container aegisprobe-app-run-7192a83cae85 Created 
+Operations to perform:
+  Apply all migrations: auth, contenttypes, probeapp
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying probeapp.0001_initial... OK
+--- exit=0
+--- [2026-12-14T11:33:26Z] $ dc run --rm -T app python manage.py makemigrations --check --dry-run
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-f9c1e57e9a8b Creating 
+ Container aegisprobe-app-run-f9c1e57e9a8b Created 
+No changes detected
+--- exit=0
+--- [2026-12-14T11:33:27Z] $ dc run --rm -T app python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-e7d38888be25 Creating 
+ Container aegisprobe-app-run-e7d38888be25 Created 
+--- exit=0
+--- [2026-12-14T11:33:28Z] $ dc up -d --wait app
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-app-1 Creating 
+ Container aegisprobe-app-1 Created 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-1 Starting 
+ Container aegisprobe-app-1 Started 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-app-1 Waiting 
+ Container aegisprobe-app-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+--- exit=0
+--- [2026-12-14T11:33:32Z] $ dc exec -T app python -c import urllib.request as u;print(u.urlopen('http://127.0.0.1:8000/api/v1/ping').read())
+b'{"status":"ok"}'
+--- exit=0
+--- [2026-12-14T11:33:32Z] $ dc down -v
+ Container aegisprobe-app-1 Stopping 
+ Container aegisprobe-app-1 Stopped 
+ Container aegisprobe-app-1 Removing 
+ Container aegisprobe-app-1 Removed 
+ Container aegisprobe-broker-1 Stopping 
+ Container aegisprobe-db-1 Stopping 
+ Container aegisprobe-db-1 Stopped 
+ Container aegisprobe-db-1 Removing 
+ Container aegisprobe-db-1 Removed 
+ Container aegisprobe-broker-1 Stopped 
+ Container aegisprobe-broker-1 Removing 
+ Container aegisprobe-broker-1 Removed 
+ Volume aegisprobe_dbdata Removing 
+ Volume aegisprobe_brokerdata Removing 
+ Network aegisprobe_backend Removing 
+ Network aegisprobe_backend Removed 
+ Volume aegisprobe_dbdata Removed 
+ Volume aegisprobe_brokerdata Removed 
+--- exit=0

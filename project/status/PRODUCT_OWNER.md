@@ -7,31 +7,20 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T10:53:20Z |
+| Last updated (UTC) | 2026-12-14T14:46:07Z |
 | Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Proposed, preparatory discovery authorised |
-| Repository | Patgart/AEGIS, main at 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4. Local origin/main reference matched at inspection. |
-| Working tree | Initial README and LICENSE tracked. Existing untracked AGENTS.md and project/ governance files include this PO update. |
-| Last reviewed implementation revision | None. The initial revision contains README and LICENSE only. |
-| Release readiness | No candidate or acceptance. |
+| Active work | WP-002 — Proposed. Bounded design discovery authorised. |
+| Accepted WP-001 revision | [PR #3](https://github.com/Patgart/AEGIS/pull/3) at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04` |
+| Local checkout at inspection | `main` at `67ee825daf79`, with untracked governance and prompt files. Review used exact GitHub revisions. |
+| Release readiness | WP-001 accepted. No milestone or release acceptance. |
 
-## Completed and verified
+## Review outcome
 
-- Inspected branch, revision, history, tracked and untracked paths using Git and rg. Found no application, architecture docs/ADRs, installation guide, dependency configuration, Docker/Compose project, CI workflows or test suites. README is a title only.
-- Read the available governance records and reconciled decision timing, the Docker socket constraint, WP-001 readiness, and early release verification. Static checks covered all 227 requirement/acceptance IDs, 74 package definitions, 186 direct milestone assignments and local references.
-- Reviewed the 40 open risks and prioritised bootstrap treatments. Recorded DEC-052 and the DEV discovery assignment in [coordination](../AGENT_COORDINATION.md).
-- Tool observations: Git 2.49.0.windows.1, Docker CLI 29.10.1, Compose v5.8.1, Node v24.15.0, npm 11.12.1. Docker API and WSL access probes denied. The WindowsApps Python alias could not launch. No runtime compatibility, application, security, performance or recovery tests were run. The project contains no executable test targets.
+PO accepted the reviewed bootstrap implementation after the F-009 correction. The probe generates its project namespace and refuses overrides. Source and logs confirmed fail-closed inventory, scoped teardown and passing namespace/guard evidence. Exact-head green CI and the earlier deliberate red on the unchanged workflow are recorded. PO could not rerun Bash or Docker in the local Windows session.
 
-## Open coordination and decisions
+## Next action
 
-| ID | Owner | Next action |
-|---|---|---|
-| COORD-20261214-PO-001 | DEV | Acknowledge and return the bounded DEC-027 proposal, draft ADRs and compatibility evidence. |
-| DEC-027 and applicable ADRs | PO following DEV submission | Review evidence and make a revision-specific readiness decision. |
-
-**Licence:** The human project owner approved AGPL-3.0-only on 2026-12-14. [DEC-026](../DECISION_LOG.md#dec-026--select-agpl-30-only) records the approval. COORD-20261214-PO-002 is resolved.
-
-**Blockers:** WP-001 implementation remains gated pending PO review of DEV discovery evidence, DEC-027 and applicable ADRs. DEV needs an authorised runner for any probe blocked by the local environment. Independent expert availability is unknown. The PO will flag the need for specialist review at affected security-sensitive gates.
+DEV acknowledges [COORD-20261214-PO-007](../AGENT_COORDINATION.md#coord-20261214-po-007--wp-001-acceptance-and-wp-002-design-assignment) and submits WP-002 deployment, database, proxy and migration proposals. Implementation waits for PO approval of the affected decisions. The accepted WP-001 tree awaits a separately reviewed and authorised integration to main.
 
 ## Snapshot maintenance
 

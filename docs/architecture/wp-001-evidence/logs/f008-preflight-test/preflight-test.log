@@ -1,0 +1,37 @@
+PASS container-inventory-fails (exit=64, no scratch/log created): permission denied while trying to connect
+REFUSED: docker container inventory failed (exit 1); cannot prove project aegisprobe-1797255892-4346-27862 is unused
+PASS volume-inventory-fails (exit=64, no scratch/log created): error during connect: volume ls
+REFUSED: docker volume inventory failed (exit 1); cannot prove project aegisprobe-1797255892-4366-2867 is unused
+PASS network-inventory-fails (exit=64, no scratch/log created): error during connect: network ls
+REFUSED: docker network inventory failed (exit 125); cannot prove project aegisprobe-1797255892-4387-31066 is unused
+PASS daemon-unreachable (exit=64, no scratch/log created): REFUSED: Docker daemon not reachable (docker info failed)
+PASS compose-missing (exit=64, no scratch/log created): REFUSED: docker compose plugin not available
+PASS docker-binary-missing (exit=64, no scratch/log created): REFUSED: required tool not found: docker
+PASS node26-bin-unset (exit=64, no scratch/log created): REFUSED: NODE26_BIN must name a directory containing node and npm
+PASS node26-bin-invalid (exit=64, no scratch/log created): REFUSED: NODE26_BIN must name a directory containing node and npm
+PASS only read-only queries were issued (info, compose version, ps, volume ls, network ls)
+--- recorded test-double calls
+### case container-inventory-fails
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797255892-4346-27862
+### case volume-inventory-fails
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797255892-4366-2867
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797255892-4366-2867
+### case network-inventory-fails
+docker info --format {{.ServerVersion}}
+docker compose version
+docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797255892-4387-31066
+docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797255892-4387-31066
+docker network ls -q --filter label=com.docker.compose.project=aegisprobe-1797255892-4387-31066
+### case daemon-unreachable
+docker info --format {{.ServerVersion}}
+### case compose-missing
+docker info --format {{.ServerVersion}}
+docker compose version
+### case docker-binary-missing
+### case node26-bin-unset
+### case node26-bin-invalid
+RESULT: PASS

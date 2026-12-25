@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# DEC-027 D-09: grouped automated update PRs, never auto-merged; CI is the gate.
+# Takes effect only once this file is on the default branch.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      backend-dev:
+        dependency-type: development
+      backend-runtime:
+        dependency-type: production
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

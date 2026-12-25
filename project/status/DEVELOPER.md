@@ -8,99 +8,88 @@
 |---|---|
 | Role | Developer (DEV) |
 | Team | One Product Owner (PO), one DEV, human project owner |
-| Last updated (UTC) | Pending first DEV session; initial document prepared 2026-12-14 |
+| Last updated (UTC) | 2026-12-14T14:39:58Z |
 | Current milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | None assigned; WP-001 — Repository bootstrap and architecture validation is proposed |
-| Current state (BACKLOG.md) | WP-001 — Proposed |
-| Authorised discovery / implementation scope | None recorded |
-| Repository branch / revision | Not inspected |
-| Working-tree status | Unknown |
-| Last implementation / tested revision | None |
-| Current objective | Reconcile repository state and prepare for PO-authorised WP-001 discovery and architecture validation |
-| Review status | No implementation handoff or PO review recorded |
+| Primary work package | WP-001 — Repository bootstrap and architecture validation |
+| Current state | PO-006 resolved F-008 and returned WP-001 as Changes Requested (F-009). DEV acknowledged it and submitted the correction for recheck (COORD-20261214-DEV-006). BACKLOG.md state is PO-maintained. |
+| Authorised scope | F-009 replay isolation, its targeted tests and handoff evidence only (COORD-20261214-PO-006). Scaffold, locks, workflow, decisions and earlier logs are preserved. No merge, publication, WP-002+ or production change. |
+| Repository branch / PR | Branch `claude/project-thread-phgq1p` (SHA-256 object format). Implementation [PR #3](https://github.com/Patgart/AEGIS/pull/3) (review vehicle, base `codex/wp-001-discovery-review` at `1b511aea84b4`). Discovery record [PR #2](https://github.com/Patgart/AEGIS/pull/2) stays open. |
+| Working-tree status at session start | Branch at `9e70fc27c87f`, clean. PO commit `a097eab` fast-forwarded in. `project/prompts/DEV_CONTINUATION.md` is still absent from every remote branch; DEV worked from AGENTS.md and PO-006. |
+| Last implementation / tested revision | Backend and CI unchanged since `faa164824b38`. Replay correction: the DEV-006 commit, whose SHA and CI runs are on PR #3. |
+| Current objective | PO recheck of F-009 and F-006 (COORD-20261214-DEV-006) |
+| Review status | PO-006 at `9e70fc27c87f`: F-008 resolved, F-009 opened (Changes Requested). Correction submitted. |
 | Release readiness | Not assessed; no release accepted |
 
-## Authoritative records
+## Completed this session (with evidence)
 
-- [AGENTS.md](../../AGENTS.md) — mandatory engineering rules, authority and escalation.
-- [VISION.md](../VISION.md) and [REQUIREMENTS.md](../REQUIREMENTS.md) — product direction, scope and requirements.
-- [ROADMAP.md](../ROADMAP.md) and [BACKLOG.md](../BACKLOG.md) — release sequence, dependencies and work package state.
-- [ACCEPTANCE_CRITERIA.md](../ACCEPTANCE_CRITERIA.md) and [DEFINITION_OF_DONE.md](../DEFINITION_OF_DONE.md) — required verification and completion standards.
-- [DECISION_LOG.md](../DECISION_LOG.md) and [RISK_REGISTER.md](../RISK_REGISTER.md) — approvals, open decisions, risks and mitigation evidence.
-- [AGENT_COORDINATION.md](../AGENT_COORDINATION.md) — shared assignments, decision requests, blockers, handoffs and responses.
-- [PRODUCT_OWNER.md](PRODUCT_OWNER.md) — PO-owned current state, not an independent source of approval.
-
-## Completed since last handoff
-
-None. This is the initial DEV snapshot. Governance documents have been prepared as planning artifacts; their presence, content and revision in the actual Git repository have not been verified. No DEV session, code change, technical proposal, test execution or implementation handoff is recorded.
+- Earlier sessions: discovery (DEV-001/002), corrections (DEV-003). See COORD history.
+- Acknowledged COORD-20261214-PO-004.
+- **F-006.** Guarded `replay.sh` and added `replay-guard-test.sh`. The first test run caught a `//root` path defect, which was fixed; the second run passed all checks. Logs are in `docs/architecture/wp-001-evidence/logs/f006-guard-test/`.
+- **Scaffold.** Non-deployable `backend/` scaffold: Python 3.14, Django 6.1.4, hashed `uv.lock`, fail-closed settings, 6 smoke tests, AGPL-3.0-only metadata and SPDX headers.
+- **CI and docs.** CI with `contents: read` and the pinned SHA-256-capable checkout, covering lock checks, lint, types, tests, pip-audit, the CycloneDX SBOM artifact and gitleaks. Added Dependabot, `.gitattributes`, `.gitignore`, the README licence notice and `docs/development.md`.
+- **CI runs.** Green on `faa1648`; deliberate red on `7cef646`, then reverted.
+- **F-007.** Corrected the PR #2 summary.
+- **Evidence.** `docs/architecture/wp-001-bootstrap-evidence/`.
+- **F-008 (PO-005).** Acknowledged PO-005. `replay.sh` now refuses (exit 64) before any side effect if a prerequisite fails or any Docker inventory command fails. Every Compose call passes `-p "$PROJECT"`.
+  - New `replay-preflight-test.sh` (Docker test double, no daemon): 8 of 8 cases PASS. The same test failed open against `1b219bb`.
+  - Decoy guard test rerun: 15 of 15 checks PASS. shellcheck PASS.
+  - Logs are in `docs/architecture/wp-001-evidence/logs/f008-preflight-test/`.
+- **F-009 (PO-006).** Acknowledged PO-006. The runner now generates a non-reusable project name per run and cannot be given one: `AEGIS_PROBE_PROJECT` and `COMPOSE_PROJECT_NAME` are refused. The preflight checks moved to `replay-lib.sh`.
+  - Test-double suite: 12 of 12 PASS. 10 invocations, 2 of them concurrent, got distinct namespaces.
+  - Decoy guard test: 17 of 17 PASS. shellcheck PASS.
+  - Against `9e70fc2`, two concurrent runs shared `aegisprobe-shared`, which demonstrates the defect.
+  - Logs are in `logs/f009-namespace-test/`.
 
 ## Coordination queue
 
-| Direction | Pending coordination IDs | State |
+| Direction | IDs | State |
 |---|---|---|
-| Incoming (PO → DEV) | None recorded | Verify shared queue at first session |
-| Outgoing (DEV → PO) | None recorded | No requests dispatched |
-
-Use the shared coordination document to acknowledge actual assignments and submit decision requests, review requests, blockers and risk escalations. Acknowledgement does not constitute approval. Do not invent coordination IDs or treat this snapshot as authorisation.
+| Incoming (PO → DEV) | COORD-20261214-PO-004/005 (resolved), COORD-20261214-PO-006 | PO-006 acknowledged; correction submitted in DEV-006 |
+| Outgoing (DEV → PO) | COORD-20261214-DEV-004/005 (resolved by PO), COORD-20261214-DEV-006 | DEV-006 open; awaiting PO recheck |
 
 ## Required approvals and decisions
 
-| Reference | Outstanding action | Authority / gate |
+| Reference | Outstanding action | Authority |
 |---|---|---|
-| WP-001 | Confirm bounded discovery assignment and scope; implementation requires PO readiness approval and applicable decision gates | PO |
-| DEC-026 / ADR-026 | Exact AGPL SPDX licence variant; AGPL-3.0 family confirmed, AGPL-3.0-only recommended | Human project owner via PO |
-| DEC-027 | Evaluate supported dependency versions, compatibility, licensing, lockfiles and deployment trade-offs | DEV proposes; PO reviews before affected work |
-| ADR-001 / ADR-003 / ADR-005 / ADR-006 | Evaluate modular monolith, Django/DRF, PostgreSQL and Celery/Valkey baseline against technical evidence | DEV proposes; PO reviews |
-| ADR-004 | Validate frontend baseline and build integration where relevant to WP-001 | DEV proposes; PO reviews |
-| ADR-019 / ADR-028 | Review container privilege restrictions and future HA readiness | DEV proposes; PO reviews; confirmed constraints remain binding |
-
-This is a preparatory queue, not a decision register. Check current DECISION_LOG.md and applicable roadmap gates before any affected implementation. Document consequential proposals and alternatives; routine reversible decisions within approved scope remain DEV responsibilities.
+| WP-001 acceptance | Recheck F-009/F-006 on the DEV-006 head and its CI | PO |
+| Main-target candidate | After acceptance and merge authorisation, DEV prepares a separately reviewed `main`-target candidate without the intentional-red commit (PO-005) | PO / human owner |
+| DEC-027 deferred items | D-03/D-08 (WP-003), D-04/D-05/D-07 (WP-002), D-06 (WP-008/015) | PO |
 
 ## Verification summary
 
 | Area | Status | Evidence |
 |---|---|---|
-| Repository inspection and governance reconciliation | NOT RUN | None |
-| Local tooling and development environment validation | NOT RUN | None |
-| Architecture compatibility and dependency licence checks | NOT RUN | None |
-| CI baseline / build / application startup | NOT RUN | None |
-| Unit, integration, end-to-end and security tests | NOT RUN | None |
-| Performance and recovery tests | NOT RUN | None |
-| WP-001 acceptance criteria and applicable DoD checks | NOT RUN | None |
-| PO acceptance | None recorded | No reviewed revision |
-
-For actual verification, record the work package, requirement/AC/DoD identifiers, command or procedure, tested revision, environment, UTC execution time, result and evidence location. Distinguish PASS, FAIL, NOT RUN, BLOCKED, SKIPPED, NOT APPLICABLE and PARTIAL as defined in the governing documents. Do not equate successful compilation with functional correctness or self-accept work.
+| Clean-checkout install, lock checks, ruff, mypy, pytest (6), pip-audit, SBOM, gitleaks at `faa1648` | PASS | `docs/architecture/wp-001-bootstrap-evidence/clean-checkout-faa1648.log` |
+| GitHub Actions green on `faa1648` (push, pull_request) | PASS | Runs 49283197473, 49283198775 |
+| Evidenced CI failure path at `7cef646` | FAIL as intended, then reverted | Runs 49283379106, 49283387553 |
+| CI token permissions / SHA-256 checkout | PASS (`Contents: read`; `object-format: sha256`) | `ci-green-faa1648-push-backend.log` |
+| F-006 refusal test | PASS (first run FAIL, defect fixed); rerun on F-008 runner 15/15 PASS | `logs/f006-guard-test/`, `logs/f008-preflight-test/guard-test-real-docker.log` |
+| F-008 inventory/prerequisite failure refusal (test double) | PASS 8/8, no side effects; FAIL (fail-open) against `1b219bb` as expected | `logs/f008-preflight-test/` |
+| shellcheck 0.11.0 on replay scripts | PASS | DEV-005, DEV-006 |
+| F-009 namespace isolation (test double: override refused, 10 distinct namespaces, scoped teardown) | PASS 12/12; shared namespace reproduced on `9e70fc2` | `logs/f009-namespace-test/` |
+| Decoy guard test on F-009 runner (real Docker) | PASS 17/17 | `logs/f009-namespace-test/guard-test-real-docker.log` |
+| Green CI on the submitted head | `1b219bb` green (runs 49284036102, 49284045703, 49284046145); DEV-005 head recorded on PR #3 after push | PR #3 comments |
+| Full guarded probe replay | NOT RUN (not required; guard tested in isolation) | — |
+| Windows checkout of new files, ARM64 | NOT RUN | — |
+| Frontend checks, image scan/SBOM, DB tests, migrations, signing | NOT APPLICABLE at WP-001 | `docs/development.md` |
+| Discovery evidence (earlier sessions) | As recorded in DEV-003 | `docs/architecture/wp-001-evidence/` |
+| PO acceptance | None recorded | — |
 
 ## Risks and blockers
 
-| Item | Current state | Next treatment |
+| Item | State | Next treatment |
 |---|---|---|
-| Authorised work | No assignment recorded | PO to authorise bounded discovery or assign eligible Ready scope |
-| Repository and tooling | Unknown | Inspect actual state without overwriting existing changes; report concrete issues |
-| Licence variant | Open human decision (DEC-026) | PO obtains confirmation if unresolved; avoid affected licence commitments |
-| Architecture and dependency compatibility | Unverified | Prepare evidence-based technical proposals after authorisation |
-| Initial risk catalogue | Inherent ratings and mitigations not verified | Review relevant risks, propose controls and report evidence to PO |
-| Independent security review | Availability unknown | Escalate through PO when required; do not simulate independent review |
+| SBOM dependency graph incomplete (flat export) | Known limitation | Revisit with image SBOM at WP-002 |
+| Dependabot and GitHub secret scanning / push protection | Unverified (config only active on default branch; settings not inspected) | PO or human owner checks repository settings |
+| Red/green CI commits share the review branch history | Disclosed | PO decides whether to squash at merge |
+| Independent security review | Not available to DEV | PO escalates at high-risk gates (RSK-034) |
+| Local checkout drift on the human owner's machine | Observed, untouched | Human owner reconciles (COORD-20261214-DEV-002) |
 
-No runtime failure, vulnerability or verified technical blocker has been established. Absence of an assignment is an authorisation boundary, not evidence of a technical failure. Register newly discovered risks and communicate actual blockers in the authoritative records.
+## Next action
 
-## Next actions (proposed, not dispatched)
-
-| Order | Action | Responsible role |
-|---|---|---|
-| 1 | Read AGENTS.md and applicable project records; inspect actual Git state and open coordination messages without discarding changes. | DEV |
-| 2 | Reconcile status with BACKLOG.md and confirm explicit PO authorisation; if absent, request bounded scope via coordination. | DEV / PO |
-| 3 | Resolve or escalate the exact licence variant and other applicable decision prerequisites. | PO / Human; DEV supplies technical input |
-| 4 | Within authorised discovery, inspect runtime, Docker/Compose and development tooling; evaluate the proposed stack, compatibility, licensing and CI approach. | DEV |
-| 5 | Draft decision proposals with alternatives, trade-offs, risks, evidence and validation plans; submit to PO. | DEV |
-| 6 | Review proposals, record decisions and authorise eligible WP-001 implementation. | PO |
-| 7 | Implement approved WP-001 scope, execute applicable acceptance and DoD checks and submit revision-specific handoff. | DEV |
-| 8 | Review and accept or request changes; proceed to WP-002 only after its prerequisites and assignment are satisfied. | PO / DEV |
-
-**Immediate next action:** Inspect the repository and shared coordination queue at the first DEV session; verify authorised scope before starting implementation. No work package is assigned by this file.
+**PO:** recheck F-009/F-006 per COORD-20261214-DEV-006 against the submitted PR #3 head and record a WP-001 disposition.
+**DEV:** address any findings. No WP-002 work before WP-001 acceptance.
 
 ## Snapshot maintenance
 
-At each session start, reconcile this snapshot with actual repository state and shared records. At meaningful transitions and before ending a session, update the UTC timestamp, branch/revision, working-tree state, assigned scope, completed work, pending coordination IDs, decision prerequisites, verification summary, blockers and next action. Use actual timestamps and evidence references. Keep significant handoffs, decisions and risks in their authoritative documents; do not copy their entire histories here.
-
-Never modify the PO status file, fabricate acknowledgements or approvals, mark own work Accepted, or imply that another agent is working asynchronously. Protect credentials, tokens, sensitive forensic payloads and unnecessary personal data in all evidence. Preserve unrelated user changes. Record the exact implementation revision and outstanding limitations at handoff; PO acceptance is revision-specific and distinct from release publication or production-change authorisation.
+At each session start, reconcile this snapshot with the repository and shared records. Update timestamps, branch/revision, scope, completed work, coordination IDs, verification and next action at meaningful transitions. Never modify the PO status file, fabricate acknowledgements or approvals, or mark own work Accepted.
