@@ -33,7 +33,10 @@ def short(command: str) -> str:
 
 def main() -> int:
     log, job, run, revision = sys.argv[1:5]
-    lines = [STAMP.sub("", line) for line in Path(log).read_text(encoding="utf-8", errors="replace").splitlines()]
+    # GitHub log chunks can start with a byte order mark before the timestamp (DEV-094, DEV-097):
+    # strip it first, or that line keeps its timestamp and its status is not counted.
+    text = Path(log).read_text(encoding="utf-8", errors="replace")
+    lines = [STAMP.sub("", line.lstrip("\ufeff")) for line in text.splitlines()]
     counts: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
     mismatches: list[tuple[str, str, str, list[str]]] = []
     section = None
