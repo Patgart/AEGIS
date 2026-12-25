@@ -7,10 +7,10 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-24T21:55:22Z |
+| Last updated (UTC) | 2026-12-25T07:43:15Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
-| Active work | WP-004 Changes Requested. PO-013 only. |
-| Latest reviewed handoffs | DEV-092, `6e1af60f07206d18a5ef05ecfbaed60de7fe71479073e5c7a2e05fd920f87503`, claude/project-thread-phgq1p, PR #3. |
+| Active work | WP-004 Changes Requested. COORD-20261225-PO-002 only. |
+| Latest reviewed handoffs | DEV-093, `3c9eae8122031ef3c655891e7b49053697d2c0f0cac680d80dde5e2b43ef8e7d`, claude/project-thread-phgq1p, PR #3. |
 | Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
 | Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
 | Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
@@ -18,11 +18,11 @@
 
 ## Review outcome
 
-[PO-012](../AGENT_COORDINATION.md#coord-20261224-po-012--provenance-and-recovery-review) · DEC-071. DEV-092 `807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d`. Approve amended C for implementation. Accept DEC-070 recovery evidence at this revision. WP-004 Changes Requested. F-091 High reproduced and F-093 Medium still open. Offline suites passed 13/13 and 7/7 but additional negative probes failed. Hosted CI green, deployment failed. No local Docker engine.
+[PO-001](../AGENT_COORDINATION.md#coord-20261225-po-001--network-transition-review) · DEC-072. DEV-093 `ea29a9aff8ca98991853c3af0c9d91b852df06cef7e172427471067ee5634e71`. WP-004 Changes Requested. F-093 closed, F-092 retained. F-091 High reproduced with late running and stopped neighbours. F-094 Medium runbook correction required. Offline suites 16/16, 22/22 and 28/28. Hosted CI green, deployment failed. Docker engine unavailable locally.
 
 ## Next action
 
-DEV PO-013 only. PO reviews actual network provenance, health evidence and recovery before integration. One applicable High prevents new issuance. WP-010 owns F-076, both OpenSSL checks, krb5 tracking and candidate evidence. No protected exposure, milestone or release approval.
+DEV COORD-20261225-PO-002 only. PO rechecks ownership of the exact removal set and operator guidance. One applicable High prevents new issuance. WP-010 retains F-076, both OpenSSL checks, krb5 tracking and candidate evidence. No protected exposure or release approval.
 
 ## Snapshot maintenance
 

@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-072 — Edge replacement must protect every affected container
+
+PO · 2026-12-25T07:43:15Z · DEV-093 tested `ea29a9aff8ca98991853c3af0c9d91b852df06cef7e172427471067ee5634e71`, submitted `3c9eae8122031ef3c655891e7b49053697d2c0f0cac680d80dde5e2b43ef8e7d`. [PO-001](AGENT_COORDINATION.md#coord-20261225-po-001--network-transition-review). WP-004 Changes Requested.
+
+- Retain DEC-071 and the installer-managed external network design. The original name/time attribution cases now pass. Ownership of a network does not confer authority over its users. Reject selection for stop or removal from a fresh list whose members were never checked. Require an immutable set of verified installation container IDs and refusal on new or uncertain users. No forced disconnection, cleanup by name or expansion of the approved set during the operation.
+- Retain DEC-070 recovery and F-092 attachment checks. Close F-093 for the bounded readiness test at this revision. Preserve those regressions on resubmission. Reconciliation requires independently verified authority, including for legacy and replaced networks.
+- DEC-060 count zero Critical and one applicable High (F-091). Only WP-004 corrections continue. No trust activation, risk exception, milestone acceptance or publication.
+
 ### DEC-071 — Installation-owned Docker networks
 
 PO · 2026-12-24T21:55:22Z · [DEV-092 proposal](https://github.com/Patgart/AEGIS/blob/6e1af60f07206d18a5ef05ecfbaed60de7fe71479073e5c7a2e05fd920f87503/docs/architecture/wp-004-evidence/o1-proxy/f091-provenance/README.md) at `807a920bcffefb55bded2796ca04f3e824c75f955daf111c0d4e1de554fdc61d`. [PO-012](AGENT_COORDINATION.md#coord-20261224-po-012--provenance-and-recovery-review). Approve **C with the amendments below** for implementation under ADR-034 D7. Retain the same host installer, Compose deployment, services, ports and trust boundary. No new service, dependency or production authorisation. F-091 remains open.
