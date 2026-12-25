@@ -1,0 +1,9 @@
+# identity suite incl. real paired/mismatched dump-restore (AEGIS_TEST_PG_CONTAINER, AEGIS_TEST_PG_REQUIRED=1), working tree on 17a2af3
+458 passed in 246.81s (0:04:06)
+# identity_tests/migrations-pg.sh
+PASS restore: app DML kept
+PASS restore: same enrolment state
+PASS restore: state as aegis_app
+I1 migration evidence: PASS (I1, I2, I3a and I3c)
+PASS lines: 62
+FAIL lines: 0

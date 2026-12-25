@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Proposed verification baseline; all tests not run |
+| Status | Verification catalogue. See the backlog and coordination records for actual results. |
 | Owner / acceptance authority | Product Owner (PO) |
 | Implementation and evidence | Developer (DEV) |
 | Location | `project/ACCEPTANCE_CRITERIA.md` |
@@ -12,6 +12,8 @@
 ## 1. Purpose and acceptance rules
 
 This document defines the test catalogue, scenario oracles, evidence and release gates for one PO and one DEV. It supplements, never replaces, the complete requirement text and package-specific acceptance criteria. The PO approves test designs and proposed thresholds before execution, and accepts only a specific code revision with actual evidence. DEV cannot self-accept. No implementation, execution, or acceptance is claimed here.
+
+**DEC-066 scope.** Evaluate each package independently against its applicable assertions. WP-002 status alone cannot block any other package. Record evidence for actual baseline dependencies. For WP-002, evaluate deployment functionality and scan execution separately from candidate eligibility. Preserve the existing F-076 scan failure as FAIL for the WP-010 release review. All candidate checks and TGT-006 remain mandatory. Never count a failed or missing test as passed.
 
 Each `AC-<requirement ID>` is stable and maps to the requirement with that ID. A test may cover several criteria; link all applicable IDs. The catalogue below preserves the source verification instruction as the minimum test focus and the requirement as the expected outcome. DEV must expand each into executable steps, fixtures, explicit assertions and commands before its package becomes Ready; PO reviews these. The detailed scenario suites in section 4 are reusable mandatory checks wherever applicable. Package-specific requirements and applicable cross-cutting controls are cumulative, not alternatives.
 

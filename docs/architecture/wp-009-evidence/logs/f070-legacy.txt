@@ -1,0 +1,10 @@
+# old checker and full-ok.json from f6e2a1e5c3e207629197a90886a47505af2eb4259913b6124d3a97958643fd92 (git show / git archive)
+# python3 -I -B docs/architecture/wp-009-evidence/f070_mutations.py --legacy OLD_CHECKER OLD_FULL_OK
+unmodified: ok
+LEGACY F-070 a: ok
+LEGACY F-070 b: ok
+LEGACY F-070 c: ok
+LEGACY F-070 d: ok
+exit 0
+# old checker on its own 13 manifests
+13/13 manifests as expected

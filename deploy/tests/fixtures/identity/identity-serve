@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST FIXTURE ONLY: the product entry point (deploy/image/aegis-serve: start-up check, then
+# gunicorn with the product's JSON logging configuration) with the identity profile's WSGI
+# module, which validates the client-address and source-policy configuration before serving.
+set -eu
+python /app/manage.py serve_check
+exec gunicorn apidev.identity_wsgi --config python:aegis.ops.gunicorn_conf --bind 0.0.0.0:8000 \
+  --workers "${AEGIS_WEB_WORKERS:-2}" --graceful-timeout 25 --worker-tmp-dir /dev/shm \
+  --no-control-socket

@@ -1,0 +1,14 @@
+{
+ "format": "aegis-image-release/1",
+ "release": "fpartialfix",
+ "migrations": [
+  "fx_core.0001_initial",
+  "fx_partial.0001_event_table",
+  "fx_partial.0002_backfill",
+  "fx_upgrade.0001_initial"
+ ],
+ "expand_safe": [
+  "fx_partial.0001_event_table"
+ ],
+ "non_atomic": []
+}

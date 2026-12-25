@@ -1,0 +1,7 @@
+### 11-pip-audit-django61 — started 2026-12-14T11:33:34Z
+--- [2026-12-14T11:33:35Z] $ /tmp/replay/scratch/auditenv/bin/pip-audit --version
+pip-audit 2.10.1
+--- exit=0
+--- [2026-12-14T11:33:36Z] $ /tmp/replay/scratch/auditenv/bin/pip-audit --require-hashes --disable-pip -s pypi -r /tmp/replay/scratch/backend/requirements.lock.probe
+No known vulnerabilities found
+--- exit=0

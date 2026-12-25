@@ -1,0 +1,17 @@
+cryptography 51.0.1; wheel tags ['cp311-abi3-manylinux_2_28_x86_64']; licence Apache-2.0 OR BSD-3-Clause
+bundled OpenSSL 4.1.1 1 Dec 2026; python 3.14.11; platform x86_64
+PASS installed from a binary wheel (no local build)
+PASS key file mode 0600
+PASS seal/open round trip
+PASS nonces unique
+PASS ciphertext moved to another account fails
+PASS tampered ciphertext fails
+PASS wrong key with same ID fails
+PASS malformed key file refused
+PASS group/world-readable key refused
+PASS recovery-code digest keyed (differs from plain SHA-256)
+PASS rotation: rewrapped to new key, old key retired
+PASS rotation: pre-rotation backup needs the retired key
+PASS restore: backup rows with the backed-up key ring
+PASS restore without key ring fails closed
+k1 probe: PASS

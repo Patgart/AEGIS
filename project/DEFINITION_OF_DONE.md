@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Proposed governance baseline; no implementation accepted |
+| Status | Governance baseline amended by DEC-066 and DEC-077. See BACKLOG.md for acceptance status. |
 | Owner and acceptance authority | Product Owner (PO) |
 | Implementation and verification | Developer (DEV) |
 | Location | `project/DEFINITION_OF_DONE.md` |
@@ -16,6 +16,8 @@ The Definition of Done (DoD) establishes the minimum engineering, security, oper
 The DoD is cumulative with the approved work package, applicable requirement IDs, acceptance criteria (`AC-<requirement ID>`), reusable verification scenarios (`SC-01` through `SC-25`), cross-cutting CORE/NFR/SEC/TGT requirements and accepted ADRs. It does not replace or weaken any of these sources. Resolve conflicts through the PO before proceeding; escalate material scope, licensing or risk changes to the human project owner.
 
 AEGIS has exactly one PO and one DEV. DEV implements and provides evidence; PO reviews and accepts. No additional reviewer or independent expert is presumed to exist. Seek human or independent expert review where risk warrants it; if required review is unavailable, the gate remains unsatisfied.
+
+**DEC-066 applies to DOD-002, DOD-017 and DOD-048.** A verified WP-002 development baseline is the authorised alternative to waiting for WP-002 acceptance. Record which revision and behaviours the package relies on. An open WP-002 alone cannot block acceptance of any other package. A demonstrated defect or missing mandatory evidence affecting this package still blocks it. Review WP-002 functionality independently of the existing Low F-076. Preserve the actual failed scan results, remediation and exact-image retest at WP-010. Milestone and release checks, including REL-003, are unchanged.
 
 A package is done only when the PO records **Accepted** against an identifiable implementation revision after all applicable gates are satisfied. Code written, tests passing, a pull request opened or an image built are not equivalent to acceptance.
 
@@ -33,6 +35,12 @@ A package is done only when the PO records **Accepted** against an identifiable 
 | Deferred / Cancelled | PO, with human approval where required | Explicit change of delivery scope; not evidence of completion |
 
 One primary implementation package is active at a time by default. Before starting, DEV confirms the Ready state, dependencies, relevant ADRs, test oracles and scope. Before handing off, DEV completes the applicable checklist below and reports any missing evidence honestly. PO reviews the actual diff and artifacts, not just the DEV summary. Corrections require renewed verification of affected behaviour and a new review decision. Prior evidence is retained for audit.
+
+### Evidence during implementation (DEC-077)
+
+Use targeted tests while iterating and run the complete applicable checks at the consolidated review boundary. Preserve mandatory per-change, CI, security and release checks. Record any failure when observed and verify its correction. Link prior evidence once with its revision and scope. Explain why unchanged evidence still applies, recheck affected behaviour and run every required exact-revision check. Never count an earlier run as a new pass.
+
+A progress checkpoint records the revision, finished and remaining criteria, tests, blockers and next action. It neither requests acceptance nor replaces DOD-046–048. A partial review must identify the exact accepted subset and the remaining work.
 
 ## 3. Mandatory completion checklist
 
@@ -59,7 +67,7 @@ Use stable DoD identifiers in handoffs and reviews. These controls are not new p
 - [ ] **DOD-014 — Safe execution:** declarative custom checks only; bound regex and processing resources; no unauthorised scans, exploitation or takeover resource claiming; fixtures or authorised environments used.
 - [ ] **DOD-015 — Data protection:** RUF remains opt-in; restricted access, encryption, retention and deletion applied to relevant raw and derived data, evidence, exports and backups; synthetic test data used.
 - [ ] **DOD-016 — Auditability:** relevant actions generate attributable, timestamped and appropriately redacted audit events; approval and exception history retained; audit access controlled.
-- [ ] **DOD-017 — Threat review:** affected trust boundaries and abuse cases assessed; security regression tests executed; findings triaged and no release-blocking risk left unresolved.
+- [ ] **DOD-017 — Threat review:** affected trust boundaries and abuse cases assessed; security regression tests executed; findings triaged and no unresolved risk blocking this package under DEC-066. Track separate release risks through the release gate.
 - [ ] **DOD-018 — Deployment hardening:** least privilege, non-root where supported, minimal capabilities, private backend networks and no unrestricted Docker socket; only intended ports exposed.
 
 ### 3.3 Assessment and data integrity
@@ -99,13 +107,13 @@ Use stable DoD identifiers in handoffs and reviews. These controls are not new p
 - [ ] **DOD-042 — User experience:** relevant workflows usable, accessible and consistent; both light/dark themes and internationalisation-ready strings addressed; technical uncertainty and limitations visible.
 - [ ] **DOD-043 — Technical documentation:** affected architecture, ADRs, setup, configuration, integration permissions, network requirements, operations, troubleshooting and recovery documentation updated.
 - [ ] **DOD-044 — User and release documentation:** affected user-facing instructions, release notes/changelog and examples accurate; commands verified where executable; no undocumented breaking changes.
-- [ ] **DOD-045 — Traceability maintenance:** affected requirement, acceptance, backlog and decision references reconciled; PO owns governance changes, DEV owns technical documentation; risks and deviations recorded.
+- [ ] **DOD-045 — Traceability maintenance:** affected requirement, acceptance, backlog and decision references reconciled; PO maintains governance, `README.md` and `docs/installation/install-and-upgrade.md`. DEV maintains technical runbooks and `docs/THIRD_PARTY.md`. Check the inventory against actual dependency changes and record operator-facing impact in the handoff. Record risks and deviations.
 
 ### 3.7 Review and acceptance
 
 - [ ] **DOD-046 — Evidence handoff:** exact commit or identifiable working-tree diff, scope, commands/results, applicable DoD statuses, limitations, approvals and residual risks provided.
 - [ ] **DOD-047 — PO review:** actual diff and evidence reviewed; required independent expert review completed where warranted; review limitations disclosed; actionable findings resolved or formally handled by authorised decision.
-- [ ] **DOD-048 — Acceptance:** every applicable mandatory acceptance criterion satisfied; no unresolved release-blocking issue; PO records acceptance of exact revision and updates backlog, coordination and status records. DEV never self-accepts.
+- [ ] **DOD-048 — Acceptance:** every applicable mandatory acceptance criterion satisfied; no unresolved package blocker under DEC-066. PO records acceptance of exact revision and updates backlog, coordination and status records. DEV never self-accepts.
 
 ## 4. Applicability by change type
 

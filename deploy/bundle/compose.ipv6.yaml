@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Dual-stack overlay, enabled by aegisctl when AEGIS_IPV6=1: the proxy also publishes on an IPv6
+# address and holds the planned IPv6 edge address. The networks' IPv6 subnets (unique-local;
+# internal networks stay internal) are part of aegisctl's network plan (F-091 / DEC-071), not of
+# this file. Requires a Docker engine with IPv6 support (ip6tables enabled, the default since
+# Docker 27).
+services:
+  proxy:
+    ports:
+      - "[${AEGIS_HTTPS_BIND6:-::1}]:${AEGIS_HTTPS_PORT:-443}:443"
+    networks:
+      edge:
+        ipv6_address: ${AEGIS_PROXY_PEER6:?set by aegisctl}
+

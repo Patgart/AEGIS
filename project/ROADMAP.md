@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Planned baseline; no implementation or acceptance asserted |
+| Status | v0.1 delivery underway; milestone acceptance pending |
 | Owner | Product Owner (PO) |
 | Implementation | Developer (DEV) |
 | Location | `project/ROADMAP.md` |
@@ -16,7 +16,7 @@ This roadmap defines the sequence, dependencies and release gates for the approv
 
 AEGIS delivers enterprise-grade email and DNS security with homelab-grade deployment simplicity. The first usable product must balance DNS monitoring and email authentication analytics. Advanced features extend the same platform rather than introducing unnecessary services.
 
-- One active primary implementation work package at a time by default; PO review and planning may overlap DEV implementation.
+- One primary implementation package at a time by default. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
 - P0: foundational or release-blocking; P1: planned capability; P2: lower sequencing priority, not permission to omit a confirmed requirement.
 - No calendar dates or effort commitments until DEV estimates approved work packages against actual capacity. Progress is measured by accepted evidence, not elapsed time or generated code.
 - All milestones are planned. Initial delivery assignments are cumulative; later stages extend earlier capabilities without removing their acceptance obligations.
@@ -27,7 +27,7 @@ AEGIS delivers enterprise-grade email and DNS security with homelab-grade deploy
 
 | Milestone | Focus | Priority | Dependency | Status |
 |---|---|---|---|---|
-| v0.1 | Secure platform foundation | P0 | Repository bootstrap and architecture approval | Planned |
+| v0.1 | Secure platform foundation | P0 | Repository bootstrap and architecture approval | In progress |
 | v0.2 | Balanced email/DNS MVP | P0 | v0.1 | Planned |
 | v0.3 | Advanced email security | P1 | v0.2 | Planned |
 | v0.4 | DNS security and attack surface | P1 | v0.3; shared assessment and scope controls | Planned |
@@ -233,6 +233,7 @@ The numbered slices below are sequencing guidance, not a second backlog or appro
 - All confirmed requirements accepted or explicitly deferred by authorised change; no unresolved release-blocking issues.
 - All applicable NFR, SEC and TGT criteria have recorded evidence and approved thresholds.
 - Signed artifacts, signature verification, SBOM, source availability, documentation and recovery evidence complete.
+- F-018 closed through [WP-075](BACKLOG.md#wp-075--official-runtime-image-release-gate) with reviewed official-image evidence for the exact v1.0 candidate.
 - PO acceptance recorded; publication not assumed or performed by this roadmap.
 
 **Traceability:** 0 requirements assigned directly in REQUIREMENTS.md; see section 4. All applicable cross-cutting and earlier requirements remain binding.
@@ -324,16 +325,25 @@ A development milestone can be accepted without public publication. Do not prese
 
 ## 8. Prioritisation and change control
 
-PO maintains BACKLOG.md and selects the next smallest dependency-ready work package. DEV estimates complexity and reports blockers, test evidence and trade-offs. Prefer security and dependency blockers, then milestone-critical vertical slices, then operational improvements and lower-priority capabilities. Do not open unrelated future epics simply to increase visible activity.
+DEC-066 permits each package to proceed and be accepted independently while WP-002 is open. Verify the deployment behaviours actually used. Prioritise WP-004 operator integration and the remaining v0.1 implementation. Pause speculative discovery beyond WP-015 until v0.1 implementation is complete. WP-010 still requires WP-002 acceptance and passing candidate gates before v0.1 approval.
+
+PO maintains BACKLOG.md and selects the next smallest dependency-ready work package. Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Document disposition and follow-up for remaining Medium or Low findings, and retain applicable acceptance and release gates. DEV estimates complexity and reports blockers, test evidence and trade-offs. Prefer security and dependency blockers, then milestone-critical vertical slices, then operational improvements and lower-priority capabilities. Do not open unrelated future epics simply to increase visible activity.
 
 Changes to milestone assignments require the affected requirement IDs, rationale, risk, dependency impact, new acceptance conditions and decision reference. Update REQUIREMENTS.md, ROADMAP.md, BACKLOG.md and acceptance criteria consistently where appropriate; preserve historical decisions. Human owner approval is required for material scope, licence or risk changes. Do not silently drop P2 or optional-to-enable features from stable scope.
 
 ## 9. Current execution status and next action
 
-- Active milestone: v0.1 — planned. Preparatory discovery is authorised.
-- Active work package: WP-001 (Proposed, discovery authorised). WP-002 depends on WP-001 acceptance.
-- Next DEV action: acknowledge COORD-20261214-PO-001 and submit compatibility, licensing, trust-boundary and CI evidence for PO review.
-- Next PO action: review the DEV proposal and applicable ADRs before setting WP-001 implementation Ready. DEC-026 is approved by the human project owner.
-- Implementation blockers: DEV discovery evidence, DEC-027 and the applicable ADRs. Runtime evidence requires an authorised runner with access to the relevant tooling.
+- Active milestone: v0.1 — implementation in progress.
+- WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-003 shell/API and WP-002 deployment functionality independently accepted at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067.
+- 25 December 2026 under [PO-009](AGENT_COORDINATION.md#coord-20261225-po-009--isolated-session-acceptance). WP-004 isolated session storage accepted, F-097 closed. Next prove installer-managed invalidation before identity activation. WP-004–010 remain open for v0.1. No release approval.
+- 25 December 2026 under [PO-007](AGENT_COORDINATION.md#coord-20261225-po-007--session-proof-review). DEC-075 approves WP-004 isolated session adoption. F-097 and integrated invalidation remain open. No product activation. WP-001–003 accepted in scope. v0.1 still requires operator access, remaining foundation packages and WP-010 candidate evidence.
+- 25 December 2026 under [PO-005](AGENT_COORDINATION.md#coord-20261225-po-005--isolated-identity-review). WP-004 fixture evidence reviewed. Changes Requested on session storage and draft parity. No product route, contract lock or new issuance. WP-010 retains backup, recovery and image checks. WP-075 survey refreshed without a passing candidate.
+- Earlier on 25 December 2026 under [PO-003](AGENT_COORDINATION.md#coord-20261225-po-003--edge-replacement-acceptance). WP-004 O1 proxy and installer prerequisite accepted. DEV advances to isolated identity runtime and contract verification. Product exposure, recovery, migration and the revision 6 lock remain gated. WP-010 retains application scans, WP-075 retains official image qualification. No milestone approval.
+- Earlier on 25 December 2026 under [PO-001](AGENT_COORDINATION.md#coord-20261225-po-001--network-transition-review). WP-004 O1 Changes Requested. Readiness test corrected. One applicable High prevents new issuance. DEV corrects late container handling and network reconciliation instructions. WP-010 retains candidate checks. No milestone approval.
+- 24 December 2026 under [PO-012](AGENT_COORDINATION.md#coord-20261224-po-012--provenance-and-recovery-review). WP-004 recovery evidence accepted for the current installer. DEV PO-013 implements DEC-071 and repeats recovery on the changed network lifecycle. F-091 High and F-093 Medium remain open. No new issuance or release approval.
+- Earlier on 24 December 2026 under [PO-010](AGENT_COORDINATION.md#coord-20261224-po-010--network-correction-review). WP-004 remains v0.1. F-092 closed, F-091 High prevents new issuance. DEV corrects network attribution and readiness verification under PO-011. WP-010 retains release evidence. No milestone approval.
+- Earlier on 24 December 2026 under [PO-008](AGENT_COORDINATION.md#coord-20261224-po-008--edge-and-job-review). WP-004 O1 Changes Requested. DEV corrects network ownership and topology validation before further integration. F-091 blocks new issuance. WP-015 offline corrections closed, runtime gated on WP-014. No milestone approval.
+- Earlier on 24 December 2026 under [PO-005](AGENT_COORDINATION.md#coord-20261224-po-005--foundation-acceptance-and-job-review). WP-004 proxy integration only is Ready. F-086–088 closed in models. WP-015 corrections retained, no WP-016 discovery. F-076 Low, O1, recovery, SC-19, exact-image scans, signing and v0.1 acceptance outstanding. WP-075 survey completed on 23 December without a passing candidate.
+- Outstanding verification: integrate the accepted WP-001 tree via a reviewed main-target candidate. The v0.1 milestone and release gates remain outstanding.
 
 This roadmap sets delivery order and release conditions. It does not create GitHub issues, commit code, assign calendar dates or assert completed implementation.

@@ -1,0 +1,17 @@
+# python3 -I -B deploy/tests/f064-readiness-test.py --legacy (2026-12-24T20:40:01Z)
+FAIL R1 both workers down, recover in turn: pass after 2 requests
+     readiness changes: 2 to not-ready, 1 recoveries, 3 events in total
+FAIL R2 delayed recovery of the outage worker: pass after 4 requests
+     readiness changes: 1 to not-ready, 0 recoveries, 2 events in total
+FAIL R3 missing recovery within bound: fails after 6
+     readiness changes: 1 to not-ready, 0 recoveries, 2 events in total
+FAIL R4 no outage logged: fails
+     readiness changes: 0 to not-ready, 0 recoveries, 1 events in total
+PASS R5 job 159640625898 log: check fails
+     readiness changes: 1 to not-ready, 0 recoveries, 3 events in total
+PASS R6 recovered but wrong reason class: fails
+     readiness changes: 1 to not-ready, 1 recoveries, 2 events in total
+FAIL R7 three recoveries exceed the limit of two: fails
+     readiness changes: 3 to not-ready, 1 recoveries, 4 events in total
+f064 readiness evidence: 2/7 FAIL
+exit=1

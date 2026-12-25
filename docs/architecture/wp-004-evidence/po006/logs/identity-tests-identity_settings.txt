@@ -1,0 +1,8 @@
+SKIPPED [1] identity_tests/test_session_storage.py:116: digest store profile only
+SKIPPED [1] identity_tests/test_session_storage.py:161: digest store profile only
+SKIPPED [1] identity_tests/test_session_storage.py:182: digest store profile only
+SKIPPED [1] identity_tests/test_session_storage.py:201: digest store profile only
+SKIPPED [1] identity_tests/test_session_storage.py:220: digest store profile only
+SKIPPED [1] identity_tests/test_session_storage.py:237: digest store profile only
+SKIPPED [1] identity_tests/test_session_storage.py:258: digest store profile only
+591 passed, 7 skipped in 239.27s (0:03:59)

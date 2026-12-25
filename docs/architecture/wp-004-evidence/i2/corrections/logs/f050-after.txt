@@ -1,0 +1,13 @@
+# F-050 AFTER at 392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019: identity_tests/test_admission_contention.py with the fix
+# PostgreSQL 18.7 (Compose pin, disposable container), Python 3.14.6, K1 environment
+# command: uv run --locked --no-sync pytest -q -p no:cacheprovider identity_tests/test_admission_contention.py --ds=apidev.identity_settings -rA --tb=line
+PASSED identity_tests/test_admission_contention.py::test_last_budget_slot_is_not_split_into_the_overflow_key[address]
+PASSED identity_tests/test_admission_contention.py::test_last_budget_slot_is_not_split_into_the_overflow_key[unknown-name]
+PASSED identity_tests/test_admission_contention.py::test_budget_to_spare_charges_one_unit_per_new_key[address]
+PASSED identity_tests/test_admission_contention.py::test_budget_to_spare_charges_one_unit_per_new_key[unknown-name]
+PASSED identity_tests/test_admission_contention.py::test_spent_budget_still_uses_the_overflow_key_once[address]
+PASSED identity_tests/test_admission_contention.py::test_spent_budget_still_uses_the_overflow_key_once[unknown-name]
+PASSED identity_tests/test_admission_contention.py::test_http_answers_429_with_retry_after_once_the_contended_address_is_spent
+PASSED identity_tests/test_admission_contention.py::test_http_answers_429_once_the_contended_unknown_name_is_spent
+PASSED identity_tests/test_admission_contention.py::test_existing_accounts_keep_their_own_key_when_budget_and_overflow_are_spent
+9 passed in 2.89s

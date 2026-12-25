@@ -1,0 +1,55 @@
+PASS exit 0 (expected 0)
+principal uid=10001 gid=10001 euid=10001
+cryptography 51.0.1; wheel tags ['cp311-abi3-manylinux_2_34_x86_64']; bundled OpenSSL 4.1.1 1 Dec 2026; machine x86_64
+distribution cryptography 51.0.1: licence Apache-2.0 OR BSD-3-Clause; licence/notice files ['cryptography-51.0.1.dist-info/licenses/LICENSE', 'cryptography-51.0.1.dist-info/licenses/LICENSE.APACHE', 'cryptography-51.0.1.dist-info/licenses/LICENSE.BSD']
+distribution cffi 2.1.1: licence MIT-0; licence/notice files ['cffi-2.1.1.dist-info/licenses/LICENSE']
+distribution pycparser 3.12: licence BSD-3-Clause; licence/notice files ['pycparser-3.12.dist-info/licenses/LICENSE']
+native modules in cryptography: ['cryptography/hazmat/bindings/_rust.abi3.so']
+PASS runs as the non-root product principal
+PASS binary wheel (no local build)
+PASS exit 0 (expected 0)
+PASS key file created 0600 by the runtime principal: 0o600 uid 10001
+PASS ring directory 0700
+PASS exit 0 (expected 0)
+PASS sealed 20 secrets with key 7545ca4df157dd60
+PASS exit 0 (expected 0)
+PASS opened 20/20 secrets: keys in ring ['7545ca4df157dd60'], keys referenced ['7545ca4df157dd60']
+PASS exit 0 (expected 0)
+PASS rotation added a key and made it current: 7545ca4df157dd60 -> c617613705939f96
+PASS exit 0 (expected 0)
+PASS sealed 5 secrets with key c617613705939f96
+PASS exit 0 (expected 0)
+PASS opened 25/25 secrets: keys in ring ['7545ca4df157dd60', 'c617613705939f96'], keys referenced ['7545ca4df157dd60', 'c617613705939f96']
+PASS exit 0 (expected 0)
+PASS rewrapped every secret to the current key
+PASS exit 0 (expected 0)
+PASS retired unreferenced keys: removed ['7545ca4df157dd60']
+PASS exit 0 (expected 0)
+PASS opened 25/25 secrets: keys in ring ['c617613705939f96'], keys referenced ['c617613705939f96']
+PASS exit 0 (expected 0)
+PASS opened 25/25 secrets: keys in ring ['7545ca4df157dd60', 'c617613705939f96'], keys referenced ['7545ca4df157dd60', 'c617613705939f96']
+PASS exit 0 (expected 0)
+FAIL-CLOSED key ring unavailable: FileNotFoundError
+PASS exit 3 (expected 3)
+rows refused by error type: {'KeyError': 20}
+FAIL-CLOSED 20 of 25 rows did not open
+PASS exit 3 (expected 3)
+FAIL-CLOSED key ring unavailable: PermissionError
+PASS exit 3 (expected 3)
+PASS exit 0 (expected 0)
+NAME                     VERSION                            TYPE                     
+cffi                     2.1.1                              python                   
+cryptography             51.0.1                             python                   
+libssl3t64               3.5.10-1~deb13u1                   deb                      
+openssl                  3.5.10-1~deb13u1                   deb                      
+openssl-provider-legacy  3.5.10-1~deb13u1                   deb                      
+pycparser                3.12                               python                   
+cryptography components: [('cryptography', '51.0.1', 'pkg:pypi/cryptography@51.0.1')]
+openssl/libssl components: [('libssl3t64', '3.5.10-1~deb13u1', ['/var/lib/dpkg/status']), ('openssl', '3.5.10-1~deb13u1', ['/var/lib/dpkg/status']), ('openssl-provider-legacy', '3.5.10-1~deb13u1', ['/var/lib/dpkg/status']), ('/etc/ssl/openssl.cnf', None, []), ('/usr/bin/openssl', None, []), ('/usr/lib/x86_64-linux-gnu/libssl.so.3', None, []), ('/usr/share/doc/libssl3t64/copyright', None, []), ('/usr/share/doc/openssl-provider-legacy/copyright', None, []), ('/usr/share/doc/openssl/copyright', None, []), ('/var/lib/dpkg/info/libssl3t64:amd64.md5sums', None, []), ('/var/lib/dpkg/info/openssl-provider-legacy.list', None, []), ('/var/lib/dpkg/info/openssl-provider-legacy.md5sums', None, []), ('/var/lib/dpkg/info/openssl.conffiles', None, []), ('/var/lib/dpkg/info/openssl.list', None, []), ('/var/lib/dpkg/info/openssl.md5sums', None, []), ('/var/lib/dpkg/info/openssl.postinst', None, [])]
+VISIBILITY: bundled OpenSSL NOT catalogued by Syft (only the Debian libssl of the base, if any, is listed)
+PASS OpenSSL inventory fragment written: openssl 4.1.1 at /opt/k1/lib/python3.14/site-packages/cryptography/hazmat/bindings/_rust.abi3.so
+PASS exit 0 (expected 0)
+inventory component: openssl 4.1.1 pkg:generic/openssl@4.1.1 cpe:2.3:a:openssl:openssl:4.1.1:*:*:*:*:*:*:*
+NOT RUN: scanner produced no result
+NOT RUN: no scan result (the vulnerability database could not be loaded)
+Local run on the DEV container (linux/amd64). Steps C and D (Grype scan, policy gate) NOT RUN locally: the vulnerability database host is blocked in this environment; they run in CI job k1-image-probe.

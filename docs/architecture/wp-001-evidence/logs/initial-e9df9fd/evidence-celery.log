@@ -1,0 +1,395 @@
+2026-12-14T11:03:57Z
+## T1 basic enqueue/consume 50 jobs
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-329b40be49e9 Creating 
+ Container aegisprobe-app-run-329b40be49e9 Created 
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/virtual/base.py", line 961, in create_channel
+    return self._avail_channels.pop()
+           ~~~~~~~~~~~~~~~~~~~~~~~~^^
+IndexError: pop from empty list
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 535, in _reraise_as_library_errors
+    yield
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 522, in _ensure_connection
+    return retry_over_time(
+        self._connection_factory, self.recoverable_connection_errors,
+    ...<2 lines>...
+        callback, timeout=timeout
+    )
+  File "/usr/local/lib/python3.14/site-packages/kombu/utils/functional.py", line 331, in retry_over_time
+    return fun(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 1034, in _connection_factory
+    self._connection = self._establish_connection()
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 956, in _establish_connection
+    conn = self.transport.establish_connection()
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/virtual/base.py", line 985, in establish_connection
+    self._avail_channels.append(self.create_channel(self))
+                                ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/virtual/base.py", line 963, in create_channel
+    channel = self.Channel(connection)
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/redis.py", line 1201, in __init__
+    self.client.ping()
+    ~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/commands/core.py", line 2118, in ping
+    return self.execute_command("PING", **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/client.py", line 957, in execute_command
+    return self._execute_command(*args, **options)
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/client.py", line 963, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/utils.py", line 377, in wrapper
+    return func(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 4361, in get_connection
+    self.ensure_connection(connection)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 4378, in ensure_connection
+    connection.connect()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1287, in connect
+    self.retry.call_with_retry(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        lambda: self.connect_check_health(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        lambda error: self.disconnect(error),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/retry.py", line 142, in call_with_retry
+    return do()
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1288, in <lambda>
+    lambda: self.connect_check_health(
+            ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        check_health=True, retry_socket_connect=False
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ),
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1349, in connect_check_health
+    self.on_connect_check_health(check_health=check_health)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1515, in on_connect_check_health
+    self.send_command("HELLO", self.protocol, check_health=check_health)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1723, in send_command
+    self.send_packed_command(
+    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        self._command_packer.pack(*args),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        check_health=kwargs.get("check_health", True),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1686, in send_packed_command
+    self.check_health()
+    ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1674, in check_health
+    self.retry.call_with_retry(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self._send_ping,
+        ^^^^^^^^^^^^^^^^
+        self._ping_failed,
+        ^^^^^^^^^^^^^^^^^^
+        with_failure_count=True,
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/retry.py", line 142, in call_with_retry
+    return do()
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1662, in _send_ping
+    if str_if_bytes(self.read_response()) != "PONG":
+                    ~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1817, in read_response
+    raise response
+redis.exceptions.ResponseError: DENIED Running in protected mode because protected mode is enabled and no password is set for the default user. In this mode connections are only accepted from the loopback interface. If you want to connect from external computers, you may adopt one of the following solutions: 1) Just disable protected mode sending the command 'CONFIG SET protected-mode no' from the loopback interface by connecting from the same host the server is running, however MAKE SURE it's not publicly accessible from internet if you do so. Use CONFIG REWRITE to make this change permanent. 2) Alternatively you can just disable the protected mode by editing the configuration file, and setting the protected mode option to 'no', and then restarting the server. 3) If you started the server manually just for testing, restart it with the '--protected-mode no' option. 4) Set up an authentication password for the default user. NOTE: You only need to do one of the above things in order for the server to start accepting connections from the outside.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/enqueue.py", line 6, in <module>
+    k=f"{prefix}-{i}"; ProbeJob.objects.get_or_create(key=k); run_job.delay(k, sleep)
+                                                              ~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/task.py", line 585, in delay
+    return self.apply_async(args, kwargs)
+           ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/task.py", line 756, in apply_async
+    return app.send_task(
+           ~~~~~~~~~~~~~^
+        self.name, args, kwargs, task_id=task_id, producer=producer,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        **options
+        ^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/base.py", line 1214, in send_task
+    amqp.send_task_message(P, name, message, **options)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/amqp.py", line 661, in send_task_message
+    ret = producer.publish(body, **publish_kwargs)
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 352, in publish
+    return _publish(
+        body, priority, content_type, content_encoding,
+        headers, properties, routing_key, mandatory, immediate,
+        exchange_name, declare, timeout, confirm_timeout, retry, retry_policy
+    )
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 632, in _ensured
+    return fun(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 362, in _publish
+    channel = self.channel
+              ^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 392, in _get_channel
+    channel = self._channel = channel()
+                              ~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/utils/functional.py", line 35, in __call__
+    value = self.__value__ = self.__contract__()
+                             ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 408, in <lambda>
+    channel = ChannelPromise(lambda: connection.default_channel)
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 1053, in default_channel
+    self._ensure_connection(**conn_opts)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 521, in _ensure_connection
+    with ctx():
+         ~~~^^
+  File "/usr/local/lib/python3.14/contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 539, in _reraise_as_library_errors
+    raise ConnectionError(str(exc)) from exc
+kombu.exceptions.OperationalError: DENIED Running in protected mode because protected mode is enabled and no password is set for the default user. In this mode connections are only accepted from the loopback interface. If you want to connect from external computers, you may adopt one of the following solutions: 1) Just disable protected mode sending the command 'CONFIG SET protected-mode no' from the loopback interface by connecting from the same host the server is running, however MAKE SURE it's not publicly accessible from internet if you do so. Use CONFIG REWRITE to make this change permanent. 2) Alternatively you can just disable the protected mode by editing the configuration file, and setting the protected mode option to 'no', and then restarting the server. 3) If you started the server manually just for testing, restart it with the '--protected-mode no' option. 4) Set up an authentication password for the default user. NOTE: You only need to do one of the above things in order for the server to start accepting connections from the outside.
+
+[{'state': 'queued', 'attempts': 0, 'n': 1}]
+## T2 duplicate delivery idempotency: re-enqueue same 50 keys
+ Container aegisprobe-db-1 Running 
+ Container aegisprobe-broker-1 Running 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-app-run-2b5658716f52 Creating 
+ Container aegisprobe-app-run-2b5658716f52 Created 
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/virtual/base.py", line 961, in create_channel
+    return self._avail_channels.pop()
+           ~~~~~~~~~~~~~~~~~~~~~~~~^^
+IndexError: pop from empty list
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 535, in _reraise_as_library_errors
+    yield
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 522, in _ensure_connection
+    return retry_over_time(
+        self._connection_factory, self.recoverable_connection_errors,
+    ...<2 lines>...
+        callback, timeout=timeout
+    )
+  File "/usr/local/lib/python3.14/site-packages/kombu/utils/functional.py", line 331, in retry_over_time
+    return fun(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 1034, in _connection_factory
+    self._connection = self._establish_connection()
+                       ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 956, in _establish_connection
+    conn = self.transport.establish_connection()
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/virtual/base.py", line 985, in establish_connection
+    self._avail_channels.append(self.create_channel(self))
+                                ~~~~~~~~~~~~~~~~~~~^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/virtual/base.py", line 963, in create_channel
+    channel = self.Channel(connection)
+  File "/usr/local/lib/python3.14/site-packages/kombu/transport/redis.py", line 1201, in __init__
+    self.client.ping()
+    ~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/commands/core.py", line 2118, in ping
+    return self.execute_command("PING", **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/client.py", line 957, in execute_command
+    return self._execute_command(*args, **options)
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/client.py", line 963, in _execute_command
+    conn = self.connection or pool.get_connection()
+                              ~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/utils.py", line 377, in wrapper
+    return func(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 4361, in get_connection
+    self.ensure_connection(connection)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 4378, in ensure_connection
+    connection.connect()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1287, in connect
+    self.retry.call_with_retry(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        lambda: self.connect_check_health(
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        lambda error: self.disconnect(error),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/retry.py", line 142, in call_with_retry
+    return do()
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1288, in <lambda>
+    lambda: self.connect_check_health(
+            ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        check_health=True, retry_socket_connect=False
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ),
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1349, in connect_check_health
+    self.on_connect_check_health(check_health=check_health)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1515, in on_connect_check_health
+    self.send_command("HELLO", self.protocol, check_health=check_health)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1723, in send_command
+    self.send_packed_command(
+    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        self._command_packer.pack(*args),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        check_health=kwargs.get("check_health", True),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1686, in send_packed_command
+    self.check_health()
+    ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1674, in check_health
+    self.retry.call_with_retry(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self._send_ping,
+        ^^^^^^^^^^^^^^^^
+        self._ping_failed,
+        ^^^^^^^^^^^^^^^^^^
+        with_failure_count=True,
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/redis/retry.py", line 142, in call_with_retry
+    return do()
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1662, in _send_ping
+    if str_if_bytes(self.read_response()) != "PONG":
+                    ~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/redis/connection.py", line 1817, in read_response
+    raise response
+redis.exceptions.ResponseError: DENIED Running in protected mode because protected mode is enabled and no password is set for the default user. In this mode connections are only accepted from the loopback interface. If you want to connect from external computers, you may adopt one of the following solutions: 1) Just disable protected mode sending the command 'CONFIG SET protected-mode no' from the loopback interface by connecting from the same host the server is running, however MAKE SURE it's not publicly accessible from internet if you do so. Use CONFIG REWRITE to make this change permanent. 2) Alternatively you can just disable the protected mode by editing the configuration file, and setting the protected mode option to 'no', and then restarting the server. 3) If you started the server manually just for testing, restart it with the '--protected-mode no' option. 4) Set up an authentication password for the default user. NOTE: You only need to do one of the above things in order for the server to start accepting connections from the outside.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/enqueue.py", line 6, in <module>
+    k=f"{prefix}-{i}"; ProbeJob.objects.get_or_create(key=k); run_job.delay(k, sleep)
+                                                              ~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/task.py", line 585, in delay
+    return self.apply_async(args, kwargs)
+           ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/task.py", line 756, in apply_async
+    return app.send_task(
+           ~~~~~~~~~~~~~^
+        self.name, args, kwargs, task_id=task_id, producer=producer,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        **options
+        ^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/base.py", line 1214, in send_task
+    amqp.send_task_message(P, name, message, **options)
+    ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/celery/app/amqp.py", line 661, in send_task_message
+    ret = producer.publish(body, **publish_kwargs)
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 352, in publish
+    return _publish(
+        body, priority, content_type, content_encoding,
+        headers, properties, routing_key, mandatory, immediate,
+        exchange_name, declare, timeout, confirm_timeout, retry, retry_policy
+    )
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 632, in _ensured
+    return fun(*args, **kwargs)
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 362, in _publish
+    channel = self.channel
+              ^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 392, in _get_channel
+    channel = self._channel = channel()
+                              ~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/utils/functional.py", line 35, in __call__
+    value = self.__value__ = self.__contract__()
+                             ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/messaging.py", line 408, in <lambda>
+    channel = ChannelPromise(lambda: connection.default_channel)
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 1053, in default_channel
+    self._ensure_connection(**conn_opts)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 521, in _ensure_connection
+    with ctx():
+         ~~~^^
+  File "/usr/local/lib/python3.14/contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "/usr/local/lib/python3.14/site-packages/kombu/connection.py", line 539, in _reraise_as_library_errors
+    raise ConnectionError(str(exc)) from exc
+kombu.exceptions.OperationalError: DENIED Running in protected mode because protected mode is enabled and no password is set for the default user. In this mode connections are only accepted from the loopback interface. If you want to connect from external computers, you may adopt one of the following solutions: 1) Just disable protected mode sending the command 'CONFIG SET protected-mode no' from the loopback interface by connecting from the same host the server is running, however MAKE SURE it's not publicly accessible from internet if you do so. Use CONFIG REWRITE to make this change permanent. 2) Alternatively you can just disable the protected mode by editing the configuration file, and setting the protected mode option to 'no', and then restarting the server. 3) If you started the server manually just for testing, restart it with the '--protected-mode no' option. 4) Set up an authentication password for the default user. NOTE: You only need to do one of the above things in order for the server to start accepting connections from the outside.
+
+[{'state': 'queued', 'attempts': 0, 'n': 1}]
+already-done log lines: 0
+## Broker auth: unauthenticated client rejected?
+NOAUTH Authentication required.
+
+NOAUTH Authentication required.
+
+## T1 basic enqueue/consume 50 jobs (re-run with auth)
+enqueued 50
+[{'state': 'done', 'attempts': 1, 'n': 50}]
+## T2 duplicate delivery idempotency: re-enqueue same 50 keys
+enqueued 50
+[{'state': 'done', 'attempts': 1, 'n': 50}]
+already-done results: 50
+## T3 worker SIGKILL mid-task, acks_late, visibility_timeout=15s, task sleep=25s
+11:05:04
+enqueued 2
+before kill: [{'state': 'running', 'attempts': 1, 'n': 2}]
+11:05:12
+unacked after kill: 2
+11:06:13
+after restart+60s: [{'state': 'running', 'attempts': 1, 'n': 2}]
+unacked now: 2
+11:07:49
+after restart+150s: [{'state': 'done', 'attempts': 2, 'n': 2}]
+unacked now: 0
+## T4 broker restart with queued messages (AOF appendonly yes, appendfsync default everysec)
+enqueued 20
+queued before broker restart: 20
+queued after broker restart: 20
+[{'state': 'done', 'attempts': 1, 'n': 20}]
+## T5 broker data loss (volume wiped) -> DB job records remain authoritative
+enqueued 10
+OK
+after broker flush: [{'state': 'queued', 'attempts': 0, 'n': 10}]
+## T6 celery beat (default PersistentScheduler) on read-only fs with tmpfs schedule file
+## T7 idle memory (docker stats, no load)
+aegisprobe-worker-1 142.1MiB / 15.71GiB 0.13%
+aegisprobe-app-1 108.6MiB / 15.71GiB 0.01%
+aegisprobe-broker-1 4.848MiB / 15.71GiB 0.24%
+aegisprobe-db-1 56.77MiB / 15.71GiB 0.01%
+ Container aegisprobe-broker-1 Waiting 
+ Container aegisprobe-db-1 Waiting 
+ Container aegisprobe-db-1 Healthy 
+ Container aegisprobe-broker-1 Healthy 
+ Container aegisprobe-app-run-1f89767dda32 Creating 
+ Container aegisprobe-app-run-1f89767dda32 Created 
+[2026-12-14 05:09:02,247: INFO/MainProcess] beat: Starting...
+exit=124

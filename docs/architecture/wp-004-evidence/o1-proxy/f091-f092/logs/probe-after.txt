@@ -1,0 +1,29 @@
+# edge-ownership-probe.py against this checkout's installer, 2026-12-24T18:38:39Z
+PASS EO-1 F-091 foreign unlabelled aegis_edge: refused, nothing removed
+     taken=('Refused', 'edge collision check: Docker network aegis_edge (8aff414df567) cannot be attributed to this installation: its Compose labels do not name this project and network. Nothing was changed; see the operator guide, edge network ownership') settle=Refused mutations=[]
+PASS EO-2 same name and labels, other installation's stopped containers: refused, untouched
+     settle=Refused mutations=[]
+PASS EO-3 legacy own network: attributed by its containers, removed with them; neighbour untouched
+     settle=ok mutations=['docker rm 80fb66226017a156038535fbd59ac991b2e544c3fe3f42450104b02ebf2884ab b3257390906ecb7529b508516571d041699b6d0af5225bfa78110715e380f794', 'docker network rm 8aff414df5677babd167c87c27c946bf827c605afc7b23c3ef12ab99fde4d98f']
+PASS EO-3b removals name immutable IDs
+     mutations=['docker rm 80fb66226017a156038535fbd59ac991b2e544c3fe3f42450104b02ebf2884ab b3257390906ecb7529b508516571d041699b6d0af5225bfa78110715e380f794', 'docker network rm 8aff414df5677babd167c87c27c946bf827c605afc7b23c3ef12ab99fde4d98f']
+PASS EO-4 a running container outside the installation uses it: refused
+     settle=Refused taken=Refused mutations=[]
+PASS EO-5 recorded ID differs from the live network: refused
+     settle=Refused mutations=[]
+PASS EO-6 own recorded network equal to the plan: kept, not a collision
+     settle=ok taken=('ok', [])
+PASS EO-7 bundle first plus operator overlay: own; overlay first: refused
+     own=ok overlay-first=Refused
+PASS EA-1 F-092 effective app without edge attachment refused (IPv4)
+     valid=[] app=['service app is not attached to the edge network'] proxy=['service proxy is not attached to the edge network', 'proxy edge address differs from the plan']
+PASS EA-2 F-092 effective app without edge attachment refused (dual stack)
+     valid=[] app=['service app is not attached to the edge network'] proxy=['service proxy is not attached to the edge network', 'proxy edge address differs from the plan']
+PASS EL-wrong-network F-092 live app membership (wrong-network)
+     live=('ok', ['running app is not attached to edge network aegis_edge (8aff414df567)'])
+PASS EL-detached F-092 live app membership (detached)
+     live=('ok', ['running app is not attached to edge network aegis_edge (8aff414df567)'])
+PASS EL-valid F-092 live app membership (valid)
+     live=('ok', [])
+edge ownership probe: 13/13 PASS
+exit=0

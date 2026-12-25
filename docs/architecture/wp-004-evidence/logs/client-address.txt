@@ -1,0 +1,24 @@
+== integrated mode (Caddy is the public endpoint)
+PASS I1 plain request                                           client=172.31.250.30  want=172.31.250.30  got=172.31.250.30
+     upstream saw: {"peer": "172.31.251.2", "x_aegis_client_ip": ["172.31.250.30"], "x_forwarded_for": ["172.31.250.30"]}
+PASS I2 spoofed XFF, X-Aegis-Client-Ip, Forwarded               client=172.31.250.30  want=172.31.250.30  got=172.31.250.30
+     upstream saw: {"peer": "172.31.251.2", "x_aegis_client_ip": ["172.31.250.30"], "x_forwarded_for": ["172.31.250.30"]}
+== relay mode, proposed (trusted_proxies = operator proxy /32, strict)
+PASS R1 via operator proxy                                      client=172.31.250.30  want=172.31.250.30  got=172.31.250.30
+     upstream saw: {"peer": "172.31.251.3", "x_aegis_client_ip": ["172.31.250.30"], "x_forwarded_for": ["172.31.250.30, 172.31.250.10"]}
+PASS R2 via operator proxy, spoofed headers                     client=172.31.250.30  want=172.31.250.30  got=172.31.250.30
+     upstream saw: {"peer": "172.31.251.3", "x_aegis_client_ip": ["172.31.250.30"], "x_forwarded_for": ["203.0.113.7, 172.31.250.30, 172.31.250.10"]}
+PASS R3 direct with operator client cert (not trusted source)   client=172.31.250.31  want=172.31.250.31  got=172.31.250.31
+     upstream saw: {"peer": "172.31.251.3", "x_aegis_client_ip": ["172.31.250.31"], "x_forwarded_for": ["172.31.250.31"]}
+PASS R4 direct without client certificate                       client=172.31.250.31  want=TLS-FAIL       got=TLS-FAIL(curl 56)
+PASS R5 direct with rogue client certificate                    client=172.31.250.31  want=TLS-FAIL       got=TLS-FAIL(curl 56)
+PASS R6 from trusted source address, spoofed XFF, no cert       client=172.31.250.10  want=TLS-FAIL       got=TLS-FAIL(curl 56)
+== controls (expected to show the hazards the design avoids)
+PASS C1 relay WITHOUT strict: left-most spoofed value wins      client=172.31.250.30  want=203.0.113.7    got=203.0.113.7
+     upstream saw: {"peer": "172.31.251.4", "x_aegis_client_ip": ["203.0.113.7"], "x_forwarded_for": ["203.0.113.7, 172.31.250.30, 172.31.250.10"]}
+PASS C2 current relay (no trusted_proxies): every client = proxy client=172.31.250.30  want=172.31.250.10  got=172.31.250.10
+     upstream saw: {"peer": "172.31.251.6", "x_aegis_client_ip": ["172.31.250.10"], "x_forwarded_for": ["172.31.250.10"]}
+PASS C3 current relay, second client shares the address         client=172.31.250.32  want=172.31.250.10  got=172.31.250.10
+     upstream saw: {"peer": "172.31.251.6", "x_aegis_client_ip": ["172.31.250.10"], "x_forwarded_for": ["172.31.250.10"]}
+caddy: v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=  nginx: nginx version: nginx/1.29.8
+client address probe: PASS

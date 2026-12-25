@@ -1,0 +1,11 @@
+age v1.4.0; uid 10001; network namespace without interfaces expected
+PASS A1 two recipients: each identity alone decrypts exactly; a third cannot: encrypt=0 operator=(0, True) recovery=(0, True) stranger exit=1
+  8 MiB: encrypt exit/peak KiB (0, 15884), decrypt (0, 15700), round trip True, ciphertext overhead 5248 bytes
+  256 MiB: encrypt exit/peak KiB (0, 15776), decrypt (0, 15828), round trip True, ciphertext overhead 68736 bytes
+PASS A2 bounded memory: peak RSS below 64 MiB and not growing with a 32x larger input: 8 MiB peaks enc/dec 15884/15700 KiB; 256 MiB peaks 15776/15828 KiB
+PASS A3 tampering refused with a non-zero exit: flipped byte in the payload: exit 1, complete plaintext False (age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tam); truncated by one chunk: exit 1, complete plaintext False (age: error: unexpected EOF); truncated by one byte: exit 1, complete plaintext False (age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tam); appended byte: exit 1, complete plaintext True (age: error: trailing data after end of encrypted file); swapped first two chunks: exit 1, complete plaintext False (age: error: failed to decrypt and authenticate payload chunk, file may be corrupted or tam); modified header MAC: exit 1, complete plaintext False (age: error: bad header MAC)
+  OBSERVATION: output written before the refusal is complete plaintext for: ['appended byte']; partial plaintext may exist for the others. Integration rule: decrypt into a private temporary file and use it only after exit 0.
+PASS A4 decryption proves no origin; the protected operator record's digest does: forged archive encrypt=0 decrypt=0 (accepted by age); digest matches the record: genuine=True forged=False
+PASS A5 header inspection without an identity (no plaintext): exit=0 keys=['armor', 'postquantum', 'sizes', 'stanza_types', 'version'] {"version": "age-encryption.org/v1", "postquantum": "yes", "armor": false, "stanza_types": ["mlkem768x25519", "mlkem768x25519"], "sizes": {"header": 3184, "armor": 0, "overhead": 2064, "min_payload": 8388608, "max_payload": 8388608, "min_pa
+PASS A6 recovery with the binary and the off-host identity only (empty environment): exit=0 plaintext digest matches=True
+E1 age probe: PASS (6/6)

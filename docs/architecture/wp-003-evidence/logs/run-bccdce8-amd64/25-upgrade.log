@@ -1,0 +1,202 @@
+### 25-upgrade — started 2026-12-19T18:29:52Z
+# Upgrades: stop writers, capture the bound record and verified backup, migrate first, cut over
+# database container before the update (the backup is captured under it): d6f02f8e4ae17b8f541854a90482ea0593abe1d68da3803df549e6f27fe9f3f3 sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+--- [2026-12-19T18:29:52Z] $ ctl update f1
+[aegisctl 2026-12-19T18:29:52Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38: stopping-writers
+ Container aegistest04ef2b0d79fd-app-1  Stopping
+ Container aegistest04ef2b0d79fd-app-1  Stopped
+[aegisctl 2026-12-19T18:29:53Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38: capturing
+[aegisctl 2026-12-19T18:29:55Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38: captured
+[aegisctl 2026-12-19T18:29:55Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38: migrating
+ Container aegistest04ef2b0d79fd-db-1  Recreate
+ Container aegistest04ef2b0d79fd-db-1  Recreated
+ Container aegistest04ef2b0d79fd-db-1  Starting
+ Container aegistest04ef2b0d79fd-db-1  Started
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_core
+Running migrations:
+  Applying fx_core.0001_initial... OK
+integrity recorded fx_core.0001_initial 2a2ac284c3e7
+migration lock released
+[aegisctl 2026-12-19T18:29:59Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38: finalizing
+ Container aegistest04ef2b0d79fd-db-1  Running
+ Container aegistest04ef2b0d79fd-db-1  Waiting
+ Container aegistest04ef2b0d79fd-db-1  Healthy
+ Container aegistest04ef2b0d79fd-db-1  Running
+ Container aegistest04ef2b0d79fd-app-1  Recreate
+ Container aegistest04ef2b0d79fd-app-1  Recreated
+ Container aegistest04ef2b0d79fd-proxy-1  Recreate
+ Container aegistest04ef2b0d79fd-proxy-1  Recreated
+ Container aegistest04ef2b0d79fd-proxy-init-1  Starting
+ Container aegistest04ef2b0d79fd-db-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Started
+ Container aegistest04ef2b0d79fd-db-1  Healthy
+ Container aegistest04ef2b0d79fd-app-1  Starting
+ Container aegistest04ef2b0d79fd-app-1  Started
+ Container aegistest04ef2b0d79fd-app-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Exited
+ Container aegistest04ef2b0d79fd-app-1  Healthy
+ Container aegistest04ef2b0d79fd-proxy-1  Starting
+ Container aegistest04ef2b0d79fd-proxy-1  Started
+ Container aegistest04ef2b0d79fd-app-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-1  Waiting
+ Container aegistest04ef2b0d79fd-db-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Exited
+ Container aegistest04ef2b0d79fd-proxy-1  Healthy
+ Container aegistest04ef2b0d79fd-db-1  Healthy
+ Container aegistest04ef2b0d79fd-app-1  Healthy
+[aegisctl 2026-12-19T18:30:05Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38: closed
+[aegisctl 2026-12-19T18:30:05Z] update 947420b5-bdd4-4fc0-ad30-e17c2e28ef38 finalized: completed; release f1 on database aegis running
+--- exit=0 expected==0 ok
+# product-to-f1 update evidence: /home/runner/work/_temp/deploy-work/home/evidence/947420b5-bdd4-4fc0-ad30-e17c2e28ef38
+--- [2026-12-19T18:30:05Z] $ svc_image db sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df
+db: sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df running (want sha256:fbd40b6bbce8784afddb55746b9104cc7f10f1620158c797b39118f41d8ac1df)
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:05Z] $ svc_image proxy sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c
+proxy: sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c running (want sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c)
+--- exit=0 expected==0 ok
+# Storage after the update: same settings and collation versions; heap and indexes verified
+--- [2026-12-19T18:30:05Z] $ storage_compare /home/runner/work/_temp/deploy-work/scratch/storage-official.txt
+storage settings identical to storage-official.txt
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:06Z] $ storage_verify
+amcheck (heap, all indexes, heapallindexed, rootdescend):    0 20000 
+collation versions: recorded = actual for every database that records one (template0 records none)
+checksum failures: 0
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:06Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# F-016: a registered release whose stored manifest or bundle changed is refused before use
+--- [2026-12-19T18:30:06Z] $ ctl update f2
+[aegisctl 2026-12-19T18:30:06Z] REFUSED: release signature is invalid or not from a trusted signer: Signature verification failed: incorrect signature
+--- exit=5 expected==5 ok
+--- [2026-12-19T18:30:06Z] $ expect_in_log not from a trusted signer
+found: not from a trusted signer
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:06Z] $ ctl update f2
+[aegisctl 2026-12-19T18:30:07Z] REFUSED: deployment bundle does not match the signed digest
+--- exit=5 expected==5 ok
+--- [2026-12-19T18:30:07Z] $ expect_in_log deployment bundle does not match the signed digest
+found: deployment bundle does not match the signed digest
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:07Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "f1",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:07Z] $ ctl update f2
+[aegisctl 2026-12-19T18:30:07Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8: stopping-writers
+ Container aegistest04ef2b0d79fd-app-1  Stopping
+ Container aegistest04ef2b0d79fd-app-1  Stopped
+[aegisctl 2026-12-19T18:30:08Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8: capturing
+[aegisctl 2026-12-19T18:30:10Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8: captured
+[aegisctl 2026-12-19T18:30:10Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8: migrating
+ Container aegistest04ef2b0d79fd-db-1  Recreate
+ Container aegistest04ef2b0d79fd-db-1  Recreated
+ Container aegistest04ef2b0d79fd-db-1  Starting
+ Container aegistest04ef2b0d79fd-db-1  Started
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_upgrade
+Running migrations:
+  Applying fx_upgrade.0001_initial... OK
+integrity recorded fx_upgrade.0001_initial 91de490faa88
+migration lock released
+[aegisctl 2026-12-19T18:30:14Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8: finalizing
+ Container aegistest04ef2b0d79fd-db-1  Running
+ Container aegistest04ef2b0d79fd-db-1  Waiting
+ Container aegistest04ef2b0d79fd-db-1  Healthy
+ Container aegistest04ef2b0d79fd-db-1  Running
+ Container aegistest04ef2b0d79fd-app-1  Recreate
+ Container aegistest04ef2b0d79fd-app-1  Recreated
+ Container aegistest04ef2b0d79fd-proxy-1  Recreate
+ Container aegistest04ef2b0d79fd-proxy-1  Recreated
+ Container aegistest04ef2b0d79fd-proxy-init-1  Starting
+ Container aegistest04ef2b0d79fd-db-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Started
+ Container aegistest04ef2b0d79fd-db-1  Healthy
+ Container aegistest04ef2b0d79fd-app-1  Starting
+ Container aegistest04ef2b0d79fd-app-1  Started
+ Container aegistest04ef2b0d79fd-app-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Exited
+ Container aegistest04ef2b0d79fd-app-1  Healthy
+ Container aegistest04ef2b0d79fd-proxy-1  Starting
+ Container aegistest04ef2b0d79fd-proxy-1  Started
+ Container aegistest04ef2b0d79fd-proxy-1  Waiting
+ Container aegistest04ef2b0d79fd-db-1  Waiting
+ Container aegistest04ef2b0d79fd-app-1  Waiting
+ Container aegistest04ef2b0d79fd-proxy-init-1  Waiting
+ Container aegistest04ef2b0d79fd-db-1  Healthy
+ Container aegistest04ef2b0d79fd-proxy-1  Healthy
+ Container aegistest04ef2b0d79fd-app-1  Healthy
+ Container aegistest04ef2b0d79fd-proxy-init-1  Exited
+[aegisctl 2026-12-19T18:30:20Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8: closed
+[aegisctl 2026-12-19T18:30:20Z] update 7b1c5c5c-6690-48a3-bb6d-f57da8282ae8 finalized: completed; release f2 on database aegis running
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:20Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma"]} http=200
+--- exit=0 expected==0 ok
+# After the upgrades the shell and metadata route are still served (frontend ships with each image)
+--- [2026-12-19T18:30:20Z] $ shell_and_meta
+HTTP/2 200 
+content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+{"api_version":"1","supported_versions":["1"],"deprecated_versions":[]} http=200
+PASS shell and metadata served; /api/v1/session 404
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:20Z] $ psql_q select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity order by 1
+fx_core.0001_initial 2a2ac284c3e7
+fx_upgrade.0001_initial 91de490faa88
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:20Z] $ psql_q select update_id, outcome, record_sha256 is not null from aegis_ops.update_marker order by created_at
+947420b5-bdd4-4fc0-ad30-e17c2e28ef38|completed|t
+7b1c5c5c-6690-48a3-bb6d-f57da8282ae8|completed|t
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:20Z] $ ls -l /home/runner/work/_temp/deploy-work/home/evidence/7b1c5c5c-6690-48a3-bb6d-f57da8282ae8
+total 28
+-rw------- 1 root root 12826 Dec 19 18:30 backup.dump
+-rw------- 1 root root   739 Dec 19 18:30 journal.json
+-r-------- 1 root root  4042 Dec 19 18:30 record.json
+-r-------- 1 root root    65 Dec 19 18:30 record.sha256
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:20Z] $ python3 -c import json;r=json.load(open('/home/runner/work/_temp/deploy-work/home/evidence/7b1c5c5c-6690-48a3-bb6d-f57da8282ae8/record.json'));print(json.dumps({k:r[k] for k in ('update_id','installation_id','database','consistency','backup')},indent=1));print('previous',r['previous']['release'],r['previous']['image_id'],'target',r['target']['release'],r['target']['image_id'])
+{
+ "update_id": "7b1c5c5c-6690-48a3-bb6d-f57da8282ae8",
+ "installation_id": "921ea870-9a9d-4e74-9587-0618ca522ac0",
+ "database": {
+  "name": "aegis",
+  "oid": 16384,
+  "schema": "aegis"
+ },
+ "consistency": {
+  "runtime_sessions": 0,
+  "writers_stopped": true
+ },
+ "backup": {
+  "bytes": 12826,
+  "file": "backup.dump",
+  "sha256": "5cc49f9271130e6848797ebdb1920986a1be95803980d3075b15da40301984b6",
+  "toc_sha256": "ba49bbf666fc3b7bbe3431b21163a98c86a590b9edeacba9a711324936856013"
+ }
+}
+previous f1 sha256:f9080a7c7ce6a493a3743282f578314aa19ce661d2105900413bfb6403c2a40f target f2 sha256:e307eefa09e443d0624a41c3fccfc59728191cebed56c391dccb9c383f23ae48
+--- exit=0 expected==0 ok
+--- [2026-12-19T18:30:20Z] $ bash -c [ "$(sha256sum < '/home/runner/work/_temp/deploy-work/home/evidence/7b1c5c5c-6690-48a3-bb6d-f57da8282ae8/record.json' | cut -d' ' -f1)" = "$(cat '/home/runner/work/_temp/deploy-work/home/evidence/7b1c5c5c-6690-48a3-bb6d-f57da8282ae8/record.sha256')" ] && echo 'host digest matches' && [ "$(cat '/home/runner/work/_temp/deploy-work/home/evidence/7b1c5c5c-6690-48a3-bb6d-f57da8282ae8/record.sha256')" = "$(docker exec -i 'aegistest04ef2b0d79fd-db-1' psql -X -U aegis_bootstrap -d aegis -Atc "select record_sha256 from aegis_ops.update_marker where update_id = '$(basename '/home/runner/work/_temp/deploy-work/home/evidence/7b1c5c5c-6690-48a3-bb6d-f57da8282ae8')'")" ] && echo 'database digest matches'
+host digest matches
+database digest matches
+--- exit=0 expected==0 ok
+# Integrated mode: client-supplied forwarding headers are replaced or removed by Caddy
+--- [2026-12-19T18:30:21Z] $ check_whoami /home/runner/work/_temp/deploy-work/scratch/whoami-integrated.txt
+{"remote_addr": "172.20.0.3", "host": "aegis.test:8443", "secure_request": true, "headers": {"HTTP_X_FORWARDED_FOR": "172.19.0.1", "HTTP_X_FORWARDED_PROTO": "https", "HTTP_X_FORWARDED_HOST": "aegis.test:8443", "HTTP_X_FORWARDED_PORT": null, "HTTP_FORWARDED": null, "HTTP_X_REAL_IP": null}}
+PASS header sanitisation
+--- exit=0 expected==0 ok

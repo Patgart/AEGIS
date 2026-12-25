@@ -1,0 +1,136 @@
+### 20-install — started 2026-12-19T17:13:58Z
+# Synthetic server CA and certificate for aegis.test (operator-supplied certificate source)
+--- [2026-12-19T17:13:58Z] $ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS test synthetic server CA -keyout /tmp/w38/scratch/server-ca.key -out /tmp/w38/scratch/server-ca.pem
+-----
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:13:58Z] $ openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=aegis.test -keyout /tmp/w38/scratch/server.key -out /tmp/w38/scratch/server.csr
+-----
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:13:58Z] $ openssl x509 -req -in /tmp/w38/scratch/server.csr -CA /tmp/w38/scratch/server-ca.pem -CAkey /tmp/w38/scratch/server-ca.key -CAcreateserial -days 2 -extfile /tmp/w38/scratch/server.ext -out /tmp/w38/scratch/server.pem
+Certificate request self-signature ok
+subject=CN = aegis.test
+--- exit=0 expected==0 ok
+# Refused: install without the configured certificate source
+--- [2026-12-19T17:13:58Z] $ ctl install 0.1.0.dev0
+[aegisctl 2026-12-19T17:13:59Z] REFUSED: certificate source incomplete, missing in /tmp/w38/home/certs: ['cert.pem', 'key.pem']
+--- exit=5 expected==5 ok
+--- [2026-12-19T17:13:59Z] $ expect_in_log certificate source incomplete
+found: certificate source incomplete
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:13:59Z] $ ctl install 0.1.0.dev0
+[aegisctl 2026-12-19T17:13:59Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ Network aegistest446763f035a8_backend Creating 
+ Volume aegistest446763f035a8_dbdata Creating 
+ Volume aegistest446763f035a8_dbdata Created 
+ Network aegistest446763f035a8_backend Created 
+ Container aegistest446763f035a8-db-1 Creating 
+ Container aegistest446763f035a8-db-1 Created 
+ Container aegistest446763f035a8-db-1 Starting 
+ Container aegistest446763f035a8-db-1 Started 
+ Container aegistest446763f035a8-db-1 Waiting 
+ Container aegistest446763f035a8-db-1 Healthy 
+[aegisctl 2026-12-19T17:14:04Z] database ready; running the locked migration job
+ Container aegistest446763f035a8-db-1 Running 
+ Container aegistest446763f035a8-db-1 Waiting 
+ Container aegistest446763f035a8-db-1 Healthy 
+ Container aegistest446763f035a8-migrate-run-4424252883f8 Creating 
+ Container aegistest446763f035a8-migrate-run-4424252883f8 Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+ Container aegistest446763f035a8-db-1 Running 
+ Volume aegistest446763f035a8_caddydata Creating 
+ Network aegistest446763f035a8_edge Creating 
+ Volume aegistest446763f035a8_caddyconfig Creating 
+ Network aegistest446763f035a8_ingress Creating 
+ Volume aegistest446763f035a8_caddydata Created 
+ Volume aegistest446763f035a8_caddyconfig Created 
+ Container aegistest446763f035a8-proxy-init-1 Creating 
+ Network aegistest446763f035a8_edge Created 
+ Container aegistest446763f035a8-app-1 Creating 
+ Container aegistest446763f035a8-proxy-init-1 Created 
+ Network aegistest446763f035a8_ingress Created 
+ Container aegistest446763f035a8-app-1 Created 
+ Container aegistest446763f035a8-proxy-1 Creating 
+ Container aegistest446763f035a8-proxy-1 Created 
+ Container aegistest446763f035a8-proxy-init-1 Starting 
+ Container aegistest446763f035a8-db-1 Waiting 
+ Container aegistest446763f035a8-db-1 Healthy 
+ Container aegistest446763f035a8-app-1 Starting 
+ Container aegistest446763f035a8-proxy-init-1 Started 
+ Container aegistest446763f035a8-proxy-init-1 Waiting 
+ Container aegistest446763f035a8-app-1 Started 
+ Container aegistest446763f035a8-app-1 Waiting 
+ Container aegistest446763f035a8-proxy-init-1 Exited 
+ Container aegistest446763f035a8-app-1 Healthy 
+ Container aegistest446763f035a8-proxy-1 Starting 
+ Container aegistest446763f035a8-proxy-1 Started 
+ Container aegistest446763f035a8-app-1 Waiting 
+ Container aegistest446763f035a8-proxy-init-1 Waiting 
+ Container aegistest446763f035a8-proxy-1 Waiting 
+ Container aegistest446763f035a8-db-1 Waiting 
+ Container aegistest446763f035a8-proxy-init-1 Exited 
+ Container aegistest446763f035a8-proxy-1 Healthy 
+ Container aegistest446763f035a8-app-1 Healthy 
+ Container aegistest446763f035a8-db-1 Healthy 
+[aegisctl 2026-12-19T17:14:11Z] installed release 0.1.0.dev0
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:11Z] $ ctl status
+{
+ "home": "/tmp/w38/home",
+ "current": {
+  "release": "0.1.0.dev0",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:11Z] $ https_get /tmp/w38/scratch/server-ca.pem /readyz -D -
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to aegis.test:8443 
+ http=000
+--- exit=35 expected==0 MISMATCH
+# COORD-20261219-PO-002: the installed product release serves the packaged shell and the metadata route
+--- [2026-12-19T17:14:11Z] $ shell_and_meta
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to aegis.test:8443 
+--- exit=1 expected==0 MISMATCH
+# Negative: system trust store only (expected curl exit 60)
+--- [2026-12-19T17:14:11Z] $ bash -c for i in 1 2 3; do curl -sS --noproxy '*' --resolve 'aegis.test:8443:127.0.0.1' 'https://aegis.test:8443/readyz' -o /dev/null; rc=$?; [ $rc -ne 35 ] && exit $rc; sleep 1; done; exit $rc
+curl: (35) OpenSSL SSL_connect: SSL_ERROR_SYSCALL in connection to aegis.test:8443 
+curl: (60) SSL certificate problem: unable to get local issuer certificate
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+--- exit=60 expected==60 ok
+--- [2026-12-19T17:14:12Z] $ psql_q select installation_id is not null, created_at is not null from aegis_ops.installation
+t|t
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:13Z] $ psql_q select app || '.' || name from aegis.django_migrations order by 1
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:13Z] $ ctl install 0.1.0.dev0
+[aegisctl 2026-12-19T17:14:13Z] REFUSED: already installed; use `aegisctl update`
+--- exit=5 expected==5 ok
+# The product release runs the pinned official images
+--- [2026-12-19T17:14:13Z] $ svc_image db sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+db: sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 running (want sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1)
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:13Z] $ svc_image proxy sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+proxy: sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 running (want sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7)
+--- exit=0 expected==0 ok
+# Storage baseline written by the pinned PostgreSQL image
+--- [2026-12-19T17:14:13Z] $ storage_seed
+20000
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:13Z] $ storage_record /tmp/w38/scratch/storage-official.txt
+data_checksums=on|server_version_num=180007
+aegis|c|en_US.utf8|en_US.utf8|2.41
+postgres|c|en_US.utf8|en_US.utf8|2.41
+template1|c|en_US.utf8|en_US.utf8|2.41
+zz_storage_check|c|en_US.utf8|en_US.utf8|2.41
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:14:13Z] $ storage_verify
+amcheck (heap, all indexes, heapallindexed, rootdescend):    0 20000 
+collation versions: recorded = actual for every database that records one (template0 records none)
+checksum failures: 0
+--- exit=0 expected==0 ok

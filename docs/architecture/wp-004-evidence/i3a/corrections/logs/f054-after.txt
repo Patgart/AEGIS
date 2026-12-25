@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- <tmp>
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 30 items / 26 deselected / 4 selected
+
+identity_tests/test_recovery.py::test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[start] PASSED [ 25%]
+identity_tests/test_recovery.py::test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[confirm] PASSED [ 50%]
+identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[start] PASSED [ 75%]
+identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[confirm] PASSED [100%]
+
+======================= 4 passed, 26 deselected in 3.41s =======================

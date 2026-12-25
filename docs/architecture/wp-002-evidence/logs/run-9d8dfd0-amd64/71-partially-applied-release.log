@@ -1,0 +1,257 @@
+### 71-partially-applied-release — started 2026-12-14T16:33:18Z
+# Known state and verified pre-update dump before release 'partial'
+schema_state exit=0
+pg_dump exit=0
+--- [2026-12-14T16:33:20Z] $ cat /home/runner/work/_temp/probe-scratch/records/pre-partial.state.json /home/runner/work/_temp/probe-scratch/records/pre-partial.rows /home/runner/work/_temp/probe-scratch/records/pre-partial.dump.sha256
+{
+ "applied": [
+  "probecore.0001_initial",
+  "probeupgrade.0001_initial"
+ ],
+ "database": "aegis",
+ "release": "2",
+ "schema": "aegis",
+ "tables": {
+  "django_migrations": "34452c5c3f046ade5782a0bc9c4b9fe6e21f5d28602ec30a3279a2365ce5fd51",
+  "probecore_item": "b763deaabcd3086f554ece120d71878e0037faa7b09fd0bd5f73929c1e87be41",
+  "probeupgrade_tag": "e79bf4d3445648de9285f0e58507be7c8eff89626b89134d1a73cc04f8649ded"
+ }
+}
+items=3 tags=3
+2c08e3849d28d2d09f497ecd4c73ac51905756d94a6781e1489615a456221373  pre-partial.dump
+--- exit=0 expected==0 ok
+# Migrate first: probepartial.0001 (expand) commits, probepartial.0002 fails
+--- [2026-12-14T16:33:20Z] $ migrate_job partial aegis
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Running
+migration lock acquired
+Operations to perform:
+  Apply all migrations: probecore, probepartial, probeupgrade
+Running migrations:
+  Applying probepartial.0001_event_table... OK
+  Applying probepartial.0002_backfill...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 11, in <module>
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/probecore/management/commands/migrate_locked.py", line 36, in handle
+    call_command("migrate", interactive=False, verbosity=1)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+--- exit=1 expected=!0 ok
+--- [2026-12-14T16:33:21Z] $ psql_q select app || '.' || name from aegis.django_migrations where app = 'probepartial' order by 1
+probepartial.0001_event_table
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:21Z] $ psql_q select to_regclass('aegis.probepartial_event') is not null as expand_table_present, (select count(*) from aegis.probepartial_event) as backfilled_rows
+t|0
+--- exit=0 expected==0 ok
+# Readiness: release 2 (still serving) is ready; the failed release is not (0002 pending)
+--- [2026-12-14T16:33:21Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:21Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /items
+{"items": ["synthetic-0", "synthetic-1", "synthetic-2"]} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:21Z] $ client_get partial aegis /readyz
+503 {"status": "not-ready", "pending_migrations": ["probepartial.0002_backfill"]}
+
+--- exit=1 expected=!0 ok
+# Release gate: expected PREVIOUS_COMPATIBLE (only an expand-safe migration was applied)
+--- [2026-12-14T16:33:23Z] $ gate partial aegis pre-partial
+{
+ "action": "previous release may keep running or restart; resume with a corrected release that keeps the applied migrations unchanged",
+ "applied_since_record": [
+  "probepartial.0001_event_table"
+ ],
+ "decision": "PREVIOUS_COMPATIBLE",
+ "previous_release": "2",
+ "reasons": [],
+ "target_pending": [
+  "probepartial.0002_backfill"
+ ],
+ "target_release": "partial"
+}
+--- exit=0 expected==0 ok
+# Recovery A, fresh restore: verified pre-update dump into a new database, verified, then switched
+# Verify the pre-update dump: checksum and readable archive catalogue
+--- [2026-12-14T16:33:24Z] $ bash -c cd '/home/runner/work/_temp/probe-scratch/records' && sha256sum -c 'pre-partial.dump.sha256'
+pre-partial.dump: OK
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:24Z] $ bash -c C(){ :; }; docker compose -p 'aegisprobe-1797265930-2287-0be9587653c420d4' --project-directory '/home/runner/work/_temp/probe-scratch/stack' -f '/home/runner/work/_temp/probe-scratch/stack/compose.yaml' exec -T db pg_restore -l < '/home/runner/work/_temp/probe-scratch/records/pre-partial.dump' | grep -cE 'TABLE DATA|SCHEMA - aegis|DEFAULT ACL'
+6
+--- exit=0 expected==0 ok
+# Restore into a new database (the failed database is kept for analysis, not overwritten)
+--- [2026-12-14T16:33:24Z] $ psql_q CREATE DATABASE aegis_r1
+CREATE DATABASE
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:24Z] $ psql_q REVOKE ALL ON DATABASE aegis_r1 FROM PUBLIC
+REVOKE
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:24Z] $ psql_q GRANT CONNECT ON DATABASE aegis_r1 TO aegis_migrator, aegis_app
+GRANT
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:24Z] $ psql_q REVOKE ALL ON SCHEMA public FROM PUBLIC aegis_r1
+REVOKE
+--- exit=0 expected==0 ok
+pg_restore exit=0
+# Verify the restored database against the known-state record (migrations, table shapes, rows)
+--- [2026-12-14T16:33:25Z] $ python3 -c import json,sys;a=json.load(open('/home/runner/work/_temp/probe-scratch/records/pre-partial.state.json'));b=json.load(open('/home/runner/work/_temp/probe-scratch/records/aegis_r1.state.json'));ok=a['applied']==b['applied'] and a['tables']==b['tables'] and open('/home/runner/work/_temp/probe-scratch/records/pre-partial.rows').read()==open('/home/runner/work/_temp/probe-scratch/records/aegis_r1.rows').read();print('restored state matches record' if ok else 'MISMATCH', b['database'], len(b['applied']), 'migrations', open('/home/runner/work/_temp/probe-scratch/records/aegis_r1.rows').read().strip());sys.exit(0 if ok else 1)
+restored state matches record aegis_r1 2 migrations items=3 tags=3
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:25Z] $ C --profile caddy up -d --wait
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Running
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Recreate
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Recreated
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Recreate
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Recreated
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Running
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:32Z] $ C logs migrate
+migrate-1  | migration lock acquired
+migrate-1  | Operations to perform:
+migrate-1  |   Apply all migrations: probecore, probeupgrade
+migrate-1  | Running migrations:
+migrate-1  |   No migrations to apply.
+migrate-1  |   Your models in app(s): 'probecore', 'probeupgrade' have changes that are not yet reflected in a migration, and so won't be applied.
+migrate-1  |   Run 'manage.py makemigrations' to make new migrations, and then re-run 'manage.py migrate' to apply them.
+migrate-1  | migration lock released
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:32Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:32Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /items
+{"items": ["synthetic-0", "synthetic-1", "synthetic-2"]} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:32Z] $ gate 2 aegis_r1 pre-partial
+{
+ "action": "previous release may keep running or restart; retry with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "previous_release": "2",
+ "reasons": [],
+ "target_pending": [],
+ "target_release": "2"
+}
+--- exit=0 expected==0 ok
+# Recovery B, resume (on the retained partially migrated database): the corrected release applies only 0002
+--- [2026-12-14T16:33:33Z] $ migrate_job partialfix aegis
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Running
+migration lock acquired
+Operations to perform:
+  Apply all migrations: probecore, probepartial, probeupgrade
+Running migrations:
+  Applying probepartial.0002_backfill... OK
+migration lock released
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:34Z] $ client_get partialfix aegis /readyz
+200 {"status": "ready", "secure_request": false}
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:35Z] $ psql_q select (select count(*) from aegis.probepartial_event) as backfilled_rows
+3
+--- exit=0 expected==0 ok

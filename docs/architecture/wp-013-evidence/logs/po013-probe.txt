@@ -1,0 +1,18 @@
+model under: this checkout
+F-083 west unsupported and malformed records at 90, east PASS at 80, as_of 100:
+  order unsupported, malformed: UNKNOWN coverage-incomplete low id=fa24f19546ba
+  order malformed, unsupported: UNKNOWN coverage-incomplete low id=fa24f19546ba
+F-083 the same two west records alone:
+  order unsupported, malformed: UNKNOWN evidence-malformed none id=31ec15783ce1
+  order malformed, unsupported: UNKNOWN evidence-malformed none id=31ec15783ce1
+F-083 east and west PASS at 80, as_of 100:
+  without a later record:       PASS policy-reject high id=c10857957e6c
+  plus malformed west at 110:   PASS policy-reject high id=c10857957e6c
+  east alone:                   UNKNOWN coverage-incomplete low id=094ad22ea34c
+  east plus malformed west 110: UNKNOWN coverage-incomplete low id=094ad22ea34c
+F-083 Evidence(None) beside east and west: PASS policy-reject high id=c10857957e6c
+F-084 FAIL at as_of 90 opens a finding, then:
+  an earlier PASS (as_of 85):          finding open
+  east PASS + west timeout (as_of 100): finding open
+  east PASS + west missing (as_of 100): finding open
+  east and west PASS (as_of 100):       finding resolved

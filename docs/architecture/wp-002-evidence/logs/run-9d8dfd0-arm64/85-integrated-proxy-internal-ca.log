@@ -1,0 +1,38 @@
+### 85-integrated-proxy-internal-ca — started 2026-12-14T16:34:07Z
+--- [2026-12-14T16:34:07Z] $ C --profile caddy up -d --wait --force-recreate proxy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Running
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Running
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Recreate
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Recreated
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Starting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Started
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Starting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Started
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Starting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Started
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Waiting
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-init-1  Exited
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-app-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-db-1  Healthy
+ Container aegisprobe-1797265920-2958-4e93f13939c4803c-migrate-1  Exited
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:34:13Z] $ C --profile caddy cp proxy:/data/caddy/pki/authorities/local/root.crt /home/runner/work/_temp/probe-scratch/caddy-root.crt
+ aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1 copy aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1:/data/caddy/pki/authorities/local/root.crt to /home/runner/work/_temp/probe-scratch/caddy-root.crt Copying
+ aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1 copy aegisprobe-1797265920-2958-4e93f13939c4803c-proxy-1:/data/caddy/pki/authorities/local/root.crt to /home/runner/work/_temp/probe-scratch/caddy-root.crt Copied
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:34:13Z] $ https_get /home/runner/work/_temp/probe-scratch/caddy-root.crt /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok

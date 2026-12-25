@@ -1,0 +1,59 @@
+# ci pull_request run 50787622618, job 156729555700, revision ffad928: the one failure (window-boundary flake), excerpt
+=========================== short test summary info ============================
+============================= 36 passed in 24.55s ==============================
+identity_tests/test_workers.py::test_two_workers_share_sessions_revocation_and_the_admission_bound FAILED [ 77%]
+=========================== short test summary info ============================
+FAILED identity_tests/test_workers.py::test_two_workers_share_sessions_revocation_and_the_admission_bound - assert 18 == 10
+================== 1 failed, 185 passed in 179.07s (0:02:59) ===================
+
+______ test_two_workers_share_sessions_revocation_and_the_admission_bound ______
+
+server = Server(port=39505, log=PosixPath('/tmp/pytest-of-runner/pytest-0/test_two_workers_share_session0/access.log'), cookies={<redacted>})
+
+    def test_two_workers_share_sessions_revocation_and_the_admission_bound(server: Server) -> None:
+        from django.utils import timezone
+    
+        now = timezone.now()
+        _, secret = make_account("reader", PASSWORD, now)
+        make_account("operator", PASSWORD, now)
+        status, cookies, body = server.request("GET", "/api/v1/auth/csrf")
+        assert status == 200
+        server.cookies.update(cookies)
+    
+        status, cookies, body = server.request(
+            "POST", "/api/v1/session", {"username": "reader", "password": PASSWORD}
+        )
+        assert (status, body["next"]) == (200, "second_factor")
+        server.cookies.update(cookies)
+        status, cookies, body = server.request(
+            "POST", "/api/v1/session/second_factor", {"totp_code": code_at(secret, timezone.now())}
+        )
+        assert (status, body["next"]) == (200, "done"), body
+        server.cookies.update(cookies)
+        signed_in = dict(server.cookies)
+    
+        seen = concurrently(12, lambda i: server.request("GET", "/api/v1/session")[0])
+        assert seen == [200] * 12
+        status, cookies, _ = server.request("DELETE", "/api/v1/session")
+        assert status == 204
+        after = concurrently(
+            12, lambda i: server.request("GET", "/api/v1/session", cookies=signed_in)[0]
+        )
+        assert after == [401] * 12  # revoked on every worker
+    
+        attack = concurrently(
+            40,
+            lambda i: server.request(
+                "POST", "/api/v1/session", {"username": "operator", "password": f"wrong-{i}"}
+            )[0],
+        )
+        tally = Counter(attack)
+>       assert tally[401] == admission.ACCOUNT_LIMIT  # exactly 10 verifications started
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 18 == 10
+E        +  where 10 = admission.ACCOUNT_LIMIT
+
+identity_tests/test_workers.py:207: AssertionError
+--------------------------- Captured stdout teardown ---------------------------
+[2026-12-21 11:14:55 +0000] [14920] [INFO] Starting gunicorn 27.0.1
+[2026-12-21 11:14:55 +0000] [14920] [INFO] Listening at: http://127.0.0.1:39505 (14920)

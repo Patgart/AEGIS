@@ -1,0 +1,737 @@
+### 37r-readiness-repeat — started 2026-12-24T22:27:08Z
+--- [2026-12-24T22:27:08Z] $ cr init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/wrd/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8451 --project ltrdrd --ipv4-edge 10.174.105.0/24
+[aegisctl 2026-12-24T22:27:08Z] initialised /tmp/lt/wrd/home-rd; add the certificate source to /tmp/lt/wrd/home-rd/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:08Z] $ cr release-add /tmp/fx2/fedge
+[aegisctl 2026-12-24T22:27:09Z] staged app image archive verified; loading it
+[aegisctl 2026-12-24T22:27:09Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T22:27:11Z] release fedge verified from staged copies: signature, image sha256:f44c0f516cc3, bundle, artifact
+[aegisctl 2026-12-24T22:27:11Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-24T22:27:11Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-24T22:27:11Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:11Z] $ cr install fedge
+[aegisctl 2026-12-24T22:27:11Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-24T22:27:12Z] install preflight: effective edge plan verified (Caddy at 10.174.105.2; client trust none)
+ Network ltrdrd_backend Creating 
+ Volume ltrdrd_dbdata Creating 
+ Volume ltrdrd_dbdata Created 
+ Network ltrdrd_backend Created 
+ Container ltrdrd-db-1 Creating 
+ Container ltrdrd-db-1 Created 
+ Container ltrdrd-db-1 Starting 
+ Container ltrdrd-db-1 Started 
+ Container ltrdrd-db-1 Waiting 
+ Container ltrdrd-db-1 Healthy 
+[aegisctl 2026-12-24T22:27:14Z] network ltrdrd_backend (f1bf4f8dbcf2) created and recorded for this installation
+[aegisctl 2026-12-24T22:27:15Z] database ready; running the locked migration job
+ Container ltrdrd-db-1 Running 
+ Container ltrdrd-db-1 Waiting 
+ Container ltrdrd-db-1 Healthy 
+ Container ltrdrd-migrate-run-2e15cba50dda Creating 
+ Container ltrdrd-migrate-run-2e15cba50dda Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_core
+Running migrations:
+  Applying fx_core.0001_initial... OK
+integrity recorded fx_core.0001_initial 2a2ac284c3e7
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_upgrade
+Running migrations:
+  Applying fx_upgrade.0001_initial... OK
+integrity recorded fx_upgrade.0001_initial 91de490faa88
+migration lock released
+[aegisctl 2026-12-24T22:27:17Z] start: effective edge plan verified (Caddy at 10.174.105.2; client trust none)
+ Container ltrdrd-db-1 Running 
+ Network ltrdrd_edge Creating 
+ Network ltrdrd_ingress Creating 
+ Volume ltrdrd_caddyconfig Creating 
+ Volume ltrdrd_caddydata Creating 
+ Volume ltrdrd_caddyconfig Created 
+ Volume ltrdrd_caddydata Created 
+ Container ltrdrd-proxy-init-1 Creating 
+ Network ltrdrd_edge Created 
+ Container ltrdrd-app-1 Creating 
+ Container ltrdrd-proxy-init-1 Created 
+ Network ltrdrd_ingress Created 
+ Container ltrdrd-app-1 Created 
+ Container ltrdrd-proxy-1 Creating 
+ Container ltrdrd-proxy-1 Created 
+ Container ltrdrd-db-1 Waiting 
+ Container ltrdrd-proxy-init-1 Starting 
+ Container ltrdrd-db-1 Healthy 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-proxy-init-1 Started 
+ Container ltrdrd-proxy-init-1 Waiting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-proxy-init-1 Exited 
+ Container ltrdrd-app-1 Healthy 
+ Container ltrdrd-proxy-1 Starting 
+ Container ltrdrd-proxy-1 Started 
+ Container ltrdrd-proxy-init-1 Waiting 
+ Container ltrdrd-proxy-1 Waiting 
+ Container ltrdrd-db-1 Waiting 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-proxy-init-1 Exited 
+ Container ltrdrd-app-1 Healthy 
+ Container ltrdrd-db-1 Healthy 
+ Container ltrdrd-proxy-1 Healthy 
+[aegisctl 2026-12-24T22:27:21Z] network ltrdrd_edge (b6fb5af05068) created and recorded for this installation
+[aegisctl 2026-12-24T22:27:21Z] network ltrdrd_ingress (5fdeb5e18790) created and recorded for this installation
+[aegisctl 2026-12-24T22:27:22Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-24T22:27:22Z] installed release fedge
+--- exit=0 expected==0 ok
+# the local fixture image predates F-064's JSON readiness events: recreate the app with this checkout's aegis package mounted read-only (same Django 6.1.4, Python 3.14)
+--- [2026-12-24T22:27:22Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+# round 1: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:27:26Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:30Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:30Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:30Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:36Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:36Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 1 to not-ready, 0 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 1 to not-ready, 1 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 1 to not-ready, 1 recoveries, 4 events in total
+--- exit=0 expected==0 ok
+# round 2: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:27:38Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:42Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:42Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:42Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:48Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:48Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 3: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:27:49Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:54Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:54Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:27:54Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:00Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:00Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 5: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 6 events in total
+--- exit=0 expected==0 ok
+# round 4: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:28:04Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:09Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:09Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:09Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:15Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:15Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 5: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:28:16Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:20Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:20Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:21Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:27Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:27Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 6: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:28:30Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:34Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:34Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:34Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:41Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:41Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 7: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:28:44Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:48Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:48Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:48Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:55Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:28:55Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 5: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 8: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:28:59Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:03Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:03Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:03Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:09Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:10Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 9: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:29:12Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:16Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:16Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:16Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:22Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:23Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 6 events in total
+--- exit=0 expected==0 ok
+# round 10: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:29:25Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:29Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:29Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:29Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:35Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:35Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 11: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:29:37Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:41Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:41Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:41Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:47Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:47Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 12: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:29:48Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:53Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:53Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:53Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:29:59Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:00Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 503 (curl exit 0); log read: 2 to not-ready, 0 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 13: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:30:04Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:09Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:09Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:10Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:16Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:17Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 14: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:30:19Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:24Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:24Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:24Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:31Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:31Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 15: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:30:32Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:36Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:36Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:36Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:43Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:43Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 6 events in total
+--- exit=0 expected==0 ok
+# round 16: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:30:45Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:49Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:49Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:49Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:55Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:30:56Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 17: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:30:58Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:02Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:02Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:02Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:08Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:08Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+# round 18: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:31:09Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:14Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:14Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:14Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:20Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:20Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 6 events in total
+--- exit=0 expected==0 ok
+# round 19: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:31:23Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:28Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:28Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:28Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:34Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:34Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 1 to not-ready, 1 recoveries
+('unknown', 'ready', ())
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+PASS readiness changes: 1 to not-ready, 1 recoveries, 4 events in total
+--- exit=0 expected==0 ok
+# round 20: database stopped, 6 probes, database started, bounded wait for every outage worker's recovery
+--- [2026-12-24T22:31:34Z] $ DC /tmp/lt/wrd/home-rd ltrdrd fedge aegis -f /tmp/lt/wrd/scratch/src-overlay.yaml up -d --no-deps --force-recreate --wait app
+ Container ltrdrd-app-1 Recreate 
+ Container ltrdrd-app-1 Recreated 
+ Container ltrdrd-app-1 Starting 
+ Container ltrdrd-app-1 Started 
+ Container ltrdrd-app-1 Waiting 
+ Container ltrdrd-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:38Z] $ bash -c for i in $(seq 30); do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' --fail -o /dev/null 'https://aegis.test:8451/readyz' && exit 0; sleep 1; done; exit 1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:38Z] $ docker stop ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:39Z] $ bash -c for i in 1 2 3 4 5 6; do curl -sS --noproxy '*' --cacert '/tmp/lt/wrd/scratch/server-ca.pem' --resolve 'aegis.test:8451:127.0.0.1' -o /dev/null -w '%{http_code} ' 'https://aegis.test:8451/readyz'; sleep 1; done; echo
+503 503 503 503 503 503 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:45Z] $ docker start ltrdrd-db-1
+ltrdrd-db-1
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:45Z] $ python3 -I -B /home/user/AEGIS/deploy/tests/f064-readiness.py wait --container ltrdrd-app-1 --attempts 60 --pause 1 --deadline 120 --call-timeout 10 --curl --noproxy * --cacert /tmp/lt/wrd/scratch/server-ca.pem --resolve aegis.test:8451:127.0.0.1 https://aegis.test:8451/readyz
+attempt 1: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 2: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 3: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 1 recoveries
+attempt 4: /readyz HTTP 200 (curl exit 0); log read: 2 to not-ready, 2 recoveries
+('unknown', 'ready', ())
+('ready', 'not-ready', ('database-unavailable',))
+('unknown', 'not-ready', ('database-unavailable',))
+('not-ready', 'ready', ())
+('not-ready', 'ready', ())
+PASS readiness changes: 2 to not-ready, 2 recoveries, 5 events in total
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:48Z] $ cr stop --all
+[aegisctl 2026-12-24T22:31:48Z] WARNING: release fedge is a development build (test artifact)
+ Container ltrdrd-proxy-1 Stopping 
+ Container ltrdrd-proxy-1 Stopped 
+ Container ltrdrd-app-1 Stopping 
+ Container ltrdrd-app-1 Stopped 
+ Container ltrdrd-db-1 Stopping 
+ Container ltrdrd-db-1 Stopped 
+--- exit=0 expected==0 ok
+--- [2026-12-24T22:31:49Z] $ bash -c docker ps -aq --filter label=com.docker.compose.project=ltrdrd | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=ltrdrd | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=ltrdrd | xargs -r docker network rm
+b182248c182e
+679db3ccaec3
+a3189befa671
+ebb4b819b664
+ltrdrd_caddyconfig
+ltrdrd_caddydata
+ltrdrd_dbdata
+f1bf4f8dbcf2
+b6fb5af05068
+5fdeb5e18790
+--- exit=0 expected==0 ok

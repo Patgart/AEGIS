@@ -1,0 +1,11 @@
+# F-058 after the fix: real Ctrl-C right after each prompt, every trial must end without Enter; 4 CPUs; Python 3.14.6; PostgreSQL 18.7 (wp004pg)
+$ AEGIS_CTRL_C_TRIALS=100 AEGIS_CTRL_C_LOAD=0 AEGIS_CTRL_C_WAIT=10 AEGIS_CTRL_C_REQUIRE_END=1 pytest ... i3c/ctrl-c -q -s
+SUMMARY trials=200 load=0 wait=10.0s hung=0 slowest=0.11s require_end=True
+SUMMARY ctrl-c-password: trials=100 hung=0
+SUMMARY ctrl-c-before-commit: trials=100 hung=0
+200 passed in 109.54s (0:01:49)
+$ AEGIS_CTRL_C_TRIALS=100 AEGIS_CTRL_C_LOAD=12 AEGIS_CTRL_C_WAIT=10 AEGIS_CTRL_C_REQUIRE_END=1 pytest ... i3c/ctrl-c -q -s
+SUMMARY trials=200 load=12 wait=10.0s hung=0 slowest=0.13s require_end=True
+SUMMARY ctrl-c-password: trials=100 hung=0
+SUMMARY ctrl-c-before-commit: trials=100 hung=0
+200 passed in 132.44s (0:02:12)

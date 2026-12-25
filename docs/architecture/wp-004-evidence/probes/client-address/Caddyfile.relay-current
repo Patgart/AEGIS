@@ -1,0 +1,16 @@
+# CONTROL: the current product relay configuration (no trusted_proxies) plus the header.
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+}
+import upstream.caddy
+aegis.test:443 {
+	tls /certs/server.pem /certs/server.key {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /certs/operator-client-ca.pem
+		}
+	}
+	import upstream
+}

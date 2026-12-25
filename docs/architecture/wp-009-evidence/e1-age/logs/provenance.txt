@@ -1,0 +1,82 @@
+# E1 provenance checks, 2026-12-22T18:55:14Z, DEV container (Go module proxy, Go checksum database, GitHub release assets)
+$ curl https://proxy.golang.org/filippo.io/age/@latest
+{"Version":"v1.4.0","Time":"2026-12-01T13:59:55Z","Origin":{"VCS":"git","URL":"https://github.com/FiloSottile/age","Hash":"27282b6f4feedd127d810e21e119d1ca61fcbadb","Ref":"refs/tags/v1.4.0"}}
+$ curl https://proxy.golang.org/filippo.io/age/@v/list (last 5)
+v1.2.1
+v1.3.0
+v1.3.1
+v1.3.2
+v1.4.0
+$ git ls-remote https://github.com/FiloSottile/age refs/tags/v1.4.0
+27282b6f4feedd127d810e21e119d1ca61fcbadb	refs/tags/v1.4.0
+$ sha256sum age.zip (module zip from proxy.golang.org)
+4609251357e06835dab873923902befd7029a45a12651aa302fbd6edd9a563ab  age.zip
+$ module dirhash (h1, computed locally) vs sum.golang.org
+computed h1:1WiolPTPrUqRHJEnqIBkUs31omwmDJTLFwVln7MHorI=
+72594136
+filippo.io/age v1.4.0 h1:1WiolPTPrUqRHJEnqIBkUs31omwmDJTLFwVln7MHorI=
+$ go.mod
+module filippo.io/age
+
+go 1.25.0
+
+// Release build version.
+toolchain go1.27.0
+
+require (
+	filippo.io/edwards25519 v1.2.0
+	filippo.io/hpke v0.4.0
+	filippo.io/nistec v0.0.4
+	golang.org/x/crypto v0.55.0
+	golang.org/x/sys v0.47.0
+	golang.org/x/term v0.45.0
+)
+
+// Test dependencies.
+require (
+	c2sp.org/CCTV/age v0.0.0-20260829155415-4448f2097b2d
+	github.com/rogpeppe/go-internal v1.16.0
+	golang.org/x/tools v0.49.0 // indirect
+)
+$ sum.golang.org entries of the runtime requirements
+50225291
+47922014
+44260269
+59529548
+56997988
+57012826
+$ LICENSE files (module zips): first copyright lines and BSD-3-Clause clause check
+filippo.io/age LICENSE sha256 c5d65279d02955c0fc2294ae417c3add650d228f4f5c82bd6d531fc26c89cd96 ['Copyright 2019 The age Authors', 'Copyright 2019 Google LLC', 'Copyright 2022 Filippo Valsorda'] BSD-3 clause 3 present: True
+$ sha256sum release assets (github.com/FiloSottile/age/releases/download/v1.4.0/)
+63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age-v1.4.0-linux-amd64.tar.gz
+2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436  age-v1.4.0-linux-arm64.tar.gz
+ceca6514c1e74e3e17de97e17736b0b1cfc59deab9a11bb9ac12ef4b2477f865  age-v1.4.0-linux-amd64.tar.gz.proof
+a44288eeefa0fa2a03dcd2bab72ad44224964c9511aabbe02c56f64fce43df2e  age-v1.4.0-linux-arm64.tar.gz.proof
+$ tar -tzvf age-v1.4.0-linux-amd64.tar.gz
+drwxr-xr-x runner/runner     0 2026-12-01 14:22 age/
+-rwxr-xr-x runner/runner 4276237 2026-12-01 14:22 age/age-plugin-tag
+-rwxr-xr-x runner/runner 4517636 2026-12-01 14:22 age/age-inspect
+-rwxr-xr-x runner/runner 7020545 2026-12-01 14:22 age/age
+-rwxr-xr-x runner/runner 4339902 2026-12-01 14:22 age/age-plugin-pq
+-rwxr-xr-x runner/runner 4224552 2026-12-01 14:22 age/age-plugin-batchpass
+-rw-r--r-- runner/runner    2975 2026-12-01 14:22 age/LICENSE
+-rwxr-xr-x runner/runner 4291547 2026-12-01 14:22 age/age-plugin-tagpq
+-rwxr-xr-x runner/runner 4051324 2026-12-01 14:22 age/age-keygen
+$ sigsum key (from SIGSUM.md in the checksum-verified module zip)
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM1WpnEswJLPzvXJDiswowy48U+G+G1kmgwUE2eaRHZG
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAz2WM5CyPLqiNjk7CLl4roDXwKhQ0QExXLebukZEZFS
+$ go install sigsum.org/sigsum-go/cmd/sigsum-verify@v0.13.1 (as SIGSUM.md instructs)
+$ sigsum-verify -k age-sigsum-key.pub -P sigsum-generic-2025-1 age-v1.4.0-linux-amd64.tar.gz.proof < age-v1.4.0-linux-amd64.tar.gz
+[INFO] Found builtin policy '"sigsum-generic-2025-1"'
+exit=0
+$ sigsum-verify -k age-sigsum-key.pub -P sigsum-generic-2025-1 age-v1.4.0-linux-arm64.tar.gz.proof < age-v1.4.0-linux-arm64.tar.gz
+[INFO] Found builtin policy '"sigsum-generic-2025-1"'
+exit=0
+$ control: the amd64 archive with one appended byte
+[INFO] Found builtin policy '"sigsum-generic-2025-1"'
+Sigsum proof failed to verify: leaf signature not valid
+exit=1
+$ sha256sum of the extracted amd64 binaries used by e1_probe.py
+6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af  age
+bcc001aa922dd062ebc8a83385abac101737e3cab7e7efc316097c374fabb7e3  age-keygen
+8335bc01e1aafbcb18d58d6e83ba0ba261fa2aad891736e5a07627fb694c486f  age-inspect

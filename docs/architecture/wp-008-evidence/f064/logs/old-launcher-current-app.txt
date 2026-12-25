@@ -1,0 +1,15 @@
+launcher: deploy/image/aegis-serve at d94cbe8 (copied to a temporary file)
+gunicorn options: aegis.wsgi --bind 127.0.0.1:0 --workers 2 --graceful-timeout 25 --access-logfile - --worker-tmp-dir /dev/shm --no-control-socket
+requests sent: {'path': 404, 'query': 400, 'authorization': 200, 'cookie': 200, 'referer': 200, 'user-agent': 200, 'x-request-id': 200, 'x-forwarded-for': 200, 'health query': 200, 'disallowed host': 400, 'csrf-denied post': 405}; url-credentials 200; raw replies {'malformed request line': 'HTTP/1.1 400 Bad Request', 'invalid method': 'HTTP/1.1 400 Bad Request', 'invalid header': 'HTTP/1.1 400 Bad Request'}
+PASS F1 /livez with the database down: 200 {"status": "alive"}
+PASS F2 /readyz with the database refused (6 probes): 503 {"status": "not-ready", "reasons": ["database unavailable (OperationalError)"]} in 0.01s
+FAIL F5 request canaries in stdout/stderr: ['agent', 'health', 'path', 'query', 'raw3', 'referer']
+PASS F3 database password: not in stdout/stderr
+PASS F4 /readyz names the failure class only (no host, port or DSN)
+FAIL F8 structured output: 14 of 46 lines are JSON objects
+PASS F9 positive access event: [{'time': '2026-12-22T13:59:04.866Z', 'severity': 'info', 'logger': 'aegis.access', 'event': 'http.request', 'status': 200, 'duration_ms': 0.4, 'request_id': '6e0fd5e52309403c3e811694dc07ed79'}]
+PASS F10 access events carry only allowlisted fields (12 events)
+PASS F6 readiness: 1 change event(s) for 6 refused probes (at most one per worker): [{'time': '2026-12-22T13:59:04.773Z', 'severity': 'warning', 'logger': 'aegis.readiness', 'event': 'readiness.changed', 'state': 'not-ready', 'previous': 'unknown', 'reasons': ['database-unavailable']}]
+PASS F11 one access event per non-health request (12), none for /livez or /readyz
+PASS F7 /readyz with a silent database: 503 after 5.1s (libpq connect_timeout 5 s)
+probes: 11; WP-008 failure probe: FAIL

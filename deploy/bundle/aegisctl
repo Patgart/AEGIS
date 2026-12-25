@@ -1,0 +1,2827 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
+"""aegisctl: host-side installer, updater and recovery tool for AEGIS v0.1 (ADR-033 r3).
+
+Run as root (or an administrator in the docker group who owns AEGIS_HOME) on the Docker host.
+Standard library only (Python 3.9+). Host tools: docker with the compose plugin, ssh-keygen
+(OpenSSH 8.1+, release signature verification) and openssl (relay credentials only).
+
+Every mutating command holds an exclusive lock on AEGIS_HOME/state/lock for its whole run, so
+the complete host-side maintenance operation (stop writers, capture, back up, migrate, gate,
+restore, verify, cut over) is serialized. An update writes a journal before each step; while a
+journal exists every command except `status`, `resolve` and `recover` refuses, and the app
+itself refuses to start while the update's marker is open in the database.
+
+Release format aegis-release/1 (DEC-057): the signed release carries only the AEGIS application
+image (as an archive) and the deployment bundle (configuration and this tool). Third-party runtime
+images (PostgreSQL, Caddy, BusyBox) are not part of the release: the signed bundle pins each one
+as an official Docker Hub reference by digest, docker.io/library/<name>:<tag>@sha256:<digest>,
+and a missing pin is retrieved by Compose itself, `docker compose pull --policy missing` for the
+named runtime services of the verified bundle, as a preflight before anything changes (Docker
+verifies the content against the digest; `pull_policy: never` keeps `up` from pulling). A bundle
+that names any other image, registry or repository, an unpinned reference, or a service that may
+pull on its own is refused; so is a release whose service image is absent
+and cannot be pulled, before anything changes. Pulled images stay on the host, so a restart or
+recovery needs the registry only if an image was removed. Pre-staging images for hosts without
+registry access is outside the release (ADM-017, WP-068).
+
+Exit status: 0 success; 1 error; 2 update failed and the previous release was restarted after an
+allow decision; 3 restore required (run `aegisctl recover`); 4 stopped, evidence not usable
+(investigate; no release started); 5 refused (a precondition failed, nothing changed); 64 usage.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import datetime as dt
+import errno
+import fcntl
+import hashlib
+import hmac
+import importlib.util
+import io
+import ipaddress
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+RELEASE_FORMAT = "aegis-release/1"  # app image archive + bundle; runtime images pulled by digest
+# DEC-057: the only third-party runtime images a bundle may use, each from its official Docker Hub
+# repository, pinned by digest. The app services take the verified app image from aegisctl.
+SERVICE_IMAGES = {
+    "db": "docker.io/library/postgres",
+    "proxy": "docker.io/library/caddy",
+    "proxy-init": "docker.io/library/busybox",
+}
+APP_IMAGE_LINE = "${AEGIS_APP_IMAGE:?set by aegisctl}"
+RECORD_FORMAT = "aegis-update-record/1"
+SIGNATURE_NAMESPACE = "aegis-release"
+SIGNER_IDENTITY = "aegis-release"
+RELEASE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
+DB_NAME = re.compile(r"^aegis[a-z0-9_]{0,40}$")
+HEX64 = re.compile(r"^[0-9a-f]{64}$")
+IMAGE_ID = re.compile(r"^sha256:[0-9a-f]{64}$")
+CONFIG_KEYS = {
+    "AEGIS_PROJECT",
+    "AEGIS_SITE",
+    "AEGIS_PROXY_MODE",
+    "AEGIS_TLS_MODE",
+    "AEGIS_HTTPS_BIND",
+    "AEGIS_HTTPS_PORT",
+    "AEGIS_IPV6",
+    "AEGIS_HTTPS_BIND6",
+    "AEGIS_ACME_DIRECTORY",
+    "AEGIS_ACME_EMAIL",
+    "AEGIS_IPV6_BACKEND",
+    "AEGIS_IPV6_EDGE",
+    "AEGIS_IPV6_INGRESS",
+    "AEGIS_IPV4_EDGE",
+    "AEGIS_RELAY_TRUSTED_CIDRS",
+}
+# ADR-034 D7 / COORD-20261224-PO-006: the edge network between Caddy and the app is planned by the
+# signed bundle's aegis_edge.py (the same file as the app's identity/edge.py). Defaults; an
+# installation may choose other RFC 1918 / fd00::/8 subnets (AEGIS_IPV4_EDGE, AEGIS_IPV6_EDGE).
+EDGE_DEFAULTS = {"AEGIS_IPV4_EDGE": "10.174.91.0/24", "AEGIS_IPV6_EDGE": "fd00:ae91:5:2::/64"}
+EDGE_MODULE = "aegis_edge.py"
+COMPOSE_NETWORKS = ("backend", "edge", "ingress")  # networks every bundle uses, owned by aegisctl
+COMPOSE_CREATING = ("up", "run", "create")  # Compose subcommands that attach containers to networks
+# F-091 / DEC-071: IPv6 subnets of backend and ingress (dual stack), as the bundles defaulted them
+NETWORK_V6_DEFAULTS = {"AEGIS_IPV6_BACKEND": "fd00:ae91:5:1::/64", "AEGIS_IPV6_INGRESS": "fd00:ae91:5:3::/64"}
+INSTALLATION_FILE = "installation.json"
+LABEL_INSTALLATION = "org.aegis.installation"  # public identifiers, never authority on their own
+LABEL_NETWORK = "org.aegis.network"
+LABEL_INTENT = "org.aegis.intent"
+APP_UPSTREAM = "app:8000"
+TLS_MODES = {"files", "internal", "acme", "acme-private"}
+WAIT_TIMEOUT = "180"
+QUIESCE_POLLS = 15  # seconds to wait for writer sessions to end after their containers stop
+QUIESCE_SETTLE = 5  # final polls without termination: a session still there then keeps coming back
+RUNTIME_UID, DB_UID, PROXY_UID = 10001, 999, 10002
+
+
+class Refused(Exception):
+    """A precondition failed before anything changed."""
+
+    code = 5
+
+
+class Stop(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def fault(point: str) -> None:
+    """Crash-test hook for the deployment suite: AEGIS_TEST_FAULT=kill:<point> or stop:<point>.
+
+    It can only end (SIGKILL, like a crash or power loss) or pause this process at a named
+    point; it cannot skip or alter any check. Unset in normal operation."""
+    action, _, where = os.environ.get("AEGIS_TEST_FAULT", "").partition(":")
+    if where != point or action not in ("kill", "stop"):
+        return
+    log(f"TEST FAULT: {action} at {point}")
+    os.kill(os.getpid(), signal.SIGKILL if action == "kill" else signal.SIGSTOP)
+
+
+def log(msg: str) -> None:
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    print(f"[aegisctl {stamp}] {msg}", flush=True)
+
+
+_LITERAL = re.compile(r"[0-9A-Za-z_-]{1,64}")
+
+
+def lit(value: str) -> str:
+    """Quote a SQL literal that aegisctl generated itself (UUID, hex digest, outcome, database name).
+
+    Anything outside a conservative identifier alphabet is refused rather than escaped."""
+    if not _LITERAL.fullmatch(value):
+        raise RuntimeError(f"refusing unexpected SQL literal {value!r}")
+    return f"'{value}'"
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_atomic(path: Path, data: bytes, mode: int = 0o600) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        os.fchmod(fd, mode)
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, path)
+    dfd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(dfd)
+    finally:
+        os.close(dfd)
+
+
+def _ipam(c: dict[str, Any]) -> tuple[str, str, str]:
+    """One IPAM entry (subnet, dynamic range, gateway) in canonical text; "" where absent."""
+    subnet = str(ipaddress.ip_network(str(c.get("subnet") or ""), strict=False))
+    ip_range = str(ipaddress.ip_network(str(c["ip_range"]), strict=False)) if c.get("ip_range") else ""
+    gateway = str(ipaddress.ip_address(str(c["gateway"]))) if c.get("gateway") else ""
+    return subnet, ip_range, gateway
+
+
+def write_new(path: Path, data: bytes, mode: int = 0o600) -> None:
+    """Create a file that must not exist yet (evidence is never overwritten)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def run(
+    cmd: list[str],
+    *,
+    data: bytes | None = None,
+    capture: bool = False,
+    check: bool = True,
+    env: dict[str, str] | None = None,
+    stdout: Any = None,
+) -> subprocess.CompletedProcess[bytes]:
+    result = subprocess.run(
+        cmd,
+        input=data,
+        env=env,
+        check=False,
+        stdout=stdout if stdout is not None else (subprocess.PIPE if capture else None),
+        stderr=subprocess.PIPE if capture else None,
+    )
+    if check and result.returncode != 0:
+        detail = (result.stderr or b"").decode(errors="replace").strip()[-2000:]
+        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(cmd[:6])} ... {detail}")
+    return result
+
+
+class Install:
+    def __init__(self, home: Path) -> None:
+        self.home = home.resolve()
+        self.config_file = self.home / "config" / "aegis.env"
+        self.signers = self.home / "config" / "allowed_signers"
+        self.secrets = self.home / "secrets"
+        self.certs = self.home / "certs"
+        self.releases = self.home / "releases"
+        self.state = self.home / "state"
+        self.evidence = self.home / "evidence"
+        self.journal_file = self.state / "journal.json"
+        self.current_file = self.state / "current.json"
+
+    # --- configuration and state -------------------------------------------------------
+    def config(self) -> dict[str, str]:
+        if not self.config_file.is_file():
+            raise Refused(f"not initialised: {self.config_file} missing (run aegisctl init)")
+        cfg: dict[str, str] = {}
+        for n, line in enumerate(self.config_file.read_text("utf-8").splitlines(), 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            key, sep, value = line.partition("=")
+            if not sep or key not in CONFIG_KEYS:
+                raise Refused(f"{self.config_file}:{n}: unknown or malformed setting")
+            cfg[key] = value.strip()
+        return self.validate(cfg)
+
+    def validate(self, cfg: dict[str, str]) -> dict[str, str]:
+        cfg.setdefault("AEGIS_PROJECT", "aegis")
+        cfg.setdefault("AEGIS_HTTPS_BIND", "0.0.0.0")
+        cfg.setdefault("AEGIS_HTTPS_PORT", "443")
+        cfg.setdefault("AEGIS_IPV6", "0")
+        for key, value in {**EDGE_DEFAULTS, **NETWORK_V6_DEFAULTS}.items():
+            cfg.setdefault(key, value)
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,40}", cfg["AEGIS_PROJECT"]):
+            raise Refused("AEGIS_PROJECT must be a lower-case Compose project name")
+        site = cfg.get("AEGIS_SITE", "")
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", site) or site.startswith((".", "-")):
+            raise Refused("AEGIS_SITE must be the public host name")
+        mode = cfg.get("AEGIS_PROXY_MODE")
+        tls = cfg.get("AEGIS_TLS_MODE")
+        if mode not in ("integrated", "relay"):
+            raise Refused("AEGIS_PROXY_MODE must be integrated or relay")
+        if tls not in TLS_MODES:
+            raise Refused(f"AEGIS_TLS_MODE must name exactly one certificate source: {sorted(TLS_MODES)}")
+        if mode == "relay" and tls != "files":
+            raise Refused("relay mode uses the operator-supplied server certificate (AEGIS_TLS_MODE=files)")
+        if tls.startswith("acme"):
+            directory, email = cfg.get("AEGIS_ACME_DIRECTORY", ""), cfg.get("AEGIS_ACME_EMAIL", "")
+            if not directory.startswith("https://") or "@" not in email:
+                raise Refused("ACME needs an explicit https directory URL and an account email")
+        elif cfg.get("AEGIS_ACME_DIRECTORY") or cfg.get("AEGIS_ACME_EMAIL"):
+            raise Refused("ACME settings are only allowed with AEGIS_TLS_MODE=acme or acme-private")
+        if cfg.get("AEGIS_RELAY_TRUSTED_CIDRS") and mode != "relay":
+            raise Refused("AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay")
+        if cfg["AEGIS_IPV6"] not in ("0", "1"):
+            raise Refused("AEGIS_IPV6 must be 0 or 1")
+        for key in NETWORK_V6_DEFAULTS:
+            try:
+                if ipaddress.ip_network(cfg[key], strict=True).version != 6:
+                    raise ValueError
+            except ValueError:
+                raise Refused(f"{key} must be an IPv6 subnet") from None
+        if not cfg["AEGIS_HTTPS_PORT"].isdigit() or not 0 < int(cfg["AEGIS_HTTPS_PORT"]) < 65536:
+            raise Refused("AEGIS_HTTPS_PORT must be a TCP port")
+        return cfg
+
+    def check_certificate_source(self, cfg: dict[str, str]) -> None:
+        need: list[str] = []
+        if cfg["AEGIS_TLS_MODE"] == "files":
+            need += ["cert.pem", "key.pem"]
+        if cfg["AEGIS_TLS_MODE"] == "acme-private":
+            need.append("acme-root.pem")
+        if cfg["AEGIS_PROXY_MODE"] == "relay":
+            need.append("operator-client-ca.pem")
+        missing = [n for n in need if not (self.certs / n).is_file()]
+        if missing:
+            raise Refused(f"certificate source incomplete, missing in {self.certs}: {missing}")
+
+    def current(self) -> dict[str, str] | None:
+        if not self.current_file.is_file():
+            return None
+        data: dict[str, str] = json.loads(self.current_file.read_text("utf-8"))
+        return data
+
+    def set_current(self, release: str, db: str) -> None:
+        write_atomic(self.current_file, json.dumps({"release": release, "db": db}, indent=1).encode())
+
+    def journal(self) -> dict[str, Any] | None:
+        if not self.journal_file.is_file():
+            return None
+        data: dict[str, Any] = json.loads(self.journal_file.read_text("utf-8"))
+        return data
+
+    def set_journal(self, journal: dict[str, Any], step: str) -> None:
+        journal["step"] = step
+        journal.setdefault("steps", []).append([step, dt.datetime.now(dt.timezone.utc).isoformat()])
+        write_atomic(self.journal_file, json.dumps(journal, indent=1, sort_keys=True).encode())
+        log(f"update {journal['update_id']}: {step}")
+
+    def close_journal(self, journal: dict[str, Any], outcome: str) -> None:
+        journal["outcome"] = outcome
+        self.set_journal(journal, "closed")
+        fault("journal-closed")
+        self.archive_journal(journal)
+
+    def archive_journal(self, journal: dict[str, Any]) -> None:
+        """Idempotent: copy the closed journal into the update's evidence, then remove it."""
+        dest = self.evidence / journal["update_id"] / "journal.json"
+        shutil.copy2(self.journal_file, dest)
+        self.journal_file.unlink()
+
+    @contextlib.contextmanager
+    def locked(self) -> Iterator[None]:
+        self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(self.state / "lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                if exc.errno in (errno.EAGAIN, errno.EACCES):
+                    raise Refused("another aegisctl operation is running on this installation") from exc
+                raise
+            yield
+        finally:
+            os.close(fd)
+
+    def refuse_if_open_update(self) -> None:
+        journal = self.journal()
+        if journal is not None:
+            raise Refused(
+                f"update {journal['update_id']} is open at step '{journal['step']}'; "
+                "run `aegisctl resolve` (or `aegisctl recover` if a restore is required)"
+            )
+
+    # --- releases ----------------------------------------------------------------------
+    def release_dir(self, release: str) -> Path:
+        if not RELEASE_NAME.match(release):
+            raise Refused(f"invalid release name {release!r}")
+        return self.releases / release
+
+    def verify_signature(self, manifest: bytes, signature: Path) -> None:
+        if not self.signers.is_file():
+            raise Refused(f"no trusted release signers configured ({self.signers})")
+        result = subprocess.run(
+            [
+                "ssh-keygen",
+                "-Y",
+                "verify",
+                "-f",
+                str(self.signers),
+                "-I",
+                SIGNER_IDENTITY,
+                "-n",
+                SIGNATURE_NAMESPACE,
+                "-s",
+                str(signature),
+            ],
+            input=manifest,
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise Refused(
+                "release signature is invalid or not from a trusted signer: "
+                + result.stderr.decode(errors="replace").strip()[-300:]
+            )
+
+    def read_signed_manifest(self, directory: Path) -> dict[str, Any]:
+        """Read release.json once; verify the signature over exactly the bytes that are parsed."""
+        manifest, signature = directory / "release.json", directory / "release.json.sig"
+        if not manifest.is_file() or not signature.is_file():
+            raise Refused(f"{directory}: release.json and release.json.sig are required")
+        data = manifest.read_bytes()
+        self.verify_signature(data, signature)
+        try:
+            rel: dict[str, Any] = json.loads(data)
+            fields = (
+                rel["format"],
+                rel["release"],
+                rel["image"]["id"],
+                rel["image"]["sha256"],
+                rel["image"]["platform"],
+                rel["bundle"]["sha256"],
+                rel["artifact"]["migrations"],
+                rel["image"]["ids"],
+            )
+        except (ValueError, KeyError, TypeError) as exc:
+            raise Refused(f"release manifest incomplete: {exc}") from exc
+        if fields[0] != RELEASE_FORMAT:
+            raise Refused(f"release manifest has an unknown format {fields[0]!r}")
+        if not RELEASE_NAME.match(fields[1]) or not IMAGE_ID.match(fields[2]):
+            raise Refused("release manifest has an invalid release name or image id")
+        if not HEX64.match(fields[3]) or not HEX64.match(fields[5]):
+            raise Refused("release manifest digests are malformed")
+        ids = fields[7]
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, str) and IMAGE_ID.match(i) for i in ids):
+            raise Refused("release manifest lists no valid image digests")
+        if fields[2] not in ids:
+            raise Refused("release manifest image id is not among its signed image digests")
+        if "services" in rel:
+            raise Refused("release manifest lists service images; runtime images are pulled by the bundle's pins")
+        rel["manifest_sha256"] = hashlib.sha256(data).hexdigest()
+        return rel
+
+    def docker_platform(self) -> str:
+        out = run(["docker", "info", "--format", "{{.OSType}}/{{.Architecture}}"], capture=True).stdout
+        osname, _, arch = out.decode().strip().partition("/")
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(arch, arch)
+        return f"{osname}/{arch}"
+
+    def image_present(self, image_id: str) -> bool:
+        result = run(["docker", "image", "inspect", "--format", "{{.Id}}", image_id], capture=True, check=False)
+        return result.returncode == 0 and result.stdout.decode().strip() == image_id
+
+    @staticmethod
+    def archive_image_ids(archive: Path) -> list[str]:
+        """Content-addressed ids under which an engine can know the archived image.
+
+        The classic image store names an image by its config digest (docker save's
+        manifest.json), the containerd image store by its OCI index or manifest digest
+        (index.json). build-release.sh signs this same list as image.ids.
+        """
+        ids: list[str] = []
+        with tarfile.open(archive) as tar:
+            names = set(tar.getnames())
+            for name in ("index.json", "manifest.json"):
+                if name not in names:
+                    continue
+                member = tar.extractfile(name)
+                if member is None:
+                    continue
+                data = json.load(member)
+                if name == "index.json":
+                    ids += [m["digest"] for m in data.get("manifests", [])]
+                else:
+                    if len(data) != 1:
+                        raise Refused("image archive must contain exactly one image")
+                    ids.append("sha256:" + data[0]["Config"].rsplit("/", 1)[-1].removesuffix(".json"))
+        ids = sorted({i for i in ids if IMAGE_ID.match(i)})
+        if not ids:
+            raise Refused("image archive has no usable image digest")
+        return ids
+
+    @staticmethod
+    def archive_platform(archive: Path) -> str:
+        """The os/architecture recorded in the archived image's own configuration."""
+        with tarfile.open(archive) as tar:
+
+            def blob(name: str) -> Any:
+                member = tar.extractfile(name)
+                if member is None:
+                    raise Refused(f"image archive lacks {name}")
+                return json.load(member)
+
+            names = set(tar.getnames())
+            try:
+                return Install._archive_config_platform(names, blob)
+            except (KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
+                raise Refused(f"image archive manifest is unreadable: {exc}") from exc
+
+    @staticmethod
+    def _archive_config_platform(names: set[str], blob: Any) -> str:
+        """The configuration platform of a docker save archive (manifest.json, else OCI index.json)."""
+        if "manifest.json" in names:
+            entries = blob("manifest.json")
+            if len(entries) != 1:
+                raise Refused("image archive must contain exactly one image")
+            config = blob(entries[0]["Config"])
+        elif "index.json" in names:
+            manifests = blob("index.json").get("manifests", [])
+            if len(manifests) != 1:
+                raise Refused("image archive must contain exactly one image")
+            manifest = blob("blobs/sha256/" + manifests[0]["digest"].split(":", 1)[1])
+            config = blob("blobs/sha256/" + manifest["config"]["digest"].split(":", 1)[1])
+        else:
+            raise Refused("image archive has no image manifest")
+        return f"{config.get('os')}/{config.get('architecture')}"
+
+    @staticmethod
+    def bundle_service_images(bundle: bytes) -> dict[str, str]:
+        """DEC-057: the official, digest-pinned image of every runtime service in the bundle.
+
+        Every image line of every compose file in the bundle must be either the app image variable
+        or the pin of one runtime role; each role has exactly one image line, which names its
+        official repository with a tag and a digest, and `pull_policy: never`, so starting a
+        service never fetches anything: a missing pin is retrieved only by the explicit Compose pull
+        preflight of `ensure_service_images` (F-021). Anything else is refused.
+        """
+        texts: dict[str, str] = {}
+        with tarfile.open(fileobj=io.BytesIO(bundle)) as tar:
+            for member in tar.getmembers():
+                if member.isfile() and re.fullmatch(r"compose[^/]*\.ya?ml", member.name):
+                    data = tar.extractfile(member)
+                    texts[member.name] = data.read().decode() if data else ""
+        if "compose.yaml" not in texts:
+            raise Refused("release bundle lacks compose.yaml")
+        images: dict[str, str] = {}
+        for role, repo in SERVICE_IMAGES.items():
+            block = re.search(rf"(?ms)^  {re.escape(role)}:\n(.*?)(?=^  \S|^\S|\Z)", texts["compose.yaml"])
+            found = re.findall(r"(?m)^    image: *(\S.*?) *$", block.group(1)) if block else []
+            if len(found) != 1:
+                raise Refused(f"release bundle does not define exactly one image for service {role}")
+            ref = found[0]
+            if not re.fullmatch(rf"{re.escape(repo)}:[A-Za-z0-9_][A-Za-z0-9_.-]{{0,127}}@sha256:[0-9a-f]{{64}}", ref):
+                raise Refused(f"release bundle service {role} image is not {repo}:<tag>@sha256:<digest>: {ref}")
+            if not re.search(r"(?m)^    pull_policy: never *$", block.group(1)):
+                raise Refused(f"release bundle service {role} lacks pull_policy: never")
+            images[role] = ref
+        allowed = {APP_IMAGE_LINE, *images.values()}
+        for name, text in texts.items():
+            for line in re.findall(r"(?m)^ +image: *(\S.*?) *$", text):
+                if line not in allowed:
+                    raise Refused(f"release bundle {name} uses an image that is not an approved pin: {line}")
+        return images
+
+    def ensure_service_images(self, rel: dict[str, Any], bundle: Path) -> None:
+        """DEC-057 / F-021: every pinned runtime image is present for this host's platform.
+
+        Missing pins are retrieved by Compose from the verified bundle's own configuration:
+        `docker compose pull --policy missing <services>` for exactly the runtime services whose
+        pinned image is absent (Compose pulls the digest-pinned reference of each named service; the
+        app image stays the verified local one and is never pulled). This is a preflight: callers
+        run it before anything is stopped, started, journaled or registered, so a failed pull leaves
+        the selected release, its containers and its database as they were. Each pin is then
+        inspected by its digest reference and its platform must be the host's; otherwise refused.
+        """
+        host = self.docker_platform()
+        refs: dict[str, str] = rel["service_images"]
+
+        def inspect(ref: str) -> subprocess.CompletedProcess[bytes]:
+            fmt = "{{.Id}} {{.Os}}/{{.Architecture}}"
+            return run(["docker", "image", "inspect", "--format", fmt, ref], capture=True, check=False)
+
+        missing = [role for role, ref in refs.items() if inspect(ref).returncode != 0]
+        if missing:
+            for role in missing:
+                log(f"pulling the {role} image {refs[role]} through Compose (service {role})")
+            cmd, env = self.bundle_compose_cmd(
+                bundle, rel["image"]["local_id"], "aegis", "pull", "--quiet", "--policy", "missing", *missing
+            )
+            pulled = run(cmd, capture=True, check=False, env=env)
+            out = (pulled.stderr or b"").decode(errors="replace") + (pulled.stdout or b"").decode(errors="replace")
+            err = (out.strip().splitlines() or ["no output"])[-1]
+            for role in missing:
+                if inspect(refs[role]).returncode != 0:
+                    why = f"is not present and cannot be pulled through Compose: {err}"
+                    raise Refused(f"{role} image {refs[role]} {why}")
+            if pulled.returncode != 0:
+                raise Refused(f"the Compose pull of the runtime images failed: {err}")
+        found: dict[str, dict[str, str]] = {}
+        for role, ref in refs.items():
+            image_id, _, platform = inspect(ref).stdout.decode().strip().partition(" ")
+            if platform != host:
+                raise Refused(f"{role} image {ref} is for {platform}, this host runs {host}")
+            found[role] = {"ref": ref, "id": image_id}
+        rel["service_local"] = found
+
+    def extract_bundle(self, data: bytes, dest: Path) -> None:
+        """Extract the bundle from the exact bytes whose digest was verified."""
+        tmp = Path(tempfile.mkdtemp(dir=dest.parent, prefix=".bundle."))
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            tar.extractall(tmp, filter="data")
+        for required in ("compose.yaml", "aegisctl", "db-init/10-aegis-roles.sh", "caddy/Caddyfile"):
+            if not (tmp / required).is_file():
+                shutil.rmtree(tmp)
+                raise Refused(f"release bundle lacks {required}")
+        if dest.exists():
+            shutil.rmtree(dest)
+        os.replace(tmp, dest)
+        os.chmod(dest, 0o755)  # noqa: S103 - bundle directory: root-owned, read-only content
+
+    def verify_release(self, release: str, staged: Path | None = None) -> dict[str, Any]:
+        """Verify signature, platform, bundle and image identity of a release (F-016).
+
+        ``staged`` (release-add): a root-only staging directory holding installer-owned copies
+        of the release files; the image archive's digest and its image digests are checked on
+        that copy before it is loaded. Otherwise the registered release is re-verified and the
+        image must be present under one of its SIGNED digests; no unsigned metadata is used.
+        The verified bundle bytes are returned as ``bundle_bytes`` for extraction.
+        """
+        directory = staged if staged is not None else self.release_dir(release)
+        rel = self.read_signed_manifest(directory)
+        if rel["release"] != release:
+            raise Refused(f"signed manifest names release {rel['release']}, expected {release}")
+        if rel["image"]["platform"] != self.docker_platform():
+            raise Refused(f"release is for {rel['image']['platform']}, this host runs {self.docker_platform()}")
+        bundle = (directory / "bundle.tar").read_bytes()
+        if hashlib.sha256(bundle).hexdigest() != rel["bundle"]["sha256"]:
+            raise Refused("deployment bundle does not match the signed digest")
+        rel["service_images"] = self.bundle_service_images(bundle)
+        host = self.docker_platform()
+        if staged is not None:
+            archive = staged / "image.tar"
+            if sha256_file(archive) != rel["image"]["sha256"]:
+                raise Refused("image archive does not match the signed digest")
+            if self.archive_image_ids(archive) != sorted(set(rel["image"]["ids"])):
+                raise Refused("image archive digests differ from the signed image digests")
+            if self.archive_platform(archive) != host:
+                raise Refused(f"image archive is for {self.archive_platform(archive)}, this host runs {host}")
+            log("staged app image archive verified; loading it")
+            run(["docker", "load", "-q", "-i", str(archive)], capture=True)
+        signed_ids = [rel["image"]["id"], *sorted(set(rel["image"]["ids"]))]
+        local = next((i for i in signed_ids if self.image_present(i)), None)
+        if local is None:
+            raise Refused(f"no image with a signed digest of release {release} is present; add the release again")
+        rel["image"]["local_id"] = local
+        rel["bundle_bytes"] = bundle
+        if rel.get("development"):
+            log(f"WARNING: release {release} is a development build (test artifact)")
+        return rel
+
+    def release(self, release: str) -> dict[str, Any]:
+        """A registered release, re-verified now; the bundle is extracted from the verified bytes."""
+        rel = self.verify_release(release)
+        bundle = self.release_dir(release) / "bundle"
+        self.extract_bundle(rel.pop("bundle_bytes"), bundle)
+        self.ensure_service_images(rel, bundle)  # F-021 preflight: before any change by the caller
+        return rel
+
+    # --- compose and database helpers --------------------------------------------------
+    def compose_cmd(self, release: str, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
+        return self.bundle_compose_cmd(self.release_dir(release) / "bundle", image, db, *args)
+
+    def bundle_compose_cmd(self, bundle: Path, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
+        cfg = self.config()
+        files = ["-f", str(bundle / "compose.yaml")]
+        if cfg["AEGIS_IPV6"] == "1":
+            files += ["-f", str(bundle / "compose.ipv6.yaml")]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("COMPOSE_", "AEGIS_", "DOCKER_DEFAULT"))}
+        env.update(cfg)
+        env.update(
+            {"AEGIS_HOME": str(self.home), "AEGIS_BUNDLE": str(bundle), "AEGIS_APP_IMAGE": image, "AEGIS_DB_NAME": db}
+        )
+        env.pop("AEGIS_RELAY_TRUSTED_CIDRS", None)  # only ever the validated rendering below
+        edge = self.edge_settings(bundle, cfg)
+        if edge is not None:
+            env.update(edge["env"])
+        files += ["-f", str(self.write_projection(cfg))]  # F-091 / DEC-071: the networks are external
+        cmd = ["docker", "compose", "-p", cfg["AEGIS_PROJECT"], "--project-directory", str(self.home), *files, *args]
+        return cmd, env
+
+    # --- edge network and proxy peer (ADR-034 D7, COORD-20261224-PO-006) --------------------
+    @staticmethod
+    def edge_module(bundle: Path) -> Any:
+        """The signed bundle's edge module, or None for a bundle from before the integration (its
+        compose files use no edge plan; it is started as it was released)."""
+        path = bundle / EDGE_MODULE
+        if not path.is_file():
+            return None
+        name = f"aegis_edge_{hashlib.sha256(str(path).encode()).hexdigest()[:12]}"
+        if name in sys.modules:
+            return sys.modules[name]
+        spec = importlib.util.spec_from_file_location(name, path)
+        if spec is None or spec.loader is None:
+            raise Refused(f"release bundle edge module cannot be loaded: {path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module  # dataclasses resolve annotations through sys.modules
+        spec.loader.exec_module(module)
+        return module
+
+    def edge_settings(self, bundle: Path, cfg: dict[str, str]) -> dict[str, Any] | None:
+        """The validated edge plan, relay ranges and the Compose variables rendered from them.
+
+        One validated input gives every value: the edge network's subnets, gateway and dynamic
+        range, Caddy's fixed address per family, the app's AEGIS_PROXY_PEERS and
+        AEGIS_PROXY_EDGE_SUBNETS, and Caddy's client-address trust. Invalid input is refused
+        before anything changes; the message names the setting, not its value."""
+        edge = self.edge_module(bundle)
+        if edge is None:
+            return None
+        keys = ["AEGIS_IPV4_EDGE"] + (["AEGIS_IPV6_EDGE"] if cfg["AEGIS_IPV6"] == "1" else [])
+        for family, key in zip((4, 6), keys):
+            try:
+                version = ipaddress.ip_network(cfg[key], strict=True).version
+            except ValueError:
+                raise Refused(f"{key} is not a network") from None
+            if version != family:
+                raise Refused(f"{key} must be an IPv{family} subnet")
+        subnets = [cfg[key] for key in keys]
+        try:
+            plan = edge.plan(subnets)
+            relay_text = cfg.get("AEGIS_RELAY_TRUSTED_CIDRS", "")
+            relay = edge.parse_relay_cidrs(relay_text) if relay_text else ()
+        except edge.EdgeError as exc:
+            text = str(exc)
+            for i, key in enumerate(keys, 1):  # name the installation setting, not the app's
+                text = text.replace(f"AEGIS_PROXY_EDGE_SUBNETS: entry {i} ", f"{key} ")
+            raise Refused(f"edge configuration refused: {text}") from None
+        env = dict(plan.env())
+        for fam in plan.families:
+            v = fam.subnet.version
+            env.update(
+                {
+                    f"AEGIS_EDGE_SUBNET{v}": str(fam.subnet),
+                    f"AEGIS_EDGE_RANGE{v}": str(fam.ip_range),
+                    f"AEGIS_EDGE_GATEWAY{v}": str(fam.gateway),
+                    f"AEGIS_PROXY_PEER{v}": str(fam.peer),
+                }
+            )
+        env["AEGIS_CLIENT_TRUST"] = "relay" if relay else "none"
+        env["AEGIS_RELAY_TRUSTED_CIDRS"] = " ".join(str(n) for n in relay)
+        return {"module": edge, "plan": plan, "relay": relay, "env": env}
+
+    def edge_network_name(self, cfg: dict[str, str]) -> str:
+        return self.network_name(cfg, "edge")
+
+    @staticmethod
+    def network_name(cfg: dict[str, str], key: str) -> str:
+        return f"{cfg['AEGIS_PROJECT']}_{key}"
+
+    # --- installation-owned networks (F-091, DEC-071 amended option C, PO-013) -----------------
+    # aegisctl owns the lifecycle of the three networks (backend, edge, ingress); Compose only
+    # attaches services. Every Compose command gets a generated projection as its last file
+    # (state/compose-networks.yaml) that declares the three networks external under their names,
+    # so no bundle, old or new, lets Compose create, recreate or remove a network, and the signed
+    # bundle files stay as signed. One plan (network_plan) gives each network's isolation, IPv6
+    # and IPAM from the installation's configuration and the signed bundle's edge allocator; the
+    # live networks are checked against it, never against what Compose renders. A network is used
+    # only as the unique network of its name, and only with one of these origins:
+    #   created            aegisctl's own `docker network create` returned its ID after a
+    #                      per-creation intent was stored durably; the network carries this
+    #                      installation's ID, its role and that intent as labels, all re-checked;
+    #   recovered          an interrupted creation (intent stored, no record): the unique network
+    #                      of the name carries exactly that intent, installation and role, has the
+    #                      planned topology and no container references it;
+    #   legacy-attributed  created by Compose for an earlier aegisctl: Compose's labels for this
+    #                      project and role and at least one container of this installation (home
+    #                      and bundle paths) using it; on edge no other container. Use only: such
+    #                      a network is never removed by aegisctl (DEC-071).
+    # Format 1 records (DEV-091/092) are not provenance: their entries are re-evaluated as legacy.
+    # Docker labels are public identifiers, never authority on their own: the authority is the
+    # restricted state under AEGIS_HOME/state, bound to this home and project. Host
+    # administrators and the Docker daemon are trusted.
+
+    def installation_id(self, cfg: dict[str, str], *, create: bool = True) -> str | None:
+        """This installation's random identity, bound to its home and project. Created (once,
+        atomically) when ``create``; None if absent otherwise. State that names another home or
+        project (copied, moved or restored elsewhere) refuses."""
+        path = self.state / INSTALLATION_FILE
+        if not path.is_file():
+            if not create:
+                return None
+            data = {
+                "format": 1,
+                "id": secrets.token_hex(16),
+                "home": str(self.home),
+                "project": cfg["AEGIS_PROJECT"],
+                "created": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=self.state, prefix=f".{INSTALLATION_FILE}.")
+            try:
+                os.fchmod(fd, 0o600)
+                os.write(fd, json.dumps(data, indent=1).encode())
+                os.fsync(fd)
+                os.close(fd)
+                with contextlib.suppress(FileExistsError):
+                    os.link(tmp, path)  # create-if-absent: never replaces an existing identity
+            finally:
+                os.unlink(tmp)
+            dfd = os.open(self.state, os.O_RDONLY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
+        try:
+            data = json.loads(path.read_text("utf-8"))
+        except ValueError:
+            raise Refused(f"{path} is not a valid installation identity; see the operator guide") from None
+        ident = str(data.get("id", "")) if isinstance(data, dict) else ""
+        if not re.fullmatch(r"[0-9a-f]{32}", ident):
+            raise Refused(f"{path} is not a valid installation identity; see the operator guide")
+        if data.get("home") != str(self.home) or data.get("project") != cfg["AEGIS_PROJECT"]:
+            raise Refused(
+                f"{path} belongs to the installation at {data.get('home')} (project {data.get('project')}), not to "
+                f"{self.home} (project {cfg['AEGIS_PROJECT']}): the state was copied, moved or restored elsewhere. "
+                "Nothing was changed; see the operator guide, network reconciliation"
+            )
+        return ident
+
+    def net_state(self, cfg: dict[str, str], *, create: bool = True) -> dict[str, Any]:
+        """state/networks.json as format 2: records (by role), pending creations and the
+        unverified entries of a format 1 file (never provenance)."""
+        ident = self.installation_id(cfg, create=create)
+        path = self.state / "networks.json"
+        state: dict[str, Any] = {"format": 2, "installation": ident, "networks": {}, "pending": {}, "unverified": {}}
+        if not path.is_file():
+            return state
+        try:
+            data = json.loads(path.read_text("utf-8"))
+        except ValueError:
+            raise Refused(f"{path} cannot be read; nothing was changed; see the operator guide") from None
+        if isinstance(data, dict) and data.get("format") == 2:
+            if ident is None or data.get("installation") != ident:
+                raise Refused(
+                    f"{path} names another installation identity than {self.state / INSTALLATION_FILE}: "
+                    "lost, copied or mixed state. Nothing was changed; see the operator guide, network reconciliation"
+                )
+            for part in ("networks", "pending", "unverified"):
+                if not isinstance(data.get(part, {}), dict):
+                    raise Refused(f"{path} is malformed ({part}); nothing was changed")
+                state[part] = data.get(part, {})
+            return state
+        # Format 1 (DEV-091/092): name -> {key, id, how, at}, written after Compose commands; an
+        # entry may name a network that appeared during the command (F-091). Kept as unverified.
+        if not isinstance(data, dict):
+            raise Refused(f"{path} is malformed; nothing was changed")
+        for name, entry in data.items():
+            key = entry.get("key") if isinstance(entry, dict) else None
+            if key not in COMPOSE_NETWORKS or name != self.network_name(cfg, key):
+                raise Refused(f"{path}: format 1 entry {name!r} does not name a network of this installation")
+            state["unverified"][key] = {"id": str(entry.get("id", "")), "how": str(entry.get("how", ""))[:200]}
+        return state
+
+    def save_net_state(self, state: dict[str, Any]) -> None:
+        write_atomic(self.state / "networks.json", json.dumps(state, indent=1, sort_keys=True).encode(), 0o600)
+
+    def network_plan(self, bundle: Path, cfg: dict[str, str]) -> dict[str, dict[str, Any]]:
+        """The independent plan of the three networks: name, isolation, IPv6 and IPAM from the
+        installation's configuration and, for edge, the signed bundle's allocator (a bundle from
+        before the integration leaves the IPv4 layout to Docker)."""
+        ipv6 = cfg["AEGIS_IPV6"] == "1"
+        edge = self.edge_settings(bundle, cfg)
+        plan: dict[str, dict[str, Any]] = {}
+        for key, internal, v6key in (
+            ("backend", True, "AEGIS_IPV6_BACKEND"),
+            ("edge", True, "AEGIS_IPV6_EDGE"),
+            ("ingress", False, "AEGIS_IPV6_INGRESS"),
+        ):
+            spec: dict[str, Any] = {
+                "name": self.network_name(cfg, key),
+                "internal": internal,
+                "ipv6": ipv6,
+                "ipam": None,
+                "v6": cfg[v6key] if ipv6 else None,
+            }
+            if key == "edge" and edge is not None:
+                spec["ipam"] = sorted(_ipam(c) for c in edge["plan"].ipam())
+            plan[key] = spec
+        return plan
+
+    @staticmethod
+    def topology_problems(net: dict[str, Any], spec: dict[str, Any]) -> list[str]:
+        """Differences between a live network and its plan: driver, scope, isolation, IPv6, IPAM."""
+        problems = []
+        if net.get("Driver") != "bridge":
+            problems.append(f"driver {net.get('Driver')!r} is not bridge")
+        if (
+            net.get("Scope", "local") != "local"
+            or net.get("ConfigOnly")
+            or (net.get("ConfigFrom") or {}).get("Network")
+        ):
+            problems.append("not a local bridge network of its own configuration")
+        if bool(net.get("Internal")) != spec["internal"]:
+            problems.append(
+                f"isolation differs (internal {bool(net.get('Internal'))}, the plan needs {spec['internal']})"
+            )
+        if bool(net.get("EnableIPv6")) != spec["ipv6"]:
+            problems.append(f"IPv6 differs (enabled {bool(net.get('EnableIPv6'))}, the plan needs {spec['ipv6']})")
+        if net.get("EnableIPv4") is False:
+            problems.append("IPv4 is disabled")
+        try:
+            live = sorted(
+                _ipam(
+                    {"subnet": c.get("Subnet", ""), "ip_range": c.get("IPRange", ""), "gateway": c.get("Gateway", "")}
+                )
+                for c in ((net.get("IPAM") or {}).get("Config") or [])
+            )
+        except ValueError:
+            return [*problems, "IPAM cannot be read"]
+        if spec["ipam"] is not None:
+            if live != spec["ipam"]:
+                problems.append("subnets, gateways or ranges differ from the plan")
+        else:
+            v4 = [c for c in live if ipaddress.ip_network(c[0]).version == 4]
+            v6 = sorted(c[0] for c in live if ipaddress.ip_network(c[0]).version == 6)
+            if len(v4) != 1:
+                problems.append(f"{len(v4)} IPv4 subnets, the plan needs one")
+            want = [str(ipaddress.ip_network(spec["v6"]))] if spec["ipv6"] else []
+            if v6 != want:
+                problems.append("IPv6 subnets differ from the plan")
+        return problems
+
+    @staticmethod
+    def networks_named(name: str) -> list[str]:
+        """IDs of every network whose name is exactly ``name`` (fail closed)."""
+        listed = run(
+            ["docker", "network", "ls", "--no-trunc", "--format", "{{.ID}} {{.Name}}"], capture=True, check=False
+        )
+        if listed.returncode != 0:
+            raise Refused(f"cannot list Docker networks to look up {name}")
+        found = []
+        for line in listed.stdout.decode().splitlines():
+            nid, _, other = line.strip().partition(" ")
+            if nid and other == name:
+                found.append(nid)
+        return found
+
+    @staticmethod
+    def inspect_network(ref: str) -> dict[str, Any] | None:
+        """The network's full inspection, None if it does not exist; any other failure refuses."""
+        out = run(["docker", "network", "inspect", ref], capture=True, check=False)
+        if out.returncode != 0:
+            err = (out.stderr or b"").decode(errors="replace").lower()
+            if "not found" in err or "no such network" in err:
+                return None
+            raise Refused(f"cannot inspect Docker network {ref}: {err.strip()[-200:]}")
+        found: list[dict[str, Any]] = json.loads(out.stdout)
+        return found[0] if found else None
+
+    def unique_network(self, name: str, what: str) -> dict[str, Any] | None:
+        """The one network of this exact name (inspected by its ID), None if there is none;
+        several of the same name, or a change between lookup and inspection, refuse."""
+        ids = self.networks_named(name)
+        if len(ids) > 1:
+            raise Refused(
+                f"{what}: {len(ids)} Docker networks are named {name} ({', '.join(i[:12] for i in ids)}); "
+                "a name must identify one network. Nothing was changed; see the operator guide, network reconciliation"
+            )
+        if not ids:
+            return None
+        net = self.inspect_network(ids[0])
+        if net is None or net.get("Id") != ids[0] or net.get("Name") != name:
+            raise Refused(f"{what}: Docker network {name} changed during the check; nothing was changed")
+        return net
+
+    @staticmethod
+    def all_containers() -> list[dict[str, Any]]:
+        """Inspection of every container on the host, running or not (fail closed)."""
+        for _ in range(3):  # a container removed between the listing and the inspection: retry
+            listed = run(["docker", "ps", "-aq", "--no-trunc"], capture=True, check=False)
+            if listed.returncode != 0:
+                raise Refused("cannot list Docker containers for the network ownership check")
+            ids = listed.stdout.decode().split()
+            if not ids:
+                return []
+            out = run(["docker", "inspect", *ids], capture=True, check=False)
+            if out.returncode == 0:
+                found: list[dict[str, Any]] = json.loads(out.stdout)
+                return found
+        raise Refused("cannot inspect Docker containers for the network ownership check")
+
+    @staticmethod
+    def network_users(net: dict[str, Any], containers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Containers, running or stopped, whose endpoint configuration references the network."""
+        users = []
+        for info in containers:
+            nets = (info.get("NetworkSettings") or {}).get("Networks") or {}
+            for name, endpoint in nets.items():
+                nid = (endpoint or {}).get("NetworkID") or ""
+                if nid == net.get("Id") or (not nid and name == net.get("Name")):
+                    users.append(info)
+                    break
+        return users
+
+    def installation_container(self, info: dict[str, Any], cfg: dict[str, str]) -> bool:
+        """A container that Compose created for this installation (home and bundle paths)."""
+        labels = (info.get("Config") or {}).get("Labels") or {}
+        if labels.get("com.docker.compose.project") != cfg["AEGIS_PROJECT"]:
+            return False
+        if labels.get("com.docker.compose.project.working_dir") != str(self.home):
+            return False
+        # The first Compose file must be a release bundle of this installation; files after it are
+        # the network projection and overlays its operator added.
+        files = [f for f in labels.get("com.docker.compose.project.config_files", "").split(",") if f]
+        root = str(self.releases) + os.sep
+        return bool(files) and files[0].startswith(root) and os.sep + ".." + os.sep not in files[0]
+
+    def owned_network(
+        self,
+        cfg: dict[str, str],
+        key: str,
+        what: str,
+        *,
+        record: bool = True,
+        containers: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any] | None:
+        """This installation's network ``key`` if it exists and its origin is proven, None if
+        absent; refuses otherwise. With ``record``, a legacy network that has the legacy evidence
+        is recorded as legacy-attributed (use only)."""
+        name = self.network_name(cfg, key)
+        net = self.unique_network(name, what)
+        if net is None:
+            return None
+        nid = str(net.get("Id", ""))
+        state = self.net_state(cfg, create=record)
+        ident = state["installation"]
+        labels = net.get("Labels") or {}
+        rec = state["networks"].get(key)
+        users = self.network_users(net, self.all_containers() if containers is None else containers)
+        foreign = [u for u in users if not self.installation_container(u, cfg)]
+        own_users = len(users) - len(foreign)
+        compose_labels = labels.get("com.docker.compose.project") == cfg["AEGIS_PROJECT"] and (
+            labels.get("com.docker.compose.network") == key
+        )
+        problems = []
+        if rec is not None:
+            if rec.get("id") != nid:
+                problems.append(
+                    f"this installation recorded ID {str(rec.get('id'))[:12]}; "
+                    "the network was replaced outside aegisctl"
+                )
+            elif rec.get("origin") in ("created", "recovered"):
+                ok = labels.get(LABEL_INSTALLATION) == ident and labels.get(LABEL_NETWORK) == key
+                if not ok or not rec.get("intent") or labels.get(LABEL_INTENT) != rec.get("intent"):
+                    problems.append("its labels do not match this installation's creation record")
+            elif rec.get("origin") != "legacy-attributed" or not compose_labels:
+                problems.append("its labels do not match this installation's legacy record")
+        elif key in state["pending"]:
+            problems.append("an interrupted creation of this network is pending; `aegisctl start` resolves it")
+        else:
+            if LABEL_INSTALLATION in labels or LABEL_INTENT in labels:
+                problems.append(
+                    "it carries AEGIS installation labels, but this installation has no creation record of it "
+                    "(another installation's network, a copied label or lost state)"
+                )
+            elif not compose_labels:
+                problems.append("its Compose labels do not name this project and network")
+            old = state["unverified"].get(key)
+            if old is not None and old.get("id") != nid:
+                problems.append(
+                    f"the format 1 record names ID {str(old.get('id'))[:12]}; the network was replaced outside aegisctl"
+                )
+            if not own_users and not problems:
+                problems.append("this installation has no record of it and none of its containers uses it")
+        # The edge network is the proxy trust boundary: any other container on it refuses. On
+        # backend and ingress another container does not disprove ownership (the updater handles
+        # a foreign database writer itself); there the network's own evidence decides.
+        if foreign and key == "edge":
+            listed = ", ".join(str(u.get("Name", "?")).lstrip("/") or "?" for u in foreign[:5])
+            problems.append(f"{len(foreign)} container(s) outside this installation use it ({listed})")
+        if problems:
+            raise Refused(
+                f"{what}: Docker network {name} ({nid[:12]}) cannot be attributed to this installation: "
+                + "; ".join(problems)
+                + ". Nothing was changed; see the operator guide, network ownership"
+            )
+        if rec is None and record:
+            state["networks"][key] = {
+                "id": nid,
+                "name": name,
+                "origin": "legacy-attributed",
+                "evidence": f"Compose labels; used by {own_users} container(s) of this installation"
+                + ("; format 1 record confirmed" if key in state["unverified"] else ""),
+                "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+            state["unverified"].pop(key, None)
+            self.save_net_state(state)
+            log(
+                f"{what}: network {name} ({nid[:12]}) from an earlier aegisctl attributed by {own_users} "
+                "container(s) of this installation (legacy: used, never removed by aegisctl)"
+            )
+        return net
+
+    def recover_pending(
+        self, cfg: dict[str, str], key: str, spec: dict[str, Any], what: str, containers: list[dict[str, Any]]
+    ) -> None:
+        """Resolve an interrupted creation of network ``key`` (pending intent, no record)."""
+        state = self.net_state(cfg)
+        pending = state["pending"].get(key)
+        if pending is None:
+            return
+        name = spec["name"]
+        net = self.unique_network(name, what)
+        labels = (net or {}).get("Labels") or {}
+        if net is None or labels.get(LABEL_INTENT) != pending.get("intent"):
+            # Nothing of that name, or a network without this creation's intent: Docker names are
+            # unique, so the interrupted creation left nothing. The intent is dropped; any network
+            # of the name is judged on its own evidence afterwards (owned_network).
+            state["pending"].pop(key)
+            self.save_net_state(state)
+            log(f"{what}: the interrupted creation of {name} left no network; its intent was dropped")
+            return
+        problems = []
+        if labels.get(LABEL_INSTALLATION) != state["installation"] or labels.get(LABEL_NETWORK) != key:
+            problems.append("its installation or role label differs")
+        problems += self.topology_problems(net, spec)
+        if net.get("Containers") or self.network_users(net, containers):
+            problems.append("containers already reference it")
+        if problems:
+            raise Refused(
+                f"{what}: an interrupted creation of {name} is pending; network {str(net['Id'])[:12]} carries its "
+                f"intent but cannot be confirmed as its result: {'; '.join(problems)}. Nothing was changed; "
+                "see the operator guide, network reconciliation"
+            )
+        state["networks"][key] = {
+            "id": str(net["Id"]),
+            "name": name,
+            "origin": "recovered",
+            "intent": pending["intent"],
+            "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }
+        state["pending"].pop(key)
+        state["unverified"].pop(key, None)
+        self.save_net_state(state)
+        log(f"{what}: interrupted creation of network {name} ({str(net['Id'])[:12]}) confirmed and recorded")
+
+    def create_network(self, cfg: dict[str, str], key: str, spec: dict[str, Any], what: str) -> dict[str, Any]:
+        """Create network ``key`` as planned and record the ID that Docker returns. A durable
+        intent is stored before the call, so an interruption is resolved by recover_pending."""
+        name = spec["name"]
+        state = self.net_state(cfg)
+        intent = secrets.token_hex(16)
+        state["pending"][key] = {"intent": intent, "name": name, "at": dt.datetime.now(dt.timezone.utc).isoformat()}
+        self.save_net_state(state)
+        fault("network-create-before")
+        cmd = ["docker", "network", "create", "--driver", "bridge"]
+        if spec["internal"]:
+            cmd.append("--internal")
+        if spec["ipv6"]:
+            cmd.append("--ipv6")
+        if spec["ipam"] is not None:
+            for subnet, ip_range, gateway in spec["ipam"]:
+                cmd += ["--subnet", subnet]
+                cmd += ["--ip-range", ip_range] if ip_range else []
+                cmd += ["--gateway", gateway] if gateway else []
+        elif spec["v6"]:
+            cmd += ["--subnet", spec["v6"]]
+        cmd += ["--label", f"{LABEL_INSTALLATION}={state['installation']}", "--label", f"{LABEL_NETWORK}={key}"]
+        cmd += ["--label", f"{LABEL_INTENT}={intent}", name]
+        result = run(cmd, capture=True, check=False)
+        fault("network-create-after")
+        returned = (result.stdout or b"").decode().strip()
+        if result.returncode != 0 or not re.fullmatch(r"[0-9a-f]{64}", returned):
+            err = (result.stderr or b"").decode(errors="replace").strip()[-300:]
+            net = self.unique_network(name, what)
+            if net is not None and ((net.get("Labels") or {}).get(LABEL_INTENT) == intent):
+                # Created, but the reply was lost: confirmed like an interrupted creation.
+                self.recover_pending(cfg, key, spec, what, self.all_containers())
+                return net
+            state = self.net_state(cfg)
+            state["pending"].pop(key, None)
+            self.save_net_state(state)
+            held = f"; network {str(net['Id'])[:12]} of that name is not this installation's" if net else ""
+            raise Refused(
+                f"{what}: creating Docker network {name} failed: {err or 'no network ID returned'}{held}. "
+                "Nothing was recorded or removed"
+            )
+        net = self.inspect_network(returned)
+        if net is None:
+            raise Refused(f"{what}: network {name} ({returned[:12]}) vanished after its creation; nothing recorded")
+        state = self.net_state(cfg)
+        state["networks"][key] = {
+            "id": returned,
+            "name": name,
+            "origin": "created",
+            "intent": intent,
+            "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        }
+        state["pending"].pop(key, None)
+        state["unverified"].pop(key, None)
+        self.save_net_state(state)
+        log(f"network {name} ({returned[:12]}) created by aegisctl and recorded for this installation")
+        problems = self.topology_problems(net, spec)
+        labels = net.get("Labels") or {}
+        if net.get("Name") != name or labels.get(LABEL_INTENT) != intent:
+            problems.append("its name or labels differ from the creation request")
+        others = [i for i in self.networks_named(name) if i != returned]
+        if others:
+            problems.append(f"{len(others)} other network(s) of the same name ({', '.join(i[:12] for i in others)})")
+        if problems:
+            raise Refused(
+                f"{what}: network {name} ({returned[:12]}) was created but cannot be used: " + "; ".join(problems)
+            )
+        return net
+
+    def remove_orphans(self, cfg: dict[str, str], key: str, current: str, containers: list[dict[str, Any]]) -> None:
+        """Stopped containers of this installation that reference a removed network ``key``
+        (absent, or replaced by another ID) cannot start again; they are removed by ID and Compose
+        recreates them. Nobody else's container is touched."""
+        name = self.network_name(cfg, key)
+        orphans = []
+        for c in containers:
+            endpoint = ((c.get("NetworkSettings") or {}).get("Networks") or {}).get(name)
+            if endpoint is None or (c.get("State") or {}).get("Running") or not self.installation_container(c, cfg):
+                continue
+            if (endpoint or {}).get("NetworkID", "") not in ("", current):
+                orphans.append(str(c["Id"]))
+        if orphans:
+            run(["docker", "rm", *orphans], capture=True)  # stopped only: no --force
+            log(f"{len(orphans)} stopped container(s) of this installation referenced a removed {name}; removed")
+
+    def edge_members(self, nid: str) -> tuple[dict[str, Any] | None, set[str], list[dict[str, Any]]]:
+        """A fresh look at the edge network ``nid``: its inspection, and every container that
+        references it, running (an endpoint of the network) or stopped (its configuration)."""
+        net = self.inspect_network(nid)
+        containers = self.all_containers()
+        if net is None:
+            return None, set(), containers
+        members = {str(c["Id"]) for c in self.network_users(net, containers)}
+        members |= {str(i) for i in (net.get("Containers") or {})}
+        return net, members, containers
+
+    def settle_edge_network(self, cfg: dict[str, str], net: dict[str, Any], problems: list[str], what: str) -> None:
+        """Remove this installation's edge network when the release about to run needs another
+        layout; ensure_networks then creates it as planned. Only a network that aegisctl itself
+        created (origin created or recovered) is removed (DEC-071), and only together with a fixed
+        set of containers that were verified as this installation's in the same snapshot as the
+        network (DEC-072). Before each step (stop, container removal, network removal) the network
+        and its members are inspected again: a member outside that set, a changed ID or a member that
+        is no longer this installation's refuses, and nothing outside the set is ever stopped,
+        removed or disconnected. A refusal leaves the record and can be retried once the cause is
+        resolved. A legacy network refuses."""
+        name = self.network_name(cfg, "edge")
+        nid = str(net["Id"])
+        rec = self.net_state(cfg)["networks"].get("edge") or {}
+        if rec.get("origin") not in ("created", "recovered") or rec.get("id") != nid:
+            raise Refused(
+                f"{what}: edge network {name} ({nid[:12]}) differs from the release's plan ({'; '.join(problems)}) and "
+                f"was not created by this aegisctl ({rec.get('origin', 'no record')}): it is not removed "
+                "automatically (DEC-071). Nothing was changed; see the operator guide, network reconciliation"
+            )
+        snapshot = self.all_containers()
+        again = self.owned_network(cfg, "edge", what, record=False, containers=snapshot)
+        if again is None or again.get("Id") != nid:
+            raise Refused(f"{what}: Docker network {name} changed during the check; nothing removed")
+        users = self.network_users(again, snapshot)
+        approved = frozenset(str(u["Id"]) for u in users)
+        unverified = sorted(i for i in (again.get("Containers") or {}) if str(i) not in approved)
+        unverified += sorted(str(u["Id"]) for u in users if not self.installation_container(u, cfg))
+        if unverified:
+            raise Refused(
+                f"{what}: edge network {name} ({nid[:12]}) has member(s) that could not be verified as this "
+                f"installation's ({', '.join(i[:12] for i in unverified)}); nothing was stopped, removed or "
+                "disconnected. See the operator guide, network reconciliation"
+            )
+        fault("edge-replace-checked")
+
+        def verify(stage: str, expected: frozenset[str]) -> list[dict[str, Any]]:
+            now, members, containers = self.edge_members(nid)
+            if now is None or now.get("Id") != nid or now.get("Name") != name:
+                raise Refused(
+                    f"{what}: edge network {name} ({nid[:12]}) disappeared or changed {stage}; nothing further was "
+                    "changed. Run the command again"
+                )
+            extra = sorted(members - expected)
+            gone = sorted(expected - members)
+            info = {str(c["Id"]): c for c in containers}
+            lost = sorted(i for i in expected & members if not self.installation_container(info.get(i, {}), cfg))
+            if extra or gone or lost:
+                parts = []
+                if extra:
+                    parts.append(f"container(s) {', '.join(i[:12] for i in extra)} joined it")
+                if gone:
+                    parts.append(f"verified container(s) {', '.join(i[:12] for i in gone)} left it")
+                if lost:
+                    parts.append(
+                        f"container(s) {', '.join(i[:12] for i in lost)} no longer belong to this installation"
+                    )
+                done = {
+                    "before stopping": "nothing was stopped or removed",
+                    "before removing containers": "this installation's verified containers were stopped, none removed",
+                    "before removing the network": "this installation's verified containers were removed, the network "
+                    "was kept",
+                }[stage]
+                raise Refused(
+                    f"{what}: edge network {name} ({nid[:12]}) changed {stage}: {'; '.join(parts)}. {done}; no other "
+                    "container was stopped, removed or disconnected, and the record was kept. Find out who owns "
+                    "the container(s); once they are gone run the command again (see the operator guide, network "
+                    "reconciliation)"
+                )
+            return [info[i] for i in sorted(expected)]
+
+        current = verify("before stopping", approved)
+        fault("edge-replace-before-stop")
+        running = [str(c["Id"]) for c in current if (c.get("State") or {}).get("Running")]
+        if running:
+            run(["docker", "stop", *running], capture=True)
+        fault("edge-replace-stopped")
+        verify("before removing containers", approved)
+        fault("edge-replace-before-rm")
+        if approved:
+            run(["docker", "rm", *sorted(approved)], capture=True)  # stopped now: no --force
+        fault("edge-replace-removed")
+        verify("before removing the network", frozenset())
+        fault("edge-replace-before-network-rm")
+        out = run(["docker", "network", "rm", nid], capture=True, check=False)
+        if out.returncode != 0:
+            err = (out.stderr or b"").decode(errors="replace").strip()[-300:]
+            raise Refused(
+                f"{what}: Docker refused to remove edge network {name} ({nid[:12]}): {err}. This installation's "
+                f"{len(approved)} verified container(s) were removed; no other container was stopped, removed or "
+                "disconnected, and the record was kept. A container may have joined at the last moment: find out "
+                "who owns it; once it is gone run the command again (see the operator guide, network reconciliation)"
+            )
+        state = self.net_state(cfg)
+        if (state["networks"].get("edge") or {}).get("id") == nid:
+            state["networks"].pop("edge")
+            self.save_net_state(state)
+        # Docker removes a network that only stopped containers reference, and offers no
+        # conditional removal; a container that joined between the last check and the removal is
+        # found here, reported and left alone.
+        late = self.network_users({"Id": nid, "Name": name}, self.all_containers())
+        if late:
+            ids = ", ".join(str(c["Id"])[:12] for c in late)
+            raise Refused(
+                f"{what}: edge network {name} ({nid[:12]}) was removed, but container(s) {ids} still reference it: "
+                "they joined after the last check and were not stopped, removed or disconnected. Nothing else "
+                "was changed. Find out who owns them before running the command again (see the operator guide, "
+                "network reconciliation)"
+            )
+        log(
+            f"edge network {name} ({nid[:12]}) removed with {len(approved)} verified container(s) of this "
+            f"installation: the release declares another layout ({'; '.join(problems)}); it is created as planned"
+        )
+
+    def network_preflight(self, ctx: tuple[str, str, str], what: str, *, record: bool = True) -> None:
+        """Before anything changes: every existing network the release would use is this
+        installation's, unique, and equals the plan (edge: or is replaceable, as aegisctl's own);
+        a pending creation is confirmable. Nothing is created or removed here."""
+        cfg = self.config()
+        plan = self.network_plan(self.release_dir(ctx[0]) / "bundle", cfg)
+        containers = self.all_containers()
+        for key in COMPOSE_NETWORKS:
+            if record:
+                self.recover_pending(cfg, key, plan[key], what, containers)
+            net = self.owned_network(cfg, key, what, record=record, containers=containers)
+            if net is None:
+                continue
+            problems = self.topology_problems(net, plan[key])
+            if not problems:
+                continue
+            rec = self.net_state(cfg, create=record)["networks"].get(key) or {}
+            if key == "edge" and rec.get("origin") in ("created", "recovered"):
+                continue  # replaced by ensure_networks when the release starts
+            raise Refused(
+                f"{what}: Docker network {plan[key]['name']} ({str(net['Id'])[:12]}) differs from the plan: "
+                + "; ".join(problems)
+                + (
+                    f"; it was not created by this aegisctl ({rec.get('origin', 'no record')}) and is not removed "
+                    "automatically (DEC-071)"
+                    if key == "edge"
+                    else ""
+                )
+                + ". Nothing was changed; see the operator guide, network reconciliation"
+            )
+
+    def ensure_networks(self, ctx: tuple[str, str, str], what: str, *, edge_transition: bool) -> dict[str, str]:
+        """Before a Compose command that attaches containers: every network exists, is this
+        installation's, unique and planned; missing ones are created. With ``edge_transition``
+        (the command starts edge services: start, one-off app commands) a changed edge network of
+        aegisctl's own is replaced; otherwise (database, migration job) edge is only verified as
+        this installation's. Returns the IDs that the command must find afterwards."""
+        cfg = self.config()
+        plan = self.network_plan(self.release_dir(ctx[0]) / "bundle", cfg)
+        containers = self.all_containers()
+        ids: dict[str, str] = {}
+        found: dict[str, dict[str, Any] | None] = {}
+        for key in COMPOSE_NETWORKS:  # every origin is established before anything changes
+            self.recover_pending(cfg, key, plan[key], what, containers)
+            found[key] = self.owned_network(cfg, key, what, containers=containers)
+        for key in COMPOSE_NETWORKS:
+            net = found[key]
+            if net is not None:
+                problems = self.topology_problems(net, plan[key])
+                if key == "edge" and not edge_transition:
+                    problems = []  # not attached by this command; network_preflight judged it
+                if problems and key != "edge":
+                    raise Refused(
+                        f"{what}: Docker network {plan[key]['name']} ({str(net['Id'])[:12]}) differs from the plan: "
+                        + "; ".join(problems)
+                        + ". Nothing was changed; see the operator guide, network reconciliation"
+                    )
+                if problems:
+                    self.settle_edge_network(cfg, net, problems, what)
+                    containers = self.all_containers()
+                    net = None
+            if net is None:
+                state = self.net_state(cfg)
+                stale = state["networks"].pop(key, None)
+                state["unverified"].pop(key, None)
+                if stale is not None:
+                    self.save_net_state(state)
+                    log(
+                        f"{what}: recorded network {plan[key]['name']} ({str(stale.get('id'))[:12]}) is gone; "
+                        "record dropped"
+                    )
+                self.remove_orphans(cfg, key, "", containers)
+                net = self.create_network(cfg, key, plan[key], what)
+                containers = self.all_containers()
+            else:
+                self.remove_orphans(cfg, key, str(net["Id"]), containers)
+            ids[key] = str(net["Id"])
+        return ids
+
+    def verify_networks(self, cfg: dict[str, str], ids: dict[str, str], what: str) -> None:
+        """After a Compose command: the same networks, still unique and this installation's."""
+        containers = self.all_containers()
+        for key, nid in ids.items():
+            net = self.owned_network(cfg, key, what, record=False, containers=containers)
+            if net is None or net.get("Id") != nid:
+                raise Refused(
+                    f"{what}: Docker network {self.network_name(cfg, key)} changed during the Compose command "
+                    f"(expected {nid[:12]}); see the operator guide, network reconciliation"
+                )
+
+    def write_projection(self, cfg: dict[str, str]) -> Path:
+        """The generated Compose file that makes the three networks external (last -f)."""
+        path = self.state / "compose-networks.yaml"
+        text = "# Generated by aegisctl (F-091, DEC-071): installation-owned networks. Do not edit.\nnetworks:\n"
+        for key in COMPOSE_NETWORKS:
+            text += f"  {key}: !override\n    external: true\n    name: {self.network_name(cfg, key)}\n"
+        if not path.is_file() or path.read_text("utf-8") != text:
+            self.state.mkdir(mode=0o700, parents=True, exist_ok=True)
+            write_atomic(path, text.encode(), 0o600)
+        return path
+
+    def projection_problems(self, effective: dict[str, Any], cfg: dict[str, str]) -> list[str]:
+        """The rendered model may only attach services to the three external installation
+        networks: no other network, no network Compose would manage, no host or shared stack."""
+        problems: list[str] = []
+        nets = effective.get("networks") or {}
+        if sorted(nets) != sorted(COMPOSE_NETWORKS):
+            problems.append(f"rendered networks {sorted(nets)} differ from {list(COMPOSE_NETWORKS)}")
+        for key in COMPOSE_NETWORKS:
+            net = nets.get(key) or {}
+            if net.get("external") is not True or net.get("name") != self.network_name(cfg, key):
+                problems.append(f"network {key} is not the external network {self.network_name(cfg, key)}")
+            extra = sorted(k for k, v in net.items() if k not in ("name", "external", "ipam") and v)
+            if extra or (net.get("ipam") or {}):
+                problems.append(f"network {key} carries settings for Compose ({', '.join(extra) or 'ipam'})")
+        for svc_name, svc in (effective.get("services") or {}).items():
+            mode = svc.get("network_mode")
+            if mode not in (None, "none"):
+                problems.append(f"service {svc_name} uses network_mode {mode}")
+            attached = svc.get("networks") or {}
+            for key in attached:
+                if key not in COMPOSE_NETWORKS:
+                    problems.append(f"service {svc_name} attaches network {key}")
+        return problems
+
+    def taken_networks(self, cfg: dict[str, str], relay: tuple[Any, ...]) -> list[str]:
+        """Networks the edge subnets must not overlap: every Docker network except this
+        installation's own edge network (only once attributed, F-091: it is recreated with the
+        plan), the host's routes except default routes and routes inside the own edge network,
+        and the relay ranges. A list that cannot be read refuses (fail closed): a collision must
+        not be guessed away, and a network under the edge network's name that is not this
+        installation's refuses."""
+        own = self.owned_network(cfg, "edge", "edge collision check", record=False)
+        own_id = str(own["Id"]) if own is not None else None
+        listed = run(
+            ["docker", "network", "ls", "--no-trunc", "--format", "{{.ID}} {{.Name}}"], capture=True, check=False
+        )
+        if listed.returncode != 0:
+            raise Refused("cannot list Docker networks for the edge collision check")
+        taken: list[str] = []
+        own_subnets: list[Any] = []
+        for line in listed.stdout.decode().splitlines():
+            nid, _, name = line.strip().partition(" ")
+            if not nid:
+                continue
+            out = run(
+                ["docker", "network", "inspect", nid, "--format", "{{range .IPAM.Config}}{{.Subnet}} {{end}}"],
+                capture=True,
+                check=False,
+            )
+            if out.returncode != 0:
+                raise Refused(f"cannot inspect Docker network {name} for the edge collision check")
+            subnets = out.stdout.decode().split()
+            if nid == own_id:
+                own_subnets += [ipaddress.ip_network(x, strict=False) for x in subnets]
+            else:
+                taken += subnets
+        for route in self.host_routes():
+            # The own edge bridge's routes (its subnet, and in the IPv6 table also the gateway's
+            # local /128 route) lie inside the own subnets; everything else counts.
+            own_route = any(route.version == o.version and route.subnet_of(o) for o in own_subnets)
+            if route.prefixlen and not own_route:
+                taken.append(str(route))
+        taken += [str(n) for n in relay]
+        return taken
+
+    @staticmethod
+    def host_routes() -> list[Any]:
+        """Destination networks of the host's IPv4 and IPv6 routing tables (procfs)."""
+        routes: list[Any] = []
+        v4, v6 = Path("/proc/net/route"), Path("/proc/net/ipv6_route")
+        if not v4.is_file():
+            raise Refused("cannot read the host's IPv4 routes for the edge collision check")
+        for line in v4.read_text().splitlines()[1:]:
+            fields = line.split()
+            if len(fields) < 8:
+                continue
+            dest = ipaddress.IPv4Address(bytes.fromhex(fields[1])[::-1])
+            mask = bin(int.from_bytes(bytes.fromhex(fields[7])[::-1], "big")).count("1")
+            routes.append(ipaddress.ip_network(f"{dest}/{mask}", strict=False))
+        if v6.is_file():
+            for line in v6.read_text().splitlines():
+                fields = line.split()
+                if len(fields) < 2:
+                    continue
+                dest = ipaddress.IPv6Address(bytes.fromhex(fields[0]))
+                routes.append(ipaddress.ip_network(f"{dest}/{int(fields[1], 16)}", strict=False))
+        return routes
+
+    def edge_effective(self, ctx: tuple[str, str, str], what: str, *, record: bool = True) -> dict[str, Any] | None:
+        """Verify the effective configuration of a release before it is applied (PO-006).
+
+        For a bundle with the edge plan: no collision with a network in use; ``docker compose
+        config`` renders exactly the planned edge network (internal, subnets, gateways, dynamic
+        ranges), Caddy's fixed addresses, no other fixed address on edge, the app's peers and
+        subnets, no published app port and Caddy's client trust; and ``caddy adapt`` of the
+        bundle's Caddyfile with that effective environment, in the pinned proxy image without
+        network, passes ``check_adapted``. Any difference refuses before the caller changes
+        anything. Returns the settings, or None for a bundle from before the integration.
+
+        F-091 / DEC-071: first, every existing network the release would use must be this
+        installation's, unique and planned (network_preflight), and the rendered model may attach
+        services only to the three external installation networks (projection_problems), for a
+        bundle from before the integration too."""
+        bundle = self.release_dir(ctx[0]) / "bundle"
+        cfg = self.config()
+        self.network_preflight(ctx, what, record=record)
+        result = self.compose(*ctx, "--profile", "jobs", "config", "--format", "json", capture=True, check=False)
+        if result.returncode != 0:
+            raise Refused(
+                f"{what}: compose configuration cannot be rendered: {result.stderr.decode(errors='replace')[-300:]}"
+            )
+        effective = json.loads(result.stdout)
+        projection = self.projection_problems(effective, cfg)
+        if projection:
+            raise Refused(f"{what}: rendered network attachments refused: " + "; ".join(projection))
+        edge = self.edge_settings(bundle, cfg)
+        if edge is None:
+            log(f"{what}: release {ctx[0]} has no edge plan (bundle from before PO-006); started as released")
+            return None
+        module, plan = edge["module"], edge["plan"]
+        try:
+            module.plan([str(f.subnet) for f in plan.families], self.taken_networks(cfg, edge["relay"]))
+        except module.EdgeError as exc:
+            raise Refused(
+                f"{what}: edge configuration refused: {exc}; choose a free subnet (AEGIS_IPV4_EDGE / AEGIS_IPV6_EDGE)"
+            ) from None
+        effective = json.loads(result.stdout)
+        problems = self.edge_config_problems(effective, edge, cfg)
+        services = effective.get("services") or {}
+        proxy = services.get("proxy") or {}
+        proxy_env = {k: ("" if v is None else str(v)) for k, v in (proxy.get("environment") or {}).items()}
+        adapted = self.caddy_adapt(bundle, str(proxy.get("image", "")), proxy_env)
+        if isinstance(adapted, str):
+            problems.append(adapted)
+        else:
+            # The guard's modes name Caddy's forwarding trust, not the proxy mode: relay without
+            # validated ranges trusts no proxy, exactly like integrated mode (ADR-034 D7).
+            problems += module.check_adapted(
+                adapted,
+                mode="relay" if edge["relay"] else "integrated",
+                upstreams=[APP_UPSTREAM],
+                relay_ranges=[str(n) for n in edge["relay"]],
+            )
+        if problems:
+            raise Refused(f"{what}: effective proxy configuration refused: " + "; ".join(problems))
+        peers = ", ".join(str(f.peer) for f in plan.families)
+        log(
+            f"{what}: effective edge plan verified (Caddy at {peers}; client trust {edge['env']['AEGIS_CLIENT_TRUST']})"
+        )
+        return edge
+
+    @staticmethod
+    def edge_config_problems(effective: dict[str, Any], edge: dict[str, Any], cfg: dict[str, str]) -> list[str]:
+        plan, env = edge["plan"], edge["env"]
+        problems: list[str] = []
+        # The edge network itself is external (installation-owned, DEC-071): its subnets,
+        # isolation and IPv6 are checked against the plan in Docker, not in the rendered model.
+        services = effective.get("services") or {}
+        for name in ("app", "proxy"):  # F-092: both ends of the edge must join the planned network
+            nets = (services.get(name) or {}).get("networks") or {}
+            if "edge" not in nets:
+                problems.append(f"service {name} is not attached to the edge network")
+        for name, svc in services.items():
+            nets = svc.get("networks") or {}
+            attach = nets.get("edge") if isinstance(nets, dict) else None
+            fixed = {k: v for k, v in (attach or {}).items() if k in ("ipv4_address", "ipv6_address")}
+            if name == "proxy":
+                if fixed != plan.addresses():
+                    problems.append("proxy edge address differs from the plan")
+            elif fixed:
+                problems.append(f"service {name} has a fixed edge address")
+        app = services.get("app") or {}
+        app_env = app.get("environment") or {}
+        for key, value in plan.env().items():
+            if app_env.get(key) != value:
+                problems.append(f"app {key} differs from the plan")
+        if app.get("ports"):
+            problems.append("the app publishes a port")
+        proxy_env = (services.get("proxy") or {}).get("environment") or {}
+        for key in ("AEGIS_CLIENT_TRUST", "AEGIS_RELAY_TRUSTED_CIDRS"):
+            if str(proxy_env.get(key) or "") != env[key]:
+                problems.append(f"proxy {key} differs from the validated value")
+        return problems
+
+    def caddy_adapt(self, bundle: Path, image: str, env: dict[str, str]) -> dict[str, Any] | str:
+        """``caddy adapt`` of the bundle's Caddyfile in the pinned proxy image: no network,
+        read-only, unprivileged, nothing pulled. Returns the JSON or a problem text."""
+        if not re.fullmatch(r"docker\.io/library/caddy:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}@sha256:[0-9a-f]{64}", image):
+            return "proxy image is not the pinned official Caddy image"
+        cmd = ["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL"]
+        cmd += ["--security-opt", "no-new-privileges:true", "--user", f"{PROXY_UID}:{PROXY_UID}"]
+        # /tmp is the throwaway container's own tmpfs, not the host's
+        tmp = ["--tmpfs", "/tmp", "-e", "HOME=/tmp", "-e", "XDG_CONFIG_HOME=/tmp", "-e", "XDG_DATA_HOME=/tmp"]  # noqa: S108
+        cmd += tmp
+        cmd += ["-v", f"{bundle / 'caddy'}:/etc/caddy:ro"]
+        for key in sorted(env):
+            if key.startswith("AEGIS_"):
+                cmd += ["-e", f"{key}={env[key]}"]
+        cmd += [image, "caddy", "adapt", "--config", "/etc/caddy/Caddyfile"]
+        result = run(cmd, capture=True, check=False)
+        if result.returncode != 0:
+            return "caddy adapt failed: " + (result.stderr or b"").decode(errors="replace").strip()[-300:]
+        try:
+            adapted: dict[str, Any] = json.loads(result.stdout)
+        except ValueError:
+            return "caddy adapt did not return JSON"
+        return adapted
+
+    def edge_running_problems(self, edge: dict[str, Any], cfg: dict[str, str]) -> list[str]:
+        """After a start: the live edge network is this installation's and equals the plan, Caddy
+        holds the planned addresses, and the running proxy and app are both members of that same
+        network ID (F-092)."""
+        plan = edge["plan"]
+        problems: list[str] = []
+        name = self.edge_network_name(cfg)
+        try:
+            net = self.owned_network(cfg, "edge", "live edge check", record=False)
+        except Refused as exc:
+            return [str(exc)]
+        if net is None:
+            return [f"edge network {name} not found"]
+        nid = str(net.get("Id", ""))
+        live = sorted(
+            json.dumps(
+                {"subnet": c.get("Subnet", ""), "ip_range": c.get("IPRange", ""), "gateway": c.get("Gateway", "")},
+                sort_keys=True,
+            )
+            for c in ((net.get("IPAM") or {}).get("Config") or [])
+        )
+        if live != sorted(json.dumps(c, sort_keys=True) for c in plan.ipam()):
+            problems.append("live edge network differs from the plan")
+        members: dict[str, dict[str, Any]] = {}
+        for service in ("proxy", "app"):
+            running = self._containers(service, False)
+            if len(running) != 1:
+                problems.append(f"expected one running {service} container, found {len(running)}")
+                continue
+            info = run(
+                ["docker", "inspect", "--format", "{{json .NetworkSettings.Networks}}", running[0]],
+                capture=True,
+                check=False,
+            )
+            attached = (json.loads(info.stdout or b"{}") or {}).get(name) or {}
+            if attached.get("NetworkID") != nid:
+                problems.append(f"running {service} is not attached to edge network {name} ({nid[:12]})")
+            members[service] = attached
+        if "proxy" in members:
+            addrs = {}
+            for key in ("IPAddress", "GlobalIPv6Address"):
+                try:  # Docker 29 renders an absent address as "" or "invalid IP"
+                    address = ipaddress.ip_address(str(members["proxy"].get(key) or ""))
+                except ValueError:
+                    continue
+                addrs[f"ipv{address.version}_address"] = str(address)
+            if addrs != plan.addresses():
+                problems.append("running proxy edge address differs from the plan")
+        return problems
+
+    def compose(
+        self,
+        release: str,
+        image: str,
+        db: str,
+        *args: str,
+        data: bytes | None = None,
+        capture: bool = False,
+        check: bool = True,
+        stdout: Any = None,
+        edge_transition: bool = False,
+    ) -> subprocess.CompletedProcess[bytes]:
+        cmd, env = self.compose_cmd(release, image, db, *args)
+        sub = next(
+            (a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "--profile")), ""
+        )
+        if sub not in COMPOSE_CREATING:
+            return run(cmd, data=data, capture=capture, check=check, env=env, stdout=stdout)
+        # F-091 / DEC-071: the networks are aegisctl's; Compose only attaches to them. They are
+        # created or verified before the command and must be the same, unique and owned after it.
+        ctx = (release, image, db)
+        what = f"compose {sub}"
+        ids = self.ensure_networks(ctx, what, edge_transition=edge_transition)
+        try:
+            result = run(cmd, data=data, capture=capture, check=check, env=env, stdout=stdout)
+        except Exception as exc:
+            try:
+                self.verify_networks(self.config(), ids, what)
+            except Refused as changed:
+                raise changed from exc
+            raise
+        self.verify_networks(self.config(), ids, what)
+        return result
+
+    def psql(self, ctx: tuple[str, str, str], db: str, sql: str, check: bool = True) -> str:
+        result = self.compose(
+            *ctx,
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-X",
+            "-q",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            "aegis_bootstrap",
+            "-d",
+            db,
+            "-Atc",
+            sql,
+            capture=True,
+            check=check,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.decode(errors="replace").strip())
+        return result.stdout.decode().strip()
+
+    def manage(
+        self, ctx: tuple[str, str, str], *args: str, data: bytes | None = None, check: bool = True
+    ) -> subprocess.CompletedProcess[bytes]:
+        """A one-off container of the app service (runtime principal), no dependencies."""
+        return self.compose(
+            *ctx,
+            "run",
+            "--rm",
+            "-T",
+            "--no-deps",
+            "app",
+            "python",
+            "/app/manage.py",
+            *args,
+            data=data,
+            capture=True,
+            check=check,
+            edge_transition=True,
+        )
+
+    def wait_db(self, ctx: tuple[str, str, str]) -> None:
+        self.compose(*ctx, "up", "-d", "--wait", "--wait-timeout", WAIT_TIMEOUT, "db")
+
+    def start_services(self, ctx: tuple[str, str, str]) -> None:
+        edge = self.edge_effective(ctx, "start")
+        self.compose(
+            *ctx,
+            "up",
+            "-d",
+            "--wait",
+            "--wait-timeout",
+            WAIT_TIMEOUT,
+            "db",
+            "app",
+            "proxy-init",
+            "proxy",
+            edge_transition=True,
+        )
+        problems = self.network_live_problems(ctx)
+        if edge is not None:
+            problems += self.edge_running_problems(edge, self.config())
+        if problems:
+            raise RuntimeError(
+                "started, but the live networks or proxy edge differ from the plan: " + "; ".join(problems)
+            )
+        if edge is not None:
+            log("live edge network and proxy address equal the plan")
+
+    def network_live_problems(self, ctx: tuple[str, str, str]) -> list[str]:
+        """The three live networks: this installation's, unique and equal to the plan."""
+        cfg = self.config()
+        plan = self.network_plan(self.release_dir(ctx[0]) / "bundle", cfg)
+        problems = []
+        containers = self.all_containers()
+        for key in COMPOSE_NETWORKS:
+            try:
+                net = self.owned_network(cfg, key, "live network check", record=False, containers=containers)
+            except Refused as exc:
+                problems.append(str(exc))
+                continue
+            if net is None:
+                problems.append(f"network {plan[key]['name']} not found")
+                continue
+            problems += [f"network {plan[key]['name']}: {p}" for p in self.topology_problems(net, plan[key])]
+        return problems
+
+    def stop_writers(self, ctx: tuple[str, str, str]) -> None:
+        self.compose(*ctx, "stop", "app")
+
+    def _containers(self, service: str, oneoff: bool | None) -> list[str]:
+        """IDs of running containers of a service in this project (one-off job runs or not)."""
+        cmd = ["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={self.config()['AEGIS_PROJECT']}"]
+        cmd += ["--filter", f"label=com.docker.compose.service={service}"]
+        if oneoff is not None:
+            cmd += ["--filter", f"label=com.docker.compose.oneoff={'True' if oneoff else 'False'}"]
+        result = run(cmd, capture=True, check=False)
+        if result.returncode != 0:
+            raise Stop(4, f"STOP_UNVERIFIED: cannot list {service} containers; the journal is kept")
+        return result.stdout.decode().split()
+
+    def _writer_containers(self, allow_app: bool) -> list[tuple[str, str]]:
+        found = [("migrate", c) for c in self._containers("migrate", None)]
+        found += [("app job", c) for c in self._containers("app", True)]
+        if not allow_app:
+            found += [("app", c) for c in self._containers("app", False)]
+            found += [("proxy", c) for c in self._containers("proxy", None)]
+        return found
+
+    def _db_writer_sessions(self, allow_app: bool, terminate: bool = False) -> int:
+        """Sessions of the migrator (and, unless allowed, the runtime role) in the running database
+        container, whichever release started it; with `terminate`, end them first. No running
+        database means no session."""
+        dbs = self._containers("db", False)
+        if not dbs:
+            return 0
+        roles = "'aegis_migrator'" if allow_app else "'aegis_migrator', 'aegis_app'"
+        where = f"usename IN ({roles}) AND pid <> pg_backend_pid()"
+        sql = (
+            f"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE {where}"  # noqa: S608
+            if terminate
+            else f"SELECT count(*) FROM pg_stat_activity WHERE {where}"  # noqa: S608
+        )
+        cmd = ["docker", "exec", dbs[0], "psql", "-X", "-q", "-At", "-U", "aegis_bootstrap", "-d", "aegis", "-c", sql]
+        result = run(cmd, capture=True, check=False)
+        out = result.stdout.decode().strip()
+        if result.returncode != 0 or not out.isdigit():
+            raise Stop(4, "STOP_UNVERIFIED: cannot count database writer sessions; the journal is kept")
+        return int(out)
+
+    def quiesce(self, allow_app: bool = False) -> None:
+        """F-015: stop leftover writers (an interrupted migration job, gate runs and, unless
+        `allow_app`, the app and proxy) and prove that none remains before any classification,
+        restore, selection or start: no such container runs, and no writer session remains in
+        the database (sessions whose client is gone are terminated, which rolls back their open
+        transaction). A writer that cannot be stopped, a session that keeps coming back or a check
+        that cannot be made stops the command with the journal unchanged, so that `aegisctl
+        resolve` can be repeated after the operator has dealt with the writer."""
+        for what, cid in self._writer_containers(allow_app):
+            log(f"stopping leftover {what} container {cid[:12]}")
+            # A job run with --rm may remove itself while it is stopped: the result is checked
+            # below by listing the running containers again, not by these exit codes.
+            run(["docker", "stop", "-t", "30", cid], capture=True, check=False)
+            if what in ("migrate", "app job"):
+                run(["docker", "rm", "-f", cid], capture=True, check=False)
+        left = self._writer_containers(allow_app)
+        if left:
+            names = ", ".join(f"{w} {c[:12]}" for w, c in left)
+            raise Stop(4, f"STOP_UNVERIFIED: writer container(s) still running ({names}); the journal is kept")
+        sessions = 0
+        for poll in range(QUIESCE_POLLS):
+            sessions = self._db_writer_sessions(allow_app)
+            if sessions == 0:
+                return
+            if poll < QUIESCE_POLLS - QUIESCE_SETTLE:
+                ended = self._db_writer_sessions(allow_app, terminate=True)
+                log(f"terminated {ended} leftover database writer session(s)")
+            time.sleep(1)
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: {sessions} database writer session(s) keep reconnecting after their "
+            "containers stopped (a writer outside this installation's containers); the journal is "
+            "kept. Stop that writer, then run `aegisctl resolve` again",
+        )
+
+    def runtime_sessions(self, ctx: tuple[str, str, str], db: str) -> int:
+        return int(
+            self.psql(ctx, db, "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('aegis_app', 'aegis_migrator')")
+        )
+
+    def close_marker(self, ctx: tuple[str, str, str], db: str, update_id: str, outcome: str) -> None:
+        rows = self.psql(
+            ctx,
+            db,
+            f"UPDATE aegis_ops.update_marker SET outcome = {lit(outcome)}, closed_at = now() "  # noqa: S608
+            f"WHERE update_id = {lit(str(uuid.UUID(update_id)))} AND outcome IS NULL RETURNING 1",
+        )
+        if rows != "1":
+            raise RuntimeError(f"update marker {update_id} was not open in {db}")
+
+    # --- secrets and credentials -------------------------------------------------------
+    def generate_secrets(self) -> None:
+        def scram(password: str, iterations: int = 4096) -> str:
+            salt = os.urandom(16)
+            salted = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+            client = hmac.new(salted, b"Client Key", "sha256").digest()
+            server = hmac.new(salted, b"Server Key", "sha256").digest()
+            b64 = lambda x: base64.b64encode(x).decode()  # noqa: E731
+            return f"SCRAM-SHA-256${iterations}:{b64(salt)}${b64(hashlib.sha256(client).digest())}:{b64(server)}"
+
+        self.secrets.mkdir(mode=0o700, exist_ok=True)
+        values: dict[str, tuple[str, int]] = {
+            "aegis_secret_key": (secrets.token_urlsafe(64), RUNTIME_UID),
+            "db_bootstrap_password": (secrets.token_urlsafe(32), DB_UID),
+        }
+        for role in ("migrator", "app"):
+            password = secrets.token_urlsafe(32)
+            values[f"db_{role}_password"] = (password, RUNTIME_UID)
+            values[f"db_{role}_verifier"] = (scram(password), DB_UID)
+        for name, (value, uid) in values.items():
+            path = self.secrets / name
+            write_new(path, (value + "\n").encode(), 0o400)
+            os.chown(path, uid, uid)
+
+
+# --- commands -----------------------------------------------------------------------------
+def cmd_init(inst: Install, args: argparse.Namespace) -> int:
+    if inst.config_file.exists() or inst.secrets.exists():
+        raise Refused(f"{inst.home} is already initialised")
+    for d in (inst.home, inst.home / "config", inst.certs, inst.releases):
+        d.mkdir(mode=0o755, parents=True, exist_ok=True)
+    for d in (inst.state, inst.evidence):
+        d.mkdir(mode=0o700, exist_ok=True)
+    cfg = {
+        "AEGIS_PROJECT": args.project,
+        "AEGIS_SITE": args.site,
+        "AEGIS_PROXY_MODE": args.proxy_mode,
+        "AEGIS_TLS_MODE": args.tls_mode,
+        "AEGIS_HTTPS_BIND": args.https_bind,
+        "AEGIS_HTTPS_PORT": str(args.https_port),
+        "AEGIS_IPV6": "1" if args.ipv6 else "0",
+    }
+    if args.https_bind6:
+        cfg["AEGIS_HTTPS_BIND6"] = args.https_bind6
+    if args.ipv4_edge:
+        cfg["AEGIS_IPV4_EDGE"] = args.ipv4_edge
+    if args.ipv6_edge:
+        cfg["AEGIS_IPV6_EDGE"] = args.ipv6_edge
+    if args.relay_trusted_cidrs:
+        cfg["AEGIS_RELAY_TRUSTED_CIDRS"] = args.relay_trusted_cidrs
+    if args.acme_directory or args.acme_email:
+        cfg.update({"AEGIS_ACME_DIRECTORY": args.acme_directory or "", "AEGIS_ACME_EMAIL": args.acme_email or ""})
+    inst.validate(dict(cfg))
+    text = "# AEGIS installation settings (aegisctl). One certificate source; see the operator guide.\n"
+    text += "".join(f"{k}={v}\n" for k, v in cfg.items())
+    write_new(inst.config_file, text.encode(), 0o600)
+    inst.installation_id(inst.config())  # F-091 / DEC-071: binds network records to this home
+    shutil.copyfile(args.trusted_signers, inst.signers)
+    os.chmod(inst.signers, 0o644)
+    inst.generate_secrets()
+    log(f"initialised {inst.home}; add the certificate source to {inst.certs}, then `release-add` and `install`")
+    return 0
+
+
+def cmd_relay_credentials(inst: Install, args: argparse.Namespace) -> int:
+    """Generate the operator-proxy client CA and one client certificate (relay mode)."""
+    out = Path(args.out).resolve()
+    if out.exists():
+        raise Refused(f"{out} must not exist")
+    out.mkdir(mode=0o700, parents=True)
+    ca_key, ca = out / "operator-client-ca.key", out / "operator-client-ca.pem"
+    key, csr, crt, ext = out / "client.key", out / "client.csr", out / "client.pem", out / "client.ext"
+    ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
+    run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            *ec,
+            "-days",
+            str(args.days),
+            "-subj",
+            "/CN=AEGIS operator-proxy client CA",
+            "-keyout",
+            str(ca_key),
+            "-out",
+            str(ca),
+            "-addext",
+            "basicConstraints=critical,CA:TRUE,pathlen:0",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
+        ],
+        capture=True,
+    )
+    run(["openssl", "req", *ec, "-subj", "/CN=operator-proxy", "-keyout", str(key), "-out", str(csr)], capture=True)
+    ext.write_text("extendedKeyUsage=clientAuth\nkeyUsage=critical,digitalSignature\n")
+    run(
+        [
+            "openssl",
+            "x509",
+            "-req",
+            "-in",
+            str(csr),
+            "-CA",
+            str(ca),
+            "-CAkey",
+            str(ca_key),
+            "-CAcreateserial",
+            "-days",
+            str(args.days),
+            "-extfile",
+            str(ext),
+            "-out",
+            str(crt),
+        ],
+        capture=True,
+    )
+    for p in (csr, ext, out / "operator-client-ca.srl"):
+        p.unlink(missing_ok=True)
+    for p in out.iterdir():
+        os.chmod(p, 0o600 if p.suffix == ".key" else 0o644)
+    inst.certs.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ca, inst.certs / "operator-client-ca.pem")
+    os.chmod(inst.certs / "operator-client-ca.pem", 0o444)
+    log(
+        f"relay client credentials in {out}; keep operator-client-ca.key offline, give client.pem/client.key "
+        "to the operator proxy"
+    )
+    return 0
+
+
+def cmd_release_add(inst: Install, args: argparse.Namespace) -> int:
+    """Stage the release files into an installer-owned directory first, then verify and load
+    only those staged bytes (F-016): later changes to the source directory have no effect."""
+    source = Path(args.directory).resolve()
+    with inst.locked():
+        inst.releases.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(inst.releases, 0o700)
+        tmp = Path(tempfile.mkdtemp(dir=inst.releases, prefix=".add."))
+        try:
+
+            def stage(name: str) -> None:
+                if not (source / name).is_file():
+                    raise Refused(f"{source}: {name} is required")
+                shutil.copyfile(source / name, tmp / name)
+                os.chmod(tmp / name, 0o400)
+
+            for name in ("release.json", "release.json.sig", "bundle.tar", "image.tar"):
+                stage(name)
+            fault("staged")
+            name = inst.read_signed_manifest(tmp)["release"]
+            dest = inst.release_dir(name)
+            if dest.exists():
+                raise Refused(f"release {name} is already registered")
+            rel = inst.verify_release(name, staged=tmp)
+            (tmp / "image.tar").unlink()
+            inst.extract_bundle(rel.pop("bundle_bytes"), tmp / "bundle")
+            # DEC-057 / F-021: missing pins are pulled through Compose now; refused if unavailable.
+            inst.ensure_service_images(rel, tmp / "bundle")
+            local = rel["image"]["local_id"]
+            # Informational only: aegisctl never trusts this file (F-016).
+            info = {"image_id": local, "services": rel["service_local"]}
+            write_new(tmp / "local.json", json.dumps(info).encode(), 0o644)
+            # The image's own artifact (migration files and manifest) must equal the signed one.
+            cmd = [
+                "docker",
+                "run",
+                "--rm",
+                "--network",
+                "none",
+                "--read-only",
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges:true",
+                "-e",
+                "AEGIS_SECRET_KEY=" + secrets.token_urlsafe(64),
+                local,
+                "python",
+                "/app/manage.py",
+                "schema_state",
+                "--artifact",
+            ]
+            artifact = json.loads(run(cmd, capture=True).stdout)
+            if artifact != rel["artifact"] or artifact["release"] != rel["release"]:
+                raise Refused("the image's migration artifact differs from the signed release manifest")
+            os.replace(tmp, dest)
+        finally:
+            if tmp.exists():
+                shutil.rmtree(tmp)
+        log(f"release {name} verified from staged copies: signature, image {local[:19]}, bundle, artifact")
+        for role, entry in rel["service_local"].items():
+            log(f"  {role}: {entry['ref']} present as {entry['id'][:19]}")
+    return 0
+
+
+def cmd_install(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        inst.refuse_if_open_update()
+        if inst.current() is not None:
+            raise Refused("already installed; use `aegisctl update`")
+        cfg = inst.config()
+        inst.check_certificate_source(cfg)
+        rel = inst.release(args.release)
+        ctx = (args.release, rel["image"]["local_id"], "aegis")
+        inst.edge_effective(ctx, "install preflight")  # PO-006: refused before anything starts
+        inst.wait_db(ctx)
+        log("database ready; running the locked migration job")
+        inst.compose(*ctx, "--profile", "jobs", "run", "--rm", "-T", "migrate")
+        inst.set_current(args.release, "aegis")
+        inst.start_services(ctx)
+        log(f"installed release {args.release}")
+    return 0
+
+
+def cmd_start(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        inst.refuse_if_open_update()
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        cfg = inst.config()
+        inst.check_certificate_source(cfg)
+        rel = inst.release(cur["release"])
+        inst.start_services((cur["release"], rel["image"]["local_id"], cur["db"]))
+    return 0
+
+
+def cmd_stop(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        rel = inst.verify_release(cur["release"])
+        inst.compose(cur["release"], rel["image"]["local_id"], cur["db"], "stop", "proxy", "app")
+        if args.all:
+            inst.compose(cur["release"], rel["image"]["local_id"], cur["db"], "stop", "db")
+    return 0
+
+
+def cmd_proxy_check(inst: Install, args: argparse.Namespace) -> int:
+    """Read-only: the current release's edge plan, effective configuration and live addresses
+    (ADR-034 D7 'doctor'); exit 0 only if everything equals the plan."""
+    with inst.locked():
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        rel = inst.release(cur["release"])
+        ctx = (cur["release"], rel["image"]["local_id"], cur["db"])
+        edge = inst.edge_effective(ctx, "proxy-check", record=False)
+        if edge is None:
+            raise Refused(f"release {cur['release']} has no edge plan")
+        problems = inst.network_live_problems(ctx) + inst.edge_running_problems(edge, inst.config())
+        plan = edge["plan"]
+        print(
+            json.dumps(
+                {
+                    "network": inst.edge_network_name(inst.config()),
+                    "ipam": plan.ipam(),
+                    "proxy": plan.addresses(),
+                    "app": plan.env(),
+                    "client_trust": edge["env"]["AEGIS_CLIENT_TRUST"],
+                    "relay_ranges": edge["env"]["AEGIS_RELAY_TRUSTED_CIDRS"].split(),
+                    "live_problems": problems,
+                },
+                indent=1,
+            )
+        )
+        if problems:
+            log("live edge differs from the plan: " + "; ".join(problems))
+            return 1
+    return 0
+
+
+def cmd_status(inst: Install, args: argparse.Namespace) -> int:
+    print(json.dumps({"home": str(inst.home), "current": inst.current(), "journal": inst.journal()}, indent=1))
+    return 0
+
+
+def _capture(inst: Install, journal: dict[str, Any], prev: dict[str, Any], tgt: dict[str, Any]) -> None:
+    """Insert the marker, read the state with the previous image, back up, write the record."""
+    uid, db = journal["update_id"], journal["db"]
+    pctx = (prev["release"], prev["image"]["local_id"], db)
+    evidence = inst.evidence / uid
+    evidence.mkdir(mode=0o700)
+    inst.psql(pctx, db, f"INSERT INTO aegis_ops.update_marker (update_id) VALUES ({lit(str(uuid.UUID(uid)))})")  # noqa: S608
+    inst.set_journal(journal, "capturing")
+    state = json.loads(inst.manage(pctx, "schema_state").stdout)
+    ident = state["identity"]
+    if ident["database"] != db or (ident["update"] or {}).get("update_id") != uid:
+        raise RuntimeError("state was not read from the marked database")
+    with (evidence / "backup.dump").open("xb") as f:
+        os.fchmod(f.fileno(), 0o600)
+        inst.compose(*pctx, "exec", "-T", "db", "pg_dump", "-U", "aegis_bootstrap", "-d", db, "-Fc", stdout=f)
+    dump = evidence / "backup.dump"
+    toc = toc_digest(inst, pctx, dump)
+    record = {
+        "format": RECORD_FORMAT,
+        "update_id": uid,
+        "installation_id": ident["installation_id"],
+        "database": {"name": ident["database"], "oid": ident["database_oid"], "schema": ident["schema"]},
+        "previous": {
+            **prev["artifact"],
+            "release": prev["release"],
+            "image_id": prev["image"]["local_id"],
+            "signed_image_id": prev["image"]["id"],
+            "release_sha256": prev["manifest_sha256"],
+        },
+        "target": {
+            **tgt["artifact"],
+            "release": tgt["release"],
+            "image_id": tgt["image"]["local_id"],
+            "signed_image_id": tgt["image"]["id"],
+            "release_sha256": tgt["manifest_sha256"],
+        },
+        "state": {k: state[k] for k in ("applied", "integrity", "tables", "data", "acl")},
+        "consistency": {"writers_stopped": True, "runtime_sessions": journal["runtime_sessions"]},
+        "backup": {"file": "backup.dump", "bytes": dump.stat().st_size, "sha256": sha256_file(dump), "toc_sha256": toc},
+    }
+    raw = json.dumps(record, indent=1, sort_keys=True).encode()
+    digest = hashlib.sha256(raw).hexdigest()
+    write_new(evidence / "record.json", raw, 0o400)
+    write_new(evidence / "record.sha256", (digest + "\n").encode(), 0o400)
+    rows = inst.psql(
+        pctx,
+        db,
+        f"UPDATE aegis_ops.update_marker SET record_sha256 = {lit(digest)} "  # noqa: S608
+        f"WHERE update_id = {lit(str(uuid.UUID(uid)))} AND outcome IS NULL "
+        "AND record_sha256 IS NULL RETURNING 1",
+    )
+    if rows != "1":
+        raise RuntimeError("could not bind the record digest to the update marker")
+    journal["record_sha256"] = digest
+    inst.set_journal(journal, "captured")
+
+
+def toc_digest(inst: Install, ctx: tuple[str, str, str], dump: Path) -> str:
+    with dump.open("rb") as f:
+        out = inst.compose(*ctx, "exec", "-T", "db", "pg_restore", "-l", data=f.read(), capture=True).stdout
+    lines = [ln for ln in out.decode().splitlines() if not ln.startswith(";")]
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _evidence(inst: Install, journal: dict[str, Any]) -> tuple[bytes, str]:
+    ev = inst.evidence / journal["update_id"]
+    raw = (ev / "record.json").read_bytes()
+    host_digest = (ev / "record.sha256").read_text().strip()
+    if hashlib.sha256(raw).hexdigest() != host_digest or host_digest != journal.get("record_sha256"):
+        raise Stop(4, "update record does not match its stored digests")
+    return raw, host_digest
+
+
+def _selected(prev: dict[str, Any], tgt: dict[str, Any]) -> dict[str, Any]:
+    """The verified artifacts aegisctl is about to use, as recorded in the update record."""
+    return {
+        role: {
+            "release": rel["release"],
+            "signed_image_id": rel["image"]["id"],
+            "image_id": rel["image"]["local_id"],
+            "release_sha256": rel["manifest_sha256"],
+        }
+        for role, rel in (("previous", prev), ("target", tgt))
+    }
+
+
+def _bind_artifacts(record: dict[str, Any], prev: dict[str, Any], tgt: dict[str, Any]) -> None:
+    """F-016: refuse before any gate, restore, start or cutover if a registered release is not
+    the exact signed artifact recorded at capture (same name and migrations are not enough)."""
+    for role, chosen in _selected(prev, tgt).items():
+        for key, value in chosen.items():
+            if record[role].get(key) != value:
+                raise Stop(
+                    4,
+                    f"STOP_UNVERIFIED: registered {role} release {chosen['release']} is not the artifact "
+                    f"recorded for this update ({key}); restore the recorded release registration",
+                )
+
+
+def _releases_for(inst: Install, journal: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], bytes, str]:
+    """Re-verify both releases and bind them to the update's verified record."""
+    prev = inst.release(journal["previous"])
+    tgt = inst.release(journal["target"])
+    raw, digest = _evidence(inst, journal)
+    _bind_artifacts(json.loads(raw), prev, tgt)
+    return prev, tgt, raw, digest
+
+
+FINAL_CODES = {"completed": 0, "previous-allowed": 2, "aborted": 2, "restored": 0}
+
+# --- session invalidation in the transition and restore path (DEC-075 P-2/P-3, DEC-076) ----------
+# Evidence only from the update's verified record and the selected release's signed manifest:
+# the applied migrations at capture (record "state.applied") and the target's migrations.
+SESSION_STORE = "identity.0005_digest_session_store"
+SESSION_APPS = ("identity.", "sessions.")  # a database with either app can hold sessions
+SESSION_TABLES = ("identity_sessionrecord", "identity_pendingsecondfactor", "identity_digestsession", "django_session")
+# The migration that creates each session table: the tables the evidence says must be present.
+SESSION_TABLE_ORIGIN = {
+    "identity_sessionrecord": "identity.0002_sessions_mfa_admission",
+    "identity_pendingsecondfactor": "identity.0002_sessions_mfa_admission",
+    "identity_digestsession": SESSION_STORE,
+    "django_session": "sessions.0001_initial",
+}
+SESSION_CAPABILITY = "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('identity.sessions') else 3)"
+
+
+def _session_bearing(names: list[str]) -> bool:
+    return any(n.startswith(SESSION_APPS) for n in names)
+
+
+def _session_plan(outcome: str, record: dict[str, Any], tgt: dict[str, Any]) -> str | None:
+    """Why the selected database must have every session removed before it serves, or None.
+
+    restored: the pre-update backup is restored, so sessions revoked or expired since it was
+    taken would be live again: invalidate whenever that backup can hold sessions. completed: only
+    the change to the digest-keyed store (DEC-075 P-2) invalidates; an ordinary update keeps its
+    sessions, and an installation without identity had none. Other outcomes keep the live database
+    (previous-allowed, aborted): nothing is restored and no store changes."""
+    applied = list(record["state"]["applied"])
+    if outcome == "restored":
+        return "restore" if _session_bearing(applied) else None
+    if outcome == "completed" and _session_bearing(applied) and SESSION_STORE not in applied:
+        return "transition" if SESSION_STORE in tgt["artifact"]["migrations"] else None
+    return None
+
+
+def _session_rows(inst: Install, ctx: tuple[str, str, str], db: str) -> dict[str, int]:
+    """Row counts of the session tables that exist in the selected database (counts only)."""
+    names = ", ".join(f"'{t}'" for t in SESSION_TABLES)  # fixed names of this file, never input
+    present = inst.psql(
+        ctx,
+        db,
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "  # noqa: S608
+        f"WHERE n.nspname = 'aegis' AND c.relkind = 'r' AND c.relname IN ({names}) ORDER BY 1",
+    ).split()
+    counts: dict[str, int] = {}
+    for table in SESSION_TABLES:
+        if table in present:
+            counts[table] = int(inst.psql(ctx, db, f"SELECT count(*) FROM aegis.{table}"))  # noqa: S608
+    return counts
+
+
+def _sessions_before_finalize(
+    inst: Install, journal: dict[str, Any], outcome: str, ctx: tuple[str, str, str], tgt: dict[str, Any]
+) -> None:
+    """DEC-076: with every writer stopped, after the selected database and release are verified
+    and before the outcome is finalized or anything serves, remove every session that the
+    selected database could hand out again. Runs before `finalizing` is recorded, so a retry
+    (`aegisctl resolve`, or `recover` into a fresh database) repeats it on a database that has never
+    served; once `finalizing` is recorded it is never run again. Any missing or contradictory
+    evidence, missing capability, lock timeout or command failure stops here: nothing is selected
+    or started."""
+    release, _image, db = ctx
+    raw, digest = _evidence(inst, journal)
+    record = json.loads(raw)
+    why = _session_plan(outcome, record, tgt)
+    uid = str(uuid.UUID(journal["update_id"]))
+    inst.quiesce()  # app and proxy stopped, no writer session: nothing serves or writes meanwhile
+    inst.wait_db(ctx)
+    # The database is the update's, not one that merely has the same name.
+    if outcome == "restored":
+        bound = inst.psql(
+            ctx,
+            db,
+            "SELECT count(*) FROM aegis_ops.recovery WHERE "  # noqa: S608
+            f"update_id = {lit(uid)} AND record_sha256 = {lit(digest)}",
+        )
+    else:
+        bound = inst.psql(
+            ctx,
+            db,
+            "SELECT count(*) FROM aegis_ops.update_marker WHERE "  # noqa: S608
+            f"update_id = {lit(uid)} AND record_sha256 = {lit(digest)} AND outcome IS NULL",
+        )
+    if bound != "1":
+        raise Stop(4, f"STOP_UNVERIFIED: database {db} is not bound to update {uid}; nothing was invalidated")
+    rows = _session_rows(inst, ctx, db)
+    if why is None:
+        if not _session_bearing(list(record["state"]["applied"])) and any(rows.values()):
+            raise Stop(
+                4,
+                f"STOP_UNVERIFIED: the record shows no identity at capture, but {db} holds session rows; "
+                "nothing was selected",
+            )
+        if not _session_bearing(list(record["state"]["applied"])):
+            kept = "identity-free at capture; no session rows now"
+        else:
+            kept = "ordinary update; the session store is unchanged and sessions are kept"
+        log(f"session invalidation: not needed ({kept})")
+        return
+    expected = set(record["state"]["applied"]) | (
+        set(tgt["artifact"]["migrations"]) if outcome == "completed" else set()
+    )
+    missing = [t for t, origin in SESSION_TABLE_ORIGIN.items() if origin in expected and t not in rows]
+    if missing:
+        raise Stop(4, f"STOP_UNVERIFIED: {db} lacks the session tables {missing} its evidence requires")
+    log(
+        f"session invalidation required ({why}) in {db}, with release {release}, before anything is selected or started"
+    )
+    probe = inst.compose(
+        *ctx,
+        "run",
+        "--rm",
+        "-T",
+        "--no-deps",
+        "app",
+        "python",
+        "-c",
+        SESSION_CAPABILITY,
+        capture=True,
+        check=False,
+        edge_transition=True,
+    )
+    if probe.returncode == 3:
+        raise Stop(
+            4,
+            f"REFUSED: release {release} has no session invalidation command (identity.sessions); "
+            f"{db} was not selected and nothing started",
+        )
+    if probe.returncode != 0:
+        raise Stop(4, f"STOP_UNVERIFIED: release {release} could not be checked for session invalidation")
+    fault("sessions-before-invalidate")
+    result = inst.compose(
+        *ctx,
+        "run",
+        "--rm",
+        "-T",
+        "--no-deps",
+        "app",
+        "python",
+        "-m",
+        "identity.sessions",
+        "invalidate",
+        capture=True,
+        check=False,
+        edge_transition=True,
+    )
+    for stream in (result.stdout, result.stderr):
+        line = (stream or b"").decode(errors="replace").strip().splitlines()
+        if line and line[-1].startswith("sessions "):
+            log(line[-1])  # counts or the error class only, never data
+    if result.returncode != 0:
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: session invalidation in {db} failed (exit {result.returncode}); nothing was "
+            "selected or started. Remove the cause (for example a competing transaction) and retry",
+        )
+    left = {t: n for t, n in _session_rows(inst, ctx, db).items() if n}
+    if left:
+        raise Stop(4, f"STOP_UNVERIFIED: session rows remain in {db} after the invalidation: {left}")
+    log(f"session invalidation complete in {db} ({why}); every user signs in again")
+    fault("sessions-invalidated")
+
+
+def _plan_finalize(inst: Install, journal: dict[str, Any], outcome: str, release: str, db: str) -> int:
+    """Record the intended end state before acting on it, then finalize (restart-safe, F-015)."""
+    journal["finalize"] = {"outcome": outcome, "release": release, "db": db}
+    inst.set_journal(journal, "finalizing")
+    return _finalize(inst, journal)
+
+
+def _finalize(inst: Install, journal: dict[str, Any]) -> int:
+    """Idempotent finalization: close the marker in the chosen database, select the release and
+    database, start the services, close the journal. Each step checks the state it leaves, so
+    `aegisctl resolve` can repeat this after an interruption at any point without a second
+    restore, a second cutover or a restart of services that already run."""
+    fin = journal["finalize"]
+    outcome, release, db = fin["outcome"], fin["release"], fin["db"]
+    if journal.get("record_sha256"):
+        prev, tgt, _raw, _digest = _releases_for(inst, journal)
+        rel = prev if release == journal["previous"] else tgt
+    else:  # aborted before the record existed
+        rel = inst.release(release)
+    ctx = (release, rel["image"]["local_id"], db)
+    uid = str(uuid.UUID(journal["update_id"]))
+    # No migration job or gate run may remain; the app may already run if a previous attempt
+    # got past the start (it is then the selected release, and stays as it is).
+    inst.quiesce(allow_app=True)
+    # The database is started (or kept) with the bundle of the release being finalized, never
+    # with another release's database pin, so a late retry does not replace a serving database.
+    inst.wait_db(ctx)
+    fault("finalize-before-marker")
+    marker = inst.psql(
+        ctx,
+        db,
+        "SELECT coalesce(outcome, '<open>') FROM aegis_ops.update_marker "  # noqa: S608
+        f"WHERE update_id = {lit(uid)}",
+    )
+    if marker == "<open>":
+        inst.close_marker(ctx, db, uid, outcome)
+    elif marker == "" and outcome == "aborted":
+        pass  # interrupted before the marker was inserted
+    elif marker != outcome:
+        raise Stop(4, f"STOP_UNVERIFIED: update marker in {db} is {marker or 'missing'}, expected {outcome}")
+    fault("finalize-after-marker")
+    cur = inst.current()
+    if cur != {"release": release, "db": db}:
+        inst.set_current(release, db)
+    fault("finalize-after-select")
+    inst.start_services(ctx)
+    fault("finalize-after-start")
+    inst.close_journal(journal, outcome)
+    log(f"update {uid} finalized: {outcome}; release {release} on database {db} running")
+    return FINAL_CODES[outcome]
+
+
+def _gate_after_failure(inst: Install, journal: dict[str, Any]) -> int:
+    db = journal["db"]
+    inst.set_journal(journal, "gate")
+    try:
+        prev, tgt, raw, digest = _releases_for(inst, journal)
+    except (OSError, ValueError) as exc:
+        inst.set_journal(journal, "stopped")
+        raise Stop(4, f"STOP_UNVERIFIED: {exc}") from exc
+    except Stop:
+        raise
+    tctx = (journal["target"], tgt["image"]["local_id"], db)
+    result = inst.manage(
+        tctx,
+        "release_gate",
+        "--mode",
+        "update",
+        "--record-sha256",
+        digest,
+        "--selected",
+        json.dumps(_selected(prev, tgt)),
+        data=raw,
+        check=False,
+    )
+    sys.stdout.write(result.stdout.decode())
+    write_new(inst.evidence / journal["update_id"] / f"gate-update-{len(journal['steps'])}.json", result.stdout, 0o400)
+    if result.returncode == 0:
+        log(f"allow decision: restarting previous release {journal['previous']}")
+        return _plan_finalize(inst, journal, "previous-allowed", journal["previous"], db)
+    if result.returncode == 3:
+        inst.set_journal(journal, "restore-required")
+        log("restore required: all releases stay stopped; run `aegisctl recover`")
+        return 3
+    inst.set_journal(journal, "stopped")
+    detail = (result.stderr or b"").decode(errors="replace").strip()[-500:]
+    if detail:
+        log(f"release gate exit {result.returncode}: {detail}")
+    log("evidence not usable: no release started; investigate")
+    return 4
+
+
+def cmd_update(inst: Install, args: argparse.Namespace) -> int:
+    with inst.locked():
+        inst.refuse_if_open_update()
+        cur = inst.current()
+        if cur is None:
+            raise Refused("not installed")
+        if args.release == cur["release"]:
+            raise Refused(f"release {args.release} is already running")
+        inst.check_certificate_source(inst.config())
+        prev = inst.release(cur["release"])
+        tgt = inst.release(args.release)
+        db = cur["db"]
+        pctx = (cur["release"], prev["image"]["local_id"], db)
+        # PO-006: the target's effective proxy configuration is verified while the previous release
+        # still runs untouched; a refusal leaves it serving.
+        inst.edge_effective((args.release, tgt["image"]["local_id"], db), "update preflight")
+        journal: dict[str, Any] = {
+            "update_id": str(uuid.uuid4()),
+            "previous": cur["release"],
+            "target": args.release,
+            "db": db,
+        }
+        inst.set_journal(journal, "stopping-writers")
+        inst.stop_writers(pctx)
+        sessions = inst.runtime_sessions(pctx, db)
+        journal["runtime_sessions"] = sessions
+        if sessions != 0:
+            log(f"refusing capture: {sessions} application database session(s) still active")
+            inst.start_services(pctx)
+            journal["refused"] = "active runtime sessions"
+            write_atomic(inst.state / f"refused-{journal['update_id']}.json", json.dumps(journal).encode())
+            inst.journal_file.unlink()
+            raise Refused("capture refused: application sessions are still connected; previous release restarted")
+        try:
+            _capture(inst, journal, prev, tgt)
+        except Exception:
+            log("capture failed; the migration job was not started. Run `aegisctl resolve`.")
+            raise
+        inst.set_journal(journal, "migrating")
+        fault("migrating")
+        tctx = (args.release, tgt["image"]["local_id"], db)
+        migrated = inst.compose(*tctx, "--profile", "jobs", "run", "--rm", "-T", "migrate", check=False).returncode
+        if migrated == 0:
+            fault("migrated")
+            _sessions_before_finalize(inst, journal, "completed", tctx, tgt)
+            return _plan_finalize(inst, journal, "completed", args.release, db)
+        log(f"migration job failed (exit {migrated}); running the release gate")
+        inst.quiesce()
+        return _gate_after_failure(inst, journal)
+
+
+def _target_complete(inst: Install, journal: dict[str, Any], tgt: dict[str, Any]) -> bool:
+    """After an interruption: did the target's migration job finish (all applied, integrity ok)?"""
+    tctx = (journal["target"], tgt["image"]["local_id"], journal["db"])
+    result = inst.manage(tctx, "migration_status", check=False)
+    sys.stdout.write(result.stdout.decode())
+    return result.returncode == 0
+
+
+def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
+    """Finish an interrupted update or recovery from the state its journal and the database show."""
+    with inst.locked():
+        journal = inst.journal()
+        if journal is None:
+            raise Refused("no open update")
+        step = journal["step"]
+        if step == "closed":
+            inst.archive_journal(journal)
+            log(f"update {journal['update_id']} was already finalized ({journal['outcome']})")
+            return FINAL_CODES[journal["outcome"]]
+        if step in ("restore-required", "stopped", "recovery-refused"):
+            raise Refused(f"update is at '{step}': use `aegisctl recover` or investigate")
+        if step == "finalizing":
+            # Finalization works in the context of the release it selects (F-015).
+            return _finalize(inst, journal)
+        # Before finalization the selection is still the update's previous release and database.
+        cur = inst.current()
+        if cur != {"release": journal["previous"], "db": journal["db"]}:
+            raise Stop(4, f"STOP_UNVERIFIED: selected release/database {cur} does not match the open update")
+        # F-022 preflight: every release this phase needs is verified, bound to the update's record
+        # where one exists, and has its pinned images (Compose pull) before anything is stopped,
+        # started or written; quiescence still comes before any classification.
+        needs_target = step not in ("stopping-writers", "capturing", "restoring", "recovery-gate")
+        if needs_target:
+            prev, tgt, _raw, _digest = _releases_for(inst, journal)
+        else:
+            prev, tgt = inst.release(journal["previous"]), None
+        inst.quiesce()
+        pctx = (journal["previous"], prev["image"]["local_id"], journal["db"])
+        inst.wait_db(pctx)
+        if step in ("stopping-writers", "capturing"):
+            # The journal is written before the migration job starts, so no migration ran.
+            return _plan_finalize(inst, journal, "aborted", journal["previous"], journal["db"])
+        if step in ("restoring", "recovery-gate"):
+            # An interrupted restore attempt is never selected: abandon its database and return to
+            # restore-required; `aegisctl recover` restores again into a fresh database.
+            attempt = journal.get("recovery_db")
+            if attempt:
+                journal.setdefault("abandoned_databases", []).append(attempt)
+            inst.set_journal(journal, "restore-required")
+            log(f"interrupted restore into {attempt} abandoned (kept for analysis); run `aegisctl recover`")
+            return 3
+        # captured, migrating, gate: the migration may have finished before the interruption.
+        if tgt is None:  # unreachable: every other step returned above
+            raise Refused(f"update step '{step}' has no verified target release")
+        if step in ("captured", "migrating") and _target_complete(inst, journal, tgt):
+            log("the migration job had completed; finalizing the update")
+            tctx = (journal["target"], tgt["image"]["local_id"], journal["db"])
+            _sessions_before_finalize(inst, journal, "completed", tctx, tgt)
+            return _plan_finalize(inst, journal, "completed", journal["target"], journal["db"])
+        return _gate_after_failure(inst, journal)
+
+
+def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
+    """Restore the verified pre-update backup into a new database; gate it before cutover."""
+    with inst.locked():
+        journal = inst.journal()
+        if journal is None or journal["step"] not in ("restore-required", "recovery-refused"):
+            raise Refused("recover needs an update whose gate decided RESTORE_REQUIRED")
+        uid = journal["update_id"]
+        old_db = journal["db"]
+        # Reconcile before any restore: the selected database must still be the failed one.
+        cur = inst.current()
+        if cur != {"release": journal["previous"], "db": old_db}:
+            raise Stop(4, f"STOP_UNVERIFIED: selected release/database {cur} is not the update's {old_db}")
+        prev, tgt, raw, digest = _releases_for(inst, journal)
+        used = [old_db, *journal.get("abandoned_databases", []), *journal.get("refused_databases", [])]
+        base = f"aegis_r{uid.replace('-', '')[:8]}"
+        new_db = args.database or next(
+            n for n in (base if i == 0 else f"{base}_{i}" for i in range(100)) if n not in used
+        )
+        if not DB_NAME.match(new_db) or new_db in used:
+            raise Refused(f"invalid new database name {new_db!r}")
+        pctx = (journal["previous"], prev["image"]["local_id"], old_db)
+        record = json.loads(raw)
+        dump = inst.evidence / uid / record["backup"]["file"]
+        if dump.stat().st_size != record["backup"]["bytes"] or sha256_file(dump) != record["backup"]["sha256"]:
+            raise Stop(4, "REFUSED: backup file does not match the recorded digest")
+        if toc_digest(inst, pctx, dump) != record["backup"]["toc_sha256"]:
+            raise Stop(4, "REFUSED: backup catalogue does not match the record")
+        inst.quiesce()
+        inst.wait_db(pctx)
+        exists = f"SELECT count(*) FROM pg_database WHERE datname = {lit(new_db)}"  # noqa: S608
+        if inst.psql(pctx, "aegis", exists) != "0":
+            raise Refused(f"database {new_db} already exists")
+        journal["recovery_db"] = new_db
+        inst.set_journal(journal, "restoring")
+        for sql in (
+            f'CREATE DATABASE "{new_db}"',
+            f'REVOKE ALL ON DATABASE "{new_db}" FROM PUBLIC',
+            f'GRANT CONNECT ON DATABASE "{new_db}" TO aegis_migrator, aegis_app',
+        ):
+            inst.psql(pctx, "aegis", sql)
+        inst.psql(pctx, new_db, "REVOKE ALL ON SCHEMA public FROM PUBLIC")
+        with dump.open("rb") as f:
+            inst.compose(
+                *pctx,
+                "exec",
+                "-T",
+                "db",
+                "pg_restore",
+                "-U",
+                "aegis_bootstrap",
+                "-d",
+                new_db,
+                "--exit-on-error",
+                data=f.read(),
+            )
+        inst.psql(
+            pctx,
+            new_db,
+            "INSERT INTO aegis_ops.recovery (update_id, dump_sha256, record_sha256) VALUES "  # noqa: S608
+            f"({lit(str(uuid.UUID(uid)))}, {lit(record['backup']['sha256'])}, {lit(digest)})",
+        )
+        fault("restored")
+        inst.set_journal(journal, "recovery-gate")
+        rctx = (journal["previous"], prev["image"]["local_id"], new_db)
+        result = inst.manage(
+            rctx,
+            "release_gate",
+            "--mode",
+            "recovery",
+            "--record-sha256",
+            digest,
+            "--selected",
+            json.dumps(_selected(prev, tgt)),
+            data=raw,
+            check=False,
+        )
+        sys.stdout.write(result.stdout.decode())
+        write_new(inst.evidence / uid / f"gate-recovery-{new_db}.json", result.stdout, 0o400)
+        if result.returncode != 0:
+            journal.setdefault("refused_databases", []).append(new_db)
+            inst.set_journal(journal, "recovery-refused")
+            log(f"recovery gate refused {new_db}; it is kept for analysis and nothing was started")
+            return 4
+        try:
+            _sessions_before_finalize(inst, journal, "restored", rctx, prev)
+        except Stop:
+            journal.setdefault("refused_databases", []).append(new_db)
+            inst.set_journal(journal, "recovery-refused")
+            log(f"{new_db} is kept for analysis and nothing was started; run `aegisctl recover` again")
+            raise
+        journal["restored_db"] = new_db
+        log(f"recovery gate verified {new_db}; cutting over. {old_db} is kept for analysis.")
+        return _plan_finalize(inst, journal, "restored", journal["previous"], new_db)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="aegisctl", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--home", default=os.environ.get("AEGIS_HOME", "/opt/aegis"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("init", help="create the installation directory, settings and secrets")
+    p.add_argument("--site", required=True)
+    p.add_argument("--proxy-mode", choices=["integrated", "relay"], required=True)
+    p.add_argument("--tls-mode", choices=sorted(TLS_MODES), required=True)
+    p.add_argument("--trusted-signers", required=True, help="allowed_signers file with the release key")
+    p.add_argument("--https-bind", default="0.0.0.0")
+    p.add_argument("--https-port", type=int, default=443)
+    p.add_argument("--ipv6", action="store_true")
+    p.add_argument("--https-bind6")
+    p.add_argument("--acme-directory")
+    p.add_argument("--acme-email")
+    p.add_argument("--project", default="aegis")
+    p.add_argument(
+        "--ipv4-edge", help=f"edge subnet between Caddy and the app (default {EDGE_DEFAULTS['AEGIS_IPV4_EDGE']})"
+    )
+    p.add_argument("--ipv6-edge", help=f"IPv6 edge subnet (default {EDGE_DEFAULTS['AEGIS_IPV6_EDGE']})")
+    p.add_argument("--relay-trusted-cidrs", help="relay mode: the operator proxy's source ranges (D7 limits)")
+    p = sub.add_parser("relay-credentials", help="generate the operator-proxy client CA and certificate")
+    p.add_argument("out")
+    p.add_argument("--days", type=int, default=825)
+    p = sub.add_parser("release-add", help="verify and register a signed release directory")
+    p.add_argument("directory")
+    p = sub.add_parser("install", help="first installation of a registered release")
+    p.add_argument("release")
+    p = sub.add_parser("update", help="serialized update to a registered release")
+    p.add_argument("release")
+    sub.add_parser("resolve", help="finish an interrupted update")
+    p = sub.add_parser("recover", help="restore the pre-update backup into a new database")
+    p.add_argument("--database")
+    sub.add_parser("start", help="start the current release")
+    p = sub.add_parser("stop", help="stop proxy and app (with --all also the database)")
+    p.add_argument("--all", action="store_true")
+    sub.add_parser("status", help="show the current release and any open update")
+    sub.add_parser("proxy-check", help="verify the proxy edge plan, effective configuration and live addresses")
+    args = parser.parse_args(argv)
+    inst = Install(Path(args.home))
+    commands = {
+        "init": cmd_init,
+        "relay-credentials": cmd_relay_credentials,
+        "release-add": cmd_release_add,
+        "install": cmd_install,
+        "update": cmd_update,
+        "resolve": cmd_resolve,
+        "recover": cmd_recover,
+        "start": cmd_start,
+        "stop": cmd_stop,
+        "status": cmd_status,
+        "proxy-check": cmd_proxy_check,
+    }
+    os.umask(0o022)
+    try:
+        return commands[args.command](inst, args)
+    except Refused as exc:
+        log(f"REFUSED: {exc}")
+        return exc.code
+    except Stop as exc:
+        log(str(exc))
+        return exc.code
+    except RuntimeError as exc:
+        log(f"ERROR: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

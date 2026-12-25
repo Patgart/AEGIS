@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Web service entry point: refuse to serve unless the database is ready for this release (no
+# open update, no pending or mismatched migration), then replace this shell with gunicorn.
+# gunicorn handles SIGTERM as a graceful shutdown (finish in-flight requests, then exit).
+# Logging (DEC-033, F-064): gunicorn's access log stays off and its error log is bounded JSON
+# (aegis.ops.gunicorn_conf); the app writes one JSON access event per request without the
+# request line, path, query, headers or client address.
+set -eu
+python /app/manage.py serve_check
+exec gunicorn aegis.wsgi --config python:aegis.ops.gunicorn_conf --bind 0.0.0.0:8000 \
+  --workers "${AEGIS_WEB_WORKERS:-2}" --graceful-timeout 25 --worker-tmp-dir /dev/shm \
+  --no-control-socket

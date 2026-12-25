@@ -1,0 +1,56 @@
+### 86-identity-proxy-peer — started 2026-12-22T19:06:05Z
+# WP-004 isolated proxy verification (COORD-20261222-PO-021): disposable Compose fixtures per proxy mode with this run's app image (identity test profile, this checkout's backend/ mounted read-only), the product's pinned PostgreSQL and Caddy and the pinned nginx client. Planned edge allocation, exact peer per family, adapted-route guard, wrong/missing peer, forged header, direct access, restart/upgrade, health. Not the product installer; no live target.
+--- [2026-12-22T19:06:05Z] $ python3 -I -B /home/runner/work/AEGIS/AEGIS/backend/identity_tests/proxy_peer.py --app-image aegis-app-test:049efdd60b18 --caddy docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 --db docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 --client nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de --ipv6
+== G: effective configuration guard (caddy adapt in the pinned Caddy)
+PASS G1 integrated, rendered: accepted=True problems=[]
+PASS G2 relay, rendered (strict, validated range): accepted=True problems=[]
+PASS G3 integrated without the overwrite (N2): accepted=False problems=['/apps/http/servers/srv0/routes/0/handle/0/routes/0/handle/0: X-Aegis-Client-Ip must be set to {client_ip} exactly once']
+PASS G4 extra +X-Aegis-Client-Ip directive: accepted=False problems=['/apps/http/servers/srv0/routes/0/handle/0/routes/0/handle/0: X-Aegis-Client-Ip must be set to {client_ip} exactly once']
+PASS G5 deleting the header instead: accepted=False problems=['/apps/http/servers/srv0/routes/0/handle/0/routes/0/handle/0: X-Aegis-Client-Ip must be set to {client_ip} exactly once']
+PASS G6 another upstream: accepted=False problems=['/apps/http/servers/srv0/routes/0/handle/0/routes/0/handle/0: upstreams are not exactly the app']
+PASS G7 relay without trusted_proxies_strict: accepted=False problems=['server srv0: relay mode needs exactly the validated trusted_proxies with trusted_proxies_strict']
+PASS G8 relay with a wider range than validated: accepted=False problems=['server srv0: relay mode needs exactly the validated trusted_proxies with trusted_proxies_strict']
+PASS G9 integrated configuration that trusts a proxy: accepted=False problems=['server srv0: integrated mode trusts no proxy']
+PASS G10 relay without the overwrite: accepted=False problems=['/apps/http/servers/srv0/routes/0/handle/0/routes/0/handle/0: X-Aegis-Client-Ip must be set to {client_ip} exactly once']
+== P: allocation collision refusal
+PASS P4 a subnet in use by another Docker network is refused: edge IPv4 subnet collides with a network in use
+PASS P5 an enclosing subnet that overlaps a network in use is refused: in use=172.29.147.128/25
+== integrated mode: edge [{'subnet': '172.29.148.0/24', 'ip_range': '172.29.148.128/25', 'gateway': '172.29.148.1'}, {'subnet': 'fd00:ae9e:94d6:94::/64', 'ip_range': 'fd00:ae9e:94d6:94:8000::/65', 'gateway': 'fd00:ae9e:94d6:94::1'}] peers 172.29.148.2 fd00:ae9e:94d6:94::2
+PASS H1 integrated: services up and the app healthy (loopback readiness): rc=0 health=healthy 
+PASS P1 integrated: Caddy holds the planned peer address: edge address='172.29.148.2 fd00:ae9e:94d6:94::2' planned='172.29.148.2 fd00:ae9e:94d6:94::2'
+PASS N1 integrated: IPv4 request through Caddy, forged header overwritten: status=401 event address=['172.29.149.40'] want=172.29.149.40
+PASS N2 integrated: IPv6 client through Caddy: status=401 event address=['fd00:ae9e:94d6:95::40'] want=fd00:ae9e:94d6:95::40
+PASS W1 integrated: direct call from the edge network with a forged header: status=503 body='{"type":"urn:aegis:problem:identity-unavailable","title":"Sign-in is not availab' events 2->2
+PASS W2 integrated: genuine Caddy configuration at another edge address: status=503 events 2->2
+PASS H2 integrated: readiness through Caddy reports the peer and counts unexpected peers: identity={'state': 'available', 'reason': None, 'proxy_mode': 'integrated', 'admin_source_policy': 'unset', 'proxy_peers': ['172.29.148.2', 'fd00:ae9e:94d6:94::2'], 'unexpected_peer_requests': 4}
+PASS P2 integrated: Docker refuses another container on the peer address: rc=125 from daemon: failed to set up container networking: Address already in use
+
+Run 'docker run --help' for more information
+PASS P3 integrated: dynamic edge addresses come from the upper half only: dynamic=172.29.148.130 ip_range=172.29.148.128/25
+== restart and upgrade (integrated)
+PASS R1 after restart: same peer address, request verified: edge address='172.29.148.2 fd00:ae9e:94d6:94::2' status=401 event=['172.29.149.40']
+PASS R2 re-planning the same subnets gives the same allocation: env={'AEGIS_PROXY_PEERS': '172.29.148.2 fd00:ae9e:94d6:94::2', 'AEGIS_PROXY_EDGE_SUBNETS': '172.29.148.0/24 fd00:ae9e:94d6:94::/64'}
+PASS R3 after recreating app (new image tag) and Caddy: same peer, healthy, verified: image=aegis-peer-next:9394d6 edge address='172.29.148.2 fd00:ae9e:94d6:94::2' health=healthy status=401 event=['172.29.149.40']
+== relay mode: edge [{'subnet': '172.29.150.0/24', 'ip_range': '172.29.150.128/25', 'gateway': '172.29.150.1'}, {'subnet': 'fd00:ae9e:94d6:96::/64', 'ip_range': 'fd00:ae9e:94d6:96:8000::/65', 'gateway': 'fd00:ae9e:94d6:96::1'}] peers 172.29.150.2 fd00:ae9e:94d6:96::2
+PASS H1 relay: services up and the app healthy (loopback readiness): rc=0 health=healthy 
+PASS P1 relay: Caddy holds the planned peer address: edge address='172.29.150.2 fd00:ae9e:94d6:96::2' planned='172.29.150.2 fd00:ae9e:94d6:96::2'
+PASS N1 relay: IPv4 request through Caddy, forged header overwritten: status=401 event address=['172.29.151.40'] want=172.29.151.40
+PASS N2 relay: IPv6 client through Caddy: status=401 event address=['fd00:ae9e:94d6:97::40'] want=fd00:ae9e:94d6:97::40
+PASS W1 relay: direct call from the edge network with a forged header: status=503 body='{"type":"urn:aegis:problem:identity-unavailable","title":"Sign-in is not availab' events 2->2
+PASS H2 relay: readiness through Caddy reports the peer and counts unexpected peers: identity={'state': 'available', 'reason': None, 'proxy_mode': 'relay', 'admin_source_policy': 'unset', 'proxy_peers': ['172.29.150.2', 'fd00:ae9e:94d6:96::2'], 'unexpected_peer_requests': 2}
+PASS P2 relay: Docker refuses another container on the peer address: rc=125 from daemon: failed to set up container networking: Address already in use
+
+Run 'docker run --help' for more information
+PASS P3 relay: dynamic edge addresses come from the upper half only: dynamic=172.29.150.130 ip_range=172.29.150.128/25
+== M: missing peer configuration and a peer outside the subnet
+PASS M1 peers unset: identity unavailable (503), readiness says why, app healthy: rc=0 status=503 identity={'state': 'unavailable', 'reason': 'proxy peer not configured', 'proxy_mode': 'integrated', 'admin_source_policy': 'unset', 'proxy_peers': [], 'unexpected_peer_requests': 0} health=healthy
+PASS M2 peer outside the edge subnet: start-up refused: state=exited 3 0 log mentions refusal=True
+== X: control (hazard): genuine Caddy at the peer address without the overwrite
+PASS X1 control: without the overwrite the forged value reaches the app (the peer check cannot see it): status=401 event address=['192.0.2.66']
+PASS X2 the live forged-header probe detects it (recorded != the probe's address): recorded=['192.0.2.66'] probe=172.29.155.40
+caddy: v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=  app image: sha256:1ff065e87bbe7262bd5eec51e7f81e850133b5faf8c89f95f3feddbdd53b8e89  ipv6=True
+PO-021 proxy peer fixture: PASS (36/36)
+--- exit=0 expected==0 ok
+--- [2026-12-22T19:07:19Z] $ expect_in_log PO-021 proxy peer fixture: PASS
+found: PO-021 proxy peer fixture: PASS
+--- exit=0 expected==0 ok

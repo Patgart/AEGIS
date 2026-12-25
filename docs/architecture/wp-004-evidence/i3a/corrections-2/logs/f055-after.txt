@@ -1,0 +1,17 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- /tmp/idk1/bin/python
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: /home/user/AEGIS/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 7 items
+
+identity_tests/test_lock_order.py::test_second_factor_holding_its_factor_then_recovery_both_finish[totp] PASSED [ 14%]
+identity_tests/test_lock_order.py::test_second_factor_holding_its_factor_then_recovery_both_finish[recovery-code] PASSED [ 28%]
+identity_tests/test_lock_order.py::test_recovery_holding_its_commit_then_second_factor_is_refused[totp] PASSED [ 42%]
+identity_tests/test_lock_order.py::test_recovery_holding_its_commit_then_second_factor_is_refused[recovery-code] PASSED [ 57%]
+identity_tests/test_lock_order.py::test_two_sign_ins_with_the_same_factor_consume_it_once[totp] PASSED [ 71%]
+identity_tests/test_lock_order.py::test_two_sign_ins_with_the_same_factor_consume_it_once[recovery-code] PASSED [ 85%]
+identity_tests/test_lock_order.py::test_two_sign_ins_with_different_recovery_codes_both_finish PASSED [100%]
+
+============================== 7 passed in 6.62s ===============================

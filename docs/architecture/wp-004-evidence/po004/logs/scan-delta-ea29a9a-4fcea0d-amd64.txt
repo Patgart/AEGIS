@@ -1,0 +1,39 @@
+== app-candidate: 269 -> 272 matches; +3 -0 at Medium or above
+  + Medium   CVE-2026-159502    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159503    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159504    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+== app-control: 274 -> 277 matches; +3 -0 at Medium or above
+  + Medium   CVE-2026-159502    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159503    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159504    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+== app-image: 276 -> 279 matches; +3 -0 at Medium or above
+  + Medium   CVE-2026-159502    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159503    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159504    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+== app-k1-control: 354 -> 357 matches; +3 -0 at Medium or above
+  + Medium   CVE-2026-159502    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159503    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159504    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+== image-db: 474 -> 477 matches; +3 -0 at Medium or above
+  + Medium   CVE-2026-159502    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159503    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+  + Medium   CVE-2026-159504    libsqlite3-0 3.46.1-7+deb13u2 type=deb fix=not-fixed disposition=-
+== image-proxy: 68 -> 86 matches; +18 -0 at Medium or above
+  + High     CVE-2026-111483    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111484    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111878    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111950    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111951    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111952    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111953    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-111954    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-115528    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-115529    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-124332    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-124334    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-124335    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-125700    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + High     CVE-2026-125701    curl 8.23.0-r0 type=apk fix=unknown disposition=MISSING
+  + Medium   CVE-2026-111480    curl 8.23.0-r0 type=apk fix=unknown disposition=-
+  + Medium   CVE-2026-111481    curl 8.23.0-r0 type=apk fix=unknown disposition=-
+  + Medium   CVE-2026-111482    curl 8.23.0-r0 type=apk fix=unknown disposition=-

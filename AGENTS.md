@@ -25,7 +25,9 @@ The team consists of exactly one Product Owner (PO) and one Developer (DEV). The
 | `project/status/PRODUCT_OWNER.md` | Persistent PO status | PO |
 | `project/status/DEVELOPER.md` | Persistent DEV status | DEV |
 | `docs/architecture/`, `docs/adr/` | Technical architecture and decision records | DEV; PO approval |
-| `docs/installation/`, `docs/administration/`, `docs/security/`, `docs/api/` | Technical and operational documentation | DEV |
+| `README.md`, `docs/installation/install-and-upgrade.md` | Project overview and operator install and upgrade guide | PO |
+| `docs/THIRD_PARTY.md` | Inventory of third-party software and dependencies | DEV |
+| Other files in `docs/installation/`, plus `docs/administration/`, `docs/security/`, `docs/api/` | Technical references and operational runbooks | DEV |
 
 Use approved requirements and accepted ADRs to guide implementation. A newer draft is not an approval and existing code is not proof of intended behaviour. If sources conflict, record the conflict and have the PO resolve it; escalate material departures from the vision to the human owner. Do not silently overwrite an approved decision.
 
@@ -36,7 +38,7 @@ At bootstrap, some listed files may not exist. The PO establishes missing govern
 The PO governs the product and accepts work; it is not a second implementation developer.
 
 - Maintain the vision, requirements, prioritised backlog, roadmap, acceptance criteria, risk register and decision log.
-- Define small, independently testable work packages with requirement references, dependencies, scope and explicit acceptance criteria.
+- Define work packages around complete, independently verifiable user or operator outcomes with requirement references, dependencies, scope and explicit acceptance criteria.
 - Prioritise a balanced email and DNS MVP and protect the single developer from uncontrolled parallel work and scope growth.
 - Critically assess architecture, data models, API contracts, dependencies, security controls, deployment complexity and operational impact.
 - Approve, reject or request revision of significant technical proposals before implementation.
@@ -55,7 +57,7 @@ The DEV owns all implementation disciplines: backend, frontend, database, APIs, 
 - Inspect existing code and accepted ADRs before proposing changes. Reuse shared services and established conventions.
 - Propose technical approaches, alternatives and trade-offs for significant decisions. Obtain required PO approval before implementing affected changes.
 - Implement production-quality functionality with appropriate validation, permissions, timeouts, error handling, audit events and tests.
-- Maintain technical documentation, migrations, API contracts, deployment instructions and operational runbooks alongside code.
+- Maintain the third-party inventory, technical references, migrations, API contracts, deployment tooling and operational runbooks alongside code.
 - Supply reproducible verification evidence, including commands, results, environment and revision tested.
 - Report blockers, deviations and residual risk promptly. Do not mark your own work as accepted, merge around a required approval or silently expand scope.
 
@@ -72,13 +74,34 @@ Agents must not assume access to each other's chat history. Repository files are
 3. Identify the assigned work package and role. Do not start unrelated work simply because it appears useful.
 4. Identify missing prerequisites, approvals and blockers. Routine work within approved scope may proceed without redundant confirmation.
 
+### Documentation ownership and handoff
+
+- DEV creates and maintains `docs/THIRD_PARTY.md` from actual use. Cover direct and transitive dependencies, bundled libraries, container images, host prerequisites, build, test and CI tools. Distinguish shipped, separately pulled, optional and development-only software. Record name, purpose, scope, upstream, version or digest, licence and notice references. Link complete versioned lockfiles, manifests and SBOMs for generated detail. Identify gaps explicitly. Keep required notices, SBOMs and scans current.
+- DEV reconciles additions, upgrades and removals in the same change. At handoff link the inventory diff and verification evidence, or state that dependencies are unchanged. Supply PO with tested installation and upgrade steps, prerequisites, migration and recovery effects and known limitations whenever affected.
+- PO maintains `README.md` and `docs/installation/install-and-upgrade.md` at initialisation, recovery, each affected review and before release. Link the guide from the README. Distinguish available releases from development work. Cover supported platforms, trust and integrity checks, configuration, install, upgrade paths, backups, migrations, health checks, troubleshooting and recovery. Base commands on revision-specific evidence and flag unverified paths.
+- PO checks the inventory against the reviewed changes and verifies affected operator instructions and links. Record gaps and their owner in `project/AGENT_COORDINATION.md`. DEV retains technical runbooks and test evidence. Neither role silently edits the other role's documents.
+
 ### Work package states
 
 `Proposed → Ready → In Progress → Ready for Review → Accepted`
 
 Additional states: `Blocked`, `Changes Requested`, `Deferred`, `Cancelled`.
 
-PO controls readiness, acceptance, deferral and cancellation. DEV records implementation progress and requests review. A failed review returns the package to `Changes Requested`; DEV addresses findings and resubmits evidence. A blocked package must identify the dependency, owner and required next action.
+PO controls readiness, acceptance, deferral and cancellation. Evaluate DEC-060 after every review, including Changes Requested and Blocked. With zero applicable open Critical or High findings, the PO may mark the next package Ready and assign it without waiting for prior package acceptance. Medium and Low findings stay with their owner and verification plan. Limit the assignment to work whose dependencies and approvals are satisfied. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. Exclude this explicitly deferred finding from earlier readiness and acceptance decisions. Existing authorised correction and evidence work may continue. Work-package readiness is distinct from implementation acceptance and public release. DEV records implementation progress and requests review. A failed review returns the package to `Changes Requested`; DEV addresses findings and resubmits evidence. A blocked package must identify the dependency, owner and required next action.
+
+### Independent package acceptance and v0.1 priorities (DEC-066)
+
+- Assess each package against its own criteria, applicable DoD and exact revision. An open WP-002 never blocks another package's assignment, implementation, review or acceptance by status alone, directly or transitively. Use the reviewed deployment baseline under DOD-002. Record the revision, interfaces relied on and evidence that they work. If a concrete defect, approval or missing test affects the package, identify that specific blocker and its owner. Recheck affected behaviour when the baseline changes.
+- For WP-002 itself, review functional completion separately from release eligibility. The existing Low F-076 on the reviewed baseline is a release obligation under WP-010. Keep both OpenSSL copies in the SBOM and scans, preserve failed SEC-009 results and reassess on exposure or component changes. No other check is waived. WP-002 and the release checks remain required for v0.1 milestone approval. No acceptance authorises publication.
+- DEC-060 controls issuance. Zero applicable Critical or High findings permits independent work, never automatic acceptance. Prioritise WP-003 review independently, then WP-004 operator integration and eligible v0.1 implementations in dependency order. Keep one primary DEV stream. Honour assigned WP-014 corrections and WP-015 discovery. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Targeted investigations needed to unblock current work may continue.
+
+### Assignment size and stopping rules (DEC-077)
+
+- Default to one assignment covering all ready work needed to finish the primary package. If part is gated, assign the largest coherent end-to-end outcome available. Include related defects, implementation, integration, negative cases, documentation and verification together. Keep individual commits and tests focused.
+- PO lists the outcome, remaining acceptance criteria, authorised work that can proceed now, explicit exclusions and each real stop with its owner and evidence needed. Explain any narrower assignment by naming the specific dependency, approval, safety issue or independent review need. A component, test failure or completed internal step alone is no reason to request a handoff.
+- DEV may sequence internal tasks, address routine in-scope defects and continue through all authorised steps without another PO decision. After a correction, resume the remaining authorised work unless explicitly paused. Report urgent risks immediately. Stop affected work at a required approval or unsafe condition and continue independent authorised work. Group related decisions with recommendations and evidence.
+- Submit one consolidated review at the outcome boundary. If interrupted earlier, record progress, pending checks and the exact resume point. Resume under the same assignment. A checkpoint does not grant acceptance or new authority. PO reviews the whole submitted scope in one pass, groups corrections and identifies every remaining package gate.
+- DEC-060 and DEC-066, one primary implementation stream, explicit assignment limits, human authority, architecture and security approvals, DoD and release controls remain binding. No automatic progression across packages or activation boundaries.
 
 ### Execution and review
 
@@ -123,6 +146,7 @@ Update your own status file and add an entry to `project/AGENT_COORDINATION.md` 
 - Revision / branch / PR:
 - Completed work or review findings:
 - Files and contracts affected:
+- Third-party inventory changes, operator documentation impact and evidence:
 - Tests executed, outcomes and tests not run:
 - Decisions needed / approved ADRs:
 - Blockers and residual risks:
@@ -162,7 +186,7 @@ The selected baseline in `project/VISION.md` is a modular monolith: Python/Djang
 - Prefer existing PostgreSQL capabilities over new mandatory data services. Add infrastructure only after demonstrating a concrete need.
 - Keep persistent job state and important results durable; use idempotent jobs, bounded retries, timeouts and concurrency controls. Do not treat the broker as the sole authoritative record.
 - Keep installation, routine administration, backup and recovery simple. No mandatory paid API, telemetry, cloud account or unrestricted Docker socket access. Offline-dependent features must expose unavailable or stale data honestly.
-- Target AGPL-3.0; use `AGPL-3.0-only` as the recommended SPDX baseline, subject to licence-file confirmation. Review redistribution rights separately for datasets, feeds and compliance material.
+- Use `AGPL-3.0-only` for AEGIS application code (DEC-026). Preserve upstream licence terms and required notices for separately licensed components. Review redistribution rights separately for third-party software, datasets, feeds and compliance material.
 
 ## 8. Mandatory security rules
 
@@ -186,9 +210,9 @@ RUF ingestion is opt-in. Apply category-specific retention, access restrictions,
 
 ## 9. Engineering and repository practices
 
-- Inspect the actual repository and use its documented build/test commands. Do not invent scripts, paths or passing results. During bootstrap, DEV documents canonical commands in `README.md` or development documentation.
+- Inspect the actual repository and use its documented build/test commands. Do not invent scripts, paths or passing results. DEV documents canonical build and test commands in development documentation. PO links them from `README.md`.
 - Follow existing formatting, linting, typing and naming conventions. Prefer small, cohesive changes and avoid unrelated refactors.
-- Pin supported dependencies using appropriate lockfiles. Do not disable security checks, loosen permissions or ignore vulnerabilities merely to make CI pass.
+- Use the latest stable dependency releases from supported upstreams. Verify compatibility, security, licensing and operational impact before adopting them. Pin the verified versions and image digests using appropriate lockfiles and release manifests. If a newer stable release cannot pass an applicable gate, record the reason, selected version and review trigger (DEC-056). Do not disable security checks, loosen permissions or ignore vulnerabilities merely to make CI pass.
 - Review generated migrations; test upgrade paths and recovery. Never reset, truncate or migrate a real database without explicit operator authorisation.
 - Preserve user changes and other uncommitted work. Avoid destructive Git operations, force pushes, history rewriting and secret disclosure. Do not commit, push, merge, publish images or create releases unless authorised by the task or established repository workflow.
 - Prefer focused branches and commits referencing the work package. The proposed branch convention is `feature/WP-XXX-short-name`, `fix/WP-XXX-short-name` or `docs/WP-XXX-short-name`; adapt to established repository conventions.
@@ -209,7 +233,7 @@ A package is accepted only when:
 - Error handling, validation, access controls, audit and data protection are implemented where applicable.
 - Migrations, public API changes, dependencies and operational effects have been reviewed.
 - Technical/user documentation, internationalisation and accessibility are addressed as applicable.
-- No unresolved release-blocking issues remain; risk exceptions are explicitly authorised, not implied by acceptance.
+- No unresolved issue blocks the reviewed package under DEC-066. Track separate release obligations explicitly. Acceptance implies no risk exception.
 - PO records acceptance against the reviewed revision. DEV does not self-accept.
 
 A test result must distinguish **passed**, **failed**, **not run** and **not applicable**. Explain skipped tests and their impact. Passing tests alone do not prove security or production readiness. If required independent review is unavailable, escalate rather than falsely satisfying the gate.

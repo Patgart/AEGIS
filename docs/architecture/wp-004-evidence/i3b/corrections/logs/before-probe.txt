@@ -1,0 +1,513 @@
+FFFFFFFFF...FFFFFFFFFFFFFFFFFFF.                                         [100%]
+=================================== FAILURES ===================================
+__ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[read-outside] ___
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[read-no-address] _
+identity_tests/test_source_corrections.py:147: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert response.status_code == status
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[read-restricted] _
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+__ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[start-outside] __
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Forbidden: /api/v1/session/totp
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[start-no-address] _
+identity_tests/test_source_corrections.py:147: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert response.status_code == status
+E   assert 200 == 403
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[start-restricted-outside] _
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Forbidden: /api/v1/session/totp
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[confirm-outside] _
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Forbidden: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp/confirm
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[confirm-restricted-outside] _
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Forbidden: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp/confirm
+_ test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[confirm-no-address] _
+identity_tests/test_source_corrections.py:151: in test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged
+    assert differences(before, state()) == []  # last_seen_at included: no refresh
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+________________ test_authentication_and_csrf_still_come_first _________________
+identity_tests/test_source_corrections.py:220: in test_authentication_and_csrf_still_come_first
+    assert differences(before, state()) == []
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Unauthorized: /api/v1/session/totp
+csrf-failed reason=token-header-missing request_id=54b05f0654214edbe674262ff0313d46
+Forbidden: /api/v1/session/totp
+csrf-failed reason=token-header-missing request_id=e26928b3e9d9e06232378d84cc417f7f
+Forbidden: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session/totp
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=token-header-missing request_id=54b05f0654214edbe674262ff0313d46
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  aegis.api.boundary:boundary.py:93 csrf-failed reason=token-header-missing request_id=e26928b3e9d9e06232378d84cc417f7f
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp/confirm
+__ test_a_session_without_one_valid_address_has_no_capability[None-no-policy] __
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+___ test_a_session_without_one_valid_address_has_no_capability[None-policy] ____
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+___ test_a_session_without_one_valid_address_has_no_capability[''-no-policy] ___
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+____ test_a_session_without_one_valid_address_has_no_capability[''-policy] _____
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability['192.0.2.5, 192.0.2.6'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability['192.0.2.5, 192.0.2.6'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability['192.0.2.5,192.0.2.5'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability['192.0.2.5,192.0.2.5'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability['999.1.1.1'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability['999.1.1.1'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability['192.0.2.5%eth0'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability['192.0.2.5%eth0'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability[' 192.0.2.5'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability[' 192.0.2.5'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability['fe80::1%eth0'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability['fe80::1%eth0'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+_ test_a_session_without_one_valid_address_has_no_capability['unknown'-no-policy] _
+identity_tests/test_source_corrections.py:238: in test_a_session_without_one_valid_address_has_no_capability
+    assert current.status_code == 401  # revision 5: 401, nothing about the session
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   assert 200 == 401
+E    +  where 200 = <Response status_code=200, "application/json">.status_code
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+_ test_a_session_without_one_valid_address_has_no_capability['unknown'-policy] _
+identity_tests/test_source_corrections.py:249: in test_a_session_without_one_valid_address_has_no_capability
+    assert differences(before, state()) == []  # no device, no activity, no event
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   AssertionError: assert ['sessions'] == []
+E     
+E     Left contains one more item: 'sessions'
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+Unauthorized: /api/v1/session
+Forbidden: /api/v1/session/totp
+Bad Request: /api/v1/session/totp/confirm
+------------------------------ Captured log call -------------------------------
+WARNING  django.request:log.py:283 Unauthorized: /api/v1/session
+WARNING  django.request:log.py:283 Forbidden: /api/v1/session/totp
+WARNING  django.request:log.py:283 Bad Request: /api/v1/session/totp/confirm
+=========================== short test summary info ============================
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[read-outside]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[read-no-address]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[read-restricted]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[start-outside]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[start-no-address]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[start-restricted-outside]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[confirm-outside]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[confirm-restricted-outside]
+FAILED identity_tests/test_source_corrections.py::test_a_denial_at_minute_29_leaves_the_idle_expiry_unchanged[confirm-no-address]
+FAILED identity_tests/test_source_corrections.py::test_authentication_and_csrf_still_come_first
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability[None-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability[None-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability[''-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability[''-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['192.0.2.5, 192.0.2.6'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['192.0.2.5, 192.0.2.6'-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['192.0.2.5,192.0.2.5'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['192.0.2.5,192.0.2.5'-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['999.1.1.1'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['999.1.1.1'-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['192.0.2.5%eth0'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['192.0.2.5%eth0'-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability[' 192.0.2.5'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability[' 192.0.2.5'-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['fe80::1%eth0'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['fe80::1%eth0'-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['unknown'-no-policy]
+FAILED identity_tests/test_source_corrections.py::test_a_session_without_one_valid_address_has_no_capability['unknown'-policy]
+28 failed, 4 passed in 17.62s

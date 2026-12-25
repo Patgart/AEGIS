@@ -1,0 +1,67 @@
+NOTICE:  database "probe_fresh" does not exist, skipping
+NOTICE:  database "probe_upgrade" does not exist, skipping
+NOTICE:  database "probe_restore" does not exist, skipping
+NOTICE:  role "aegis_app" does not exist, skipping
+NOTICE:  role "aegis_migrator" does not exist, skipping
+== migration plan (identity stage, fresh database)
+[ ]  contenttypes.0001_initial
+[ ]  contenttypes.0002_remove_content_type_name ... (contenttypes.0001_initial)
+[ ]  auth.0001_initial ... (contenttypes.0001_initial)
+[ ]  auth.0002_alter_permission_name_max_length ... (auth.0001_initial)
+[ ]  auth.0003_alter_user_email_max_length ... (auth.0002_alter_permission_name_max_length)
+[ ]  auth.0004_alter_user_username_opts ... (auth.0003_alter_user_email_max_length)
+[ ]  auth.0005_alter_user_last_login_null ... (auth.0004_alter_user_username_opts)
+[ ]  auth.0006_require_contenttypes_0002 ... (auth.0005_alter_user_last_login_null, contenttypes.0002_remove_content_type_name)
+[ ]  auth.0007_alter_validators_add_error_messages ... (auth.0006_require_contenttypes_0002)
+[ ]  auth.0008_alter_user_username_max_length ... (auth.0007_alter_validators_add_error_messages)
+[ ]  auth.0009_alter_user_last_name_max_length ... (auth.0008_alter_user_username_max_length)
+[ ]  auth.0010_alter_group_name_max_length ... (auth.0009_alter_user_last_name_max_length)
+[ ]  auth.0011_update_proxy_permissions ... (auth.0010_alter_group_name_max_length, contenttypes.0002_remove_content_type_name)
+[ ]  auth.0012_alter_user_first_name_max_length ... (auth.0011_update_proxy_permissions)
+[ ]  identity.0001_initial
+[ ]  sessions.0001_initial
+== makemigrations --check (committed migration matches the models)
+No changes detected in app 'identity'
+PASS no missing migration
+== migration files the image would ship (release manifest names, as aegis.ops.state.artifact_migrations sees them)
+auth.0001_initial
+auth.0002_alter_permission_name_max_length
+auth.0003_alter_user_email_max_length
+auth.0004_alter_user_username_opts
+auth.0005_alter_user_last_login_null
+auth.0006_require_contenttypes_0002
+auth.0007_alter_validators_add_error_messages
+auth.0008_alter_user_username_max_length
+auth.0009_alter_user_last_name_max_length
+auth.0010_alter_group_name_max_length
+auth.0011_update_proxy_permissions
+auth.0012_alter_user_first_name_max_length
+contenttypes.0001_initial
+contenttypes.0002_remove_content_type_name
+identity.0001_initial
+sessions.0001_initial
+PASS manifest names (count)
+== fresh install
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying identity.0001_initial... OK
+  Applying sessions.0001_initial... OK
+PASS fresh: unapplied
+== upgrade from the baseline (aegis.ops only, as today)
+Running migrations:
+  No migrations to apply.
+PASS baseline: nothing recorded (no migrations, no django_migrations table)
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying identity.0001_initial... OK
+  Applying sessions.0001_initial... OK
+PASS upgrade: applied = plan
+== ownership and privileges after upgrade
+PASS tables not owned by aegis_migrator
+PASS tables without app DML
+PASS tables where app has DDL-like rights (TRUNCATE/REFERENCES/TRIGGER)
+PASS no tables outside schema aegis
+auth_group auth_group_permissions auth_permission django_content_type django_migrations django_session identity_account identity_enrolmentstate identity_sessionrecord 
+== dump and restore of the upgraded database
+PASS restore: unapplied
+PASS restore: same applied set
+PASS restore: app DML kept
+migration graph probe: PASS

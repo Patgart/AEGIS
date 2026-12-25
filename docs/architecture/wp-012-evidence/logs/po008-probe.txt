@@ -1,0 +1,10 @@
+model: inventory_model.py
+F-079 600 nested arrays: refused too-deep
+F-080 tags "blue": invalid-type stored=None
+F-080 tags [""]: invalid-tag stored=None
+F-080 tags ["blue green"]: invalid-tag stored=None
+I-3 preview as mgr_a, hidden (GB) name: []
+I-3 preview as mgr_a, absent name: []
+I-6 safe_cell('\nx'): "'\nx"
+I-6 safe_cell(' =1'): "' =1"
+I-6 safe_cell('＝1'): "'＝1"

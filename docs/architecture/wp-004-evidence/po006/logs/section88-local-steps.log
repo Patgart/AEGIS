@@ -1,0 +1,1621 @@
+### 88-identity-integration — started 2026-12-25T14:44:02Z
+# WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + the F-095 session store proof backend/identity_sessionproof (PO-006, not adopted) + fixture settings (test-only URL configuration, digest-keyed sessions, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are.
+# (I1) Integrated installation of the normal product release by the real installer
+--- [2026-12-25T14:44:02Z] $ ci init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w88/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8460 --project lt88identi --ipv4-edge 10.174.120.0/24
+[aegisctl 2026-12-25T14:44:02Z] initialised /tmp/lt/w88/home-identi; add the certificate source to /tmp/lt/w88/home-identi/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:02Z] $ ci release-add /tmp/fx5/0.1.0.dev0
+[aegisctl 2026-12-25T14:44:02Z] staged app image archive verified; loading it
+[aegisctl 2026-12-25T14:44:02Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:44:04Z] release 0.1.0.dev0 verified from staged copies: signature, image sha256:8cfbb26ac9fc, bundle, artifact
+[aegisctl 2026-12-25T14:44:04Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-25T14:44:04Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-25T14:44:04Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:04Z] $ ci release-add /tmp/fx5/fidentity
+[aegisctl 2026-12-25T14:44:04Z] staged app image archive verified; loading it
+[aegisctl 2026-12-25T14:44:04Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:44:06Z] release fidentity verified from staged copies: signature, image sha256:9bf72226bce9, bundle, artifact
+[aegisctl 2026-12-25T14:44:06Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-25T14:44:06Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-25T14:44:06Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:06Z] $ ci install 0.1.0.dev0
+[aegisctl 2026-12-25T14:44:06Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:44:07Z] install preflight: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+[aegisctl 2026-12-25T14:44:07Z] network lt88identi_backend (c0c8ec313338) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-25T14:44:07Z] network lt88identi_edge (8f3e2b898833) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-25T14:44:07Z] network lt88identi_ingress (e159fb695554) created by aegisctl and recorded for this installation
+ Volume lt88identi_dbdata Creating 
+ Volume lt88identi_dbdata Created 
+ Container lt88identi-db-1 Creating 
+ Container lt88identi-db-1 Created 
+ Container lt88identi-db-1 Starting 
+ Container lt88identi-db-1 Started 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+[aegisctl 2026-12-25T14:44:10Z] database ready; running the locked migration job
+ Container lt88identi-db-1 Running 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-migrate-run-6dc88c7d783d Creating 
+ Container lt88identi-migrate-run-6dc88c7d783d Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-25T14:44:13Z] start: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+ Container lt88identi-db-1 Running 
+ Container lt88identi-app-1 Creating 
+ Volume lt88identi_caddydata Creating 
+ Volume lt88identi_caddyconfig Creating 
+ Volume lt88identi_caddyconfig Created 
+ Volume lt88identi_caddydata Created 
+ Container lt88identi-proxy-init-1 Creating 
+ Container lt88identi-app-1 Created 
+ Container lt88identi-proxy-init-1 Created 
+ Container lt88identi-proxy-1 Creating 
+ Container lt88identi-proxy-1 Created 
+ Container lt88identi-proxy-init-1 Starting 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-proxy-init-1 Started 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-app-1 Healthy 
+ Container lt88identi-proxy-1 Starting 
+ Container lt88identi-proxy-1 Started 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-proxy-1 Waiting 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-proxy-1 Healthy 
+ Container lt88identi-app-1 Healthy 
+[aegisctl 2026-12-25T14:44:18Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-25T14:44:18Z] installed release 0.1.0.dev0
+--- exit=0 expected==0 ok
+# (I1) Normal build: revision 5 metadata is public, every identity and protected route is 404, readiness has no identity member
+--- [2026-12-25T14:44:18Z] $ meta_rev5 8460
+revision 5 metadata body
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/session GET 404
+GET /api/v1/session: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/session POST 404
+POST /api/v1/session: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/session DELETE 404
+DELETE /api/v1/session: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/auth/csrf GET 404
+GET /api/v1/auth/csrf: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/setup GET 404
+GET /api/v1/setup: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/setup/token POST 404
+POST /api/v1/setup/token: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/setup/complete POST 404
+POST /api/v1/setup/complete: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/session/second_factor POST 404
+POST /api/v1/session/second_factor: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/session/totp POST 404
+POST /api/v1/session/totp: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/session/totp/confirm POST 404
+POST /api/v1/session/totp/confirm: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ status_at 8460 /api/v1/jobs GET 404
+GET /api/v1/jobs: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ no_identity_readyz 8460
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ docker inspect lt88identi-app-1 --format product app: image {{.Config.Image}} cmd {{json .Config.Cmd}} settings {{range .Config.Env}}{{if eq (slice . 0 7) "DJANGO_"}}{{.}}{{end}}{{end}}
+product app: image sha256:8cfbb26ac9fc1805178fa13948c141671c883ff41ae33d4dc2f8aaee887d1cdc cmd ["/app/bin/aegis-serve"] settings DJANGO_SETTINGS_MODULE=aegis.settings
+--- exit=0 expected==0 ok
+# (I2) Disposable upgrade to fidentity through aegisctl update (backup, locked migration, release gate). Key ring first (throwaway)
+--- [2026-12-25T14:44:18Z] $ id_ring /tmp/lt/w88/home-identi
+throwaway test key ring with one key, id 6b93c1f164913f1e
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:18Z] $ ci update fidentity
+[aegisctl 2026-12-25T14:44:19Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:44:19Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:44:20Z] update preflight: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+[aegisctl 2026-12-25T14:44:20Z] update e76f4a2f-3392-486d-8285-d5fea8eac864: stopping-writers
+ Container lt88identi-app-1 Stopping 
+ Container lt88identi-app-1 Stopped 
+[aegisctl 2026-12-25T14:44:21Z] update e76f4a2f-3392-486d-8285-d5fea8eac864: capturing
+[aegisctl 2026-12-25T14:44:23Z] update e76f4a2f-3392-486d-8285-d5fea8eac864: captured
+[aegisctl 2026-12-25T14:44:23Z] update e76f4a2f-3392-486d-8285-d5fea8eac864: migrating
+ Container lt88identi-db-1 Recreate 
+ Container lt88identi-db-1 Recreated 
+ Container lt88identi-db-1 Starting 
+ Container lt88identi-db-1 Started 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-migrate-run-41101cb37071 Creating 
+ Container lt88identi-migrate-run-41101cb37071 Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from contenttypes
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+integrity recorded contenttypes.0001_initial 35ed8489a147
+Operations to perform:
+  Target specific migration: 0002_remove_content_type_name, from contenttypes
+Running migrations:
+  Applying contenttypes.0002_remove_content_type_name... OK
+integrity recorded contenttypes.0002_remove_content_type_name 7d3649407575
+Operations to perform:
+  Target specific migration: 0001_initial, from auth
+Running migrations:
+  Applying auth.0001_initial... OK
+integrity recorded auth.0001_initial 845cff319606
+Operations to perform:
+  Target specific migration: 0002_alter_permission_name_max_length, from auth
+Running migrations:
+  Applying auth.0002_alter_permission_name_max_length... OK
+integrity recorded auth.0002_alter_permission_name_max_length feaf97e0e8f7
+Operations to perform:
+  Target specific migration: 0003_alter_user_email_max_length, from auth
+Running migrations:
+  Applying auth.0003_alter_user_email_max_length... OK
+integrity recorded auth.0003_alter_user_email_max_length 9d5657b4db98
+Operations to perform:
+  Target specific migration: 0004_alter_user_username_opts, from auth
+Running migrations:
+  Applying auth.0004_alter_user_username_opts... OK
+integrity recorded auth.0004_alter_user_username_opts 9538db342c9a
+Operations to perform:
+  Target specific migration: 0005_alter_user_last_login_null, from auth
+Running migrations:
+  Applying auth.0005_alter_user_last_login_null... OK
+integrity recorded auth.0005_alter_user_last_login_null 79f60a35dc00
+Operations to perform:
+  Target specific migration: 0006_require_contenttypes_0002, from auth
+Running migrations:
+  Applying auth.0006_require_contenttypes_0002... OK
+integrity recorded auth.0006_require_contenttypes_0002 00cb16e3405f
+Operations to perform:
+  Target specific migration: 0007_alter_validators_add_error_messages, from auth
+Running migrations:
+  Applying auth.0007_alter_validators_add_error_messages... OK
+integrity recorded auth.0007_alter_validators_add_error_messages 115db87dc327
+Operations to perform:
+  Target specific migration: 0008_alter_user_username_max_length, from auth
+Running migrations:
+  Applying auth.0008_alter_user_username_max_length... OK
+integrity recorded auth.0008_alter_user_username_max_length 02857f65f7d6
+Operations to perform:
+  Target specific migration: 0009_alter_user_last_name_max_length, from auth
+Running migrations:
+  Applying auth.0009_alter_user_last_name_max_length... OK
+integrity recorded auth.0009_alter_user_last_name_max_length 19a89500e7f1
+Operations to perform:
+  Target specific migration: 0010_alter_group_name_max_length, from auth
+Running migrations:
+  Applying auth.0010_alter_group_name_max_length... OK
+integrity recorded auth.0010_alter_group_name_max_length 0963ed6498ac
+Operations to perform:
+  Target specific migration: 0011_update_proxy_permissions, from auth
+Running migrations:
+  Applying auth.0011_update_proxy_permissions... OK
+integrity recorded auth.0011_update_proxy_permissions 85a5dde708dc
+Operations to perform:
+  Target specific migration: 0012_alter_user_first_name_max_length, from auth
+Running migrations:
+  Applying auth.0012_alter_user_first_name_max_length... OK
+integrity recorded auth.0012_alter_user_first_name_max_length 6cefbc9f8090
+Operations to perform:
+  Target specific migration: 0001_initial, from identity
+Running migrations:
+  Applying identity.0001_initial... OK
+integrity recorded identity.0001_initial 691427ce871f
+Operations to perform:
+  Target specific migration: 0002_sessions_mfa_admission, from identity
+Running migrations:
+  Applying identity.0002_sessions_mfa_admission... OK
+integrity recorded identity.0002_sessions_mfa_admission 1c5bc979075f
+Operations to perform:
+  Target specific migration: 0003_host_recovery_events, from identity
+Running migrations:
+  Applying identity.0003_host_recovery_events... OK
+integrity recorded identity.0003_host_recovery_events a243ab652b72
+Operations to perform:
+  Target specific migration: 0004_keyring_reset_events, from identity
+Running migrations:
+  Applying identity.0004_keyring_reset_events... OK
+integrity recorded identity.0004_keyring_reset_events b5d5d220020e
+Operations to perform:
+  Target specific migration: 0001_initial, from identity_sessionproof
+Running migrations:
+  Applying identity_sessionproof.0001_initial... OK
+integrity recorded identity_sessionproof.0001_initial 8a269c74f546
+Operations to perform:
+  Target specific migration: 0001_initial, from sessions
+Running migrations:
+  Applying sessions.0001_initial... OK
+integrity recorded sessions.0001_initial 2aa438e2393e
+migration lock released
+[aegisctl 2026-12-25T14:44:28Z] update e76f4a2f-3392-486d-8285-d5fea8eac864: finalizing
+[aegisctl 2026-12-25T14:44:28Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:44:28Z] WARNING: release fidentity is a development build (test artifact)
+ Container lt88identi-db-1 Running 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+[aegisctl 2026-12-25T14:44:31Z] start: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+ Container lt88identi-db-1 Running 
+ Container lt88identi-app-1 Recreate 
+ Container lt88identi-app-1 Recreated 
+ Container lt88identi-proxy-1 Recreate 
+ Container lt88identi-proxy-1 Recreated 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-proxy-init-1 Starting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-proxy-init-1 Started 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-app-1 Healthy 
+ Container lt88identi-proxy-1 Starting 
+ Container lt88identi-proxy-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-proxy-1 Waiting 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-proxy-1 Healthy 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-app-1 Healthy 
+[aegisctl 2026-12-25T14:44:36Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-25T14:44:36Z] update e76f4a2f-3392-486d-8285-d5fea8eac864: closed
+[aegisctl 2026-12-25T14:44:36Z] update e76f4a2f-3392-486d-8285-d5fea8eac864 finalized: completed; release fidentity on database aegis running
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:36Z] $ ci status
+ "home": "/tmp/lt/w88/home-identi",
+ "current": {
+  "release": "fidentity",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:36Z] $ docker inspect lt88identi-app-1 --format fixture app: fixture={{index .Config.Labels "org.aegis.test-fixture"}} version={{index .Config.Labels "org.opencontainers.image.version"}} cmd {{json .Config.Cmd}}
+fixture app: fixture=true version=fidentity cmd ["/app/bin/aegis-identity-serve"]
+--- exit=0 expected==0 ok
+# (I2) AC-60: the applied plan equals the fixture manifest (20 names: identity profile + the F-095 session store proof), migration state clean; ownership and privileges as ADR-034
+--- [2026-12-25T14:44:36Z] $ DI run --rm -T --no-deps app python /app/manage.py migration_status
+ Container lt88identi-app-run-70765c5bad49 Creating 
+ Container lt88identi-app-run-70765c5bad49 Created 
+ "complete": true,
+ "mismatched": [],
+ "pending": [],
+ "release": "fidentity"
+}
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:38Z] $ applied_20 /tmp/lt/w88/home-identi lt88identi
+auth.0001_initial
+auth.0002_alter_permission_name_max_length
+auth.0003_alter_user_email_max_length
+auth.0004_alter_user_username_opts
+auth.0005_alter_user_last_login_null
+auth.0006_require_contenttypes_0002
+auth.0007_alter_validators_add_error_messages
+auth.0008_alter_user_username_max_length
+auth.0009_alter_user_last_name_max_length
+auth.0010_alter_group_name_max_length
+auth.0011_update_proxy_permissions
+auth.0012_alter_user_first_name_max_length
+contenttypes.0001_initial
+contenttypes.0002_remove_content_type_name
+identity.0001_initial
+identity.0002_sessions_mfa_admission
+identity.0003_host_recovery_events
+identity.0004_keyring_reset_events
+identity_sessionproof.0001_initial
+sessions.0001_initial
+applied: 20
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:38Z] $ ipsql /tmp/lt/w88/home-identi lt88identi select tableowner || ' ' || count(*) from pg_tables where schemaname = 'aegis' and tablename like 'identity\_%' group by tableowner
+aegis_migrator 10
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:38Z] $ ipsql /tmp/lt/w88/home-identi lt88identi select string_agg(distinct privilege_type, ',' order by privilege_type) from information_schema.role_table_grants where grantee = 'aegis_app' and table_schema = 'aegis' and table_name like 'identity\_%'
+DELETE,INSERT,SELECT,UPDATE
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:38Z] $ app_dml_only /tmp/lt/w88/home-identi lt88identi
+aegis_app TRUNCATE/REFERENCES/TRIGGER grants: 0
+--- exit=0 expected==0 ok
+# (I2) AC-61 / AC-01: after the upgrade setup is open with no token and no account; only the pre-auth operations answer
+--- [2026-12-25T14:44:38Z] $ enrol_open DI
+ Container lt88identi-app-run-e575fbb9de73 Creating 
+ Container lt88identi-app-run-e575fbb9de73 Created 
+enrolment state: open
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ ipsql /tmp/lt/w88/home-identi lt88identi select state || ' token_version=' || token_version || ' digest=' || coalesce(token_sha256, '-') || ' accounts=' || (select count(*) from aegis.identity_account) from aegis.identity_enrolmentstate
+open token_version=0 digest=- accounts=0
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ status_at 8460 /api/v1/session GET 401
+GET /api/v1/session: HTTP 401 (want 401)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ status_at 8460 /api/v1/jobs GET 404
+GET /api/v1/jobs: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+# (I2) Readiness: public answer without peers or counter; loopback answer names the installer's planned peer
+--- [2026-12-25T14:44:40Z] $ public_identity_keys 8460 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ inner_readyz lt88identi
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ app_edge_env lt88identi
+AEGIS_RELAY_TRUSTED_CIDRS=
+AEGIS_PROXY_MODE=integrated
+AEGIS_PROXY_EDGE_SUBNETS=10.174.120.0/24
+AEGIS_CLIENT_TRUST=none
+AEGIS_PROXY_PEERS=10.174.120.2
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ peer_is_caddy lt88identi
+configured peer 10.174.120.2, live Caddy edge address 10.174.120.2
+--- exit=0 expected==0 ok
+# (I3) Setup token issued by digest; clients on the ingress network (one container per address)
+--- [2026-12-25T14:44:40Z] $ idc_start lt88identi life lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client life: lt88identi_ingress 172.20.0.3 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ idc_start lt88identi rv lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client rv: lt88identi_ingress 172.20.0.4 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:40Z] $ idc_start lt88identi rc lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client rc: lt88identi_ingress 172.20.0.5 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi thr1 lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client thr1: lt88identi_ingress 172.20.0.6 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi thr2 lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client thr2: lt88identi_ingress 172.20.0.7 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi thr3 lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client thr3: lt88identi_ingress 172.20.0.8 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi spoof lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client spoof: lt88identi_ingress 172.20.0.9 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi srca lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client srca: lt88identi_ingress 172.20.0.10 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi srcb lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client srcb: lt88identi_ingress 172.20.0.11 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:41Z] $ idc_start lt88identi tok lt88identi_ingress /tmp/lt/w88/scratch/identity-state
+client tok: lt88identi_ingress 172.20.0.12 
+--- exit=0 expected==0 ok
+# (I3) PO-006 item 3: an expired token (registry clock moved past its expiry) and a token superseded by a reissue are refused over HTTPS (409 setup-unavailable, no setup context)
+--- [2026-12-25T14:44:42Z] $ id_issue DI /tmp/lt/w88/scratch/identity-state setup-token-expired
+ Container lt88identi-app-run-32103a158bad Creating 
+ Container lt88identi-app-run-32103a158bad Created 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:43Z] $ ipsql /tmp/lt/w88/home-identi lt88identi with u as (update aegis.identity_enrolmentstate set expires_at = now() - interval '1 second' returning 1) select 'expired token rows: ' || count(*) from u
+expired token rows: 1
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:43Z] $ idc tok token-check --token-file setup-token-expired --expect expired
+PASS verifySetupToken with the expired token: 409 setup-unavailable
+PASS completeSetup after the expired token (no setup context): 409 setup-unavailable
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:43Z] $ id_issue DI /tmp/lt/w88/scratch/identity-state setup-token-superseded
+ Container lt88identi-app-run-c60f97238c84 Creating 
+ Container lt88identi-app-run-c60f97238c84 Created 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:45Z] $ id_issue DI /tmp/lt/w88/scratch/identity-state
+ Container lt88identi-app-run-4eb55fb8d291 Creating 
+ Container lt88identi-app-run-4eb55fb8d291 Created 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:46Z] $ idc tok token-check --token-file setup-token-superseded --expect superseded
+PASS verifySetupToken with the superseded token: 409 setup-unavailable
+PASS completeSetup after the superseded token (no setup context): 409 setup-unavailable
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:47Z] $ idc life preauth --expect-setup open
+PASS getApiMeta 200 with the revision 5 body
+PASS getAuthCsrf 200 with a token
+PASS getAuthCsrf sets the csrftoken cookie
+PASS getSetupState 200 open
+PASS HEAD getSetupState answers like GET without a body
+PASS unsafe method on getApiMeta is refused (403 csrf before 405)
+PASS unknown API path 404
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:47Z] $ idc life setup-refusals
+PASS verifySetupToken without X-CSRFToken: 403 csrf-failed
+PASS verifySetupToken with a foreign Origin: 403 csrf-failed
+PASS verifySetupToken with an http Origin: 403 csrf-failed
+PASS verifySetupToken without Origin and Referer: 403 csrf-failed
+PASS verifySetupToken with Sec-Fetch-Site cross-site: 403 csrf-failed
+PASS verifySetupToken with a wrong CSRF token: 403 csrf-failed
+PASS CSRF failure wins over an invalid body: 403 csrf-failed
+PASS verifySetupToken with an unknown member: 400 validation-error
+PASS verifySetupToken without token: 400 validation-error
+PASS verifySetupToken form body: 415 unsupported-media-type
+PASS verifySetupToken with a wrong token: 409 setup-unavailable
+PASS HTTPS Referer on the trusted origin passes CSRF (then the wrong token is refused): 409 setup-unavailable
+PASS completeSetup without a setup context: 409 setup-unavailable
+PASS verifySetupToken with the current token 200
+PASS setup context rotates the session cookie
+PASS completeSetup with a wrong code: 400 totp-code-invalid
+PASS completeSetup with a short password: 400 validation-error
+PASS completeSetup with a common password: 400 validation-error
+PASS completeSetup without X-CSRFToken: 403 csrf-failed
+--- exit=0 expected==0 ok
+# (I3) AC-03: 16 setup contexts from one address, then 16 concurrent completions from another (exactly one administrator)
+--- [2026-12-25T14:44:48Z] $ idc rv setup-contexts --n 16
+PASS context 00: verifySetupToken 200
+PASS context 01: verifySetupToken 200
+PASS context 02: verifySetupToken 200
+PASS context 03: verifySetupToken 200
+PASS context 04: verifySetupToken 200
+PASS context 05: verifySetupToken 200
+PASS context 06: verifySetupToken 200
+PASS context 07: verifySetupToken 200
+PASS context 08: verifySetupToken 200
+PASS context 09: verifySetupToken 200
+PASS context 10: verifySetupToken 200
+PASS context 11: verifySetupToken 200
+PASS context 12: verifySetupToken 200
+PASS context 13: verifySetupToken 200
+PASS context 14: verifySetupToken 200
+PASS context 15: verifySetupToken 200
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:50Z] $ idc rc setup-race
+PASS 16 concurrent completions: exactly one 201
+PASS every other completion: 409 setup-unavailable
+PASS ten recovery codes returned once
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:52Z] $ ipsql /tmp/lt/w88/home-identi lt88identi select 'accounts=' || (select count(*) from aegis.identity_account) || ' enrolment=' || state || ' digest=' || coalesce(token_sha256, '-') || ' completed-events=' || (select count(*) from aegis.identity_securityevent where action = 'enrolment-completed') from aegis.identity_enrolmentstate
+accounts=1 enrolment=completed digest=- completed-events=1
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:52Z] $ one_account /tmp/lt/w88/home-identi lt88identi
+accounts: 1
+--- exit=0 expected==0 ok
+# (I3) AC-05: setup closed, a new issue refused (exit 3), still closed after an app restart
+--- [2026-12-25T14:44:52Z] $ id_issue DI /tmp/lt/w88/scratch/identity-state setup-token-reissue
+ Container lt88identi-app-run-2ccabf97b38b Creating 
+ Container lt88identi-app-run-2ccabf97b38b Created 
+refused: enrolment is completed
+
+--- exit=3 expected==3 ok
+--- [2026-12-25T14:44:53Z] $ docker restart lt88identi-app-1
+lt88identi-app-1
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:54Z] $ wait_healthy lt88identi-app-1
+lt88identi-app-1 healthy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:44:58Z] $ idc life after-setup
+PASS getSetupState after completion: 404 setup-unavailable
+PASS the consumed token is refused (replay): 409 setup-unavailable
+--- exit=0 expected==0 ok
+# (I4) Session lifecycle over HTTPS: rotation, restricted levels, TOTP re-enrolment with revocation, refusals, replay, sign-out
+--- [2026-12-25T14:44:58Z] $ idc life lifecycle
+PASS getCurrentSession 200 with the setup session
+PASS createSession 200 next second_factor
+PASS password step rotates the session key
+PASS password-verified session cannot read the session: 401 unauthenticated
+PASS password-verified session cannot start TOTP enrolment: 401 unauthenticated
+PASS verifySessionSecondFactor 200 next done with a session
+PASS second factor rotates the session key
+PASS the pre-rotation session key gets 401: 401 unauthenticated
+PASS startTotpEnrolment 200
+PASS confirmTotpEnrolment with a code of the old device: 400 totp-code-invalid
+PASS confirmTotpEnrolment 200 with ten new recovery codes
+PASS confirmation rotates this session's key
+PASS S1's key from before the confirmation gets 401: 401 unauthenticated
+PASS the account's other session (S2) is revoked: 401 unauthenticated
+PASS S1 stays signed in
+PASS createSession with a wrong password: 401 invalid-credentials
+PASS createSession for an unknown account: 401 invalid-credentials
+PASS wrong password and unknown account: same status, headers and body
+PASS verifySessionSecondFactor with a wrong code: 401 invalid-credentials
+PASS the TOTP code of the step already used at the confirmation is refused (replay): 401 invalid-credentials
+PASS both totp_code and recovery_code: 400: 400 validation-error
+PASS verifySessionSecondFactor 200 after the refusals
+PASS deleteSession without X-CSRFToken: 403 csrf-failed
+PASS deleteSession 204
+PASS deleteSession clears the session cookie
+PASS deleteSession without a session: 204 (idempotent)
+--- exit=0 expected==0 ok
+# (I4) AC-25: the signed-out cookie gets 401 on every request (two gunicorn workers)
+--- [2026-12-25T14:45:01Z] $ idc life probe --jar admin-s1-signed-out --expect 401 --n 12
+PASS 401 carries the challenge (0)
+PASS 401 carries the challenge (1)
+PASS 401 carries the challenge (2)
+PASS 401 carries the challenge (3)
+PASS 401 carries the challenge (4)
+PASS 401 carries the challenge (5)
+PASS 401 carries the challenge (6)
+PASS 401 carries the challenge (7)
+PASS 401 carries the challenge (8)
+PASS 401 carries the challenge (9)
+PASS 401 carries the challenge (10)
+PASS 401 carries the challenge (11)
+PASS 12 x getCurrentSession with admin-s1-signed-out: all 401
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:02Z] $ idc life probe --jar admin-s3 --expect 200 --n 4
+PASS 4 x getCurrentSession with admin-s3: all 200
+--- exit=0 expected==0 ok
+# (I4b) DEC-074 D-1: every unsafe operation with a non-empty non-JSON body (415 after session and CSRF), an empty body and a JSON body
+--- [2026-12-25T14:45:02Z] $ idc life media --jar admin-s3
+PASS verifySetupToken form body without CSRF (CSRF before the media check): 403 csrf-failed
+PASS verifySetupToken form body: 415 unsupported-media-type
+PASS verifySetupToken empty body, form type passes the media check: 400 validation-error
+PASS verifySetupToken JSON {} passes the media check: 400 validation-error
+PASS completeSetup form body without CSRF (CSRF before the media check): 403 csrf-failed
+PASS completeSetup form body: 415 unsupported-media-type
+PASS completeSetup empty body, form type passes the media check: 400 validation-error
+PASS completeSetup JSON {} passes the media check: 400 validation-error
+PASS createSession form body without CSRF (CSRF before the media check): 403 csrf-failed
+PASS createSession form body: 415 unsupported-media-type
+PASS createSession empty body, form type passes the media check: 400 validation-error
+PASS createSession JSON {} passes the media check: 400 validation-error
+PASS verifySessionSecondFactor form body without CSRF (CSRF before the media check): 403 csrf-failed
+PASS verifySessionSecondFactor form body: 415 unsupported-media-type
+PASS verifySessionSecondFactor empty body, form type passes the media check: 400 validation-error
+PASS verifySessionSecondFactor JSON {} passes the media check: 400 validation-error
+PASS deleteSession form body without CSRF (CSRF before the media check): 403 csrf-failed
+PASS deleteSession form body: 415 unsupported-media-type
+PASS deleteSession empty body, form type: 204
+PASS deleteSession JSON {}: 204
+PASS startTotpEnrolment form body without a session (session before the media check): 401 unauthenticated
+PASS startTotpEnrolment form body without CSRF: 403 csrf-failed
+PASS startTotpEnrolment form body: 415 unsupported-media-type
+PASS startTotpEnrolment empty body, form type: 200
+PASS startTotpEnrolment JSON {}: 200
+PASS confirmTotpEnrolment form body without a session (session before the media check): 401 unauthenticated
+PASS confirmTotpEnrolment form body without CSRF: 403 csrf-failed
+PASS confirmTotpEnrolment form body: 415 unsupported-media-type
+PASS confirmTotpEnrolment empty body, form type passes the media check: 400 validation-error
+PASS confirmTotpEnrolment JSON {} passes the media check: 400 validation-error
+--- exit=0 expected==0 ok
+# (I5) D8 source policy (test overlay: AEGIS_ADMIN_SOURCE_CIDRS = client srca/32): srca reaches admission, srcb gets 403 before admission; admission state unchanged by the refusal
+--- [2026-12-25T14:45:04Z] $ echo srca 172.20.0.10 srcb 172.20.0.11
+srca 172.20.0.10 srcb 172.20.0.11
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:04Z] $ DI -f /tmp/lt/w88/scratch/identity-source.yaml up -d --no-deps --force-recreate --wait app
+ Container lt88identi-app-1 Recreate 
+ Container lt88identi-app-1 Recreated 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:09Z] $ public_identity_keys 8460 available
+public readiness identity member: {"admin_source_policy": "enforced (1 networks)", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:09Z] $ idc srca source --expect allowed --user nobody-source-a
+PASS address inside AEGIS_ADMIN_SOURCE_CIDRS reaches admission: 401 invalid-credentials
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:09Z] $ idc srcb source --expect denied --user nobody-source-b --jar admin-s3
+PASS address outside AEGIS_ADMIN_SOURCE_CIDRS: 403 before admission: 403 source-not-allowed
+PASS session read from an denied address: 401
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:10Z] $ same_value admission fingerprint before/after the refusal 3d8b413e9327ab14 3d8b413e9327ab14
+admission fingerprint before/after the refusal: 3d8b413e9327ab14 / 3d8b413e9327ab14
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:10Z] $ idc srca source --expect allowed --user nobody-source-a --jar admin-s3
+PASS address inside AEGIS_ADMIN_SOURCE_CIDRS reaches admission: 401 invalid-credentials
+PASS session read from an allowed address: 200
+--- exit=0 expected==0 ok
+# (I5) Invalid source policy refuses start-up (wildcard)
+--- [2026-12-25T14:45:10Z] $ DI -f /tmp/lt/w88/scratch/identity-badsource.yaml up -d --no-deps --force-recreate --wait --wait-timeout 60 app
+ Container lt88identi-app-1 Recreate 
+ Container lt88identi-app-1 Recreated 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+container lt88identi-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-25T14:45:16Z] $ log_has lt88identi-app-1 AEGIS_ADMIN_SOURCE_CIDRS
+AEGIS_ADMIN_SOURCE_CIDRS: entry 1 allows every address
+--- exit=0 expected==0 ok
+# (I5) A wrong attestation (relay-trusted in integrated mode) refuses start-up
+--- [2026-12-25T14:45:16Z] $ DI -f /tmp/lt/w88/scratch/identity-badattest.yaml up -d --no-deps --force-recreate --wait --wait-timeout 60 app
+ Container lt88identi-app-1 Recreate 
+ Container lt88identi-app-1 Recreated 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+container lt88identi-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-25T14:45:19Z] $ log_has lt88identi-app-1 AEGIS_CLIENT_ADDRESS
+django.core.exceptions.ImproperlyConfigured: AEGIS_CLIENT_ADDRESS=relay-trusted differs from the installer-derived attestation peer
+--- exit=0 expected==0 ok
+# (I5) aegisctl start restores the release's own configuration
+--- [2026-12-25T14:45:20Z] $ ci start
+[aegisctl 2026-12-25T14:45:20Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:45:21Z] start: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+ Container lt88identi-proxy-1 Running 
+ Container lt88identi-db-1 Running 
+ Container lt88identi-app-1 Recreate 
+ Container lt88identi-app-1 Recreated 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-proxy-init-1 Starting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-proxy-init-1 Started 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-app-1 Healthy 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-proxy-1 Waiting 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-app-1 Healthy 
+ Container lt88identi-proxy-1 Healthy 
+ Container lt88identi-db-1 Healthy 
+[aegisctl 2026-12-25T14:45:27Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:27Z] $ public_identity_keys 8460 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+# (I6) AC-10/11/12/16: admission over HTTPS (unknown accounts, so the administrator's budget is untouched)
+--- [2026-12-25T14:45:27Z] $ idc thr1 throttle-account --user nobody-throttle-1 --n 10
+PASS 10 attempts for one account: all 401
+PASS the next attempt for that account: 429 too-many-attempts
+PASS 429 carries Retry-After 1..900
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:30Z] $ idc thr2 throttle-address --n 30
+PASS 30 attempts from one address for different accounts: all 401
+PASS the next attempt from that address: 429 too-many-attempts
+PASS 429 carries Retry-After
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:38Z] $ idc thr3 throttle-concurrent --user nobody-throttle-3 --n 20 --limit 10
+PASS 20 concurrent attempts for one account: exactly 10 admitted (401), the rest 429
+--- exit=0 expected==0 ok
+# (I6b) Real browser, same origin (F-035 isolation as section 38: unprivileged account, Chromium sandbox on, server key pinned by SPKI): Chromium's own Origin and Sec-Fetch-Site pass, a cross-site page is refused
+--- [2026-12-25T14:45:40Z] $ idbrowser /tmp/lt/broot/node/bin/node /tmp/aegis-browser-ident.hvChxF/browser-identity.mjs https://aegis.test:8460 127.0.0.1 heVG7drRewzimqfJ5KmI+TVeKOWz5TlULv2M/BoEgNY= /opt/pw-browsers/chromium-1243/chrome-linux64/chrome
+PASS runner is not root
+PASS runner has no capabilities and no_new_privs
+PASS runner cannot reach the Docker daemon socket
+PASS without the pin the browser refuses the synthetic certificate
+browser 158.0.8127.88
+PASS site document loads over HTTPS
+same-origin results {"csrfStatus":200,"cookieNames":["csrftoken"],"withToken":[401,"invalid-credentials"],"without":[403,"csrf-failed"]}
+PASS getAuthCsrf from the page: 200 and the csrftoken cookie
+PASS same-origin createSession with X-CSRFToken reaches the credential check (401 invalid-credentials)
+PASS same-origin createSession without the token: 403 csrf-failed
+PASS browser sent its own Origin and Sec-Fetch-Site: same-origin, with the csrftoken cookie
+PASS the session cookie is never visible to scripts
+cross-origin: script result blocked TypeError, request {"method":"POST","origin":"https://evil.test","cookie":[]}, response {"method":"POST","status":403,"acao":null}
+PASS cross-origin script cannot read the answer (no CORS)
+PASS cross-site POST is sent with Origin https://evil.test
+PASS cross-site request carries no site cookie (SameSite=Lax)
+PASS server refuses it: 403 and no Access-Control-Allow-Origin
+14/14 browser identity checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:42Z] $ idbrowser find /tmp/aegis-browser-ident.hvChxF -mindepth 1 -delete
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:42Z] $ rmdir /tmp/aegis-browser-ident.hvChxF
+--- exit=0 expected==0 ok
+# (I7) AC-30: integrated, the client address is the TCP peer; forged forwarding headers have no effect
+--- [2026-12-25T14:45:42Z] $ idc spoof spoof --user nobody-spoof
+PASS sign-in attempt with forged forwarding headers (evaluated with the real address): 401 invalid-credentials
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:42Z] $ same_value sign-in-failed event address / client container address 172.20.0.9 172.20.0.9
+sign-in-failed event address / client container address: 172.20.0.9 / 172.20.0.9
+--- exit=0 expected==0 ok
+# (I7) D7 exact peer: requests from another address on the edge network are refused without reading the header
+--- [2026-12-25T14:45:42Z] $ direct_peer lt88identi
+direct requests from a non-Caddy edge address: [(503, 'identity-unavailable'), (503, 'identity-unavailable'), (503, 'identity-unavailable'), (503, 'identity-unavailable'), (503, 'identity-unavailable'), (503, 'identity-unavailable'), (503, 'identity-unavailable'), (503, 'identity-unavailable')]
+PASS: identity refused from another peer (header not trusted)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:42Z] $ peer_counter lt88identi
+unexpected-peer counters seen: [8, 8, 8, 8, 8, 8]
+--- exit=0 expected==0 ok
+# (I8) AC-22: idle expiry (last activity 31 minutes back) deletes the session row; the cookie gets 401
+--- [2026-12-25T14:45:43Z] $ expire /tmp/lt/w88/home-identi lt88identi /tmp/lt/w88/scratch/identity-state admin-s3 idle
+idle expiry set on 1 session row(s) of jar admin-s3
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:43Z] $ idc life probe --jar admin-s3 --expect 401 --n 2
+PASS 401 carries the challenge (0)
+PASS 401 carries the challenge (1)
+PASS 2 x getCurrentSession with admin-s3: all 401
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:44Z] $ row_gone /tmp/lt/w88/home-identi lt88identi 973519b931fdd85b2c8eceec8db5321489e35b5d2923673c38fba70038ccf746
+session rows with that key: 0
+--- exit=0 expected==0 ok
+# (I9) AC-51/AC-50: bounded security events of this run; no secret in logs, inspect output, process environment, database dump or home
+--- [2026-12-25T14:45:44Z] $ ipsql /tmp/lt/w88/home-identi lt88identi select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1
+enrolment-completed success 1
+enrolment-completion-refused refused 15
+enrolment-issue-refused refused 1
+enrolment-token-issued success 3
+session-expired success 1
+session-revoked success 1
+session-signed-out success 1
+sign-in-completed success 2
+sign-in-failed failed 58
+sign-in-password-verified success 2
+totp-enrolled success 1
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:45:44Z] $ canary_scan /tmp/lt/w88/home-identi lt88identi /tmp/lt/w88/scratch/identity-state
+85 canaries {'setup-token': 3, 'csrf-token': 2, 'totp-secret': 18, 'csrf-cookie': 20, 'session-key': 20, 'password': 1, 'recovery-code': 20, 'totp-uri': 1} in 30 files
+negative control (synthetic value in control.txt) detected: True
+hits (file, kind): count: none
+session keys of this run whose SHA-256 is in the database dump (registry or digest store): 15
+--- exit=0 expected==0 ok
+# (I10) Recovery limits (AC-60, DEC-070): an update back to the product release stops writers and captures a backup, then the locked migration refuses the 20 applied identity migrations the product does not know; the release gate allows only the previous release (fidentity), which is restarted. No schema change; going back to the product means restoring the pre-update backup (aegisctl recover only serves an open update)
+--- [2026-12-25T14:45:44Z] $ ci update 0.1.0.dev0
+[aegisctl 2026-12-25T14:45:44Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:45:45Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:45:46Z] update preflight: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+[aegisctl 2026-12-25T14:45:46Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: stopping-writers
+ Container lt88identi-app-1 Stopping 
+ Container lt88identi-app-1 Stopped 
+[aegisctl 2026-12-25T14:45:46Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: capturing
+[aegisctl 2026-12-25T14:45:49Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: captured
+[aegisctl 2026-12-25T14:45:49Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: migrating
+ Container lt88identi-db-1 Recreate 
+ Container lt88identi-db-1 Recreated 
+ Container lt88identi-db-1 Starting 
+ Container lt88identi-db-1 Started 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-migrate-run-673c7441b8f8 Creating 
+ Container lt88identi-migrate-run-673c7441b8f8 Created 
+migration lock acquired
+migration lock released
+CommandError: refusing to migrate: applied migrations without a matching integrity record: ['auth.0001_initial', 'auth.0002_alter_permission_name_max_length', 'auth.0003_alter_user_email_max_length', 'auth.0004_alter_user_username_opts', 'auth.0005_alter_user_last_login_null', 'auth.0006_require_contenttypes_0002', 'auth.0007_alter_validators_add_error_messages', 'auth.0008_alter_user_username_max_length', 'auth.0009_alter_user_last_name_max_length', 'auth.0010_alter_group_name_max_length', 'auth.0011_update_proxy_permissions', 'auth.0012_alter_user_first_name_max_length', 'contenttypes.0001_initial', 'contenttypes.0002_remove_content_type_name', 'identity.0001_initial', 'identity.0002_sessions_mfa_admission', 'identity.0003_host_recovery_events', 'identity.0004_keyring_reset_events', 'identity_sessionproof.0001_initial', 'sessions.0001_initial']
+
+[aegisctl 2026-12-25T14:45:53Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-25T14:45:53Z] stopping leftover proxy container 9eff51ffe655
+[aegisctl 2026-12-25T14:45:54Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: gate
+[aegisctl 2026-12-25T14:45:54Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:45:54Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ "action": "previous release fidentity may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "fidentity",
+ "reasons": [],
+ "release": "0.1.0.dev0",
+ "target_pending": [],
+ "update_id": "15c6d149-fe97-44a2-8893-6207c45e5b82"
+}
+[aegisctl 2026-12-25T14:45:56Z] allow decision: restarting previous release fidentity
+[aegisctl 2026-12-25T14:45:56Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: finalizing
+[aegisctl 2026-12-25T14:45:56Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:45:57Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ Container lt88identi-db-1 Recreate 
+ Container lt88identi-db-1 Recreated 
+ Container lt88identi-db-1 Starting 
+ Container lt88identi-db-1 Started 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+[aegisctl 2026-12-25T14:46:01Z] start: effective edge plan verified (Caddy at 10.174.120.2; client trust none)
+ Container lt88identi-db-1 Running 
+ Container lt88identi-proxy-init-1 Starting 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-app-1 Starting 
+ Container lt88identi-proxy-init-1 Started 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-app-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-app-1 Healthy 
+ Container lt88identi-proxy-1 Starting 
+ Container lt88identi-proxy-1 Started 
+ Container lt88identi-app-1 Waiting 
+ Container lt88identi-proxy-init-1 Waiting 
+ Container lt88identi-proxy-1 Waiting 
+ Container lt88identi-db-1 Waiting 
+ Container lt88identi-proxy-init-1 Exited 
+ Container lt88identi-db-1 Healthy 
+ Container lt88identi-app-1 Healthy 
+ Container lt88identi-proxy-1 Healthy 
+[aegisctl 2026-12-25T14:46:07Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-25T14:46:07Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82: closed
+[aegisctl 2026-12-25T14:46:07Z] update 15c6d149-fe97-44a2-8893-6207c45e5b82 finalized: previous-allowed; release fidentity on database aegis running
+--- exit=2 expected=!0 ok
+--- [2026-12-25T14:46:07Z] $ ci status
+ "home": "/tmp/lt/w88/home-identi",
+ "current": {
+  "release": "fidentity",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:07Z] $ public_identity_keys 8460 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:07Z] $ bash -c ls -l '/tmp/lt/w88/home-identi/evidence'
+total 8
+drwx------ 2 root root 4096 Dec 25 14:46 15c6d149-fe97-44a2-8893-6207c45e5b82
+drwx------ 2 root root 4096 Dec 25 14:44 e76f4a2f-3392-486d-8285-d5fea8eac864
+--- exit=0 expected==0 ok
+# (R1) Relay installation without validated operator ranges, then the upgrade (AC-61: identity unavailable)
+--- [2026-12-25T14:46:08Z] $ cr init --site aegis.test --proxy-mode relay --tls-mode files --trusted-signers /tmp/lt/w88/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8461 --project lt88identr --ipv4-edge 10.174.121.0/24
+[aegisctl 2026-12-25T14:46:08Z] initialised /tmp/lt/w88/home-identr; add the certificate source to /tmp/lt/w88/home-identr/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:08Z] $ cr relay-credentials /tmp/lt/w88/scratch/operator-credentials-ident --days 2
+[aegisctl 2026-12-25T14:46:08Z] relay client credentials in /tmp/lt/w88/scratch/operator-credentials-ident; keep operator-client-ca.key offline, give client.pem/client.key to the operator proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:08Z] $ cr release-add /tmp/fx5/0.1.0.dev0
+[aegisctl 2026-12-25T14:46:08Z] staged app image archive verified; loading it
+[aegisctl 2026-12-25T14:46:09Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:10Z] release 0.1.0.dev0 verified from staged copies: signature, image sha256:8cfbb26ac9fc, bundle, artifact
+[aegisctl 2026-12-25T14:46:10Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-25T14:46:10Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-25T14:46:10Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:10Z] $ cr release-add /tmp/fx5/fidentity
+[aegisctl 2026-12-25T14:46:10Z] staged app image archive verified; loading it
+[aegisctl 2026-12-25T14:46:11Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:12Z] release fidentity verified from staged copies: signature, image sha256:9bf72226bce9, bundle, artifact
+[aegisctl 2026-12-25T14:46:12Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-25T14:46:12Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-25T14:46:12Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:12Z] $ cr install 0.1.0.dev0
+[aegisctl 2026-12-25T14:46:12Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:13Z] install preflight: effective edge plan verified (Caddy at 10.174.121.2; client trust none)
+[aegisctl 2026-12-25T14:46:13Z] network lt88identr_backend (a2b5c9b12dd4) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-25T14:46:13Z] network lt88identr_edge (58ac1eb0b63b) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-25T14:46:14Z] network lt88identr_ingress (f9aa43435722) created by aegisctl and recorded for this installation
+ Volume lt88identr_dbdata Creating 
+ Volume lt88identr_dbdata Created 
+ Container lt88identr-db-1 Creating 
+ Container lt88identr-db-1 Created 
+ Container lt88identr-db-1 Starting 
+ Container lt88identr-db-1 Started 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-db-1 Healthy 
+[aegisctl 2026-12-25T14:46:17Z] database ready; running the locked migration job
+ Container lt88identr-db-1 Running 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-migrate-run-27882bf2854b Creating 
+ Container lt88identr-migrate-run-27882bf2854b Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-25T14:46:19Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust none)
+ Container lt88identr-db-1 Running 
+ Volume lt88identr_caddyconfig Creating 
+ Container lt88identr-app-1 Creating 
+ Volume lt88identr_caddydata Creating 
+ Volume lt88identr_caddyconfig Created 
+ Volume lt88identr_caddydata Created 
+ Container lt88identr-proxy-init-1 Creating 
+ Container lt88identr-proxy-init-1 Created 
+ Container lt88identr-app-1 Created 
+ Container lt88identr-proxy-1 Creating 
+ Container lt88identr-proxy-1 Created 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Starting 
+ Container lt88identr-proxy-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-proxy-1 Healthy 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-db-1 Healthy 
+[aegisctl 2026-12-25T14:46:24Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-25T14:46:24Z] installed release 0.1.0.dev0
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:24Z] $ grep -c proxy_set_header Host \$http_host; /tmp/lt/w88/scratch/operator-fixture-ident/nginx.conf
+1
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:24Z] $ docker run -d --name lt88identr-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:uid=101,gid=101 -v /tmp/lt/w88/scratch/operator-fixture-ident:/fixture:ro --entrypoint nginx nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de -c /fixture/nginx.conf -g daemon off;
+c532753a7a9cf9d8f0affd6aab40a1e62c42675e5d0e2583ae4cc22e1ebab209
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:26Z] $ status_at 9461 /api/v1/session GET 404
+GET /api/v1/session: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:26Z] $ id_ring /tmp/lt/w88/home-identr
+throwaway test key ring with one key, id 532b2b1eca912042
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:26Z] $ cr update fidentity
+[aegisctl 2026-12-25T14:46:26Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:27Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:28Z] update preflight: effective edge plan verified (Caddy at 10.174.121.2; client trust none)
+[aegisctl 2026-12-25T14:46:28Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018: stopping-writers
+ Container lt88identr-app-1 Stopping 
+ Container lt88identr-app-1 Stopped 
+[aegisctl 2026-12-25T14:46:29Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018: capturing
+[aegisctl 2026-12-25T14:46:31Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018: captured
+[aegisctl 2026-12-25T14:46:31Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018: migrating
+ Container lt88identr-db-1 Recreate 
+ Container lt88identr-db-1 Recreated 
+ Container lt88identr-db-1 Starting 
+ Container lt88identr-db-1 Started 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-migrate-run-84f4dc6d96b1 Creating 
+ Container lt88identr-migrate-run-84f4dc6d96b1 Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from contenttypes
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+integrity recorded contenttypes.0001_initial 35ed8489a147
+Operations to perform:
+  Target specific migration: 0002_remove_content_type_name, from contenttypes
+Running migrations:
+  Applying contenttypes.0002_remove_content_type_name... OK
+integrity recorded contenttypes.0002_remove_content_type_name 7d3649407575
+Operations to perform:
+  Target specific migration: 0001_initial, from auth
+Running migrations:
+  Applying auth.0001_initial... OK
+integrity recorded auth.0001_initial 845cff319606
+Operations to perform:
+  Target specific migration: 0002_alter_permission_name_max_length, from auth
+Running migrations:
+  Applying auth.0002_alter_permission_name_max_length... OK
+integrity recorded auth.0002_alter_permission_name_max_length feaf97e0e8f7
+Operations to perform:
+  Target specific migration: 0003_alter_user_email_max_length, from auth
+Running migrations:
+  Applying auth.0003_alter_user_email_max_length... OK
+integrity recorded auth.0003_alter_user_email_max_length 9d5657b4db98
+Operations to perform:
+  Target specific migration: 0004_alter_user_username_opts, from auth
+Running migrations:
+  Applying auth.0004_alter_user_username_opts... OK
+integrity recorded auth.0004_alter_user_username_opts 9538db342c9a
+Operations to perform:
+  Target specific migration: 0005_alter_user_last_login_null, from auth
+Running migrations:
+  Applying auth.0005_alter_user_last_login_null... OK
+integrity recorded auth.0005_alter_user_last_login_null 79f60a35dc00
+Operations to perform:
+  Target specific migration: 0006_require_contenttypes_0002, from auth
+Running migrations:
+  Applying auth.0006_require_contenttypes_0002... OK
+integrity recorded auth.0006_require_contenttypes_0002 00cb16e3405f
+Operations to perform:
+  Target specific migration: 0007_alter_validators_add_error_messages, from auth
+Running migrations:
+  Applying auth.0007_alter_validators_add_error_messages... OK
+integrity recorded auth.0007_alter_validators_add_error_messages 115db87dc327
+Operations to perform:
+  Target specific migration: 0008_alter_user_username_max_length, from auth
+Running migrations:
+  Applying auth.0008_alter_user_username_max_length... OK
+integrity recorded auth.0008_alter_user_username_max_length 02857f65f7d6
+Operations to perform:
+  Target specific migration: 0009_alter_user_last_name_max_length, from auth
+Running migrations:
+  Applying auth.0009_alter_user_last_name_max_length... OK
+integrity recorded auth.0009_alter_user_last_name_max_length 19a89500e7f1
+Operations to perform:
+  Target specific migration: 0010_alter_group_name_max_length, from auth
+Running migrations:
+  Applying auth.0010_alter_group_name_max_length... OK
+integrity recorded auth.0010_alter_group_name_max_length 0963ed6498ac
+Operations to perform:
+  Target specific migration: 0011_update_proxy_permissions, from auth
+Running migrations:
+  Applying auth.0011_update_proxy_permissions... OK
+integrity recorded auth.0011_update_proxy_permissions 85a5dde708dc
+Operations to perform:
+  Target specific migration: 0012_alter_user_first_name_max_length, from auth
+Running migrations:
+  Applying auth.0012_alter_user_first_name_max_length... OK
+integrity recorded auth.0012_alter_user_first_name_max_length 6cefbc9f8090
+Operations to perform:
+  Target specific migration: 0001_initial, from identity
+Running migrations:
+  Applying identity.0001_initial... OK
+integrity recorded identity.0001_initial 691427ce871f
+Operations to perform:
+  Target specific migration: 0002_sessions_mfa_admission, from identity
+Running migrations:
+  Applying identity.0002_sessions_mfa_admission... OK
+integrity recorded identity.0002_sessions_mfa_admission 1c5bc979075f
+Operations to perform:
+  Target specific migration: 0003_host_recovery_events, from identity
+Running migrations:
+  Applying identity.0003_host_recovery_events... OK
+integrity recorded identity.0003_host_recovery_events a243ab652b72
+Operations to perform:
+  Target specific migration: 0004_keyring_reset_events, from identity
+Running migrations:
+  Applying identity.0004_keyring_reset_events... OK
+integrity recorded identity.0004_keyring_reset_events b5d5d220020e
+Operations to perform:
+  Target specific migration: 0001_initial, from identity_sessionproof
+Running migrations:
+  Applying identity_sessionproof.0001_initial... OK
+integrity recorded identity_sessionproof.0001_initial 8a269c74f546
+Operations to perform:
+  Target specific migration: 0001_initial, from sessions
+Running migrations:
+  Applying sessions.0001_initial... OK
+integrity recorded sessions.0001_initial 2aa438e2393e
+migration lock released
+[aegisctl 2026-12-25T14:46:36Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018: finalizing
+[aegisctl 2026-12-25T14:46:36Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:37Z] WARNING: release fidentity is a development build (test artifact)
+ Container lt88identr-db-1 Running 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-db-1 Healthy 
+[aegisctl 2026-12-25T14:46:39Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust none)
+ Container lt88identr-db-1 Running 
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-proxy-1 Recreate 
+ Container lt88identr-proxy-1 Recreated 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Starting 
+ Container lt88identr-proxy-1 Started 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-proxy-1 Healthy 
+[aegisctl 2026-12-25T14:46:45Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-25T14:46:45Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018: closed
+[aegisctl 2026-12-25T14:46:45Z] update 2d4770bb-7af7-4af0-b638-7fbc97869018 finalized: completed; release fidentity on database aegis running
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:45Z] $ public_identity_keys 9461 unavailable
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "relay", "proxy_peer": "configured", "reason": "relay client address not configured", "state": "unavailable"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:45Z] $ readyz_reason 9461
+reason: relay client address not configured
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:45Z] $ enrol_open DR
+ Container lt88identr-app-run-465413dc6a21 Creating 
+ Container lt88identr-app-run-465413dc6a21 Created 
+enrolment state: open
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:46Z] $ idc_start lt88identr host host /tmp/lt/w88/scratch/identity-state-relay
+client host: host invalid IP 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:46Z] $ irc 127.0.0.2 unavailable
+PASS getAuthCsrf still 200
+PASS getSetupState is answered (reads state only)
+PASS verifySetupToken: 503 identity-unavailable
+PASS completeSetup: 503 identity-unavailable
+PASS createSession: 503 identity-unavailable
+PASS verifySessionSecondFactor: 503 identity-unavailable
+PASS startTotpEnrolment: 503 identity-unavailable
+PASS confirmTotpEnrolment: 503 identity-unavailable
+PASS getCurrentSession: 401 unauthenticated
+PASS deleteSession without CSRF (failed sign-out) while identity is unavailable: 403 csrf-failed
+PASS deleteSession still 204
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:47Z] $ same_value identity state before / after the unavailable matrix (no admission, credential or setup side effect) 4636da7b01c581e7 4636da7b01c581e7
+identity state before / after the unavailable matrix (no admission, credential or setup side effect): 4636da7b01c581e7 / 4636da7b01c581e7
+--- exit=0 expected==0 ok
+# (R2) AC-33/34 and C-9: TLS to the relay port needs the operator certificate
+--- [2026-12-25T14:46:47Z] $ curl -sS --noproxy * --cacert /tmp/lt/w88/scratch/server-ca.pem --resolve aegis.test:8461:127.0.0.1 -o /dev/null https://aegis.test:8461/readyz
+curl: (56) OpenSSL SSL_read: OpenSSL/3.0.13: error:0A00045C:SSL routines::tlsv13 alert certificate required, errno 0
+--- exit=56 expected=!0 ok
+# (R3) Relay with the validated operator range (the ingress subnet Caddy sees the operator proxy from): identity available
+--- [2026-12-25T14:46:47Z] $ ident_set /tmp/lt/w88/home-identr AEGIS_RELAY_TRUSTED_CIDRS 172.23.0.0/16
+AEGIS_RELAY_TRUSTED_CIDRS=172.23.0.0/16
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:47Z] $ cr start
+[aegisctl 2026-12-25T14:46:47Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:48Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust relay)
+ Container lt88identr-db-1 Running 
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-proxy-1 Recreate 
+ Container lt88identr-proxy-1 Recreated 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Starting 
+ Container lt88identr-proxy-1 Started 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-proxy-1 Healthy 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-db-1 Healthy 
+[aegisctl 2026-12-25T14:46:54Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:54Z] $ cr proxy-check
+[aegisctl 2026-12-25T14:46:55Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:46:56Z] proxy-check: effective edge plan verified (Caddy at 10.174.121.2; client trust relay)
+ "network": "lt88identr_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.121.0/24",
+   "ip_range": "10.174.121.128/25",
+   "gateway": "10.174.121.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.121.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.121.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.121.0/24"
+ },
+ "client_trust": "relay",
+ "relay_ranges": [
+  "172.23.0.0/16"
+ ],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:56Z] $ public_identity_keys 9461 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "relay", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:56Z] $ id_issue DR /tmp/lt/w88/scratch/identity-state-relay
+ Container lt88identr-app-run-356fa3442076 Creating 
+ Container lt88identr-app-run-356fa3442076 Created 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:58Z] $ irc 127.0.0.2 preauth --expect-setup open
+PASS getApiMeta 200 with the revision 5 body
+PASS getAuthCsrf 200 with a token
+PASS getAuthCsrf sets the csrftoken cookie
+PASS getSetupState 200 open
+PASS HEAD getSetupState answers like GET without a body
+PASS unsafe method on getApiMeta is refused (403 csrf before 405)
+PASS unknown API path 404
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:58Z] $ irc 127.0.0.2 setup-single
+PASS verifySetupToken 200
+PASS completeSetup 201
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:58Z] $ irc 127.0.0.2 login-csrf
+PASS cross-site sign-in without token: 403 csrf-failed
+PASS sign-in with a foreign Origin: 403 csrf-failed
+PASS sign-in with Sec-Fetch-Site cross-site: 403 csrf-failed
+PASS sign-in with Sec-Fetch-Site same-site: 403 csrf-failed
+PASS sign-in with a token but no CSRF cookie: 403 csrf-failed
+--- exit=0 expected==0 ok
+# (R3b) DEC-074 D-6: a real browser through the operator proxy and the relay, same origin, on the default port (https://aegis.test: Host and Origin without a port, as on 443; the browser's resolver maps aegis.test to the operator proxy's test port) and on the non-default port https://aegis.test:9461
+--- [2026-12-25T14:46:58Z] $ rbrowser /tmp/lt/broot/node/bin/node /tmp/aegis-browser-relay.ckAGZc/browser-identity.mjs https://aegis.test 127.0.0.1:9461 heVG7drRewzimqfJ5KmI+TVeKOWz5TlULv2M/BoEgNY= /opt/pw-browsers/chromium-1243/chrome-linux64/chrome
+PASS runner is not root
+PASS runner has no capabilities and no_new_privs
+PASS runner cannot reach the Docker daemon socket
+PASS without the pin the browser refuses the synthetic certificate
+browser 158.0.8127.88
+PASS site document loads over HTTPS
+same-origin results {"csrfStatus":200,"cookieNames":["csrftoken"],"withToken":[401,"invalid-credentials"],"without":[403,"csrf-failed"]}
+PASS getAuthCsrf from the page: 200 and the csrftoken cookie
+PASS same-origin createSession with X-CSRFToken reaches the credential check (401 invalid-credentials)
+PASS same-origin createSession without the token: 403 csrf-failed
+PASS browser sent its own Origin and Sec-Fetch-Site: same-origin, with the csrftoken cookie
+PASS the session cookie is never visible to scripts
+cross-origin: script result blocked TypeError, request {"method":"POST","origin":"https://evil.test","cookie":[]}, response {"method":"POST","status":403,"acao":null}
+PASS cross-origin script cannot read the answer (no CORS)
+PASS cross-site POST is sent with Origin https://evil.test
+PASS cross-site request carries no site cookie (SameSite=Lax)
+PASS server refuses it: 403 and no Access-Control-Allow-Origin
+14/14 browser identity checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:46:59Z] $ rbrowser /tmp/lt/broot/node/bin/node /tmp/aegis-browser-relay.ckAGZc/browser-identity.mjs https://aegis.test:9461 127.0.0.1 heVG7drRewzimqfJ5KmI+TVeKOWz5TlULv2M/BoEgNY= /opt/pw-browsers/chromium-1243/chrome-linux64/chrome
+PASS runner is not root
+PASS runner has no capabilities and no_new_privs
+PASS runner cannot reach the Docker daemon socket
+PASS without the pin the browser refuses the synthetic certificate
+browser 158.0.8127.88
+PASS site document loads over HTTPS
+same-origin results {"csrfStatus":200,"cookieNames":["csrftoken"],"withToken":[401,"invalid-credentials"],"without":[403,"csrf-failed"]}
+PASS getAuthCsrf from the page: 200 and the csrftoken cookie
+PASS same-origin createSession with X-CSRFToken reaches the credential check (401 invalid-credentials)
+PASS same-origin createSession without the token: 403 csrf-failed
+PASS browser sent its own Origin and Sec-Fetch-Site: same-origin, with the csrftoken cookie
+PASS the session cookie is never visible to scripts
+cross-origin: script result blocked TypeError, request {"method":"POST","origin":"https://evil.test","cookie":[]}, response {"method":"POST","status":403,"acao":null}
+PASS cross-origin script cannot read the answer (no CORS)
+PASS cross-site POST is sent with Origin https://evil.test
+PASS cross-site request carries no site cookie (SameSite=Lax)
+PASS server refuses it: 403 and no Access-Control-Allow-Origin
+14/14 browser identity checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:00Z] $ rbrowser find /tmp/aegis-browser-relay.ckAGZc -mindepth 1 -delete
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:00Z] $ rmdir /tmp/aegis-browser-relay.ckAGZc
+--- exit=0 expected==0 ok
+# (R4) AC-31: the client address is the one the operator proxy appended; forged headers have no effect
+--- [2026-12-25T14:47:00Z] $ irc 127.0.0.3 spoof --user nobody-relay-spoof
+PASS sign-in attempt with forged forwarding headers (evaluated with the real address): 401 invalid-credentials
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:01Z] $ same_value sign-in-failed event address / operator-appended client 127.0.0.3 127.0.0.3
+sign-in-failed event address / operator-appended client: 127.0.0.3 / 127.0.0.3
+--- exit=0 expected==0 ok
+# (R5) AC-13: 8 concurrent wrong codes on one password-verified context; at most 5 are checked
+--- [2026-12-25T14:47:01Z] $ irc 127.0.0.4 context-race --n 8
+PASS createSession 200
+PASS 8 concurrent wrong codes on one context: all refused
+PASS the right code on the exhausted context is refused
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:01Z] $ ipsql /tmp/lt/w88/home-identr lt88identr select 'pending contexts with attempts: ' || coalesce(string_agg(attempts::text, ','), 'none') from aegis.identity_pendingsecondfactor
+pending contexts with attempts: none
+--- exit=0 expected==0 ok
+# (R6) AC-40/23: recovery code, restricted session, re-enrolment
+--- [2026-12-25T14:47:01Z] $ irc 127.0.0.4 recovery-code
+PASS a recovery code: 200 next enrol_totp
+PASS a session restricted to TOTP re-enrolment cannot read the session: 401 unauthenticated
+PASS restricted session: startTotpEnrolment 200
+PASS restricted session: confirmTotpEnrolment 200
+PASS the restriction is lifted
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:02Z] $ recovery_rows /tmp/lt/w88/home-identr lt88identr
+recovery codes: 10 unused, 0 used; recovery-code-used events 1
+--- exit=0 expected==0 ok
+# (R7) D8 in relay mode: AEGIS_ADMIN_SOURCE_CIDRS=127.0.0.2/32 (the operator-appended addresses)
+--- [2026-12-25T14:47:02Z] $ DR -f /tmp/lt/w88/scratch/identity-source-relay.yaml up -d --no-deps --force-recreate --wait app
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-app-1 Healthy 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:06Z] $ irc 127.0.0.2 source --expect allowed --user nobody-relay-a --jar admin-recovered
+PASS address inside AEGIS_ADMIN_SOURCE_CIDRS reaches admission: 401 invalid-credentials
+PASS session read from an allowed address: 200
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:07Z] $ irc 127.0.0.5 source --expect denied --user nobody-relay-b --jar admin-recovered
+PASS address outside AEGIS_ADMIN_SOURCE_CIDRS: 403 before admission: 403 source-not-allowed
+PASS session read from an denied address: 401
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:07Z] $ cr start
+[aegisctl 2026-12-25T14:47:07Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:47:08Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust relay)
+ Container lt88identr-proxy-1 Running 
+ Container lt88identr-db-1 Running 
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-proxy-1 Healthy 
+[aegisctl 2026-12-25T14:47:14Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+# (R8a) DEC-074 D-4 with a live session: relay ranges removed, the session is not honoured (401), credential and factor operations get 503 without side effects, a sign-out without CSRF is refused; ranges restored, the same session is honoured again (unavailability deletes nothing)
+--- [2026-12-25T14:47:14Z] $ ident_set /tmp/lt/w88/home-identr AEGIS_RELAY_TRUSTED_CIDRS -
+AEGIS_RELAY_TRUSTED_CIDRS=-
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:14Z] $ cr start
+[aegisctl 2026-12-25T14:47:14Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:47:15Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust none)
+ Container lt88identr-db-1 Running 
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-proxy-1 Recreate 
+ Container lt88identr-proxy-1 Recreated 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Starting 
+ Container lt88identr-proxy-1 Started 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Healthy 
+[aegisctl 2026-12-25T14:47:21Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:21Z] $ public_identity_keys 9461 unavailable
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "relay", "proxy_peer": "configured", "reason": "relay client address not configured", "state": "unavailable"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:22Z] $ irc 127.0.0.2 unavailable --jar admin-recovered --keep-session
+PASS getAuthCsrf still 200
+PASS getSetupState is answered (reads state only)
+PASS verifySetupToken: 503 identity-unavailable
+PASS completeSetup: 503 identity-unavailable
+PASS createSession: 503 identity-unavailable
+PASS verifySessionSecondFactor: 503 identity-unavailable
+PASS startTotpEnrolment: 503 identity-unavailable
+PASS confirmTotpEnrolment: 503 identity-unavailable
+PASS getCurrentSession: 401 unauthenticated
+PASS deleteSession without CSRF (failed sign-out) while identity is unavailable: 403 csrf-failed
+PASS deleteSession still 204
+PASS an existing session while identity is unavailable: 401 unauthenticated
+PASS startTotpEnrolment with an existing session while identity is unavailable: 503 identity-unavailable
+PASS failed sign-out of an existing session: 403 csrf-failed
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:22Z] $ same_value identity state before / after the unavailable matrix with a live session ca6cd114351cc8e7 ca6cd114351cc8e7
+identity state before / after the unavailable matrix with a live session: ca6cd114351cc8e7 / ca6cd114351cc8e7
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:22Z] $ ident_set /tmp/lt/w88/home-identr AEGIS_RELAY_TRUSTED_CIDRS 172.23.0.0/16
+AEGIS_RELAY_TRUSTED_CIDRS=172.23.0.0/16
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:22Z] $ cr start
+[aegisctl 2026-12-25T14:47:22Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:47:23Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust relay)
+ Container lt88identr-db-1 Running 
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-proxy-1 Recreate 
+ Container lt88identr-proxy-1 Recreated 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Starting 
+ Container lt88identr-proxy-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Healthy 
+ Container lt88identr-db-1 Healthy 
+[aegisctl 2026-12-25T14:47:29Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:29Z] $ public_identity_keys 9461 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "relay", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:29Z] $ irc 127.0.0.2 probe --jar admin-recovered --expect 200 --n 2
+PASS 2 x getCurrentSession with admin-recovered: all 200
+--- exit=0 expected==0 ok
+# (R8) AC-22: absolute expiry (12 h) with a controlled registry clock deletes the session
+--- [2026-12-25T14:47:30Z] $ expire /tmp/lt/w88/home-identr lt88identr /tmp/lt/w88/scratch/identity-state-relay admin-recovered absolute
+absolute expiry set on 1 session row(s) of jar admin-recovered
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:30Z] $ irc 127.0.0.2 probe --jar admin-recovered --expect 401 --n 2
+PASS 401 carries the challenge (0)
+PASS 401 carries the challenge (1)
+PASS 2 x getCurrentSession with admin-recovered: all 401
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:30Z] $ row_gone /tmp/lt/w88/home-identr lt88identr d941b7f471978266e5220b69f0923aca75a767a728889c89f0579e560252d63a
+session rows with that key: 0
+--- exit=0 expected==0 ok
+# (R9) Relay ranges removed again: identity unavailable; the expired session's cookie gets 401, a sign-out without CSRF is refused and a CSRF-checked sign-out answers 204 and clears the cookie (DEC-074 D-4; sign-out of a live session while unavailable: identity_tests/test_proxy_peer.py)
+--- [2026-12-25T14:47:30Z] $ ident_set /tmp/lt/w88/home-identr AEGIS_RELAY_TRUSTED_CIDRS -
+AEGIS_RELAY_TRUSTED_CIDRS=-
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:30Z] $ cr start
+[aegisctl 2026-12-25T14:47:30Z] WARNING: release fidentity is a development build (test artifact)
+[aegisctl 2026-12-25T14:47:31Z] start: effective edge plan verified (Caddy at 10.174.121.2; client trust none)
+ Container lt88identr-db-1 Running 
+ Container lt88identr-app-1 Recreate 
+ Container lt88identr-app-1 Recreated 
+ Container lt88identr-proxy-1 Recreate 
+ Container lt88identr-proxy-1 Recreated 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Starting 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Starting 
+ Container lt88identr-proxy-init-1 Started 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-app-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-app-1 Healthy 
+ Container lt88identr-proxy-1 Starting 
+ Container lt88identr-proxy-1 Started 
+ Container lt88identr-app-1 Waiting 
+ Container lt88identr-proxy-init-1 Waiting 
+ Container lt88identr-proxy-1 Waiting 
+ Container lt88identr-db-1 Waiting 
+ Container lt88identr-proxy-init-1 Exited 
+ Container lt88identr-proxy-1 Healthy 
+ Container lt88identr-db-1 Healthy 
+ Container lt88identr-app-1 Healthy 
+[aegisctl 2026-12-25T14:47:37Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:37Z] $ public_identity_keys 9461 unavailable
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "relay", "proxy_peer": "configured", "reason": "relay client address not configured", "state": "unavailable"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:37Z] $ irc 127.0.0.2 unavailable --jar admin-recovered
+PASS getAuthCsrf still 200
+PASS getSetupState is answered (reads state only)
+PASS verifySetupToken: 503 identity-unavailable
+PASS completeSetup: 503 identity-unavailable
+PASS createSession: 503 identity-unavailable
+PASS verifySessionSecondFactor: 503 identity-unavailable
+PASS startTotpEnrolment: 503 identity-unavailable
+PASS confirmTotpEnrolment: 503 identity-unavailable
+PASS getCurrentSession: 401 unauthenticated
+PASS deleteSession without CSRF (failed sign-out) while identity is unavailable: 403 csrf-failed
+PASS deleteSession still 204
+PASS an existing session while identity is unavailable: 401 unauthenticated
+PASS startTotpEnrolment with an existing session while identity is unavailable: 503 identity-unavailable
+PASS failed sign-out of an existing session: 403 csrf-failed
+PASS CSRF-checked sign-out of an existing session: 204
+PASS sign-out clears the session cookie
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:38Z] $ same_value identity state before / after the unavailable matrix with an existing session cookie ca6cd114351cc8e7 ca6cd114351cc8e7
+identity state before / after the unavailable matrix with an existing session cookie: ca6cd114351cc8e7 / ca6cd114351cc8e7
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:38Z] $ ipsql /tmp/lt/w88/home-identr lt88identr select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1
+enrolment-completed success 1
+enrolment-token-issued success 1
+recovery-code-used success 1
+session-expired success 1
+session-revoked success 1
+sign-in-completed success 1
+sign-in-failed failed 8
+sign-in-password-verified success 2
+totp-enrolled success 1
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:38Z] $ canary_scan /tmp/lt/w88/home-identr lt88identr /tmp/lt/w88/scratch/identity-state-relay
+30 canaries {'csrf-token': 1, 'setup-token': 1, 'totp-secret': 2, 'password': 1, 'recovery-code': 20, 'csrf-cookie': 2, 'session-key': 2, 'totp-uri': 1} in 31 files
+negative control (synthetic value in control.txt) detected: True
+hits (file, kind): count: none
+session keys of this run whose SHA-256 is in the database dump (registry or digest store): 0
+--- exit=0 expected==0 ok
+# (P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)
+--- [2026-12-25T14:47:38Z] $ uv run --project /home/user/AEGIS/backend --locked python -I /home/user/AEGIS/deploy/tests/identity-parity.py /tmp/lt/w88/scratch/identity-observations.jsonl /home/user/AEGIS/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml /tmp/lt/l96/88-identity-matrix.md
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+# Identity operation matrix (revision 6 draft vs. observed HTTPS responses)
+
+382 observed responses. Draft operations without observation: none (jobs out of scope).
+
+| Operation | Method and path | Observed status (count) | Parity errors | Cases |
+|---|---|---|---|---|
+| completeSetup | POST /api/v1/setup/complete | 201 (2), 400 (5), 403 (2), 409 (18), 415 (1), 503 (3) | 0 | 29 |
+| confirmTotpEnrolment | POST /api/v1/session/totp/confirm | 200 (2), 400 (3), 401 (1), 403 (1), 415 (1), 503 (3) | 0 | 9 |
+| createSession | POST /api/v1/session | 200 (4), 400 (2), 401 (57), 403 (8), 415 (1), 429 (12), 503 (3) | 0 | 81 |
+| deleteSession | DELETE /api/v1/session | 204 (8), 403 (7), 415 (1) | 0 | 11 |
+| getApiMeta | GET /api/v1/meta | 200 (2) | 0 | 1 |
+| getAuthCsrf | GET /api/v1/auth/csrf | 200 (109) | 0 | 91 |
+| getCurrentSession | GET /api/v1/session | 200 (11), 401 (28) | 0 | 30 |
+| getSetupState | GET /api/v1/setup | 200 (3), 404 (3) | 0 | 3 |
+| startTotpEnrolment | POST /api/v1/session/totp | 200 (4), 401 (2), 403 (1), 415 (1), 503 (5) | 0 | 10 |
+| verifySessionSecondFactor | POST /api/v1/session/second_factor | 200 (3), 400 (3), 401 (11), 403 (1), 415 (1), 503 (3) | 0 | 20 |
+| verifySetupToken | POST /api/v1/setup/token | 200 (18), 400 (4), 403 (8), 409 (5), 415 (2), 503 (3) | 0 | 38 |
+
+## Parity errors (none tolerated)
+
+None.
+
+Unsafe operations without an observed 415: none.
+
+## Cookies set (attributes, never values)
+
+- `__Host-aegis_session`: {"deleted": false, "domain": false, "httponly": true, "max-age": "43200", "path": "/", "samesite": "Lax", "secure": true}
+- `__Host-aegis_session`: {"deleted": true, "domain": false, "httponly": false, "max-age": "0", "path": "/", "samesite": "Lax", "secure": true}
+- `csrftoken`: {"deleted": false, "domain": false, "httponly": false, "max-age": "31449600", "path": "/", "samesite": "Lax", "secure": true}
+
+## Requests outside the draft's operations
+
+- GET /api/v1/identity-not-a-route -> 404: 2
+- HEAD /api/v1/setup -> 200: 2
+- POST /api/v1/meta -> 405: 2
+
+identity parity: 382 responses, missing operations none, parity errors 0, unsafe operations without an observed 415 none
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:39Z] $ docker rm -f lt88identr-idc-host lt88identr-operator-proxy
+lt88identr-idc-host
+lt88identr-operator-proxy
+--- exit=0 expected==0 ok
+# Teardown of both identity installations (their own networks by recorded ID)
+--- [2026-12-25T14:47:40Z] $ DI --profile jobs down -v --remove-orphans
+ Container lt88identi-proxy-1 Stopping 
+ Container lt88identi-proxy-1 Stopped 
+ Container lt88identi-proxy-1 Removing 
+ Container lt88identi-proxy-1 Removed 
+ Container lt88identi-proxy-init-1 Stopping 
+ Container lt88identi-app-1 Stopping 
+ Container lt88identi-proxy-init-1 Stopped 
+ Container lt88identi-proxy-init-1 Removing 
+ Container lt88identi-proxy-init-1 Removed 
+ Container lt88identi-app-1 Stopped 
+ Container lt88identi-app-1 Removing 
+ Container lt88identi-app-1 Removed 
+ Container lt88identi-db-1 Stopping 
+ Container lt88identi-db-1 Stopped 
+ Container lt88identi-db-1 Removing 
+ Container lt88identi-db-1 Removed 
+ Volume lt88identi_caddyconfig Removing 
+ Volume lt88identi_dbdata Removing 
+ Volume lt88identi_caddydata Removing 
+ Volume lt88identi_caddyconfig Removed 
+ Volume lt88identi_caddydata Removed 
+ Volume lt88identi_dbdata Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:41Z] $ DR --profile jobs down -v --remove-orphans
+ Container lt88identr-proxy-1 Stopping 
+ Container lt88identr-proxy-1 Stopped 
+ Container lt88identr-proxy-1 Removing 
+ Container lt88identr-proxy-1 Removed 
+ Container lt88identr-proxy-init-1 Stopping 
+ Container lt88identr-app-1 Stopping 
+ Container lt88identr-proxy-init-1 Stopped 
+ Container lt88identr-proxy-init-1 Removing 
+ Container lt88identr-proxy-init-1 Removed 
+ Container lt88identr-app-1 Stopped 
+ Container lt88identr-app-1 Removing 
+ Container lt88identr-app-1 Removed 
+ Container lt88identr-db-1 Stopping 
+ Container lt88identr-db-1 Stopped 
+ Container lt88identr-db-1 Removing 
+ Container lt88identr-db-1 Removed 
+ Volume lt88identr_dbdata Removing 
+ Volume lt88identr_caddyconfig Removing 
+ Volume lt88identr_caddydata Removing 
+ Volume lt88identr_caddyconfig Removed 
+ Volume lt88identr_dbdata Removed 
+ Volume lt88identr_caddydata Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:42Z] $ net_rm /tmp/lt/w88/home-identi
+c0c8ec3133389d76e9c0a181289552ca7a8503c2e8cf9aeb7c6b83a9889cc836
+8f3e2b898833e66aafc9fa9941b28e065edc4b22af30149b4beef6645a89a471
+e159fb695554c6f252e58fd8a15f215988de4110082c1553f714d4524d209040
+--- exit=0 expected==0 ok
+--- [2026-12-25T14:47:42Z] $ net_rm /tmp/lt/w88/home-identr
+a2b5c9b12dd46b9bb13ad459296f6d8cc92a5a25510dee9ed2bbbd8435ec618a
+58ac1eb0b63b2f210d9d5ea9e54ab1e1cae9781a71eab4c8b28626c84de710b8
+f9aa4343572255e2f7bc7a45e080f932d2c9e5962450d3f045e0d4b579825d3b
+--- exit=0 expected==0 ok

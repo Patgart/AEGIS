@@ -1,0 +1,53 @@
+# python3 -I -B deploy/tests/network-ownership-probe.py --aegisctl aegisctl@807a920 (DEV-092 installer, git show) (2026-12-25T09:11:48Z)
+FAIL PN-1 competing labelled edge during a Compose command (failure): never recorded or removed
+     -3s: first=RuntimeError again=Refused foreign=yes []; -1s: first=RuntimeError again=ok foreign=yes ['removed', 'gone']
+FAIL PN-2 competing labelled edge during a Compose command (success): never recorded or removed
+     -3s: first=ok again=ok foreign=yes ['recorded', 'attached']
+FAIL PN-3 competing labelled edge during a Compose command (retry): never recorded or removed
+     -3s: first=RuntimeError again=Refused foreign=yes []; -1s: first=RuntimeError again=ok foreign=yes ['removed', 'gone']
+FAIL PN-4 competitor between lookup and creation: creation refused, nothing recorded or removed
+     start=('ok', CompletedProcess(args=['docker', 'compose', '-p', 'aegis', '--project-directory', '<tmp>/pn4', '-f', '<tmp>/pn4/releases/fedge/bundle/compose.yaml', 'up', '-d', 'app', 'proxy'], returncode=0, stdout=b'', stderr=b'')) pending=None
+FAIL PN-5 duplicate network names: refused before and after use, nothing removed
+     first=ok again=ok preflight=ok CompletedProcess(args=['docker', 'compose', '-p', 'aegis', '--project-directory', '<tmp>/pn5', '-f', '<tmp>/pn5/releases/fedge/bundle/comp
+FAIL PN-6 copied installation, role and intent labels: refused, never adopted or removed
+     first=skip []
+PASS PN-7 recorded network replaced under its name: refused, impostor untouched
+     again=('Refused', 'network transition: Docker network aegis_edge (b23c30712c88) cannot be attributed to this installation: this installation recorded ID 857d70890e68; the network was replaced outside aegisctl. Nothing was changed; see the operator guide, edge network ownership')
+FAIL PN-8 interrupted creation: confirmed by its intent, else dropped; never a foreign adoption
+     [('a', 'ok', False, 'ok', None, 0, False), ('b', 'ok', False, 'ok', None, 0, False), ('c', 'ok', False, 'Refused', None, 0, True)]
+FAIL PN-9 format 1 records are not provenance: re-evaluated as legacy, never removed
+     [('a', 'Refused', None, True), ('b', 'ok', None, False), ('c', 'ok', None, False)]
+FAIL PN-10 lost network records or identity: refused, nothing adopted or removed
+     records=('ok', CompletedProcess(args=['docker', 'compose', '-p', 'aegis', '--project-directory', '<tmp>/pn10', '-f', '<tmp>/pn10/releases/fedge/bundle/compose.yaml', 'up', '-d', 'app', 'proxy'], returncode=0, stdout=b'', stderr=b'')) identity=('ok', CompletedProcess(args=['docker', 'compose', '-p', 'aegis', '--project-directory', '<tmp>/pn10b', '-f', '<tmp>/pn10b/releases/fedge/bundle/compose.yaml', 'up', '-d', 'app', 'proxy'], returncode=0, stdout=b'', stderr=b''))
+FAIL PN-11 stopped foreign container on edge refuses; neighbours untouched; own orphan removed
+     with-stranger=Refused after=ok
+FAIL PN-12 legacy networks: used when planned; another layout refused until the operator removes it
+     [('a', 'ok', 'ok', 0, True), ('b', 'ok', 'ok', 'ok', None, False)]
+FAIL PN-13 isolation, IPv6 and IPAM checked against the plan; only aegisctl's own edge is replaced
+     [('a', 'ok', False), ('b', 'ok', False), ('c', 'ok', False)]
+FAIL PN-14 state copied to another home: refused
+     start=ok
+FAIL PN-15 projection: only the external installation networks, no managed or extra network, no host mode
+     valid=None refused=None
+FAIL PN-16 creation: planned options, labels, intent stored first, returned ID recorded (dual stack)
+     start=ok creates=0 pending-before-each=[]
+FAIL PN-17 network replaced during a Compose command: refused afterwards, impostor untouched
+     start=('ok', CompletedProcess(args=['docker', 'compose', '-p', 'aegis', '--project-directory', '<tmp>/pn17', '-f', '<tmp>/pn17/releases/fedge/bundle/compose.yaml', 'up', '-d', 'app', 'proxy'], returncode=0, stdout=b'', stderr=b''))
+FAIL EA-1 F-092 effective app without edge attachment refused (IPv4)
+     valid=['edge network subnets, gateways or ranges differ from the plan', 'edge network is not internal'] app=['edge network subnets, gateways or ranges differ from the plan', 'edge network is not internal', 'service app is not attached to the edge network'] proxy=['edge network subnets, gateways or ranges differ from the plan', 'edge network is not internal', 'service proxy is not attached to the edge network', 'proxy edge address differs from the plan']
+FAIL EA-2 F-092 effective app without edge attachment refused (dual stack)
+     valid=['edge network subnets, gateways or ranges differ from the plan', 'edge network is not internal', 'edge network IPv6 setting differs from the installation'] app=['edge network subnets, gateways or ranges differ from the plan', 'edge network is not internal', 'edge network IPv6 setting differs from the installation', 'service app is not attached to the edge network'] proxy=['edge network subnets, gateways or ranges differ from the plan', 'edge network is not internal', 'edge network IPv6 setting differs from the installation', 'service proxy is not attached to the edge network', 'proxy ed
+PASS EL-wrong-network F-092 live app membership (wrong-network)
+     live=('ok', ['live edge network differs from the plan', 'running app is not attached to edge network aegis_edge (857d70890e68)'])
+PASS EL-detached F-092 live app membership (detached)
+     live=('ok', ['live edge network differs from the plan', 'running app is not attached to edge network aegis_edge (857d70890e68)'])
+FAIL EL-valid F-092 live app membership (valid)
+     live=('ok', ['live edge network differs from the plan'])
+FAIL PN-18 late container on the edge network during replacement: never stopped, removed or disconnected
+     [('po001', 'running', 'ok', 0, False, False), ('before-stop', 'running', 'ok', 0, False, False), ('after-stop', 'running', 'ok', 0, False, False), ('before-rm', 'running', 'ok', 0, False, False), ('after-rm', 'running', 'ok', 0, False, False), ('before-network-rm', 'running', 'ok', 0, False, False), ('po001', 'stopped', 'ok', 0, False, False), ('before-stop', 'stopped', 'ok', 0, False, False), ('after-stop', 'stopped', 'ok', 0, False, False), ('before-rm', 'stopped', 'ok', 0, False, False), ('after-rm', 'stopped', 'ok', 0, False, False), ('before-network-rm', 'stopped', 'ok', 0, False, False)]
+FAIL PN-19 changed network or member IDs during the replacement: refused, nothing else targeted
+     [('a', 'ok', 0, 0, False), ('b', 'ok', 0, 0, False), ('c', 'ok', 0, 0, False)]
+FAIL PN-20 valid edge transitions, and a retry after the late container is gone
+     [('a', 'ok', 'ok', False), ('b', 'ok', 'ok', False), ('c', 'ok', 'ok', False)]
+network ownership probe: 3/25 FAIL
+exit=1

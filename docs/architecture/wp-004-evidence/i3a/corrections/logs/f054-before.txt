@@ -1,0 +1,94 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- <tmp>
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 30 items / 26 deselected / 4 selected
+
+identity_tests/test_recovery.py::test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[start] FAILED [ 25%]
+identity_tests/test_recovery.py::test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[confirm] FAILED [ 50%]
+identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[start] FAILED [ 75%]
+identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[confirm] FAILED [100%]
+
+=================================== FAILURES ===================================
+_ test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[start] _
+identity_tests/test_recovery.py:721: in test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it
+    assert wait_for_lock_waiter(), "recovery did not wait for the re-enrolment transaction"
+E   AssertionError: recovery did not wait for the re-enrolment transaction
+E   assert False
+E    +  where False = wait_for_lock_waiter()
+---------------------------- Captured stderr setup -----------------------------
+Creating test database for alias 'default'...
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery completed (sessions revoked: 1)
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 1)
+_ test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[confirm] _
+identity_tests/test_recovery.py:721: in test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it
+    assert wait_for_lock_waiter(), "recovery did not wait for the re-enrolment transaction"
+E   AssertionError: recovery did not wait for the re-enrolment transaction
+E   assert False
+E    +  where False = wait_for_lock_waiter()
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery completed (sessions revoked: 1)
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 1)
+_ test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[start] _
+identity_tests/test_recovery.py:775: in test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing
+    assert refused == "SessionRevokedError"
+E   AssertionError: assert 'NewTotp' == 'SessionRevokedError'
+E     
+E     - SessionRevokedError
+E     + NewTotp
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery completed (sessions revoked: 1)
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 1)
+_ test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[confirm] _
+identity_tests/test_recovery.py:775: in test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing
+    assert refused == "SessionRevokedError"
+E   AssertionError: assert 'CodeRefusedError' == 'SessionRevokedError'
+E     
+E     - SessionRevokedError
+E     + CodeRefusedError
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery completed (sessions revoked: 1)
+------------------------------ Captured log call -------------------------------
+INFO     aegis.identity:recovery.py:340 identity: host recovery completed (sessions revoked: 1)
+--------------------------- Captured stderr teardown ---------------------------
+Destroying test database for alias 'default'...
+=============================== warnings summary ===============================
+identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[confirm]
+  <repo>/backend:0: PytestWarning: Error when trying to teardown test databases: OperationalError('database "aegis_identity_test" is being accessed by other users\nDETAIL:  There is 1 other session using the database.')
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED identity_tests/test_recovery.py::test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[start]
+FAILED identity_tests/test_recovery.py::test_reenrolment_holding_the_lock_finishes_first_then_recovery_replaces_it[confirm]
+FAILED identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[start]
+FAILED identity_tests/test_recovery.py::test_reenrolment_after_a_recovery_commit_is_refused_and_writes_nothing[confirm]
+================= 4 failed, 26 deselected, 1 warning in 47.91s =================

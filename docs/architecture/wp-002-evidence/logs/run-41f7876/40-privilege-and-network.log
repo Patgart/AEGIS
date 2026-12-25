@@ -1,0 +1,50 @@
+### 40-privilege-and-network — started 2026-12-14T15:13:19Z
+--- [2026-12-14T15:13:19Z] $ C --profile caddy ps -aq
+ec242cf0a1308eebc6e8d6182a0d1e51140ac291afba03de5a9ef61cd1457b56
+730fa36c0bc2a9b417ce54c42e4ebaf4b490caa172ca875da8c5e343e1455f5b
+86d4de18127847b7a5ea1271ca68f2943ca280ba953a2a9fa30c422b6fc6520e
+94476a4d43c2841150957341fb2d003f5871365a5ace2df34764321a8e176db7
+ef136780ad13666ce84f66b6d446912a4d595f34fc832012301d5c31ce55d711
+--- exit=0
+{"service": "app", "state": "running", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "published": {}, "networks": ["aegisprobe-1797261187-14630-d77bc07a45a9848d_backend", "aegisprobe-1797261187-14630-d77bc07a45a9848d_edge"], "docker_sock": false}
+PASS app
+{"service": "db", "state": "running", "user": "999:999", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "published": {}, "networks": ["aegisprobe-1797261187-14630-d77bc07a45a9848d_backend"], "docker_sock": false}
+PASS db
+{"service": "migrate", "state": "exited", "user": "10001:10001", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "published": {}, "networks": ["aegisprobe-1797261187-14630-d77bc07a45a9848d_backend"], "docker_sock": false}
+PASS migrate
+{"service": "proxy", "state": "running", "user": "10002:10002", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": null, "security_opt": ["no-new-privileges:true"], "published": {"8443/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8443"}]}, "networks": ["aegisprobe-1797261187-14630-d77bc07a45a9848d_edge", "aegisprobe-1797261187-14630-d77bc07a45a9848d_ingress"], "docker_sock": false}
+PASS proxy
+{"service": "proxy-init", "state": "exited", "user": "0:0", "privileged": false, "readonly_rootfs": true, "cap_drop": ["ALL"], "cap_add": ["CAP_CHOWN"], "security_opt": ["no-new-privileges:true"], "published": {}, "networks": ["none"], "docker_sock": false}
+PASS proxy-init
+--- exit=0
+--- [2026-12-14T15:13:19Z] $ docker network inspect aegisprobe-1797261187-14630-d77bc07a45a9848d_backend --format backend internal={{.Internal}}
+backend internal=true
+--- exit=0
+# Integrated mode: app has no default route and cannot resolve external names (internal networks only)
+--- [2026-12-14T15:13:19Z] $ C exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('default route present' if '00000000' in r else 'no default route');raise SystemExit(0 if '00000000' not in r else 1)
+no default route
+--- exit=0
+--- [2026-12-14T15:13:19Z] $ C exec -T app python -c import socket;socket.getaddrinfo('pypi.org',443)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.getaddrinfo('pypi.org',443)
+                  ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 993, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+               ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+--- exit=1
+--- [2026-12-14T15:13:20Z] $ docker network inspect aegisprobe-1797261187-14630-d77bc07a45a9848d_edge --format edge internal={{.Internal}}
+edge internal=true
+--- exit=0
+--- [2026-12-14T15:13:20Z] $ docker network inspect aegisprobe-1797261187-14630-d77bc07a45a9848d_ingress --format ingress internal={{.Internal}}
+ingress internal=false
+--- exit=0
+# Database is not reachable from the host
+--- [2026-12-14T15:13:20Z] $ C port db 5432
+:0
+--- exit=0
+--- [2026-12-14T15:13:20Z] $ timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5432
+bash: connect: Connection refused
+bash: line 1: /dev/tcp/127.0.0.1/5432: Connection refused
+--- exit=1

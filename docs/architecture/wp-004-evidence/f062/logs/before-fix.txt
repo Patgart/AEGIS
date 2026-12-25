@@ -1,0 +1,9 @@
+# identity_tests/test_signin_audit.py against identity/signin.py and identity/views.py of c6ea139 (before F-062); DEV container, Python 3.14.6, PostgreSQL 18
+E   AssertionError: orphan context
+E   assert 1 == 0
+E   assert 500 == 503
+PASSED identity_tests/test_signin_audit.py::test_successful_sign_in_and_sign_out_rows
+PASSED identity_tests/test_signin_audit.py::test_failed_sign_in_rows
+FAILED identity_tests/test_signin_audit.py::test_audit_failure_leaves_no_context_and_fails_closed
+FAILED identity_tests/test_signin_audit.py::test_sign_in_works_again_once_the_audit_sink_is_back
+2 failed, 2 passed in 3.69s

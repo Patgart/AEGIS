@@ -1,0 +1,23 @@
+# before: git archive a300541 docs/architecture | tar -x -C /tmp/before013
+models under: /tmp/before013
+F-082 A1 in GA+GB exported by mgr_ab:
+  view limited to GA (PO case, partial):  retrieved rows=1 groups column=['GA GB']
+  view withdrawn (complete loss):         RefusalError: not-found
+  access unchanged:                       retrieved rows=1 groups column=['GA GB']
+  empty export, access unchanged:         retrieved rows=0 groups column=[]
+  empty export, export withdrawn:         retrieved rows=0 groups column=[]
+  empty export, view withdrawn:           retrieved rows=0 groups column=[]
+  never-issued id X99 (missing):          RefusalError: not-found
+I-3b import as mgr_a, hidden (GB)  preview   : preview  rows=[('review-required', None)] pending=0 events=[]
+I-3b import as mgr_a, hidden (GB)  atomic    : submitted  rows=[('review-required', None)] pending=1 events=['import.submitted:1', 'import.completed:0']
+I-3b import as mgr_a, hidden (GB)  valid-only: submitted  rows=[('review-required', None)] pending=1 events=['import.submitted:1', 'import.completed:0']
+I-3b import as mgr_a, absent       preview   : preview  rows=[('review-required', None)] pending=0 events=[]
+I-3b import as mgr_a, absent       atomic    : submitted  rows=[('review-required', None)] pending=1 events=['import.submitted:1', 'import.completed:0']
+I-3b import as mgr_a, absent       valid-only: submitted  rows=[('review-required', None)] pending=1 events=['import.submitted:1', 'import.completed:0']
+I-3b import as mgr_a, own visible  preview   : preview  rows=[('duplicate', 'name')] pending=0 events=[]
+I-3b import as mgr_a, own visible  atomic    : applied  rows=[('duplicate', 'name')] pending=0 events=['import.completed:0']
+I-3b import as mgr_a, own visible  valid-only: applied  rows=[('duplicate', 'name')] pending=0 events=['import.completed:0']
+I-3b import as mgr_a, malformed CSV atomic: FileRefusedError: malformed-csv
+I-8 single registration as mgr_a, hidden (GB): RefusalError: name-unavailable
+I-8 single registration as mgr_a, absent: ok
+scoped management of a visible asset (tag A1 as mgr_a): ok

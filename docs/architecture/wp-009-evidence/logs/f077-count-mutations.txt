@@ -1,0 +1,98 @@
+# f077-count-mutations
+# DEV-077 F-077 (COORD-20261223-PO-003), 2026-12-23T10:12:11Z, Linux x86_64, Python 3.13.18
+$ python3 -I -B docs/architecture/wp-009-evidence/f077_count_mutations.py
+PASS PO probe (bytes, limit) = (-1, 100) [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (-1, 100) [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (-1, 100) [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (-1, -1) [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (-1, -1) [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (-1, -1) [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (0, 0) [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (0, 0) [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS PO probe (bytes, limit) = (0, 0) [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exact limit (limit = bytes) [full]: preflight=ok cutover=ok
+PASS exact limit (limit = bytes) [database]: preflight=ok cutover=ok
+PASS exact limit (limit = bytes) [configuration]: preflight=ok cutover=ok
+PASS overflow by one byte, output kept [full]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS overflow by one byte, output kept [database]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS overflow by one byte, output kept [configuration]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS overflow by one byte, output discarded [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS overflow by one byte, output discarded [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS overflow by one byte, output discarded [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit = trusted budget [full]: preflight=ok cutover=ok
+PASS limit = trusted budget [database]: preflight=ok cutover=ok
+PASS limit = trusted budget [configuration]: preflight=ok cutover=ok
+PASS limit above the trusted budget [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit above the trusted budget [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit above the trusted budget [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit zero [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit zero [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit zero [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit negative [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit negative [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS limit negative [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes zero [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes zero [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes zero [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes negative [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes negative [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes negative [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes not whole tar records (+1) [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes not whole tar records (+1) [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes not whole tar records (+1) [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS one record of trailing data [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS one record of trailing data [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS one record of trailing data [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS one record short [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS one record short [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS one record short [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS members larger than the plaintext can hold [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS members larger than the plaintext can hold [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS members larger than the plaintext can hold [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json zero bytes [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json zero bytes [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json zero bytes [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json negative [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json negative [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json negative [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json above its bound [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json above its bound [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json above its bound [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json at its bound (consistent) [full]: preflight=ok cutover=ok
+PASS manifest.json at its bound (consistent) [database]: preflight=ok cutover=ok
+PASS manifest.json at its bound (consistent) [configuration]: preflight=ok cutover=ok
+PASS manifest.json size inconsistent with bytes [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json size inconsistent with bytes [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS manifest.json size inconsistent with bytes [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS bytes boolean [full]: preflight=format-unsupported cutover=format-unsupported
+PASS bytes boolean [database]: preflight=format-unsupported cutover=format-unsupported
+PASS bytes boolean [configuration]: preflight=format-unsupported cutover=format-unsupported
+PASS limit float [full]: preflight=format-unsupported cutover=format-unsupported
+PASS limit float [database]: preflight=format-unsupported cutover=format-unsupported
+PASS limit float [configuration]: preflight=format-unsupported cutover=format-unsupported
+PASS bytes string [full]: preflight=format-unsupported cutover=format-unsupported
+PASS bytes string [database]: preflight=format-unsupported cutover=format-unsupported
+PASS bytes string [configuration]: preflight=format-unsupported cutover=format-unsupported
+PASS manifest_bytes missing [full]: preflight=format-unsupported cutover=format-unsupported
+PASS manifest_bytes missing [database]: preflight=format-unsupported cutover=format-unsupported
+PASS manifest_bytes missing [configuration]: preflight=format-unsupported cutover=format-unsupported
+PASS exit 1, output discarded [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 1, output discarded [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 1, output discarded [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 1, output kept [full]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS exit 1, output kept [database]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS exit 1, output kept [configuration]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS killed (exit -9), output discarded [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS killed (exit -9), output discarded [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS killed (exit -9), output discarded [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS killed (exit -9), output kept [full]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS killed (exit -9), output kept [database]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS killed (exit -9), output kept [configuration]: preflight=decrypt-output-retained cutover=decrypt-output-retained
+PASS exit 0, output streamed onward [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 0, output streamed onward [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 0, output streamed onward [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 0, output discarded anyway [full]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 0, output discarded anyway [database]: preflight=decrypt-failed cutover=decrypt-failed
+PASS exit 0, output discarded anyway [configuration]: preflight=decrypt-failed cutover=decrypt-failed
+93/93 as expected
+exit=0

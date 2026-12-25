@@ -1,0 +1,103 @@
+### 80-existing-proxy-relay — started 2026-12-14T17:23:06Z
+# Relay mode: the operator's proxy is the public endpoint; Caddy admits only its client certificate
+--- [2026-12-14T17:23:06Z] $ C --profile caddy up -d --wait --force-recreate proxy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Running
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Running
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Recreate
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Recreated
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Starting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Started
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Waiting
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-migrate-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-db-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-app-1  Healthy
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-init-1  Exited
+ Container aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-proxy-1  Healthy
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:09Z] $ docker run -d --name aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-operator-proxy --label aegisprobe.project=aegisprobe-1797268862-2216-5509f1c9ca2b6e3d --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:uid=101,gid=101 -v /home/runner/work/_temp/probe-scratch/operator-fixture:/fixture:ro --entrypoint nginx nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de -c /fixture/nginx.conf -g daemon off;
+791a799611474fb5c763faee578bce7101e8491e5b09a687bae340738f626140
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:11Z] $ docker logs aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-operator-proxy
+2026/12/14 17:23:09 [notice] 1#1: using the "epoll" event method
+2026/12/14 17:23:09 [notice] 1#1: nginx/1.29.8
+2026/12/14 17:23:09 [notice] 1#1: built by gcc 15.2.0 (Alpine 15.2.0) 
+2026/12/14 17:23:09 [notice] 1#1: OS: Linux 7.0.0-1020-azure
+2026/12/14 17:23:09 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 65536:65536
+2026/12/14 17:23:09 [notice] 1#1: start worker processes
+2026/12/14 17:23:09 [notice] 1#1: start worker process 7
+--- exit=0 expected==0 ok
+# Through the operator proxy (nginx, TLS on 127.0.0.1:9443) with spoofed forwarding headers
+--- [2026-12-14T17:23:11Z] $ check_whoami /home/runner/work/_temp/probe-scratch/whoami-relay.txt
+{"remote_addr": "172.18.0.3", "host": "aegis.test", "secure_request": true, "headers": {"HTTP_X_FORWARDED_FOR": "172.19.0.1", "HTTP_X_FORWARDED_PROTO": "https", "HTTP_X_FORWARDED_HOST": "aegis.test", "HTTP_X_FORWARDED_PORT": null, "HTTP_FORWARDED": null, "HTTP_X_REAL_IP": null}}
+PASS header sanitisation
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:11Z] $ curl -sS --noproxy * --cacert /home/runner/work/_temp/probe-scratch/certs/ca.pem --resolve aegis.test:9443:127.0.0.1 -w  http=%{http_code}\n https://aegis.test:9443/readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+# Denied: direct connection to the relay without a client certificate
+--- [2026-12-14T17:23:11Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+curl: (56) OpenSSL SSL_read: OpenSSL/3.0.13: error:0A00045C:SSL routines::tlsv13 alert certificate required, errno 0
+ http=000
+--- exit=56 expected=!0 ok
+# Denied: client certificate from an untrusted CA
+--- [2026-12-14T17:23:11Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz --cert /home/runner/work/_temp/probe-scratch/rogue.pem --key /home/runner/work/_temp/probe-scratch/rogue.key
+curl: (56) OpenSSL SSL_read: OpenSSL/3.0.13: error:0A000418:SSL routines::tlsv1 alert unknown ca, errno 0
+ http=000
+--- exit=56 expected=!0 ok
+# Even the trusted client cannot inject forwarding headers
+--- [2026-12-14T17:23:11Z] $ check_whoami /home/runner/work/_temp/probe-scratch/whoami-trusted-direct.txt
+{"remote_addr": "172.18.0.3", "host": "aegis.test:8443", "secure_request": true, "headers": {"HTTP_X_FORWARDED_FOR": "172.19.0.1", "HTTP_X_FORWARDED_PROTO": "https", "HTTP_X_FORWARDED_HOST": "aegis.test:8443", "HTTP_X_FORWARDED_PORT": null, "HTTP_FORWARDED": null, "HTTP_X_REAL_IP": null}}
+PASS header sanitisation
+--- exit=0 expected==0 ok
+# Trusted client with a foreign Host header
+--- [2026-12-14T17:23:11Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz --cert /home/runner/work/_temp/probe-scratch/opclient.pem --key /home/runner/work/_temp/probe-scratch/opclient.key -H Host: evil.test
+curl: (22) The requested URL returned error: 421
+ http=421
+--- exit=22 expected==22 ok
+# App stays unpublished and without egress in relay mode
+--- [2026-12-14T17:23:11Z] $ published app 8000
+--- exit=1 expected=!0 ok
+--- [2026-12-14T17:23:11Z] $ C exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('app: default route present' if '00000000' in r else 'app: no default route');raise SystemExit(0 if '00000000' not in r else 1)
+app: no default route
+--- exit=0 expected==0 ok
+--- [2026-12-14T17:23:11Z] $ C exec -T app python -c import socket;socket.getaddrinfo('pypi.org',443)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.getaddrinfo('pypi.org',443)
+                  ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 993, in getaddrinfo
+    for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+               ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+socket.gaierror: [Errno -3] Temporary failure in name resolution
+--- exit=1 expected=!0 ok
+--- [2026-12-14T17:23:11Z] $ C exec -T app python -c import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+                  ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.14/socket.py", line 878, in create_connection
+    raise exceptions[0]
+  File "/usr/local/lib/python3.14/socket.py", line 863, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+OSError: [Errno 101] Network is unreachable
+--- exit=1 expected=!0 ok
+--- [2026-12-14T17:23:11Z] $ docker rm -f aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-operator-proxy
+aegisprobe-1797268862-2216-5509f1c9ca2b6e3d-operator-proxy
+--- exit=0 expected==0 ok

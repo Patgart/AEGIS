@@ -1,0 +1,49 @@
+# python3 -I -B docs/architecture/wp-014-evidence/check_wp014.py (Python 3.13.18, 2026-12-24T08:59Z, DEV-087 tested tree)
+cases: 72/72 as expected
+properties: PP1/PP2 5219 policy sequences, SG1 360 stop schedules, SG2 1085 destination runs, SG3 15 discovery sets, SG4 2000 capacity schedules: 0 violations
+trace CORE-002: 5 positive, 3 negative, 3 conflict
+trace CORE-003: 2 positive, 8 negative, 3 conflict
+trace CORE-008: 3 positive, 15 negative, 2 conflict
+trace CORE-009: 4 positive, 21 negative, 0 conflict
+trace AST-011: 5 positive, 6 negative, 6 conflict
+trace SEC-005: 6 positive, 20 negative, 0 conflict
+trace SEC-013: 1 positive, 9 negative, 1 conflict
+PASS mutation no_write_check (P4 removed: weaker values are stored): 6 cases, 0 property violations
+PASS mutation no_clamp (P5 removed: only the write check protects the restriction): 5 cases, 4540 property violations
+PASS mutation org_loosens_platform (P3: an organisation restriction replaces the platform floor): 1 cases, 0 property violations
+PASS mutation first_group_wins (P2: the first group by name with a policy applies, not the primary): 4 cases, 1192 property violations
+PASS mutation all_groups_stacked (P2: every group's policy is stacked (the last group by name wins)): 2 cases, 2100 property violations
+PASS mutation least_specific_wins (P1: the organisation layer beats group and domain): 5 cases, 3115 property violations
+PASS mutation group_authority_by_member (P7: group authority from current members, not named groups): 1 cases, 0 property violations
+PASS mutation view_without_cover (P8: display without domains.view over the domain): 1 cases, 0 property violations
+PASS mutation no_refusal_audit (P9: refused weakening not recorded): 1 cases, 0 property violations
+PASS mutation stale_mfa_accepted (P7: changes accepted without a fresh second factor): 1 cases, 0 property violations
+PASS mutation restrict_unvalidated (P3 (F-088): restriction values stored without type or range checks): 3 cases, 0 property violations
+PASS mutation loosen_without_confirmation (P3a (D-3): loosening applies without confirmation): 1 cases, 0 property violations
+PASS mutation hidden_source_shown (P8 (D-10): hidden group names shown to the viewer): 1 cases, 0 property violations
+PASS mutation check_at_enqueue_only (S5: guard only at enqueue; queued and running work continues): 7 cases, 3910 property violations
+PASS mutation no_queue_sweep (S5: queued work is only re-checked when a worker takes it): 1 cases, 234 property violations
+PASS mutation kill_switch_new_only (S2: the kill switch refuses new jobs but not further steps): 2 cases, 1054 property violations
+PASS mutation window_start_only (S2: the window is checked when a job starts, not before every step): 2 cases, 103 property violations
+PASS mutation discovery_authorises (S3: a discovered name inherits its parent's authorisation): 0 cases, 15 property violations
+PASS mutation kind_conflation (S3: an active authorisation also permits discovery): 1 cases, 0 property violations
+PASS mutation first_answer_only (S4: only the first resolved address is validated): 12 cases, 70 property violations
+PASS mutation no_pin (S4: the connection resolves the name again instead of using the validated address): 4 cases, 30 property violations
+PASS mutation peer_unchecked (S4: the actual connection destination is not compared): 1 cases, 90 property violations
+PASS mutation redirect_unchecked (S4: redirects are followed without target and address checks): 3 cases, 0 property violations
+PASS mutation cidr_any_name (S3: an internal CIDR grant applies to every target): 1 cases, 2 property violations
+PASS mutation broad_cidr (S3: CIDR grants of any size, including metadata addresses): 3 cases, 0 property violations
+PASS mutation revocation_ignored_running (S5: revocation applies to new jobs only): 2 cases, 206 property violations
+PASS mutation no_scope_refusal_audit (S6: refusals are not recorded): 3 cases, 360 property violations
+PASS mutation service_token_authorises (S3: a service account can grant authorisation): 1 cases, 0 property violations
+PASS mutation step_target_unbound (S4 (F-086): a connect step resolves its own host, not the target): 1 cases, 0 property violations
+PASS mutation redirect_port_truthy (S4 (F-086): redirect port parsed loosely; port 0 counts as 443): 1 cases, 0 property violations
+PASS mutation hard_denials_ignored (S3 (D-8): a grant may name loopback or other hard-denied ranges): 2 cases, 0 property violations
+PASS mutation worker_freed_at_deadline (S5 (F-087): an overrunning step frees its worker at once): 1 cases, 2645 property violations
+PASS mutation no_commit_recheck (S5 (D-9): the result is committed without a final guard): 2 cases, 793 property violations
+PASS mutation group_conflict_starts (S2 (D-1): a policy group conflict does not block new starts): 1 cases, 0 property violations
+mutations: 34/34 detected
+seed control effective: True (seed 0: hash_randomization=0 hash=2629139348645503248; seed 1: hash_randomization=1 hash=-4943261404878732068)
+determinism: matrix identical under hash seeds 0 and 1: True; committed case-matrix.md current: True
+WP-014 policy and scope check: PASS
+exit 0

@@ -7,31 +7,22 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO) |
-| Last updated (UTC) | 2026-12-14T10:53:20Z |
-| Milestone | v0.1 — Platform Foundation (planned) |
-| Primary work package | WP-001 — Proposed, preparatory discovery authorised |
-| Repository | Patgart/AEGIS, main at 67ee825daf79f031cea4153363a5dafc0eb57b6ff3ed7ce330de70482bb2eec4. Local origin/main reference matched at inspection. |
-| Working tree | Initial README and LICENSE tracked. Existing untracked AGENTS.md and project/ governance files include this PO update. |
-| Last reviewed implementation revision | None. The initial revision contains README and LICENSE only. |
-| Release readiness | No candidate or acceptance. |
+| Last updated (UTC) | 2026-12-25T17:59:28Z |
+| Milestone | v0.1 — Platform Foundation, in progress |
+| Active work | WP-004 In Progress, PO-010 with COORD-20261225-PO-011 extension. |
+| Latest reviewed handoffs | DEV-097, `8e47c2dda7246d190905c3b7f5f86be1f185f741617161c7e3b116191a90b63f`, claude/project-thread-phgq1p, PR #3. |
+| Accepted WP-002/003 revision | `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067. No release approval. |
+| Accepted WP-001 revision | `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. Main integration pending. |
+| Local checkout | Local main at `67ee825daf79`. Implementation inspected at the GitHub revision above. |
+| Release readiness | v0.1 acceptance and main integration pending. F-018 belongs to WP-075 and gates only acceptance and integration of the WP-075 implementation commit and the v1.0 release. |
 
-## Completed and verified
+## Review outcome
 
-- Inspected branch, revision, history, tracked and untracked paths using Git and rg. Found no application, architecture docs/ADRs, installation guide, dependency configuration, Docker/Compose project, CI workflows or test suites. README is a title only.
-- Read the available governance records and reconciled decision timing, the Docker socket constraint, WP-001 readiness, and early release verification. Static checks covered all 227 requirement/acceptance IDs, 74 package definitions, 186 direct milestone assignments and local references.
-- Reviewed the 40 open risks and prioritised bootstrap treatments. Recorded DEC-052 and the DEV discovery assignment in [coordination](../AGENT_COORDINATION.md).
-- Tool observations: Git 2.49.0.windows.1, Docker CLI 29.10.1, Compose v5.8.1, Node v24.15.0, npm 11.12.1. Docker API and WSL access probes denied. The WindowsApps Python alias could not launch. No runtime compatibility, application, security, performance or recovery tests were run. The project contains no executable test targets.
+[PO-009](../AGENT_COORDINATION.md#coord-20261225-po-009--isolated-session-acceptance) · DEC-076. Accepted isolated sessions at `1ec7c78940aa73355b7b459e8885b6aa4b6d514edb679c998e6fdb31df713a72`. F-097 closed. PO checked 25 attestation cases and 443 mapped responses. Handoff CI passed. Tested deployment failed. Docker unavailable locally. WP-004 remains open.
 
-## Open coordination and decisions
+## Next action
 
-| ID | Owner | Next action |
-|---|---|---|
-| COORD-20261214-PO-001 | DEV | Acknowledge and return the bounded DEC-027 proposal, draft ADRs and compatibility evidence. |
-| DEC-027 and applicable ADRs | PO following DEV submission | Review evidence and make a revision-specific readiness decision. |
-
-**Licence:** The human project owner approved AGPL-3.0-only on 2026-12-14. [DEC-026](../DECISION_LOG.md#dec-026--select-agpl-30-only) records the approval. COORD-20261214-PO-002 is resolved.
-
-**Blockers:** WP-001 implementation remains gated pending PO review of DEV discovery evidence, DEC-027 and applicable ADRs. DEV needs an authorised runner for any probe blocked by the local environment. Independent expert availability is unknown. The PO will flag the need for specialist review at affected security-sensitive gates.
+DEC-077 groups ready work into one review. DEV continues PO-010 with PO-011 through the isolated operator workflow. PO reviews the consolidated activation proposal and records criteria progress and reasons for stops at the next two reviews. No new implementation reviewed in this governance update. Revision 6 lock, operator workflows, WP-010 recovery and exact-image checks remain outstanding. No human decision pending.
 
 ## Snapshot maintenance
 

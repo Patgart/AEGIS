@@ -1,0 +1,40 @@
+# local section 87 (harness local-section87.sh), Docker 29.9.3, Compose 5.7.1, IPv4, amd64, 2026-12-25T09:31:07Z
+steps: 333
+ok: 333
+mismatches: 0
+cases:
+# A: an installation from before the integration (f2pre registers as f2: no edge plan, Docker-assigned e
+# B: a target whose Caddyfile drops the client-address overwrite, and one that puts Caddy on the gateway
+# C: a failed update (ffail) rolls back to the pre-integration release
+# D: update to the integrated bundle: the planned edge network (aegisctl's own) is used as it is; all th
+# E: N2 forged headers: a probe in the app's place records what Caddy forwards
+# F: restart, proxy restart and proxy recreation keep the planned address
+# G: a failed update from the integrated release rolls back with the same plan
+# I (F-092): a target whose app is not attached to the edge network is refused by the update preflight; 
+# I (F-092): live drift: the app disconnected from the edge network is reported by proxy-check; start re
+# J (F-091): a running container outside the installation on the edge network: proxy-check and update re
+# K (F-091): the recorded edge network is replaced outside aegisctl by one with the same name, labels an
+# L (F-091): a third installation with the same Compose project name (another home): every existing netw
+# N (DEC-070 option A, COORD-20261224-PO-011 item 3): resolve-forward after cutover on a real update
+# N1: preflight refusal (target app not on the edge network): exit 5, no journal, f1 keeps serving
+# N2: the update f1 -> fedge (migrates fx_upgrade) is interrupted right after the release selection (mark
+# N3: a live edge failure after the selection: a container outside the installation joins the edge networ
+# N4: retry while the edge is still broken: refused again, nothing changes
+# N5: the operator removes the foreign container; resolve finishes the same update forward and closes the
+# O (F-091 / DEC-071, COORD-20261224-PO-013 items 2-3): installation-owned networks on a real engine
+# O1: the earlier installation: Compose's labels on all three networks, a format 1 record, no installatio
+# O1: old bundle execution: a failed update (ffail) rolls back to f2, whose bundle (fmanaged) declares Co
+# O1: update to the current bundle (external networks) on the legacy networks: none created or removed
+# O2: the operator removes the legacy edge network (stopped installation); a competitor creates a labelle
+# O3: interrupted creation: aegisctl is killed after Docker created the network and before the record; th
+# O4: interrupted creation, then another owner takes the name (the half-created network removed, a labell
+# O5: copied labels: the recorded edge network is replaced by one with the same name, plan, installation,
+# O6: missing state: with the network record gone, the copy carrying this installation's labels is still 
+# O7: duplicate names: this engine refuses a second network of the name; the records are unchanged
+# O8: a copy of the installation's home (state included) is refused before it uses or creates any network
+# P (F-091 / DEC-071): an installation made by the DEV-092 aegisctl with the pre-integration bundle (f2p
+# P: operator reconciliation: stop, remove the verified network, start; aegisctl creates its own edge ne
+# H: collisions and invalid edge settings are refused before anything starts (second installation)
+# M (F-091, the PO's reproduction on a real engine): an unlabelled network of another owner under the ed
+--- tail
+MISMATCHES:

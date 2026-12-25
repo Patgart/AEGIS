@@ -1,0 +1,53 @@
+============================= test session starts ==============================
+platform linux -- Python 3.14.6, pytest-9.2.0, pluggy-1.7.0 -- <tmp>
+django: version: 6.1.4, settings: apidev.identity_settings (from option)
+rootdir: <repo>/backend
+configfile: pyproject.toml
+plugins: platformdirs-4.14.10, django-4.14.0
+collecting ... collected 20 items / 16 deselected / 4 selected
+
+identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[fail-1-first] FAILED [ 25%]
+identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[keep-echo-1-first] FAILED [ 50%]
+identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[fail-3-second] FAILED [ 75%]
+identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[keep-echo-3-second] FAILED [100%]
+
+=================================== FAILURES ===================================
+________ test_echo_control_failure_refuses_before_reading[fail-1-first] ________
+identity_tests/test_recovery_terminal.py:205: in test_echo_control_failure_refuses_before_reading
+    term.expect("outcome: not changed (echo-unavailable)")
+identity_tests/terminal.py:66: in expect
+    raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+E   identity_tests.terminal.TerminalStepError: timed out waiting for the marker 'outcome: not changed (echo-unavailable)'
+---------------------------- Captured stderr setup -----------------------------
+Creating test database for alias 'default'...
+_____ test_echo_control_failure_refuses_before_reading[keep-echo-1-first] ______
+identity_tests/test_recovery_terminal.py:205: in test_echo_control_failure_refuses_before_reading
+    term.expect("outcome: not changed (echo-unavailable)")
+identity_tests/terminal.py:66: in expect
+    raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+E   identity_tests.terminal.TerminalStepError: timed out waiting for the marker 'outcome: not changed (echo-unavailable)'
+_______ test_echo_control_failure_refuses_before_reading[fail-3-second] ________
+identity_tests/test_recovery_terminal.py:205: in test_echo_control_failure_refuses_before_reading
+    term.expect("outcome: not changed (echo-unavailable)")
+identity_tests/terminal.py:66: in expect
+    raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+E   identity_tests.terminal.TerminalStepError: timed out waiting for the marker 'outcome: not changed (echo-unavailable)'
+_____ test_echo_control_failure_refuses_before_reading[keep-echo-3-second] _____
+identity_tests/test_recovery_terminal.py:205: in test_echo_control_failure_refuses_before_reading
+    term.expect("outcome: not changed (echo-unavailable)")
+identity_tests/terminal.py:66: in expect
+    raise TerminalStepError(f"timed out waiting for the marker {marker!r}")
+E   identity_tests.terminal.TerminalStepError: timed out waiting for the marker 'outcome: not changed (echo-unavailable)'
+--------------------------- Captured stderr teardown ---------------------------
+Destroying test database for alias 'default'...
+=============================== warnings summary ===============================
+identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[keep-echo-3-second]
+  <repo>/backend:0: PytestWarning: Error when trying to teardown test databases: OperationalError('database "aegis_identity_test" is being accessed by other users\nDETAIL:  There are 4 other sessions using the database.')
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[fail-1-first]
+FAILED identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[keep-echo-1-first]
+FAILED identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[fail-3-second]
+FAILED identity_tests/test_recovery_terminal.py::test_echo_control_failure_refuses_before_reading[keep-echo-3-second]
+=========== 4 failed, 16 deselected, 1 warning in 248.32s (0:04:08) ============

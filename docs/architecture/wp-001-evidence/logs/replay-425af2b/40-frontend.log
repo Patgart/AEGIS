@@ -1,0 +1,277 @@
+### 40-frontend — started 2026-12-14T11:38:58Z
+--- [2026-12-14T11:38:58Z] $ node -v
+v26.15.0
+--- exit=0
+--- [2026-12-14T11:38:58Z] $ npm -v
+11.21.3
+--- exit=0
+--- [2026-12-14T11:38:58Z] $ sha256sum package-lock.json
+cebe932d3f0ba62dc529b66ba6aeadfdced376f207197d6668e9b30a02fdb139  package-lock.json
+--- exit=0
+--- [2026-12-14T11:38:58Z] $ npm ci --no-fund
+
+added 231 packages, and audited 238 packages in 4s
+
+found 0 vulnerabilities
+--- exit=0
+--- [2026-12-14T11:39:02Z] $ npx tsc -v
+Version 6.0.3
+--- exit=0
+--- [2026-12-14T11:39:02Z] $ npx tsc -b
+--- exit=0
+--- [2026-12-14T11:39:04Z] $ npx vite build
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-Xa2FMG9O.css    4.61 kB │ gzip:  1.56 kB
+dist/assets/index-DGlnWVd2.js   276.40 kB │ gzip: 86.94 kB
+
+✓ built in 116ms
+--- exit=0
+--- [2026-12-14T11:39:04Z] $ npx vitest run
+
+ RUN  v5.1.2 /tmp/replay/scratch/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:39:05
+   Duration  532ms (environment 66%, import 14%, tests 11%, transform 9%, worker 1%)
+
+--- exit=0
+--- [2026-12-14T11:39:05Z] $ npx eslint .
+--- exit=0
+--- [2026-12-14T11:39:06Z] $ npm audit --omit=dev
+found 0 vulnerabilities
+--- exit=0
+--- [2026-12-14T11:39:06Z] $ npm ls --all --omit=dev
+web@0.0.0 /tmp/replay/scratch/frontend
++-- i18next@27.2.12
+| `-- typescript@6.0.3
++-- react-dom@19.3.1
+| +-- react@19.3.1 deduped
+| `-- scheduler@0.28.0
++-- react-i18next@18.0.3
+| +-- @types/react@19.3.3
+| | `-- csstype@3.2.4
+| +-- html-parse-stringify@4.0.1
+| +-- i18next@27.2.12 deduped
+| +-- react@19.3.1 deduped
+| `-- typescript@6.0.3 deduped
+`-- react@19.3.1
+
+--- exit=0
+# Variant: TypeScript 7.0.2 (expected: tsc/build/test pass, typescript-eslint refuses)
+--- [2026-12-14T11:39:07Z] $ npm i -D -E typescript@7.0.2 --no-audit --no-fund
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: web@0.0.0
+npm warn Found: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peerOptional typescript@"^5 || ^6 || ^7" from i18next@27.2.12
+npm warn   node_modules/i18next
+npm warn     peer i18next@">= 27.0.1" from react-i18next@18.0.3
+npm warn     node_modules/react-i18next
+npm warn     1 more (the root project)
+npm warn   11 more (react-i18next, ts-api-utils, typescript-eslint, ...)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from typescript-eslint@8.75.0
+npm warn node_modules/typescript-eslint
+npm warn   dev typescript-eslint@"^8.48.0" from the root project
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/eslint-plugin@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/eslint-plugin@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/eslint-plugin
+npm warn   @typescript-eslint/eslint-plugin@"8.75.0" from typescript-eslint@8.75.0
+npm warn   node_modules/typescript-eslint
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/eslint-plugin@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/eslint-plugin
+npm warn     @typescript-eslint/eslint-plugin@"8.75.0" from typescript-eslint@8.75.0
+npm warn     node_modules/typescript-eslint
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/parser@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/parser@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/parser
+npm warn   @typescript-eslint/parser@"8.75.0" from typescript-eslint@8.75.0
+npm warn   node_modules/typescript-eslint
+npm warn   1 more (@typescript-eslint/eslint-plugin)
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/parser@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/parser
+npm warn     @typescript-eslint/parser@"8.75.0" from typescript-eslint@8.75.0
+npm warn     node_modules/typescript-eslint
+npm warn     1 more (@typescript-eslint/eslint-plugin)
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/typescript-estree@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/typescript-estree@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree
+npm warn   @typescript-eslint/typescript-estree@"8.75.0" from typescript-eslint@8.75.0
+npm warn   node_modules/typescript-eslint
+npm warn   3 more (@typescript-eslint/type-utils, ...)
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/typescript-estree@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree
+npm warn     @typescript-eslint/typescript-estree@"8.75.0" from typescript-eslint@8.75.0
+npm warn     node_modules/typescript-eslint
+npm warn     3 more (@typescript-eslint/type-utils, ...)
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/utils@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/utils@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/utils
+npm warn   @typescript-eslint/utils@"8.75.0" from typescript-eslint@8.75.0
+npm warn   node_modules/typescript-eslint
+npm warn   2 more (@typescript-eslint/eslint-plugin, @typescript-eslint/type-utils)
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/utils@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/utils
+npm warn     @typescript-eslint/utils@"8.75.0" from typescript-eslint@8.75.0
+npm warn     node_modules/typescript-eslint
+npm warn     2 more (@typescript-eslint/eslint-plugin, @typescript-eslint/type-utils)
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/type-utils@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/type-utils@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/eslint-plugin/node_modules/@typescript-eslint/type-utils
+npm warn   @typescript-eslint/type-utils@"8.75.0" from @typescript-eslint/eslint-plugin@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/eslint-plugin
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/type-utils@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/eslint-plugin/node_modules/@typescript-eslint/type-utils
+npm warn     @typescript-eslint/type-utils@"8.75.0" from @typescript-eslint/eslint-plugin@8.75.0
+npm warn     node_modules/typescript-eslint/node_modules/@typescript-eslint/eslint-plugin
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/project-service@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/project-service@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree/node_modules/@typescript-eslint/project-service
+npm warn   @typescript-eslint/project-service@"8.75.0" from @typescript-eslint/typescript-estree@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/project-service@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree/node_modules/@typescript-eslint/project-service
+npm warn     @typescript-eslint/project-service@"8.75.0" from @typescript-eslint/typescript-estree@8.75.0
+npm warn     node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree
+npm warn ERESOLVE overriding peer dependency
+npm warn While resolving: @typescript-eslint/tsconfig-utils@8.75.0
+npm warn Found: typescript@7.0.2
+npm warn node_modules/typescript
+npm warn   dev typescript@"7.0.2" from the root project
+npm warn   3 more (i18next, react-i18next, ts-api-utils)
+npm warn
+npm warn Could not resolve dependency:
+npm warn peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/tsconfig-utils@8.75.0
+npm warn node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree/node_modules/@typescript-eslint/tsconfig-utils
+npm warn   @typescript-eslint/tsconfig-utils@"8.75.0" from @typescript-eslint/typescript-estree@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree
+npm warn   1 more (@typescript-eslint/project-service)
+npm warn
+npm warn Conflicting peer dependency: typescript@6.0.3
+npm warn node_modules/typescript
+npm warn   peer typescript@">=4.8.4 <6.1.0" from @typescript-eslint/tsconfig-utils@8.75.0
+npm warn   node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree/node_modules/@typescript-eslint/tsconfig-utils
+npm warn     @typescript-eslint/tsconfig-utils@"8.75.0" from @typescript-eslint/typescript-estree@8.75.0
+npm warn     node_modules/typescript-eslint/node_modules/@typescript-eslint/typescript-estree
+npm warn     1 more (@typescript-eslint/project-service)
+
+added 1 package, and changed 1 package in 1s
+--- exit=0
+--- [2026-12-14T11:39:08Z] $ npx tsc -v
+Version 7.0.2
+--- exit=0
+--- [2026-12-14T11:39:08Z] $ npx tsc -b
+--- exit=0
+--- [2026-12-14T11:39:08Z] $ npx vite build
+vite v8.4.3 building client environment for production...
+transforming...
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-DidMsVGk.css    8.11 kB │ gzip:  2.35 kB
+dist/assets/index-BrktD56K.js   276.40 kB │ gzip: 86.94 kB
+
+✓ built in 124ms
+--- exit=0
+--- [2026-12-14T11:39:09Z] $ npx vitest run
+
+ RUN  v5.1.2 /tmp/replay/scratch/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  11:39:09
+   Duration  539ms (environment 64%, import 14%, tests 11%, transform 10%, worker 1%)
+
+--- exit=0
+--- [2026-12-14T11:39:10Z] $ npx eslint .
+typescript-eslint does not support TS 7.0.
+Please see https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0 to run typescript-eslint using the TS 6 API.
+See also https://github.com/typescript-eslint/typescript-eslint/issues/10940 for tracking typescript-eslint's support for TS >=7.1
+
+Oops! Something went wrong! :(
+
+ESLint: 10.17.0
+
+Error: typescript-eslint does not support TS 7.0.
+    at Object.<anonymous> (/tmp/replay/scratch/frontend/node_modules/typescript-eslint/dist/index.js:52:11)
+    at Module._compile (node:internal/modules/cjs/loader:1968:14)
+    at Object..js (node:internal/modules/cjs/loader:2108:10)
+    at Module.load (node:internal/modules/cjs/loader:1690:32)
+    at Module._load (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at loadCJSModuleWithModuleLoad (node:internal/modules/esm/translators:377:15)
+    at ModuleWrap.<anonymous> (node:internal/modules/esm/translators:249:9)
+    at #evaluateSync (node:internal/modules/esm/module_job:702:24)
+    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)
+--- exit=2
+### replay finished 2026-12-14T11:39:10Z

@@ -1,0 +1,17 @@
+# after: python3 -I -B po002_probe.py on the working tree (Python 3.13.18, 2026-12-24T08:48Z)
+models under: this checkout
+F-086 step target binding (only www.a.example authorised):
+  direct step to b.example                     : stopped step-out-of-scope; steps 0; resolutions 0; dials 0
+  redirect to https://www.a.example:0/         : stopped redirect-out-of-scope; steps 1; resolutions 1; dials 1
+  redirect to https://www.a.example:abc/       : stopped redirect-malformed; steps 1; resolutions 1; dials 1
+  direct step to WWW.A.EXAMPLE. (noncanonical) : stopped step-out-of-scope; steps 0; resolutions 0; dials 0
+  control: same target                         : done -; steps 1; resolutions 1; dials 1
+  loopback /32 grant: cidr-refused; step stopped not-authorised
+F-087 worker capacity and result commitment (one worker):
+  J1 11 s step: stopped deadline [(0, 10)]; J2 starts at [10]
+  kill at 2 during sole 5 s step: stopped kill-switch; outcome UNKNOWN assessment-stopped
+F-088 restriction validation (org_admin, web.tls):
+  max_interval=-1: invalid-value; stored '-'; effective enabled False, interval 86400
+  mandatory='false': invalid-value; stored '-'; effective enabled False, interval 86400
+  min_severity='urgent': invalid-value; stored '-'; effective enabled False, interval 86400
+  max_interval=True: invalid-value; stored '-'; effective enabled False, interval 86400

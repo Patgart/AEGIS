@@ -1,0 +1,465 @@
+### 65-non-atomic-failure-and-recovery — started 2026-12-20T12:50:32Z
+--- [2026-12-20T12:50:32Z] $ ctl update fnonatomic
+[aegisctl 2026-12-20T12:50:33Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: stopping-writers
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+[aegisctl 2026-12-20T12:50:33Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: capturing
+[aegisctl 2026-12-20T12:50:35Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: captured
+[aegisctl 2026-12-20T12:50:35Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: migrating
+ Container aegistestc06d27758d44-db-1  Recreate
+ Container aegistestc06d27758d44-db-1  Recreated
+ Container aegistestc06d27758d44-db-1  Starting
+ Container aegistestc06d27758d44-db-1  Started
+migration lock acquired
+migration lock released
+CommandError: refusing to migrate: applied migrations without a matching integrity record: ['fx_partial.0001_event_table', 'fx_partial.0002_backfill']
+
+[aegisctl 2026-12-20T12:50:39Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-20T12:50:39Z] stopping leftover proxy container 06fe2be4478d
+[aegisctl 2026-12-20T12:50:39Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: gate
+{
+ "action": "keep all releases stopped; restore the verified backup into a new database and pass the recovery gate before cutover",
+ "applied_since_record": [],
+ "decision": "RESTORE_REQUIRED",
+ "mode": "update",
+ "previous_release": "fpartialfix",
+ "reasons": [
+  "non-atomic migrations may have left side effects: ['fx_nonatomic.0001_rename']"
+ ],
+ "release": "fnonatomic",
+ "target_pending": [
+  "fx_nonatomic.0001_rename"
+ ],
+ "update_id": "bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9"
+}
+[aegisctl 2026-12-20T12:50:41Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: restore-required
+[aegisctl 2026-12-20T12:50:41Z] restore required: all releases stay stopped; run `aegisctl recover`
+--- exit=3 expected==3 ok
+--- [2026-12-20T12:50:41Z] $ expect_in_log "decision": "RESTORE_REQUIRED"
+found: "decision": "RESTORE_REQUIRED"
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:41Z] $ psql_q select column_name from information_schema.columns where table_schema = 'aegis' and table_name = 'fx_core_item' order by 1
+id
+name
+--- exit=0 expected==0 ok
+# Restore required: the app stays stopped; start and a plain compose start are refused
+--- [2026-12-20T12:50:41Z] $ ctl start
+[aegisctl 2026-12-20T12:50:41Z] REFUSED: update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9 is open at step 'restore-required'; run `aegisctl resolve` (or `aegisctl recover` if a restore is required)
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:50:41Z] $ D fpartialfix aegis up -d --no-deps --wait --wait-timeout 25 app
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-app-1  Waiting
+container aegistestc06d27758d44-app-1 is unhealthy
+--- exit=1 expected=!0 ok
+--- [2026-12-20T12:50:42Z] $ D fpartialfix aegis stop app
+ Container aegistestc06d27758d44-app-1  Stopping
+ Container aegistestc06d27758d44-app-1  Stopped
+--- exit=0 expected==0 ok
+# F-021: recover's preflight: a pinned runtime image is absent and the registry unreachable; refused before any restore
+--- [2026-12-20T12:50:43Z] $ bash -c ids=$(docker ps -aq --filter 'label=com.docker.compose.project=aegistestc06d27758d44' --filter 'label=com.docker.compose.service=proxy-init'); [ -z "$ids" ] || docker rm $ids
+f2109d99aac4
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:43Z] $ docker rmi docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+Untagged: busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+Deleted: sha256:6829467b9c16a1c6e24da47133fdfd63f0a297a39d39e3d642c3454b2d03ceb2
+Deleted: sha256:ea8550c13ce542bb43d1ec1204c003cbcb6dfa4a02c99829ce029a9e97993212
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:43Z] $ registry_block
+daemon proxy: none
+Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp 127.0.0.9:443: connect: connection refused
+pull failed: registry unreachable
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:49Z] $ traced ctl recover
+[aegisctl 2026-12-20T12:50:50Z] pulling the proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 through Compose (service proxy-init)
+[aegisctl 2026-12-20T12:50:50Z] REFUSED: proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 is not present and cannot be pulled through Compose: Error response from daemon: Get "https://registry-1.docker.io/v2/": dial tcp 127.0.0.9:443: connect: connection refused
+docker calls made:
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} sha256:2e58e1b09eda2d2acdcc528b822ab62303ddd1c1a291170165910bd08cef4455
+  docker info --format {{.OSType}}/{{.Architecture}}
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+  docker compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml pull --quiet --policy missing proxy-init
+  docker image inspect --format {{.Id}} {{.Os}}/{{.Architecture}} docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:50:50Z] $ expect_in_log proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose
+found: proxy-init image docker.io/library/busybox:.* is not present and cannot be pulled through Compose
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:50Z] $ compose_pulled proxy-init
+compose -p aegistestc06d27758d44 --project-directory /home/runner/work/_temp/deploy-work/home -f /home/runner/work/_temp/deploy-work/home/releases/fpartialfix/bundle/compose.yaml pull --quiet --policy missing proxy-init
+runtime images pulled only through Compose: proxy-init
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:50Z] $ bash -c [ "$(cat '/home/runner/work/_temp/deploy-work/home/state/current.json' '/home/runner/work/_temp/deploy-work/home/state/journal.json')" = '{
+ "release": "fpartialfix",
+ "db": "aegis"
+}{
+ "db": "aegis",
+ "previous": "fpartialfix",
+ "record_sha256": "e27bbff01dcf5577935b9b82493fccb326d0f2169ca7bafc25b4e902c8ba5277",
+ "runtime_sessions": 0,
+ "step": "restore-required",
+ "steps": [
+  [
+   "stopping-writers",
+   "2026-12-20T12:50:33.004850+00:00"
+  ],
+  [
+   "capturing",
+   "2026-12-20T12:50:33.699420+00:00"
+  ],
+  [
+   "captured",
+   "2026-12-20T12:50:35.280013+00:00"
+  ],
+  [
+   "migrating",
+   "2026-12-20T12:50:35.280990+00:00"
+  ],
+  [
+   "gate",
+   "2026-12-20T12:50:39.479539+00:00"
+  ],
+  [
+   "restore-required",
+   "2026-12-20T12:50:41.134079+00:00"
+  ]
+ ],
+ "target": "fnonatomic",
+ "update_id": "bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9"
+}' ] && echo 'selected release, database and journal unchanged'
+selected release, database and journal unchanged
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:50Z] $ journal_step
+restore-required
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:50Z] $ psql_q select count(*) as restored_databases from pg_database where datname like 'aegis_r%' aegis
+0
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:50Z] $ registry_unblock
+registry reachable again
+--- exit=0 expected==0 ok
+# Refused: altered update record (host evidence)
+--- [2026-12-20T12:50:56Z] $ ctl recover
+[aegisctl 2026-12-20T12:50:56Z] pulling the proxy-init image docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 through Compose (service proxy-init)
+[aegisctl 2026-12-20T12:50:57Z] update record does not match its stored digests
+--- exit=4 expected==4 ok
+--- [2026-12-20T12:50:57Z] $ expect_in_log does not match its stored digests
+found: does not match its stored digests
+--- exit=0 expected==0 ok
+# Refused: corrupted backup; no database is created
+--- [2026-12-20T12:50:57Z] $ ctl recover
+[aegisctl 2026-12-20T12:50:58Z] REFUSED: backup file does not match the recorded digest
+--- exit=4 expected==4 ok
+--- [2026-12-20T12:50:58Z] $ expect_in_log REFUSED: backup file does not match the recorded digest
+found: REFUSED: backup file does not match the recorded digest
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:58Z] $ psql_q select count(*) as restored_databases from pg_database where datname like 'aegis_r%' aegis
+0
+--- exit=0 expected==0 ok
+# F-016: the previous release replaced by a validly signed twin: recover refuses before restoring
+--- [2026-12-20T12:50:58Z] $ swap_release fpartialfix /home/runner/work/_temp/deploy-work/home-twin/releases/fpartialfix
+swapped fpartialfix
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:58Z] $ ctl recover
+[aegisctl 2026-12-20T12:50:58Z] STOP_UNVERIFIED: registered previous release fpartialfix is not the artifact recorded for this update (signed_image_id); restore the recorded release registration
+--- exit=4 expected==4 ok
+--- [2026-12-20T12:50:58Z] $ expect_in_log is not the artifact recorded for this update
+found: is not the artifact recorded for this update
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:58Z] $ psql_q select count(*) as restored_databases from pg_database where datname like 'aegis_r%' aegis
+0
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:50:58Z] $ unswap_release fpartialfix
+restored fpartialfix
+--- exit=0 expected==0 ok
+# F-015: a restore interrupted before its gate is abandoned, never selected; recover restores afresh
+--- [2026-12-20T12:50:58Z] $ ctlf kill:restored recover
+ Container aegistestc06d27758d44-db-1  Recreate
+ Container aegistestc06d27758d44-db-1  Recreated
+ Container aegistestc06d27758d44-db-1  Starting
+ Container aegistestc06d27758d44-db-1  Started
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:02Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: restoring
+[aegisctl 2026-12-20T12:51:03Z] TEST FAULT: kill at restored
+deploy/tests/run-deployment-tests.sh: line 78: 65015 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:51:03Z] $ journal_step
+restoring
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:03Z] $ ctl resolve
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:04Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: restore-required
+[aegisctl 2026-12-20T12:51:04Z] interrupted restore into aegis_rbdb3c9f1 abandoned (kept for analysis); run `aegisctl recover`
+--- exit=3 expected==3 ok
+--- [2026-12-20T12:51:04Z] $ expect_in_log abandoned
+found: abandoned
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:04Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "fpartialfix",
+  "db": "aegis"
+ },
+ "journal": {
+  "abandoned_databases": [
+   "aegis_rbdb3c9f1"
+  ],
+  "db": "aegis",
+  "previous": "fpartialfix",
+  "record_sha256": "e27bbff01dcf5577935b9b82493fccb326d0f2169ca7bafc25b4e902c8ba5277",
+  "recovery_db": "aegis_rbdb3c9f1",
+  "runtime_sessions": 0,
+  "step": "restore-required",
+  "steps": [
+   [
+    "stopping-writers",
+    "2026-12-20T12:50:33.004850+00:00"
+   ],
+   [
+    "capturing",
+    "2026-12-20T12:50:33.699420+00:00"
+   ],
+   [
+    "captured",
+    "2026-12-20T12:50:35.280013+00:00"
+   ],
+   [
+    "migrating",
+    "2026-12-20T12:50:35.280990+00:00"
+   ],
+   [
+    "gate",
+    "2026-12-20T12:50:39.479539+00:00"
+   ],
+   [
+    "restore-required",
+    "2026-12-20T12:50:41.134079+00:00"
+   ],
+   [
+    "restoring",
+    "2026-12-20T12:51:02.599320+00:00"
+   ],
+   [
+    "restore-required",
+    "2026-12-20T12:51:04.278654+00:00"
+   ]
+  ],
+  "target": "fnonatomic",
+  "update_id": "bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9"
+ }
+}
+--- exit=0 expected==0 ok
+# Recover: verified backup into a new database, attestation, recovery gate before cutover (interrupted after the marker)
+--- [2026-12-20T12:51:04Z] $ ctlf kill:finalize-after-marker recover
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:05Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: restoring
+[aegisctl 2026-12-20T12:51:06Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: recovery-gate
+{
+ "action": "cut over to aegis_rbdb3c9f1_1 and start release fpartialfix",
+ "database": "aegis_rbdb3c9f1_1",
+ "decision": "RESTORED_VERIFIED",
+ "mode": "recovery",
+ "reasons": [],
+ "release": "fpartialfix",
+ "update_id": "bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9"
+}
+[aegisctl 2026-12-20T12:51:07Z] recovery gate verified aegis_rbdb3c9f1_1; cutting over. aegis is kept for analysis.
+[aegisctl 2026-12-20T12:51:07Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: finalizing
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:09Z] TEST FAULT: kill at finalize-after-marker
+deploy/tests/run-deployment-tests.sh: line 78: 66314 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:51:09Z] $ expect_in_log "decision": "RESTORED_VERIFIED"
+found: "decision": "RESTORED_VERIFIED"
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:09Z] $ ctl recover
+[aegisctl 2026-12-20T12:51:09Z] REFUSED: recover needs an update whose gate decided RESTORE_REQUIRED
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:51:09Z] $ expect_in_log recover needs an update
+found: recover needs an update
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:09Z] $ ctlf kill:finalize-after-start resolve
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-proxy-init-1  Creating
+ Container aegistestc06d27758d44-app-1  Recreate
+ Container aegistestc06d27758d44-proxy-init-1  Created
+ Container aegistestc06d27758d44-app-1  Recreated
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Starting
+ Container aegistestc06d27758d44-app-1  Started
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Starting
+ Container aegistestc06d27758d44-proxy-1  Started
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Healthy
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-db-1  Healthy
+[aegisctl 2026-12-20T12:51:15Z] TEST FAULT: kill at finalize-after-start
+deploy/tests/run-deployment-tests.sh: line 78: 67866 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+# restored database: aegis_rbdb3c9f1_1
+--- [2026-12-20T12:51:15Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma", "written-after-start-50", "written-after-start-55"]} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:15Z] $ shell_and_meta
+HTTP/2 200 
+content-security-policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+content-type: text/html; charset=utf-8
+{"api_version":"1","supported_versions":["1"],"deprecated_versions":[]} http=200
+PASS shell and metadata served; /api/v1/session 404
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:15Z] $ psql_q insert into aegis.fx_core_item (name) values ('written-after-start-65') returning id aegis_rbdb3c9f1_1
+6
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:15Z] $ ctl resolve
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-db-1  Running
+ Container aegistestc06d27758d44-app-1  Running
+ Container aegistestc06d27758d44-proxy-1  Running
+ Container aegistestc06d27758d44-proxy-init-1  Starting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Started
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-1  Waiting
+ Container aegistestc06d27758d44-db-1  Waiting
+ Container aegistestc06d27758d44-app-1  Waiting
+ Container aegistestc06d27758d44-proxy-init-1  Waiting
+ Container aegistestc06d27758d44-db-1  Healthy
+ Container aegistestc06d27758d44-app-1  Healthy
+ Container aegistestc06d27758d44-proxy-init-1  Exited
+ Container aegistestc06d27758d44-proxy-1  Healthy
+[aegisctl 2026-12-20T12:51:18Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9: closed
+[aegisctl 2026-12-20T12:51:18Z] update bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9 finalized: restored; release fpartialfix on database aegis_rbdb3c9f1_1 running
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "fpartialfix",
+  "db": "aegis_rbdb3c9f1_1"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ bash -c [ "$(python3 -c 'import json;print(json.load(open("/home/runner/work/_temp/deploy-work/home/state/current.json"))["db"])')" = 'aegis_rbdb3c9f1_1' ] && echo 'no second cutover'
+no second cutover
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ psql_q select datname from pg_database where datname like 'aegis_r%' order by 1 aegis
+aegis_rbdb3c9f1
+aegis_rbdb3c9f1_1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ psql_q select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-65' aegis_rbdb3c9f1_1
+1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ psql_q delete from aegis.fx_core_item where name = 'written-after-start-65' aegis_rbdb3c9f1_1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ psql_q select update_id, outcome from aegis_ops.update_marker order by created_at desc limit 1 aegis_rbdb3c9f1_1
+bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9|restored
+--- exit=0 expected==0 ok
+# Roles, grants and schema of the restored database equal the original's
+--- [2026-12-20T12:51:18Z] $ bash -c diff <(docker exec -i 'aegistestc06d27758d44-db-1' psql -X -U aegis_bootstrap -d aegis -Atc "select pg_get_userbyid(datdba), datacl from pg_database where datname = current_database()") <(docker exec -i 'aegistestc06d27758d44-db-1' psql -X -U aegis_bootstrap -d 'aegis_rbdb3c9f1_1' -Atc "select pg_get_userbyid(datdba), datacl from pg_database where datname = current_database()") && echo identical
+identical
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ bash -c diff <(docker exec -i 'aegistestc06d27758d44-db-1' psql -X -U aegis_bootstrap -d aegis -Atc "select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis','aegis_ops','public') order by 1") <(docker exec -i 'aegistestc06d27758d44-db-1' psql -X -U aegis_bootstrap -d 'aegis_rbdb3c9f1_1' -Atc "select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis','aegis_ops','public') order by 1") && echo identical
+identical
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ bash -c diff <(docker exec -i 'aegistestc06d27758d44-db-1' psql -X -U aegis_bootstrap -d aegis -Atc "select n.nspname, c.relname, c.relkind, pg_get_userbyid(c.relowner), c.relacl from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('aegis','aegis_ops') and c.relkind in ('r','S') and c.relname not like 'fx_nonatomic%' order by 1, 2") <(docker exec -i 'aegistestc06d27758d44-db-1' psql -X -U aegis_bootstrap -d 'aegis_rbdb3c9f1_1' -Atc "select n.nspname, c.relname, c.relkind, pg_get_userbyid(c.relowner), c.relacl from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('aegis','aegis_ops') and c.relkind in ('r','S') and c.relname not like 'fx_nonatomic%' order by 1, 2") && echo identical
+identical
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:18Z] $ manage_rt fpartialfix aegis_rbdb3c9f1_1 role_check --as app --table fx_core_item
+principal user=aegis_app session=aegis_app schema=aegis
+role flags superuser=False createrole=False createdb=False replication=False bypassrls=False memberships=0
+PASS read migration history: expected ALLOWED, observed ALLOWED (00000)
+PASS write migration history: expected DENIED, observed DENIED (42501 permission denied for table django_migrations)
+PASS write migration integrity: expected DENIED, observed DENIED (42501 permission denied for table aegis_migration_integrity)
+PASS read installer records: expected ALLOWED, observed ALLOWED (00000)
+PASS write installer update marker: expected DENIED, observed DENIED (42501 permission denied for table update_marker)
+PASS close installer update marker: expected DENIED, observed DENIED (42501 permission denied for table update_marker)
+PASS write installer recovery attestation: expected DENIED, observed DENIED (42501 permission denied for table recovery)
+PASS create table in app schema: expected DENIED, observed DENIED (42501 permission denied for schema aegis)
+PASS create table in public: expected DENIED, observed DENIED (42501 permission denied for schema public)
+PASS create table in installer schema: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS create schema: expected DENIED, observed DENIED (42501 permission denied for database aegis_rbdb3c9f1_1)
+PASS create temporary table: expected DENIED, observed DENIED (42501 permission denied to create temporary tables in database "aegis_rbdb3c9f1_1")
+PASS create role: expected DENIED, observed DENIED (42501 permission denied to create role)
+PASS assume migrator role: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_migrator")
+PASS assume runtime role: expected ALLOWED, observed ALLOWED (00000)
+PASS assume bootstrap superuser: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_bootstrap")
+PASS assume pg_read_server_files: expected DENIED, observed DENIED (42501 permission denied to set role "pg_read_server_files")
+PASS read server file: expected DENIED, observed DENIED (42501 permission denied for function pg_read_file)
+PASS run server program: expected DENIED, observed DENIED (42501 permission denied to COPY to or from an external program)
+PASS create untrusted extension: expected DENIED, observed DENIED (42501 permission denied to create extension "dblink")
+PASS alter system: expected DENIED, observed DENIED (42501 permission denied to set parameter "work_mem")
+PASS create database: expected DENIED, observed DENIED (42501 permission denied to create database)
+PASS select application table: expected ALLOWED, observed ALLOWED (00000)
+PASS delete application rows: expected ALLOWED, observed ALLOWED (00000)
+PASS truncate application table: expected DENIED, observed DENIED (42501 permission denied for table fx_core_item)
+PASS alter application table: expected DENIED, observed DENIED (42501 must be owner of table fx_core_item)
+PASS create index: expected DENIED, observed DENIED (42501 must be owner of table fx_core_item)
+PASS drop application table: expected DENIED, observed DENIED (42501 must be owner of table fx_core_item)
+role_check app: PASS 28/28
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:19Z] $ psql_q select count(*) as failed_database_kept from pg_database where datname = 'aegis' aegis_rbdb3c9f1_1
+1
+--- exit=0 expected==0 ok
+# The recovery gate refuses a restored database whose data no longer equals the recovery point
+--- [2026-12-20T12:51:19Z] $ psql_q update aegis.fx_core_item set name = name || '-x' where id = 1 aegis_rbdb3c9f1_1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:20Z] $ gate_raw recovery fpartialfix aegis_rbdb3c9f1_1 /home/runner/work/_temp/deploy-work/home/evidence/bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9/record.json e27bbff01dcf5577935b9b82493fccb326d0f2169ca7bafc25b4e902c8ba5277
+{
+ "action": "do not cut over",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "recovery",
+ "reasons": [
+  "data differs from the recovery point: ['fx_core_item']"
+ ],
+ "release": "fpartialfix",
+ "update_id": "bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9"
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T12:51:21Z] $ expect_in_log data differs from the recovery point
+found: data differs from the recovery point
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:21Z] $ psql_q update aegis.fx_core_item set name = left(name, -2) where id = 1 aegis_rbdb3c9f1_1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:51:21Z] $ gate_raw recovery fpartialfix aegis_rbdb3c9f1_1 /home/runner/work/_temp/deploy-work/home/evidence/bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9/record.json e27bbff01dcf5577935b9b82493fccb326d0f2169ca7bafc25b4e902c8ba5277
+{
+ "action": "cut over to aegis_rbdb3c9f1_1 and start release fpartialfix",
+ "database": "aegis_rbdb3c9f1_1",
+ "decision": "RESTORED_VERIFIED",
+ "mode": "recovery",
+ "reasons": [],
+ "release": "fpartialfix",
+ "update_id": "bdb3c9f1-d6a1-43ea-a299-1c07f901ccd9"
+}
+--- exit=0 expected==0 ok

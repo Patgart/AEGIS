@@ -1,0 +1,70 @@
+# $ python3 -I -B docs/architecture/wp-009-evidence/f072_kinds_mutations.py --legacy <010495e check_manifests.py> <010495e manifests/>
+unmodified full: {'preflight': 'ok', 'cutover': 'ok'}
+unmodified database: {'preflight': 'ok', 'cutover': 'ok'}
+unmodified configuration: {'preflight': 'ok', 'cutover': 'ok'}
+LEGACY PO: impossible UTC date, mirrored in the record [full]: preflight=ok cutover=ok
+LEGACY PO: impossible UTC date, mirrored in the record [database]: preflight=ok cutover=ok
+LEGACY PO: impossible UTC date, mirrored in the record [configuration]: preflight=ok cutover=ok
+LEGACY impossible UTC time, mirrored [full]: preflight=ok cutover=ok
+LEGACY impossible UTC time, mirrored [database]: preflight=ok cutover=ok
+LEGACY impossible UTC time, mirrored [configuration]: preflight=ok cutover=ok
+LEGACY PO: empty installation id in every compared field [full]: preflight=ok cutover=ok
+LEGACY PO: empty installation id in every compared field [database]: preflight=ok cutover=ok
+LEGACY PO: empty installation id in every compared field [configuration]: preflight=ok cutover=ok
+LEGACY nil installation id in every compared field [full]: preflight=ok cutover=ok
+LEGACY nil installation id in every compared field [database]: preflight=ok cutover=ok
+LEGACY nil installation id in every compared field [configuration]: preflight=ok cutover=ok
+LEGACY non-canonical (upper-case) set id, mirrored [full]: preflight=format-unsupported cutover=format-unsupported
+LEGACY non-canonical (upper-case) set id, mirrored [database]: preflight=format-unsupported cutover=format-unsupported
+LEGACY non-canonical (upper-case) set id, mirrored [configuration]: preflight=format-unsupported cutover=format-unsupported
+LEGACY nil set id, mirrored [full]: preflight=ok cutover=ok
+LEGACY nil set id, mirrored [database]: preflight=ok cutover=ok
+LEGACY nil set id, mirrored [configuration]: preflight=ok cutover=ok
+LEGACY PO: member SHA-256 with a trailing newline in both lists [full]: preflight=ok cutover=ok
+LEGACY PO: member SHA-256 with a trailing newline in both lists [database]: preflight=ok cutover=ok
+LEGACY PO: member SHA-256 with a trailing newline in both lists [configuration]: preflight=ok cutover=ok
+LEGACY member SHA-256 one digit short in both lists [full]: preflight=archive-incomplete cutover=archive-incomplete
+LEGACY member SHA-256 one digit short in both lists [database]: preflight=archive-incomplete cutover=archive-incomplete
+LEGACY member SHA-256 one digit short in both lists [configuration]: preflight=archive-incomplete cutover=archive-incomplete
+LEGACY PO: malformed release image_id (record mirrors it) [full]: preflight=ok cutover=ok
+LEGACY PO: malformed release image_id (record mirrors it) [database]: preflight=ok cutover=ok
+LEGACY PO: malformed release image_id (record mirrors it) [configuration]: preflight=ok cutover=ok
+LEGACY image_id without the sha256: prefix (record mirrors it) [full]: preflight=ok cutover=ok
+LEGACY image_id without the sha256: prefix (record mirrors it) [database]: preflight=ok cutover=ok
+LEGACY image_id without the sha256: prefix (record mirrors it) [configuration]: preflight=ok cutover=ok
+LEGACY well-formed image_id other than the recorded pin [full]: preflight=ok cutover=ok
+LEGACY well-formed image_id other than the recorded pin [database]: preflight=ok cutover=ok
+LEGACY well-formed image_id other than the recorded pin [configuration]: preflight=ok cutover=ok
+LEGACY release manifest digest other than recorded [full]: preflight=ok cutover=ok
+LEGACY release manifest digest other than recorded [database]: preflight=ok cutover=ok
+LEGACY release manifest digest other than recorded [configuration]: preflight=ok cutover=ok
+LEGACY PO: changed, valid-shaped recipient policy digest [full]: preflight=ok cutover=ok
+LEGACY PO: changed, valid-shaped recipient policy digest [database]: preflight=ok cutover=ok
+LEGACY PO: changed, valid-shaped recipient policy digest [configuration]: preflight=ok cutover=ok
+LEGACY decryption failed, output discarded [full]: preflight=ok cutover=ok
+LEGACY decryption failed, output discarded [database]: preflight=ok cutover=ok
+LEGACY decryption failed, output discarded [configuration]: preflight=ok cutover=ok
+LEGACY decryption failed, output kept [full]: preflight=ok cutover=ok
+LEGACY decryption failed, output kept [database]: preflight=ok cutover=ok
+LEGACY decryption failed, output kept [configuration]: preflight=ok cutover=ok
+LEGACY decrypted output over the staging limit [full]: preflight=ok cutover=ok
+LEGACY decrypted output over the staging limit [database]: preflight=ok cutover=ok
+LEGACY decrypted output over the staging limit [configuration]: preflight=ok cutover=ok
+LEGACY output not quarantined (streamed onward) [full]: preflight=ok cutover=ok
+LEGACY output not quarantined (streamed onward) [database]: preflight=ok cutover=ok
+LEGACY output not quarantined (streamed onward) [configuration]: preflight=ok cutover=ok
+LEGACY off-host trust record unavailable [full]: preflight=ok cutover=ok
+LEGACY off-host trust record unavailable [database]: preflight=ok cutover=ok
+LEGACY off-host trust record unavailable [configuration]: preflight=ok cutover=ok
+LEGACY off-host record differs [full]: preflight=ok cutover=ok
+LEGACY off-host record differs [database]: preflight=ok cutover=ok
+LEGACY off-host record differs [configuration]: preflight=ok cutover=ok
+LEGACY local record differs [full]: preflight=ok cutover=ok
+LEGACY local record differs [database]: preflight=ok cutover=ok
+LEGACY local record differs [configuration]: preflight=ok cutover=ok
+LEGACY local record absent (fresh host only for a full set) [full]: preflight=ok cutover=ok
+LEGACY local record absent (fresh host only for a full set) [database]: preflight=ok cutover=ok
+LEGACY local record absent (fresh host only for a full set) [configuration]: preflight=ok cutover=ok
+LEGACY maintenance observation at 24:00:00 [full]: preflight=inconsistent-set cutover=inconsistent-set
+LEGACY maintenance observation at 24:00:00 [database]: preflight=inconsistent-set cutover=inconsistent-set
+LEGACY maintenance observation at 24:00:00 [configuration]: preflight=inconsistent-set cutover=inconsistent-set

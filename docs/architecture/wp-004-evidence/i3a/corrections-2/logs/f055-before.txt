@@ -1,0 +1,61 @@
+FF....F                                                                  [100%]
+=================================== FAILURES ===================================
+____ test_second_factor_holding_its_factor_then_recovery_both_finish[totp] _____
+identity_tests/test_lock_order.py:144: in test_second_factor_holding_its_factor_then_recovery_both_finish
+    assert outcome_names(outcome) == {"sign-in": "Verified", "recovery": "Result"}
+E   AssertionError: assert {'recovery': ...': 'Verified'} == {'sign-in': '...ry': 'Result'}
+E     
+E     Omitting 1 identical items, use -vv to show
+E     Differing items:
+E     {'recovery': 'RecoveryAbortedError'} != {'recovery': 'Result'}
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+Got an error creating the test database: database "aegis_identity_test" already exists
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery not committed (error=OperationalError)
+------------------------------ Captured log call -------------------------------
+WARNING  aegis.identity:recovery.py:334 identity: host recovery not committed (error=OperationalError)
+_ test_second_factor_holding_its_factor_then_recovery_both_finish[recovery-code] _
+identity_tests/test_lock_order.py:144: in test_second_factor_holding_its_factor_then_recovery_both_finish
+    assert outcome_names(outcome) == {"sign-in": "Verified", "recovery": "Result"}
+E   AssertionError: assert {'recovery': ...': 'Verified'} == {'sign-in': '...ry': 'Result'}
+E     
+E     Omitting 1 identical items, use -vv to show
+E     Differing items:
+E     {'recovery': 'RecoveryAbortedError'} != {'recovery': 'Result'}
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+----------------------------- Captured stderr call -----------------------------
+identity: host recovery not committed (error=OperationalError)
+------------------------------ Captured log call -------------------------------
+WARNING  aegis.identity:recovery.py:334 identity: host recovery not committed (error=OperationalError)
+_________ test_two_sign_ins_with_different_recovery_codes_both_finish __________
+identity_tests/test_lock_order.py:259: in test_two_sign_ins_with_different_recovery_codes_both_finish
+    assert outcome_names(outcome) == {"one": "Verified", "two": "Verified"}
+E   AssertionError: assert {'two': 'Oper...': 'Verified'} == {'one': 'Veri...': 'Verified'}
+E     
+E     Omitting 1 identical items, use -vv to show
+E     Differing items:
+E     {'two': 'OperationalError'} != {'two': 'Verified'}
+E     Use -v to get more diff
+---------------------------- Captured stderr setup -----------------------------
+identity: enrolment token issued (version 1)
+identity: enrolment completed (token version 1)
+------------------------------ Captured log setup ------------------------------
+INFO     aegis.identity:enrolment.py:222 identity: enrolment token issued (version 1)
+INFO     aegis.identity:enrolment.py:332 identity: enrolment completed (token version 1)
+=========================== short test summary info ============================
+FAILED identity_tests/test_lock_order.py::test_second_factor_holding_its_factor_then_recovery_both_finish[totp]
+FAILED identity_tests/test_lock_order.py::test_second_factor_holding_its_factor_then_recovery_both_finish[recovery-code]
+FAILED identity_tests/test_lock_order.py::test_two_sign_ins_with_different_recovery_codes_both_finish
+3 failed, 4 passed in 11.28s

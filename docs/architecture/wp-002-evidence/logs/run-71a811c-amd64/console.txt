@@ -1,0 +1,299 @@
+sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+sudo env "PATH=$PATH" AEGIS_PROBE_DISPOSABLE=1 AEGIS_PROBE_PSYCOPG=system \
+  bash docs/architecture/wp-002-evidence/probe.sh docs/architecture/wp-002-evidence \
+  "$RUNNER_TEMP/probe-scratch" "$RUNNER_TEMP/probe-logs" 2>&1 | tee "$RUNNER_TEMP/console.txt"
+shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+Compose project for this run: aegisprobe-1797268875-2297-950dea82dc648504
+### 00-environment — started 2026-12-14T17:21:15Z
+[2026-12-14T17:21:15Z] exit=0 expected==0 ok :: git -C /home/runner/work/AEGIS/AEGIS/docs/architecture/wp-002-evidence rev-parse HEAD
+[2026-12-14T17:21:15Z] exit=0 expected=~ info :: git -C /home/runner/work/AEGIS/AEGIS/docs/architecture/wp-002-evidence status --porcelain
+[2026-12-14T17:21:15Z] exit=0 expected==0 ok :: uname -a
+[2026-12-14T17:21:15Z] exit=0 expected==0 ok :: docker version --format {{.Server.Version}} / client {{.Client.Version}}
+[2026-12-14T17:21:15Z] exit=0 expected==0 ok :: docker compose version
+[2026-12-14T17:21:15Z] exit=0 expected==0 ok :: openssl version
+# Psycopg variant: system
+[2026-12-14T17:21:15Z] exit=0 expected==0 ok :: bash -c docker image inspect 'postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328'
+[2026-12-14T17:21:19Z] exit=0 expected==0 ok :: docker image inspect postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+[2026-12-14T17:21:19Z] exit=0 expected==0 ok :: bash -c docker image inspect 'caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7'
+[2026-12-14T17:21:21Z] exit=0 expected==0 ok :: docker image inspect caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+[2026-12-14T17:21:21Z] exit=0 expected==0 ok :: bash -c docker image inspect 'python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e'
+[2026-12-14T17:21:22Z] exit=0 expected==0 ok :: docker image inspect python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+[2026-12-14T17:21:23Z] exit=0 expected==0 ok :: bash -c docker image inspect 'busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec'
+[2026-12-14T17:21:24Z] exit=0 expected==0 ok :: docker image inspect busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+[2026-12-14T17:21:24Z] exit=0 expected==0 ok :: bash -c docker image inspect 'nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de'
+[2026-12-14T17:21:26Z] exit=0 expected==0 ok :: docker image inspect nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+[2026-12-14T17:21:26Z] exit=0 expected==0 ok :: bash -c docker image inspect 'anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a'
+[2026-12-14T17:21:27Z] exit=0 expected==0 ok :: docker image inspect anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+[2026-12-14T17:21:27Z] exit=0 expected==0 ok :: bash -c docker image inspect 'anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c' >/dev/null 2>&1 && echo 'present locally' || docker pull -q 'anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c'
+[2026-12-14T17:21:29Z] exit=0 expected==0 ok :: docker image inspect anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c --format {{index .RepoDigests 0}} {{.Os}}/{{.Architecture}} id={{.Id}}
+### 10-build — started 2026-12-14T17:21:29Z
+[2026-12-14T17:21:29Z] exit=0 expected==0 ok :: sha256sum /home/runner/work/_temp/probe-scratch/app-context/requirements.lock /home/runner/work/_temp/probe-scratch/app-context/requirements-binary.lock
+[2026-12-14T17:21:29Z] exit=0 expected==0 ok :: pip download --no-deps --only-binary=:all: --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --python-version 3.14 --require-hashes -r /home/runner/work/_temp/probe-scratch/app-context/requirements.lock -d /home/runner/work/_temp/probe-scratch/app-context/wheels
+[2026-12-14T17:21:31Z] exit=0 expected==0 ok :: ls /home/runner/work/_temp/probe-scratch/app-context/wheels
+# System libpq: libpq5=17.12-0+deb13u1 from the base image's Debian archive (APT verifies the signed release files)
+[2026-12-14T17:21:31Z] exit=0 expected==0 ok :: docker run --rm python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e sh -c apt-get update -qq && apt-cache policy libpq5 && apt-cache show 'libpq5=17.12-0+deb13u1' | grep -E '^(Package|Version|Source|Architecture|Depends|SHA256|Filename):'
+# Python install stage is offline (--no-index); network is used only by APT in the runtime stage
+[2026-12-14T17:21:36Z] exit=0 expected==0 ok :: docker build --build-arg PSYCOPG_VARIANT=system --build-arg LIBPQ5_VERSION=17.12-0+deb13u1 -t aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 /home/runner/work/_temp/probe-scratch/app-context
+[2026-12-14T17:21:41Z] exit=0 expected==0 ok :: docker image inspect aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 --format id={{.Id}} user={{.Config.User}} size={{.Size}} arch={{.Architecture}}
+[2026-12-14T17:21:41Z] exit=0 expected==0 ok :: docker run --rm --network none aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 python -c import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)
+# Driver library: which libpq is loaded, its package, linked libraries and notice file
+[2026-12-14T17:21:42Z] exit=0 expected==0 ok :: docker run --rm --network none aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 python -c import ctypes.util,psycopg;print('find_library:',ctypes.util.find_library('pq'));print('psycopg-binary present:', __import__('importlib.util').util.find_spec('psycopg_binary') is not None)
+[2026-12-14T17:21:42Z] exit=0 expected==0 ok :: docker run --rm --network none aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 sh -c dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && dpkg -L libpq5 | grep "\.so" && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright && grep -m3 -E "^(License|Copyright|Files)" /usr/share/doc/libpq5/copyright
+[2026-12-14T17:21:42Z] exit=0 expected==0 ok :: docker run --rm --network none aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 sh -c cat /usr/share/doc/libpq5/copyright
+# Packages added to the base image by the runtime stage
+[2026-12-14T17:21:42Z] exit=0 expected==0 ok :: comm -13 /home/runner/work/_temp/probe-scratch/base.pkgs /home/runner/work/_temp/probe-scratch/app.pkgs
+# Explicit final-stage file list: build-only artifacts must be absent
+[2026-12-14T17:21:42Z] exit=0 expected==0 ok :: docker run --rm --network none aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504 sh -c ls -A /app; found=$(find / -xdev \( -name "*.whl" -o -name "requirements*.lock" -o -name "requirements*.in" -o -name Dockerfile -o -name libpq5.version -o -path /build -o -path /app/wheels -o -path "/opt/venv/bin/pip*" -o -path "/usr/local/bin/pip*" -o -path "/usr/local/lib/python3*/site-packages/pip" -o -path "/usr/local/lib/python3*/ensurepip" \) -print 2>/dev/null); if [ -n "$found" ]; then echo "FAIL build artifacts present:"; echo "$found"; exit 1; fi; echo "PASS no wheels, lock files, Dockerfile, /build or pip in the image"
+### 20-secrets-and-certs — started 2026-12-14T17:21:43Z
+# Per-principal credentials; the database receives only SCRAM-SHA-256 verifiers for the service roles
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: stat -c %n uid=%u mode=%a /home/runner/work/_temp/probe-scratch/secrets/aegis_secret_key /home/runner/work/_temp/probe-scratch/secrets/db_bootstrap_password /home/runner/work/_temp/probe-scratch/secrets/db_migrator_password /home/runner/work/_temp/probe-scratch/secrets/db_app_password /home/runner/work/_temp/probe-scratch/secrets/db_migrator_verifier /home/runner/work/_temp/probe-scratch/secrets/db_app_verifier
+# Synthetic server CA and leaf for aegis.test (custom-certificate mode)
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS probe synthetic server CA -keyout /home/runner/work/_temp/probe-scratch/server-ca.key -out /home/runner/work/_temp/probe-scratch/server-ca.pem
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=aegis.test -keyout /home/runner/work/_temp/probe-scratch/server.key -out /home/runner/work/_temp/probe-scratch/server.csr
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl x509 -req -in /home/runner/work/_temp/probe-scratch/server.csr -CA /home/runner/work/_temp/probe-scratch/server-ca.pem -CAkey /home/runner/work/_temp/probe-scratch/server-ca.key -CAcreateserial -days 2 -extfile /home/runner/work/_temp/probe-scratch/server.ext -out /home/runner/work/_temp/probe-scratch/server.pem
+# Installer-generated operator-proxy client CA and client certificate (relay mode), plus a rogue CA
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS probe operator-proxy client CA -keyout /home/runner/work/_temp/probe-scratch/opclient-ca.key -out /home/runner/work/_temp/probe-scratch/opclient-ca.pem
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=operator-proxy -keyout /home/runner/work/_temp/probe-scratch/opclient.key -out /home/runner/work/_temp/probe-scratch/opclient.csr
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl x509 -req -in /home/runner/work/_temp/probe-scratch/opclient.csr -CA /home/runner/work/_temp/probe-scratch/opclient-ca.pem -CAkey /home/runner/work/_temp/probe-scratch/opclient-ca.key -CAcreateserial -days 2 -extfile /home/runner/work/_temp/probe-scratch/opclient.ext -out /home/runner/work/_temp/probe-scratch/opclient.pem
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=Rogue client CA -keyout /home/runner/work/_temp/probe-scratch/rogue-ca.key -out /home/runner/work/_temp/probe-scratch/rogue-ca.pem
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=operator-proxy -keyout /home/runner/work/_temp/probe-scratch/rogue.key -out /home/runner/work/_temp/probe-scratch/rogue.csr
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: openssl x509 -req -in /home/runner/work/_temp/probe-scratch/rogue.csr -CA /home/runner/work/_temp/probe-scratch/rogue-ca.pem -CAkey /home/runner/work/_temp/probe-scratch/rogue-ca.key -CAcreateserial -days 2 -extfile /home/runner/work/_temp/probe-scratch/rogue.ext -out /home/runner/work/_temp/probe-scratch/rogue.pem
+### 30-install-integrated-proxy-custom-cert — started 2026-12-14T17:21:43Z
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: C --profile caddy config --quiet
+[2026-12-14T17:21:43Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: C --profile caddy ps -a --format {{.Service}} {{.State}} {{.ExitCode}} {{.Ports}}
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz -D -
+# Negative: system trust store only (expected curl exit 60)
+[2026-12-14T17:21:51Z] exit=60 expected==60 ok :: curl -sS --noproxy * --resolve aegis.test:8443:127.0.0.1 https://aegis.test:8443/readyz -o /dev/null
+# Integrated mode: client-supplied forwarding headers are replaced or removed by Caddy
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: check_whoami /home/runner/work/_temp/probe-scratch/whoami-integrated.txt
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: psql_q select name from aegis.probecore_item order by id
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: C logs migrate
+### 35-database-principals — started 2026-12-14T17:21:51Z
+# Roles, attributes and memberships (bootstrap superuser is the image's; service roles are not)
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: psql_q select rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolinherit, (select count(*) from pg_auth_members m where m.member = r.oid) as memberships, rolconfig from pg_roles r where rolname like 'aegis%' order by 1
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: psql_q select datname, pg_get_userbyid(datdba), datacl from pg_database where datname = 'aegis'
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: psql_q select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis', 'public') order by 1
+[2026-12-14T17:21:51Z] exit=0 expected==0 ok :: psql_q select pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl from pg_default_acl
+[2026-12-14T17:21:52Z] exit=0 expected==0 ok :: psql_q select c.relname, c.relkind, pg_get_userbyid(c.relowner), c.relacl from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'aegis' and c.relkind in ('r', 'S') order by 1
+[2026-12-14T17:21:52Z] exit=0 expected==0 ok :: psql_q select line_number, type, database, user_name, address, auth_method from pg_hba_file_rules order by line_number
+# Each service holds only its own database credential
+[2026-12-14T17:21:52Z] exit=0 expected==0 ok :: C exec -T app ls /run/secrets
+[2026-12-14T17:21:52Z] exit=0 expected==0 ok :: C run --rm -T --no-deps migrate ls /run/secrets
+[2026-12-14T17:21:52Z] exit=0 expected==0 ok :: C exec -T db ls /run/secrets
+# Runtime principal privilege matrix (expected: DML and readiness only)
+[2026-12-14T17:21:52Z] exit=0 expected==0 ok :: app_manage 1 aegis role_check --as app
+# Migration principal privilege matrix (expected: schema changes in schema aegis only, no elevation)
+[2026-12-14T17:21:53Z] exit=0 expected==0 ok :: C run --rm -T --no-deps migrate python manage.py role_check --as migrator
+# Only the migrator changes the schema: the runtime role cannot apply release 2's migration
+[2026-12-14T17:21:54Z] exit=1 expected=!0 ok :: app_manage 2 aegis migrate --noinput
+[2026-12-14T17:21:55Z] exit=0 expected==0 ok :: psql_q select count(*) as release2_applied from aegis.django_migrations where app = 'probeupgrade'
+# The bootstrap superuser cannot log in over the network (pg_hba reject), even with its password
+[2026-12-14T17:21:55Z] exit=0 expected==0 ok :: C run --rm -T --no-deps -v /home/runner/work/_temp/probe-scratch/secrets/db_bootstrap_password:/tmp/bp:ro --user 999:999 app python -c import psycopg
+try:
+    psycopg.connect(host='db', dbname='aegis', user='aegis_bootstrap', ***'/tmp/bp').read().strip(), connect_timeout=5)
+    print('FAIL bootstrap superuser login over TCP succeeded'); raise SystemExit(1)
+except psycopg.OperationalError as e:
+    print('PASS refused:', str(e).strip().splitlines()[-1])
+### 40-privilege-and-network — started 2026-12-14T17:21:56Z
+[2026-12-14T17:21:56Z] exit=0 expected==0 ok :: C --profile caddy ps -aq
+--- exit=0
+[2026-12-14T17:21:56Z] exit=0 expected==0 ok :: docker network inspect aegisprobe-1797268875-2297-950dea82dc648504_backend --format backend internal={{.Internal}}
+[2026-12-14T17:21:56Z] exit=0 expected==0 ok :: docker network inspect aegisprobe-1797268875-2297-950dea82dc648504_edge --format edge internal={{.Internal}}
+[2026-12-14T17:21:56Z] exit=0 expected==0 ok :: docker network inspect aegisprobe-1797268875-2297-950dea82dc648504_ingress --format ingress internal={{.Internal}}
+# App egress boundary: no default route, no external name resolution, no outbound TCP
+[2026-12-14T17:21:56Z] exit=0 expected==0 ok :: C exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('app: default route present' if '00000000' in r else 'app: no default route');raise SystemExit(0 if '00000000' not in r else 1)
+[2026-12-14T17:21:56Z] exit=1 expected=!0 ok :: C exec -T app python -c import socket;socket.getaddrinfo('pypi.org',443)
+[2026-12-14T17:21:56Z] exit=1 expected=!0 ok :: C exec -T app python -c import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+# Database is not reachable from the host
+[2026-12-14T17:21:56Z] exit=1 expected=!0 ok :: published db 5432
+[2026-12-14T17:21:56Z] exit=1 expected=!0 ok :: published app 8000
+[2026-12-14T17:21:56Z] exit=1 expected=!0 ok :: timeout 5 bash -c exec 3<>/dev/tcp/127.0.0.1/5432
+### 50-serialised-migrations — started 2026-12-14T17:21:56Z
+# Two migration jobs started together; the second must wait for the advisory lock
+[2026-12-14T17:22:04Z] exit=0 expected==0 ok :: cat /home/runner/work/_temp/probe-scratch/mig-a.txt /home/runner/work/_temp/probe-scratch/mig-b.txt
+[2026-12-14T17:22:04Z] exit=0 expected==0 ok :: psql_q select app, name, count(*) from aegis.django_migrations group by app, name having count(*) > 1
+### 60-upgrade-release-2 — started 2026-12-14T17:22:04Z
+# Every update: stop writers, record, back up; migrate first; start the target only on success
+# Capture update record 'pre-r2' (1 -> 2 on aegis): stop writers, mark, record state, back up
+[2026-12-14T17:22:04Z] exit=0 expected==0 ok :: C --profile caddy stop app
+[2026-12-14T17:22:05Z] exit=0 expected==0 ok :: psql_q select count(*) as runtime_sessions from pg_stat_activity where usename = 'aegis_app' aegis
+[2026-12-14T17:22:05Z] exit=0 expected==0 ok :: psql_q INSERT INTO aegis_ops.update_marker (update_id) VALUES ('be20176f-4664-4dd0-b231-55bdcbe0ebc2') aegis
+schema_state exit=0
+pg_dump exit=0
+[2026-12-14T17:22:08Z] exit=0 expected==0 ok :: python3 - /home/runner/work/_temp/probe-scratch/records pre-r2 be20176f-4664-4dd0-b231-55bdcbe0ebc2 aegis sha256:0f969fdc0a1812d5482d65c1e388468fd38e26c069bea07877307c5d8f1fe738
+[2026-12-14T17:22:08Z] exit=0 expected==0 ok :: migrate_job 2 aegis
+[2026-12-14T17:22:10Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait
+[2026-12-14T17:22:16Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+[2026-12-14T17:22:16Z] exit=0 expected==0 ok :: psql_q select label from aegis.probeupgrade_tag order by id
+[2026-12-14T17:22:16Z] exit=0 expected==0 ok :: psql_q select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity order by 1
+# The new table is covered by the runtime role's default privileges
+[2026-12-14T17:22:16Z] exit=0 expected==0 ok :: app_manage 2 aegis role_check --as app
+### 70-failed-atomic-migration — started 2026-12-14T17:22:17Z
+# Capture update record 'pre-fail' (2 -> fail on aegis): stop writers, mark, record state, back up
+[2026-12-14T17:22:17Z] exit=0 expected==0 ok :: C --profile caddy stop app
+[2026-12-14T17:22:17Z] exit=0 expected==0 ok :: psql_q select count(*) as runtime_sessions from pg_stat_activity where usename = 'aegis_app' aegis
+[2026-12-14T17:22:18Z] exit=0 expected==0 ok :: psql_q INSERT INTO aegis_ops.update_marker (update_id) VALUES ('d0486f05-dcb7-4cb6-b7bc-7d25ee8a4bbc') aegis
+schema_state exit=0
+pg_dump exit=0
+[2026-12-14T17:22:21Z] exit=0 expected==0 ok :: python3 - /home/runner/work/_temp/probe-scratch/records pre-fail d0486f05-dcb7-4cb6-b7bc-7d25ee8a4bbc aegis sha256:0f969fdc0a1812d5482d65c1e388468fd38e26c069bea07877307c5d8f1fe738
+[2026-12-14T17:22:21Z] exit=1 expected=!0 ok :: migrate_job fail aegis
+[2026-12-14T17:22:23Z] exit=0 expected==0 ok :: psql_q select to_regclass('aegis.probefail_partial') is null as partial_table_absent, (select count(*) from aegis.probecore_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'probefail') as recorded
+# Failed-release readiness: not ready (pending migration)
+[2026-12-14T17:22:23Z] exit=1 expected=!0 ok :: client_get fail aegis /readyz
+# Release gate (target image, runtime role): expected PREVIOUS_EXACT
+[2026-12-14T17:22:24Z] exit=0 expected==0 ok :: gate update fail aegis pre-fail
+# Same-shape data divergence is detected: a row changed while writers were stopped -> RESTORE_REQUIRED
+[2026-12-14T17:22:25Z] exit=0 expected==0 ok :: psql_q UPDATE aegis.probecore_item SET name = name || '-x' WHERE name = 'synthetic-1'
+[2026-12-14T17:22:25Z] exit=3 expected==3 ok :: gate update fail aegis pre-fail
+[2026-12-14T17:22:27Z] exit=0 expected==0 ok :: psql_q UPDATE aegis.probecore_item SET name = 'synthetic-1' WHERE name = 'synthetic-1-x'
+[2026-12-14T17:22:27Z] exit=0 expected==0 ok :: gate update fail aegis pre-fail
+# Stale record on the same database: the previous update's record (pre-r2) is refused
+[2026-12-14T17:22:28Z] exit=4 expected==4 ok :: gate update 2 aegis pre-r2
+# Gate allowed the previous release: start release 2
+[2026-12-14T17:22:29Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait
+[2026-12-14T17:22:35Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+### 71-partially-applied-release — started 2026-12-14T17:22:35Z
+# Capture update record 'pre-partial' (2 -> partial on aegis): stop writers, mark, record state, back up
+[2026-12-14T17:22:35Z] exit=0 expected==0 ok :: C --profile caddy stop app
+[2026-12-14T17:22:35Z] exit=0 expected==0 ok :: psql_q select count(*) as runtime_sessions from pg_stat_activity where usename = 'aegis_app' aegis
+[2026-12-14T17:22:35Z] exit=0 expected==0 ok :: psql_q INSERT INTO aegis_ops.update_marker (update_id) VALUES ('3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8') aegis
+schema_state exit=0
+pg_dump exit=0
+[2026-12-14T17:22:39Z] exit=0 expected==0 ok :: python3 - /home/runner/work/_temp/probe-scratch/records pre-partial 3d0e2bba-4f30-48e8-a6de-ebe0e48edbb8 aegis sha256:0f969fdc0a1812d5482d65c1e388468fd38e26c069bea07877307c5d8f1fe738
+# probepartial.0001 (expand) commits, probepartial.0002 fails
+[2026-12-14T17:22:39Z] exit=1 expected=!0 ok :: migrate_job partial aegis
+[2026-12-14T17:22:40Z] exit=0 expected==0 ok :: psql_q select app || '.' || name from aegis.django_migrations where app = 'probepartial' order by 1
+[2026-12-14T17:22:40Z] exit=0 expected==0 ok :: psql_q select app || '.' || name || ' ' || left(sha256, 12) from aegis.aegis_migration_integrity where app = 'probepartial'
+[2026-12-14T17:22:41Z] exit=0 expected==0 ok :: psql_q select to_regclass('aegis.probepartial_event') is not null as expand_table_present, (select count(*) from aegis.probepartial_event) as backfilled_rows
+# Readiness: the failed release is not ready (0002 pending); the previous release would be (checked with writers still stopped)
+[2026-12-14T17:22:41Z] exit=1 expected=!0 ok :: client_get partial aegis /readyz
+[2026-12-14T17:22:42Z] exit=0 expected==0 ok :: client_get 2 aegis /readyz
+[2026-12-14T17:22:43Z] exit=0 expected==0 ok :: client_get 2 aegis /items
+# Release gate: expected PREVIOUS_COMPATIBLE (only an expand-safe migration, recorded tables unchanged)
+[2026-12-14T17:22:44Z] exit=0 expected==0 ok :: gate update partial aegis pre-partial
+# Recovery A, fresh restore of the verified backup into aegis_r1 (recovery gate before cutover)
+# Fresh restore of 'pre-partial' into aegis_r1: verify backup, restore, attest, recovery gate BEFORE cutover
+[2026-12-14T17:22:45Z] exit=0 expected==0 ok :: restore_to pre-partial aegis_r1
+[2026-12-14T17:22:46Z] exit=0 expected==0 ok :: gate recovery 2 aegis_r1 pre-partial
+# Recovery gate allowed cutover to aegis_r1
+[2026-12-14T17:22:47Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait
+[2026-12-14T17:22:53Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+[2026-12-14T17:22:53Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /items
+# Recovery B, resume on the retained database: corrected release, 0001 file unchanged, applies only 0002
+[2026-12-14T17:22:53Z] exit=0 expected==0 ok :: migrate_job partialfix aegis
+[2026-12-14T17:22:55Z] exit=0 expected==0 ok :: client_get partialfix aegis /readyz
+[2026-12-14T17:22:56Z] exit=0 expected==0 ok :: psql_q select (select count(*) from aegis.probepartial_event) as backfilled_rows
+### 72-non-atomic-release — started 2026-12-14T17:22:56Z
+# Live database is aegis_r1 (release 2). Non-atomic release: writers stay stopped (maintenance rule)
+# Capture update record 'pre-nonatomic' (2 -> nonatomic on aegis_r1): stop writers, mark, record state, back up
+[2026-12-14T17:22:56Z] exit=0 expected==0 ok :: C --profile caddy stop app
+[2026-12-14T17:22:56Z] exit=0 expected==0 ok :: psql_q select count(*) as runtime_sessions from pg_stat_activity where usename = 'aegis_app' aegis_r1
+[2026-12-14T17:22:56Z] exit=0 expected==0 ok :: psql_q INSERT INTO aegis_ops.update_marker (update_id) VALUES ('902980a4-82c7-4fe2-a068-07986b4dd8ce') aegis_r1
+schema_state exit=0
+pg_dump exit=0
+[2026-12-14T17:23:00Z] exit=0 expected==0 ok :: python3 - /home/runner/work/_temp/probe-scratch/records pre-nonatomic 902980a4-82c7-4fe2-a068-07986b4dd8ce aegis_r1 sha256:0f969fdc0a1812d5482d65c1e388468fd38e26c069bea07877307c5d8f1fe738
+[2026-12-14T17:23:00Z] exit=1 expected=!0 ok :: migrate_job nonatomic aegis_r1
+[2026-12-14T17:23:02Z] exit=0 expected==0 ok :: psql_q select count(*) as recorded from aegis.django_migrations where app = 'probenonatomic' aegis_r1
+[2026-12-14T17:23:02Z] exit=0 expected==0 ok :: psql_q select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'aegis' and table_name = 'probecore_item' aegis_r1
+# Migration records alone look clean: release 2's readiness check passes, but its read path fails
+[2026-12-14T17:23:02Z] exit=0 expected==0 ok :: client_get 2 aegis_r1 /readyz
+[2026-12-14T17:23:03Z] exit=1 expected=!0 ok :: client_get 2 aegis_r1 /items
+# Release gate: expected RESTORE_REQUIRED (shape change and non-atomic side effects)
+[2026-12-14T17:23:04Z] exit=3 expected==3 ok :: gate update nonatomic aegis_r1 pre-nonatomic
+# Fresh restore of 'pre-nonatomic' into aegis_r2: verify backup, restore, attest, recovery gate BEFORE cutover
+[2026-12-14T17:23:05Z] exit=0 expected==0 ok :: restore_to pre-nonatomic aegis_r2
+[2026-12-14T17:23:06Z] exit=0 expected==0 ok :: gate recovery 2 aegis_r2 pre-nonatomic
+# Recovery gate allowed cutover to aegis_r2
+[2026-12-14T17:23:07Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait
+[2026-12-14T17:23:13Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+[2026-12-14T17:23:13Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /items
+### 73-recovery-evidence-binding — started 2026-12-14T17:23:13Z
+# Live: release 2 on aegis_r2. Every case below must STOP (exit 4) or refuse before any cutover
+# Missing record
+[2026-12-14T17:23:13Z] exit=4 expected==4 ok :: gate update nonatomic aegis_r2 x /home/runner/work/_temp/probe-scratch/empty.json e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+# Record altered after capture (digest held by the installer no longer matches)
+[2026-12-14T17:23:14Z] exit=4 expected==4 ok :: gate update nonatomic aegis_r1 pre-nonatomic /home/runner/work/_temp/probe-scratch/tampered.json
+# Record from another installation (installation_id changed, digest recomputed)
+[2026-12-14T17:23:15Z] exit=4 expected==4 ok :: gate update nonatomic aegis_r1 pre-nonatomic /home/runner/work/_temp/probe-scratch/foreign.json a353123c574edd8979f9a0250e2ea6b3d51c8dd7bf1ab1ed7339bba6a0abd975
+# Wrong database: aegis_r1's record presented against aegis_r2 (same installation and update marker)
+[2026-12-14T17:23:16Z] exit=4 expected==4 ok :: gate update nonatomic aegis_r2 pre-nonatomic
+# Stale record presented against another database (two reasons expected)
+[2026-12-14T17:23:17Z] exit=4 expected==4 ok :: gate update partial aegis_r1 pre-partial
+# Artifact mismatch: record for release 'partial' checked by the image of release 'partialfix'
+[2026-12-14T17:23:18Z] exit=4 expected==4 ok :: gate update partialfix aegis pre-partial
+# Recovery mode against the updated database itself (not a fresh restore)
+[2026-12-14T17:23:19Z] exit=4 expected==4 ok :: gate recovery 2 aegis_r1 pre-nonatomic
+# Recovery mode on a restore without the installer's attestation
+[2026-12-14T17:23:20Z] exit=0 expected==0 ok :: psql_q CREATE DATABASE aegis_rx
+[2026-12-14T17:23:21Z] exit=0 expected==0 ok :: psql_q GRANT CONNECT ON DATABASE aegis_rx TO aegis_app
+pg_restore exit=0
+[2026-12-14T17:23:21Z] exit=4 expected==4 ok :: gate recovery 2 aegis_rx pre-nonatomic
+# Recovery mode on an attested restore whose data no longer matches the recovery point
+[2026-12-14T17:23:22Z] exit=0 expected==0 ok :: psql_q INSERT INTO aegis_ops.recovery (update_id, dump_sha256) SELECT update_id, 'e32f53b78a62956af65ed3665682b4595df82d0877c700eac81f92799f34af27' FROM aegis_ops.update_marker ORDER BY created_at DESC LIMIT 1 aegis_rx
+[2026-12-14T17:23:22Z] exit=0 expected==0 ok :: psql_q UPDATE aegis.probecore_item SET name = 'synthetic-9' WHERE name = 'synthetic-2' aegis_rx
+[2026-12-14T17:23:22Z] exit=4 expected==4 ok :: gate recovery 2 aegis_rx pre-nonatomic
+[2026-12-14T17:23:23Z] exit=0 expected==0 ok :: psql_q DROP DATABASE aegis_rx
+# Corrupted backup: the installer refuses before creating a database
+[2026-12-14T17:23:23Z] exit=1 expected=!0 ok :: restore_to corrupt aegis_rc
+[2026-12-14T17:23:23Z] exit=0 expected==0 ok :: psql_q select count(*) as aegis_rc_created from pg_database where datname = 'aegis_rc'
+# Live service unaffected
+[2026-12-14T17:23:23Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+### 80-existing-proxy-relay — started 2026-12-14T17:23:23Z
+# Relay mode: the operator's proxy is the public endpoint; Caddy admits only its client certificate
+[2026-12-14T17:23:23Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait --force-recreate proxy
+[2026-12-14T17:23:26Z] exit=0 expected==0 ok :: docker run -d --name aegisprobe-1797268875-2297-950dea82dc648504-operator-proxy --label aegisprobe.project=aegisprobe-1797268875-2297-950dea82dc648504 --network host --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:uid=101,gid=101 -v /home/runner/work/_temp/probe-scratch/operator-fixture:/fixture:ro --entrypoint nginx nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de -c /fixture/nginx.conf -g daemon off;
+[2026-12-14T17:23:28Z] exit=0 expected==0 ok :: docker logs aegisprobe-1797268875-2297-950dea82dc648504-operator-proxy
+# Through the operator proxy (nginx, TLS on 127.0.0.1:9443) with spoofed forwarding headers
+[2026-12-14T17:23:28Z] exit=0 expected==0 ok :: check_whoami /home/runner/work/_temp/probe-scratch/whoami-relay.txt
+[2026-12-14T17:23:28Z] exit=0 expected==0 ok :: curl -sS --noproxy * --cacert /home/runner/work/_temp/probe-scratch/certs/ca.pem --resolve aegis.test:9443:127.0.0.1 -w  http=%{http_code}\n https://aegis.test:9443/readyz
+# Denied: direct connection to the relay without a client certificate
+[2026-12-14T17:23:28Z] exit=56 expected=!0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+# Denied: client certificate from an untrusted CA
+[2026-12-14T17:23:28Z] exit=56 expected=!0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz --cert /home/runner/work/_temp/probe-scratch/rogue.pem --key /home/runner/work/_temp/probe-scratch/rogue.key
+# Even the trusted client cannot inject forwarding headers
+[2026-12-14T17:23:28Z] exit=0 expected==0 ok :: check_whoami /home/runner/work/_temp/probe-scratch/whoami-trusted-direct.txt
+# Trusted client with a foreign Host header
+[2026-12-14T17:23:28Z] exit=22 expected==22 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz --cert /home/runner/work/_temp/probe-scratch/opclient.pem --key /home/runner/work/_temp/probe-scratch/opclient.key -H Host: evil.test
+# App stays unpublished and without egress in relay mode
+[2026-12-14T17:23:28Z] exit=1 expected=!0 ok :: published app 8000
+[2026-12-14T17:23:28Z] exit=0 expected==0 ok :: C exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('app: default route present' if '00000000' in r else 'app: no default route');raise SystemExit(0 if '00000000' not in r else 1)
+[2026-12-14T17:23:29Z] exit=1 expected=!0 ok :: C exec -T app python -c import socket;socket.getaddrinfo('pypi.org',443)
+[2026-12-14T17:23:29Z] exit=1 expected=!0 ok :: C exec -T app python -c import socket;socket.create_connection(('1.1.1.1',443),timeout=5)
+[2026-12-14T17:23:29Z] exit=0 expected==0 ok :: docker rm -f aegisprobe-1797268875-2297-950dea82dc648504-operator-proxy
+### 85-integrated-proxy-internal-ca — started 2026-12-14T17:23:29Z
+[2026-12-14T17:23:29Z] exit=0 expected==0 ok :: C --profile caddy up -d --wait --force-recreate proxy
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: C --profile caddy cp proxy:/data/caddy/pki/authorities/local/root.crt /home/runner/work/_temp/probe-scratch/caddy-root.crt
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/caddy-root.crt /readyz
+### 86-acme-local-ca-fixture — started 2026-12-14T17:23:34Z
+# Issuer configuration per mode (offline caddy adapt): each mode names exactly one certificate source
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: python3 -c import json;d=json.load(open('/home/runner/work/_temp/probe-scratch/adapt-files.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);print('files', 'load_files' if t.get('certificates',{}).get('load_files') else '', [[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in p.get('issuers',[])] for p in pol])
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: python3 -c import json;d=json.load(open('/home/runner/work/_temp/probe-scratch/adapt-internal.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);print('internal', 'load_files' if t.get('certificates',{}).get('load_files') else '', [[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in p.get('issuers',[])] for p in pol])
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: python3 -c import json;d=json.load(open('/home/runner/work/_temp/probe-scratch/adapt-acme.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);print('acme', 'load_files' if t.get('certificates',{}).get('load_files') else '', [[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in p.get('issuers',[])] for p in pol])
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: python3 -c import json;d=json.load(open('/home/runner/work/_temp/probe-scratch/adapt-acme-private.json'));t=d.get('apps',{}).get('tls',{});pol=t.get('automation',{}).get('policies',[]);print('acme-private', 'load_files' if t.get('certificates',{}).get('load_files') else '', [[{k:v for k,v in i.items() if k in ('module','ca','email','trusted_roots_pem_files')} for i in p.get('issuers',[])] for p in pol])
+# Local ACME CA fixture on the ingress network (no public CA)
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: CA up -d acme-ca
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: openssl x509 -in /home/runner/work/_temp/probe-scratch/acme-root.pem -noout -subject -fingerprint -sha256
+[2026-12-14T17:23:34Z] exit=0 expected==0 ok :: CA --profile caddy up -d --wait --force-recreate proxy
+# ACME issuance observed: 1
+[2026-12-14T17:23:37Z] exit=0 expected==0 ok :: https_get /home/runner/work/_temp/probe-scratch/certs/acme-root.pem /readyz
+[2026-12-14T17:23:37Z] exit=0 expected==0 ok :: bash -c openssl s_client -connect 127.0.0.1:8443 -servername aegis.test -CAfile '/home/runner/work/_temp/probe-scratch/certs/acme-root.pem' -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName -dates
+[2026-12-14T17:23:37Z] exit=0 expected==0 ok :: bash -c docker compose -p 'aegisprobe-1797268875-2297-950dea82dc648504' --project-directory '/home/runner/work/_temp/probe-scratch/stack' -f '/home/runner/work/_temp/probe-scratch/stack/compose.yaml' logs proxy 2>&1 | grep -iE 'obtain|issu|challenge|acme|error' | cut -c1-500
+[2026-12-14T17:23:37Z] exit=0 expected==0 ok :: bash -c docker compose -p 'aegisprobe-1797268875-2297-950dea82dc648504' --project-directory '/home/runner/work/_temp/probe-scratch/stack' -f '/home/runner/work/_temp/probe-scratch/stack/compose.yaml' -f '/home/runner/work/_temp/probe-scratch/stack/compose.acme-fixture.yaml' logs acme-ca 2>&1 | cut -c1-500 | tail -40
+[2026-12-14T17:23:37Z] exit=0 expected==0 ok :: CA rm -sf acme-ca
+### 90-image-sbom-and-scan — started 2026-12-14T17:23:38Z
+docker save exit=0
+[2026-12-14T17:23:38Z] exit=0 expected==0 ok :: docker run --rm --network none -v /home/runner/work/_temp/probe-scratch:/work anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a docker-archive:/work/app-image.tar -o cyclonedx-json=/work/app-image.cdx.json -o syft-table=/work/app-image.syft.txt
+[2026-12-14T17:23:40Z] exit=0 expected==0 ok :: sha256sum /home/runner/work/_temp/probe-scratch/app-image.cdx.json
+[2026-12-14T17:23:40Z] exit=0 expected==0 ok :: python3 -c import json;d=json.load(open('/home/runner/work/_temp/probe-scratch/app-image.cdx.json'));c=d['components'];print(len(c),'components');[print(x.get('type'),x.get('name'),x.get('version'),x.get('purl','')[:90],[l.get('license',{}).get('id') or l.get('license',{}).get('name') or l.get('expression') for l in x.get('licenses',[])]) for x in c if x.get('name') in ('psycopg','psycopg-binary','django','gunicorn','libpq5','openssl','libssl3t64','libgssapi-krb5-2','libldap2','libsasl2-2','python')]
+# Vulnerability scan (Grype; downloads its vulnerability database)
+[2026-12-14T17:23:40Z] exit=0 expected==0 ok :: timeout 600 docker run --rm --network host -v /home/runner/work/_temp/probe-scratch:/work anchore/grype@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c sbom:/work/app-image.cdx.json -o json --file /work/grype.json
+[2026-12-14T17:24:31Z] exit=0 expected==0 ok :: python3 -c import json,collections;d=json.load(open('/home/runner/work/_temp/probe-scratch/grype.json'));m=d['matches'];db=d.get('descriptor',{}).get('db',{});print('db',json.dumps({k:db.get(k) for k in ('built','schemaVersion','status')}) if db else d.get('descriptor',{}).get('db'));print(len(m),'matches',dict(collections.Counter(x['vulnerability']['severity'] for x in m)));[print(x['vulnerability']['severity'],x['vulnerability']['id'],x['artifact']['name'],x['artifact']['version'],(x['vulnerability'].get('fix') or {}).get('state')) for x in sorted(m,key=lambda x:x['artifact']['name']) if x['vulnerability']['severity'] in ('Critical','High') or x['artifact']['name'] in ('libpq5','psycopg','django','gunicorn')]
+### 99-teardown — started 2026-12-14T17:24:31Z
+[2026-12-14T17:24:31Z] exit=0 expected=~ info :: docker rm -f aegisprobe-1797268875-2297-950dea82dc648504-operator-proxy
+[2026-12-14T17:24:31Z] exit=0 expected==0 ok :: CA --profile caddy down -v --remove-orphans
+[2026-12-14T17:24:32Z] exit=0 expected==0 ok :: docker image rm aegisprobe-app:aegisprobe-1797268875-2297-950dea82dc648504
+[2026-12-14T17:24:32Z] exit=0 expected==0 ok :: docker ps -aq --filter label=com.docker.compose.project=aegisprobe-1797268875-2297-950dea82dc648504
+[2026-12-14T17:24:32Z] exit=0 expected==0 ok :: docker volume ls -q --filter label=com.docker.compose.project=aegisprobe-1797268875-2297-950dea82dc648504
+done: logs in /home/runner/work/_temp/probe-logs
+all checked steps matched their expected exit status

@@ -1,0 +1,45 @@
+# DEV-085 (COORD-20261223-PO-013), 2026-12-23T23:26:28Z, Linux x86_64, Python 3.13.18, working tree on a300541
+$ python3 -I -B docs/architecture/wp-011-evidence/check_cases.py
+cases: 93/93 as expected
+trace AST-001: 34 cases
+trace AST-006: 26 cases
+trace AST-007: 7 cases
+trace AST-008: 11 cases
+trace AST-014: 29 cases
+trace SEC-013: 29 cases
+trace AST-009: 4 cases
+trace AST-010: 4 cases
+authorisation property: 1153 states, 36896 operations, 0 violations
+missing-versus-hidden property: 490 pairs, 0 violations
+scoped-registration property: 480 requests, 0 violations
+DETECTED mutation adopt_authorises (adopting or restoring an asset sets authorisation): LC-02: authorised expected False, got True
+DETECTED mutation keep_authorisation (leaving 'managed' keeps authorisation): LC-06: authorised expected False, got True
+DETECTED mutation group_authorise (group-scoped holders may authorise): LC-04: result expected 'permission-denied', got 'ok'
+DETECTED mutation rediscover_resets (rediscovery lifts an exclusion): LC-11: result expected 'known', got 'ok'
+DETECTED mutation register_overrides_state (registration silently adopts, restores or un-excludes): ID-21: result expected 'asset-discovered', got 'ok'
+DETECTED mutation fold_sharp_s (IDNA 2003 folding (ß -> ss) merges distinct names): ID-05: result expected 'ok', got 'duplicate'
+DETECTED mutation keep_root_dot (trailing root dot makes a second identity): ID-01: result expected 'ok', got 'empty-label'
+DETECTED mutation no_strip (outer whitespace is part of the name): ID-02: result expected 'duplicate', got 'invalid-label'
+DETECTED mutation drop_invisible (invisible characters are mapped away): ID-16: result expected 'invalid-label', got 'duplicate'
+DETECTED mutation allow_hyphen34 (hyphens in positions 3-4 accepted): ID-15: result expected 'invalid-label', got 'ok'
+DETECTED mutation ignore_namespace (namespace not part of the identity key): ID-18: result expected 'ok', got 'duplicate'
+DETECTED mutation scoped_registration (group managers register directly (DEC-063 path; refused by DEC-064)): ID-20: result expected 'permission-denied', got 'name-unavailable'
+DETECTED mutation membership_without_target_authority (membership added without authority over the group): GR-04: result expected 'permission-denied', got 'ok'
+DETECTED mutation tag_grants_view (a tag grants visibility): GR-06: visible expected {'mgr_b': False}, got {'mgr_b': True}
+DETECTED mutation responsible_grants_view (a responsible person gains visibility): RP-01: visible expected {'p_resp': False}, got {'p_resp': True}
+DETECTED mutation suggested_applies (suggested classifications drive applicability): CL-01: applicable expected [], got ['sending']
+DETECTED mutation ignore_conflicts (conflicting classifications confirmed): CL-03: result expected 'classification-conflict', got 'ok'
+DETECTED mutation merge_perspectives (observations of different perspectives merged): DP-01: observations expected {'resolver-1': ['192.0.2.10'], 'resolver-2': ['198.51.100.10']}, got {'any': ['192.0.2.10', '198.51.100.10']}
+DETECTED mutation no_mixed_confirmation (mixed-script registration without confirmation (W-3)): ID-25: result expected 'confirmation-required', got 'ok'
+DETECTED mutation token_authorise (a service token may authorise (W-6)): LC-20: result expected 'permission-denied', got 'ok'
+DETECTED mutation stale_authorise (authorisation without a fresh second factor (W-6)): LC-19: result expected 'reauthentication-required', got 'ok'
+DETECTED mutation list_frozen (archived and excluded shown in the default list (W-9)): LS-01: list expected {'mgr_a': ['A1'], 'mgr_a+frozen': ['A1', 'A2', 'A3']}, got {'mgr_a': ['A1', 'A2', 'A3'], 'mgr_a+frozen': ['A1', 'A2', 'A3']}
+DETECTED mutation leak_missing (a missing id answers differently from a hidden one (F-078)): NF-02: crashed with KeyError
+DETECTED mutation forbid_hidden (a hidden asset answers permission-denied, a missing one not-found (F-078)): GR-05: result expected 'not-found', got 'permission-denied'
+mutations: 24/24 detected
+property alone on adopt_authorises: 664 violations (('transition', 'A1', 'managed', 'admin') raised authorisation of A1)
+property alone on keep_authorisation: 1739 violations (('transition', 'A1', 'third-party', 'admin'): A1 authorised while third-party)
+scoped-registration alone on scoped_registration: 280 violations (mgr_a registers 'u.example' (absent, group None): ('group-required', None, None, (), None))
+missing-versus-hidden alone on leak_missing: 400 violations (transition by mgr_a on a hidden managed asset: ('not-found', None, None, (), None) differs from missing ('crash', 'KeyError'))
+missing-versus-hidden alone on forbid_hidden: 200 violations (transition by mgr_a on a hidden managed asset: ('permission-denied', None, None, (), None) differs from missing ('not-found', None, None, (), None))
+WP-011 case matrix check: PASS

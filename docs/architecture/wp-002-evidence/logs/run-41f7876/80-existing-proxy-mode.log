@@ -1,0 +1,65 @@
+### 80-existing-proxy-mode — started 2026-12-14T15:13:51Z
+# Switch to operator-proxy mode: no Caddy, app published on loopback only
+--- [2026-12-14T15:13:51Z] $ C --profile caddy stop proxy
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Stopping 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Stopped 
+--- exit=0
+--- [2026-12-14T15:13:51Z] $ C --profile caddy rm -f proxy proxy-init
+Going to remove aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1, aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Removing 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-init-1 Removed 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-proxy-1 Removed 
+--- exit=0
+--- [2026-12-14T15:13:51Z] $ CX up -d --wait
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Running 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_published Creating 
+ Network aegisprobe-1797261187-14630-d77bc07a45a9848d_published Created 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Recreate 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Recreated 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Starting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Started 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Waiting 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-migrate-1 Exited 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-db-1 Healthy 
+ Container aegisprobe-1797261187-14630-d77bc07a45a9848d-app-1 Healthy 
+--- exit=0
+--- [2026-12-14T15:13:57Z] $ CX ps -a --format {{.Service}} {{.State}} {{.Ports}}
+app running 127.0.0.1:18000->8000/tcp
+db running 5432/tcp
+migrate exited 
+--- exit=0
+# Existing-proxy mode: the published network gives the app a default route (egress is a WP-007 control)
+--- [2026-12-14T15:13:57Z] $ CX exec -T app python -c r=[l.split()[1] for l in open('/proc/net/route').read().splitlines()[1:]];print('default route present' if '00000000' in r else 'no default route')
+default route present
+--- exit=0
+# Request as an operator proxy would send it (TLS terminated upstream, header overwritten)
+--- [2026-12-14T15:13:57Z] $ ready -H Host: aegis.test -H X-Forwarded-Proto: https http://127.0.0.1:18000/readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0
+# Without the header the app sees plain HTTP (proxy must set it; see design section on trusted proxies)
+--- [2026-12-14T15:13:57Z] $ ready -H Host: aegis.test http://127.0.0.1:18000/readyz
+{"status": "ready", "secure_request": false} http=200
+--- exit=0
+# Unknown Host is rejected
+--- [2026-12-14T15:13:57Z] $ ready -H Host: evil.test http://127.0.0.1:18000/readyz
+
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Bad Request (400)</title>
+</head>
+<body>
+  <h1>Bad Request (400)</h1><p></p>
+</body>
+</html>
+ http=400
+--- exit=0

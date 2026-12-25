@@ -1,0 +1,17 @@
+# F-051 AFTER at 392da3b207f7c9d623d903842ae7b3e6bc843d0254b2797d7c50110971f1a019: the marker tests with the fix
+# command: uv run --locked --no-sync pytest -q -p no:cacheprovider identity_tests/test_totp_keyring.py identity_tests/test_sessions.py -k marker --ds=apidev.identity_settings -rA --tb=line
+ERROR    aegis.identity:signin.py:129 identity: key ring unavailable (active key marker is not ASCII)
+ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
+ERROR    aegis.identity:signin.py:129 identity: key ring unavailable (active key marker is not ASCII)
+ERROR    django.request:log.py:283 Service Unavailable: /api/v1/session/second_factor
+PASSED identity_tests/test_sessions.py::test_non_ascii_active_marker_fails_closed_without_consuming_a_code[totp]
+PASSED identity_tests/test_sessions.py::test_non_ascii_active_marker_fails_closed_without_consuming_a_code[recovery]
+PASSED identity_tests/test_totp_keyring.py::test_several_keys_need_an_active_marker
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[valid]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[missing]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[unknown]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[latin-1]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[utf-8]
+PASSED identity_tests/test_totp_keyring.py::test_active_marker_states[binary]
+PASSED identity_tests/test_totp_keyring.py::test_non_ascii_marker_on_a_single_key_ring_is_refused
+10 passed, 59 deselected in 2.59s

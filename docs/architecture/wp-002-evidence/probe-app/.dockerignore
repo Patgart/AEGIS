@@ -1,0 +1,3 @@
+# Keep caches out of the context; the Dockerfile copies an explicit file list anyway.
+**/__pycache__
+**/*.pyc

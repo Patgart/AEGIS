@@ -1,0 +1,44 @@
+# F-065 declaration tests (+ F-061 pending tests), working tree on 17a2af3, 2026-12-22T14:14:35Z; K1 env, disposable PostgreSQL 18, synthetic data
+identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[declared-oserror-declare-sync-False] PASSED [  3%]
+identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[staged-oserror-stage-True] PASSED [  6%]
+identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[xid-recorded-error-commit-True] PASSED [ 10%]
+identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[before-commit-error-commit-True] PASSED [ 13%]
+_ test_failed_declaration_is_reported_and_continued_once[declared-oserror-declare-sync-False] _
+F-065 declared/oserror: exit 4 at stage declare-sync, continued once, repeat no-op
+_ test_failed_declaration_is_reported_and_continued_once[staged-oserror-stage-True] _
+F-065 staged/oserror: exit 4 at stage stage, continued once, repeat no-op
+_ test_failed_declaration_is_reported_and_continued_once[xid-recorded-error-commit-True] _
+F-065 xid-recorded/error: exit 4 at stage commit, continued once, repeat no-op
+_ test_failed_declaration_is_reported_and_continued_once[before-commit-error-commit-True] _
+F-065 before-commit/error: exit 4 at stage commit, continued once, repeat no-op
+F-061 unreadable across processes: 3 x exit 5 at read-back, then 'outcome: reset kr1-e93500af1424e01f7dca9f87a14b782c activation confirmed'
+PASSED identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[declared-oserror-declare-sync-False]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[staged-oserror-stage-True]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[xid-recorded-error-commit-True]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_failed_declaration_is_reported_and_continued_once[before-commit-error-commit-True]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_killed_declaration_is_continued_once[declared-False]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_killed_declaration_is_continued_once[declared-True]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_killed_declaration_is_continued_once[declared-synced-False]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_killed_declaration_is_continued_once[staged-False]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_killed_declaration_is_continued_once[before-commit-False]
+PASSED identity_tests/test_keyring_reset_declaration.py::test_repeat_after_the_replacement_committed_only_resumes_it
+PASSED identity_tests/test_keyring_reset_declaration.py::test_both_records_or_a_restored_declared_ring_are_refused
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[1\n-1]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[123\n-123]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[18446744073709551615\n-18446744073709551615]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[123-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[123\n\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[123\r\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[0123\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[0\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[ 123\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[+123\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[18446744073709551616\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[123456789012345678901\n-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_only_the_exact_writer_record_is_an_id[123\n111111111111111111111111111111-None]
+PASSED identity_tests/test_keyring_reset_pending.py::test_unreadable_ring_stays_pending_across_processes_then_confirms
+PASSED identity_tests/test_keyring_reset_pending.py::test_declared_loss_is_the_only_way_to_a_new_reset
+PASSED identity_tests/test_keyring_reset_pending.py::test_declaration_without_a_pending_activation_changes_nothing
+============================= 29 passed in 27.30s ==============================

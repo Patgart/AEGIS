@@ -1,0 +1,23 @@
+design round 1: [('already-enrolled', 6), ('enrolled', 1), ('invalid-token', 9)] admins=1 completions=1 PASS
+design round 2: [('already-enrolled', 7), ('enrolled', 1), ('invalid-token', 8)] admins=1 completions=1 PASS
+design round 3: [('enrolled', 1), ('invalid-token', 15)] admins=1 completions=1 PASS
+design round 4: [('enrolled', 1), ('invalid-token', 15)] admins=1 completions=1 PASS
+design round 5: [('already-enrolled', 10), ('enrolled', 1), ('invalid-token', 5)] admins=1 completions=1 PASS
+design round 6: [('already-enrolled', 15), ('enrolled', 1)] admins=1 completions=1 PASS
+design round 7: [('already-enrolled', 1), ('enrolled', 1), ('invalid-token', 14)] admins=1 completions=1 PASS
+design round 8: [('already-enrolled', 1), ('enrolled', 1), ('invalid-token', 14)] admins=1 completions=1 PASS
+design round 9: [('already-enrolled', 15), ('enrolled', 1)] admins=1 completions=1 PASS
+design round 10: [('already-enrolled', 15), ('enrolled', 1)] admins=1 completions=1 PASS
+design round 11: [('already-enrolled', 2), ('enrolled', 1), ('invalid-token', 13)] admins=1 completions=1 PASS
+design round 12: [('enrolled', 1), ('invalid-token', 15)] admins=1 completions=1 PASS
+design round 13: [('already-enrolled', 13), ('enrolled', 1), ('invalid-token', 2)] admins=1 completions=1 PASS
+design round 14: [('already-enrolled', 1), ('enrolled', 1), ('invalid-token', 14)] admins=1 completions=1 PASS
+design round 15: [('already-enrolled', 15), ('enrolled', 1)] admins=1 completions=1 PASS
+design round 16: [('already-enrolled', 5), ('enrolled', 1), ('invalid-token', 10)] admins=1 completions=1 PASS
+design round 17: [('already-enrolled', 2), ('enrolled', 1), ('invalid-token', 13)] admins=1 completions=1 PASS
+design round 18: [('already-enrolled', 1), ('enrolled', 1), ('invalid-token', 14)] admins=1 completions=1 PASS
+design round 19: [('already-enrolled', 2), ('enrolled', 1), ('invalid-token', 13)] admins=1 completions=1 PASS
+design round 20: [('already-enrolled', 1), ('enrolled', 1), ('invalid-token', 14)] admins=1 completions=1 PASS
+naive control: [('enrolled', 16)] admins=16 PASS (race reproduced)
+sequential: first=enrolled replay=invalid-token wrong=invalid-token PASS
+enrolment race probe: PASS

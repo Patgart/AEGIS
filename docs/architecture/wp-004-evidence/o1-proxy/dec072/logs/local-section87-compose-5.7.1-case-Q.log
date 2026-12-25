@@ -1,0 +1,343 @@
+# Q (F-091 / DEC-072, COORD-20261225-PO-002): an edge replacement by aegisctl (its own edge network, Docker's layout under f2pre, replaced at the update to fedge) with a container of another owner joining at a paused moment: right after the ownership check (the PO-001 timing), between stop and container removal, and just before the network removal. Each is refused without stopping, removing or disconnecting the newcomer (same ID, state, start time, network and container-local data); the update stays at finalizing (DEC-070) and resolve completes after the owner removed the container
+--- [2026-12-25T09:28:37Z] $ cq init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers <work>/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8454 --project lt87edgeq --ipv4-edge 10.174.108.0/24
+[aegisctl 2026-12-25T09:28:37Z] initialised <work>/home-edgeq; add the certificate source to <work>/home-edgeq/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:28:37Z] $ cq release-add /tmp/fx3/f2pre
+[aegisctl 2026-12-25T09:28:37Z] staged app image archive verified; loading it
+[aegisctl 2026-12-25T09:28:37Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:28:39Z] release f2 verified from staged copies: signature, image sha256:edea098535f7, bundle, artifact
+[aegisctl 2026-12-25T09:28:39Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-25T09:28:39Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-25T09:28:39Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:28:39Z] $ cq install f2
+[aegisctl 2026-12-25T09:28:39Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:28:39Z] install preflight: release f2 has no edge plan (bundle from before PO-006); started as released
+[aegisctl 2026-12-25T09:28:40Z] network lt87edgeq_backend (b28ae0c43532) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-25T09:28:40Z] network lt87edgeq_edge (34b73e8f62dd) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-25T09:28:40Z] network lt87edgeq_ingress (c83da3e07e90) created by aegisctl and recorded for this installation
+ Volume lt87edgeq_dbdata Creating 
+ Volume lt87edgeq_dbdata Created 
+ Container lt87edgeq-db-1 Creating 
+ Container lt87edgeq-db-1 Created 
+ Container lt87edgeq-db-1 Starting 
+ Container lt87edgeq-db-1 Started 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:28:43Z] database ready; running the locked migration job
+ Container lt87edgeq-db-1 Running 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+ Container lt87edgeq-migrate-run-9f67726d6493 Creating 
+ Container lt87edgeq-migrate-run-9f67726d6493 Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_core
+Running migrations:
+  Applying fx_core.0001_initial... OK
+integrity recorded fx_core.0001_initial 2a2ac284c3e7
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_upgrade
+Running migrations:
+  Applying fx_upgrade.0001_initial... OK
+integrity recorded fx_upgrade.0001_initial 91de490faa88
+migration lock released
+[aegisctl 2026-12-25T09:28:45Z] start: release f2 has no edge plan (bundle from before PO-006); started as released
+ Container lt87edgeq-db-1 Running 
+ Volume lt87edgeq_caddydata Creating 
+ Volume lt87edgeq_caddyconfig Creating 
+ Container lt87edgeq-app-1 Creating 
+ Volume lt87edgeq_caddydata Created 
+ Volume lt87edgeq_caddyconfig Created 
+ Container lt87edgeq-proxy-init-1 Creating 
+ Container lt87edgeq-proxy-init-1 Created 
+ Container lt87edgeq-app-1 Created 
+ Container lt87edgeq-proxy-1 Creating 
+ Container lt87edgeq-proxy-1 Created 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Starting 
+ Container lt87edgeq-db-1 Healthy 
+ Container lt87edgeq-app-1 Starting 
+ Container lt87edgeq-proxy-init-1 Started 
+ Container lt87edgeq-proxy-init-1 Waiting 
+ Container lt87edgeq-app-1 Started 
+ Container lt87edgeq-app-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Exited 
+ Container lt87edgeq-app-1 Healthy 
+ Container lt87edgeq-proxy-1 Starting 
+ Container lt87edgeq-proxy-1 Started 
+ Container lt87edgeq-proxy-init-1 Waiting 
+ Container lt87edgeq-proxy-1 Waiting 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-app-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Exited 
+ Container lt87edgeq-app-1 Healthy 
+ Container lt87edgeq-proxy-1 Healthy 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:28:50Z] installed release f2
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:28:50Z] $ net_records <work>/home-edgeq created created created
+backend b28ae0c43532 created 
+edge 34b73e8f62dd created 
+ingress c83da3e07e90 created 
+pending: [] unverified: []
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:28:50Z] $ cq release-add /tmp/fx3/fedge
+[aegisctl 2026-12-25T09:28:50Z] staged app image archive verified; loading it
+[aegisctl 2026-12-25T09:28:50Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-25T09:28:52Z] release fedge verified from staged copies: signature, image sha256:4e80cb9cdafb, bundle, artifact
+[aegisctl 2026-12-25T09:28:52Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-25T09:28:52Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-25T09:28:52Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+# Q1: running newcomer right after the ownership check (PO-001 timing): refused before any stop; the update stays at finalizing
+--- [2026-12-25T09:28:52Z] $ q_paused edge-replace-checked q_join_running update fedge
+aegisctl paused at edge-replace-checked (state T)
+76242d4687b86c53b621a46ab90afa1aaa6d421e2f7356fb9faa4efe1d9c6f88
+joined: 76242d4687b86c53b621a46ab90afa1aaa6d421e2f7356fb9faa4efe1d9c6f88 running 2026-12-25T09:29:04.334598709Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+[aegisctl 2026-12-25T09:28:52Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:28:52Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-25T09:28:53Z] update preflight: effective edge plan verified (Caddy at 10.174.108.2; client trust none)
+[aegisctl 2026-12-25T09:28:53Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079: stopping-writers
+ Container lt87edgeq-app-1 Stopping 
+ Container lt87edgeq-app-1 Stopped 
+[aegisctl 2026-12-25T09:28:54Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079: capturing
+[aegisctl 2026-12-25T09:28:56Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079: captured
+[aegisctl 2026-12-25T09:28:56Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079: migrating
+ Container lt87edgeq-db-1 Recreate 
+ Container lt87edgeq-db-1 Recreated 
+ Container lt87edgeq-db-1 Starting 
+ Container lt87edgeq-db-1 Started 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+ Container lt87edgeq-migrate-run-c391217dbcfc Creating 
+ Container lt87edgeq-migrate-run-c391217dbcfc Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-25T09:29:01Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079: finalizing
+[aegisctl 2026-12-25T09:29:01Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:01Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edgeq-db-1 Running 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:29:03Z] start: effective edge plan verified (Caddy at 10.174.108.2; client trust none)
+[aegisctl 2026-12-25T09:29:04Z] TEST FAULT: stop at edge-replace-checked
+[aegisctl 2026-12-25T09:29:06Z] REFUSED: compose up: edge network lt87edgeq_edge (34b73e8f62dd) changed before stopping: container(s) 76242d4687b8 joined it. nothing was stopped or removed; no other container was stopped, removed or disconnected, and the record was kept. Find out who owns the container(s); once they are gone run the command again (see the operator guide, network reconciliation)
+--- exit=5 expected==5 ok
+--- [2026-12-25T09:29:06Z] $ expect_in_log edge network lt87edgeq_edge \(34b73e8f62dd\) changed before stopping: container\(s\) [0-9a-f]{12} joined it. nothing was stopped or removed
+found: edge network lt87edgeq_edge \(34b73e8f62dd\) changed before stopping: container\(s\) [0-9a-f]{12} joined it. nothing was stopped or removed
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:06Z] $ q_untouched
+now:    76242d4687b86c53b621a46ab90afa1aaa6d421e2f7356fb9faa4efe1d9c6f88 running 2026-12-25T09:29:04.334598709Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+before: 76242d4687b86c53b621a46ab90afa1aaa6d421e2f7356fb9faa4efe1d9c6f88 running 2026-12-25T09:29:04.334598709Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+newcomer untouched: same ID, status, start time, network and data
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:06Z] $ q_no_command
+state-changing docker calls:
+no call named the newcomer
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:06Z] $ bash -c [ 'finalizing' = finalizing ] && [ '34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870' = '34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870' ] && echo 'journal finalizing; edge record kept'
+journal finalizing; edge record kept
+--- exit=0 expected==0 ok
+# Q2: retry while the newcomer is there: refused by the ownership check, nothing changed
+--- [2026-12-25T09:29:06Z] $ cq resolve
+[aegisctl 2026-12-25T09:29:06Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:07Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:07Z] REFUSED: compose up: Docker network lt87edgeq_edge (34b73e8f62dd) cannot be attributed to this installation: 1 container(s) outside this installation use it (lt87edgeq-intruder). Nothing was changed; see the operator guide, network ownership
+--- exit=5 expected==5 ok
+--- [2026-12-25T09:29:07Z] $ expect_in_log container\(s\) outside this installation use it \(lt87edgeq-intruder\)
+found: container\(s\) outside this installation use it \(lt87edgeq-intruder\)
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:07Z] $ q_untouched
+now:    76242d4687b86c53b621a46ab90afa1aaa6d421e2f7356fb9faa4efe1d9c6f88 running 2026-12-25T09:29:04.334598709Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+before: 76242d4687b86c53b621a46ab90afa1aaa6d421e2f7356fb9faa4efe1d9c6f88 running 2026-12-25T09:29:04.334598709Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+newcomer untouched: same ID, status, start time, network and data
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:08Z] $ docker rm -f lt87edgeq-intruder
+lt87edgeq-intruder
+--- exit=0 expected==0 ok
+# Q3: a created (not running) newcomer between stop and container removal: refused; this installation's verified containers stopped, none removed
+--- [2026-12-25T09:29:08Z] $ q_paused edge-replace-stopped q_join_stopped resolve
+aegisctl paused at edge-replace-stopped (state T)
+joined (created, not running): 29593024492c06731d452fd7624dac9fb5908506dc76c14a7fa0717dfac017ee created 0001-01-01T00:00:00Z  data=kept
+[aegisctl 2026-12-25T09:29:08Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:08Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edgeq-db-1 Running 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:29:10Z] start: effective edge plan verified (Caddy at 10.174.108.2; client trust none)
+[aegisctl 2026-12-25T09:29:11Z] TEST FAULT: stop at edge-replace-stopped
+[aegisctl 2026-12-25T09:29:11Z] REFUSED: compose up: edge network lt87edgeq_edge (34b73e8f62dd) changed before removing containers: container(s) 29593024492c joined it. this installation's verified containers were stopped, none removed; no other container was stopped, removed or disconnected, and the record was kept. Find out who owns the container(s); once they are gone run the command again (see the operator guide, network reconciliation)
+--- exit=5 expected==5 ok
+--- [2026-12-25T09:29:11Z] $ expect_in_log changed before removing containers: container\(s\) [0-9a-f]{12} joined it. this installation's verified containers were stopped, none removed
+found: changed before removing containers: container\(s\) [0-9a-f]{12} joined it. this installation's verified containers were stopped, none removed
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:11Z] $ q_untouched
+now:    29593024492c06731d452fd7624dac9fb5908506dc76c14a7fa0717dfac017ee created 0001-01-01T00:00:00Z  data=kept
+before: 29593024492c06731d452fd7624dac9fb5908506dc76c14a7fa0717dfac017ee created 0001-01-01T00:00:00Z  data=kept
+newcomer untouched: same ID, status, start time, network and data
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:11Z] $ q_no_command
+state-changing docker calls:
+  docker stop 239d64460387c32246e38733488805800acec99e749aebd9fd0da0be7f47bdb3
+no call named the newcomer
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:11Z] $ docker rm lt87edgeq-intruder
+lt87edgeq-intruder
+--- exit=0 expected==0 ok
+# Q4: running newcomer just before the network removal: Docker refuses the removal; reported, record kept, newcomer untouched
+--- [2026-12-25T09:29:11Z] $ q_paused edge-replace-before-network-rm q_join_running resolve
+aegisctl paused at edge-replace-before-network-rm (state T)
+cde2929fc5a8ad81eb55143f7c922c6760fa1882163477ef0d54e2f4d537d922
+joined: cde2929fc5a8ad81eb55143f7c922c6760fa1882163477ef0d54e2f4d537d922 running 2026-12-25T09:29:15.405226515Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+[aegisctl 2026-12-25T09:29:12Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:12Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edgeq-db-1 Running 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:29:14Z] start: effective edge plan verified (Caddy at 10.174.108.2; client trust none)
+[aegisctl 2026-12-25T09:29:15Z] TEST FAULT: stop at edge-replace-before-network-rm
+[aegisctl 2026-12-25T09:29:17Z] REFUSED: compose up: Docker refused to remove edge network lt87edgeq_edge (34b73e8f62dd): Error response from daemon: error while removing network: network lt87edgeq_edge has active endpoints (name:"lt87edgeq-intruder" id:"e5777bf2efe8")
+exit status 1. This installation's 2 verified container(s) were removed; no other container was stopped, removed or disconnected, and the record was kept. A container may have joined at the last moment: find out who owns it; once it is gone run the command again (see the operator guide, network reconciliation)
+--- exit=5 expected==5 ok
+--- [2026-12-25T09:29:17Z] $ expect_in_log Docker refused to remove edge network lt87edgeq_edge \(34b73e8f62dd\)
+found: Docker refused to remove edge network lt87edgeq_edge \(34b73e8f62dd\)
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:17Z] $ q_untouched
+now:    cde2929fc5a8ad81eb55143f7c922c6760fa1882163477ef0d54e2f4d537d922 running 2026-12-25T09:29:15.405226515Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+before: cde2929fc5a8ad81eb55143f7c922c6760fa1882163477ef0d54e2f4d537d922 running 2026-12-25T09:29:15.405226515Z 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870 data=kept
+newcomer untouched: same ID, status, start time, network and data
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:17Z] $ q_no_command
+state-changing docker calls:
+  docker rm 239d64460387c32246e38733488805800acec99e749aebd9fd0da0be7f47bdb3 e8274c3182a36f0db49e8d3060e5f2718ea0e447fd0f0e21a3c76edbba6234c5
+  docker network rm 34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870
+no call named the newcomer
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:17Z] $ bash -c [ "$(docker network inspect 'lt87edgeq_edge' --format '{{.Id}}')" = '34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870' ] && [ '34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870' = '34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870' ] && [ 'finalizing' = finalizing ] && echo 'network and record kept; journal finalizing'
+network and record kept; journal finalizing
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:17Z] $ docker rm -f lt87edgeq-intruder
+lt87edgeq-intruder
+--- exit=0 expected==0 ok
+# Q5: after the owner removed the newcomer, resolve completes the replacement and the update
+--- [2026-12-25T09:29:17Z] $ cq resolve
+[aegisctl 2026-12-25T09:29:18Z] WARNING: release f2 is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:18Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edgeq-db-1 Running 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:29:20Z] start: effective edge plan verified (Caddy at 10.174.108.2; client trust none)
+[aegisctl 2026-12-25T09:29:21Z] edge network lt87edgeq_edge (34b73e8f62dd) removed with 0 verified container(s) of this installation: the release declares another layout (subnets, gateways or ranges differ from the plan); it is created as planned
+[aegisctl 2026-12-25T09:29:21Z] network lt87edgeq_edge (f203201ee868) created by aegisctl and recorded for this installation
+ Container lt87edgeq-db-1 Running 
+ Container lt87edgeq-app-1 Creating 
+ Container lt87edgeq-app-1 Created 
+ Container lt87edgeq-proxy-1 Creating 
+ Container lt87edgeq-proxy-1 Created 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Starting 
+ Container lt87edgeq-db-1 Healthy 
+ Container lt87edgeq-app-1 Starting 
+ Container lt87edgeq-proxy-init-1 Started 
+ Container lt87edgeq-proxy-init-1 Waiting 
+ Container lt87edgeq-app-1 Started 
+ Container lt87edgeq-app-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Exited 
+ Container lt87edgeq-app-1 Healthy 
+ Container lt87edgeq-proxy-1 Starting 
+ Container lt87edgeq-proxy-1 Started 
+ Container lt87edgeq-db-1 Waiting 
+ Container lt87edgeq-app-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Waiting 
+ Container lt87edgeq-proxy-1 Waiting 
+ Container lt87edgeq-proxy-init-1 Exited 
+ Container lt87edgeq-proxy-1 Healthy 
+ Container lt87edgeq-app-1 Healthy 
+ Container lt87edgeq-db-1 Healthy 
+[aegisctl 2026-12-25T09:29:26Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-25T09:29:26Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079: closed
+[aegisctl 2026-12-25T09:29:26Z] update 90e1aa2e-f9de-49bd-a9d9-9d885b523079 finalized: completed; release fedge on database aegis running
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:26Z] $ expect_in_log edge network lt87edgeq_edge \(34b73e8f62dd\) removed with [0-9]+ verified container\(s\) of this installation
+found: edge network lt87edgeq_edge \(34b73e8f62dd\) removed with [0-9]+ verified container\(s\) of this installation
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:26Z] $ bash -c test ! -e '<work>/home-edgeq/state/journal.json' && [ "$(docker network inspect 'lt87edgeq_edge' --format '{{.Id}}')" != '34b73e8f62dd496034df6dfabeb378ebf66d6c34949758240ad1610c4f90b870' ] && echo 'journal closed; new edge network'
+journal closed; new edge network
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:26Z] $ net_records <work>/home-edgeq created created created
+backend b28ae0c43532 created 
+edge f203201ee868 created 
+ingress c83da3e07e90 created 
+pending: [] unverified: []
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:26Z] $ cq proxy-check
+[aegisctl 2026-12-25T09:29:26Z] WARNING: release fedge is a development build (test artifact)
+[aegisctl 2026-12-25T09:29:27Z] proxy-check: effective edge plan verified (Caddy at 10.174.108.2; client trust none)
+{
+ "network": "lt87edgeq_edge",
+ "ipam": [
+  {
+   "subnet": "10.174.108.0/24",
+   "ip_range": "10.174.108.128/25",
+   "gateway": "10.174.108.1"
+  }
+ ],
+ "proxy": {
+  "ipv4_address": "10.174.108.2"
+ },
+ "app": {
+  "AEGIS_PROXY_PEERS": "10.174.108.2",
+  "AEGIS_PROXY_EDGE_SUBNETS": "10.174.108.0/24"
+ },
+ "client_trust": "none",
+ "relay_ranges": [],
+ "live_problems": []
+}
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:28Z] $ expect_in_log "live_problems": \[\]
+found: "live_problems": \[\]
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:28Z] $ qget /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:28Z] $ bash -c [ "$(curl -sS --noproxy '*' --cacert '<work>/scratch/server-ca.pem' --resolve 'aegis.test:8454:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:8454/api/v1/session')" = 404 ] && echo 'PASS protected path still 404'
+PASS protected path still 404
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:28Z] $ cq stop --all
+[aegisctl 2026-12-25T09:29:28Z] WARNING: release fedge is a development build (test artifact)
+ Container lt87edgeq-proxy-1 Stopping 
+ Container lt87edgeq-proxy-1 Stopped 
+ Container lt87edgeq-app-1 Stopping 
+ Container lt87edgeq-app-1 Stopped 
+ Container lt87edgeq-db-1 Stopping 
+ Container lt87edgeq-db-1 Stopped 
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:29Z] $ DC <work>/home-edgeq lt87edgeq fedge aegis --profile jobs down -v --remove-orphans
+ Container lt87edgeq-proxy-1 Stopping 
+ Container lt87edgeq-proxy-1 Stopped 
+ Container lt87edgeq-proxy-1 Removing 
+ Container lt87edgeq-proxy-1 Removed 
+ Container lt87edgeq-app-1 Stopping 
+ Container lt87edgeq-proxy-init-1 Stopping 
+ Container lt87edgeq-proxy-init-1 Stopped 
+ Container lt87edgeq-proxy-init-1 Removing 
+ Container lt87edgeq-app-1 Stopped 
+ Container lt87edgeq-app-1 Removing 
+ Container lt87edgeq-app-1 Removed 
+ Container lt87edgeq-db-1 Stopping 
+ Container lt87edgeq-db-1 Stopped 
+ Container lt87edgeq-db-1 Removing 
+ Container lt87edgeq-proxy-init-1 Removed 
+ Container lt87edgeq-db-1 Removed 
+ Volume lt87edgeq_caddyconfig Removing 
+ Volume lt87edgeq_dbdata Removing 
+ Volume lt87edgeq_caddydata Removing 
+ Volume lt87edgeq_caddyconfig Removed 
+ Volume lt87edgeq_dbdata Removed 
+ Volume lt87edgeq_caddydata Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-25T09:29:29Z] $ net_rm <work>/home-edgeq
+b28ae0c4353274366df765d10a0548728db6d42ae335bd23d8d7ca17fb46062d
+f203201ee868b2f3bdd401c8a7adb78d81325ed8214da566c2db0b35c5ec6d9d

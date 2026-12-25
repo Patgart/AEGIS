@@ -1,0 +1,221 @@
+### 30-database-principals — started 2026-12-20T11:32:47Z
+--- [2026-12-20T11:32:47Z] $ psql_q select rolname, rolsuper, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolinherit, (select count(*) from pg_auth_members m where m.member = r.oid) as memberships, rolconfig from pg_roles r where rolname like 'aegis%' order by 1
+aegis_app|f|f|f|t|f|f|f|0|{search_path=aegis}
+aegis_bootstrap|t|t|t|t|t|t|t|0|
+aegis_migrator|f|f|f|t|f|f|f|0|{search_path=aegis}
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:47Z] $ psql_q select datname, pg_get_userbyid(datdba), datacl from pg_database where datname like 'aegis%'
+aegis|aegis_bootstrap|{aegis_bootstrap=CTc/aegis_bootstrap,aegis_migrator=c/aegis_bootstrap,aegis_app=c/aegis_bootstrap}
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:47Z] $ psql_q select nspname, pg_get_userbyid(nspowner), nspacl from pg_namespace where nspname in ('aegis', 'aegis_ops', 'public') order by 1
+aegis|aegis_migrator|{aegis_migrator=UC/aegis_migrator,aegis_app=U/aegis_migrator}
+aegis_ops|aegis_bootstrap|{aegis_bootstrap=UC/aegis_bootstrap,aegis_app=U/aegis_bootstrap}
+public|pg_database_owner|{pg_database_owner=UC/pg_database_owner}
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:47Z] $ psql_q select line_number, type, database, user_name, address, auth_method from pg_hba_file_rules order by line_number
+2|local|{all}|{all}||trust
+3|host|{all}|{aegis_migrator,aegis_app}|samenet|scram-sha-256
+4|host|{all}|{all}|all|reject
+--- exit=0 expected==0 ok
+# Each service holds only its own database credential
+--- [2026-12-20T11:32:47Z] $ D f2 aegis exec -T app ls /run/secrets
+aegis_secret_key
+db_app_password
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:47Z] $ D f2 aegis --profile jobs run --rm -T --no-deps migrate ls /run/secrets
+aegis_secret_key
+db_migrator_password
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:47Z] $ D f2 aegis exec -T db ls /run/secrets
+db_app_verifier
+db_bootstrap_password
+db_migrator_verifier
+--- exit=0 expected==0 ok
+# Runtime and migration principals: privilege matrices
+--- [2026-12-20T11:32:47Z] $ manage_rt f2 aegis role_check --as app --table fx_core_item
+principal user=aegis_app session=aegis_app schema=aegis
+role flags superuser=False createrole=False createdb=False replication=False bypassrls=False memberships=0
+PASS read migration history: expected ALLOWED, observed ALLOWED (00000)
+PASS write migration history: expected DENIED, observed DENIED (42501 permission denied for table django_migrations)
+PASS write migration integrity: expected DENIED, observed DENIED (42501 permission denied for table aegis_migration_integrity)
+PASS read installer records: expected ALLOWED, observed ALLOWED (00000)
+PASS write installer update marker: expected DENIED, observed DENIED (42501 permission denied for table update_marker)
+PASS close installer update marker: expected DENIED, observed DENIED (42501 permission denied for table update_marker)
+PASS write installer recovery attestation: expected DENIED, observed DENIED (42501 permission denied for table recovery)
+PASS create table in app schema: expected DENIED, observed DENIED (42501 permission denied for schema aegis)
+PASS create table in public: expected DENIED, observed DENIED (42501 permission denied for schema public)
+PASS create table in installer schema: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS create schema: expected DENIED, observed DENIED (42501 permission denied for database aegis)
+PASS create temporary table: expected DENIED, observed DENIED (42501 permission denied to create temporary tables in database "aegis")
+PASS create role: expected DENIED, observed DENIED (42501 permission denied to create role)
+PASS assume migrator role: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_migrator")
+PASS assume runtime role: expected ALLOWED, observed ALLOWED (00000)
+PASS assume bootstrap superuser: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_bootstrap")
+PASS assume pg_read_server_files: expected DENIED, observed DENIED (42501 permission denied to set role "pg_read_server_files")
+PASS read server file: expected DENIED, observed DENIED (42501 permission denied for function pg_read_file)
+PASS run server program: expected DENIED, observed DENIED (42501 permission denied to COPY to or from an external program)
+PASS create untrusted extension: expected DENIED, observed DENIED (42501 permission denied to create extension "dblink")
+PASS alter system: expected DENIED, observed DENIED (42501 permission denied to set parameter "work_mem")
+PASS create database: expected DENIED, observed DENIED (42501 permission denied to create database)
+PASS select application table: expected ALLOWED, observed ALLOWED (00000)
+PASS delete application rows: expected ALLOWED, observed ALLOWED (00000)
+PASS truncate application table: expected DENIED, observed DENIED (42501 permission denied for table fx_core_item)
+PASS alter application table: expected DENIED, observed DENIED (42501 must be owner of table fx_core_item)
+PASS create index: expected DENIED, observed DENIED (42501 must be owner of table fx_core_item)
+PASS drop application table: expected DENIED, observed DENIED (42501 must be owner of table fx_core_item)
+role_check app: PASS 28/28
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:48Z] $ D f2 aegis --profile jobs run --rm -T --no-deps migrate python /app/manage.py role_check --as migrator --table fx_core_item
+principal user=aegis_migrator session=aegis_migrator schema=aegis
+role flags superuser=False createrole=False createdb=False replication=False bypassrls=False memberships=0
+PASS read migration history: expected ALLOWED, observed ALLOWED (00000)
+PASS write migration history: expected ALLOWED, observed ALLOWED (00000)
+PASS write migration integrity: expected ALLOWED, observed ALLOWED (00000)
+PASS read installer records: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS write installer update marker: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS close installer update marker: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS write installer recovery attestation: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS create table in app schema: expected ALLOWED, observed ALLOWED (00000)
+PASS create table in public: expected DENIED, observed DENIED (42501 permission denied for schema public)
+PASS create table in installer schema: expected DENIED, observed DENIED (42501 permission denied for schema aegis_ops)
+PASS create schema: expected DENIED, observed DENIED (42501 permission denied for database aegis)
+PASS create temporary table: expected DENIED, observed DENIED (42501 permission denied to create temporary tables in database "aegis")
+PASS create role: expected DENIED, observed DENIED (42501 permission denied to create role)
+PASS assume migrator role: expected ALLOWED, observed ALLOWED (00000)
+PASS assume runtime role: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_app")
+PASS assume bootstrap superuser: expected DENIED, observed DENIED (42501 permission denied to set role "aegis_bootstrap")
+PASS assume pg_read_server_files: expected DENIED, observed DENIED (42501 permission denied to set role "pg_read_server_files")
+PASS read server file: expected DENIED, observed DENIED (42501 permission denied for function pg_read_file)
+PASS run server program: expected DENIED, observed DENIED (42501 permission denied to COPY to or from an external program)
+PASS create untrusted extension: expected DENIED, observed DENIED (42501 permission denied to create extension "dblink")
+PASS alter system: expected DENIED, observed DENIED (42501 permission denied to set parameter "work_mem")
+PASS create database: expected DENIED, observed DENIED (42501 permission denied to create database)
+PASS select application table: expected ALLOWED, observed ALLOWED (00000)
+PASS delete application rows: expected ALLOWED, observed ALLOWED (00000)
+PASS truncate application table: expected ALLOWED, observed ALLOWED (00000)
+PASS alter application table: expected ALLOWED, observed ALLOWED (00000)
+PASS create index: expected ALLOWED, observed ALLOWED (00000)
+PASS drop application table: expected ALLOWED, observed ALLOWED (00000)
+role_check migrator: PASS 28/28
+--- exit=0 expected==0 ok
+# F-018 (CVE-2026-6653, libxml2): the server parses XML only for SQL that asks for it (xml type input, XML functions); AEGIS has no xml-typed column or XML-using routine, and its code issues no XML SQL, so stored or submitted data is never parsed as XML by PostgreSQL. Adding either fails this check and is the review trigger
+--- [2026-12-20T11:32:49Z] $ psql_q select count(*) as xml_columns from information_schema.columns where table_schema in ('aegis', 'aegis_ops', 'public') and (data_type = 'xml' or udt_name = '_xml')
+0
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:49Z] $ bash -c n=$(docker exec -i 'aegistestad53adf2a420-db-1' psql -X -U aegis_bootstrap -d aegis -Atc "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('aegis', 'aegis_ops', 'public') and (p.prosrc ~* '(xml|xpath)' or p.prorettype = 'xml'::regtype)"); echo "routines using XML: $n"; [ "$n" = 0 ]
+routines using XML: 0
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:49Z] $ bash -c [ "$(docker exec -i 'aegistestad53adf2a420-db-1' psql -X -U aegis_bootstrap -d aegis -Atc "select count(*) from information_schema.columns where table_schema in ('aegis', 'aegis_ops', 'public') and (data_type = 'xml' or udt_name = '_xml')")" = 0 ] && echo 'no xml-typed column'
+no xml-typed column
+--- exit=0 expected==0 ok
+--- [2026-12-20T11:32:49Z] $ bash -c ! grep -rniE "\bxml(parse|serialize|exists|table|agg|element|forest|_is_well_formed[a-z_]*)\b|::xml\b|\bxpath(_exists)?\(|query_to_xml|table_to_xml" '/home/runner/work/AEGIS/AEGIS/backend/src' && echo 'application code issues no XML SQL'
+application code issues no XML SQL
+--- exit=0 expected==0 ok
+# Only the migration job changes the schema: the runtime role cannot migrate
+--- [2026-12-20T11:32:49Z] $ manage_rt ffail aegis migrate --noinput
+Operations to perform:
+  Apply all migrations: fx_core, fx_fail, fx_upgrade
+Running migrations:
+  Applying fx_fail.0001_initial...Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InsufficientPrivilege: permission denied for schema aegis
+LINE 1: CREATE TABLE fx_fail_partial (id int); UPDATE fx_core_item S...
+                     ^
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 19, in <module>
+    main()
+    ~~~~^^
+  File "/app/manage.py", line 15, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.ProgrammingError: permission denied for schema aegis
+LINE 1: CREATE TABLE fx_fail_partial (id int); UPDATE fx_core_item S...
+                     ^
+
+--- exit=1 expected=!0 ok
+--- [2026-12-20T11:32:50Z] $ psql_q select count(*) as fx_fail_applied from aegis.django_migrations where app = 'fx_fail'
+0
+--- exit=0 expected==0 ok
+# The bootstrap superuser cannot log in over the network, even with its password
+--- [2026-12-20T11:32:50Z] $ D f2 aegis run --rm -T --no-deps -v /home/runner/work/_temp/deploy-work/home/secrets/db_bootstrap_password:/tmp/bp:ro --user 999:999 app python -c import psycopg
+try:
+    psycopg.connect(host='db', dbname='aegis', user='aegis_bootstrap', ***'/tmp/bp').read().strip(), connect_timeout=5)
+    print('FAIL bootstrap superuser login over TCP succeeded'); raise SystemExit(1)
+except psycopg.OperationalError as e:
+    print('PASS refused:', str(e).strip().splitlines()[-1])
+PASS refused: connection failed: connection to server at "172.18.0.2", port 5432 failed: FATAL:  pg_hba.conf rejects connection for host "172.18.0.4", user "aegis_bootstrap", database "aegis", no encryption
+--- exit=0 expected==0 ok

@@ -1,0 +1,21 @@
+# G-3 investigation (DEV-070, 2026-12-22): wheels downloaded from the URLs in backend/uv.lock, SHA-256 compared with the lock, METADATA and licence files read
+boolean-py 5.0 boolean_py-5.0-py3-none-any.whl hash matches lock: True
+  METADATA: ['License: BSD-2-Clause', 'License-File: LICENSE.txt', 'License-File: README.rst', 'License-File: CHANGELOG.rst']
+  file boolean_py-5.0.dist-info/licenses/CHANGELOG.rst 668591601989e084 | Changelog ========= next ---- 5.0 (2025-04-03) ---------------- * API changes * Drop support for Python versions older than 3.9. * Add support by testing on Pyt
+  file boolean_py-5.0.dist-info/licenses/LICENSE.txt 5ea0cdf8cfc824b4 | Copyright (c) Sebastian Kraemer, basti.kr@gmail.com and others All rights reserved. Redistribution and use in source and binary forms, with or without modificat
+  file boolean_py-5.0.dist-info/licenses/README.rst c159099ed4ae91ff | boolean.py ========== "boolean.py" is a small library implementing a boolean algebra. It defines two base elements, TRUE and FALSE, and a Symbol class that can 
+license-expression 30.4.4 license_expression-30.4.4-py3-none-any.whl hash matches lock: True
+  METADATA: ['License: Apache-2.0', 'License-File: apache-2.0.LICENSE', 'License-File: NOTICE', 'License-File: AUTHORS.rst', 'License-File: CHANGELOG.rst', 'License-File: CODE_OF_CONDUCT.rst', 'License-File: README.rst', 'License expressions are used by key FOSS projects such as Linux; several']
+  file license_expression/_pyahocorasick.ABOUT 75d79cccf1fc302c | about_resource: _pyahocorasick.py download_url: https://github.com/WojciechMula/pyahocorasick/tree/ec2fb9cb393f571fd4316ea98ed7b65992f16127/py name: pyahocorasi
+  file license_expression/data/cc-by-4.0.LICENSE 2a82ac9bbc3e3ee0 | Attribution 4.0 International ======================================================================= Creative Commons Corporation ("Creative Commons") is not a
+  file license_expression/data/license_key_index.json.ABOUT fb5ce1f2dbd2bedc | about_resource: scancode-licensedb-index.json download_url: https://raw.githubusercontent.com/aboutcode-org/scancode-licensedb/1dfa89ae348338b23a359c4c6b23e39c1
+  file license_expression/data/scancode-licensedb-index.json d7594273825a68b2 | (JSON licence index data; excerpt omitted)
+  file license_expression-30.4.4.dist-info/licenses/AUTHORS.rst d281b77e2e6dd089 | The following organizations or individuals have contributed to this code: - Ayan Sinha Mahapatra @AyanSinhaMahapatra - Carmen Bianca Bakker @carmenbianca - Chin
+  file license_expression-30.4.4.dist-info/licenses/CHANGELOG.rst 5c150f030597fda0 | Changelog ========= v30.4.4 - 2025-01-10 -------------------- This is a minor release with license udpates: - Update license list to latest ScanCode and SPDX 3.
+  file license_expression-30.4.4.dist-info/licenses/CODE_OF_CONDUCT.rst c570d3169618dd8e | Contributor Covenant Code of Conduct ==================================== Our Pledge ---------- In the interest of fostering an open and welcoming environment, 
+  file license_expression-30.4.4.dist-info/licenses/NOTICE ef97db07e32f6e5d | # # Copyright (c) nexB Inc. and others. # SPDX-License-Identifier: Apache-2.0 # # Visit https://aboutcode.org and https://github.com/aboutcode-org/license-expre
+  file license_expression-30.4.4.dist-info/licenses/README.rst 0b11cadafb5e3444 | ================== license-expression ================== ``license-expression`` is a comprehensive utility library to parse, compare, simplify and normalize lic
+  file license_expression-30.4.4.dist-info/licenses/apache-2.0.LICENSE c71d239df91726fc | Apache License Version 2.0, January 2004 http://www.apache.org/licenses/ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION 1. Definitions. "License" 
+license_expression/_pyahocorasick.ABOUT ['name: pyahocorasick-python', 'version: ec2fb9', 'license_expression: public-domain', 'copyright: originally authored by Wojciech Mula, modified by the license_expression authors.']
+license_expression/data/license_key_index.json.ABOUT ['name: scancode-licensedb-index.json', 'license_expression: cc-by-4.0', 'copyright: Copyright (c) nexB Inc. and others.']
+boolean_py-5.0.dist-info/licenses/LICENSE.txt clauses (numbered or bulleted lines starting with "*" or digits): 2 False

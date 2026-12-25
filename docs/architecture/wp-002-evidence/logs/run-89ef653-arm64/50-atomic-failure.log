@@ -1,0 +1,374 @@
+### 50-atomic-failure — started 2026-12-20T12:49:17Z
+# F-015: the allow decision's finalization is interrupted at every point and resumed by resolve
+--- [2026-12-20T12:49:17Z] $ ctlf kill:finalize-before-marker update ffail
+[aegisctl 2026-12-20T12:49:17Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: stopping-writers
+ Container aegistest545086410e8d-app-1  Stopping
+ Container aegistest545086410e8d-app-1  Stopped
+[aegisctl 2026-12-20T12:49:18Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: capturing
+[aegisctl 2026-12-20T12:49:20Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: captured
+[aegisctl 2026-12-20T12:49:20Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: migrating
+ Container aegistest545086410e8d-db-1  Recreate
+ Container aegistest545086410e8d-db-1  Recreated
+ Container aegistest545086410e8d-db-1  Starting
+ Container aegistest545086410e8d-db-1  Started
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_fail
+Running migrations:
+  Applying fx_fail.0001_initial...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 19, in <module>
+    main()
+    ~~~~^^
+  File "/app/manage.py", line 15, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 48, in handle
+    self._migrate(cur, runtime)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 85, in _migrate
+    call_command(
+    ~~~~~~~~~~~~^
+        "migrate", migration.app_label, migration.name, interactive=False, verbosity=1
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+[aegisctl 2026-12-20T12:49:24Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-20T12:49:24Z] stopping leftover proxy container d836dd31331d
+[aegisctl 2026-12-20T12:49:24Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: gate
+{
+ "action": "previous release f2 may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "f2",
+ "reasons": [],
+ "release": "ffail",
+ "target_pending": [
+  "fx_fail.0001_initial"
+ ],
+ "update_id": "6fc9ce9c-0b71-477d-9018-0327abe60f0d"
+}
+[aegisctl 2026-12-20T12:49:26Z] allow decision: restarting previous release f2
+[aegisctl 2026-12-20T12:49:26Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: finalizing
+ Container aegistest545086410e8d-db-1  Recreate
+ Container aegistest545086410e8d-db-1  Recreated
+ Container aegistest545086410e8d-db-1  Starting
+ Container aegistest545086410e8d-db-1  Started
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-db-1  Healthy
+[aegisctl 2026-12-20T12:49:29Z] TEST FAULT: kill at finalize-before-marker
+deploy/tests/run-deployment-tests.sh: line 78: 45563 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:49:29Z] $ expect_in_log "decision": "PREVIOUS_EXACT"
+found: "decision": "PREVIOUS_EXACT"
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:29Z] $ journal_step
+finalizing
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:29Z] $ marker_of
+<open>
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:29Z] $ ctl update fpartial
+[aegisctl 2026-12-20T12:49:29Z] REFUSED: update 6fc9ce9c-0b71-477d-9018-0327abe60f0d is open at step 'finalizing'; run `aegisctl resolve` (or `aegisctl recover` if a restore is required)
+--- exit=5 expected==5 ok
+--- [2026-12-20T12:49:29Z] $ expect_in_log is open at step 'finalizing'
+found: is open at step 'finalizing'
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:29Z] $ ctlf kill:finalize-after-marker resolve
+ Container aegistest545086410e8d-db-1  Running
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-db-1  Healthy
+[aegisctl 2026-12-20T12:49:31Z] TEST FAULT: kill at finalize-after-marker
+deploy/tests/run-deployment-tests.sh: line 78: 47886 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:49:31Z] $ marker_of
+previous-allowed
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:31Z] $ ctlf kill:finalize-after-select resolve
+ Container aegistest545086410e8d-db-1  Running
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-db-1  Healthy
+[aegisctl 2026-12-20T12:49:32Z] TEST FAULT: kill at finalize-after-select
+deploy/tests/run-deployment-tests.sh: line 78: 48436 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:49:32Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "f2",
+  "db": "aegis"
+ },
+ "journal": {
+  "db": "aegis",
+  "finalize": {
+   "db": "aegis",
+   "outcome": "previous-allowed",
+   "release": "f2"
+  },
+  "previous": "f2",
+  "record_sha256": "57eb1bbbd179522157055e3054ff23b9fe79617280be3a7e269a876040d1d490",
+  "runtime_sessions": 0,
+  "step": "finalizing",
+  "steps": [
+   [
+    "stopping-writers",
+    "2026-12-20T12:49:17.864919+00:00"
+   ],
+   [
+    "capturing",
+    "2026-12-20T12:49:18.433236+00:00"
+   ],
+   [
+    "captured",
+    "2026-12-20T12:49:20.210370+00:00"
+   ],
+   [
+    "migrating",
+    "2026-12-20T12:49:20.211467+00:00"
+   ],
+   [
+    "gate",
+    "2026-12-20T12:49:24.612063+00:00"
+   ],
+   [
+    "finalizing",
+    "2026-12-20T12:49:26.452038+00:00"
+   ]
+  ],
+  "target": "ffail",
+  "update_id": "6fc9ce9c-0b71-477d-9018-0327abe60f0d"
+ }
+}
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:32Z] $ ctlf kill:finalize-after-start resolve
+ Container aegistest545086410e8d-db-1  Running
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-db-1  Healthy
+ Container aegistest545086410e8d-db-1  Running
+ Container aegistest545086410e8d-proxy-init-1  Starting
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Started
+ Container aegistest545086410e8d-db-1  Healthy
+ Container aegistest545086410e8d-app-1  Starting
+ Container aegistest545086410e8d-app-1  Started
+ Container aegistest545086410e8d-app-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Exited
+ Container aegistest545086410e8d-app-1  Healthy
+ Container aegistest545086410e8d-proxy-1  Starting
+ Container aegistest545086410e8d-proxy-1  Started
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-app-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Waiting
+ Container aegistest545086410e8d-proxy-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Exited
+ Container aegistest545086410e8d-app-1  Healthy
+ Container aegistest545086410e8d-proxy-1  Healthy
+ Container aegistest545086410e8d-db-1  Healthy
+[aegisctl 2026-12-20T12:49:38Z] TEST FAULT: kill at finalize-after-start
+deploy/tests/run-deployment-tests.sh: line 78: 48890 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:49:38Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /readyz
+{"status": "ready"} http=200
+--- exit=0 expected==0 ok
+# A write accepted after the services started must survive the remaining finalization
+--- [2026-12-20T12:49:38Z] $ psql_q insert into aegis.fx_core_item (name) values ('written-after-start-50') returning id
+4
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:38Z] $ ctlf kill:journal-closed resolve
+ Container aegistest545086410e8d-db-1  Running
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-db-1  Healthy
+ Container aegistest545086410e8d-db-1  Running
+ Container aegistest545086410e8d-app-1  Running
+ Container aegistest545086410e8d-proxy-1  Running
+ Container aegistest545086410e8d-proxy-init-1  Starting
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Started
+ Container aegistest545086410e8d-db-1  Healthy
+ Container aegistest545086410e8d-app-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Exited
+ Container aegistest545086410e8d-app-1  Healthy
+ Container aegistest545086410e8d-db-1  Waiting
+ Container aegistest545086410e8d-app-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Waiting
+ Container aegistest545086410e8d-proxy-1  Waiting
+ Container aegistest545086410e8d-proxy-init-1  Exited
+ Container aegistest545086410e8d-proxy-1  Healthy
+ Container aegistest545086410e8d-db-1  Healthy
+ Container aegistest545086410e8d-app-1  Healthy
+[aegisctl 2026-12-20T12:49:41Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d: closed
+[aegisctl 2026-12-20T12:49:41Z] TEST FAULT: kill at journal-closed
+deploy/tests/run-deployment-tests.sh: line 78: 49745 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$H" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-20T12:49:41Z] $ journal_step
+closed
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ ctl resolve
+[aegisctl 2026-12-20T12:49:41Z] update 6fc9ce9c-0b71-477d-9018-0327abe60f0d was already finalized (previous-allowed)
+--- exit=2 expected==2 ok
+--- [2026-12-20T12:49:41Z] $ expect_in_log was already finalized
+found: was already finalized
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ ctl status
+{
+ "home": "/home/runner/work/_temp/deploy-work/home",
+ "current": {
+  "release": "f2",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ psql_q select count(*) as kept_write from aegis.fx_core_item where name = 'written-after-start-50'
+1
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ psql_q select outcome, count(*) from aegis_ops.update_marker group by 1 order by 1
+completed|2
+previous-allowed|2
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ bash -c cat '/home/runner/work/_temp/deploy-work/home/evidence/6fc9ce9c-0b71-477d-9018-0327abe60f0d/journal.json'
+{
+ "db": "aegis",
+ "finalize": {
+  "db": "aegis",
+  "outcome": "previous-allowed",
+  "release": "f2"
+ },
+ "outcome": "previous-allowed",
+ "previous": "f2",
+ "record_sha256": "57eb1bbbd179522157055e3054ff23b9fe79617280be3a7e269a876040d1d490",
+ "runtime_sessions": 0,
+ "step": "closed",
+ "steps": [
+  [
+   "stopping-writers",
+   "2026-12-20T12:49:17.864919+00:00"
+  ],
+  [
+   "capturing",
+   "2026-12-20T12:49:18.433236+00:00"
+  ],
+  [
+   "captured",
+   "2026-12-20T12:49:20.210370+00:00"
+  ],
+  [
+   "migrating",
+   "2026-12-20T12:49:20.211467+00:00"
+  ],
+  [
+   "gate",
+   "2026-12-20T12:49:24.612063+00:00"
+  ],
+  [
+   "finalizing",
+   "2026-12-20T12:49:26.452038+00:00"
+  ],
+  [
+   "closed",
+   "2026-12-20T12:49:41.535239+00:00"
+  ]
+ ],
+ "target": "ffail",
+ "update_id": "6fc9ce9c-0b71-477d-9018-0327abe60f0d"
+}--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ psql_q select to_regclass('aegis.fx_fail_partial') is null as partial_table_absent, (select count(*) from aegis.fx_core_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'fx_fail') as recorded
+t|0|0
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:41Z] $ https_get /home/runner/work/_temp/deploy-work/scratch/server-ca.pem /items
+{"items": ["synthetic-alpha", "synthetic-beta", "synthetic-gamma", "written-after-start-50"]} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-20T12:49:42Z] $ bash -c ls '/home/runner/work/_temp/deploy-work/home/evidence/6fc9ce9c-0b71-477d-9018-0327abe60f0d'
+backup.dump
+gate-update-5.json
+journal.json
+record.json
+record.sha256
+--- exit=0 expected==0 ok

@@ -1,0 +1,16 @@
+== integrated mode: edge [{'subnet': '172.29.164.0/24', 'ip_range': '172.29.164.128/25', 'gateway': '172.29.164.1'}] peers 172.29.164.2
+PASS before PO-021, H1 integrated: services up and the app healthy (loopback readiness): rc=0 health=healthy 
+PASS before PO-021, P1 integrated: Caddy holds the planned peer address: edge address='172.29.164.2' planned='172.29.164.2'
+PASS before PO-021, N1 integrated: IPv4 request through Caddy, forged header overwritten: status=401 event address=['172.29.165.40'] want=172.29.165.40
+PASS before PO-021, W1 integrated: direct call from the edge network with a forged header: status=401 body='{"type":"urn:aegis:problem:invalid-credentials","title":"Sign-in failed","status' events 1->2
+PASS before PO-021, W2 integrated: genuine Caddy configuration at another edge address: status=401 events 2->3
+PASS before PO-021, H2 integrated: readiness through Caddy reports the peer and counts unexpected peers: identity={'state': 'available', 'reason': None, 'proxy_mode': 'integrated', 'admin_source_policy': 'unset'}
+PASS before PO-021, P2 integrated: Docker refuses another container on the peer address: rc=125 from daemon: failed to set up container networking: Address already in use
+
+Run 'docker run --help' for more information
+PASS before PO-021, P3 integrated: dynamic edge addresses come from the upper half only: dynamic=172.29.164.130 ip_range=172.29.164.128/25
+== M: missing peer configuration and a peer outside the subnet
+PASS before PO-021, M1 peers unset: identity unavailable (503), readiness says why, app healthy: rc=0 status=401 identity={'state': 'available', 'reason': None, 'proxy_mode': 'integrated', 'admin_source_policy': 'unset'} health=healthy
+PASS before PO-021, M2 peer outside the edge subnet: start-up refused: state=running 0 0 log mentions refusal=False
+caddy: v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=  app image: sha256:9d5591ebc8738a9af2876ae6c944b76bb76921aeaf61470b193ebf63c3a0ff52  ipv6=False
+legacy (before PO-021) outcomes as expected: PASS (10/10)

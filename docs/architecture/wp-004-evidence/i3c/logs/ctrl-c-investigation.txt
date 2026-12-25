@@ -1,0 +1,19 @@
+# Ctrl-C timeout investigation (PO-012); 4 CPUs; Python 3.14.6; PostgreSQL 18.7 (wp004pg)
+$ AEGIS_CTRL_C_TRIALS=100 AEGIS_CTRL_C_LOAD=0 AEGIS_CTRL_C_WAIT=10 pytest ... i3c/ctrl-c -q -s
+SUMMARY trials=200 load=0 wait=10.0s hung=0
+SUMMARY ctrl-c-password: trials=100 hung=0
+SUMMARY ctrl-c-before-commit: trials=100 hung=0
+200 passed in 120.28s (0:02:00)
+$ AEGIS_CTRL_C_TRIALS=100 AEGIS_CTRL_C_LOAD=12 AEGIS_CTRL_C_WAIT=10 pytest ... i3c/ctrl-c -q -s
+TRIAL {'case': 'ctrl-c-before-commit', 'trial': 37, 'hung': True, 'proc': {'state': 'S', 'wchan': 'wait_woken', 'syscall': '0', 'syscall_arg0': '0x0', 'sigint_SigPnd': False, 'sigint_ShdPnd': False, 'sigint_SigBlk': False, 'sigint_SigIgn': False, 'sigint_SigCgt': True}, 'db': [('idle', 'Client', 'ClientRead', False)], 'seconds': 10.13, 'exit': 1, 'not_changed_interrupted': True, 'recovered': False, 'traceback': False, 'credentials_unchanged': True, 'aborted_events': ['interrupted']}
+TRIAL {'case': 'ctrl-c-before-commit', 'trial': 91, 'hung': True, 'proc': {'state': 'S', 'wchan': 'wait_woken', 'syscall': '0', 'syscall_arg0': '0x0', 'sigint_SigPnd': False, 'sigint_ShdPnd': False, 'sigint_SigBlk': False, 'sigint_SigIgn': False, 'sigint_SigCgt': True}, 'db': [('idle', 'Client', 'ClientRead', False)], 'seconds': 10.19, 'exit': 1, 'not_changed_interrupted': True, 'recovered': False, 'traceback': False, 'credentials_unchanged': True, 'aborted_events': ['interrupted']}
+SUMMARY trials=200 load=12 wait=10.0s hung=2
+SUMMARY ctrl-c-password: trials=100 hung=0
+SUMMARY ctrl-c-before-commit: trials=100 hung=2
+200 passed in 166.89s (0:02:46)
+# Earlier exploratory runs of the same module in this session (output copied from the terminal):
+# AEGIS_CTRL_C_TRIALS=3 (no load): 6 passed, hung=0
+# AEGIS_CTRL_C_TRIALS=30 AEGIS_CTRL_C_LOAD=12:
+TRIAL {'case': 'ctrl-c-password', 'trial': 6, 'hung': True, 'proc': {'state': 'S', 'wchan': 'wait_woken', 'syscall': '0', 'syscall_arg0': '0x0', 'sigint_SigPnd': False, 'sigint_ShdPnd': False, 'sigint_SigBlk': False, 'sigint_SigIgn': False, 'sigint_SigCgt': True}, 'db': [('idle', 'Client', 'ClientRead', False)], 'seconds': 10.2, 'exit': 1, 'not_changed_interrupted': True, 'recovered': False, 'traceback': False, 'credentials_unchanged': True, 'aborted_events': ['interrupted']}
+SUMMARY trials=60 load=12 wait=10.0s hung=1
+# Totals: loaded 260 trials, 3 hung (1 ctrl-c-password, 2 ctrl-c-before-commit); unloaded 206 trials, 0 hung.

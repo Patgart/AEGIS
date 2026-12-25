@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Official runtime image survey (DEC-056, DEC-057, COORD-20261216-PO-001). Resolves each listed
+# official Docker Hub tag to its current index digest on amd64 and arm64 runners, then records
+# SBOM, raw Grype scan and the SEC-009 gate result per image. Evidence for selecting the Compose
+# pins; it changes nothing. Read-only token, no secrets, pull only, actions pinned to commit SHAs.
+name: official-images
+
+on:
+  push:
+    paths:
+      - deploy/security/**
+      - .github/workflows/official-images.yml
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: official-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  survey:
+    name: official image survey (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Survey official images
+        run: |
+          echo "HEAD: $(git rev-parse HEAD) ($(git rev-parse --show-object-format))"
+          bash deploy/security/survey-official-images.sh deploy/security/official-image-candidates.txt "$RUNNER_TEMP/survey"
+
+      - name: Print summary and gate output
+        if: always()
+        run: |
+          cat "$RUNNER_TEMP/survey/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+          cat "$RUNNER_TEMP/survey/summary.json" || true
+          for f in "$RUNNER_TEMP"/survey/*.gate.txt "$RUNNER_TEMP"/survey/*.outstanding.txt "$RUNNER_TEMP"/survey/*.manifest.txt "$RUNNER_TEMP"/survey/*.image.txt "$RUNNER_TEMP"/survey/*.version.txt; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"
+          done
+
+      - name: Upload SBOMs, scans and gate output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: official-images-${{ matrix.runner }}
+          path: ${{ runner.temp }}/survey/
+          retention-days: 30

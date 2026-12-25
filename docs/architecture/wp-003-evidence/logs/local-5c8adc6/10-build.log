@@ -1,0 +1,277 @@
+### 10-build — started 2026-12-19T17:12:39Z
+# Frontend build packed into the app image: /home/user/AEGIS/frontend/dist
+--- [2026-12-19T17:12:39Z] $ env AEGIS_FRONTEND_DIST=/home/user/AEGIS/frontend/dist bash /home/user/AEGIS/deploy/release/build-image.sh /tmp/w38/scratch/context aegis-app-test:446763f035a8 binary
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+WARNING: development image (psycopg-binary); not a release artifact
+#0 building with "default" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 3.99kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#2 DONE 0.0s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [build 1/5] FROM docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+#4 resolve docker.io/library/python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e done
+#4 CACHED
+
+#5 [internal] load build context
+#5 transferring context: 14.33MB 0.2s done
+#5 DONE 0.2s
+
+#6 [build 2/5] COPY requirements.lock /build/requirements.lock
+#6 CACHED
+
+#7 [build 3/5] COPY wheels/ /build/wheels/
+#7 CACHED
+
+#8 [build 4/5] COPY binary-wheels/ /build/binary-wheels/
+#8 CACHED
+
+#9 [build 5/5] RUN set -eu; python -m venv /opt/venv;     /opt/venv/bin/pip install --no-cache-dir --no-index --require-hashes --no-deps       --find-links /build/wheels -r /build/requirements.lock;     if [ "binary" = binary ]; then       /opt/venv/bin/pip install --no-cache-dir --no-index --no-deps /build/binary-wheels/*.whl; fi;     /opt/venv/bin/pip uninstall -y pip;     find /opt/venv -name '__pycache__' -prune -exec rm -rf {} +
+#9 CACHED
+
+#10 [stage-3 1/9] RUN python -m pip uninstall -y -q pip && rm -rf /usr/local/lib/python3*/ensurepip
+#10 3.129 WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+#10 DONE 3.3s
+
+#11 [stage-3 2/9] RUN groupadd --system --gid 10001 aegis  && useradd --system --uid 10001 --gid aegis --no-create-home --shell /usr/sbin/nologin aegis
+#11 0.336 useradd warning: aegis's uid 10001 is greater than SYS_UID_MAX 999
+#11 DONE 0.3s
+
+#12 [stage-3 3/9] COPY --from=build /opt/venv /opt/venv
+#12 DONE 1.3s
+
+#13 [stage-3 4/9] COPY --chown=root:root manage.py /app/manage.py
+#13 DONE 0.0s
+
+#14 [stage-3 5/9] COPY --chown=root:root src/aegis/ /app/src/aegis/
+#14 DONE 0.0s
+
+#15 [stage-3 6/9] COPY --chown=root:root --chmod=0555 aegis-serve /app/bin/aegis-serve
+#15 DONE 0.0s
+
+#16 [stage-3 7/9] COPY --chown=root:root --chmod=0444 THIRD-PARTY-NOTICES.txt /app/THIRD-PARTY-NOTICES.txt
+#16 DONE 0.0s
+
+#17 [stage-3 8/9] COPY --chown=root:root frontend/ /app/frontend/
+#17 DONE 0.0s
+
+#18 [stage-3 9/9] WORKDIR /app
+#18 DONE 0.0s
+
+#19 exporting to image
+#19 exporting layers
+#19 exporting layers 1.2s done
+#19 exporting manifest sha256:a1cee91702f83da614badca05ba8de50c72714f3409f916658e4d825177af612 done
+#19 exporting config sha256:2614634dac2de499892f92e651348dc4d916f1570594a97477630f45596fd469 done
+#19 exporting attestation manifest sha256:c25735f026a3231e69e3ef75c12ad194067fbe60259a9abe74c52954a7a361b8 done
+#19 exporting manifest list sha256:39cd9fda163075227c3a2bea3b4d16c2f617230c6fbcd320dea0b0d6c70b7fd9 done
+#19 naming to docker.io/library/aegis-app-test:446763f035a8 done
+#19 unpacking to docker.io/library/aegis-app-test:446763f035a8
+#19 unpacking to docker.io/library/aegis-app-test:446763f035a8 0.7s done
+#19 DONE 1.9s
+built sha256:39cd9fda163075227c3a2bea3b4d16c2f617230c6fbcd320dea0b0d6c70b7fd9 linux/amd64 user=10001:10001
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:12:49Z] $ docker image inspect aegis-app-test:446763f035a8 --format id={{.Id}} user={{.Config.User}} size={{.Size}} platform={{.Os}}/{{.Architecture}} labels={{json .Config.Labels}}
+id=sha256:39cd9fda163075227c3a2bea3b4d16c2f617230c6fbcd320dea0b0d6c70b7fd9 user=10001:10001 size=291854100 platform=linux/amd64 labels={"org.opencontainers.image.licenses":"AGPL-3.0-only","org.opencontainers.image.revision":"5c8adc6af440858ec5180c03f6aaee68f64dda143d9b295af03673e39ccd7332","org.opencontainers.image.title":"AEGIS","org.opencontainers.image.version":"0.1.0.dev0"}
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:12:49Z] $ docker run --rm --network none aegis-app-test:446763f035a8 python -c import django,psycopg,gunicorn,sys;print(sys.version.split()[0],django.__version__,psycopg.__version__,'impl='+psycopg.pq.__impl__,'libpq='+str(psycopg.pq.version()),gunicorn.__version__)
+3.14.11 6.1.4 3.3.10 impl=binary libpq=180007 27.0.1
+--- exit=0 expected==0 ok
+# System libpq: Debian package, linked libraries and notice file (release builds only)
+--- [2026-12-19T17:12:51Z] $ docker run --rm --network none aegis-app-test:446763f035a8 sh -c dpkg-query -W -f "\${Package} \${Version} \${Architecture} source=\${source:Package}/\${source:Version}\n" libpq5 && apt-mark showhold && for f in $(dpkg -L libpq5 | grep "libpq.so.5\."); do ldd "$f"; done && sha256sum /usr/share/doc/libpq5/copyright
+dpkg-query: no packages found matching libpq5
+--- exit=1 expected=!0 ok
+--- [2026-12-19T17:12:51Z] $ docker run --rm --network none aegis-app-test:446763f035a8 python -c import importlib.util,sys;sys.exit(1 if importlib.util.find_spec('psycopg_binary') else 0)
+--- exit=1 expected=!0 ok
+# Explicit final-stage file list: no build inputs or package installers in the image
+--- [2026-12-19T17:12:51Z] $ docker run --rm --network none aegis-app-test:446763f035a8 sh -c ls -AR /app | head -40; found=$(find / -xdev \( -name "*.whl" -o -name "requirements*.lock" -o -name Dockerfile -o -name libpq5.version -o -path /build -o -path "/opt/venv/bin/pip*" -o -path "/usr/local/bin/pip*" -o -path "/usr/local/lib/python3*/site-packages/pip" -o -path "/usr/local/lib/python3*/ensurepip" \) -print 2>/dev/null); if [ -n "$found" ]; then echo "FAIL build artifacts present:"; echo "$found"; exit 1; fi; echo "PASS no wheels, lock files, Dockerfile or pip in the image"
+/app:
+THIRD-PARTY-NOTICES.txt
+bin
+frontend
+manage.py
+src
+
+/app/bin:
+aegis-serve
+
+/app/frontend:
+THIRD-PARTY-NOTICES.txt
+appearance-init.js
+assets
+index.html
+third-party-inventory.json
+
+/app/frontend/assets:
+index-CLi3vBtr.css
+index-DuRGdkHW.js
+
+/app/src:
+aegis
+
+/app/src/aegis:
+__init__.py
+api
+ops
+release_manifest.json
+settings.py
+urls.py
+web
+wsgi.py
+
+/app/src/aegis/api:
+__init__.py
+boundary.py
+meta_policy.py
+pagination.py
+problems.py
+PASS no wheels, lock files, Dockerfile or pip in the image
+--- exit=0 expected==0 ok
+# F-031: the runtime notices ship in the image (root-owned, read-only), identical to the reviewed file, and match the installed licences (checked from the image's own copy)
+--- [2026-12-19T17:12:52Z] $ docker run --rm --network none --read-only --cap-drop ALL --entrypoint sh aegis-app-test:446763f035a8 -c stat -c '%n %U:%G %a %s' /app/THIRD-PARTY-NOTICES.txt && sha256sum /app/THIRD-PARTY-NOTICES.txt && [ "$(sha256sum /app/THIRD-PARTY-NOTICES.txt | cut -d' ' -f1)" = '6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae' ] && [ "$(stat -c '%U:%G %a' /app/THIRD-PARTY-NOTICES.txt)" = 'root:root 444' ] && echo 'PASS notice digest 6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae (backend/THIRD-PARTY-NOTICES.txt)'
+/app/THIRD-PARTY-NOTICES.txt root:root 444 80176
+6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae  /app/THIRD-PARTY-NOTICES.txt
+PASS notice digest 6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae (backend/THIRD-PARTY-NOTICES.txt)
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:12:52Z] $ docker run --rm --network none --read-only --cap-drop ALL -v /home/user/AEGIS/backend/apidev:/x/apidev:ro -w /x -e PYTHONPATH=/app/src:/x -e AEGIS_NOTICES_FILE=/app/THIRD-PARTY-NOTICES.txt --entrypoint python aegis-app-test:446763f035a8 -m apidev.notices --check
+/app/THIRD-PARTY-NOTICES.txt (sha256 6c1856ee48da0d17dbc7bfc1e0213f8a588187c55f4aee465d7d232adec201ae) matches the installed runtime licences
+--- exit=0 expected==0 ok
+# Per-run synthetic release key, an untrusted key, and the trusted-signers file
+--- [2026-12-19T17:12:52Z] $ ssh-keygen -q -t ed25519 -N  -C aegis-test-release -f /tmp/w38/scratch/release-key
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:12:52Z] $ ssh-keygen -q -t ed25519 -N  -C untrusted -f /tmp/w38/scratch/untrusted-key
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:12:52Z] $ bash /home/user/AEGIS/deploy/tests/build-fixture-releases.sh aegis-app-test:446763f035a8 /tmp/w38/releases /tmp/w38/scratch/release-key --development
+release 0.1.0.dev0 (aegis-release/1) image sha256:39cd9fda163075227c3a2bea3b4d16c2f617230c6fbcd320dea0b0d6c70b7fd9 platform linux/amd64
+/tmp/w38/releases/0.1.0.dev0:
+total 64280
+-rw-r--r-- 1 root root   102400 Dec 19 17:12 bundle.tar
+-rw------- 1 root root 65710080 Dec 19 17:12 image.tar
+-rw-r--r-- 1 root root      743 Dec 19 17:12 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:12 release.json.sig
+release f1 (aegis-release/1) image sha256:44e65b57d2c533bdd560fca7525ea3189813074cc459f061fd808367c9e76b30 platform linux/amd64
+/tmp/w38/releases/f1:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:12 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:12 image.tar
+-rw-r--r-- 1 root root      853 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release f2 (aegis-release/1) image sha256:309d82019e26dc1dfdb91f4f96dff720be3cced99f0bb4cc5910cf605a862936 platform linux/amd64
+/tmp/w38/releases/f2:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1013 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release ffail (aegis-release/1) image sha256:8c3d4690317b18b8ce215b07bda667906789f6b13c4bbdf47ea5729f4845219f platform linux/amd64
+/tmp/w38/releases/ffail:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1109 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fpartial (aegis-release/1) image sha256:d74f3e3cc83836c05559e740ca7fa62e8bea165ec2ed04104031fe5c971c06e8 platform linux/amd64
+/tmp/w38/releases/fpartial:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1295 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fpartialfix (aegis-release/1) image sha256:0a9100c351c31a51b02e07abbb14c0b70990fb259a1cc0404a3149f3a48bc3b6 platform linux/amd64
+/tmp/w38/releases/fpartialfix:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1301 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fpartialbad (aegis-release/1) image sha256:7c49928b8e9fc4cb88f06dab8dbd3a649ab37c2751b4335530bff3e508ac8ee2 platform linux/amd64
+/tmp/w38/releases/fpartialbad:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1301 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fnonatomic (aegis-release/1) image sha256:10fe57c02c78a7b8238b07a25d17361acab2628a3b0a84d21b59b1eb6f115512 platform linux/amd64
+/tmp/w38/releases/fnonatomic:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1160 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fslow (aegis-release/1) image sha256:3ef20f5f606e92211b0604b13c1e70da4ce3713dde722140c60ae48dbcf12294 platform linux/amd64
+/tmp/w38/releases/fslow:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1109 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release f2 (aegis-release/1) image sha256:268a459187e7dcae47b9e4752dbc5b7b3a98d11c14c762aa9017c3e452afcca5 platform linux/amd64
+/tmp/w38/releases/f2-twin:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1013 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fpartialfix (aegis-release/1) image sha256:6bb44842b610b23bdc0536d6c0765f9a60721aa211937d7d9b9662cc66eed0b2 platform linux/amd64
+/tmp/w38/releases/fpartialfix-twin:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1301 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+release fdbpin (aegis-release/1) image sha256:9b70c6cc9a11d23fc67c6b110355b135a502cecd12607fd27b1d427b62624aff platform linux/amd64
+/tmp/w38/releases/fdbpin:
+total 64284
+-rw-r--r-- 1 root root   102400 Dec 19 17:13 bundle.tar
+-rw------- 1 root root 65716224 Dec 19 17:13 image.tar
+-rw-r--r-- 1 root root     1291 Dec 19 17:13 release.json
+-rw-r--r-- 1 root root      306 Dec 19 17:13 release.json.sig
+--- exit=0 expected==0 ok
+# Product release: 0.1.0.dev0
+# DEC-057: the product release is app-only: exactly the signed manifest, its signature, the AEGIS app image and the bundle
+--- [2026-12-19T17:13:27Z] $ bash -c ls -A '/tmp/w38/releases/0.1.0.dev0'; [ "$(ls -A '/tmp/w38/releases/0.1.0.dev0' | tr '\n' ' ')" = 'bundle.tar image.tar release.json release.json.sig ' ]
+bundle.tar
+image.tar
+release.json
+release.json.sig
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:13:27Z] $ python3 - /tmp/w38/releases/0.1.0.dev0
+format aegis-release/1 keys ['artifact', 'bundle', 'development', 'format', 'image', 'release']
+image.tar images: 1 tags [None]
+image.tar index manifests: 1
+bundle files: ['aegisctl', 'caddy/Caddyfile', 'caddy/site-integrated.caddy', 'caddy/site-relay.caddy', 'caddy/tls-acme-private.caddy', 'caddy/tls-acme.caddy', 'caddy/tls-files.caddy', 'caddy/tls-internal.caddy', 'compose.ipv6.yaml', 'compose.yaml', 'db-init/10-aegis-roles.sh']
+PASS app-only package: one AEGIS image, configuration and aegisctl; no third-party image or source archive
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:13:27Z] $ bash -c tar -xOf '/tmp/w38/releases/0.1.0.dev0/bundle.tar' compose.yaml | grep -nE '^ +(image|pull_policy):'
+31:    image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+32:    pull_policy: never
+58:    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+59:    pull_policy: never
+75:    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+76:    pull_policy: never
+97:    image: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028
+98:    pull_policy: never
+112:    image: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+113:    pull_policy: never
+--- exit=0 expected==0 ok
+--- [2026-12-19T17:13:27Z] $ bash -c for r in '/tmp/w38/releases'/*/release.json; do python3 -c 'import json,sys;m=json.load(open(sys.argv[1]));print(m["release"],m["image"]["id"],m["image"]["platform"],m["image"]["sha256"][:16],"development" if m["development"] else "")' "$r"; done
+0.1.0.dev0 sha256:39cd9fda163075227c3a2bea3b4d16c2f617230c6fbcd320dea0b0d6c70b7fd9 linux/amd64 a776672b2ede6eb7 development
+f1 sha256:44e65b57d2c533bdd560fca7525ea3189813074cc459f061fd808367c9e76b30 linux/amd64 88d49e29b2249e1e development
+f2 sha256:268a459187e7dcae47b9e4752dbc5b7b3a98d11c14c762aa9017c3e452afcca5 linux/amd64 3e2a4e2e02bd2ef2 development
+f2 sha256:309d82019e26dc1dfdb91f4f96dff720be3cced99f0bb4cc5910cf605a862936 linux/amd64 60466ba52f1ac000 development
+fdbpin sha256:9b70c6cc9a11d23fc67c6b110355b135a502cecd12607fd27b1d427b62624aff linux/amd64 8b97021244b9dfdf development
+ffail sha256:8c3d4690317b18b8ce215b07bda667906789f6b13c4bbdf47ea5729f4845219f linux/amd64 1e340dc81603e6f1 development
+fnonatomic sha256:10fe57c02c78a7b8238b07a25d17361acab2628a3b0a84d21b59b1eb6f115512 linux/amd64 6ea908db44ea82e8 development
+fpartial sha256:d74f3e3cc83836c05559e740ca7fa62e8bea165ec2ed04104031fe5c971c06e8 linux/amd64 49efe408ed78b963 development
+fpartialbad sha256:7c49928b8e9fc4cb88f06dab8dbd3a649ab37c2751b4335530bff3e508ac8ee2 linux/amd64 3fd7b943fcb247c9 development
+fpartialfix sha256:6bb44842b610b23bdc0536d6c0765f9a60721aa211937d7d9b9662cc66eed0b2 linux/amd64 8d2fe69b6a9b1ca2 development
+fpartialfix sha256:0a9100c351c31a51b02e07abbb14c0b70990fb259a1cc0404a3149f3a48bc3b6 linux/amd64 73899b6bcff01772 development
+fslow sha256:3ef20f5f606e92211b0604b13c1e70da4ce3713dde722140c60ae48dbcf12294 linux/amd64 51b40a8643a8c4a5 development
+--- exit=0 expected==0 ok

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# TEST FIXTURE ONLY: local ACME directory at https://acme.test:9000/acme/local/directory
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	pki {
+		ca local {
+			name "AEGIS probe ACME fixture CA"
+		}
+	}
+}
+acme.test:9000 {
+	tls internal
+	acme_server
+}

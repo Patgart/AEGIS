@@ -1,0 +1,81 @@
+# revision c2ea8625300d4a6a4f6c1ab547f4fbfcac49f223194a653dab31d9d75eff5014; local DEV container; PostgreSQL 18.7 (Compose pin 768da55b…); Python 3.14.6
+$ uv run pytest -v -rA -p no:cacheprovider identity_tests --ds=apidev.identity_settings  (AEGIS_TEST_PG_DSN=host=127.0.0.1 port=55433 user=postgres password=<probe-only> dbname=postgres)
+identity_tests/test_enrolment.py::test_initial_state_is_open_without_token PASSED
+identity_tests/test_enrolment.py::test_issue_stores_only_the_digest_and_reissue_supersedes PASSED
+identity_tests/test_enrolment.py::test_issue_validates_digest_and_lifetime[AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-ttl0] PASSED
+identity_tests/test_enrolment.py::test_issue_validates_digest_and_lifetime[000000000000000000000000000000000000000000000000000000000000000-ttl1] PASSED
+identity_tests/test_enrolment.py::test_issue_validates_digest_and_lifetime[not-a-digest-ttl2] PASSED
+identity_tests/test_enrolment.py::test_issue_validates_digest_and_lifetime[0000000000000000000000000000000000000000000000000000000000000000-ttl3] PASSED
+identity_tests/test_enrolment.py::test_issue_validates_digest_and_lifetime[0000000000000000000000000000000000000000000000000000000000000000-ttl4] PASSED
+identity_tests/test_enrolment.py::test_wrong_tokens_get_the_same_refusal PASSED
+identity_tests/test_enrolment.py::test_token_expiry_refuses_begin_and_completion PASSED
+identity_tests/test_enrolment.py::test_setup_context_expires_after_15_minutes PASSED
+identity_tests/test_enrolment.py::test_completion_creates_one_administrator_and_closes_enrolment PASSED
+identity_tests/test_enrolment.py::test_superseded_context_is_refused_after_reissue PASSED
+identity_tests/test_enrolment.py::test_failure_after_the_lock_rolls_back_everything[double0-SetupFailedError] PASSED
+identity_tests/test_enrolment.py::test_failure_after_the_lock_rolls_back_everything[double1-SetupFailedError] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs0] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs1] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs2] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs3] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs4] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs5] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[username-kwargs6] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[display_name-kwargs7] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[display_name-kwargs8] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[display_name-kwargs9] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[password-kwargs10] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[password-kwargs11] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[password-kwargs12] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[password-kwargs13] PASSED
+identity_tests/test_enrolment.py::test_policy_refusals_change_nothing[password-kwargs14] PASSED
+identity_tests/test_enrolment.py::test_policy_upper_and_lower_bounds_are_accepted[kwargs0] PASSED
+identity_tests/test_enrolment.py::test_policy_upper_and_lower_bounds_are_accepted[kwargs1] PASSED
+identity_tests/test_enrolment.py::test_policy_upper_and_lower_bounds_are_accepted[kwargs2] PASSED
+identity_tests/test_enrolment.py::test_policy_upper_and_lower_bounds_are_accepted[kwargs3] PASSED
+identity_tests/test_enrolment.py::test_username_is_folded_and_unique_case_insensitively PASSED
+identity_tests/test_enrolment.py::test_database_constraints_hold_without_the_service PASSED
+identity_tests/test_enrolment.py::test_concurrent_completions_create_exactly_one_administrator[0] PASSED
+identity_tests/test_enrolment.py::test_concurrent_completions_create_exactly_one_administrator[1] PASSED
+identity_tests/test_enrolment.py::test_concurrent_completions_create_exactly_one_administrator[2] PASSED
+identity_tests/test_enrolment.py::test_concurrent_completions_create_exactly_one_administrator[3] PASSED
+identity_tests/test_enrolment.py::test_concurrent_completions_create_exactly_one_administrator[4] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[0] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[1] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[2] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[3] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[4] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[5] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[6] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[7] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[8] PASSED
+identity_tests/test_enrolment.py::test_reissue_racing_completion_never_accepts_a_superseded_token[9] PASSED
+identity_tests/test_enrolment.py::test_reissue_waits_for_an_in_flight_completion_and_is_then_refused PASSED
+identity_tests/test_outcomes.py::test_completion_takes_no_token_and_the_context_holds_no_secret PASSED
+identity_tests/test_outcomes.py::test_the_context_is_checked_atomically_against_version_and_expiry PASSED
+identity_tests/test_outcomes.py::test_revision_6_draft_limits_equal_the_service_policy PASSED
+identity_tests/test_outcomes.py::test_refusal_stays_a_refusal_when_its_event_cannot_be_written PASSED
+identity_tests/test_outcomes.py::test_failure_stays_a_generic_failure_when_its_event_cannot_be_written PASSED
+identity_tests/test_outcomes.py::test_success_event_is_atomic_with_enrolment PASSED
+identity_tests/test_outcomes.py::test_issue_refusal_stays_a_refusal_when_its_event_cannot_be_written PASSED
+identity_tests/test_outcomes.py::test_issue_success_event_is_atomic_with_the_token PASSED
+identity_tests/test_outcomes.py::test_outcomes_hold_inside_a_caller_transaction PASSED
+identity_tests/test_secrets_and_view.py::test_setup_secrets_appear_nowhere PASSED
+identity_tests/test_secrets_and_view.py::test_enrol_command_validates_input PASSED
+identity_tests/test_secrets_and_view.py::test_setup_state_matches_the_revision_6_draft_while_open PASSED
+identity_tests/test_secrets_and_view.py::test_setup_state_after_completion_is_setup_unavailable PASSED
+identity_tests/test_secrets_and_view.py::test_setup_state_refuses_other_methods PASSED
+identity_tests/test_secrets_and_view.py::test_the_429_of_the_draft_is_deferred_to_i2 PASSED
+identity: enrolment completion failed (error=RuntimeError)
+WARNING  aegis.identity:enrolment.py:330 identity: enrolment completion failed (error=RuntimeError)
+identity: enrolment completion failed (error=IntegrityError)
+WARNING  aegis.identity:enrolment.py:330 identity: enrolment completion failed (error=IntegrityError)
+identity: security event not recorded (action=enrolment-completion-failed, error=OperationalError)
+identity: enrolment completion failed (error=RuntimeError)
+WARNING  aegis.identity:enrolment.py:168 identity: security event not recorded (action=enrolment-completion-failed, error=OperationalError)
+WARNING  aegis.identity:enrolment.py:330 identity: enrolment completion failed (error=RuntimeError)
+identity: enrolment completion failed (error=OperationalError)
+WARNING  aegis.identity:enrolment.py:330 identity: enrolment completion failed (error=OperationalError)
+identity: enrolment completion failed (error=RuntimeError)
+WARNING  aegis.identity:enrolment.py:330 identity: enrolment completion failed (error=RuntimeError)
+============================= 66 passed in 13.18s ==============================

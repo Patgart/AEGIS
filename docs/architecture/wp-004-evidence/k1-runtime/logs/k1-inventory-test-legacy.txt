@@ -1,0 +1,68 @@
+# old tool: deploy/release/k1-inventory.py at c352f895b8896ee57d1feb0680b34a366091a08d0079820d32296678c1d49b73 (git show)
+# python3 -I -B deploy/tests/k1-inventory-test.py --legacy /tmp/k1-old.py   (tool and test at a495f40)
+== valid record and SBOM
+PASS valid record validates: exit 0 (expected 0); old n/a
+PASS valid record merges: exit 0 (expected 0); old exit 0
+PASS merged SBOM includes the record: exit 0 (expected 0); old exit 0
+PASS positive control from the merged SBOM: exit 0 (expected 0); old exit 0
+PASS unrecognised control is written: exit 0 (expected 0); old n/a
+== record mutations: validate, merge and included must refuse
+PASS validate: openssl CPE missing: exit 1 (expected 1); old n/a
+PASS merge: openssl CPE missing: exit 1 (expected 1); old exit 0
+PASS included: openssl CPE missing: exit 1 (expected 1); old exit 0
+PASS validate: openssl package URL missing: exit 1 (expected 1); old n/a
+PASS merge: openssl package URL missing: exit 1 (expected 1); old exit 0
+PASS included: openssl package URL missing: exit 1 (expected 1); old exit 0
+PASS validate: both identifiers missing and wheel-sha256 zeroed (PO-016 case): exit 1 (expected 1); old n/a
+PASS merge: both identifiers missing and wheel-sha256 zeroed (PO-016 case): exit 1 (expected 1); old exit 0
+PASS included: both identifiers missing and wheel-sha256 zeroed (PO-016 case): exit 1 (expected 1); old exit 0
+PASS validate: openssl CPE for another version: exit 1 (expected 1); old n/a
+PASS merge: openssl CPE for another version: exit 1 (expected 1); old exit 0
+PASS included: openssl CPE for another version: exit 1 (expected 1); old exit 0
+PASS validate: openssl package URL of another type: exit 1 (expected 1); old n/a
+PASS merge: openssl package URL of another type: exit 1 (expected 1); old exit 0
+PASS included: openssl package URL of another type: exit 1 (expected 1); old exit 0
+PASS validate: openssl CPE of another product: exit 1 (expected 1); old n/a
+PASS merge: openssl CPE of another product: exit 1 (expected 1); old exit 0
+PASS included: openssl CPE of another product: exit 1 (expected 1); old exit 0
+PASS validate: wheel-sha256 property zeroed: exit 1 (expected 1); old n/a
+PASS merge: wheel-sha256 property zeroed: exit 1 (expected 1); old exit 0
+PASS included: wheel-sha256 property zeroed: exit 1 (expected 1); old exit 0
+PASS validate: CycloneDX hash differs from wheel-sha256: exit 1 (expected 1); old n/a
+PASS merge: CycloneDX hash differs from wheel-sha256: exit 1 (expected 1); old exit 0
+PASS included: CycloneDX hash differs from wheel-sha256: exit 1 (expected 1); old exit 0
+PASS validate: CycloneDX hash missing: exit 1 (expected 1); old n/a
+PASS merge: CycloneDX hash missing: exit 1 (expected 1); old exit 0
+PASS included: CycloneDX hash missing: exit 1 (expected 1); old exit 0
+PASS validate: wheel file not in uv.lock with that hash: exit 1 (expected 1); old n/a
+PASS merge: wheel file not in uv.lock with that hash: exit 1 (expected 1); old exit 0
+PASS included: wheel file not in uv.lock with that hash: exit 1 (expected 1); old exit 0
+PASS validate: wheel hash in uv.lock but not DR-19 approved: exit 1 (expected 1); old n/a
+PASS merge: wheel hash in uv.lock but not DR-19 approved: exit 1 (expected 1); old exit 0
+PASS included: wheel hash in uv.lock but not DR-19 approved: exit 1 (expected 1); old exit 0
+PASS validate: recorded tags differ from the file name: exit 1 (expected 1); old n/a
+PASS merge: recorded tags differ from the file name: exit 1 (expected 1); old exit 0
+PASS included: recorded tags differ from the file name: exit 1 (expected 1); old exit 0
+PASS validate: openssl version differs from version text: exit 1 (expected 1); old n/a
+PASS merge: openssl version differs from version text: exit 1 (expected 1); old exit 0
+PASS included: openssl version differs from version text: exit 1 (expected 1); old exit 0
+PASS validate: bundled-by names another package: exit 1 (expected 1); old n/a
+PASS merge: bundled-by names another package: exit 1 (expected 1); old exit 0
+PASS included: bundled-by names another package: exit 1 (expected 1); old exit 0
+PASS validate: record edge lost: exit 1 (expected 1); old n/a
+PASS merge: record edge lost: exit 1 (expected 1); old exit 0
+PASS included: record edge lost: exit 1 (expected 1); old exit 0
+== SBOM mutations
+PASS included: merged SBOM lost the edge: exit 1 (expected 1); old exit 1
+PASS included: another component claims the OpenSSL package URL: exit 1 (expected 1); old exit 0
+PASS included: merged component lost its identifiers: exit 1 (expected 1); old exit 1
+PASS control: source component without identifiers is not repaired: exit 1 (expected 1); old exit 0
+PASS merge: image SBOM already has a component with the OpenSSL CPE: exit 1 (expected 1); old n/a
+== scanner reports against the positive control
+PASS scanned: match on the control component itself: exit 0 (expected 0); old exit 0
+PASS scanned: only an unrelated openssl 3.0.0 match (Debian package): exit 1 (expected 1); old exit 0
+PASS scanned: match without the component's CPE: exit 1 (expected 1); old exit 0
+PASS scanned: no match: exit 1 (expected 1); old exit 1
+PASS scanned: unrecognised control cannot count as scanned: exit 1 (expected 1); old n/a
+PASS: 0 case(s) differ from expectation
+exit 0

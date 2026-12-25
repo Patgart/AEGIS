@@ -1,0 +1,212 @@
+### 70-failed-atomic-migration — started 2026-12-14T16:33:05Z
+# Known state of the last good release (2) and verified pre-update dump
+schema_state exit=0
+pg_dump exit=0
+--- [2026-12-14T16:33:07Z] $ cat /home/runner/work/_temp/probe-scratch/records/pre-fail.state.json /home/runner/work/_temp/probe-scratch/records/pre-fail.rows /home/runner/work/_temp/probe-scratch/records/pre-fail.dump.sha256
+{
+ "applied": [
+  "probecore.0001_initial",
+  "probeupgrade.0001_initial"
+ ],
+ "database": "aegis",
+ "release": "2",
+ "schema": "aegis",
+ "tables": {
+  "django_migrations": "34452c5c3f046ade5782a0bc9c4b9fe6e21f5d28602ec30a3279a2365ce5fd51",
+  "probecore_item": "b763deaabcd3086f554ece120d71878e0037faa7b09fd0bd5f73929c1e87be41",
+  "probeupgrade_tag": "e79bf4d3445648de9285f0e58507be7c8eff89626b89134d1a73cc04f8649ded"
+ }
+}
+items=3 tags=3
+e18af3778c3de145a139d49275c57e4f6961073e91a1abfb6d9226a0e3eb39a7  pre-fail.dump
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:07Z] $ migrate_job fail aegis
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Running
+migration lock acquired
+Operations to perform:
+  Apply all migrations: probecore, probefail, probeupgrade
+Running migrations:
+  Applying probefail.0001_initial...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 11, in <module>
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/probecore/management/commands/migrate_locked.py", line 36, in handle
+    call_command("migrate", interactive=False, verbosity=1)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+--- exit=1 expected=!0 ok
+# Release-2 app was not touched and keeps serving
+--- [2026-12-14T16:33:08Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:08Z] $ psql_q select to_regclass('aegis.probefail_partial') is null as partial_table_absent, (select count(*) from aegis.probecore_item where name like '%-mutated') as mutated_rows, (select count(*) from aegis.django_migrations where app = 'probefail') as recorded
+t|0|0
+--- exit=0 expected==0 ok
+# Failed-release readiness: not ready (pending migration)
+--- [2026-12-14T16:33:08Z] $ client_get fail aegis /readyz
+503 {"status": "not-ready", "pending_migrations": ["probefail.0001_initial"]}
+
+--- exit=1 expected=!0 ok
+# Release gate (target release image, runtime role): expected PREVIOUS_EXACT
+--- [2026-12-14T16:33:09Z] $ bash -c C(){ :; }; docker compose -p 'aegisprobe-1797265930-2287-0be9587653c420d4' --project-directory '/home/runner/work/_temp/probe-scratch/stack' -f '/home/runner/work/_temp/probe-scratch/stack/compose.yaml' run --rm -T --no-deps -e PROBE_RELEASE=fail app python manage.py release_gate --after-failure < '/home/runner/work/_temp/probe-scratch/records/pre-fail.state.json'
+{
+ "action": "previous release may keep running or restart; retry with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "previous_release": "2",
+ "reasons": [],
+ "target_pending": [
+  "probefail.0001_initial"
+ ],
+ "target_release": "fail"
+}
+--- exit=0 expected==0 ok
+# Contrast: a plain 'compose up' of the failing release recreates the app before the migration result is known
+--- [2026-12-14T16:33:11Z] $ C --profile caddy up -d
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Running
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Recreate
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Recreated
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Recreate
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Recreated
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Running
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  service "migrate" didn't complete successfully: exit 1
+service "migrate" didn't complete successfully: exit 1
+--- exit=1 expected=!0 ok
+--- [2026-12-14T16:33:13Z] $ C ps -a --format {{.Service}} {{.State}} {{.ExitCode}}
+app created 0
+db running 0
+migrate exited 1
+proxy running 0
+proxy-init exited 0
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:13Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+curl: (22) The requested URL returned error: 502
+ http=502
+--- exit=22 expected==22 ok
+# Recovery: return to release 2 (gate allowed it; nothing was applied)
+--- [2026-12-14T16:33:13Z] $ C --profile caddy up -d --wait
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Running
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Recreate
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Recreated
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Recreate
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Recreated
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Running
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Starting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Started
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Waiting
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-app-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-init-1  Exited
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-db-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-proxy-1  Healthy
+ Container aegisprobe-1797265930-2287-0be9587653c420d4-migrate-1  Exited
+--- exit=0 expected==0 ok
+--- [2026-12-14T16:33:18Z] $ https_get /home/runner/work/_temp/probe-scratch/certs/ca.pem /readyz
+{"status": "ready", "secure_request": true} http=200
+--- exit=0 expected==0 ok

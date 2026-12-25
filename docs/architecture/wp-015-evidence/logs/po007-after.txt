@@ -1,0 +1,5 @@
+# DEV-090 PO-007 regressions against the corrected job_model.py, 2026-12-24T13:27:45Z: python3 -I -B po007_regressions.py
+PASS F-089 transient commit at 1: answers ['created', 'created', 'created', 'queue-full']; queued 4 (bound 4)
+PASS F-089 lease expiry at LEASE: answers ['created', 'created', 'created', 'queue-full']; queued 4 (bound 4)
+PASS F-090 renew after revocation: renewals continue 0/15 (first: scope-stopped); status after renewals failed; commit at 16 stale; results 0
+PO-007 regressions: PASS

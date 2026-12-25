@@ -1,0 +1,40 @@
+# DEV-057 baseline at bad4a74be8fda025f09412f4a6c455c4488ad0d4fdd1758bfa6ef3e2783793cc (2026-12-22T09:13:53Z); product environment = uv sync --locked (no cryptography), no database
+## ruff check
+All checks passed!
+## ruff format --check
+129 files already formatted
+## mypy (product environment)
+Success: no issues found in 128 source files
+## mypy (K1 environment)
+Success: no issues found in 128 source files
+## pytest (product settings)
+SKIPPED [1] tests/test_pg_contention.py:59: AEGIS_TEST_PG_DSN not set: no disposable PostgreSQL
+SKIPPED [1] tests/test_pg_contention_teardown.py:35: AEGIS_TEST_PG_DSN not set: no disposable PostgreSQL
+611 passed, 2 skipped in 8.79s
+## schema parity (revision 5, apidev.urls)
+5 passed in 0.86s
+## uv lock --check
+Resolved 87 packages in 1ms
+## k1-env.sh (fresh environment)
+k1-env: cryptography 51.0.1 ['cp311-abi3-manylinux_2_34_x86_64']
+k1-env: cffi 2.1.1 ['cp314-cp314-manylinux_2_17_x86_64', 'cp314-cp314-manylinux2014_x86_64']
+k1-env: pycparser 3.12 ['py3-none-any']
+k1-env: bundled OpenSSL 4.1.1 1 Dec 2026
+## revision 6 draft check
+draft aegis-api-v1.rev6-draft.yaml: version 1.0.0-proposal.6-draft; 14 operations (revision 5: 5)
+PASS OpenAPI 3.1 validity
+PASS revision 5 unchanged (additive only)
+PASS revision 5 conventions on the draft (pre-auth and self sets declared)
+PASS revision 6 pre-authentication rules
+PASS revision 5 itself still passes its own rules
+PASS mutation caught: rev 5 operation edited
+PASS mutation caught: pre-auth POST without CSRF header
+PASS mutation caught: pre-auth POST without csrf-failed 403
+PASS mutation caught: open request body
+PASS mutation caught: unmarked public operation
+PASS mutation caught: recovery operation reintroduced
+PASS mutation caught: pre-auth 200 cacheable
+PASS mutation caught: 429 on an operation without a limiter
+PASS mutation caught: admission operation without 429
+PASS mutation caught: admission 429 as generic rate-limited
+contract revision 6 draft check: PASS

@@ -1,0 +1,10 @@
+{
+  "name": "aegis-deploy-browser-checks",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "description": "TEST ONLY: Playwright for deploy/tests/browser-preview.mjs (deployment suite section 38). Not part of the product or the release.",
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}

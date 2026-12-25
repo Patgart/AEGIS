@@ -1,0 +1,91 @@
+### 60-evidence-binding — started 2026-12-20T11:38:52Z
+# The gate refuses evidence that is missing, altered, closed, for another artifact or the wrong mode (live database)
+--- [2026-12-20T11:38:52Z] $ gate_raw update fpartialfix aegis /home/runner/work/_temp/deploy-work/scratch/empty.json e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+{
+ "action": "start no release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "no update record supplied"
+ ]
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:38:53Z] $ gate_raw update fpartialfix aegis /home/runner/work/_temp/deploy-work/scratch/tampered.json 47ff74f8dd100d31d4b3c62fe1208c4bdde64018de1acdcced7b60d26065de8d
+{
+ "action": "start no release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "update record does not match the installer's digest"
+ ]
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:38:54Z] $ expect_in_log does not match the installer's digest
+found: does not match the installer's digest
+--- exit=0 expected==0 ok
+# Record of a completed (closed) update
+--- [2026-12-20T11:38:54Z] $ gate_raw update fpartialfix aegis /home/runner/work/_temp/deploy-work/home/evidence/2dd11639-629d-4827-bc8a-ea5713d3e23c/record.json 47ff74f8dd100d31d4b3c62fe1208c4bdde64018de1acdcced7b60d26065de8d
+{
+ "action": "start no release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "update 2dd11639-629d-4827-bc8a-ea5713d3e23c is already closed (completed)"
+ ]
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:38:55Z] $ expect_in_log already closed
+found: already closed
+--- exit=0 expected==0 ok
+# Stale record of an earlier update
+--- [2026-12-20T11:38:55Z] $ gate_raw update fpartial aegis /home/runner/work/_temp/deploy-work/home/evidence/8a06754e-3c49-47e6-81e9-c4137cac3bca/record.json f4e02e998e03630a7b38eb31943331f26cd65fae66fba80d9cbb4900df285fb0
+{
+ "action": "start no release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "stale or foreign record: current update 2dd11639-629d-4827-bc8a-ea5713d3e23c, record 8a06754e-3c49-47e6-81e9-c4137cac3bca",
+  "applied fx_partial.0002_backfill does not match the recorded artifact"
+ ]
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:38:56Z] $ expect_in_log stale or foreign record
+found: stale or foreign record
+--- exit=0 expected==0 ok
+# Record for release fpartialfix presented with the fpartialbad image
+--- [2026-12-20T11:38:56Z] $ gate_raw update fpartialbad aegis /home/runner/work/_temp/deploy-work/home/evidence/2dd11639-629d-4827-bc8a-ea5713d3e23c/record.json 47ff74f8dd100d31d4b3c62fe1208c4bdde64018de1acdcced7b60d26065de8d
+{
+ "action": "start no release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "update",
+ "reasons": [
+  "this image is release fpartialbad, record expects target release fpartialfix",
+  "this image's migration files differ from the recorded target artifact",
+  "update 2dd11639-629d-4827-bc8a-ea5713d3e23c is already closed (completed)"
+ ]
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:38:57Z] $ expect_in_log differ from the recorded target artifact
+found: differ from the recorded target artifact
+--- exit=0 expected==0 ok
+# Recovery mode against the updated (not restored) database
+--- [2026-12-20T11:38:57Z] $ gate_raw recovery f2 aegis /home/runner/work/_temp/deploy-work/home/evidence/2dd11639-629d-4827-bc8a-ea5713d3e23c/record.json 47ff74f8dd100d31d4b3c62fe1208c4bdde64018de1acdcced7b60d26065de8d
+{
+ "action": "start no release; investigate",
+ "decision": "STOP_UNVERIFIED",
+ "mode": "recovery",
+ "reasons": [
+  "recovery must use a newly restored database, not the updated one",
+  "no recovery attestation for this update, record and verified backup"
+ ]
+}
+
+--- exit=4 expected==4 ok
+--- [2026-12-20T11:38:58Z] $ expect_in_log newly restored database
+found: newly restored database
+--- exit=0 expected==0 ok

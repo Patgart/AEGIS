@@ -1,0 +1,37 @@
+fixtures: 45/45 as expected, result ids equal
+golden.json and an independent SHA-256 re-derivation (45 fixtures)
+finding sequences: 14, replay cases: 5, access cases: 9
+states produced: 8/8
+properties: determinism over every evidence permutation, 224 historical evaluations, isolation of 8 noise records per fixture, 22764 finding sequences against an oracle, replay of every aggregate, canonical refusals, access for 5 actors: 0 failures
+trace CORE-001: 36
+trace CORE-010: 53
+trace NFR-017: 16
+trace NFR-020: 7
+PASS counterexample first_invalid_reason (F-083: the first invalid record's reason, by input order (DEV-082)): 6 detections
+PASS counterexample invalid_any_query (F-083: invalid records of other names are not isolated (DEV-082)): 117 detections
+PASS counterexample favourable_partial (F-084: PASS with incomplete coverage counts as PASS (DEV-082)): 237 detections
+PASS counterexample historical_applies (F-084: an older result changes the current state (DEV-082)): 7542 detections
+PASS counterexample unversioned_freshness (A-2: freshness ignores the check version): 2 detections
+PASS counterexample unfrozen_inputs (A-8: results do not name their frozen inputs (DEV-082)): 89 detections
+PASS counterexample live_context (A-8: replay reads the current asset and policy): 5 detections
+PASS counterexample redacted_digest (A-7: the redacted view shows evidence digests (DEV-082)): 71 detections
+PASS counterexample missing_evidence_crash (A-7: evidence no longer retained breaks the view): 1 detections
+PASS counterexample wallclock_in_digest (the wall clock enters the result): 745 detections
+PASS counterexample order_in_digest (evidence order enters the result): 53 detections
+PASS counterexample order_dependent (first evidence instead of the latest per perspective): 18 detections
+PASS counterexample future_evidence (evidence observed after as_of is used): 202 detections
+PASS counterexample stale_as_current (stale evidence treated as current): 6 detections
+PASS counterexample missing_as_fail (missing evidence reported as FAIL): 2 detections
+PASS counterexample merge_perspectives (any PASS perspective wins over a conflict): 2 detections
+PASS counterexample accept_unsupported (an unsupported evidence contract version is read): 4 detections
+PASS counterexample resolve_on_error (an execution failure resolves a finding): 216 detections
+PASS counterexample resolve_on_unknown (UNKNOWN resolves a finding): 1295 detections
+PASS counterexample hidden_leak (a hidden result answers differently from a missing one): 45 detections
+PASS counterexample redaction_leak (evidence payloads shown without evidence.view): 108 detections
+PASS counterexample result_id_in_summary (A-7b: the redacted view shows the result id (DEV-085)): 37 detections
+PASS counterexample handle_from_digest (A-7b: the handle is derived from the result id): 36 detections
+counterexamples: 23/23 detected
+seed control effective: True (seed 0: hash_randomization=0 hash=5340570649813733106; seed 0 again: hash_randomization=0 hash=5340570649813733106; seed 1: hash_randomization=1 hash=6736906698402125994)
+determinism: result ids identical under hash seeds 0 and 1 and equal golden: True
+committed replay-matrix.md current: True
+WP-013 replay check: PASS

@@ -1,0 +1,26 @@
+# DEV-045 baseline at 39cc8e334444c35e3dffdbba5131a366b7167b2745e1eed819166d9dc39aa465 (2026-12-21T09:16:55Z); product environment = uv sync --locked (no cryptography), no database
+## ruff check
+All checks passed!
+## ruff format --check
+100 files already formatted
+## mypy (product environment)
+Success: no issues found in 99 source files
+## mypy (K1 environment)
+Success: no issues found in 99 source files
+## pytest (product settings)
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_pg_contention.py:47: AEGIS_TEST_PG_DSN not set: no disposable PostgreSQL
+611 passed, 1 skipped in 8.21s
+## schema parity (revision 5, apidev.urls)
+5 passed in 0.81s
+## uv lock --check
+Resolved 87 packages in 1ms
+## k1-env.sh (fresh environment)
+k1-env: cryptography 51.0.1 ['cp311-abi3-manylinux_2_34_x86_64']
+k1-env: cffi 2.1.1 ['cp314-cp314-manylinux_2_17_x86_64', 'cp314-cp314-manylinux2014_x86_64']
+k1-env: pycparser 3.12 ['py3-none-any']
+k1-env: bundled OpenSSL 4.1.1 1 Dec 2026
+## revision 6 draft check
+PASS mutation caught: recovery operation reintroduced
+PASS mutation caught: pre-auth 200 cacheable
+contract revision 6 draft check: PASS

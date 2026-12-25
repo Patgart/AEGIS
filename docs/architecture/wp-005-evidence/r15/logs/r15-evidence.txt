@@ -1,0 +1,39 @@
+# 2026-12-22T09:17:34Z DEV container; check_r15.py with system Python 3.13.18; real-row probe with Python 3.14.6, PostgreSQL 18 container wp004pg, synthetic K1 ring
+== synthetic cases
+R15-01 proven     proven=A restricted=[] | enrolled administrator | ok
+R15-02 proven     proven=A restricted=[] | ordinary recovery of another account does not promote it | E1: 1 host-recovery-completed event(s) ignored (not evidence)
+R15-03 proven     proven=A restricted=[] | --new-admin recovery (same action and target shape) does not promote | E1: 1 host-recovery-completed event(s) ignored (not evidence)
+R15-04 proven     proven=A restricted=[] | recovery of the enrolled administrator keeps the proof | E1: 1 host-recovery-completed event(s) ignored (not evidence)
+R15-05 missing    proven=- restricted=[] | only recovery events (enrolment event gone, e.g. retention): missing | E1: 1 host-recovery-completed event(s) ignored (not evidence); E2: no enrolment-completed event
+R15-06 missing    proven=- restricted=[] | fresh installation, nothing enrolled: missing | E2: no enrolment-completed event
+R15-07 ambiguous  proven=- restricted=[] | two enrolment-completed events: ambiguous | E2: 2 evidence events
+R15-08 superseded proven=- restricted=[] | event token version differs from the row: superseded | E3: event token version differs from the enrolment row
+R15-09 superseded proven=- restricted=[] | enrolment row not completed (restored older row): superseded | E3: enrolment row is 'open', not completed
+R15-10 superseded proven=- restricted=[] | actor is not an existing account: superseded | E4: the event actor is not an existing account
+R15-11 superseded proven=- restricted=[] | actor is not an account id (anonymous): superseded | E4: the event actor is not an existing account
+R15-12 superseded proven=- restricted=[] | account created after the completion (recreated): superseded | E5: creation, completion and event times differ
+R15-13 ambiguous  proven=- restricted=[] | another account created at the same instant: ambiguous | E5: 2 accounts created at completion time
+R15-14 missing    proven=- restricted=[] | a non-success enrolment-completed row is no evidence: missing | E2: no enrolment-completed event
+R15-15 proven     proven=A restricted=['inactive'] | proven but deactivated: bound, still unable to act | ok
+R15-16 proven     proven=A restricted=['needs-reenrolment'] | proven but must re-enrol (after a key ring reset): bound, unable to act | ok
+cases: 16; problems: 0
+PASS mutation caught: recovery-counts (7 case(s), e.g. R15-02: expected ('proven', '11111111-1111-4111-8111-111111111111', ()), got ('ambiguous', None, ()))
+PASS mutation caught: any-enrolment-event (4 case(s), e.g. R15-07: expected ('ambiguous', None, ()), got ('proven', '11111111-1111-4111-8111-111111111111', ()))
+PASS mutation caught: ignore-token-version (4 case(s), e.g. R15-08: expected ('superseded', None, ()), got ('proven', '11111111-1111-4111-8111-111111111111', ()))
+PASS mutation caught: ignore-times (8 case(s), e.g. R15-12: expected ('superseded', None, ()), got ('proven', '11111111-1111-4111-8111-111111111111', ()))
+PASS mutation caught: drop-restrictions (4 case(s), e.g. R15-15: expected ('proven', '11111111-1111-4111-8111-111111111111', ('inactive',)), got ('proven', '11111111-1111-4111-8111-111111111111', ()))
+R15 evidence check: PASS
+== rows written by the real identity code (expected: all pass)
+R15 real: enrolment -> proven []
+R15 real: after recoveries -> proven ['E1: 3 host-recovery-completed event(s) ignored (not evidence)']
+R15 real: after key ring reset -> proven ('needs-reenrolment',)
+R15 real: enrolment event lost -> missing ['E1: 1 host-recovery-completed event(s) ignored (not evidence)', 'E2: no enrolment-completed event']
+PASSED ::test_enrolled_administrator_is_proven_from_real_rows
+PASSED ::test_recovery_paths_write_the_same_shape_and_never_promote
+PASSED ::test_reset_restrictions_are_kept
+PASSED ::test_lost_enrolment_event_binds_nobody
+============================== 4 passed in 3.03s ===============================
+== mutation controls on real rows (expected: each makes the probe fail)
+PASS mutation caught: recovery-counts (2 failed, 2 passed in 3.09s)
+PASS mutation caught: drop-restrictions (1 failed, 3 passed in 3.02s)
+R15 evidence: PASS
