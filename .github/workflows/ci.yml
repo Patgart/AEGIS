@@ -8,13 +8,16 @@ name: ci
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,7 +26,28 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
+  quality:
+    name: AEGIS / fast checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.plan.outputs.tier }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: python3 -I -B .github/ci/delivery.py plan
+      - run: python3 -I -B .github/ci/test_delivery.py
+      - run: python3 -I -B .github/ci/delivery.py verify
+
   backend:
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
     name: backend checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -118,3 +142,30 @@ jobs:
 
       - name: Scan full history
         run: gitleaks git --redact --no-banner --exit-code 1 .
+
+  gate:
+    name: >-
+      ${{ github.event_name == 'pull_request' && 'AEGIS / merge gate' || 'AEGIS / verification' }}
+    if: always()
+    needs: [quality, backend, secret-scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    env:
+      TIER: ${{ needs.quality.outputs.tier }}
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require every selected result
+        run: python3 -I -B .github/ci/delivery.py gate
+      - name: Report duration, queue and handoff
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B .github/ci/metrics.py
