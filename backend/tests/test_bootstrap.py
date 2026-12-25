@@ -68,7 +68,10 @@ def test_settings_fail_closed_by_default() -> None:
     assert production_settings.DEBUG is False
     # Without configuration the service answers no host and has no database.
     assert production_settings.ALLOWED_HOSTS == []
-    assert production_settings.DATABASES == {}
+    # Django fills a dummy "default" into this dict once any request has run in the process
+    # (tests/api), so check for the absence of a configured engine, not for an empty dict.
+    configured = production_settings.DATABASES.get("default", {})
+    assert configured.get("ENGINE", "django.db.backends.dummy") == "django.db.backends.dummy"
     assert production_settings.INSTALLED_APPS == ["aegis.ops"]
     assert production_settings.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
     assert production_settings.USE_X_FORWARDED_HOST is False

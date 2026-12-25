@@ -4,6 +4,7 @@
 from django.http import HttpRequest, HttpResponse
 from django.urls import path
 
+from aegis.urls import handler404, handler500  # noqa: F401
 from aegis.urls import urlpatterns as product
 
 CANARY = "f064-exception-canary-3b9d"  # synthetic

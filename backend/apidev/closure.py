@@ -15,7 +15,7 @@ LOCK = Path(__file__).resolve().parents[1] / "uv.lock"
 ROOT = "aegis"
 # The runtime closure on the supported target (Linux, CPython 3.14): what the app image
 # installs (`uv export --no-dev`, deploy/release/build-image.sh).
-RUNTIME = {"asgiref", "django", "gunicorn", "psycopg", "sqlparse"}
+RUNTIME = {"asgiref", "django", "djangorestframework", "gunicorn", "psycopg", "sqlparse"}
 # Packages that drf-spectacular brings beyond the runtime: generator-only.
 GENERATOR_ONLY = {
     "attrs",

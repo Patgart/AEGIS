@@ -10,6 +10,14 @@ answers no host. The database is configured only when a database principal is na
 WP-002 deployment (ADR-033): the app is reachable only on an internal network where its only
 peer is the AEGIS Caddy proxy. Caddy discards client-supplied forwarding headers and sets
 ``X-Forwarded-Proto`` itself, so trusting that header is limited to that single hop.
+
+WP-003 (ADR-014, COORD-20261217-PO-004): every response carries a server-generated
+``X-Request-ID``. Development candidate integration (COORD-20261219-PO-002, DEC-059):
+``aegis.urls`` serves the public ``getApiMeta`` operation and, when ``AEGIS_FRONTEND_DIR``
+names the built frontend (the app image sets ``/app/frontend``), the same-origin shell
+(``aegis.web.shell``). The metadata limiter follows ``AEGIS_PROXY_MODE`` (ADR-014 option C,
+``aegis.api.meta_policy``); an invalid value refuses start-up. Protected operations stay
+unregistered.
 """
 
 import os
@@ -17,6 +25,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from aegis.api.meta_policy import meta_limit_policy
 from aegis.ops.logs import logging_config
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -78,6 +87,7 @@ ALLOWED_HOSTS: list[str] = _hosts()
 
 INSTALLED_APPS: list[str] = ["aegis.ops"]
 MIDDLEWARE = [
+    # First, so that every response, including redirects and errors, carries the ID.
     "aegis.api.request_id.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -119,12 +129,33 @@ SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SECURE = True
 X_FRAME_OPTIONS = "DENY"
 
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
+# API v1 (ADR-014). No authentication class and no session yet (DEC-029/WP-004): the only
+# operation is the public meta. DRF runs without django.contrib.auth: anonymous requests
+# have no user object. Strict queries: no ``?format=`` override. Errors are RFC 9457 problems.
+_API_META_RATE_ENV = "AEGIS_API_META_RATE"
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    "DEFAULT_THROTTLE_CLASSES": [],
+    "DEFAULT_THROTTLE_RATES": {"api-meta": os.environ.get(_API_META_RATE_ENV, "60/min")},
+    # The client address for throttling: the app's only peer is the AEGIS Caddy proxy, which
+    # replaces any client-supplied X-Forwarded-For with the address it received from.
+    "NUM_PROXIES": 1,
+    "EXCEPTION_HANDLER": "aegis.api.problems.problem_exception_handler",
+    "UNAUTHENTICATED_USER": None,
+    "UNAUTHENTICATED_TOKEN": None,
+    "URL_FORMAT_OVERRIDE": None,
 }
 
-# DEC-033 / F-064: one bounded JSON object per line, no request data or exception text.
+# ADR-014 option C: integrated (or absent) keeps the per-worker limiter, relay leaves public
+# request limits to the operator's proxy. Evaluated here so that a bad value stops start-up.
+AEGIS_API_META_APP_LIMITER = meta_limit_policy(os.environ).app_limiter
+
+# The built frontend bundle (ADR-004), served same-origin by ``aegis.web.shell``. Unset: no
+# shell routes (development and tests). Set but missing or invalid: start-up fails.
+AEGIS_FRONTEND_DIR = os.environ.get("AEGIS_FRONTEND_DIR") or None
+
+# DEC-033 / F-064: one bounded JSON object per line; no request data or exception text.
 LOGGING = logging_config("INFO")

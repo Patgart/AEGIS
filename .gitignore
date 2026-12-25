@@ -11,3 +11,6 @@ ci-output/
 # Local environment files must never be committed
 .env
 .env.*
+# Node / frontend
+node_modules/
+frontend/dist/

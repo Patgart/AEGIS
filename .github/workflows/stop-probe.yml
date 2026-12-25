@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Engine stop probe (COORD-20261220-PO-004): bounded, disposable replay of the docker calls that
+# aegisctl quiesce() makes when it stops a leftover proxy (`docker stop -t 30`, then list the
+# project's running proxy containers), on amd64 and arm64 runners. Evidence for classifying the
+# arm64 section 55 refusal; it changes nothing outside the runner. Read-only token, no secrets,
+# pulls only the pinned official Caddy image, actions pinned to commit SHAs.
+name: stop-probe
+
+on:
+  push:
+    paths:
+      - deploy/tests/stop-probe.sh
+      - .github/workflows/stop-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: stop-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: stop probe (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Record runner
+        run: |
+          echo "HEAD: $(git rev-parse HEAD)"
+          uname -a
+          docker version --format '{{.Server.Version}} / client {{.Client.Version}}'
+          docker info --format 'storage driver {{.Driver}} cgroup {{.CgroupVersion}}'
+
+      - name: Probe (150 iterations)
+        run: |
+          sudo env AEGIS_TEST_DISPOSABLE=1 bash deploy/tests/stop-probe.sh 150 "$RUNNER_TEMP/probe"
+          cat "$RUNNER_TEMP/probe/stop-probe.csv"

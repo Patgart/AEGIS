@@ -21,6 +21,10 @@ x-app-env: &app-env
   AEGIS_SECRET_KEY_FILE: /run/secrets/aegis_secret_key
   AEGIS_DB_NAME: ${AEGIS_DB_NAME:?set by aegisctl}
   AEGIS_ALLOWED_HOSTS: ${AEGIS_SITE:?set AEGIS_SITE}
+  # The app follows the installation's proxy mode: integrated keeps the app-side metadata
+  # limiter, relay turns it off (ADR-014 option C, aegis.api.meta_policy); any other value
+  # refuses start-up.
+  AEGIS_PROXY_MODE: ${AEGIS_PROXY_MODE:?set AEGIS_PROXY_MODE}
 
 services:
   db:

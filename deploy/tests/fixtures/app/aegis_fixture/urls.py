@@ -36,4 +36,6 @@ def whoami(request: HttpRequest) -> JsonResponse:
     )
 
 
-urlpatterns = [*product_urls, path("items", items), path("whoami", whoami)]
+# Fixture routes first: the product's shell navigation fallback (aegis.web.shell, present when the
+# image sets AEGIS_FRONTEND_DIR) comes last in product_urls and would otherwise answer them.
+urlpatterns = [path("items", items), path("whoami", whoami), *product_urls]

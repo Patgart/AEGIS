@@ -4,7 +4,7 @@ AEGIS is an open-source, self-hosted email and DNS security posture management p
 
 ## Status
 
-Development only. This tree includes Compose deployment and controlled migrations. No production release is approved. See the [integration ledger](project/INTEGRATED.md), [deployment guide](docs/installation/deployment.md) and [update and recovery procedure](docs/administration/updates-and-recovery.md).
+Development only. This tree includes Compose deployment and controlled migrations plus the application shell and public metadata API. No production release is approved. See the [integration ledger](project/INTEGRATED.md), [deployment guide](docs/installation/deployment.md) and [update and recovery procedure](docs/administration/updates-and-recovery.md).
 
 ## Development
 
