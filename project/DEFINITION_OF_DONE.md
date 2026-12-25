@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Version | 1.0 |
-| Status | Governance baseline amended by DEC-066 and DEC-077. See BACKLOG.md for acceptance status. |
+| Status | Governance baseline amended by DEC-066, DEC-077 and DEC-078. See BACKLOG.md for acceptance status. |
 | Owner and acceptance authority | Product Owner (PO) |
 | Implementation and verification | Developer (DEV) |
 | Location | `project/DEFINITION_OF_DONE.md` |
@@ -41,6 +41,16 @@ One primary implementation package is active at a time by default. Before starti
 Use targeted tests while iterating and run the complete applicable checks at the consolidated review boundary. Preserve mandatory per-change, CI, security and release checks. Record any failure when observed and verify its correction. Link prior evidence once with its revision and scope. Explain why unchanged evidence still applies, recheck affected behaviour and run every required exact-revision check. Never count an earlier run as a new pass.
 
 A progress checkpoint records the revision, finished and remaining criteria, tests, blockers and next action. It neither requests acceptance nor replaces DOD-046–048. A partial review must identify the exact accepted subset and the remaining work.
+
+### CI evidence and integration (DEC-078)
+
+Record PR base, head, tested tree or SHA, event, platform, duration, executed groups and required result. For documentation-only changes retain input-diff proof and lightweight verification. Run the full applicable matrix on functional handoff and every required integration or release candidate. An unverified comparison, changed build input or uncertain classification requires full checks. No top-level filter may silently eliminate a required result.
+
+DOD-032/046 require a coverage map when splitting suites. Check every expected group and platform, fixture lifecycle, negative controls and security result. Missing groups, timeouts, unexpected skips and cancellations remain visible and incomplete. Preserve failed release checks even when independent package evidence suffices. Measure wall time and aggregate runner minutes separately. Record trends and investigate regressions before raising budgets.
+
+### Integration record (DEC-080)
+
+Before integration verify the clean diff, ledger and approval, required check on the correct event and revision, actual selected groups, resolved threads and main compatibility. Capture the merge result and post-merge check at reconciliation. A draft, fast-only functional push or package acceptance alone cannot satisfy integration. Report timing and handoff bottlenecks separately from functional acceptance. [Delivery policy](DELIVERY.md) defines job selection and exceptions.
 
 ## 3. Mandatory completion checklist
 

@@ -103,6 +103,21 @@ PO controls readiness, acceptance, deferral and cancellation. Evaluate DEC-060 a
 - Submit one consolidated review at the outcome boundary. If interrupted earlier, record progress, pending checks and the exact resume point. Resume under the same assignment. A checkpoint does not grant acceptance or new authority. PO reviews the whole submitted scope in one pass, groups corrections and identifies every remaining package gate.
 - DEC-060 and DEC-066, one primary implementation stream, explicit assignment limits, human authority, architecture and security approvals, DoD and release controls remain binding. No automatic progression across packages or activation boundaries.
 
+### Branches, pull requests and CI (DEC-078)
+
+- Check live remote heads, base, open PRs and required checks before starting. Use one short-lived branch per coherent change and one active PR per head against the reviewed integration base, normally main. Name the outcome and WP. Keep implementation, corrections and evidence together. Use a focused governance diff against the same baseline. Avoid permanent role branches and duplicate PRs. The current migration exception is in DEC-078.
+- Record head, base and actual tested SHA. A PR merge result can differ from a push. Recheck the relevant diff and required checks after base or head changes. Never merge around a gate. Merge, closure, deletion, settings changes and publication require applicable authority. Preserve unique commits and historical review links.
+- During development run fast checks and affected scenarios. At consolidated handoff require one complete applicable regression matrix for each distinct integration candidate. Keep exact release checks separate. Reuse unchanged evidence only with a documented comparison of all relevant inputs. Documentation changes that affect builds, examples under test, workflows, scripts or fixtures count as functional changes. Unknown impact requires full verification.
+- Keep a visible required result. Missing, cancelled, timed-out, unexpectedly skipped or incomplete evidence cannot pass. Record job durations, scope, platform, failures and exceptions separately. Preserve signed inputs, isolation, security checks, dual-platform coverage and release blockers. Never trade coverage for runtime. Existing workflows remain binding until their replacement has been verified.
+
+### Continuous integration and progression (DEC-080)
+
+Follow [project/DELIVERY.md](project/DELIVERY.md). Use short-lived main candidates for independently accepted work. Confirm scope, acceptance and maximum one open PR per head. The mixed development branch cannot be merged wholesale. Carry forward current governance and the integration ledger. Verify the actual merge candidate and the resulting main commit. A squash still requires applicable authority. No automatic release.
+
+Run fast checks during development, integration on draft functional PRs and comprehensive verification for functional ready PRs and main. Require AEGIS / merge gate on the actual candidate. A fast push never qualifies. Read CI summaries and investigate missing results, regression costs and stalled handoffs. Preserve independent review, approval and security obligations.
+
+Read the current queue and relevant linked history. Do not reload archived history for every session. Identify each handoff by coordination ID and revision. Continue all authorised tasks, resume a pending review once evidence arrives and do not request acceptance for checkpoints. PO owns governance and reviews. DEV owns ongoing CI tooling and verification. Only approved automation may initiate work. Never infer that an external agent has run.
+
 ### Execution and review
 
 1. PO defines and prioritises the package, including explicit acceptance criteria.

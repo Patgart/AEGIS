@@ -1,5 +1,7 @@
 # AEGIS — Software Requirements Specification
 
+Delivery reference · [DEC-080 verification and integration](DELIVERY.md). Verification timing does not change product scope, requirement IDs or acceptance thresholds.
+
 | Field | Value |
 |---|---|
 | Version | 1.0 |

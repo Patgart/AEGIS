@@ -8,13 +8,16 @@ name: ci
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1'
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,7 +26,28 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
+  quality:
+    name: AEGIS / fast checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.plan.outputs.tier }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+        run: python3 -I -B .github/ci/delivery.py plan
+      - run: python3 -I -B .github/ci/test_delivery.py
+      - run: python3 -I -B .github/ci/delivery.py verify
+
   backend:
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
     name: backend checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -270,6 +294,8 @@ jobs:
           retention-days: 30
 
   backend-postgres:
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
     name: backend PostgreSQL contention (F-027)
     # Disposable official PostgreSQL service with synthetic data only. Two-connection
     # contention tests for the cancellation idempotency contract (ADR-014 rev. 4).
@@ -467,6 +493,8 @@ jobs:
         run: uv run --no-sync python -I -B ../docs/architecture/wp-008-evidence/failure_probe.py
 
   k1-probe:
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
     name: WP-004 K1 probe (${{ matrix.runner }})
     # Disposable evidence for DR-2 (COORD-20261220-PO-009): installs the hash-locked
     # cryptography wheel into the product base image on each platform and runs the key
@@ -492,6 +520,8 @@ jobs:
             'pip install -q --disable-pip-version-check --root-user-action=ignore --only-binary=:all: --require-hashes -r /p/requirements.txt && python3 -I /p/k1_probe.py'
 
   k1-image-probe:
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
     name: WP-004 K1 runtime image probe (${{ matrix.runner }})
     # Disposable evidence for DR-13 (COORD-20261220-PO-010): the exact hash-locked wheels in a
     # throwaway image from the product base, run as UID 10001 (read-only, no capabilities, no
@@ -514,6 +544,8 @@ jobs:
         run: bash docs/architecture/wp-004-evidence/k1-image/run.sh "$RUNNER_TEMP/k1-image"
 
   frontend:
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
     name: frontend checks
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -606,3 +638,35 @@ jobs:
 
       - name: Scan full history
         run: gitleaks git --redact --no-banner --exit-code 1 .
+
+  deployment:
+    needs: quality
+    if: needs.quality.outputs.tier == 'comprehensive'
+    uses: ./.github/workflows/deploy.yml
+
+  gate:
+    name: >-
+      ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && 'AEGIS / merge gate' || 'AEGIS / verification' }}
+    if: always()
+    needs: [quality, backend, backend-postgres, k1-probe, k1-image-probe, frontend, secret-scan, deployment]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    env:
+      TIER: ${{ needs.quality.outputs.tier }}
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require every selected result
+        run: python3 -I -B .github/ci/delivery.py gate
+      - name: Report duration, queue and handoff
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B .github/ci/metrics.py
