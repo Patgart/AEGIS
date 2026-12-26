@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- Product-shaped roles and schema for the WP-006 draft proof (mirrors deploy/bundle/db-init/10-aegis-roles.sh).
 -- Run as the bootstrap superuser on a fresh cluster. Passwords are omitted: the proof uses local trust.
--- aegis_audit_maint is created here as the INSTALLER step the draft requires (F-135); deploy/ is not changed.
+-- aegis_audit_maint is created here as the INSTALLER step identity.0006 requires (F-135, PO-048: no login); db-init creates it the same way.
 DO $r$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aegis_migrator') THEN
     CREATE ROLE aegis_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
@@ -10,7 +10,7 @@ DO $r$ BEGIN
     CREATE ROLE aegis_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aegis_audit_maint') THEN
-    CREATE ROLE aegis_audit_maint NOLOGIN;
+    CREATE ROLE aegis_audit_maint NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
   END IF;
 END $r$;
 ALTER ROLE aegis_migrator SET search_path = aegis;

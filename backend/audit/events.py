@@ -28,29 +28,48 @@ class WriteMode(enum.StrEnum):
 
 
 class Action(enum.StrEnum):
+    """The one action list (DEC-096). Mirrors identity.models.EventAction, checked by the tests."""
+
+    ENROLMENT_COMPLETED = "enrolment-completed"
+    SIGN_IN_PASSWORD_VERIFIED = "sign-in-password-verified"  # noqa: S105 - event code
     SIGN_IN_COMPLETED = "sign-in-completed"
     SIGN_IN_FAILED = "sign-in-failed"
     SESSION_SIGNED_OUT = "session-signed-out"
+    ROLE_CREATED = "role-created"
     ROLE_CHANGED = "role-changed"
-    BINDING_CHANGED = "binding-changed"
+    BINDING_ADDED = "binding-added"
+    BINDING_REMOVED = "binding-removed"
     GROUP_MEMBERSHIP_CHANGED = "group-membership-changed"
-    SERVICE_ACCOUNT_CHANGED = "service-account-changed"
+    SERVICE_ACCOUNT_CREATED = "service-account-created"
+    SERVICE_ACCOUNT_DEACTIVATED = "service-account-deactivated"
     # Token lifecycle events: the action name only, never token material.
     TOKEN_ISSUED = "token-issued"  # noqa: S105
     TOKEN_REVOKED = "token-revoked"  # noqa: S105
+    ADMINISTRATOR_REPAIRED = "administrator-repaired"
+    ACCESS_REFUSED = "access-refused"
+    DESTINATION_ADDED = "destination-added"
+    DESTINATION_CHANGED = "destination-changed"
+    DESTINATION_REMOVED = "destination-removed"
+    DESTINATION_INTERNAL_AUTHORISED = "destination-internal-authorised"
+    CREDENTIAL_BOUND = "credential-bound"
+    CREDENTIAL_REVOKED = "credential-revoked"
+    CREDENTIAL_JOB_SUMMARY = "credential-job-summary"
+    JOB_CANCELLED = "job-cancelled"
+    SCHEDULE_CHANGED = "schedule-changed"
     KEY_ROTATED = "key-rotated"
+    KEYRING_RESET_COMPLETED = "keyring-reset-completed"
     AUDIT_RETENTION_APPLIED = "audit-retention-applied"
     AUDIT_EXPORTED = "audit-exported"
-    KEYRING_RESET_COMPLETED = "keyring-reset-completed"
-    ENROLMENT_COMPLETED = "enrolment-completed"
     IDENTITY_AVAILABILITY_CHANGED = "identity-availability-changed"
 
 
 ACTION_WRITE_MODE = {
     Action.ROLE_CHANGED: WriteMode.SAME_TRANSACTION,
-    Action.BINDING_CHANGED: WriteMode.SAME_TRANSACTION,
+    Action.BINDING_ADDED: WriteMode.SAME_TRANSACTION,
+    Action.BINDING_REMOVED: WriteMode.SAME_TRANSACTION,
     Action.GROUP_MEMBERSHIP_CHANGED: WriteMode.SAME_TRANSACTION,
-    Action.SERVICE_ACCOUNT_CHANGED: WriteMode.SAME_TRANSACTION,
+    Action.SERVICE_ACCOUNT_CREATED: WriteMode.SAME_TRANSACTION,
+    Action.SERVICE_ACCOUNT_DEACTIVATED: WriteMode.SAME_TRANSACTION,
     Action.TOKEN_ISSUED: WriteMode.SAME_TRANSACTION,
     Action.TOKEN_REVOKED: WriteMode.SAME_TRANSACTION,
     Action.KEY_ROTATED: WriteMode.SAME_TRANSACTION,

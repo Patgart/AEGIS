@@ -5,7 +5,12 @@
 set -uo pipefail
 admin="$1"; app="$2"; migrator="$3"
 here="$(cd "$(dirname "$0")" && pwd)"
-mig="$here/../../../../backend/audit/sql/0001_extend_identity_securityevent.sql"
+mig="$(mktemp)"
+# The SQL is the AUDIT_SQL literal of identity.0006 (DEC-096), extracted without importing Django.
+python3 -c 'import ast,sys
+src=open(sys.argv[1]).read(); t=ast.parse(src)
+v=[n.value.value for n in t.body if isinstance(n,ast.Assign) and any(getattr(x,"id","")=="AUDIT_SQL" for x in n.targets)]
+sys.stdout.write(v[0])' "$here/../../../../backend/identity/migrations/0006_audit_extend.py" > "$mig"
 pass=0; fail=0
 ok()  { pass=$((pass+1)); echo "PASS $1"; }
 bad() { fail=$((fail+1)); echo "FAIL $1"; }
@@ -15,9 +20,10 @@ M() { psql -X -q -v ON_ERROR_STOP=1 "$migrator" "$@"; }    # aegis_migrator
 refused()  { if P -c "$2" >/dev/null 2>&1; then bad "$1 (accepted)"; else ok "$1"; fi; }
 accepted() { if P -c "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1 (refused)"; fi; }
 
-# The draft runs as the migrator, which owns schema aegis.
-M -f "$mig" >/dev/null 2>&1 && ok "draft migration applies as aegis_migrator" || { bad "draft migration applies"; echo "SUMMARY pass=$pass fail=$fail"; exit 1; }
-M -f "$mig" >/dev/null 2>&1 && ok "draft migration re-applies (idempotent)" || bad "draft migration re-applies"
+# identity.0006 already ran through manage.py migrate in prove.sh (as aegis_migrator). Check it, then
+# re-apply its SQL once more to show it is idempotent.
+[ "$(A -Atc "SELECT count(*) FROM aegis.django_migrations WHERE app='identity' AND name='0006_audit_extend'")" = 1 ] && ok "identity.0006 recorded as applied" || { bad "identity.0006 recorded"; echo "SUMMARY pass=$pass fail=$fail"; exit 1; }
+M -f "$mig" >/dev/null 2>&1 && ok "identity.0006 SQL re-applies (idempotent)" || bad "identity.0006 SQL re-applies"
 
 # Seed the product-shaped history as the superuser (rows that exist before the draft).
 A -c "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES
@@ -61,6 +67,13 @@ stamp="$(A -Atc "SELECT occurred_at > now() - interval '1 minute' FROM aegis.ide
 accepted "app supplies a very high id (ignored)" "INSERT INTO aegis.identity_securityevent (id, occurred_at, actor, action, target, outcome, request_id) VALUES (2000000000, now(),'00000000-0000-4000-8000-000000000008','token-issued','','success','');"
 hi="$(A -Atc "SELECT count(*) FROM aegis.identity_securityevent WHERE actor='00000000-0000-4000-8000-000000000008' AND id < 2000000000")"
 [ "$hi" = 1 ] && ok "client-supplied id is replaced by a sequence id" || bad "client id honoured ($hi)"
+
+# DEC-096: the one action list, the detail bound and the host-only refusal
+accepted "app role-created by account (DEC-096)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-000000000009','role-created','role:x','success','',('{\"role\":\"x\"}')::jsonb);"
+accepted "app access-refused by anonymous (DEC-096)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'anonymous','access-refused','','refused','');"
+refused "app administrator-repaired refused (host-only, DEC-096)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'host','administrator-repaired','','success','');"
+refused "detail over 2 KiB refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000a','role-changed','','success','',jsonb_build_object('x', repeat('a', 3000)));"
+refused "detail that is not an object refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000b','role-changed','','success','','[1]'::jsonb);"
 
 # Maintenance role and retention (F-110, F-112)
 refused "app retention refused (no EXECUTE)" "SELECT aegis.audit_apply_retention();"

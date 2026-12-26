@@ -4,8 +4,10 @@
 Run from backend/: python3 -B -m unittest audit_tests.test_audit
 """
 
+import ast
 import unittest
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from audit.events import Action, Event, Outcome, WriteMode, write_mode
 from audit.principal import Principal, PrincipalError, uid_from_loginuid
@@ -199,3 +201,39 @@ class RetentionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ActionListAgreementTests(unittest.TestCase):
+    """DEC-096: one action list. The reference enum, the product model and identity.0006 agree."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def _literal_values(self, path: Path, class_name: str) -> set[str]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and node.name == class_name:
+                return {
+                    stmt.value.value
+                    for stmt in node.body
+                    if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Constant)
+                    if isinstance(stmt.value.value, str)
+                }
+        raise AssertionError(f"{class_name} not found in {path}")
+
+    def test_reference_enum_equals_product_model(self) -> None:
+        from audit.events import Action
+
+        product = self._literal_values(self.ROOT / "identity" / "models.py", "EventAction")
+        reference = {a.value for a in Action}
+        # The product keeps its existing identity actions that the reference model does not step.
+        self.assertEqual(reference - product, set(), "reference actions missing from the product")
+        self.assertTrue({"sign-in-failure-streak", "recovery-code-used"} <= product)
+
+    def test_every_action_is_bound_in_identity_0006(self) -> None:
+        from audit.events import Action
+
+        text = (self.ROOT / "identity" / "migrations" / "0006_audit_extend.py").read_text(
+            encoding="utf-8"
+        )
+        missing = [a.value for a in Action if f"'{a.value}'" not in text]
+        self.assertEqual(missing, [], "actions with no kind binding in identity.0006")

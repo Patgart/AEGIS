@@ -31,6 +31,23 @@ def pytest_configure(config: pytest.Config) -> None:
         config.option.tbstyle = "short"
 
 
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Test cluster roles (WP-006, identity.0006): the migration grants to the product roles and
+    requires aegis_audit_maint (F-135). Roles are cluster-wide, so they are created only when
+    missing, with the same attributes as db-init. Synthetic test cluster only."""
+    dsn = os.environ.get("AEGIS_TEST_PG_DSN")
+    if not dsn:
+        return
+    import psycopg
+
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        for role in ("aegis_migrator", "aegis_app", "aegis_audit_maint"):
+            exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone()
+            if exists is None:
+                login = " LOGIN" if role != "aegis_audit_maint" else " NOLOGIN"
+                conn.execute(f"CREATE ROLE {role}{login} NOSUPERUSER NOINHERIT")
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     if settings.DATABASES:
         return

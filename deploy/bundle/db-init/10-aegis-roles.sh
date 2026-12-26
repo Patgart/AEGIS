@@ -18,10 +18,13 @@ done
 psql -v ON_ERROR_STOP=1 -X --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -v mig="$mig" -v app="$app" -v db="$POSTGRES_DB" <<'SQL'
 CREATE ROLE aegis_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'mig';
 CREATE ROLE aegis_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'app';
+-- WP-006 (PO-048): the audit maintenance role has no login. aegisctl reaches it with SET ROLE over the
+-- local superuser socket. It owns nothing and gets EXECUTE on the retention function only (identity.0006).
+CREATE ROLE aegis_audit_maint NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
 ALTER ROLE aegis_migrator SET search_path = aegis;
 ALTER ROLE aegis_app SET search_path = aegis;
 REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
-GRANT CONNECT ON DATABASE :"db" TO aegis_migrator, aegis_app;
+GRANT CONNECT ON DATABASE :"db" TO aegis_migrator, aegis_app, aegis_audit_maint;
 REVOKE ALL ON SCHEMA public FROM PUBLIC;
 CREATE SCHEMA aegis AUTHORIZATION aegis_migrator;
 REVOKE ALL ON SCHEMA aegis FROM PUBLIC;
