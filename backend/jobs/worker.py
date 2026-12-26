@@ -32,6 +32,26 @@ ConnectionFactory = Callable[[], psycopg.Connection[Any]]
 log = logging.getLogger("jobs.worker")
 
 
+def _commit_code(exc: BaseException) -> str:
+    """Closed code for a commit that failed (F-164).
+
+    permanent: the result can never be stored (bad value, invalid text, row over the limit).
+    retryable: a temporary server condition (timeout, cancellation, deadlock, full disk).
+    """
+    if isinstance(
+        exc,
+        (
+            TypeError,
+            ValueError,
+            store.JobError,
+            psycopg.DataError,
+            psycopg.errors.ProgramLimitExceeded,
+        ),
+    ):
+        return "permanent"
+    return "retryable"
+
+
 class PermanentError(Exception):
     """A handler failure that must not be retried. Its text is not stored (F-149)."""
 
@@ -120,15 +140,16 @@ class Worker:
         except store.LeaseLostError:
             return Outcome("lease-lost")
         except psycopg.OperationalError as exc:
-            # Decided by the connection, not the class: a server-side limit is an OperationalError
-            # too (F-162). A lost connection reconnects; anything else fails this job only.
+            # Decided by the connection, not the class (F-162). A lost connection reconnects.
             if self._connection_lost():
                 raise
-            log.warning("job %s result refused by the server (%s)", job.id, type(exc).__name__)
-            return self._safe_fail(job, "permanent", permanent=True)
+            code = _commit_code(exc)
+            log.warning("job %s result not stored (%s, %s)", job.id, type(exc).__name__, code)
+            return self._safe_fail(job, code, permanent=code == "permanent")
         except Exception as exc:  # an unstorable result (F-161): this job only
-            log.warning("job %s result could not be stored (%s)", job.id, type(exc).__name__)
-            return self._safe_fail(job, "permanent", permanent=True)
+            code = _commit_code(exc)
+            log.warning("job %s result not stored (%s, %s)", job.id, type(exc).__name__, code)
+            return self._safe_fail(job, code, permanent=code == "permanent")
         return Outcome("succeeded")
 
     def _safe_fail(self, job: store.Claim, code: str, *, permanent: bool = False) -> Outcome:

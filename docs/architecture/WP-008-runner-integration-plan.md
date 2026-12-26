@@ -12,14 +12,16 @@ them and names where its own migration follows.
 |---|---|---|
 | `backend/jobs/schema.sql` | WP-008 | Becomes product migration `N` (number set at integration, after WP-006) |
 | `backend/jobs/*.py` | WP-008 | Imported by the product as a package, no other change |
-| `deploy/bundle/compose.yaml` | WP-002/WP-004 | One new service `aegis-worker` (see section 3) |
-| release manifest (`deploy/release/`) | WP-002 | Lists the migration `N` and the worker image |
-| WP-006 action list | WP-006 | Adds the audit event names in section 5 |
+| `deploy/bundle/compose.yaml` | WP-002/WP-004 | One new service `aegis-worker` (section 3) |
+| `backend/src/aegis/release_manifest.json` | WP-002 | Lists migration `N` and the worker image |
+| `deploy/bundle/aegisctl` | WP-002 | Stop, quiescence check and the restore path (sections 3 and 4) |
+| image build (`deploy/image/`) and `.github/workflows/ci.yml` | WP-002 | The `jobs` package in the image; the runner's CI jobs |
+| WP-006 action list | WP-006 | Audit names of section 5, with the outcome column for refusals |
 
 Migration order: (1) WP-006 migration and action list; (2) migration `N`, which creates `jobs`,
 `job_results`, `job_schedules` and their indexes and checks, as in `schema.sql` (a versioned
 step, not `IF NOT EXISTS`); (3) the worker image; (4) producers switch to in-transaction enqueue;
-(5) the scheduler starts after the first producer ships.
+(5) `aegis-worker` starts after the first producer ships.
 
 ## 2. Database roles per operation
 
@@ -37,17 +39,20 @@ role (a `SET LOCAL ROLE` check in the style of `role_check.py`).
 | `purge_finished` | `aegis_app` (maintenance task) | delete `jobs` and `job_results` |
 | Job API read (`jobs.view`) | `aegis_app` | select without payload or result body |
 | Job API cancel (`jobs.cancel`) | `aegis_app` | update through the ADR-014 transitions only |
-| Health telemetry | no role yet | a read-only role must be created in migration `N`; until then telemetry does not read `jobs` |
+| Health counts | `aegis_app` | read inside the product; no telemetry role (PO-044) |
 
 ## 3. Worker and scheduler in Compose, shutdown and maintenance
 
-- Service `aegis-worker`: same image as the web service's release, command `python -m jobs.run
-  worker`, user non-root, no published port, network: the internal database network only, memory
-  and CPU limits set at integration, healthcheck: the process has completed a loop within the last
-  N seconds (a file touched by the loop).
-- The scheduler runs as its own service `aegis-scheduler` with one replica. The session advisory
-  lock makes a second replica stand by, so a restart never duplicates.
-- Stop for maintenance: `aegisctl` sends a stop to both services and waits for them to exit (the
+- One service `aegis-worker` runs the worker and the scheduler (PO-044; no separate scheduler in
+  v0.1). Command `python -m jobs.run`, reading `AEGIS_JOBS_DSN` for `aegis_app`. Non-root user, no
+  published port, internal database network only, memory and CPU limits set at integration.
+- Healthcheck: the health file written on every pass (`--health-file`) is younger than a limit set
+  at integration; a stale file means a stuck loop.
+- Several replicas are allowed: the scheduler's session advisory lock lets only one enqueue, so a
+  restart never duplicates a schedule slot.
+- Stop: SIGTERM ends the loop after the job in hand finishes or stops at its checkpoint. A grace
+  period (`--grace`, default 30 s) bounds the wait; a loop still running then exits with status 2.
+- Stop for maintenance: `aegisctl` sends a stop to `aegis-worker` and waits for it to exit (the
   loop finishes or stops at its next checkpoint). Quiescence is proved when both services are
   exited and `SELECT count(*) FROM jobs WHERE status = 'running' AND lease_until > now()` is zero
   (this is the proof WP-009 needs). If a service is still running after the grace period it is
@@ -71,15 +76,13 @@ role (a `SET LOCAL ROLE` check in the style of `role_check.py`).
 
 ## 5. Purge, audit and retention
 
-- Job rows are the queue, not the audit record. Audit events are proposed through the WP-006
-  action list: `job.cancel_requested`, `job.cancelled`, `schedule.created`, `schedule.changed`,
-  `schedule.disabled`. Each carries the actor, time, job or schedule id and the closed outcome; no
-  payload and no result body.
+- Job rows are the queue, not the audit record. Audit names follow the single WP-006 list, with the
+  outcome column for refusals (PO-039): cancellation requests and schedule changes. Each carries the
+  actor, time, job or schedule id and the closed outcome; no payload and no result body.
 - `purge_finished` runs from a maintenance task under `aegis_app`, in batches of 500, removing
-  finished jobs and their results older than the retention window. Proposed default: 30 days
-  (longer than any dedup window a caller relies on, ADR-035 rule 9). The default is confirmed at
-  integration; the audit events are kept beyond the job rows by the WP-006 retention, not by the
-  runner.
+  finished jobs and their results older than the retention window. Retention default: 30 days,
+  accepted by PO-044 (longer than any dedup window a caller relies on, ADR-035 rule 9). Audit events
+  are kept by the WP-006 retention, not by the runner.
 
 ## 6. Health and telemetry
 
@@ -87,7 +90,7 @@ role (a `SET LOCAL ROLE` check in the style of `role_check.py`).
   states, the oldest due age and the expired leases. No job id, kind, payload or error text is
   exported (ADR-035 rule 6). Handler failures log class and job id only (F-151); an unexpected
   failure in the loop is logged by class and never ends it silently (F-161).
-- Telemetry reads through the read-only role of migration `N` (section 2), not through `aegis_app`.
+- Counts are read as `aegis_app` inside the product. No telemetry role is added (PO-044).
 
 ## Not in this plan
 

@@ -238,3 +238,42 @@ def test_an_unexpected_loop_error_logs_its_class_and_exits_1(
     assert exit_info.value.code == 1
     assert "RuntimeError" in caplog.text
     assert "secret-internal-detail" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        psycopg.errors.QueryCanceled("statement timeout"),
+        psycopg.errors.DeadlockDetected("deadlock"),
+        psycopg.errors.DiskFull("no space"),
+    ],
+    ids=["statement-timeout", "deadlock", "disk-full"],
+)
+def test_a_temporary_commit_failure_is_retried_not_lost(
+    connect: Any, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """F-164: a temporary server condition at commit keeps the work and retries it."""
+    conn = connect()
+    store.enqueue(conn, "t", {}, queue_bound=10)
+
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise error
+
+    monkeypatch.setattr(store, "commit", refuse)
+    assert Worker(connect, {"t": lambda p, c: {}}).run_once() == Outcome("queued")
+    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "retryable"
+
+
+def test_an_invalid_value_at_commit_fails_the_job_permanently(
+    connect: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F-164: a result that can never be stored is permanent."""
+    conn = connect()
+    store.enqueue(conn, "d", {}, queue_bound=10)
+
+    def refuse(*_a: Any, **_k: Any) -> None:
+        raise psycopg.errors.InvalidTextRepresentation("bad text")
+
+    monkeypatch.setattr(store, "commit", refuse)
+    assert Worker(connect, {"d": lambda p, c: {}}).run_once() == Outcome("failed")
+    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "permanent"
