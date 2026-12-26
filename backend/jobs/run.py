@@ -112,6 +112,12 @@ def loop(
         step.close()
 
 
+def _load_check(spec: str) -> Callable[[], list[str]]:
+    module_name, _, attribute = spec.partition(":")
+    check: Callable[[], list[str]] = getattr(importlib.import_module(module_name), attribute)
+    return check
+
+
 def _load_handlers(spec: str | None) -> dict[str, Handler]:
     if not spec:
         return {}  # the isolated runner registers none; the product passes its mapping
@@ -125,6 +131,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--grace", type=float, default=30.0, help="seconds to finish after a stop")
     parser.add_argument("--health-file", type=Path, default=None)
     parser.add_argument("--handlers", default=None, help="module:attribute of the kind mapping")
+    parser.add_argument(
+        "--startup-check", default=None, help="module:attribute returning a list of refusal reasons"
+    )
     parser.add_argument("--lease", type=int, default=30)
     parser.add_argument("--queue-bound", type=int, default=1000)
     args = parser.parse_args(argv)
@@ -133,6 +142,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         log.error("AEGIS_JOBS_DSN is not set")
         return 1
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    if args.startup_check:  # the web service's check, the same rules (ADR-033, PO-055)
+        reasons = _load_check(args.startup_check)()
+        if reasons:
+            log.error("refusing to run: %s", "; ".join(reasons))
+            return 1
+    if args.health_file is not None:  # an empty /tmp must not stop the first write (F-174)
+        args.health_file.parent.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
 
     def request_stop(signum: int, _frame: object) -> None:

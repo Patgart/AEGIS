@@ -11,7 +11,10 @@
     <<: *hardening
     restart: unless-stopped
     stop_grace_period: 40s          # --grace 30 plus a margin for the exit
-    command: ["python", "-m", "jobs.run", "--grace", "30", "--health-file", "/tmp/aegis-worker/health", "--handlers", "${AEGIS_JOBS_HANDLERS:?set by the product}", "--lease", "60", "--queue-bound", "1000"]
+    # Handlers and the start-up check are literal module paths in the command, never an environment
+    # setting (PO-055). The modules are product code, named here and created at integration.
+    command: ["python", "-m", "jobs.run", "--grace", "30", "--health-file", "/tmp/aegis-worker/health", "--handlers", "aegis.jobs.handlers:HANDLERS", "--startup-check", "aegis.ops.readiness:not_ready_reasons", "--lease", "60", "--queue-bound", "1000"]
+    read_only: true                  # root filesystem read-only; /tmp is the only writable place
     environment:
       <<: *app-env
       AEGIS_DB_USER: aegis_app
@@ -19,7 +22,7 @@
       # The DSN is assembled at start from the values above; the password is read from the file,
       # never placed in the environment (integration decides the exact helper).
     secrets: [db_app_password]
-    tmpfs: [/tmp]
+    tmpfs: [/tmp]                    # empty at start: the entry point creates /tmp/aegis-worker (F-174)
     networks: [backend]              # internal database network only; no edge, no published port
     depends_on:
       db: {condition: service_healthy}
