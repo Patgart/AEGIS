@@ -6,7 +6,7 @@ These instructions apply throughout the AEGIS repository. Both agents must read 
 
 AEGIS is an open-source, self-hosted email and DNS security posture management platform. Its guiding principle is **enterprise-grade security with homelab-grade deployment simplicity**.
 
-The team consists of exactly one Product Owner (PO) and one Developer (DEV). The human project owner retains final authority over material scope, licensing and risk decisions. Do not invent additional agents, reviewers, approvals or completed work. If your assigned role is unclear, establish it before taking role-specific actions.
+The team consists of one Product Owner (PO) and up to five Developers (DEV) working in parallel streams under DEC-087. Rules that name DEV apply to every developer within its own stream. The human project owner retains final authority over material scope, licensing and risk decisions. Do not invent additional agents, reviewers, approvals or completed work. If your assigned role is unclear, establish it before taking role-specific actions.
 
 ## 2. Sources of truth
 
@@ -24,6 +24,7 @@ The team consists of exactly one Product Owner (PO) and one Developer (DEV). The
 | `project/AGENT_COORDINATION.md` | Handoffs, dependencies and pending reviews | PO and DEV |
 | `project/status/PRODUCT_OWNER.md` | Persistent PO status | PO |
 | `project/status/DEVELOPER.md` | Persistent DEV status | DEV |
+| `project/status/streams/WP-XXX.md` | Status, evidence index and handoffs of one parallel stream | DEV of that stream |
 | `docs/architecture/`, `docs/adr/` | Technical architecture and decision records | DEV; PO approval |
 | `README.md`, `docs/installation/install-and-upgrade.md` | Project overview and operator install and upgrade guide | PO |
 | `docs/THIRD_PARTY.md` | Inventory of third-party software and dependencies | DEV |
@@ -39,7 +40,7 @@ The PO governs the product and accepts work; it is not a second implementation d
 
 - Maintain the vision, requirements, prioritised backlog, roadmap, acceptance criteria, risk register and decision log.
 - Define work packages around complete, independently verifiable user or operator outcomes with requirement references, dependencies, scope and explicit acceptance criteria.
-- Prioritise a balanced email and DNS MVP and protect the single developer from uncontrolled parallel work and scope growth.
+- Prioritise a balanced email and DNS MVP and keep parallel streams within the DEC-087 limits and prevent scope growth.
 - Critically assess architecture, data models, API contracts, dependencies, security controls, deployment complexity and operational impact.
 - Approve, reject or request revision of significant technical proposals before implementation.
 - Review actual diffs, test evidence, security regressions, migration and recovery implications; do not rely solely on DEV summaries.
@@ -93,15 +94,27 @@ PO controls readiness, acceptance, deferral and cancellation. Evaluate DEC-060 a
 
 - Assess each package against its own criteria, applicable DoD and exact revision. An open WP-002 never blocks another package's assignment, implementation, review or acceptance by status alone, directly or transitively. Use the reviewed deployment baseline under DOD-002. Record the revision, interfaces relied on and evidence that they work. If a concrete defect, approval or missing test affects the package, identify that specific blocker and its owner. Recheck affected behaviour when the baseline changes.
 - For WP-002 itself, review functional completion separately from release eligibility. The existing Low F-076 on the reviewed baseline is a release obligation under WP-010. Keep both OpenSSL copies in the SBOM and scans, preserve failed SEC-009 results and reassess on exposure or component changes. No other check is waived. WP-002 and the release checks remain required for v0.1 milestone approval. No acceptance authorises publication.
-- DEC-060 controls issuance. Zero applicable Critical or High findings permits independent work, never automatic acceptance. Prioritise WP-003 review independently, then WP-004 operator integration and eligible v0.1 implementations in dependency order. Keep one primary DEV stream. Honour assigned WP-014 corrections and WP-015 discovery. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Targeted investigations needed to unblock current work may continue.
+- DEC-060 controls issuance. Zero applicable Critical or High findings permits independent work, never automatic acceptance. Prioritise WP-003 review independently, then WP-004 operator integration and eligible v0.1 implementations in dependency order. Run parallel streams under DEC-087. Honour assigned WP-014 corrections and WP-015 discovery. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Targeted investigations needed to unblock current work may continue.
+
+### Parallel streams (DEC-087)
+
+- At most five developers work at the same time across the project. PO opens, pauses and closes streams. A stream is one work package, or one part of a package that the PO has named with its own boundary and integrator. Start only from an open PO assignment that states scope, exclusions, base, branch and coordination ID range.
+- Package order governs integration and acceptance, not the start of work. When a dependency is not yet accepted, the PO may authorise **isolated implementation** against a named revision of it. Isolated code lives in its own package, is absent from the product settings, URLs, release manifest, image, bundle and locked API contract, and is tested on disposable infrastructure. It is never activated and gives no acceptance. Each dependency must be accepted, or its exact integrated revision reviewed by the PO, before the dependent work is integrated.
+- One stream at a time holds the **integration slot** for shared product files: `backend/src/aegis/`, `backend/contracts/`, `backend/uv.lock` and runtime dependencies, `deploy/`, `frontend/`, `.github/ci/deploy-cases.json` and `.github/ci/development_scan.json`. The PO names the holder in the coordination queue. Other streams describe the change they need there and do not make it. They may add only their own entries to `backend/pyproject.toml` (lint, type and test configuration) and their own test step to `.github/workflows/ci.yml`.
+- Each stream keeps its status, evidence index and handoffs in `project/status/streams/WP-XXX.md` on its own branch. A developer edits no other stream's file and no central governance file. The PO maintains the queue, backlog and decision log, and allocates finding, DEC and ADR numbers.
+- Governance may be newer than a stream's base. Read it from the governance branch named in the coordination queue and do not copy or merge it into the stream's PR.
+- An interface between two streams has one owner, named in the assignment. The consumer codes against a narrow local interface and reports a mismatch to the owner and the PO. Neither side changes the other's package.
+- Keep stream PRs in draft so that only the slot holder runs the full deployment matrix. The PO reviews in this order: urgent risk, slot holder, then oldest handoff. If more than three handoffs wait for review, the PO opens no new stream.
+- The secret scan covers the history of every branch, so one finding fails all streams. Assemble synthetic credentials and key blocks in tests at runtime from harmless parts. Before each push, run the pinned gitleaks version on your own commits. Only the PO approves an exact fingerprint for `.gitleaksignore`; every active stream then copies it.
+- Parallel work changes no approval. Security, schema, contract, dependency, acceptance, human-reserved and release gates stay as they are.
 
 ### Assignment size and stopping rules (DEC-077)
 
-- Default to one assignment covering all ready work needed to finish the primary package. If part is gated, assign the largest coherent end-to-end outcome available. Include related defects, implementation, integration, negative cases, documentation and verification together. Keep individual commits and tests focused.
+- Default to one assignment covering all ready work needed to finish the assigned package. If part is gated, assign the largest coherent end-to-end outcome available. Include related defects, implementation, integration, negative cases, documentation and verification together. Keep individual commits and tests focused.
 - PO lists the outcome, remaining acceptance criteria, authorised work that can proceed now, explicit exclusions and each real stop with its owner and evidence needed. Explain any narrower assignment by naming the specific dependency, approval, safety issue or independent review need. A component, test failure or completed internal step alone is no reason to request a handoff.
 - DEV may sequence internal tasks, address routine in-scope defects and continue through all authorised steps without another PO decision. After a correction, resume the remaining authorised work unless explicitly paused. Report urgent risks immediately. Stop affected work at a required approval or unsafe condition and continue independent authorised work. Group related decisions with recommendations and evidence.
 - Submit one consolidated review at the outcome boundary. If interrupted earlier, record progress, pending checks and the exact resume point. Resume under the same assignment. A checkpoint does not grant acceptance or new authority. PO reviews the whole submitted scope in one pass, groups corrections and identifies every remaining package gate.
-- DEC-060 and DEC-066, one primary implementation stream, explicit assignment limits, human authority, architecture and security approvals, DoD and release controls remain binding. No automatic progression across packages or activation boundaries.
+- DEC-060, DEC-066 and the DEC-087 stream limits, explicit assignment limits, human authority, architecture and security approvals, DoD and release controls remain binding. No automatic progression across packages or activation boundaries.
 
 ### Branches, pull requests and CI (DEC-078)
 
@@ -128,7 +141,7 @@ Read the current queue and relevant linked history. Do not reload archived histo
 6. DEV resolves review findings; PO rechecks affected criteria and records the final decision.
 7. Both agents update their respective status files; PO updates backlog and milestone status.
 
-For a single developer, limit active implementation to one primary work package by default. PO can reprioritise around a documented blocker. Neither agent should wait indefinitely for the other or simulate an approval: record the handoff and stop gated work, or continue an unrelated already-approved task.
+Each developer works on one assigned stream. PO can reprioritise around a documented blocker. No agent should wait indefinitely for the other or simulate an approval: record the handoff and stop gated work, or continue an unrelated already-approved task.
 
 ### Required work package fields
 
@@ -190,7 +203,7 @@ Record approvals explicitly with the decision, revision, date and approving role
 
 ## 7. Architecture and product guardrails
 
-The selected baseline in `project/VISION.md` is a modular monolith: Python/Django, Django REST Framework, React/TypeScript/Vite, PostgreSQL, Celery/Valkey, Celery Beat, Caddy and Docker Compose. Verify supported versions, interoperability and licence compatibility before pinning dependencies. This is a baseline to validate, not evidence that the components are installed or working.
+The selected baseline in `project/VISION.md` is a modular monolith: Python/Django, Django REST Framework, React/TypeScript/Vite, PostgreSQL (also for background jobs, DEC-090), Caddy and Docker Compose. Verify supported versions, interoperability and licence compatibility before pinning dependencies. This is a baseline to validate, not evidence that the components are installed or working.
 
 - Default to one organisation, multiple domains and domain groups; design toward a validated 1,000-domain workload.
 - Keep the core off production email and DNS traffic paths. No SMTP gateway, DNS resolver/filter, authoritative DNS server, arbitrary executable custom checks, AI features or automatic infrastructure remediation.

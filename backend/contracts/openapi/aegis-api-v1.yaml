@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# AEGIS REST API v1 contract: PROPOSAL for PO review (WP-003, CORE-012, DEC-028, ADR-014).
-# Not implemented and not served. No protected endpoint may be exposed until the PO locks
-# this contract. Conventions: docs/adr/ADR-014-versioned-rest-api-contract.md.
-# Revision 2 answers COORD-20261216-PO-006 (F-023 authentication and CSRF, F-024 compatibility).
-# Revision 3 answers COORD-20261217-PO-001 (F-025 replay authorisation, F-026 live keyset paging).
-# Revision 4 answers COORD-20261217-PO-002 (F-027 achievable same-key contention, verified in
-# PostgreSQL by backend/tests/test_pg_contention.py).
-# Revision 5 answers COORD-20261217-PO-003 (F-027: one deadline across all waits of a request).
+# AEGIS REST API v1 contract, REVISION 6, LOCKED (WP-004, DEC-095, COORD-20261226-PO-036; DEC-085).
+# Locked from the reviewed revision 6 draft (SHA-256 06dbd41ed444aa7c886b52ef669a79f1c29efc576342c7859796435c85eb5c09)
+# with only this header and info.version changed; checked by backend/tests/test_contract_rev6_locked.py.
+# Revision 5 is kept for the compatibility test in backend/contracts/openapi/compat/.
+# The jobs operations (listJobs, getJob, cancelJob) are declared but not served: the product answers
+# 404 for them until their own integration (WP-008). Conventions: docs/adr/ADR-014-versioned-rest-api-contract.md.
 openapi: 3.1.1
 info:
   title: AEGIS API
-  version: 1.0.0-proposal.5
+  version: 1.0.0-proposal.6
   summary: Versioned REST API of AEGIS (same-origin, cookie sessions).
   description: |
     Conventions that every operation follows:
@@ -47,6 +45,10 @@ tags:
     description: API discovery.
   - name: session
     description: The authenticated principal of the current browser session.
+  - name: auth
+    description: Pre-authentication support (CSRF token for sign-in, ADR-014).
+  - name: setup
+    description: First-administrator enrolment with a host-issued token (ADR-034 D1).
   - name: jobs
     description: Asynchronous job references (state is authoritative in PostgreSQL, ADR-001).
 paths:
@@ -71,6 +73,249 @@ paths:
               example: { api_version: "1", supported_versions: ["1"], deprecated_versions: [] }
         "406": { $ref: "#/components/responses/NotAcceptable" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/auth/csrf:
+    get:
+      operationId: getAuthCsrf
+      tags: [auth]
+      summary: CSRF token before sign-in
+      description: >-
+        Pre-authentication (x-aegis-pre-auth). Sets the CSRF cookie and returns the token that
+        sign-in and setup steps send in X-CSRFToken, so login CSRF is refused (ADR-014). No
+        principal information.
+      security: []
+      x-aegis-pre-auth: true
+      responses:
+        "200":
+          description: A CSRF token for this browser.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CsrfToken" }
+              example: { csrf_token: synthetic-csrf-token-0000000000000000 }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/setup:
+    get:
+      operationId: getSetupState
+      tags: [setup]
+      summary: Whether first-administrator setup is open
+      description: >-
+        Pre-authentication. 200 only while no administrator exists (ADR-034 D1); 404
+        setup-unavailable afterwards, also after restarts.
+      security: []
+      x-aegis-pre-auth: true
+      responses:
+        "200":
+          description: Setup is open; it still needs the host-issued token (`aegisctl enrol`).
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupState" }
+              example: { state: open }
+        "404": { $ref: "#/components/responses/SetupUnavailable" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/setup/token:
+    post:
+      operationId: verifySetupToken
+      tags: [setup]
+      summary: Verify the host-issued setup token
+      description: >-
+        Pre-authentication, unsafe: CSRF conditions apply. The token travels only in this TLS
+        request body. Success stores a setup context bound to the current token version in the
+        session and returns the TOTP secret to enrol. Wrong, expired and superseded tokens get
+        the same 409. Admission (ADR-034 D6) applies per client address.
+      security: []
+      x-aegis-pre-auth: true
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetupTokenRequest" }
+            example: { token: SYNTHETIC-SETUP-TOKEN-0000 }
+      responses:
+        "200":
+          description: Token accepted; setup context created.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SetupContext" }
+              example:
+                context_expires_at: "2026-12-21T10:15:00Z"
+                totp: { secret: JBSWY3DPEHPK3PXPSYNTHETIC, uri: "otpauth://totp/AEGIS:setup?secret=JBSWY3DPEHPK3PXPSYNTHETIC&issuer=AEGIS" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "409": { $ref: "#/components/responses/SetupRefused" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "503": { $ref: "#/components/responses/IdentityUnavailable" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/setup/complete:
+    post:
+      operationId: completeSetup
+      tags: [setup]
+      summary: Create the first administrator
+      description: >-
+        Pre-authentication, unsafe, needs the setup context of verifySetupToken. One
+        transaction locks the enrolment state row, checks the token version and expiry,
+        creates the administrator, consumes the token and marks setup completed (ADR-034 D1).
+        The recovery codes are returned once. The new session is rotated and signed in.
+        A password outside the policy or a wrong totp_code is 400 validation-error with the
+        field codes of the failing members (totp_code: totp-code-invalid) (DEC-029). Each
+        request first takes an admission slot of the client address (ADR-034 D6); a refusal
+        is 429 too-many-attempts with Retry-After.
+      security: []
+      x-aegis-pre-auth: true
+      x-aegis-session-state: setup-context
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CompleteSetupRequest" }
+            example: { username: admin, display_name: Example Administrator, password: synthetic-passphrase-0000, totp_code: "123456" }
+      responses:
+        "201":
+          description: Administrator created and signed in.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionWithRecoveryCodes" }
+              example:
+                session:
+                  principal: { id: 0b6f3c1e-2a7d-4c55-9a43-7c1f0e9d2b10, display_name: Example Administrator, kind: user }
+                  csrf_token: synthetic-csrf-token-0000000000000000
+                  expires_at: "2026-12-21T22:00:00Z"
+                recovery_codes: [SYNTH-0000-0000-0000, SYNTH-0000-0000-0001, SYNTH-0000-0000-0002, SYNTH-0000-0000-0003, SYNTH-0000-0000-0004, SYNTH-0000-0000-0005, SYNTH-0000-0000-0006, SYNTH-0000-0000-0007, SYNTH-0000-0000-0008, SYNTH-0000-0000-0009]
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "409": { $ref: "#/components/responses/SetupRefused" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "503": { $ref: "#/components/responses/IdentityUnavailable" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/session/second_factor:
+    post:
+      operationId: verifySessionSecondFactor
+      tags: [session]
+      summary: Second sign-in step (TOTP or recovery code)
+      description: >-
+        Pre-authentication, unsafe, needs the password-verified context of createSession.
+        Admission first reserves a slot on the context (5 per context), then on the client
+        address and the account (ADR-034 D6 r3); a refused code takes no account slot. A TOTP
+        code completes sign-in (session rotated). A recovery code is consumed once and
+        restricts the session to TOTP re-enrolment (`next: enrol_totp`). A completed sign-in
+        changes no admission state.
+      security: []
+      x-aegis-pre-auth: true
+      x-aegis-session-state: password-verified
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SecondFactorRequest" }
+            example: { totp_code: "123456" }
+      responses:
+        "200":
+          description: Signed in, or restricted to TOTP re-enrolment after a recovery code.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInStep" }
+              example:
+                next: done
+                session:
+                  principal: { id: 0b6f3c1e-2a7d-4c55-9a43-7c1f0e9d2b10, display_name: Example Administrator, kind: user }
+                  csrf_token: synthetic-csrf-token-0000000000000000
+                  expires_at: "2026-12-21T22:00:00Z"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/InvalidCredentials" }
+        "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "503": { $ref: "#/components/responses/IdentityUnavailable" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/session/totp:
+    post:
+      operationId: startTotpEnrolment
+      tags: [session]
+      summary: Start enrolling a new TOTP device
+      description: >-
+        Needs a signed-in session or a session restricted to TOTP re-enrolment (after a
+        recovery code). Returns a new secret once; the current device stays valid until
+        confirmTotpEnrolment.
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "200":
+          description: New TOTP secret, shown once.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TotpEnrolment" }
+              example: { secret: JBSWY3DPEHPK3PXPSYNTHETIC, uri: "otpauth://totp/AEGIS:admin?secret=JBSWY3DPEHPK3PXPSYNTHETIC&issuer=AEGIS" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/ForbiddenUnsafe" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/IdentityUnavailable" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/session/totp/confirm:
+    post:
+      operationId: confirmTotpEnrolment
+      tags: [session]
+      summary: Confirm the new TOTP device
+      description: >-
+        Replaces the TOTP device after one valid code from the new secret, replaces the
+        recovery codes (returned once) and lifts a re-enrolment restriction. Other sessions of
+        the account are revoked in the same transaction. A wrong totp_code is 400
+        validation-error with field code totp-code-invalid (DEC-029). Each request first takes
+        an admission slot of the client address and the account (ADR-034 D6); a refusal is
+        429 too-many-attempts with Retry-After.
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TotpConfirmRequest" }
+            example: { totp_code: "123456" }
+      responses:
+        "200":
+          description: Device replaced; new recovery codes, shown once.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryCodes" }
+              example: { recovery_codes: [SYNTH-0000-0000-0000, SYNTH-0000-0000-0001, SYNTH-0000-0000-0002, SYNTH-0000-0000-0003, SYNTH-0000-0000-0004, SYNTH-0000-0000-0005, SYNTH-0000-0000-0006, SYNTH-0000-0000-0007, SYNTH-0000-0000-0008, SYNTH-0000-0000-0009] }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/ForbiddenUnsafe" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "503": { $ref: "#/components/responses/IdentityUnavailable" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/session:
     get:
@@ -99,6 +344,64 @@ paths:
                 expires_at: "2026-12-16T20:00:00Z"
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createSession
+      tags: [session]
+      summary: First sign-in step (username and password)
+      description: >-
+        Pre-authentication, unsafe. Admission reserves one slot on the client address and one
+        on the account before the password is verified (ADR-034 D6 r3). Unknown and existing
+        accounts get identical responses. Success stores a password-verified context (5
+        minutes, 5 second-factor attempts) in a rotated session.
+      security: []
+      x-aegis-pre-auth: true
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSessionRequest" }
+            example: { username: admin, password: synthetic-passphrase-0000 }
+      responses:
+        "200":
+          description: Password verified; the second factor is next.
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+            Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignInStep" }
+              example: { next: second_factor, expires_at: "2026-12-21T10:05:00Z" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/InvalidCredentials" }
+        "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        "503": { $ref: "#/components/responses/IdentityUnavailable" }
+        default: { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteSession
+      tags: [session]
+      summary: Sign out
+      description: >-
+        Unsafe; CSRF conditions apply. Deletes the server-side session (registry and Django
+        session row in one transaction) and clears the cookie. Answers 204 also without a
+        valid session, so sign-out is idempotent.
+      security: []
+      x-aegis-pre-auth: true
+      x-aegis-csrf: { $ref: "#/components/x-aegis-csrf-policy" }
+      parameters:
+        - $ref: "#/components/parameters/CsrfToken"
+      responses:
+        "204":
+          description: Signed out (or no session existed).
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+        "403": { $ref: "#/components/responses/ForbiddenPreAuth" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         default: { $ref: "#/components/responses/Error" }
   /api/v1/jobs:
     get:
@@ -450,6 +753,7 @@ components:
       origin). Every condition must hold; any failure is 403 csrf-failed.
     token_header: X-CSRFToken
     token_source: GET /api/v1/session csrf_token
+    token_source_pre_auth: GET /api/v1/auth/csrf csrf_token (no session yet; login CSRF)
     origin: >-
       The Origin header must equal the trusted origin. If the browser sends no Origin, the
       request must be HTTPS and its Referer must be on the trusted origin. Neither present
@@ -457,6 +761,30 @@ components:
     fetch_metadata: >-
       Additional only: Sec-Fetch-Site other than same-origin is refused. Its absence is
       not a failure and it never replaces the Origin or Referer check.
+  x-aegis-identity:
+    description: >-
+      Identity semantics shared by the revision 6 operations (ADR-034 r3). Informative for
+      clients; enforced and tested server-side.
+    pre_auth: >-
+      Operations marked x-aegis-pre-auth need no signed-in session (security: []). Unsafe ones
+      still need every CSRF condition of x-aegis-csrf-policy, with the token from getAuthCsrf;
+      this is the login-CSRF defence. Steps that need a context (setup context,
+      password-verified) find it in the session and answer as documented when it is missing.
+    admission: >-
+      Every verification of a password, TOTP code or recovery code first reserves one slot on
+      the client address (30) and on the account (10) for the current aligned 15-minute window;
+      second-factor codes first reserve one of 5 slots on their context. Rows are never reset
+      within their window, a completed sign-in included. Refusal is 429 too-many-attempts with
+      Retry-After. No metadata throttling is involved.
+    recovery: >-
+      Emergency recovery is host-only (`aegisctl identity recover`): there is no recovery
+      operation in this API. A recovery code in verifySessionSecondFactor restricts the session
+      to TOTP re-enrolment. Host recovery revokes every session of the account at its commit;
+      those sessions then get 401.
+    availability: >-
+      503 identity-unavailable when relay mode lacks a valid client-address attestation or the
+      key ring cannot open secrets; 403 source-not-allowed when AEGIS_ADMIN_SOURCE_CIDRS
+      excludes the client. Neither has an API bypass.
   securitySchemes:
     session:
       type: apiKey
@@ -643,6 +971,25 @@ components:
                   - pointer: "#/query/cursor"
                     code: cursor-expired
                     detail: Request the first page again.
+    UnsupportedMediaType:
+      description: >-
+        The request has a non-empty body whose media type is not application/json
+        (unsupported-media-type, DEC-074 D-1; ADR-014: plain HTML forms cannot reach the API).
+        Checked after identity availability, the session requirement and the CSRF conditions
+        and before the body is parsed. A request with an empty body passes this check
+        whatever its declared type, also on operations without a request body.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+        Cache-Control: { $ref: "#/components/headers/Cache-Control-NoStore" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: urn:aegis:problem:unsupported-media-type
+            title: Unsupported media type
+            status: 415
+            code: unsupported-media-type
+            request_id: 01JFSYNTHETIC0000000000000
     Unauthenticated:
       description: >-
         No valid session. The browser interface shows the sign-in page. Other clients sign
@@ -797,6 +1144,72 @@ components:
             status: 500
             code: internal-error
             request_id: 01JFSYNTHETIC0000000000000
+    ForbiddenPreAuth:
+      description: >-
+        The CSRF conditions failed (csrf-failed, checked first) or the client address is
+        outside AEGIS_ADMIN_SOURCE_CIDRS (source-not-allowed, ADR-034 D8, before admission).
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            csrf-failed:
+              value: { type: "urn:aegis:problem:csrf-failed", title: Request verification failed, status: 403, code: csrf-failed, detail: Reload the page and try again. }
+            source-not-allowed:
+              value: { type: "urn:aegis:problem:source-not-allowed", title: Not allowed from this address, status: 403, code: source-not-allowed }
+    InvalidCredentials:
+      description: >-
+        A verification failed. Same status, code and body for every cause (unknown account,
+        wrong password, wrong or replayed code, used recovery code, expired context).
+      headers:
+        WWW-Authenticate: { $ref: "#/components/headers/WWW-Authenticate" }
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "urn:aegis:problem:invalid-credentials", title: Sign-in failed, status: 401, code: invalid-credentials }
+    TooManyAttempts:
+      description: >-
+        Identity admission refused (ADR-034 D6 r3): a key of the current 15-minute window is at
+        its limit. Retry-After is the window's remaining seconds. Identical for unknown and
+        existing accounts.
+      headers:
+        Retry-After: { $ref: "#/components/headers/Retry-After" }
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "urn:aegis:problem:too-many-attempts", title: Too many attempts, status: 429, code: too-many-attempts }
+    SetupUnavailable:
+      description: Setup is completed; it never reopens.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "urn:aegis:problem:setup-unavailable", title: Setup is not available, status: 404, code: setup-unavailable }
+    SetupRefused:
+      description: >-
+        The token is wrong, expired or superseded, the setup context belongs to an older token
+        version, or setup is completed. One code for every cause.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "urn:aegis:problem:setup-unavailable", title: Setup is not available, status: 409, code: setup-unavailable }
+    IdentityUnavailable:
+      description: >-
+        Identity is refused fail-closed: relay mode without a valid client-address attestation
+        (ADR-034 D7) or the key ring cannot open secrets (D9). There is no fallback. Recovery is
+        a host procedure (`aegisctl identity recover`, `aegisctl configure`), not an API call.
+      headers:
+        X-Request-ID: { $ref: "#/components/headers/X-Request-ID" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example: { type: "urn:aegis:problem:identity-unavailable", title: Sign-in is not available, status: 503, code: identity-unavailable }
   schemas:
     # Response schemas are open (no additionalProperties: false) so that v1 can add
     # members. Request schemas, when they arrive, are closed.
@@ -928,3 +1341,100 @@ components:
                 description: JSON Pointer into the body (`#/...`) or `#/query/<name>`, `#/header/<name>`.
               code: { type: string, pattern: "^[a-z][a-z0-9-]*$" }
               detail: { type: string }
+    CsrfToken:
+      type: object
+      required: [csrf_token]
+      properties:
+        csrf_token: { type: string, minLength: 1 }
+    SetupState:
+      type: object
+      required: [state]
+      properties:
+        state:
+          x-aegis-open-enum: true
+          anyOf:
+            - { type: string, enum: [open] }
+            - { $ref: "#/components/schemas/OpenEnumValue" }
+    SetupTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 16, maxLength: 128 }
+    SetupContext:
+      type: object
+      required: [context_expires_at, totp]
+      properties:
+        context_expires_at: { type: string, format: date-time }
+        totp: { $ref: "#/components/schemas/TotpEnrolment" }
+    CompleteSetupRequest:
+      type: object
+      additionalProperties: false
+      required: [username, display_name, password, totp_code]
+      properties:
+        # Limits equal the reviewed service policy (ADR-034 D2/D3; I1 F-049 reconciliation):
+        # ASCII username, folded to lower case by the service; display name 1-150 after
+        # trimming; password 12-256.
+        username: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" }
+        display_name: { type: string, minLength: 1, maxLength: 150 }
+        password: { type: string, minLength: 12, maxLength: 256 }
+        totp_code: { type: string, pattern: "^[0-9]{6}$" }
+    CreateSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 64 }
+        password: { type: string, minLength: 1, maxLength: 256 }
+    SecondFactorRequest:
+      type: object
+      additionalProperties: false
+      oneOf:
+        - required: [totp_code]
+        - required: [recovery_code]
+      properties:
+        totp_code: { type: string, pattern: "^[0-9]{6}$" }
+        recovery_code: { type: string, minLength: 16, maxLength: 32 }
+    SignInStep:
+      type: object
+      required: [next]
+      properties:
+        next:
+          description: Known values second_factor, enrol_totp and done; treat others as unknown.
+          x-aegis-open-enum: true
+          anyOf:
+            - { type: string, enum: [second_factor, enrol_totp, done] }
+            - { $ref: "#/components/schemas/OpenEnumValue" }
+        expires_at: { type: string, format: date-time }
+        session: { $ref: "#/components/schemas/Session" }
+    TotpEnrolment:
+      type: object
+      required: [secret, uri]
+      properties:
+        secret: { type: string, pattern: "^[A-Z2-7]{16,64}$" }
+        uri: { type: string, pattern: "^otpauth://totp/" }
+    TotpConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [totp_code]
+      properties:
+        totp_code: { type: string, pattern: "^[0-9]{6}$" }
+    RecoveryCodes:
+      type: object
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items: { type: string }
+    SessionWithRecoveryCodes:
+      type: object
+      required: [session, recovery_codes]
+      properties:
+        session: { $ref: "#/components/schemas/Session" }
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items: { type: string }
