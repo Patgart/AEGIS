@@ -58,3 +58,6 @@ cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architectu
 88a71466de5077578ba51d1ce348fc16b80a9a9cdc0a514691826e148ef55e47:backend/telemetry/tests/canaries_fixture.py:generic-api-key:6
 # False positive reviewed by PO (COORD-20261226-PO-022): synthetic truncated key header of the WP-008 redaction tests. No key material.
 eced3cdacfd87c47d0e6d51ecd4c8d73faf46d99b4e684975821dc32c0d05a6a:backend/telemetry/tests/test_redaction.py:private-key:181
+# WP-004 revision 6 lock (COORD-20261226-PO-036, DEC-095): the reviewed synthetic example password in
+# the locked contract, the same example as the draft line above (SHA-256 recorded beside the contract).
+2466b42ea4cf2a4e01fd3bc38fceee4f0f6f24834087128c35ecfabced9ec4c4:backend/contracts/openapi/aegis-api-v1.yaml:generic-api-key:367
