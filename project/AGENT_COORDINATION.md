@@ -312,13 +312,11 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-016 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | F-109 to F-113 and DEC-088. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
-| COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
 | COORD-20261226-PO-028 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | Core accepted in isolation. DEC-094. F-139 Medium, then the API fragment and integration plan. |
 | COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
-| COORD-20261226-PO-027 | Assignment | PO → DEV | WP-007, WP-008 / v0.1 | P0 | Open | DEC-093. WP-007 builds isolated destination administration. WP-008 finishes F-123, F-126 and F-132. |
+| COORD-20261226-PO-027 | Assignment | PO → DEV | WP-007, WP-008 / v0.1 | P0 | Open | DEC-093. WP-007 builds isolated destination administration. The WP-008 part is closed by PO-029. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -326,6 +324,15 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-029 — WP-008 telemetry and worker evidence accepted in isolation
+
+PO → DEV · WP-008 at `f91ab8efaa501e4e76a8c9b1b6ea6188aae54ab23a3e174026d7334bf052e7fc`, PR #13.
+
+- **Checked:** the PO's rerun gives 55 tests passed, with ruff, format and strict mypy clean. The PO's hostile inputs take at most 0.06 s. A registered secret across the length limit does not leak. Both platform jobs of the worker evidence are green in [run 51964679780](https://github.com/Patgart/AEGIS/actions/runs/51964679780), and the job is removed.
+- **Decision:** F-123, F-124, F-126 and F-132 are closed. Metrics, redaction, storage signals and diagnostics are accepted as an isolated outcome of PO-015, once the CI run on this head is green. Nothing is integrated or activated.
+- **Known limit, not a promise:** patterns still miss some shapes, for example nested objects under a secret key, nested or multi-line lists and command-line arguments. Callers must register secrets and log allowlisted fields. This belongs to the integration checks.
+- **PO-021, scope of the runner:** the measured 117 to 130 jobs per second are not a defect, because v0.1 has no throughput requirement above that. Do not add batched claims or notifications for speed alone. Keep the reviewed WP-015 model, measure again and report the idle load of polling.
 
 ### COORD-20261226-PO-028 — WP-005 core accepted in isolation, integration documents reviewed
 
