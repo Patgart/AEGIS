@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -111,6 +113,61 @@ class SetTests(unittest.TestCase):
         with self.assertRaisesRegex(bs.BackupRefused, "manifest"):
             bs.remove_tree_guarded(plain)
         self.assertTrue(plain.exists())
+
+
+@unittest.skipUnless(os.environ.get(bs.AGE_ENV), "AEGIS_AGE_BIN not set (pinned age binary, test use only)")
+class ArchiveTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.key = self.root / "identity.txt"
+        self.keygen()
+        self.recipient = next(
+            line.split(": ", 1)[1] for line in self.key.read_text().splitlines() if line.startswith("# public key:")
+        )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def keygen(self, path: Path | None = None) -> Path:
+        path = path or self.key
+        age = Path(os.environ[bs.AGE_ENV])
+        subprocess.run([str(age.with_name("age-keygen")), "-o", str(path)], check=True, capture_output=True)
+        return path
+
+    def make(self) -> Path:
+        target = self.root / "set"
+        bs.write_set(
+            target,
+            kind="database",
+            set_id="s-arch",
+            members=dict(MEMBERS),
+            keyring=KEYRING,
+            release="0.1.0.dev0",
+            database={"migrations": 20},
+        )
+        return target
+
+    def test_round_trip_restores_the_same_verified_set(self) -> None:
+        record = bs.archive_set(self.make(), self.root / "set.age", self.recipient)
+        dest = self.root / "restored"
+        manifest = bs.unarchive_set(self.root / "set.age", self.key, dest, record["archive_sha256"])
+        self.assertEqual(manifest["set_id"], "s-arch")
+        self.assertEqual((dest / "db.dump").read_bytes(), MEMBERS["db.dump"])
+        self.assertEqual(record["format"], bs.OPERATOR_FORMAT)
+
+    def test_changed_archive_is_refused_before_decryption(self) -> None:
+        record = bs.archive_set(self.make(), self.root / "set.age", self.recipient)
+        with (self.root / "set.age").open("ab") as handle:
+            handle.write(b"x")
+        with self.assertRaisesRegex(bs.BackupRefused, "digest"):
+            bs.unarchive_set(self.root / "set.age", self.key, self.root / "r", record["archive_sha256"])
+
+    def test_wrong_identity_is_refused(self) -> None:
+        record = bs.archive_set(self.make(), self.root / "set.age", self.recipient)
+        other = self.keygen(self.root / "other.txt")
+        with self.assertRaisesRegex(bs.BackupRefused, "does not decrypt"):
+            bs.unarchive_set(self.root / "set.age", other, self.root / "r", record["archive_sha256"])
 
 
 if __name__ == "__main__":

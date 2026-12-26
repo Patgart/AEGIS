@@ -689,3 +689,69 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I -B .github/ci/metrics.py
+
+  wp009-backup:
+    # WP-009 (COORD-20261226-PO-042, DEC-087): its own test step, outside the integration gates.
+    # Synthetic data only. Runs the backup set tooling, the age archive with the pinned binary
+    # (test use only; digest checked before unpacking) and a pg_dump and restore round trip on the
+    # same PostgreSQL 18 image as the deployment baseline.
+    name: WP-009 backup set and PostgreSQL 18 round trip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    env:
+      AEGIS_TEST_PG_DSN: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+    defaults:
+      run:
+        working-directory: deploy/backup
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Install age v1.4.0 for tests (digest checked before unpacking)
+        working-directory: .
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/age.tgz" "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz"
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  $RUNNER_TEMP/age.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/age.tgz" -C "$RUNNER_TEMP"
+          echo "AEGIS_AGE_BIN=$RUNNER_TEMP/age/age" >> "$GITHUB_ENV"
+
+      - name: PostgreSQL 18 client for the dump and restore test (same image as the service)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg18"
+          cat > "$RUNNER_TEMP/pg18/pg_dump" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          out=""; args=()
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -f) out="$2"; shift 2 ;;
+              *) args+=("$1"); shift ;;
+            esac
+          done
+          docker run --rm --network host docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 pg_dump "${args[@]}" > "$out"
+          SH
+          cat > "$RUNNER_TEMP/pg18/pg_restore" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          args=()
+          for a in "$@"; do args+=("$a"); done
+          file="${args[-1]}"; unset 'args[-1]'
+          docker run --rm -i --network host -v "$file":/tmp/in.dump:ro docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 pg_restore "${args[@]}" /tmp/in.dump
+          SH
+          chmod +x "$RUNNER_TEMP/pg18/pg_dump" "$RUNNER_TEMP/pg18/pg_restore"
+          echo "AEGIS_PG_BIN=$RUNNER_TEMP/pg18" >> "$GITHUB_ENV"
+
+      - name: Backup set, archive and round-trip tests
+        run: python3 -B -m unittest -v test_backupset test_pg_roundtrip

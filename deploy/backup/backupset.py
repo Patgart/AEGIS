@@ -139,3 +139,82 @@ def remove_tree_guarded(directory: Path) -> None:
     if not (directory / MANIFEST).is_file():
         raise BackupRefused("refusing to remove a directory without a manifest")
     shutil.rmtree(os.fspath(directory))
+
+
+# --- archive (age, test use of the pinned binary; see docs/THIRD_PARTY.md) -----------------------
+
+AGE_ENV = "AEGIS_AGE_BIN"
+OPERATOR_FORMAT = "aegis-backup-operator/1"
+
+
+def _age_binary() -> str:
+    binary = os.environ.get(AGE_ENV, "")
+    if not binary or not Path(binary).is_file():
+        raise BackupRefused(f"{AGE_ENV} does not name the pinned age binary")
+    return binary
+
+
+def operator_record(manifest: dict[str, Any], archive_sha256: str) -> dict[str, Any]:
+    """The record an operator keeps beside an archive: identity of the set, not its contents."""
+    return {
+        "format": OPERATOR_FORMAT,
+        "set_id": manifest["set_id"],
+        "kind": manifest["kind"],
+        "release": manifest.get("release"),
+        "created": manifest.get("created"),
+        "archive_sha256": archive_sha256,
+    }
+
+
+def archive_set(directory: Path, archive: Path, recipient: str) -> dict[str, Any]:
+    """Verify the set, tar it deterministically, encrypt it to one age recipient. Returns the record."""
+    import io
+    import subprocess
+    import tarfile
+
+    manifest = verify_set(directory)
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for path in sorted(directory.rglob("*")):
+            if path.is_file() and not path.is_symlink():
+                info = tarfile.TarInfo(path.relative_to(directory).as_posix())
+                data = path.read_bytes()
+                info.size = len(data)
+                info.mtime = 0
+                info.mode = 0o600
+                tar.addfile(info, io.BytesIO(data))
+    plain = archive.with_suffix(".tar")
+    plain.write_bytes(buffer.getvalue())
+    try:
+        subprocess.run([_age_binary(), "-r", recipient, "-o", str(archive), str(plain)], check=True)
+    finally:
+        plain.unlink()
+    return operator_record(manifest, _sha256(archive))
+
+
+def unarchive_set(archive: Path, identity: Path, dest: Path, expected_sha256: str) -> dict[str, Any]:
+    """Check the archive digest, decrypt with the identity, extract safely and verify the set."""
+    import io
+    import subprocess
+    import tarfile
+
+    if _sha256(archive) != expected_sha256:
+        raise BackupRefused("archive digest does not match the operator record")
+    if dest.exists() and any(dest.iterdir()):
+        raise BackupRefused("restore destination is not empty")
+    result = subprocess.run([_age_binary(), "-d", "-i", str(identity), str(archive)], capture_output=True, check=False)
+    if result.returncode != 0:
+        raise BackupRefused("archive does not decrypt with this identity")
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(result.stdout), mode="r") as tar:
+        for member in tar.getmembers():
+            name = Path(member.name)
+            if not member.isfile() or name.is_absolute() or ".." in name.parts:
+                raise BackupRefused("archive contains an entry that is not a plain file in the set")
+            target = dest / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            source = tar.extractfile(member)
+            if source is None:
+                raise BackupRefused("archive entry cannot be read")
+            target.write_bytes(source.read())
+    return verify_set(dest)
