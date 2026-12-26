@@ -186,3 +186,55 @@ def test_the_loop_fails_only_the_job_whose_result_cannot_be_stored(connect: Any)
     assert all(r[2] == "permanent" for r in rows[:-1])
     assert rows[-1][1:] == ("succeeded", None)
     assert conn.execute("SELECT count(*) FROM job_results").fetchone()[0] == 1
+
+
+def test_a_result_over_the_size_limit_fails_only_its_job(connect: Any) -> None:
+    """F-162: an oversized result is refused before SQL and fails only that job."""
+    conn = connect()
+    store.enqueue(conn, "big", {}, queue_bound=10)
+    store.enqueue(conn, "good", {}, queue_bound=10)
+
+    def big(_p: Any, _c: Any) -> Any:
+        return {"x": "a" * (store.MAX_RESULT_BYTES + 1)}
+
+    worker = Worker(connect, {"big": big, "good": lambda p, c: {"ok": 1}})
+    assert worker.run_once() == Outcome("failed")
+    assert worker.run_once() == Outcome("succeeded")
+    assert (
+        conn.execute("SELECT last_error FROM jobs WHERE kind = 'big'").fetchone()[0] == "permanent"
+    )
+
+
+def test_a_server_side_limit_is_decided_by_the_connection(connect: Any) -> None:
+    """F-162: ProgramLimitExceeded is an OperationalError; the connection is fine, so the job fails."""
+    conn = connect()
+    store.enqueue(conn, "lim", {}, queue_bound=10)
+    worker = Worker(connect, {"lim": lambda p, c: {}})
+    original = store.commit
+
+    def refuse(c: Any, job_id: int, token: int, result: Any) -> None:
+        raise psycopg.errors.ProgramLimitExceeded("row too large")
+
+    store.commit = refuse  # type: ignore[assignment]
+    try:
+        assert worker.run_once() == Outcome("failed")
+    finally:
+        store.commit = original
+    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "permanent"
+
+
+def test_an_unexpected_loop_error_logs_its_class_and_exits_1(
+    connect: Any, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F-163: a RuntimeError in claim ends the process with exit 1 and logs the class only."""
+    worker = Worker(connect, {})
+
+    def broken(*_a: Any, **_k: Any) -> None:
+        raise RuntimeError("secret-internal-detail")
+
+    monkeypatch.setattr(store, "claim", broken)
+    with caplog.at_level("ERROR", logger="jobs.worker"), pytest.raises(SystemExit) as exit_info:
+        worker.serve(threading.Event(), idle_s=0.01)
+    assert exit_info.value.code == 1
+    assert "RuntimeError" in caplog.text
+    assert "secret-internal-detail" not in caplog.text

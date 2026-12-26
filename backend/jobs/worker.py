@@ -74,6 +74,10 @@ class Worker:
                 self._conn.close()
         self._conn = None
 
+    def _connection_lost(self) -> bool:
+        conn = self._conn
+        return conn is None or conn.closed or conn.broken
+
     def reconcile_once(self) -> dict[str, int]:
         self._last_reconcile = time.monotonic()
         return store.reconcile(self.conn)
@@ -115,8 +119,13 @@ class Worker:
             return self._safe_finish_cancelled(job)
         except store.LeaseLostError:
             return Outcome("lease-lost")
-        except psycopg.OperationalError:
-            raise  # a lost runner connection: the loop reconnects (F-151)
+        except psycopg.OperationalError as exc:
+            # Decided by the connection, not the class: a server-side limit is an OperationalError
+            # too (F-162). A lost connection reconnects; anything else fails this job only.
+            if self._connection_lost():
+                raise
+            log.warning("job %s result refused by the server (%s)", job.id, type(exc).__name__)
+            return self._safe_fail(job, "permanent", permanent=True)
         except Exception as exc:  # an unstorable result (F-161): this job only
             log.warning("job %s result could not be stored (%s)", job.id, type(exc).__name__)
             return self._safe_fail(job, "permanent", permanent=True)
@@ -154,3 +163,13 @@ class Worker:
             else:
                 processed += 1
         return processed
+
+    def serve(self, stop: threading.Event, *, idle_s: float = 0.2) -> int:
+        """Entry-point loop (F-163). An unexpected error logs its class only and exits with 1, so
+        the supervisor restarts the process; no text of the error reaches the log."""
+        try:
+            return self.run(stop, idle_s=idle_s)
+        except Exception as exc:
+            log.error("worker loop stopped by an unexpected %s; exiting", type(exc).__name__)
+            self._drop_connection()
+            raise SystemExit(1) from None

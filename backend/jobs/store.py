@@ -9,6 +9,7 @@ fencing token they were given; a stale token is refused (LeaseLostError).
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from psycopg.types.json import Jsonb
 ACTIVE = ("queued", "running", "cancelling")
 LIVE = ("queued", "running", "cancelling", "succeeded")
 RETRY_CAP_S = 16
+MAX_RESULT_BYTES = 256 * 1024  # F-162: a larger result is refused before any SQL runs
 ERROR_CODES = ("retryable", "permanent", "unknown-kind", "lease-expired")  # F-149: closed set
 CLAIM_LOCK = 0x4A4F4201
 ADMISSION_LOCK = 0x4A4F4202
@@ -174,6 +176,9 @@ def commit(
     A stop found here marks the job cancelled in its own committed transaction (F-150); the
     StoppedError is raised after that transaction ends, so the cancelled state is kept.
     """
+    encoded = json.dumps(dict(result), allow_nan=False).encode()
+    if len(encoded) > MAX_RESULT_BYTES:
+        raise JobError(f"result exceeds {MAX_RESULT_BYTES} bytes")
     stopped = False
     with conn.transaction(), conn.cursor() as cur:
         status, current, lease_ok, cancelled = _locked(cur, job_id)
@@ -188,7 +193,7 @@ def commit(
         else:
             cur.execute(
                 "INSERT INTO job_results (job_id, result) VALUES (%s, %s)",
-                (job_id, Jsonb(dict(result))),
+                (job_id, Jsonb(json.loads(encoded))),
             )
             cur.execute(
                 "UPDATE jobs SET status = 'succeeded', lease_until = NULL, updated_at = now() WHERE id = %s",
