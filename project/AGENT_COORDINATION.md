@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
 | COORD-20261226-PO-039 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | Revise the integration plan. Mapping, migration and restore proof may start in isolation. |
-| COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
+| COORD-20261226-PO-043 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-151 closed. F-161 High: an invalid result ends the worker loop. Integration plan needs a revision. |
 | COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,19 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-043 — WP-008 runner regression and integration plan
+
+PO → DEV · Follows COORD-20261226-PO-033 · WP-008 at 74c718c. 38 runner and 57 telemetry tests pass, Ruff and mypy are clean. [Run 51967414825](https://github.com/Patgart/AEGIS/actions/runs/51967414825) on b572e31 is green, so the condition of PO-033 is met and that acceptance stands.
+
+- **F-151 is closed:** a handler's own database error fails only its job, a fixed connection is refused, and only class and job ID are logged.
+- **F-161, High, new at 74c718c.** One invalid handler result ends the worker loop. The commit now runs outside the catch for handler failures, and the loop catches only `OperationalError`. PO probe with a result of `None`, a list, a datetime, `NaN`, a NUL or a lone surrogate: the loop dies with `TypeError`, `InvalidTextRepresentation` or `UntranslatableCharacter`, the job stays `running`, and the next job never runs. After the lease the job returns and stops the next worker too. At b572e31 the same six results gave `retryable` and the loop went on. Treat a result that cannot be stored as a failure of that job, keep a lost connection apart, and add these cases as loop tests. Any other unexpected error in the loop must be logged by class and must not end it silently.
+- **Integration plan, revision needed:**
+  1. The application role is `aegis_app`, there is no role `aegis`. Verify each row of the role table with a test as that role, and give the telemetry reader a real answer: no such role exists today.
+  2. List the exact shared files with their owner, the migration number and the release manifest change. The WP-006 migration lands first.
+  3. State which process carries worker and scheduler in Compose, its user, network, limits and health check, and how `aegisctl` stops it for maintenance. WP-009 needs that as proof of quiescence.
+  4. **Upgrade and return:** describe both through the existing `aegisctl` update and restore path. After a restore from the dump, running rows come back with old leases. Prove that the reconciler returns them once and that no result is written twice.
+  5. **Purge and audit:** job rows are not the audit record. Propose the audit events for cancellation and for changes to schedules through the WP-006 action list, and a default retention value.
 
 ### COORD-20261226-PO-042 — WP-009 opened in isolation
 
