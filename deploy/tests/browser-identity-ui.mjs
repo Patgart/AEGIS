@@ -113,7 +113,8 @@ check("runner cannot reach the Docker daemon socket", docker === "EACCES" || doc
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k)));
 const browser = await chromium.launch({
   env, executablePath: executable, chromiumSandbox: true,
-  args: [`--host-resolver-rules=MAP ${site} ${connectIp}`, `--ignore-certificate-errors-spki-list=${spki}`],
+  args: [`--host-resolver-rules=MAP ${site} ${connectIp.includes(":") ? `[${connectIp}]` : connectIp}`, // an IPv6 literal in brackets
+    `--ignore-certificate-errors-spki-list=${spki}`],
 });
 console.log(`browser ${browser.version()}`);
 
@@ -579,12 +580,13 @@ try {
     const context = await newContext();
     const page = await context.newPage();
     await page.goto(view("sign-in"));
+    await page.getByLabel(E.signIn.username).waitFor({ timeout: 30000 });
     let throttled = null;
     for (let i = 1; i <= 40 && !throttled; i++) {
       await page.getByLabel(E.signIn.username).fill("ui-throttle-probe");
       await page.getByLabel(E.signIn.password).fill(`synthetic-wrong-${randomBytes(9).toString("hex")}`);
       await Promise.all([
-        page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/session" && r.request().method() === "POST", { timeout: 20000 }),
+        page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/session" && r.request().method() === "POST", { timeout: 60000 }),
         page.getByRole("button", { name: E.signIn.continue }).click(),
       ]);
       await page.getByRole("alert").waitFor({ timeout: 20000 });

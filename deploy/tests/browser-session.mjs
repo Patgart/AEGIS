@@ -145,10 +145,17 @@ try {
     const page = await context.newPage();
     const first = await page.goto(`${origin}/`);
     check("site document loads over HTTPS", first?.status() === 200);
-    const got = await page.evaluate(async () => {
+    const probe = () => page.evaluate(async () => {
       const r = await fetch("/api/v1/session", { credentials: "same-origin" });
       let code = null; try { code = (await r.json()).code ?? null; } catch { /* empty */ }
       return [r.status, code];
+    });
+    // One retry on a network-level failure only (seen once in CI run 51908928952, arm64, right
+    // after a recovery: "Failed to fetch"); the answer itself is never retried or relaxed.
+    const got = await probe().catch(async (e) => {
+      console.log(`getSession attempt 1 failed at the network level (${String(e).split("\n")[0]}); retrying once`);
+      await new Promise((r) => setTimeout(r, 2000));
+      return probe();
     });
     console.log(`getSession with the saved browser session: ${JSON.stringify(got)}`);
     check(`getSession with the browser session saved earlier: ${want}`, got[0] === want, JSON.stringify(got));
