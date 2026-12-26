@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T15:00:09Z |
+| Last updated (UTC) | 2026-12-26T15:04:12Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-004 |
@@ -18,8 +18,8 @@
 | WP-004 | DEV-103 in progress on PR #9. Section 87 passed on both platforms at fbcc174 (run 51954310338); F-107 and F-108 close with the DEV-103 review. Exact-head run on e1e1458 is running. | DEV submits the exact head |
 | WP-005 | Core corrected at 32e887a, PO-024. F-127 closed. Two Low items and the PostgreSQL 18 job are open. Contract proposal and integration plan assigned. | DEV |
 | WP-006 | Audit draft corrected at 8bfdaa6, PO-025. No High finding open. F-136 Low, F-137 Medium and the PostgreSQL 18 job are open. | DEV |
-| WP-007 | Isolated client accepted at 5353fc4, PO-026. F-138 Low open. Credential reference design and integration plan assigned. | DEV |
-| WP-008 | Changes Requested at 552c924, PO-020. F-132 High. DEC-090 decided: PostgreSQL only. Runner assigned in PO-021. | DEV |
+| WP-007 | Isolated client accepted, F-138 closed at 2de6b30. Design decided in DEC-093. Isolated destination administration assigned, PO-027. | DEV |
+| WP-008 | Interim recheck at d7cbe41, PO-027. No High finding open. F-123, F-126 and F-132 have small parts left. Runner assigned in PO-021. | DEV |
 
 Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067. Drafts #7 and #8 await integration review. No human decision is pending. The owner decided the background job runner on 26 December (DEC-090).
 

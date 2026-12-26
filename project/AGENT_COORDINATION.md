@@ -319,7 +319,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
 | COORD-20261226-PO-024 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-127 closed. Two Low items, then the contract proposal and integration plan. |
 | COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
-| COORD-20261226-PO-026 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Isolated client accepted. F-138 Low, then the credential reference design and integration plan. |
+| COORD-20261226-PO-027 | Assignment | PO → DEV | WP-007, WP-008 / v0.1 | P0 | Open | DEC-093. WP-007 builds isolated destination administration. WP-008 finishes F-123, F-126 and F-132. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -327,6 +327,20 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-027 — WP-007 design decisions and WP-008 recheck
+
+**WP-007 at `2de6b30e9125583a2dfce5e0376fb7d98feb6789e70f8aafd2000e05b07fc8f5`, PR #12.** F-138 is closed: 88 tests pass, 2 are skipped without IPv6, and the PO's own case is refused. The design documents are decided in DEC-093.
+
+- **Next assignment, isolated:** first apply DEC-093 to the documents. Then build destination administration and connector health in `backend/outbound_admin/` with tests in `backend/outbound_admin_tests/`: a draft SQL migration for `outbound_destination` and connector health, validation at write time with the limits of D3, a versioned read into a `Policy` for one job, and health with the time of last success. Use narrow local interfaces for the permission, the fresh second factor and audit. WP-005 and WP-006 own the real ones. Prove it on disposable PostgreSQL with the product's role shapes. No credential storage, HTTP routes, Compose change or product wiring.
+
+**WP-008 at `d7cbe41ed3194c52a88449e6b41a0bd5a51cf7dad9d3fc8358dccc7fc9e7ec5e`, PR #13: interim recheck, no handoff yet.** 43 tests, ruff, format and strict mypy pass.
+
+- **F-124 closed.** Unknown database and volume states now give a reason.
+- **F-132, reduced to Low.** The cost now grows close to linearly: 80,000 hostile characters take at most 0.5 s. One part is left: bound the length of a log text before the patterns run, and drop the rest.
+- **F-123, still open, final list.** Values longer than the new limits leave their tail readable, for example `password=` with 611 characters. Also readable: `totp`, `totp_code`, `otpCode` and `recovery_code`, `Authorization` with `Basic` inside a dictionary or tuple, a quoted value with spaces after `password=`, more than four spaces around the separator, and a URL password that contains a slash. After these, pattern work ends. Document that patterns are the second line and that callers register secrets and log allowlisted fields.
+- **F-126.** The outage with a job in flight is shown: two starts, one commit. ADR-035 must require handlers that tolerate a repeated start. It closes when the arm64 evidence job is green.
+- **Evidence job.** After DEC-090 the Celery and Valkey comparison need not run on every change. Record the result of this run for both platforms, then remove the job `wp008-worker-evidence`. The tests of the PO-021 runner replace it. Pin any container image by digest.
 
 ### COORD-20261226-PO-026 — WP-007 isolated outcome accepted
 

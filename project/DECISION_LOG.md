@@ -207,6 +207,15 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-093 — Connector credentials and destination administration (2026-12-26)
+
+- **Status:** decided by the PO on the WP-007 design documents at `2de6b30e9125583a2dfce5e0376fb7d98feb6789e70f8aafd2000e05b07fc8f5`. Design direction only. No integration, credential storage or encryption code is approved.
+- **Approved as proposed:** D1 closed rule `unavailable:credential`, D2 header placement only, D5 resolver pool of four, D6 image CA bundle with an operator override, D7 stale data with the age of the last success, D8 five redirects with a check at every hop, D9 storage under ADR-036 after its model passes review.
+- **D3 amended:** the allowlist lives in PostgreSQL with audit. An internal address range needs organisation scope, a fresh second factor and its own audit event (DEC-032). Loopback, link-local and metadata addresses and AEGIS's own networks can never be authorised.
+- **D4 not approved:** a mandatory egress proxy is a new service, which DEC-032 does not approve and the human owner decides. v0.1 ships no real connector, so no container receives an outbound route for connectors. Before the first real connector, submit a comparison of a proxy with existing components, a separate network and host rules. No enforcement component reads the database directly.
+- **D10 amended:** one event per job and credential with counts, not one per request, so that a connector cannot flood the audit record.
+- **Credential binding, added:** the administrator binds a credential to one connector and to exact destinations when it is created. The host refuses a reference that belongs to another connector or destination. A change of connector settings or allowlist never redirects a credential. Values are write-only. The header name comes from a fixed list, and values with control characters are refused.
+
 ### DEC-092 — Data key lifecycle design, ADR-036 (2026-12-26)
 
 - **Status:** ADR revision 3 at `48c7143a4c082be92b01f7988463d73ff19152b9d82f8bbdd9c96f2a3d70855c` approved by the PO as ADR-036 in direction, with the four amendments below. Encryption code stays closed until the amended ADR and its offline model pass review.
