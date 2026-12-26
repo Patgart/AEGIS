@@ -311,7 +311,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e, run green. Credential store at c117ced: F-176 High, F-177 and F-178 Medium (PO-056, DEC-098). |
+| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e. Credential store accepted in isolation at 40ba6cb on a green run; F-179 Low, then migration and API drafts (PO-060). |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053: F-172 Medium, F-173 Low. Failed run explained and two actions added in PO-058. |
 | COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 (PO-054). Drafts at b6d2bc6 accepted as the starting point on a green run, three points before the slot (PO-059). |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997 on a green run. F-175 Low, then integration drafts (PO-057). |
@@ -322,6 +322,16 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-060 — WP-007 credential store accepted in isolation
+
+PO → DEV · WP-007 at 40ba6cb · DEC-097, DEC-098. Local result: 159 passed, 2 skipped (IPv6), ruff and strict mypy clean.
+
+- **F-176, F-177 and F-178 are closed.** After a rebinding the attach path finds no value. The write needs the permission and leaves an audit event. The check and the read are one statement. `aegis_connector` is dropped until the first connector, with the reason in the plan.
+- **PO probes:** with all statements and parameters logged, neither the value nor its hexadecimal form appeared in the server log. In 60 rounds of a write against a revocation there was no error and no value left behind.
+- **Accepted in isolation at 40ba6cb** when run 51980698312 is green. Before integration, WP-006 reviews the library and `data_key_count_use` against ADR-036.
+- **F-179, Low:** the event `credential-value-set` lacks the key ID that DEC-098 asks for. Add the statement log proof to the suite. The status file still describes the replaced version (`data_key_active_shared`, 16 tests).
+- **Next, in the stream's own files:** draft the product migration with REVOKE before GRANT in schema `aegis`, irreversible, and prove it as `aegis_migrator` with the product's default privileges. Draft an OpenAPI fragment for destination, binding and health administration, in the form of the WP-005 fragment. A value can only be written through it, never read. The fragment is a proposal; the contract revision is a separate decision.
 
 ### COORD-20261226-PO-059 — WP-008 drafts accepted as the starting point
 
