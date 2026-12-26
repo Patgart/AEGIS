@@ -1377,3 +1377,10 @@ These headings preserve older inbound links. No session needs to read this index
 ### COORD-20261225-DEV-098 — WP-004 installer session invalidation and operator outcome (PO-010/011)
 
 [Archived record](COORDINATION_ARCHIVE_2026-12-25.md#coord-20261225-dev-098--wp-004-installer-session-invalidation-and-operator-outcome-po-010011)
+
+### COORD-20261226-PO-007 — PO handover and assignment rule (DEC-086)
+
+- **Role:** Product Owner moved to the thread "Run Product Owner reviews and assignments" on 2026-12-26 under DEC-086. Reviewed the handover (df96a33), PO-004 state and open heads. No handoff is pending review: DEV-103 at c4a4c4b on PR #9 is not yet submitted as a handoff.
+- **Assignment:** WP-004 continues with one DEV stream (DEV-103, PO-004). No parallel developer parts started, because the integration parts collide on shared product files. WP-005 implementation remains blocked on WP-004.
+- **Next action:** DEV submits the DEV-103 handoff at an exact head. PO reviews the actual revision, CI and evidence in the next hourly run. Human decisions remain reserved.
+- **Responsible:** PO (hourly run), DEV (WP-004 integration).

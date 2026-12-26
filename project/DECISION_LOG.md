@@ -988,3 +988,11 @@ Historical first-round disposition. See the readiness decision above for the cur
 - Aligned the roadmap's DEC-032 egress gate to WP-007 and its DEC-042 DNSSEC gate to the WP-031 DANE prerequisite. Retained broader DNSSEC validation at WP-038.
 - Aligned the early signing trust gate with DEC-050 and the WP-010 core outage verification with NFR-005 and RSK-040. Marked the unrestricted Docker socket prohibition as confirmed while retaining WP-002 design review.
 - Confirmed the 227 requirement/acceptance IDs and the 186 direct requirement-to-package milestone assignments through static document checks. No change to requirement definitions or milestone allocations was needed.
+
+### DEC-086 — Product Owner handover and multi-developer assignment rule (2026-12-26)
+
+- **Human decision (project owner, Patrick Zander):** the AEGIS Product Owner role moves to the Claude session of the project thread "Run Product Owner reviews and assignments" (project chan_01PkdUahqds8Qtc1xLs64VYX). The previous PO session's paused status stands; this record supersedes only its automation pause.
+- **Developers:** up to five developers may work together on one work package. The PO decides per package whether parts are independent enough to run in parallel, and uses fewer when they would collide. Each part needs a clear boundary, a named integrator, and a PO-approved scope. This overrides the one-primary-stream default in AGENTS.md §5 and DELIVERY.md for that purpose only.
+- **Not covered:** merging, publishing, releases, risk acceptance, production access and licence or scope changes remain human-reserved (AGENTS.md §6). Acceptance still requires PO verification of the exact revision, CI and evidence.
+- **Automation:** hourly PO review, scheduled at minute 0 to 3 past the hour, so decisions land before the developers' :20 runs. Silent when nothing is new.
+- **Current application:** WP-004 keeps one DEV stream for PO-004 product integration (DEV-103, PR #9). Parts of that integration share the product shell, identity, bundle and suite, so a split would collide. WP-005 implementation stays gated on WP-004 acceptance. No extra developer threads started.
