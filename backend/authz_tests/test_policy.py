@@ -115,7 +115,7 @@ def test_global_permission_refused_with_group_scope_and_audited(
     assert exc.value.reason == "global-needs-organisation"
     row = conn.execute(
         "SELECT count(*) FROM authz.audit_draft WHERE action ="
-        " 'authz.binding.refused' AND detail = %s",
+        " 'binding-added' AND outcome = 'refused' AND detail = %s",
         ("global-needs-organisation",),
     ).fetchone()
     assert row[0] == 1

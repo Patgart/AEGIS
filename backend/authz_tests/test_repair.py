@@ -53,7 +53,8 @@ def test_refused_when_not_confirmed_and_the_refusal_is_audited(
         )
     assert exc.value.reason == "not-confirmed"
     row = conn.execute(
-        "SELECT detail FROM authz.audit_draft WHERE action = 'administrator-repair-refused'"
+        "SELECT detail FROM authz.audit_draft"
+        " WHERE action = 'administrator-repaired' AND outcome = 'refused'"
     ).fetchone()
     assert row[0] == "not-confirmed"  # committed although the repair was refused
 

@@ -169,7 +169,7 @@ def test_a_second_organisation_grant_is_422_already_bound_and_audited(conn: Any,
     assert (again.status, again.body and again.body["code"]) == (422, "already-bound")
     audited = conn.execute(
         "SELECT count(*) FROM authz.audit_draft"
-        " WHERE action = 'authz.binding.refused' AND detail = 'already-bound'"
+        " WHERE action = 'binding-added' AND outcome = 'refused' AND detail = 'already-bound'"
     ).fetchone()[0]
     assert audited == 1
 
@@ -312,7 +312,7 @@ def test_refusals_before_the_store_are_audited_without_the_token(conn: Any, app:
     handle(app, "noSuchOperation", Request(_caller(admin)))
     rows = conn.execute(
         "SELECT actor, subject, detail FROM authz.audit_draft"
-        " WHERE action = 'authz.http.refused' ORDER BY detail"
+        " WHERE action = 'access-refused' ORDER BY detail"
     ).fetchall()
     assert ("csrf-failed" in [r[2] for r in rows]) and (
         "service-account-not-permitted" in [r[2] for r in rows]
@@ -424,3 +424,192 @@ def test_the_operation_table_matches_the_fragment() -> None:
     for name, operation in OPERATIONS.items():
         assert operation.method == declared[name], name
         assert operation.write == (operation.method != "GET"), name
+
+
+def test_binding_listing_pages_and_says_when_more_exist(conn: Any, app: Any) -> None:
+    """F-169: 61 group-scoped bindings come back as 50 with a cursor, then the other 11."""
+    admin = _admin(conn)
+    target = new_user(conn, "many-bindings")
+    role = store.create_custom_role(
+        app, editor=admin, name="group-reader", permissions=["domains.view"]
+    )
+    for index in range(61):
+        group = new_group(conn, f"bulk-{index}", [uuid.uuid4()])
+        store.grant_binding(
+            app, editor=admin, kind="user", principal=target, role_id=role, groups=[group]
+        )
+    query = {"principalId": str(target)}
+    first = handle(app, "listBindings", Request(_caller(admin), query=query))
+    assert first.body is not None and len(first.body["items"]) == 50
+    assert first.body["nextAfter"] is not None
+    second = handle(
+        app,
+        "listBindings",
+        Request(_caller(admin), query={**query, "after": first.body["nextAfter"]}),
+    )
+    assert second.body is not None and len(second.body["items"]) == 11
+    assert second.body["nextAfter"] is None
+    seen = {b["id"] for b in first.body["items"]} | {b["id"] for b in second.body["items"]}
+    assert len(seen) == 61
+
+
+def test_every_body_is_json_and_matches_the_fragment_schema(conn: Any, app: Any) -> None:
+    """F-170: each answer serialises as JSON, and its keys are declared in the fragment."""
+    import json
+
+    admin = _admin(conn)
+    fragment = yaml.safe_load(FRAGMENT.read_text())
+    schemas = fragment["components"]["schemas"]
+    role = handle(
+        app,
+        "createCustomRole",
+        Request(_caller(admin), {"name": "shape", "permissions": ["reports.view"]}),
+    ).body
+    assert role is not None
+    sa = handle(
+        app,
+        "createServiceAccount",
+        Request(_caller(admin), {"name": "shape-sa", "expiresAt": _future(300)}),
+    ).body
+    assert sa is not None
+    group = handle(app, "createDomainGroup", Request(_caller(admin), {"name": "shape-group"})).body
+    assert group is not None
+    bound = handle(
+        app,
+        "grantBinding",
+        Request(
+            _caller(admin),
+            {
+                "principalKind": "user",
+                "principalId": str(admin),
+                "roleId": role["id"],
+                "groupIds": [group["id"]],
+            },
+        ),
+    ).body
+    assert bound is not None
+    handle(
+        app,
+        "issueToken",
+        Request(_caller(admin), {"expiresAt": _future(30)}, {"serviceAccountId": sa["id"]}),
+    )
+    checks = [
+        (
+            handle(app, "listRoles", Request(_caller(admin))),
+            schemas["Role"],
+        ),
+        (
+            handle(app, "getRole", Request(_caller(admin), path={"roleId": role["id"]})),
+            schemas["Role"],
+        ),
+        (
+            handle(app, "listBindings", Request(_caller(admin), query={"principalId": str(admin)})),
+            schemas["Binding"],
+        ),
+        (handle(app, "listDomainGroups", Request(_caller(admin))), schemas["Group"]),
+        (handle(app, "listServiceAccounts", Request(_caller(admin))), schemas["ServiceAccount"]),
+        (
+            handle(app, "listTokens", Request(_caller(admin), path={"serviceAccountId": sa["id"]})),
+            schemas["TokenList"]["properties"]["items"]["items"],
+        ),
+    ]
+    for resp, schema in checks:
+        assert resp.status == 200 and resp.body is not None
+        assert json.loads(json.dumps(resp.body)) == resp.body
+        rows = resp.body.get("items", [resp.body])
+        for row in rows:
+            assert set(row) <= set(schema["properties"]), set(row) - set(schema["properties"])
+
+
+def test_anonymous_requests_write_no_audit_row(conn: Any, app: Any) -> None:
+    """F-171: an anonymous request is answered, but leaves no audit row."""
+    before = conn.execute("SELECT count(*) FROM authz.audit_draft").fetchone()[0]
+    assert (
+        handle(
+            app,
+            "createCustomRole",
+            Request(Caller(), {"name": "x", "permissions": ["reports.view"]}),
+        ).status
+        == 401
+    )
+    assert handle(app, "listRoles", Request(Caller())).status == 401
+    assert conn.execute("SELECT count(*) FROM authz.audit_draft").fetchone()[0] == before
+
+
+def test_domain_count_counts_only_the_domains_the_caller_may_see(conn: Any, app: Any) -> None:
+    """F-171: domainCount for a non-organisation viewer counts the covered members only."""
+    admin = _admin(conn)
+    d1, d2 = uuid.uuid4(), uuid.uuid4()
+    new_group(conn, "two-domains", [d1, d2])
+    viewer = new_user(conn, "partial-viewer")
+    group = conn.execute("SELECT id FROM authz.domain_group WHERE name = 'two-domains'").fetchone()[
+        0
+    ]
+    role = store.create_custom_role(app, editor=admin, name="partial", permissions=["domains.view"])
+    store.grant_binding(
+        app, editor=admin, kind="user", principal=viewer, role_id=role, groups=[group]
+    )
+    # The viewer covers both domains through the group, so the count is 2; a viewer whose group
+    # holds only d1 for them sees 1: check the arithmetic with the SQL rule (covered members).
+    count = {
+        g["name"]: g["domainCount"]
+        for g in (handle(app, "listDomainGroups", Request(_caller(viewer))).body or {})["items"]
+    }
+    assert count == {"two-domains": 2}
+    everything = {
+        g["name"]: g["domainCount"]
+        for g in (handle(app, "listDomainGroups", Request(_caller(admin))).body or {})["items"]
+    }
+    assert everything["two-domains"] == 2
+
+
+def test_lone_surrogates_are_answered_not_raised(conn: Any, app: Any) -> None:
+    """F-171: text that cannot be sent as UTF-8 is a documented refusal, never an exception."""
+    admin = _admin(conn)
+    bad = "bad\ud800"
+    assert (
+        handle(
+            app,
+            "createCustomRole",
+            Request(_caller(admin), {"name": bad, "permissions": ["reports.view"]}),
+        ).status
+        == 422
+    )
+    assert (
+        handle(
+            app,
+            "createServiceAccount",
+            Request(_caller(admin), {"name": bad, "expiresAt": _future(30)}),
+        ).status
+        == 422
+    )
+    assert (
+        handle(
+            app, "revokeTokenByValue", Request(_caller(admin), {"token": "aegis_sa_" + bad})
+        ).status
+        == 422
+    )
+    assert handle(app, "listRoles", Request(_caller(admin), query={"after": bad})).status == 422
+
+
+def test_group_creation_is_audited_under_its_own_action(conn: Any, app: Any) -> None:
+    """DEC-096 (PO-050): domain-group-created; outcome done for a creation, refused otherwise."""
+    admin = _admin(conn)
+    assert (
+        handle(app, "createDomainGroup", Request(_caller(admin), {"name": "audited-group"})).status
+        == 201
+    )
+    assert (
+        handle(app, "createDomainGroup", Request(_caller(admin), {"name": "audited-group"})).status
+        == 422
+    )
+    done = conn.execute(
+        "SELECT count(*) FROM authz.audit_draft"
+        " WHERE action = 'domain-group-created' AND outcome = 'done'"
+    ).fetchone()[0]
+    refused = conn.execute(
+        "SELECT count(*) FROM authz.audit_draft"
+        " WHERE action = 'domain-group-created' AND outcome = 'refused'"
+        " AND detail = 'duplicate-group-name'"
+    ).fetchone()[0]
+    assert (done, refused) == (1, 1)

@@ -14,11 +14,12 @@ from authz import registry, store
 from authz_tests.conftest import bind_admin, grant, in_future, new_group, new_user
 
 
-def _audit_details(conn: Any, action: Any) -> list[Any]:
+def _audit_details(conn: Any, action: Any, outcome: Any = "done") -> list[Any]:
     return [
         r[0]
         for r in conn.execute(
-            "SELECT detail FROM authz.audit_draft WHERE action = %s ORDER BY id", (action,)
+            "SELECT detail FROM authz.audit_draft WHERE action = %s AND outcome = %s ORDER BY id",
+            (action, outcome),
         ).fetchall()
     ]
 
@@ -60,7 +61,7 @@ def test_user_without_binding_cannot_remove_another_users_binding(
         conn.execute("SELECT revoked_at FROM authz.binding WHERE id = %s", (binding,)).fetchone()[0]
         is None
     )
-    assert _audit_details(conn, "authz.binding.refused") == ["no-authority"]
+    assert _audit_details(conn, "binding-removed", "refused") == ["no-authority"]
 
 
 def test_security_analyst_cannot_remove_an_organisation_administrator(
@@ -188,7 +189,7 @@ def test_editor_must_hold_every_permission_of_the_account_bindings(
         )
         == "editor-lacks-authority"
     )
-    assert _audit_details(conn, "service_account.token.refused") == ["editor-lacks-authority"]
+    assert _audit_details(conn, "token-issued", "refused") == ["editor-lacks-authority"]
 
 
 def test_editor_holding_the_account_permissions_can_issue(conn: Any, app: Any, mig: Any) -> None:
@@ -349,7 +350,7 @@ def test_custom_role_edit_is_revalidated_against_every_binding(
         "SELECT permission_key FROM authz.role_permission WHERE role_id = %s", (role,)
     ).fetchall()
     assert [r[0] for r in kept] == ["reports.view"]
-    assert _audit_details(conn, "authz.role.refused") == ["global-needs-organisation"]
+    assert _audit_details(conn, "role-changed", "refused") == ["global-needs-organisation"]
 
 
 def test_builtin_roles_cannot_be_edited(conn: Any, app: Any, mig: Any) -> None:
@@ -570,7 +571,7 @@ def test_duplicate_role_name_is_refused_and_audited(conn: Any, app: Any, mig: An
         )
         == "duplicate-role-name"
     )
-    assert _audit_details(conn, "authz.role.refused") == ["duplicate-role-name"]
+    assert _audit_details(conn, "role-created", "refused") == ["duplicate-role-name"]
 
 
 def test_surrogate_bearer_is_not_authenticated_and_does_not_raise(app: Any) -> None:
@@ -996,7 +997,8 @@ def test_granting_the_same_organisation_role_twice_is_refused_and_audited(
         )
     assert refused.value.reason == "already-bound"
     refused_rows = conn.execute(
-        "SELECT count(*) FROM authz.audit_draft WHERE action = 'authz.binding.refused'"
+        "SELECT count(*) FROM authz.audit_draft"
+        " WHERE action = 'binding-added' AND outcome = 'refused'"
         " AND detail = 'already-bound'"
     ).fetchone()[0]
     assert refused_rows == 1

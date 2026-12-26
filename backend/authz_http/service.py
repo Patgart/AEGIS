@@ -14,7 +14,7 @@ from __future__ import annotations
 import math
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any
 
@@ -61,6 +61,7 @@ class Response:
     status: int
     body: dict[str, Any] | None = None
     headers: dict[str, str] = field(default_factory=dict)
+    audited: bool = False  # True when the store has already written the refusal (writes only)
 
 
 _TITLES = {
@@ -99,6 +100,11 @@ def _refusal_response(reason: str) -> Response:
     if reason == "version-changed":
         return problem(409, reason)
     return problem(422, reason)
+
+
+def _write_refusal(reason: str) -> Response:
+    """A refusal of a change: the store has audited it under the change's action (DEC-096)."""
+    return replace(_refusal_response(reason), audited=True)
 
 
 def fresh_second_factor(age: float | None) -> bool:
@@ -177,9 +183,10 @@ def _limit_and_after(req: Request) -> tuple[int | None, str | None] | Response:
     return limit, after
 
 
-def _page(items: list[dict[str, Any]], limit: int | None) -> Response:
+def _page(items: list[dict[str, Any]], limit: int | None, key: str = "name") -> Response:
+    """A bounded page. nextAfter is the cursor of the last row when the page is full (F-169)."""
     size = limit or reads.PAGE_DEFAULT
-    next_after = items[-1]["name"] if len(items) == size and "name" in items[-1] else None
+    next_after = str(items[-1][key]) if len(items) == size and items else None
     return Response(200, {"items": items, "nextAfter": next_after}, NO_STORE)
 
 
@@ -196,7 +203,7 @@ def _create_role(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     try:
         role = store.create_custom_role(conn, editor=editor, name=name, permissions=perms)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(201, {"id": str(role)})
 
 
@@ -215,7 +222,7 @@ def _edit_role(conn: Any, editor: uuid.UUID, req: Request) -> Response:
             conn, editor=editor, role_id=role_id, permissions=perms, expected_version=version
         )
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(204)
 
 
@@ -244,16 +251,28 @@ def _list_roles(conn: Any, editor: uuid.UUID, req: Request) -> Response:
 
 def _list_bindings(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     principal = _uuid_or_none(req.query.get("principalId"))
-    if principal is None:
-        return problem(422, "invalid-query")
     kind = req.query.get("principalKind", "user")
+    if principal is None or kind not in ("user", "service_account"):
+        return problem(422, "invalid-query")
+    parsed = _limit_and_after(req)
+    if isinstance(parsed, Response):
+        return parsed
+    limit, _ = parsed
+    after = _uuid_or_none(req.query.get("after"))
+    if req.query.get("after") is not None and after is None:
+        return problem(422, "invalid-cursor")
     try:
         items = reads.list_bindings(
-            conn, editor=editor, principal_kind=kind, principal_id=principal, limit=None
+            conn,
+            editor=editor,
+            principal_kind=kind,
+            principal_id=principal,
+            after=after,
+            limit=limit,
         )
     except store.RefusedError as exc:
         return _refusal_response(exc.reason)
-    return Response(200, {"items": [_stringify(i) for i in items], "nextAfter": None}, NO_STORE)
+    return _page(items, limit, key="id")
 
 
 def _stringify(row: dict[str, Any]) -> dict[str, Any]:
@@ -279,7 +298,7 @@ def _create_group(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     try:
         group = reads.create_domain_group(conn, editor=editor, name=name)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(201, {"id": str(group)})
 
 
@@ -316,7 +335,7 @@ def _grant(conn: Any, editor: uuid.UUID, req: Request) -> Response:
             conn, editor=editor, kind=kind, principal=principal, role_id=role, groups=groups
         )
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(201, {"id": str(binding)})
 
 
@@ -327,7 +346,7 @@ def _revoke_binding(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     try:
         store.revoke_binding(conn, editor=editor, binding_id=binding)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(204)
 
 
@@ -339,7 +358,7 @@ def _group_member(conn: Any, editor: uuid.UUID, req: Request, present: bool) -> 
     try:
         store.set_group_member(conn, editor=editor, group=group, domain=domain, present=present)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(204)
 
 
@@ -351,7 +370,7 @@ def _create_account(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     try:
         sa = store.create_service_account(conn, editor=editor, name=name, expires_at=expires)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(201, {"id": str(sa)})
 
 
@@ -372,7 +391,7 @@ def _deactivate_account(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     try:
         store.deactivate_service_account(conn, editor=editor, service_account=sa)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(204)
 
 
@@ -388,7 +407,7 @@ def _issue(conn: Any, editor: uuid.UUID, req: Request) -> Response:
             conn, editor=editor, service_account=sa, expires_at=expires
         )
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(
         201,
         {
@@ -429,18 +448,18 @@ def _revoke_token_id(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     try:
         store.revoke_token_by_id(conn, editor=editor, token_id=token)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(204)
 
 
 def _revoke_token_value(conn: Any, editor: uuid.UUID, req: Request) -> Response:
     token = req.body.get("token")
-    if not isinstance(token, str) or not token or len(token) > 200:
+    if not isinstance(token, str) or not token or len(token) > 200 or not token.isascii():
         return problem(422, "invalid-body")
     try:
         store.revoke_token(conn, editor=editor, token=token)
     except store.RefusedError as exc:
-        return _refusal_response(exc.reason)
+        return _write_refusal(exc.reason)
     return Response(204)
 
 
@@ -483,12 +502,16 @@ OPERATIONS: dict[str, Operation] = {
 def _audit_refusal(
     conn: Any, audit: AuditSink, operation: str, req: Request, resp: Response
 ) -> Response:
-    actor = str(req.caller.user_id) if req.caller.user_id else "anonymous"
+    """access-refused (DEC-096): a refused read or a refusal before a change reaches the store."""
+    if req.caller.user_id is None and req.caller.bearer is None:
+        return resp
+    actor = str(req.caller.user_id) if req.caller.user_id else "bearer"
     code = (resp.body or {}).get("code", "refused")
     with conn.transaction(), conn.cursor() as cur:
         audit.write(
             cur,
-            action="authz.http.refused",
+            action="access-refused",
+            outcome="refused",
             actor=actor,
             subject=operation,
             detail=str(code),
@@ -496,8 +519,27 @@ def _audit_refusal(
     return resp
 
 
+def _jsonable(value: Any) -> Any:
+    """F-170: UUIDs and datetimes become text, so every body is JSON."""
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return value
+
+
 def handle(conn: Any, operation: str, req: Request, audit: AuditSink | None = None) -> Response:
-    sink = audit or DraftAuditSink()
+    resp = _dispatch(conn, operation, req, audit or DraftAuditSink())
+    if resp.body is None:
+        return resp
+    return replace(resp, body=_jsonable(resp.body))
+
+
+def _dispatch(conn: Any, operation: str, req: Request, sink: AuditSink) -> Response:
     op = OPERATIONS.get(operation)
     if op is None:
         checked = _authenticate(conn, req)
@@ -506,4 +548,7 @@ def handle(conn: Any, operation: str, req: Request, audit: AuditSink | None = No
     checked = _guard(conn, req, op.write)
     if isinstance(checked, Response):
         return _audit_refusal(conn, sink, operation, req, checked)
-    return op.handler(conn, checked, req)
+    resp = op.handler(conn, checked, req)
+    if resp.status >= 400 and not resp.audited:
+        return _audit_refusal(conn, sink, operation, req, resp)
+    return resp

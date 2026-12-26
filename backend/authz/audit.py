@@ -11,15 +11,33 @@ from typing import Any, Protocol
 
 
 class AuditSink(Protocol):
-    def write(self, cur: Any, *, action: str, actor: str, subject: str, detail: str) -> None: ...
+    def write(
+        self,
+        cur: Any,
+        *,
+        action: str,
+        actor: str,
+        subject: str,
+        detail: str,
+        outcome: str = "done",
+    ) -> None: ...
 
 
 class DraftAuditSink:
     """Writes to ``authz.audit_draft`` (0001). Detail carries reason classes only, never tokens."""
 
-    def write(self, cur: Any, *, action: str, actor: str, subject: str, detail: str) -> None:
+    def write(
+        self,
+        cur: Any,
+        *,
+        action: str,
+        actor: str,
+        subject: str,
+        detail: str,
+        outcome: str = "done",
+    ) -> None:
         cur.execute(
-            "INSERT INTO authz.audit_draft (action, actor, subject, detail)"
-            " VALUES (%s, %s, %s, %s)",
-            (action, actor, subject, detail),
+            "INSERT INTO authz.audit_draft (action, actor, subject, detail, outcome)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            (action, actor, subject, detail, outcome),
         )

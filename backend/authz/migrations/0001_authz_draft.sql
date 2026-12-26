@@ -112,6 +112,7 @@ CREATE TABLE authz.audit_draft (
     actor text NOT NULL,
     subject text NOT NULL,
     detail text NOT NULL,
+    outcome text NOT NULL DEFAULT 'done' CHECK (outcome IN ('done', 'refused')),
     occurred_at timestamptz NOT NULL DEFAULT now()
 );
 

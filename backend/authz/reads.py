@@ -132,15 +132,17 @@ def list_domain_groups(
         covered = [row[0] for row in cur.fetchall()]
         if not org and not covered:
             return []
+        # domainCount counts only the member domains the caller may see (F-171).
         cur.execute(
-            "SELECT g.id, g.name, count(m.domain_id)"
+            "SELECT g.id, g.name,"
+            " count(m.domain_id) FILTER (WHERE %s OR m.domain_id = ANY(%s::uuid[]))"
             " FROM authz.domain_group g"
             " LEFT JOIN authz.domain_group_member m ON m.group_id = g.id"
             " WHERE (%s OR EXISTS (SELECT 1 FROM authz.domain_group_member x"
             "   WHERE x.group_id = g.id AND x.domain_id = ANY(%s::uuid[])))"
             " AND (%s::text IS NULL OR g.name > %s)"
             " GROUP BY g.id ORDER BY g.name LIMIT %s",
-            (org, covered, after, after, size),
+            (org, covered, org, covered, after, after, size),
         )
         return [{"id": i, "name": n, "domainCount": c} for i, n, c in cur.fetchall()]
 
@@ -169,7 +171,7 @@ def create_domain_group(
             )
             audit.write(
                 cur,
-                action="domain_group.created",
+                action="domain-group-created",
                 actor=str(editor),
                 subject=str(group_id),
                 detail="created",
@@ -177,7 +179,8 @@ def create_domain_group(
         else:
             audit.write(
                 cur,
-                action="domain_group.refused",
+                action="domain-group-created",
+                outcome="refused",
                 actor=str(editor),
                 subject=name if isinstance(name, str) else "",
                 detail=refusal,

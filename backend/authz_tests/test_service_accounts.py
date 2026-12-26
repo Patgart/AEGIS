@@ -61,7 +61,7 @@ def test_token_is_stored_as_digest_only_and_authenticates(conn: Any, app: Any, m
     assert stored[1] == token[:12]
     assert store.authenticate_token(app, token) == sa
     audit = conn.execute(
-        "SELECT detail FROM authz.audit_draft WHERE action = 'service_account.token.issued'"
+        "SELECT detail FROM authz.audit_draft WHERE action = 'token-issued'"
     ).fetchone()
     assert audit[0] == "prefix-only" and token not in audit[0]
 

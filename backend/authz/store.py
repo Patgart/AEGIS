@@ -42,8 +42,15 @@ NAME_MAX = 80
 
 
 def _name_ok(name: object) -> bool:
-    """F-157: a name is text of 1 to 80 characters with no NUL (PostgreSQL text cannot hold NUL)."""
-    return isinstance(name, str) and 1 <= len(name) <= NAME_MAX and "\x00" not in name
+    """F-157, F-171: text of 1 to 80 characters, no NUL, and encodable as UTF-8 (a lone surrogate
+    cannot be sent to PostgreSQL)."""
+    if not isinstance(name, str) or not 1 <= len(name) <= NAME_MAX or "\x00" in name:
+        return False
+    try:
+        name.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def _refuse(reason: str) -> NoReturn:
@@ -271,7 +278,8 @@ def grant_binding(
         if refusal is not None:
             audit.write(
                 cur,
-                action="authz.binding.refused",
+                action="binding-added",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(principal),
                 detail=refusal,
@@ -297,7 +305,7 @@ def grant_binding(
             _bump_binding_set(cur)
             audit.write(
                 cur,
-                action="authz.binding.added",
+                action="binding-added",
                 actor=str(editor),
                 subject=str(binding_id),
                 detail="organisation" if groups is None else "groups",
@@ -361,7 +369,8 @@ def revoke_binding(
         if refusal is not None:
             audit.write(
                 cur,
-                action="authz.binding.refused",
+                action="binding-removed",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(binding_id),
                 detail=refusal,
@@ -371,7 +380,7 @@ def revoke_binding(
             _bump_binding_set(cur)
             audit.write(
                 cur,
-                action="authz.binding.removed",
+                action="binding-removed",
                 actor=str(editor),
                 subject=str(binding_id),
                 detail="ordinary",
@@ -413,14 +422,19 @@ def create_custom_role(
             _bump_binding_set(cur)
             audit.write(
                 cur,
-                action="authz.role.created",
+                action="role-created",
                 actor=str(editor),
                 subject=str(role_id),
                 detail="custom",
             )
         else:
             audit.write(
-                cur, action="authz.role.refused", actor=str(editor), subject=name, detail=refusal
+                cur,
+                action="role-created",
+                outcome="refused",
+                actor=str(editor),
+                subject=name,
+                detail=refusal,
             )
     if refusal is not None:
         _refuse(refusal)
@@ -488,7 +502,8 @@ def edit_custom_role(
         if refusal is not None:
             audit.write(
                 cur,
-                action="authz.role.refused",
+                action="role-changed",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(role_id),
                 detail=refusal,
@@ -504,7 +519,7 @@ def edit_custom_role(
             _bump_binding_set(cur)
             audit.write(
                 cur,
-                action="authz.role.changed",
+                action="role-changed",
                 actor=str(editor),
                 subject=str(role_id),
                 detail="revalidated",
@@ -586,7 +601,7 @@ def set_group_member(
             _bump_binding_set(cur)
             audit.write(
                 cur,
-                action="authz.membership.changed",
+                action="group-membership-changed",
                 actor=str(editor),
                 subject=str(group),
                 detail="added" if present else "removed",
@@ -594,7 +609,8 @@ def set_group_member(
         else:
             audit.write(
                 cur,
-                action="authz.membership.refused",
+                action="group-membership-changed",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(group),
                 detail=refusal,
@@ -639,7 +655,7 @@ def create_service_account(
             )
             DraftAuditSink().write(
                 cur,
-                action="service_account.created",
+                action="service-account-created",
                 actor=str(editor),
                 subject=str(sa_id),
                 detail="created",
@@ -647,7 +663,8 @@ def create_service_account(
         else:
             DraftAuditSink().write(
                 cur,
-                action="service_account.refused",
+                action="service-account-created",
+                outcome="refused",
                 actor=str(editor),
                 subject=name,
                 detail=refusal,
@@ -680,7 +697,7 @@ def deactivate_service_account(
             _bump_binding_set(cur)
             audit.write(
                 cur,
-                action="service_account.deactivated",
+                action="service-account-deactivated",
                 actor=str(editor),
                 subject=str(service_account),
                 detail="ordinary",
@@ -688,7 +705,8 @@ def deactivate_service_account(
         else:
             audit.write(
                 cur,
-                action="service_account.refused",
+                action="service-account-deactivated",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(service_account),
                 detail=refusal,
@@ -742,7 +760,7 @@ def issue_token_record(
             )
             DraftAuditSink().write(
                 cur,
-                action="service_account.token.issued",
+                action="token-issued",
                 actor=str(editor),
                 subject=str(service_account),
                 detail="prefix-only",
@@ -750,7 +768,8 @@ def issue_token_record(
         else:
             DraftAuditSink().write(
                 cur,
-                action="service_account.token.refused",
+                action="token-issued",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(service_account),
                 detail=refusal,
@@ -829,7 +848,7 @@ def revoke_token(conn: Any, *, editor: uuid.UUID, token: str) -> None:
         if refusal is None:
             DraftAuditSink().write(
                 cur,
-                action="service_account.token.revoked",
+                action="token-revoked",
                 actor=str(editor),
                 subject=str(sa[0]) if sa is not None else "",
                 detail="prefix-only",
@@ -837,7 +856,8 @@ def revoke_token(conn: Any, *, editor: uuid.UUID, token: str) -> None:
         else:
             DraftAuditSink().write(
                 cur,
-                action="service_account.token.refused",
+                action="token-revoked",
+                outcome="refused",
                 actor=str(editor),
                 subject="",
                 detail=refusal,
@@ -880,17 +900,11 @@ def list_tokens(
                         "state": state,
                     }
                 )
-            audit.write(
-                cur,
-                action="service_account.tokens.listed",
-                actor=str(editor),
-                subject=str(service_account),
-                detail=f"{len(rows)} tokens",
-            )
         else:
             audit.write(
                 cur,
-                action="service_account.tokens.refused",
+                action="access-refused",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(service_account),
                 detail=refusal,
@@ -925,7 +939,7 @@ def revoke_token_by_id(
         if refusal is None and sa is not None:
             audit.write(
                 cur,
-                action="service_account.token.revoked",
+                action="token-revoked",
                 actor=str(editor),
                 subject=str(sa[0]),
                 detail=f"by-id {sa[1]}",
@@ -933,7 +947,8 @@ def revoke_token_by_id(
         else:
             audit.write(
                 cur,
-                action="service_account.token.refused",
+                action="token-revoked",
+                outcome="refused",
                 actor=str(editor),
                 subject=str(token_id),
                 detail=refusal or "refused",
@@ -1125,7 +1140,8 @@ def prepare_repair(
         if refusal is not None:
             audit.write(
                 cur,
-                action="administrator-repair-refused",
+                action="administrator-repaired",
+                outcome="refused",
                 actor=invoker,
                 subject="",
                 detail=refusal,
@@ -1191,7 +1207,8 @@ def commit_repair(conn: Any, prepared: PreparedRepair) -> str:
         if reason is not None:
             audit.write(
                 cur,
-                action="administrator-repair-refused",
+                action="administrator-repaired",
+                outcome="refused",
                 actor=prepared.invoker,
                 subject=str(prepared.target),
                 detail=reason,
