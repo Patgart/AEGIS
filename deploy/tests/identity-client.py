@@ -48,6 +48,7 @@ import hmac
 import http.client
 import json
 import os
+import secrets
 import socket
 import ssl
 import struct
@@ -580,7 +581,7 @@ def setup_contexts(ctx: Context, args: argparse.Namespace) -> None:
 
 def setup_race(ctx: Context, args: argparse.Namespace) -> None:
     contexts: dict[str, str] = ctx.secrets()["contexts"]
-    password = "synthetic-race-" + base64.b32encode(os.urandom(10)).decode().lower()
+    password = "race-" + secrets.token_urlsafe(24)  # no word of the admin attributes: the similarity rule never fires
     ctx.canary(password, "password")
     clients = {i: Client(ctx, f"race{i}", load_jar(ctx, f"ctx{i}")) for i in contexts}
     for i, c in clients.items():
@@ -637,7 +638,7 @@ def setup_single(ctx: Context, args: argparse.Namespace) -> None:
         return
     secret = got["body"]["totp"]["secret"]
     ctx.canary(secret, "totp-secret")
-    password = "synthetic-relay-" + base64.b32encode(os.urandom(10)).decode().lower()
+    password = "relay-" + secrets.token_urlsafe(24)  # no word of the admin attributes: the similarity rule never fires
     ctx.canary(password, "password")
     auth = Authenticator(secret)
     done = c.send(

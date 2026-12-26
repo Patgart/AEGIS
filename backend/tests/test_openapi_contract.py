@@ -20,7 +20,9 @@ Spec = dict[str, Any]
 
 @pytest.fixture(scope="module")
 def spec() -> Spec:
-    return rules.load_contract()
+    # The revision 5 conventions run on the compatibility copy; revision 6 (the locked contract)
+    # follows the revision 6 rules in docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py.
+    return rules.load_contract(rules.CONTRACT.parent / "compat" / "aegis-api-v1.rev5.yaml")
 
 
 def test_contract_is_valid_openapi_3_1(spec: Spec) -> None:
