@@ -2,6 +2,37 @@
 
 Status: DEV proposal, stream WP-006, DEV-607. Written after PO-034 (COORD-20261226-PO-034). Nothing here is integrated or activated. This plan changes no product code, no migration that runs in a product database, no contract, no deploy file and no frontend file. The audit draft (`backend/audit/sql/0001_extend_identity_securityevent.sql`) and the key lifecycle ADR (accepted, `WP-006-key-lifecycle-adr.md`) are the inputs. Integration needs its own PO assignment.
 
+## 0. Basis: WP-004 head 5cbc557 (PO-037 request)
+
+Read against WP-004 head `5cbc557c033020fdc6c4646f1652ef9d158c034d0ef64773839824f4c2f59006` (DEV-103; WP-004 accepted, DEC-095). Facts checked in that tree:
+
+- Last identity migration: `backend/identity/migrations/0005_digest_session_store.py`. Earlier: `0001` to `0004` (0004 creates the keyring-reset events). The product release manifest `backend/src/aegis/release_manifest.json` lists `identity.0004_keyring_reset_events` and `identity.0005_digest_session_store`. The audit draft is not a Django migration; it is a SQL file under `backend/audit/sql/` and must be added to the manifest or to a Django migration of its own before it can run in a release. Choice for the PO: a Django migration `identity.0006_audit_extend` that executes the SQL file (keeps the release gate and `migrate_locked` in charge), recommended.
+- Roles in `deploy/bundle/db-init/10-aegis-roles.sh`: `aegis_migrator`, `aegis_app`, plus `aegis_bootstrap` and schema `aegis_ops`. `aegis_audit_maint` does not exist there. Default privileges for `aegis_app` (`ALTER DEFAULT PRIVILEGES FOR ROLE aegis_migrator ... GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES` and sequences `USAGE, SELECT`) apply to new tables. The audit migration must revoke table privileges from `aegis_app` on `identity_securityevent` (it does) and the guard's `nextval` needs sequence usage, which those defaults already give.
+- `backend/src/aegis/ops/management/commands/role_check.py` probes role privileges. It must learn `aegis_audit_maint` (expected: no table access, `EXECUTE` on the retention function only).
+
+## 0a. Exact shared files WP-006 must change at integration
+
+Stream-owned, no conflict: `backend/audit/**`, `backend/audit_tests/**`, `docs/architecture/WP-006-*`, `docs/architecture/wp-006-evidence/**`, `project/status/streams/WP-006.md`.
+
+Shared (each needs the integration slot and PO approval):
+
+| File | Change | Why |
+|---|---|---|
+| `backend/identity/migrations/0006_audit_extend.py` (new) | Runs the audit SQL inside the identity migration chain | Draft is extend-not-replace (DEC-030 P4); release gate sees it |
+| `backend/src/aegis/release_manifest.json` | Add `identity.0006_audit_extend` to both lists | Release gate and migration status |
+| `deploy/bundle/db-init/10-aegis-roles.sh` | Create `aegis_audit_maint` (NOLOGIN, USAGE on `aegis`), no table privileges | F-135; the migration refuses without it |
+| `backend/src/aegis/ops/management/commands/role_check.py` | Add probes for `aegis_audit_maint` | Installer self-check |
+| `backend/pyproject.toml` | Already has `audit`, `audit_tests` in mypy; no further change | Done in this stream |
+| `.github/workflows/ci.yml` | WP-006 steps already present; move to the integration gate list | Shared CI |
+| `deploy/bundle/aegisctl` and `deploy/bundle/compose.yaml` | Only if the retention job needs a host timer (installer-owned) | Retention runs (item 4) |
+| `backend/identity/models.py` | No change planned: the draft adds columns in the database only | Keeps WP-004 model unchanged |
+
+Not touched by WP-006: `backend/identity/` code (beyond the migration file), `backend/src/aegis/settings.py`, contracts, `uv.lock`, frontend.
+
+## 0b. Ordering against WP-005 (roles and service accounts)
+
+WP-005 adds role and binding writers. It needs `0006` applied first. WP-005 must not ship migrations that write `role-changed` before `0006` is in the manifest, or the guard refuses them.
+
 ## 1. Migration order with WP-004 and WP-005
 
 - The audit draft extends `identity_securityevent`, which WP-004 creates through the identity migrations. It must therefore run after the last WP-004 identity migration that creates or alters that table, and before any WP-005 migration that writes role, binding, group, service-account or token events.
