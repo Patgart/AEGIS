@@ -46,8 +46,9 @@ role (a `SET LOCAL ROLE` check in the style of `role_check.py`).
 - One service `aegis-worker` runs the worker and the scheduler (PO-044; no separate scheduler in
   v0.1). Command `python -m jobs.run`, reading `AEGIS_JOBS_DSN` for `aegis_app`. Non-root user, no
   published port, internal database network only, memory and CPU limits set at integration.
-- Healthcheck: the health file written on every pass (`--health-file`) is younger than a limit set
-  at integration; a stale file means a stuck loop.
+- Healthcheck: the health file is written on every pass and at every checkpoint (`--health-file`),
+  so a long job keeps it fresh; a file older than a limit set at integration means a stuck loop.
+  Process tests in `jobs_tests/test_process.py` cover the stop, grace and kill behaviour.
 - Several replicas are allowed: the scheduler's session advisory lock lets only one enqueue, so a
   restart never duplicates a schedule slot.
 - Stop: SIGTERM ends the loop after the job in hand finishes or stops at its checkpoint. A grace
@@ -66,9 +67,9 @@ role (a `SET LOCAL ROLE` check in the style of `role_check.py`).
   them once.
 - Restore from a dump: after a restore, `running` rows still carry their old `lease_until`. The
   reconciler returns each one once (`reconcile` moves it to `queued` with `lease-expired`, or
-  `failed` at the attempt limit). The test to prove, to be added at integration: restore a dump
-  with running rows, start a worker, and assert that each job is claimed once more and that
-  `job_results` holds at most one row per job, with no result written twice.
+  `failed` at the attempt limit). Proven in `jobs_tests/test_restore.py`: a dump with a live lease
+  and a finished job is restored after the lease ends; the reconciler returns the old lease once,
+  the old token is refused, and `job_results` holds one row per job.
 - If a restore is refused or a run is stopped mid-update, `aegisctl recover` is the existing path;
   the runner adds no separate recovery.
 - Rollback to a release without the runner: the tables stay, the rows wait, and the operator

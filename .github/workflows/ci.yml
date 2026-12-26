@@ -652,7 +652,38 @@ jobs:
           uv run ruff format --check jobs jobs_tests
           uv run mypy --strict jobs/*.py
 
+      - name: PostgreSQL 18 client for the dump and restore test (same image as the service)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg18"
+          cat > "$RUNNER_TEMP/pg18/pg_dump" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          out=""; args=()
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -f) out="$2"; shift 2 ;;
+              *) args+=("$1"); shift ;;
+            esac
+          done
+          docker run --rm --network host docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 pg_dump "${args[@]}" > "$out"
+          SH
+          cat > "$RUNNER_TEMP/pg18/pg_restore" <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          file=""; args=()
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) args+=("$1" "$2"); shift 2 ;;
+              *) file="$1"; shift ;;
+            esac
+          done
+          docker run --rm -i --network host docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 pg_restore "${args[@]}" < "$file"
+          SH
+          chmod +x "$RUNNER_TEMP/pg18/pg_dump" "$RUNNER_TEMP/pg18/pg_restore"
+
       - name: Runner tests (PostgreSQL, leases, fencing, scheduler, worker)
+        env:
+          AEGIS_PG_BIN: ${{ runner.temp }}/pg18
         run: uv run pytest -v jobs_tests
 
   frontend:

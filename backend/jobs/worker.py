@@ -71,6 +71,7 @@ class Worker:
         lease_s: int = 10,
         max_running: int = 2,
         reconcile_every_s: float = 2.0,
+        on_beat: Callable[[], None] | None = None,
     ) -> None:
         if not callable(connect):
             raise TypeError("Worker needs a connection factory, not a connection (F-151)")
@@ -81,6 +82,12 @@ class Worker:
         self._max_running = max_running
         self._reconcile_every_s = reconcile_every_s
         self._last_reconcile = 0.0
+        self._on_beat = on_beat
+
+    def beat(self) -> None:
+        """Health hook (F-167): called on every pass and at every checkpoint."""
+        if self._on_beat is not None:
+            self._on_beat()
 
     @property
     def conn(self) -> psycopg.Connection[Any]:
@@ -112,6 +119,7 @@ class Worker:
 
         def checkpoint() -> None:
             store.renew(self.conn, job.id, job.token, lease_s=self._lease_s)
+            self.beat()
 
         try:
             checkpoint()
@@ -166,13 +174,23 @@ class Worker:
             return Outcome("lease-lost")
         return Outcome("cancelled")
 
-    def run(self, stop: threading.Event, *, idle_s: float = 0.2) -> int:
-        """Loop until stop is set. The job in hand finishes or stops at its next check first."""
+    def run(
+        self,
+        stop: threading.Event,
+        *,
+        idle_s: float = 0.2,
+        on_pass: Callable[[], None] | None = None,
+    ) -> int:
+        """Loop until stop is set. One pass: reconcile when due, the optional pass step (the
+        scheduler, F-166), then one claim. The job in hand finishes or stops at its next check."""
         processed = 0
         while not stop.is_set():
             try:
+                self.beat()
                 if time.monotonic() - self._last_reconcile >= self._reconcile_every_s:
                     self.reconcile_once()
+                if on_pass is not None:
+                    on_pass()
                 outcome = self.run_once()
             except psycopg.OperationalError:
                 log.warning("runner connection lost; reconnecting")
@@ -185,11 +203,17 @@ class Worker:
                 processed += 1
         return processed
 
-    def serve(self, stop: threading.Event, *, idle_s: float = 0.2) -> int:
+    def serve(
+        self,
+        stop: threading.Event,
+        *,
+        idle_s: float = 0.2,
+        on_pass: Callable[[], None] | None = None,
+    ) -> int:
         """Entry-point loop (F-163). An unexpected error logs its class only and exits with 1, so
         the supervisor restarts the process; no text of the error reaches the log."""
         try:
-            return self.run(stop, idle_s=idle_s)
+            return self.run(stop, idle_s=idle_s, on_pass=on_pass)
         except Exception as exc:
             log.error("worker loop stopped by an unexpected %s; exiting", type(exc).__name__)
             self._drop_connection()

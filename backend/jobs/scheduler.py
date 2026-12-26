@@ -11,7 +11,7 @@ from typing import Any
 import psycopg
 from psycopg.types.json import Jsonb
 
-from jobs.store import enqueue
+from jobs.store import QueueFullError, enqueue
 
 SCHEDULER_LOCK = 0x4A4F4203
 
@@ -59,8 +59,8 @@ def tick(
         cur.execute("SELECT pg_try_advisory_lock(%s)", (SCHEDULER_LOCK,))
         held = bool(cur.fetchone()[0])  # type: ignore[index]
     if not held:
-        return {"standby": 1, "enqueued": 0, "duplicates": 0}
-    enqueued = duplicates = 0
+        return {"standby": 1, "enqueued": 0, "duplicates": 0, "refused": 0}
+    enqueued = duplicates = refused = 0
     try:
         with work_conn.transaction(), work_conn.cursor() as cur:
             cur.execute(
@@ -73,9 +73,20 @@ def tick(
                 jitter = _jitter(str(name), int(interval_s))
                 slot = int((now - jitter) // int(interval_s))
                 key = f"schedule:{name}:{slot}"
-                _id, created = enqueue(
-                    work_conn, str(kind), dict(payload), queue_bound=queue_bound, dedup_key=key
-                )
+                # A savepoint per schedule: a full queue refuses this slot only (F-166). The
+                # schedule stays due, so the next pass tries again once the queue has room.
+                try:
+                    with work_conn.transaction():
+                        _id, created = enqueue(
+                            work_conn,
+                            str(kind),
+                            dict(payload),
+                            queue_bound=queue_bound,
+                            dedup_key=key,
+                        )
+                except QueueFullError:
+                    refused += 1
+                    continue
                 if created:
                     enqueued += 1
                 else:
@@ -88,4 +99,4 @@ def tick(
     finally:
         with lock_conn.cursor() as cur:
             cur.execute("SELECT pg_advisory_unlock(%s)", (SCHEDULER_LOCK,))
-    return {"standby": 0, "enqueued": enqueued, "duplicates": duplicates}
+    return {"standby": 0, "enqueued": enqueued, "duplicates": duplicates, "refused": refused}

@@ -4,8 +4,6 @@
 import time
 from typing import Any
 
-import pytest
-
 from jobs import scheduler, store
 
 
@@ -21,6 +19,7 @@ def test_a_second_scheduler_on_standby_enqueues_nothing(connect: Any) -> None:
         "standby": 1,
         "enqueued": 0,
         "duplicates": 0,
+        "refused": 0,
     }
     assert _jobs(work) == 0
     holder.execute("SELECT pg_advisory_unlock(%s)", (scheduler.SCHEDULER_LOCK,))
@@ -45,6 +44,7 @@ def test_missed_slots_coalesce_into_one_job(connect: Any) -> None:
         "standby": 0,
         "enqueued": 1,
         "duplicates": 0,
+        "refused": 0,
     }
     assert _jobs(work) == 1
     nxt = work.execute("SELECT extract(epoch FROM next_due) FROM job_schedules").fetchone()[0]
@@ -56,8 +56,9 @@ def test_a_full_queue_refuses_the_slot_and_the_schedule_stays_due(connect: Any) 
     now = 3_000_000.0
     scheduler.add_schedule(work, "s", "k", 60, {}, first_due_epoch=now - 1)
     store.enqueue(work, "filler", {}, queue_bound=1)
-    with pytest.raises(store.QueueFullError):
-        scheduler.tick(lock, work, queue_bound=1, now_epoch=now)
+    assert (
+        scheduler.tick(lock, work, queue_bound=1, now_epoch=now)["refused"] == 1
+    )  # no raise (F-166)
     assert _jobs(work) == 1  # only the filler; the slot was not enqueued
     due = work.execute("SELECT next_due <= to_timestamp(%s) FROM job_schedules", (now,)).fetchone()[
         0

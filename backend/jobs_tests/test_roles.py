@@ -8,6 +8,7 @@ what is tested. DDL must be refused.
 
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -18,6 +19,8 @@ from jobs import scheduler, store
 from jobs.worker import Outcome, Worker
 
 from .conftest import _dsn
+
+SCHEMA_SQL_PATH = Path(__file__).resolve().parents[1] / "jobs" / "schema.sql"
 
 
 @pytest.fixture
@@ -74,3 +77,63 @@ def test_the_application_role_cannot_change_the_schema(as_app: Any) -> None:
         as_app.execute("CREATE TABLE attack (id int)")
     with pytest.raises(errors.InsufficientPrivilege):
         as_app.execute("DROP TABLE jobs")
+
+
+def test_the_application_role_renews_fails_and_cancels(as_app: Any) -> None:
+    store.enqueue(as_app, "a", {}, queue_bound=10)
+    claim = store.claim(as_app, lease_s=30, max_running=5)
+    assert claim is not None
+    store.renew(as_app, claim.id, claim.token, lease_s=30)
+    assert store.fail(as_app, claim.id, claim.token, "retryable") == "queued"
+    store.enqueue(as_app, "b", {}, queue_bound=10)
+    claim = store.claim(as_app, lease_s=30, max_running=5)
+    assert claim is not None
+    assert store.request_cancel(as_app, claim.id) == "cancelling"
+    store.finish_cancelled(as_app, claim.id, claim.token)
+    assert as_app.execute("SELECT count(*) FROM jobs WHERE status = 'cancelled'").fetchone()[0] == 1
+
+
+def test_the_application_role_purges_finished_jobs(as_app: Any) -> None:
+    store.enqueue(as_app, "a", {}, queue_bound=10)
+    claim = store.claim(as_app, lease_s=30, max_running=5)
+    assert claim is not None
+    store.commit(as_app, claim.id, claim.token, {})
+    as_app.execute("UPDATE jobs SET updated_at = now() - interval '2 days'")
+    assert store.purge_finished(as_app, older_than_s=3600) == 1
+    assert as_app.execute("SELECT count(*) FROM job_results").fetchone()[0] == 0
+
+
+def test_the_migration_role_creates_the_schema_and_the_app_role_gets_nothing_by_default(
+    schema: str,
+) -> None:
+    """aegis_migrator (ADR-005) applies migration N to a fresh schema it owns. Until a grant is
+    made, the application role can use none of it."""
+    suffix = uuid.uuid4().hex[:12]
+    mig, app, fresh = f"jt_mig_{suffix}", f"jt_app0_{suffix}", f"{schema}_m{suffix}"
+    with psycopg.connect(_dsn(), autocommit=True) as admin:
+        admin.execute(f"CREATE ROLE {mig} NOLOGIN")
+        admin.execute(f"CREATE ROLE {app} NOLOGIN")
+        admin.execute(f"CREATE SCHEMA {fresh} AUTHORIZATION {mig}")
+        admin.execute(f"GRANT USAGE ON SCHEMA {fresh} TO {app}")
+    try:
+        with psycopg.connect(_dsn(), autocommit=True) as conn:
+            conn.execute(f"SET ROLE {mig}")
+            conn.execute(f"SET search_path = {fresh}")
+            conn.execute(SCHEMA_SQL_PATH.read_text())
+            owner = conn.execute(
+                "SELECT tableowner FROM pg_tables WHERE tablename = 'jobs' AND schemaname = %s",
+                (fresh,),
+            ).fetchone()[0]  # type: ignore[index]
+            assert owner == mig
+        with psycopg.connect(_dsn(), autocommit=True) as conn:
+            conn.execute(f"SET ROLE {app}")
+            conn.execute(f"SET search_path = {fresh}")
+            with pytest.raises(errors.InsufficientPrivilege):
+                store.enqueue(conn, "a", {}, queue_bound=10)
+    finally:
+        with psycopg.connect(_dsn(), autocommit=True) as admin:
+            admin.execute(f"DROP SCHEMA {fresh} CASCADE")
+            admin.execute(f"DROP OWNED BY {app}")
+            admin.execute(f"DROP ROLE {app}")
+            admin.execute(f"DROP OWNED BY {mig}")
+            admin.execute(f"DROP ROLE {mig}")
