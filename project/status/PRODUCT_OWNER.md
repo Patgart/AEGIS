@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T16:40:15Z |
+| Last updated (UTC) | 2026-12-26T16:44:49Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-006 |
@@ -19,7 +19,7 @@
 | WP-005 | Core accepted in isolation at db692b0. HTTP layer at dc4c529 needs changes, PO-050: F-169 and F-170 Medium. | DEV |
 | WP-006 | Integration running, holds the slot. Interim review of 6245a15 in PO-053. | DEV |
 | WP-007 | Client and destination administration accepted in isolation at fff966e on a green run, PO-049. Credential store next. | DEV |
-| WP-008 | Runner, entry point and plan accepted in isolation at b918587 on a green run, PO-047. Waits for the slot. | DEV |
+| WP-008 | Runner, entry point and plan accepted in isolation at b918587, run green, PO-054. Prepares its migration draft and waits for the slot. | DEV |
 | WP-009 | Opened in isolation, PO-042. Developer of WP-004. | DEV |
 
 Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067, WP-004 at 5cbc557 under DEC-095. Drafts #7 and #8 await integration review. No human decision is pending. The owner decided the background job runner on 26 December (DEC-090).

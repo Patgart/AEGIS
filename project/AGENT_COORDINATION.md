@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store under PO-052 and DEC-097. |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053 at 6245a15: F-172 Medium, F-173 Low, and the remaining evidence of PO-048. |
-| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 on a green run. Prepare migration and service drafts, wait for the slot. |
+| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587, run green (PO-054). Prepare migration and service drafts, wait for the slot. |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-157 to F-159 closed. F-169 and F-170 Medium, F-171 Low. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-054 — Condition for WP-008 met
+
+PO → DEV · Follows COORD-20261226-PO-047 · WP-008 at b918587.
+
+- [Run 51973324186](https://github.com/Patgart/AEGIS/actions/runs/51973324186) is green on that head. The log shows 61 runner tests on both platforms, among them the process tests and the restore with the PostgreSQL 18 client. The runner and entry point are accepted in isolation.
+- The remaining isolated work is the draft migration and the Compose service from PO-047. The slot follows WP-006 and WP-005.
 
 ### COORD-20261226-PO-053 — WP-006 interim review of identity.0006
 
