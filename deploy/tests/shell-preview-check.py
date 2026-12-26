@@ -42,13 +42,14 @@ NAVIGATION = [
     "/no-such-section",
     "/settings/deeper",
     "/settings?tab=appearance",
+    "/setup",
+    "/sign-in",
 ]
 API_NOT_FOUND = [
     "/api",
     "/api/",
     "/api/v1",
     "/api/v1/",
-    "/api/v1/session",
     "/api/v1/jobs",
     "/api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00",
     "/api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00/cancel",
@@ -167,6 +168,18 @@ def main() -> int:
             f"GET {path} is a 404 not-found problem, not the shell",
             f"{s} {h.get('content-type')}",
         )
+
+    # DEC-085: getCurrentSession is an operation of the product; without a session it is a 401
+    # problem with the AEGIS-Session challenge, never the shell.
+    s, h, b = get("/api/v1/session")
+    check(
+        s == 401
+        and h.get("content-type") == "application/problem+json"
+        and h.get("www-authenticate") == 'AEGIS-Session realm="aegis"'
+        and b"<html" not in b,
+        "GET /api/v1/session is a 401 problem with the challenge, not the shell",
+        f"{s} {h.get('content-type')}",
+    )
 
     for path in RAW:
         s, h, b = get(path)

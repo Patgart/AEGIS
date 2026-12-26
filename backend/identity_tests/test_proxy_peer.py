@@ -479,3 +479,23 @@ def test_unconfigured_peer_makes_identity_unavailable(
     # (the same answer as with identity available).
     body = client.get("/readyz").json()["identity"]
     assert (body["state"], body["reason"]) == ("unavailable", "proxy peer not configured")
+
+
+def test_outside_peer_never_in_the_plan() -> None:
+    """F-101: case M2's "outside" peer is derived from the plan. For 172.29.250.0/24 the former
+    fixed address 172.29.250.2 is the planned peer itself (the CI failure of DEV-099)."""
+    from identity_tests.proxy_peer import outside_peer
+
+    collided = edge.plan(["172.29.250.0/24"])
+    assert str(collided.families[0].peer) == "172.29.250.2"
+    for subnets in (
+        ["172.29.250.0/24"],
+        ["172.29.0.0/24"],
+        ["192.168.255.0/24"],
+        ["10.1.0.0/16"],
+        ["172.29.250.0/24", "fd00:ae9e:1:fa::/64"],
+    ):
+        plan = edge.plan(subnets)
+        out = ipaddress.ip_address(outside_peer(plan))
+        assert all(out not in f.subnet for f in plan.families if f.subnet.version == 4), subnets
+        assert all(out != f.peer and out != f.gateway for f in plan.families), subnets

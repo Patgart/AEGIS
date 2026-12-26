@@ -109,6 +109,62 @@ step, record field, marker or attestation format and no outcome code changes.
   decision. Only identity has such constraints; the product release ships no migrations, so no product
   installation is affected (seen locally in section 88 I10 with a product image built before the
   correction; in CI every image is built from the same revision).
+- **F-099 correction (PO-013 item 3, DEC-079 item 2).** The check that every session table required by
+  the evidence exists (the record's applied migrations, plus the target's for a completed update) now
+  runs before the "not needed" return, so an ordinary update that keeps sessions is also refused when
+  such a table is missing; previously only outcomes that invalidate were checked. A new fault point
+  `sessions-before-check` (after quiescence, before the binding check) lets the suite make the evidence
+  wrong in the database about to be selected. Real-PostgreSQL cases in suite section 88 Y: contradictory
+  session rows (identity-free capture), an update marker and a recovery row that name another record,
+  missing `identity_pendingsecondfactor` on an ordinary update and missing `identity_digestsession` on a
+  restore; each stops with exit 4 before selection with the journal and earlier evidence unchanged and
+  nothing serving, and the retry finishes. A real browser's session from before the restore is refused
+  after it. No journal step, record field, marker, attestation or exit code changes.
+- **Identity key ring pairing (DEC-082, COORD-20261226-PO-001 item 4; isolated).** The record keeps
+  format `aegis-update-record/1` (every existing gate reads it) and gains a field `keyring` that
+  `aegisctl` alone interprets: `aegis-keyring-pairing/1` with the active selector, the complete key set
+  and content digests (identity applied at capture) or `present: false`; the ring is copied to
+  `evidence/<update>/keyring/`. `recover` verifies that copy before anything changes, stops when the
+  live ring differs unless `--restore-keyring` is given (journal step `ring-restoring`, resumable by
+  `resolve` and `recover`), and before cutover proves with `identity.keyring_check` that the restored
+  database opens every sealed secret with the ring (a refusal is `recovery-refused`, exit 4). Legacy
+  records without the field are accepted only when their applied migrations show no identity.
+  `identity init`, `keyring-check`, `keyring-reset` and `recover <username>` are new host commands;
+  every app container of a release that mounts the ring requires the ring intact. Details:
+  [custody.md](../architecture/wp-004-evidence/po001/custody.md); runbook section 4b.
+- **DEC-083 isolated full-build candidate (COORD-20261226-PO-002, DEV-101).** A second, disposable
+  release built by the actual tooling (`deploy/candidate/build-candidate.sh`: `build-image.sh` with the
+  candidate shell, the identity layer, a patched scratch bundle, `build-release.sh`), installed and
+  updated by the unchanged gate, journal and recovery in suite section 88 (I, R, U). Proven on it: an
+  update interrupted at `migrating` is closed by `resolve` with `PREVIOUS_EXACT` (exit 2, previous
+  release restarted) and `recover` refuses without `RESTORE_REQUIRED`; an identity-bearing
+  `RESTORE_REQUIRED` update is recovered with the key ring pairing and session invalidation; going
+  back to a release without identity is refused by the migration gate. New host commands
+  `identity setup-token` and `identity source-policy` take the installation lock and refuse during
+  an open update; the configuration key `AEGIS_ADMIN_SOURCE_CIDRS` is validated on every load. No
+  journal step, record field, marker, outcome or exit code changes; the product release and bundle
+  are unchanged. Details: [candidate.md](../architecture/wp-004-evidence/po002/candidate.md).
+- **F-106 fresh identity install (COORD-20261226-PO-003, DEC-084, DEV-102).** `install` of a release
+  that needs the key ring now runs the ring check (`require_ring`, as every start) before it creates
+  a network, starts the database, migrates or selects; before, a missing ring was found only at
+  start, after the migration and selection, and `identity init` (first use only) then refused.
+  Crash-test points `install-migrated` and `install-selected`: an install interrupted after the
+  migration is run again (migrations are idempotent), one interrupted after the selection is
+  completed by `start`. Proven in suite section 88 installations F and G (fresh, no prior product
+  install); runbook 4c.
+- **DEC-085 standard product integration (COORD-20261226-PO-004, DEV-103; for PO review, not
+  activated).** The product release itself now carries identity: `build-image.sh` ships
+  `backend/identity` at `/app/src/identity`, `aegis.settings` installs it, and the product manifest
+  (`0.1.0.dev1`) lists the 20 expand-safe identity, account and session migrations. The product
+  bundle passes `AEGIS_CLIENT_TRUST`, `AEGIS_RELAY_TRUSTED_CIDRS`, `AEGIS_ADMIN_SOURCE_CIDRS` (all
+  rendered by `aegisctl`) and mounts the key ring read-only, so the ring rules above apply to every
+  product install and update; the DEC-083 candidate build (`deploy/candidate/`) and its bundle
+  patch are removed. Section 88 upgrades the accepted pre-integration product (`0.1.0.dev0`, built
+  from `4b7d1b2` with its own build script and bundle) to the product in I, R and U and installs the
+  product fresh in F and G; the core sections run `aegisctl identity init` after every `init`. No
+  journal step, record field, marker, outcome or exit code changes. Operator step: runbook 4c
+  ("Updating to the first product release with identity"). Evidence:
+  [dec085/README.md](../architecture/wp-004-evidence/dec085/README.md).
 
 ## Rollback / reversal
 

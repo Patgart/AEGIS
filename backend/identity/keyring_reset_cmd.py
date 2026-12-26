@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.declare_lost is not None and not re.fullmatch(r"kr1-[0-9a-f]{32}", args.declare_lost):
         parser.error("--declare-lost: not a key ring reset attempt")
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "apidev.identity_settings")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "aegis.settings")
     import django
     from django.apps import apps
 

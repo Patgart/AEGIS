@@ -106,6 +106,20 @@ def _load_edge() -> Any:
 edge = _load_edge()
 
 
+def outside_peer(plan: Any) -> str:
+    """An IPv4 address outside every subnet of ``plan`` (case M2, F-101).
+
+    Derived from the actual plan instead of a fixed address: the second host of the adjacent
+    block above the planned IPv4 subnet (plans are private ranges, so it always exists), the
+    same shape as a planned peer but never one. Raises if it lies in a planned subnet.
+    """
+    net = plan.families[0].subnet
+    candidate = ipaddress.ip_address(int(net.network_address) + net.num_addresses + 2)
+    if any(candidate in f.subnet for f in plan.families if f.subnet.version == 4):
+        raise AssertionError(f"derived outside peer {candidate} lies in the plan")
+    return str(candidate)
+
+
 def run(
     *args: str, check: bool = True, timeout: int = 180, **kw: Any
 ) -> subprocess.CompletedProcess[str]:
@@ -1003,6 +1017,18 @@ class Fixture:
             f"status={status} event={events[-1:]}",
         )
 
+    def m_subnet(self, v4: list[str]) -> str:
+        """The M cases' edge subnet: 172.29.250.0/24 when free (F-101 regression: the former
+        fixed "outside" address 172.29.250.2 is the planned peer there), else ``v4[4]``."""
+        forced = "172.29.250.0/24"
+        try:
+            edge.plan([forced], [*self.taken_networks(), *(n for n in v4 if n != v4[4])])
+        except edge.EdgeError:
+            print(f"M subnet: {forced} in use here, using {v4[4]}")
+            return v4[4]
+        print(f"M subnet: {forced} (forces the F-101 collision case)")
+        return forced
+
     def missing_and_wrong_config(self, edge_subnets: list[str], front: dict[str, str]) -> None:
         print("== M: missing peer configuration and peers other than the planned address")
         project = f"aegispeer{self.run_id}m"
@@ -1032,7 +1058,7 @@ class Fixture:
         v4 = plan.families[0]
         others = [str(f.peer) for f in plan.families[1:]]
         wrong = [
-            ("M2 peer outside the edge subnet", "172.29.250.2"),
+            ("M2 peer outside the edge subnet", outside_peer(plan)),
             # F-073: inside the subnet but not the planned Caddy address
             ("M3 peer is the edge gateway", str(v4.gateway)),
             ("M4 peer from Docker's dynamic pool", str(v4.ip_range.network_address + 2)),
@@ -1042,13 +1068,20 @@ class Fixture:
             bad["services"]["app"]["environment"]["AEGIS_PROXY_PEERS"] = " ".join([peer, *others])
             self.write(project, bad)
             self.compose(project, "up", "-d", "--force-recreate", "--no-deps", "app", timeout=200)
-            time.sleep(8)
-            state = self.docker(
-                "inspect",
-                f"{project}-app-1",
-                "--format",
-                "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
-            ).stdout.strip()
+            # Wait for the refusal (poll, 90 s limit) rather than a fixed pause. The DEV-099
+            # failure in job 160370000919 was not timing: the fixed "outside" address was the
+            # planned peer of that run's subnet (F-101); M2 now derives it from the plan.
+            deadline = time.monotonic() + 90
+            while True:
+                time.sleep(2)
+                state = self.docker(
+                    "inspect",
+                    f"{project}-app-1",
+                    "--format",
+                    "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
+                ).stdout.strip()
+                if not state.startswith("running") or time.monotonic() > deadline:
+                    break
             logs = (
                 self.compose(project, "logs", "app").stdout
                 + self.compose(project, "logs", "app").stderr
@@ -1167,7 +1200,7 @@ def main() -> int:
             fixture.scenario(
                 "relay", [v4[2], v6[2]] if args.ipv6 else [v4[2]], fixture.fronts(v4[3], v6[3])
             )
-        fixture.missing_and_wrong_config([v4[4]], fixture.fronts(v4[5], v6[5]))
+        fixture.missing_and_wrong_config([fixture.m_subnet(v4)], fixture.fronts(v4[5], v6[5]))
         if not args.legacy:
             fixture.hazard([v4[6]], fixture.fronts(v4[7], v6[7]))
         caddy = fixture.docker(

@@ -142,6 +142,10 @@ def serve(
         "AEGIS_DB_NAME": "aegis",
         "AEGIS_DB_USER": "aegis_app",
         "AEGIS_DB_PASSWORD": PASSWORD,
+        # DEC-085 (DEV-103): the product carries identity and refuses to start without the
+        # declared proxy mode and client trust (the bundle sets both).
+        "AEGIS_PROXY_MODE": "integrated",
+        "AEGIS_CLIENT_TRUST": "none",
     }
     args = launcher_args(launcher, port)
     proc = subprocess.Popen(  # noqa: S603 - the launcher's own gunicorn options
@@ -180,9 +184,13 @@ def main() -> int:
         record((status, body) == (200, '{"status": "alive"}'), f"F1 /livez with the database down: {status} {body}")
         readiness = [get(port, "/readyz") for _ in range(6)]
         status, body, took, _ = readiness[0]
-        ok = all(r[0] == 503 for r in readiness) and body == (
-            '{"status": "not-ready", "reasons": ["database unavailable (OperationalError)"]}'
-        )
+        # DEC-085 (DEV-103): the product readiness body also carries the identity component;
+        # the database part is compared exactly, the identity part is reported by state only.
+        doc = json.loads(body) if body.startswith("{") else {}
+        ok = all(r[0] == 503 for r in readiness) and {k: doc.get(k) for k in ("status", "reasons")} == {
+            "status": "not-ready",
+            "reasons": ["database unavailable (OperationalError)"],
+        }
         record(ok, f"F2 /readyz with the database refused (6 probes): {status} {body} in {took:.2f}s")
         sent = {
             "path": get(port, f"/api/v1/{CANARY}-path/x")[0],

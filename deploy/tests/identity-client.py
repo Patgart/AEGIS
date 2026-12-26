@@ -107,7 +107,11 @@ class Authenticator:
     def code(self) -> str:
         while True:
             now = step_now()
-            step = now - 1 if self.last is None else max(now - 1, self.last + 1)
+            # The server accepts its own step -1 to +1. A code of step now-1 sent in the last
+            # seconds of the step can reach a server already in now+1 (seen on arm64 CI, W setup
+            # at hh:mm:59.98): near the boundary start from the current step instead.
+            low = now - 1 if time.time() % 30 < 25 else now
+            step = low if self.last is None else max(low, self.last + 1)
             if step <= now + 1:
                 self.last = step
                 return hotp(b32(self.secret), step)

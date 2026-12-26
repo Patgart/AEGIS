@@ -1,0 +1,980 @@
+### 88-identity-integration — started 2026-12-26T09:29:06Z
+# (F) F-106 (DEC-084): eighth disposable integrated installation, created EMPTY with the DEC-083 candidate as its first and only release (no product install before it): custody bootstrap, interruptions with retry, installer setup token with replacement, setup race, MFA, revocation and unauthorised refusals over HTTPS from client containers; every observed response goes to the parity check (P)
+--- [2026-12-26T09:29:06Z] $ cf init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w102fg/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8468 --project lt88identf --ipv4-edge 10.174.128.0/24
+[aegisctl 2026-12-26T09:29:06Z] initialised /tmp/lt/w102fg/home-identf; add the certificate source to /tmp/lt/w102fg/home-identf/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:06Z] $ cf release-add /tmp/fx8/candidate
+[aegisctl 2026-12-26T09:29:06Z] staged app image archive verified; loading it
+[aegisctl 2026-12-26T09:29:07Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:08Z] release candidate verified from staged copies: signature, image sha256:9f6aab7dcd21, bundle, artifact
+[aegisctl 2026-12-26T09:29:08Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-26T09:29:08Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-26T09:29:08Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:08Z] $ bash -c ls '/tmp/lt/w102fg/home-identf/releases'
+candidate
+--- exit=0 expected==0 ok
+# (F1) Custody bootstrap is required first: install of the identity release without a key ring is refused before the database, a migration or a selection (exit 5); nothing of the installation exists afterwards
+--- [2026-12-26T09:29:08Z] $ cf install candidate
+[aegisctl 2026-12-26T09:29:08Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:09Z] install preflight: effective edge plan verified (Caddy at 10.174.128.2; client trust none)
+[aegisctl 2026-12-26T09:29:09Z] REFUSED: release candidate needs the identity key ring, which is not usable (missing); nothing was started. Run `aegisctl identity keyring-check` (create a new ring only on a new installation with `aegisctl identity init`)
+--- exit=5 expected==5 ok
+--- [2026-12-26T09:29:09Z] $ test ! -e /tmp/lt/w102fg/home-identf/state/current.json
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:09Z] $ no_project_containers lt88identf
+containers of lt88identf: 0
+--- exit=0 expected==0 ok
+# (F1) aegisctl identity init interrupted after staging the new ring (crash): install is still refused, then init resumes its own record and completes; keyring-check verifies the ring
+--- [2026-12-26T09:29:09Z] $ cff kill:ring-init-staged identity init
+[aegisctl 2026-12-26T09:29:09Z] TEST FAULT: kill at ring-init-staged
+/tmp/b102/fg-only.sh: line 230: 29626 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IFH" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-26T09:29:09Z] $ cf install candidate
+[aegisctl 2026-12-26T09:29:09Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:10Z] install preflight: effective edge plan verified (Caddy at 10.174.128.2; client trust none)
+[aegisctl 2026-12-26T09:29:10Z] REFUSED: release candidate needs the identity key ring, which is not usable (missing); nothing was started. Run `aegisctl identity keyring-check` (create a new ring only on a new installation with `aegisctl identity init`)
+--- exit=5 expected==5 ok
+--- [2026-12-26T09:29:10Z] $ no_project_containers lt88identf
+containers of lt88identf: 0
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:10Z] $ cf identity init
+[aegisctl 2026-12-26T09:29:10Z] resuming an interrupted initialisation
+[aegisctl 2026-12-26T09:29:10Z] identity key ring created at /tmp/lt/w102fg/home-identf/identity/store/keyring: key 022be631e05bfaa6 (read-only for the app only)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:10Z] $ cf identity keyring-check
+[aegisctl 2026-12-26T09:29:10Z] layout: identity root 0700
+[aegisctl 2026-12-26T09:29:10Z] layout: identity/store root 0700
+[aegisctl 2026-12-26T09:29:10Z] live ring: keys 022be631e05bfaa6, active 022be631e05bfaa6 (single)
+[aegisctl 2026-12-26T09:29:10Z] custody record: established, key 022be631e05bfaa6, by init
+[aegisctl 2026-12-26T09:29:10Z] database check: skipped (no selected release, or an update is open)
+[aegisctl 2026-12-26T09:29:10Z] keyring-check: usable
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:10Z] $ cf identity init
+[aegisctl 2026-12-26T09:29:10Z] REFUSED: a key ring exists at /tmp/lt/w102fg/home-identf/identity/store/keyring; nothing changed (use `aegisctl identity keyring-check`)
+--- exit=5 expected==5 ok
+# (F2) The first install interrupted after the locked migration, before the release is selected (crash): nothing is selected, start is refused (not installed), the install is run again and completes (the migrations are idempotent)
+--- [2026-12-26T09:29:10Z] $ cff kill:install-migrated install candidate
+[aegisctl 2026-12-26T09:29:11Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:11Z] install preflight: effective edge plan verified (Caddy at 10.174.128.2; client trust none)
+[aegisctl 2026-12-26T09:29:11Z] network lt88identf_backend (689b18017095) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-26T09:29:12Z] network lt88identf_edge (a4d7f1da4904) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-26T09:29:12Z] network lt88identf_ingress (01bd71d36e8f) created by aegisctl and recorded for this installation
+ Volume lt88identf_dbdata Creating 
+ Volume lt88identf_dbdata Created 
+ Container lt88identf-db-1 Creating 
+ Container lt88identf-db-1 Created 
+ Container lt88identf-db-1 Starting 
+ Container lt88identf-db-1 Started 
+ Container lt88identf-db-1 Waiting 
+ Container lt88identf-db-1 Healthy 
+[aegisctl 2026-12-26T09:29:15Z] database ready; running the locked migration job
+ Container lt88identf-db-1 Running 
+ Container lt88identf-db-1 Waiting 
+ Container lt88identf-db-1 Healthy 
+ Container lt88identf-migrate-run-0c7726f14c5d Creating 
+ Container lt88identf-migrate-run-0c7726f14c5d Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from contenttypes
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+integrity recorded contenttypes.0001_initial 35ed8489a147
+Operations to perform:
+  Target specific migration: 0002_remove_content_type_name, from contenttypes
+Running migrations:
+  Applying contenttypes.0002_remove_content_type_name... OK
+integrity recorded contenttypes.0002_remove_content_type_name 7d3649407575
+Operations to perform:
+  Target specific migration: 0001_initial, from auth
+Running migrations:
+  Applying auth.0001_initial... OK
+integrity recorded auth.0001_initial 845cff319606
+Operations to perform:
+  Target specific migration: 0002_alter_permission_name_max_length, from auth
+Running migrations:
+  Applying auth.0002_alter_permission_name_max_length... OK
+integrity recorded auth.0002_alter_permission_name_max_length feaf97e0e8f7
+Operations to perform:
+  Target specific migration: 0003_alter_user_email_max_length, from auth
+Running migrations:
+  Applying auth.0003_alter_user_email_max_length... OK
+integrity recorded auth.0003_alter_user_email_max_length 9d5657b4db98
+Operations to perform:
+  Target specific migration: 0004_alter_user_username_opts, from auth
+Running migrations:
+  Applying auth.0004_alter_user_username_opts... OK
+integrity recorded auth.0004_alter_user_username_opts 9538db342c9a
+Operations to perform:
+  Target specific migration: 0005_alter_user_last_login_null, from auth
+Running migrations:
+  Applying auth.0005_alter_user_last_login_null... OK
+integrity recorded auth.0005_alter_user_last_login_null 79f60a35dc00
+Operations to perform:
+  Target specific migration: 0006_require_contenttypes_0002, from auth
+Running migrations:
+  Applying auth.0006_require_contenttypes_0002... OK
+integrity recorded auth.0006_require_contenttypes_0002 00cb16e3405f
+Operations to perform:
+  Target specific migration: 0007_alter_validators_add_error_messages, from auth
+Running migrations:
+  Applying auth.0007_alter_validators_add_error_messages... OK
+integrity recorded auth.0007_alter_validators_add_error_messages 115db87dc327
+Operations to perform:
+  Target specific migration: 0008_alter_user_username_max_length, from auth
+Running migrations:
+  Applying auth.0008_alter_user_username_max_length... OK
+integrity recorded auth.0008_alter_user_username_max_length 02857f65f7d6
+Operations to perform:
+  Target specific migration: 0009_alter_user_last_name_max_length, from auth
+Running migrations:
+  Applying auth.0009_alter_user_last_name_max_length... OK
+integrity recorded auth.0009_alter_user_last_name_max_length 19a89500e7f1
+Operations to perform:
+  Target specific migration: 0010_alter_group_name_max_length, from auth
+Running migrations:
+  Applying auth.0010_alter_group_name_max_length... OK
+integrity recorded auth.0010_alter_group_name_max_length 0963ed6498ac
+Operations to perform:
+  Target specific migration: 0011_update_proxy_permissions, from auth
+Running migrations:
+  Applying auth.0011_update_proxy_permissions... OK
+integrity recorded auth.0011_update_proxy_permissions 85a5dde708dc
+Operations to perform:
+  Target specific migration: 0012_alter_user_first_name_max_length, from auth
+Running migrations:
+  Applying auth.0012_alter_user_first_name_max_length... OK
+integrity recorded auth.0012_alter_user_first_name_max_length 6cefbc9f8090
+Operations to perform:
+  Target specific migration: 0001_initial, from identity
+Running migrations:
+  Applying identity.0001_initial... OK
+integrity recorded identity.0001_initial 691427ce871f
+Operations to perform:
+  Target specific migration: 0002_sessions_mfa_admission, from identity
+Running migrations:
+  Applying identity.0002_sessions_mfa_admission... OK
+integrity recorded identity.0002_sessions_mfa_admission 1c5bc979075f
+Operations to perform:
+  Target specific migration: 0003_host_recovery_events, from identity
+Running migrations:
+  Applying identity.0003_host_recovery_events... OK
+integrity recorded identity.0003_host_recovery_events a243ab652b72
+Operations to perform:
+  Target specific migration: 0004_keyring_reset_events, from identity
+Running migrations:
+  Applying identity.0004_keyring_reset_events... OK
+integrity recorded identity.0004_keyring_reset_events b5d5d220020e
+Operations to perform:
+  Target specific migration: 0005_digest_session_store, from identity
+Running migrations:
+  Applying identity.0005_digest_session_store... OK
+integrity recorded identity.0005_digest_session_store 21de859a3077
+Operations to perform:
+  Target specific migration: 0001_initial, from sessions
+Running migrations:
+  Applying sessions.0001_initial... OK
+integrity recorded sessions.0001_initial 2aa438e2393e
+migration lock released
+[aegisctl 2026-12-26T09:29:17Z] TEST FAULT: kill at install-migrated
+/tmp/b102/fg-only.sh: line 230: 30028 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IFH" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-26T09:29:17Z] $ test ! -e /tmp/lt/w102fg/home-identf/state/current.json
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:17Z] $ cf start
+[aegisctl 2026-12-26T09:29:17Z] REFUSED: not installed
+--- exit=5 expected==5 ok
+--- [2026-12-26T09:29:17Z] $ cf install candidate
+[aegisctl 2026-12-26T09:29:17Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:18Z] install preflight: effective edge plan verified (Caddy at 10.174.128.2; client trust none)
+ Container lt88identf-db-1 Running 
+ Container lt88identf-db-1 Waiting 
+ Container lt88identf-db-1 Healthy 
+[aegisctl 2026-12-26T09:29:19Z] database ready; running the locked migration job
+ Container lt88identf-db-1 Running 
+ Container lt88identf-db-1 Waiting 
+ Container lt88identf-db-1 Healthy 
+ Container lt88identf-migrate-run-6d995f8758c8 Creating 
+ Container lt88identf-migrate-run-6d995f8758c8 Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-26T09:29:22Z] start: effective edge plan verified (Caddy at 10.174.128.2; client trust none)
+ Container lt88identf-db-1 Running 
+ Volume lt88identf_caddyconfig Creating 
+ Container lt88identf-app-1 Creating 
+ Volume lt88identf_caddydata Creating 
+ Volume lt88identf_caddyconfig Created 
+ Volume lt88identf_caddydata Created 
+ Container lt88identf-proxy-init-1 Creating 
+ Container lt88identf-proxy-init-1 Created 
+ Container lt88identf-app-1 Created 
+ Container lt88identf-proxy-1 Creating 
+ Container lt88identf-proxy-1 Created 
+ Container lt88identf-proxy-init-1 Starting 
+ Container lt88identf-db-1 Waiting 
+ Container lt88identf-db-1 Healthy 
+ Container lt88identf-app-1 Starting 
+ Container lt88identf-proxy-init-1 Started 
+ Container lt88identf-proxy-init-1 Waiting 
+ Container lt88identf-app-1 Started 
+ Container lt88identf-app-1 Waiting 
+ Container lt88identf-proxy-init-1 Exited 
+ Container lt88identf-app-1 Healthy 
+ Container lt88identf-proxy-1 Starting 
+ Container lt88identf-proxy-1 Started 
+ Container lt88identf-app-1 Waiting 
+ Container lt88identf-proxy-init-1 Waiting 
+ Container lt88identf-proxy-1 Waiting 
+ Container lt88identf-db-1 Waiting 
+ Container lt88identf-proxy-init-1 Exited 
+ Container lt88identf-db-1 Healthy 
+ Container lt88identf-proxy-1 Healthy 
+ Container lt88identf-app-1 Healthy 
+[aegisctl 2026-12-26T09:29:27Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-26T09:29:27Z] installed release candidate
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:27Z] $ same_value current release candidate candidate
+current release: candidate / candidate
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:27Z] $ applied_20 /tmp/lt/w102fg/home-identf lt88identf
+auth.0001_initial
+auth.0002_alter_permission_name_max_length
+auth.0003_alter_user_email_max_length
+auth.0004_alter_user_username_opts
+auth.0005_alter_user_last_login_null
+auth.0006_require_contenttypes_0002
+auth.0007_alter_validators_add_error_messages
+auth.0008_alter_user_username_max_length
+auth.0009_alter_user_last_name_max_length
+auth.0010_alter_group_name_max_length
+auth.0011_update_proxy_permissions
+auth.0012_alter_user_first_name_max_length
+contenttypes.0001_initial
+contenttypes.0002_remove_content_type_name
+identity.0001_initial
+identity.0002_sessions_mfa_admission
+identity.0003_host_recovery_events
+identity.0004_keyring_reset_events
+identity.0005_digest_session_store
+sessions.0001_initial
+applied: 20
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:27Z] $ app_dml_only /tmp/lt/w102fg/home-identf lt88identf
+aegis_app TRUNCATE/REFERENCES/TRIGGER grants: 0
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:27Z] $ docker inspect lt88identf-app-1 --format candidate app: {{index .Config.Labels "org.aegis.candidate"}} version={{index .Config.Labels "org.opencontainers.image.version"}}
+candidate app: DEC-083 isolated candidate, not for distribution version=candidate
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:27Z] $ cf status
+{
+ "home": "/tmp/lt/w102fg/home-identf",
+ "current": {
+  "release": "candidate",
+  "db": "aegis"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+# (F3) Open setup, no account; unauthorised access refused: no session (401 with the challenge), jobs and every protected route absent (404)
+--- [2026-12-26T09:29:27Z] $ enrol_open DF
+ Container lt88identf-app-run-cae4d010d06c Creating 
+ Container lt88identf-app-run-cae4d010d06c Created 
+enrolment state: open
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:29Z] $ ipsql /tmp/lt/w102fg/home-identf lt88identf select 'accounts=' || count(*) from aegis.identity_account
+accounts=0
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:29Z] $ public_identity_keys 8468 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:29Z] $ status_at 8468 /api/v1/session GET 401
+GET /api/v1/session: HTTP 401 (want 401)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:29Z] $ status_at 8468 /api/v1/jobs GET 404
+GET /api/v1/jobs: HTTP 404 (want 404)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:29Z] $ idc_start lt88identf life lt88identf_ingress /tmp/lt/w102fg/scratch/identity-state-fresh
+client life: lt88identf_ingress 172.20.0.3 
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:29Z] $ idc_start lt88identf rv lt88identf_ingress /tmp/lt/w102fg/scratch/identity-state-fresh
+client rv: lt88identf_ingress 172.20.0.4 
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:30Z] $ idc_start lt88identf rc lt88identf_ingress /tmp/lt/w102fg/scratch/identity-state-fresh
+client rc: lt88identf_ingress 172.20.0.5 
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:30Z] $ idc_start lt88identf tok lt88identf_ingress /tmp/lt/w102fg/scratch/identity-state-fresh
+client tok: lt88identf_ingress 172.20.0.6 
+--- exit=0 expected==0 ok
+# (F4) Setup token from aegisctl identity setup-token on a terminal only (refused without one); issued, then replaced: the replaced token is refused (409 setup-unavailable)
+--- [2026-12-26T09:29:30Z] $ cf identity setup-token
+[aegisctl 2026-12-26T09:29:30Z] REFUSED: identity setup-token needs a terminal on stdin and stdout
+--- exit=5 expected==5 ok
+--- [2026-12-26T09:29:30Z] $ f_token /tmp/lt/w102fg/scratch/identity-state-fresh/setup-token-replaced
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T09:29:30Z] WARNING: release candidate is a development build (test artifact)
+
+One-time setup token (shown only here; any earlier token no longer works):
+
+    <redacted setup token>
+Open https://aegis.test/setup and enter it before 2026-12-26T11:29:31.909777+00:00.
+
+[aegisctl 2026-12-26T09:29:31Z] setup token issued; valid until 2026-12-26T11:29:31.909777+00:00
+setup-token exit status: 0; token shown on the terminal: yes
+the token is in the client's private run directory (not shown)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:32Z] $ f_token /tmp/lt/w102fg/scratch/identity-state-fresh/setup-token
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T09:29:32Z] WARNING: release candidate is a development build (test artifact)
+
+One-time setup token (shown only here; any earlier token no longer works):
+
+    <redacted setup token>
+Open https://aegis.test/setup and enter it before 2026-12-26T11:29:33.483410+00:00.
+
+[aegisctl 2026-12-26T09:29:33Z] setup token issued; valid until 2026-12-26T11:29:33.483410+00:00
+setup-token exit status: 0; token shown on the terminal: yes
+the token is in the client's private run directory (not shown)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:33Z] $ fdc tok token-check --token-file setup-token-replaced --expect superseded
+{"at": 1798277373.736, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "token-superseded/csrf", "client": "token-superseded", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:33 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:c308d391"}], "elapsed_ms": 50, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "7954a67586d666d48743dfa3ad2fb412"}, "local": "172.20.0.6", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "token-check", "sent": {}, "status": 200}
+{"at": 1798277373.787, "body": {"code": "setup-unavailable", "request_id": "bfb5dc853b360a2a830b43c664a28e83", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "token-superseded", "client": "token-superseded", "cookies": [], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "bfb5dc853b360a2a830b43c664a28e83"}, "local": "172.20.0.6", "method": "POST", "path": "/api/v1/setup/token", "scenario": "token-check", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+PASS verifySetupToken with the superseded token: 409 setup-unavailable
+{"at": 1798277373.847, "body": {"code": "setup-unavailable", "request_id": "92c9cd5fdd2ab985ac600c3ab730f811", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "token-superseded-complete", "client": "token-superseded", "cookies": [], "elapsed_ms": 58, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "92c9cd5fdd2ab985ac600c3ab730f811"}, "local": "172.20.0.6", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "token-check", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+PASS completeSetup after the superseded token (no setup context): 409 setup-unavailable
+{"scenario": "token-check", "failures": []}
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:33Z] $ fdc life preauth --expect-setup open
+{"at": 1798277374.053, "body": {"api_version": "1", "deprecated_versions": [], "supported_versions": ["1"]}, "case": "meta", "client": "preauth", "cookies": [], "elapsed_ms": 50, "headers": {"content-type": "application/json", "strict-transport-security": "max-age=31536000", "x-request-id": "0fea20494339242893f9a121380b9b02"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/meta", "scenario": "preauth", "sent": {}, "status": 200}
+PASS getApiMeta 200 with the revision 5 body
+{"at": 1798277374.104, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "csrf", "client": "preauth", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:34 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:f54dcb6c"}], "elapsed_ms": 46, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "82c8519f4a24b3753feba42e28ddc8fa"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "preauth", "sent": {}, "status": 200}
+PASS getAuthCsrf 200 with a token
+PASS getAuthCsrf sets the csrftoken cookie
+{"at": 1798277374.15, "body": {"state": "open"}, "case": "setup-state", "client": "preauth", "cookies": [], "elapsed_ms": 54, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "x-request-id": "09db8ff9b36778be89015e3e6814179f"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/setup", "scenario": "preauth", "sent": {}, "status": 200}
+PASS getSetupState 200 open
+{"at": 1798277374.205, "body": null, "case": "setup-state-head", "client": "preauth", "cookies": [], "elapsed_ms": 55, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "x-request-id": "3a8742b8fb86fd577cef43022278abeb"}, "local": "172.20.0.3", "method": "HEAD", "path": "/api/v1/setup", "scenario": "preauth", "sent": {}, "status": 200}
+PASS HEAD getSetupState answers like GET without a body
+{"at": 1798277374.26, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "meta-post/csrf", "client": "preauth", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:34 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:f54dcb6c"}], "elapsed_ms": 49, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "9950661360a7dffb91fd5b417b87e85d"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "preauth", "sent": {}, "status": 200}
+{"at": 1798277374.31, "body": {"code": "method-not-allowed", "request_id": "bae0abee49f0384133a0ed69c67970b5", "status": 405, "title": "Method not allowed", "type": "urn:aegis:problem:method-not-allowed"}, "case": "meta-post", "client": "preauth", "cookies": [], "elapsed_ms": 49, "headers": {"content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "bae0abee49f0384133a0ed69c67970b5"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/meta", "scenario": "preauth", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 405}
+PASS unsafe method on getApiMeta is refused (403 csrf before 405)
+{"at": 1798277374.359, "body": {"code": "not-found", "request_id": "589424053f1d8a95ad29a30e5709de70", "status": 404, "title": "Not found", "type": "urn:aegis:problem:not-found"}, "case": "unknown", "client": "preauth", "cookies": [], "elapsed_ms": 46, "headers": {"content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "589424053f1d8a95ad29a30e5709de70"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/identity-not-a-route", "scenario": "preauth", "sent": {}, "status": 404}
+PASS unknown API path 404
+{"scenario": "preauth", "failures": []}
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:34Z] $ fdc life setup-refusals
+{"at": 1798277374.547, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "bdf9cdc3aa3cbc49c46693e30882f27c", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "no-csrf-header", "client": "refusals", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "bdf9cdc3aa3cbc49c46693e30882f27c"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 403}
+PASS verifySetupToken without X-CSRFToken: 403 csrf-failed
+{"at": 1798277374.594, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "wrong-origin/csrf", "client": "refusals", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:34 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:1ba66cb2"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b00d39d894dbb5247e8d09f04dfce79f"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-refusals", "sent": {}, "status": 200}
+{"at": 1798277374.642, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "88e37d48d573df127e8708bcfdf3a08c", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "wrong-origin", "client": "refusals", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "88e37d48d573df127e8708bcfdf3a08c"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://evil.example"}, "status": 403}
+PASS verifySetupToken with a foreign Origin: 403 csrf-failed
+{"at": 1798277374.69, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "1d161eea4da5c306f92147bcd2ff9fa9", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "http-origin", "client": "refusals", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "1d161eea4da5c306f92147bcd2ff9fa9"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "http://aegis.test:443"}, "status": 403}
+PASS verifySetupToken with an http Origin: 403 csrf-failed
+{"at": 1798277374.738, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "8553157f163affdce7007c3e4ef874b8", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "no-origin-no-referer", "client": "refusals", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "8553157f163affdce7007c3e4ef874b8"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json"}, "status": 403}
+PASS verifySetupToken without Origin and Referer: 403 csrf-failed
+{"at": 1798277374.786, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "229a773fd45172549717cf01b310bf9c", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "cross-site-fetch", "client": "refusals", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "229a773fd45172549717cf01b310bf9c"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test", "Sec-Fetch-Site": "cross-site"}, "status": 403}
+PASS verifySetupToken with Sec-Fetch-Site cross-site: 403 csrf-failed
+{"at": 1798277374.834, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "f2bddf39b795f76c8abc9c232fc7f398", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "wrong-csrf-token", "client": "refusals-badcsrf", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "f2bddf39b795f76c8abc9c232fc7f398"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 403}
+PASS verifySetupToken with a wrong CSRF token: 403 csrf-failed
+{"at": 1798277374.882, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "ecda9d32b68bf377bf91866db4d39d22", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "precedence-csrf-before-body", "client": "refusals", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "ecda9d32b68bf377bf91866db4d39d22"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 403}
+PASS CSRF failure wins over an invalid body: 403 csrf-failed
+{"at": 1798277374.93, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "unknown-field", "detail": "This field is not allowed.", "pointer": "#/extra"}], "request_id": "2d2268d3f96ff43032fb932816e424fe", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "unknown-member", "client": "refusals", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "2d2268d3f96ff43032fb932816e424fe"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS verifySetupToken with an unknown member: 400 validation-error
+{"at": 1798277374.978, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "required", "detail": "This field is required.", "pointer": "#/token"}], "request_id": "507159553eb47d8842b97e27d1cb5f20", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "missing-token", "client": "refusals", "cookies": [], "elapsed_ms": 52, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "507159553eb47d8842b97e27d1cb5f20"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS verifySetupToken without token: 400 validation-error
+{"at": 1798277375.03, "body": {"code": "unsupported-media-type", "request_id": "37217f1946de8f97a9d3282855275a26", "status": 415, "title": "Unsupported media type", "type": "urn:aegis:problem:unsupported-media-type"}, "case": "not-json", "client": "refusals", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "37217f1946de8f97a9d3282855275a26"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/x-www-form-urlencoded", "Origin": "https://aegis.test"}, "status": 415}
+PASS verifySetupToken form body: 415 unsupported-media-type
+{"at": 1798277375.078, "body": {"code": "setup-unavailable", "request_id": "b6d165e4cabd40aae07ef006a49652ca", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "wrong-token", "client": "refusals", "cookies": [], "elapsed_ms": 58, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "b6d165e4cabd40aae07ef006a49652ca"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+PASS verifySetupToken with a wrong token: 409 setup-unavailable
+{"at": 1798277375.136, "body": {"code": "setup-unavailable", "request_id": "e0393a67a017ddf4654200a8c5565e6b", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "referer-only", "client": "refusals", "cookies": [], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "e0393a67a017ddf4654200a8c5565e6b"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Referer": "https://aegis.test/setup"}, "status": 409}
+PASS HTTPS Referer on the trusted origin passes CSRF (then the wrong token is refused): 409 setup-unavailable
+{"at": 1798277375.195, "body": {"code": "setup-unavailable", "request_id": "38b9f8c619474f76a56d7c2df0ccfb08", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "complete-no-context", "client": "refusals", "cookies": [], "elapsed_ms": 54, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "38b9f8c619474f76a56d7c2df0ccfb08"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+PASS completeSetup without a setup context: 409 setup-unavailable
+{"at": 1798277375.25, "body": {"context_expires_at": "2026-12-26T09:44:35.296604Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "verify-for-refusals", "client": "refusals", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:35 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3097826b"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:35 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:fd4c197c"}], "elapsed_ms": 93, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "636703bb3f43589cbbdd31c9920f9aa0"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS verifySetupToken with the current token 200
+PASS setup context rotates the session cookie
+{"at": 1798277375.343, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "complete-wrong-code/csrf", "client": "refusals", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:35 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3097826b"}], "elapsed_ms": 50, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "24875a681e0afe10e1da442e12f251dd"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-refusals", "sent": {}, "status": 200}
+{"at": 1798277375.394, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "totp-code-invalid", "detail": "The code is not valid.", "pointer": "#/totp_code"}], "request_id": "8adb32aee5761d181bafde02904acfed", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "complete-wrong-code", "client": "refusals", "cookies": [], "elapsed_ms": 74, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "8adb32aee5761d181bafde02904acfed"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS completeSetup with a wrong code: 400 totp-code-invalid
+{"at": 1798277375.468, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "invalid", "detail": "This value is not valid.", "pointer": "#/password"}], "request_id": "9cde6304f6b8c4e2427e1589e4e0a620", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "complete-weak-password", "client": "refusals", "cookies": [], "elapsed_ms": 49, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "9cde6304f6b8c4e2427e1589e4e0a620"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS completeSetup with a short password: 400 validation-error
+{"at": 1798277375.518, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "password-too-common", "detail": "Not accepted by the policy.", "pointer": "#/password"}], "request_id": "bbf76c644a539da9c8a75b54b969d7c3", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "complete-common-password", "client": "refusals", "cookies": [], "elapsed_ms": 63, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "bbf76c644a539da9c8a75b54b969d7c3"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS completeSetup with a common password: 400 validation-error
+{"at": 1798277375.581, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "7d13aa9fd8642f1974d2347816658c9e", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "complete-no-csrf", "client": "refusals", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "7d13aa9fd8642f1974d2347816658c9e"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-refusals", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 403}
+PASS completeSetup without X-CSRFToken: 403 csrf-failed
+{"scenario": "setup-refusals", "failures": []}
+--- exit=0 expected==0 ok
+# (F5) AC-03 on the fresh installation: 16 setup contexts, then 16 concurrent completions (exactly one administrator, the others 409)
+--- [2026-12-26T09:29:35Z] $ fdc rv setup-contexts --n 16
+{"at": 1798277375.766, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-00/csrf", "client": "ctx00", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:35 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:bdc7786a"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "2b4d93ea158a14bbb44e9f4a9795ec20"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277375.814, "body": {"context_expires_at": "2026-12-26T09:44:35.860500Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-00", "client": "ctx00", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:35 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6c092b46"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:35 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:aba1511a"}], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "12dadf1091a087edadbe3108f9841b6c"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 00: verifySetupToken 200
+{"at": 1798277375.876, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-01/csrf", "client": "ctx01", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:35 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:8916c827"}], "elapsed_ms": 45, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "572fe138809a9fc5b018e05f10652a0d"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277375.922, "body": {"context_expires_at": "2026-12-26T09:44:35.968558Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-01", "client": "ctx01", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:35 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:ddfc39a4"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:35 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:f56b107a"}], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "36e12977f49085443506b15ee0944b1f"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 01: verifySetupToken 200
+{"at": 1798277375.983, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-02/csrf", "client": "ctx02", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3bd93793"}], "elapsed_ms": 46, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "83839077c6d2c1408b522b5867a5af73"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.03, "body": {"context_expires_at": "2026-12-26T09:44:36.076573Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-02", "client": "ctx02", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:eac13930"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:903ffa1b"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "67fb92b40b717c24b1ef44d3956dfc41"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 02: verifySetupToken 200
+{"at": 1798277376.09, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-03/csrf", "client": "ctx03", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:249fea97"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "cc37ec35b2f2f4c593145856730adbf0"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.138, "body": {"context_expires_at": "2026-12-26T09:44:36.184655Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-03", "client": "ctx03", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6baaa639"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:599dfd76"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "dbee4d5474bd1aa3f3d416e22d5edd3b"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 03: verifySetupToken 200
+{"at": 1798277376.199, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-04/csrf", "client": "ctx04", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:87c266b7"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "fdb1b6db169f6ef591e13def82c7de04"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.246, "body": {"context_expires_at": "2026-12-26T09:44:36.292480Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-04", "client": "ctx04", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:d65833a4"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:7d9309b4"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "50974d786b52fbeaad8b9192a3911b87"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 04: verifySetupToken 200
+{"at": 1798277376.306, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-05/csrf", "client": "ctx05", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3400d2f0"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "76c729488029b5716529666420d5efcb"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.354, "body": {"context_expires_at": "2026-12-26T09:44:36.400573Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-05", "client": "ctx05", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:25001ff7"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:f71540f2"}], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "5ec82b64103922f80dd9c939d3742b06"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 05: verifySetupToken 200
+{"at": 1798277376.415, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-06/csrf", "client": "ctx06", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:e3f46dd0"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "49ad7dcf45fb07104916a22a05701605"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.462, "body": {"context_expires_at": "2026-12-26T09:44:36.508498Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-06", "client": "ctx06", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:695f729e"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:04ff72df"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "60595c4d47edc520b27e46717944c4bc"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 06: verifySetupToken 200
+{"at": 1798277376.522, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-07/csrf", "client": "ctx07", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:5c9fcdeb"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b399a6aaf3d8b247c4ca325a8d851954"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.57, "body": {"context_expires_at": "2026-12-26T09:44:36.616425Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-07", "client": "ctx07", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:57c63897"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:644a8494"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "427e2409f38d2e2806e9e03021261278"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 07: verifySetupToken 200
+{"at": 1798277376.63, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-08/csrf", "client": "ctx08", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:afc9892c"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "287520609cca7d8b14d856a44bbdea11"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.678, "body": {"context_expires_at": "2026-12-26T09:44:36.724459Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-08", "client": "ctx08", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:9050c16a"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:f7f3c546"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "ad16e0054b138ca8b739c3fc66b34fe6"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 08: verifySetupToken 200
+{"at": 1798277376.738, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-09/csrf", "client": "ctx09", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:0bf3fe74"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b65c02228b77944860bb57c1cfa79c27"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.787, "body": {"context_expires_at": "2026-12-26T09:44:36.832485Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-09", "client": "ctx09", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:de0dbc5a"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:7e1116ff"}], "elapsed_ms": 58, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b1ee2f28e4ad8044f504bc2cc012e550"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 09: verifySetupToken 200
+{"at": 1798277376.847, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-10/csrf", "client": "ctx10", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:4c8bd104"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "a1c183143ef132ecdf279693e4eeafbb"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277376.894, "body": {"context_expires_at": "2026-12-26T09:44:36.940545Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-10", "client": "ctx10", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:36 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:5445ed8d"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:36 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:9025816f"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "aff9c79bb2e8cb13e5b06ac604dd6d83"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 10: verifySetupToken 200
+{"at": 1798277376.955, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-11/csrf", "client": "ctx11", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:73b5cac0"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "e0aa617440d9c8919ea987dcc7f7063f"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277377.003, "body": {"context_expires_at": "2026-12-26T09:44:37.048460Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-11", "client": "ctx11", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:214d6af2"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:37 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:69217f9b"}], "elapsed_ms": 58, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "ee67ff216893cb5e422fb7ef3861afda"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 11: verifySetupToken 200
+{"at": 1798277377.062, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-12/csrf", "client": "ctx12", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3c4d4e60"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "475037dc7c71322ec708b455fbcf8096"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277377.11, "body": {"context_expires_at": "2026-12-26T09:44:37.156527Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-12", "client": "ctx12", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:5069cfcd"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:37 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:ccf2aa02"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "631f8de9dfba9831576b6978767d993e"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 12: verifySetupToken 200
+{"at": 1798277377.171, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-13/csrf", "client": "ctx13", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:c91806a3"}], "elapsed_ms": 51, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b50095adc280c688f6e461106a1bf18b"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277377.222, "body": {"context_expires_at": "2026-12-26T09:44:37.268652Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-13", "client": "ctx13", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:519e73fb"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:37 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:cd62586e"}], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "3dcb95eb755518940f53b467b39a4411"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 13: verifySetupToken 200
+{"at": 1798277377.283, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-14/csrf", "client": "ctx14", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3d216f4a"}], "elapsed_ms": 46, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "a49a161f03d200ea28d8ae9cb59d5781"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277377.33, "body": {"context_expires_at": "2026-12-26T09:44:37.380535Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-14", "client": "ctx14", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3344d418"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:37 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:a0b9ec2d"}], "elapsed_ms": 64, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "2ddf82ee73cdfe4920bec87e9da23151"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 14: verifySetupToken 200
+{"at": 1798277377.395, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "context-15/csrf", "client": "ctx15", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:b54429a3"}], "elapsed_ms": 46, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "e15bcf9d29baef46d1c1e47284fc23e1"}, "local": "172.20.0.4", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-contexts", "sent": {}, "status": 200}
+{"at": 1798277377.442, "body": {"context_expires_at": "2026-12-26T09:44:37.488636Z", "totp": {"secret": "<redacted 32 chars>", "uri": "<redacted 113 chars>"}}, "case": "context-15", "client": "ctx15", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:b4d5d116"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:37 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3d85f642"}], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "f54b7c727e2664ba422d3cba2f21b0eb"}, "local": "172.20.0.4", "method": "POST", "path": "/api/v1/setup/token", "scenario": "setup-contexts", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS context 15: verifySetupToken 200
+{"scenario": "setup-contexts", "failures": []}
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:37Z] $ fdc rc setup-race
+{"at": 1798277377.645, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-00/csrf", "client": "race00", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6c092b46"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b4b03ff1e97cc940a8170b90ee06c270"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.694, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-01/csrf", "client": "race01", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:ddfc39a4"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b78af292bb92290dcd5b772ae212b9b3"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.742, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-02/csrf", "client": "race02", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:eac13930"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "73dfbf24ccc08b3dd3535e4373acc57c"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.79, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-03/csrf", "client": "race03", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6baaa639"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "4f114878062f056f15361aa14ab33eb2"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.838, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-04/csrf", "client": "race04", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:d65833a4"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "53f56187270d1173b8fed00c4566f41c"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.886, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-05/csrf", "client": "race05", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:25001ff7"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "5b5c40079652063439f2fd682edeab75"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.934, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-06/csrf", "client": "race06", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:37 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:695f729e"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "4be46de4ab3d7b4fce7c9f606d698987"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277377.982, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-07/csrf", "client": "race07", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:57c63897"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "6568fa79e342c03f5b75b02470e18250"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.03, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-08/csrf", "client": "race08", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:9050c16a"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "435c9eb3f6e0a0b9fe7bc358da3e7b51"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.078, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-09/csrf", "client": "race09", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:de0dbc5a"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "06d3bace3940acc521ba5b3b9f4e1c7b"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.126, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-10/csrf", "client": "race10", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:5445ed8d"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "a4c3c9b5355194905ab7f0d3c65d7147"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.174, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-11/csrf", "client": "race11", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:214d6af2"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "4766d5135e09225d502577d9dfdb87db"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.222, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-12/csrf", "client": "race12", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:5069cfcd"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "0579298ebdb7fad10387ed203967101b"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.27, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-13/csrf", "client": "race13", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:519e73fb"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "be72ebf6eef6d4215baf086385589afd"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.318, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-14/csrf", "client": "race14", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:3344d418"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "3f88718bb4f9f39f94f82eddfd25a824"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.366, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "race-15/csrf", "client": "race15", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:b4d5d116"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "677ac9d48403b14b7ea95155fa322422"}, "local": "172.20.0.5", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "setup-race", "sent": {}, "status": 200}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "c9309d138997819a4f224c1cf38bfadb", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-14", "client": "race14", "cookies": [], "elapsed_ms": 282, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "c9309d138997819a4f224c1cf38bfadb"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"recovery_codes": ["<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>"], "session": {"csrf_token": "<redacted 64 chars>", "expires_at": "2026-12-26T09:59:38.464723Z", "principal": {"display_name": "Synthetic Administrator", "id": "46125927-2bf7-4eb7-9444-8f565f883937", "kind": "user"}}}, "case": "race-complete-00", "client": "race00", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:38 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:06800efd"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:38 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:45dae181"}], "elapsed_ms": 286, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "9b75ead4800bb9921427a7c22df06431"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 201}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "ba5872f05b542dc580952a163d6afbef", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-09", "client": "race09", "cookies": [], "elapsed_ms": 294, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "ba5872f05b542dc580952a163d6afbef"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "93eb01ea81401bed11d3ce5742b3666e", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-07", "client": "race07", "cookies": [], "elapsed_ms": 296, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "93eb01ea81401bed11d3ce5742b3666e"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.419, "body": {"code": "setup-unavailable", "request_id": "896e8d161f679ee3a93fee3275f1eb4d", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-05", "client": "race05", "cookies": [], "elapsed_ms": 303, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "896e8d161f679ee3a93fee3275f1eb4d"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "4b539e687d987494bbc1e9680e1a86ab", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-08", "client": "race08", "cookies": [], "elapsed_ms": 310, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "4b539e687d987494bbc1e9680e1a86ab"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "b6a0c0df893c08f68c2e158219f4fa4e", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-02", "client": "race02", "cookies": [], "elapsed_ms": 317, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b6a0c0df893c08f68c2e158219f4fa4e"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "c7854cb4c544daeb7b9807ec38a61e51", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-12", "client": "race12", "cookies": [], "elapsed_ms": 322, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "c7854cb4c544daeb7b9807ec38a61e51"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "0921319578e6bcc3711d7d334680b982", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-04", "client": "race04", "cookies": [], "elapsed_ms": 329, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "0921319578e6bcc3711d7d334680b982"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "19395c3ea9e690526bedea253a3b2578", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-13", "client": "race13", "cookies": [], "elapsed_ms": 335, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "19395c3ea9e690526bedea253a3b2578"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "77edbd8dee8dd1c08ffcf839cb77df26", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-06", "client": "race06", "cookies": [], "elapsed_ms": 339, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "77edbd8dee8dd1c08ffcf839cb77df26"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "1e5e6764a7efbc8b712a17960ab95a82", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-15", "client": "race15", "cookies": [], "elapsed_ms": 346, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "1e5e6764a7efbc8b712a17960ab95a82"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "74f1f212374434ecf35fdae0971cbbd8", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-01", "client": "race01", "cookies": [], "elapsed_ms": 352, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "74f1f212374434ecf35fdae0971cbbd8"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.417, "body": {"code": "setup-unavailable", "request_id": "c66cc4be5bf0375b1dcbc95e6849d463", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-03", "client": "race03", "cookies": [], "elapsed_ms": 359, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "c66cc4be5bf0375b1dcbc95e6849d463"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "524327a199384ca7fc37d86d34f74995", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-11", "client": "race11", "cookies": [], "elapsed_ms": 364, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "524327a199384ca7fc37d86d34f74995"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+{"at": 1798277378.418, "body": {"code": "setup-unavailable", "request_id": "af41147d3a52cea5ce6a35299ed1bec0", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "race-complete-10", "client": "race10", "cookies": [], "elapsed_ms": 369, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "af41147d3a52cea5ce6a35299ed1bec0"}, "local": "172.20.0.5", "method": "POST", "path": "/api/v1/setup/complete", "scenario": "setup-race", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+PASS 16 concurrent completions: exactly one 201
+PASS every other completion: 409 setup-unavailable
+PASS ten recovery codes returned once
+{"scenario": "setup-race", "failures": []}
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:38Z] $ one_account /tmp/lt/w102fg/home-identf lt88identf
+accounts: 1
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:38Z] $ ipsql /tmp/lt/w102fg/home-identf lt88identf select 'enrolment=' || state || ' completed-events=' || (select count(*) from aegis.identity_securityevent where action = 'enrolment-completed') from aegis.identity_enrolmentstate
+enrolment=completed completed-events=1
+--- exit=0 expected==0 ok
+# (F5) Setup complete: aegisctl identity setup-token refused (exit 3, nothing issued); the old token refused
+--- [2026-12-26T09:29:39Z] $ f_token /tmp/lt/w102fg/scratch/f-token-after
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T09:29:39Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:40Z] setup token refused: setup is already complete (sign in, or use `aegisctl identity recover`)
+setup-token exit status: 3; token shown on the terminal: no
+--- exit=3 expected==3 ok
+--- [2026-12-26T09:29:40Z] $ test ! -e /tmp/lt/w102fg/scratch/f-token-after
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:40Z] $ fdc life after-setup
+{"at": 1798277380.747, "body": {"code": "setup-unavailable", "request_id": "6993d597201dd2c97b080637913ff31d", "status": 404, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "setup-state", "client": "after", "cookies": [], "elapsed_ms": 57, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "6993d597201dd2c97b080637913ff31d"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/setup", "scenario": "after-setup", "sent": {}, "status": 404}
+PASS getSetupState after completion: 404 setup-unavailable
+{"at": 1798277380.805, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "token-replay/csrf", "client": "after", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:40 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:076afdf3"}], "elapsed_ms": 49, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "b11bb22a50483e959a33fa39952901de"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "after-setup", "sent": {}, "status": 200}
+{"at": 1798277380.854, "body": {"code": "setup-unavailable", "request_id": "62f08c82f47ddc46595b8a36fd2bc057", "status": 409, "title": "Setup is not available", "type": "urn:aegis:problem:setup-unavailable"}, "case": "token-replay", "client": "after", "cookies": [], "elapsed_ms": 57, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "62f08c82f47ddc46595b8a36fd2bc057"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/setup/token", "scenario": "after-setup", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 409}
+PASS the consumed token is refused (replay): 409 setup-unavailable
+{"scenario": "after-setup", "failures": []}
+--- exit=0 expected==0 ok
+# (F6) Sessions on the fresh installation: rotation, MFA (TOTP) and re-enrolment, revocation, replay refused, sign-out; the signed-out cookie gets 401 on every request
+--- [2026-12-26T09:29:40Z] $ fdc life lifecycle
+{"at": 1798277381.055, "body": {"csrf_token": "<redacted 64 chars>", "expires_at": "2026-12-26T09:59:38.464723Z", "principal": {"display_name": "Synthetic Administrator", "id": "46125927-2bf7-4eb7-9444-8f565f883937", "kind": "user"}}, "case": "s1-session", "client": "s1", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:06800efd"}], "elapsed_ms": 57, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "92bf373aa5727b02acaba8ee1383a9ba"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {}, "status": 200}
+PASS getCurrentSession 200 with the setup session
+{"at": 1798277381.113, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "s2/csrf", "client": "s2", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:65866662"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "e6cc2020506d73b6630ae205559867ff"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277381.162, "body": {"expires_at": "2026-12-26T09:34:41.208680Z", "next": "second_factor"}, "case": "s2-password", "client": "s2", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:176cf4ff"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:41 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:0b023542"}], "elapsed_ms": 274, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "8874e8dbbc1c6faedf698c428525e8d5"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS createSession 200 next second_factor
+PASS password step rotates the session key
+{"at": 1798277381.437, "body": {"code": "unauthenticated", "request_id": "e846de8edf79b2b3bb3558f1a7efea07", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "password-verified-session-get", "client": "s2-mid", "cookies": [], "elapsed_ms": 56, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "e846de8edf79b2b3bb3558f1a7efea07"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {}, "status": 401}
+PASS password-verified session cannot read the session: 401 unauthenticated
+{"at": 1798277381.493, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "password-verified-totp-start/csrf", "client": "s2-mid", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:176cf4ff"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "1553b4861b0a495596f525614171a8aa"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277381.542, "body": {"code": "unauthenticated", "request_id": "818f73cfb0bb168fd9ac0021ecc386ef", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "password-verified-totp-start", "client": "s2-mid", "cookies": [], "elapsed_ms": 59, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "818f73cfb0bb168fd9ac0021ecc386ef"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/totp", "scenario": "lifecycle", "sent": {"Origin": "https://aegis.test"}, "status": 401}
+PASS password-verified session cannot start TOTP enrolment: 401 unauthenticated
+{"at": 1798277381.601, "body": {"next": "done", "session": {"csrf_token": "<redacted 64 chars>", "expires_at": "2026-12-26T09:59:41.648333Z", "principal": {"display_name": "Synthetic Administrator", "id": "46125927-2bf7-4eb7-9444-8f565f883937", "kind": "user"}}}, "case": "s2-totp", "client": "s2", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:774275a6"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:41 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:712fc733"}], "elapsed_ms": 69, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "00e3bcaebed3c93f0800870564864c28"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/second_factor", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS verifySessionSecondFactor 200 next done with a session
+PASS second factor rotates the session key
+{"at": 1798277381.67, "body": {"code": "unauthenticated", "request_id": "ecc4c0e92c5dcf149169120bbd384da8", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "pre-rotation-key", "client": "s2-old", "cookies": [{"deleted": true, "domain": false, "expires": "Thu, 01 Jan 1970 00:00:00 GMT", "httponly": false, "max-age": "0", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": ""}], "elapsed_ms": 54, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "ecc4c0e92c5dcf149169120bbd384da8"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {}, "status": 401}
+PASS the pre-rotation session key gets 401: 401 unauthenticated
+{"at": 1798277381.726, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "totp-start/csrf", "client": "s1", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:06800efd"}], "elapsed_ms": 51, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "6d1395b74a383996f159ea87d18f2b84"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277381.778, "body": {"secret": "<redacted 32 chars>", "uri": "<redacted 123 chars>"}, "case": "totp-start", "client": "s1", "cookies": [], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "419fe8f8bafdb1928e4237c951a7cf50"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/totp", "scenario": "lifecycle", "sent": {"Origin": "https://aegis.test"}, "status": 200}
+PASS startTotpEnrolment 200
+{"at": 1798277381.84, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "totp-code-invalid", "detail": "The code is not valid.", "pointer": "#/totp_code"}], "request_id": "a0a3b312ca89b5133cc8b21ee982ab0a", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "totp-confirm-wrong", "client": "s1", "cookies": [], "elapsed_ms": 65, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "a0a3b312ca89b5133cc8b21ee982ab0a"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/totp/confirm", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS confirmTotpEnrolment with a code of the old device: 400 totp-code-invalid
+{"at": 1798277381.905, "body": {"recovery_codes": ["<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>", "<redacted 19 chars>"]}, "case": "totp-confirm", "client": "s1", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:41 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:4ec3da24"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:41 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6b1207bc"}], "elapsed_ms": 76, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "8a08c0e196af357c5fb580cd87b3acb4"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/totp/confirm", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS confirmTotpEnrolment 200 with ten new recovery codes
+PASS confirmation rotates this session's key
+{"at": 1798277381.985, "body": {"code": "unauthenticated", "request_id": "8cc0313b773a709a0e1787ecb3ff32bb", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "s1-pre-confirm-key", "client": "s1-old", "cookies": [{"deleted": true, "domain": false, "expires": "Thu, 01 Jan 1970 00:00:00 GMT", "httponly": false, "max-age": "0", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": ""}], "elapsed_ms": 52, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "8cc0313b773a709a0e1787ecb3ff32bb"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {}, "status": 401}
+PASS S1's key from before the confirmation gets 401: 401 unauthenticated
+{"at": 1798277382.037, "body": {"code": "unauthenticated", "request_id": "651c53822195ce91ff921d02664ec4a4", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "other-session-revoked", "client": "s2-revoked", "cookies": [{"deleted": true, "domain": false, "expires": "Thu, 01 Jan 1970 00:00:00 GMT", "httponly": false, "max-age": "0", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": ""}], "elapsed_ms": 55, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "651c53822195ce91ff921d02664ec4a4"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {}, "status": 401}
+PASS the account's other session (S2) is revoked: 401 unauthenticated
+{"at": 1798277382.093, "body": {"csrf_token": "<redacted 64 chars>", "expires_at": "2026-12-26T09:59:38.464723Z", "principal": {"display_name": "Synthetic Administrator", "id": "46125927-2bf7-4eb7-9444-8f565f883937", "kind": "user"}}, "case": "s1-after-confirm", "client": "s1", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:42 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:4ec3da24"}], "elapsed_ms": 53, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "c8afa0a795418eb873e750992533ed9c"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {}, "status": 200}
+PASS S1 stays signed in
+{"at": 1798277382.148, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "wrong-password/csrf", "client": "wrong", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:42 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:54bc7321"}], "elapsed_ms": 45, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "cf9b6ef7bcfb0a5bf42a9b23a823a756"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277382.194, "body": {"code": "invalid-credentials", "request_id": "d5f25be251e80d1c0e21e685123e352f", "status": 401, "title": "Sign-in failed", "type": "urn:aegis:problem:invalid-credentials"}, "case": "wrong-password", "client": "wrong", "cookies": [], "elapsed_ms": 265, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "d5f25be251e80d1c0e21e685123e352f"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 401}
+{"at": 1798277382.459, "body": {"code": "invalid-credentials", "request_id": "56b9b86e162d7537b6bf663ea4813caf", "status": 401, "title": "Sign-in failed", "type": "urn:aegis:problem:invalid-credentials"}, "case": "unknown-account", "client": "wrong", "cookies": [], "elapsed_ms": 265, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "56b9b86e162d7537b6bf663ea4813caf"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 401}
+PASS createSession with a wrong password: 401 invalid-credentials
+PASS createSession for an unknown account: 401 invalid-credentials
+PASS wrong password and unknown account: same status, headers and body
+{"at": 1798277382.725, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "s3-password/csrf", "client": "s3", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:42 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:64bf1f33"}], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "074111c67445b96ed82858f75e9d5f8e"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277382.774, "body": {"expires_at": "2026-12-26T09:34:42.820647Z", "next": "second_factor"}, "case": "s3-password", "client": "s3", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:43 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6fcc60fd"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:43 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:81ea919c"}], "elapsed_ms": 269, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "a054ba2a75470372c3535df3e280b66e"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+{"at": 1798277383.043, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "s3-wrong-code/csrf", "client": "s3", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:43 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:6fcc60fd"}], "elapsed_ms": 46, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "e5463e16f6ae71fb488369489f97ff64"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277383.09, "body": {"code": "invalid-credentials", "request_id": "e75852dd25f1b9e07e06f3b58fc2345f", "status": 401, "title": "Sign-in failed", "type": "urn:aegis:problem:invalid-credentials"}, "case": "s3-wrong-code", "client": "s3", "cookies": [], "elapsed_ms": 64, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "e75852dd25f1b9e07e06f3b58fc2345f"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/second_factor", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 401}
+PASS verifySessionSecondFactor with a wrong code: 401 invalid-credentials
+{"at": 1798277383.154, "body": {"code": "invalid-credentials", "request_id": "887ceb5944ded0062ac1ad6394b3107f", "status": 401, "title": "Sign-in failed", "type": "urn:aegis:problem:invalid-credentials"}, "case": "s3-replay", "client": "s3", "cookies": [], "elapsed_ms": 65, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "887ceb5944ded0062ac1ad6394b3107f"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/second_factor", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 401}
+PASS the TOTP code of the step already used at the confirmation is refused (replay): 401 invalid-credentials
+{"at": 1798277383.219, "body": {"code": "validation-error", "detail": "One or more fields are not valid.", "errors": [{"code": "invalid", "detail": "This value is not valid.", "pointer": "#/recovery_code"}], "request_id": "cdfaf8cadd8e4226cc745d81b7130eb0", "status": 400, "title": "The request is not valid", "type": "urn:aegis:problem:validation-error"}, "case": "s3-both", "client": "s3", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "cdfaf8cadd8e4226cc745d81b7130eb0"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/second_factor", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 400}
+PASS both totp_code and recovery_code: 400: 400 validation-error
+{"at": 1798277383.266, "body": {"next": "done", "session": {"csrf_token": "<redacted 64 chars>", "expires_at": "2026-12-26T09:59:43.312743Z", "principal": {"display_name": "Synthetic Administrator", "id": "46125927-2bf7-4eb7-9444-8f565f883937", "kind": "user"}}}, "case": "s3-totp", "client": "s3", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:43 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:1da260f4"}, {"deleted": false, "domain": false, "expires": "Sat, 26 Dec 2026 21:29:43 GMT", "httponly": true, "max-age": "43200", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:e7fcfd65"}], "elapsed_ms": 68, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "8fdeca8a54659eb93d8c19cf1a52a519"}, "local": "172.20.0.3", "method": "POST", "path": "/api/v1/session/second_factor", "scenario": "lifecycle", "sent": {"Content-Type": "application/json", "Origin": "https://aegis.test"}, "status": 200}
+PASS verifySessionSecondFactor 200 after the refusals
+{"at": 1798277383.336, "body": {"code": "csrf-failed", "detail": "Reload the page and try again.", "request_id": "7aa8441aaf725e5bc70016a38a5af647", "status": 403, "title": "CSRF check failed", "type": "urn:aegis:problem:csrf-failed"}, "case": "signout-no-csrf", "client": "s1", "cookies": [], "elapsed_ms": 45, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "x-request-id": "7aa8441aaf725e5bc70016a38a5af647"}, "local": "172.20.0.3", "method": "DELETE", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Origin": "https://aegis.test"}, "status": 403}
+PASS deleteSession without X-CSRFToken: 403 csrf-failed
+{"at": 1798277383.382, "body": {"csrf_token": "<redacted 64 chars>"}, "case": "signout/csrf", "client": "s1", "cookies": [{"deleted": false, "domain": false, "expires": "Sat, 25 Dec 2027 09:29:43 GMT", "httponly": false, "max-age": "31449600", "name": "csrftoken", "path": "/", "samesite": "Lax", "secure": true, "value": "sha256:4ec3da24"}], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "543eba6b174531c21bcf4b8ea52fc2be"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/auth/csrf", "scenario": "lifecycle", "sent": {}, "status": 200}
+{"at": 1798277383.429, "body": null, "case": "signout", "client": "s1", "cookies": [{"deleted": true, "domain": false, "expires": "Thu, 01 Jan 1970 00:00:00 GMT", "httponly": false, "max-age": "0", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": ""}], "elapsed_ms": 60, "headers": {"cache-control": "no-store", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "19afdf3b70f0fddbc274da13088a5f03"}, "local": "172.20.0.3", "method": "DELETE", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Origin": "https://aegis.test"}, "status": 204}
+PASS deleteSession 204
+PASS deleteSession clears the session cookie
+{"at": 1798277383.49, "body": null, "case": "signout-again", "client": "s1", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "x-request-id": "e7c12ecebcdaf66018f54a3219f5d1dd"}, "local": "172.20.0.3", "method": "DELETE", "path": "/api/v1/session", "scenario": "lifecycle", "sent": {"Origin": "https://aegis.test"}, "status": 204}
+PASS deleteSession without a session: 204 (idempotent)
+{"scenario": "lifecycle", "failures": []}
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:43Z] $ fdc life probe --jar admin-s1-signed-out --expect 401 --n 6
+{"at": 1798277383.678, "body": {"code": "unauthenticated", "request_id": "3a160ff5e14a4afb3a8629ee484016be", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "probe-admin-s1-signed-out-0", "client": "probe-admin-s1-signed-out", "cookies": [{"deleted": true, "domain": false, "expires": "Thu, 01 Jan 1970 00:00:00 GMT", "httponly": false, "max-age": "0", "name": "__Host-aegis_session", "path": "/", "samesite": "Lax", "secure": true, "value": ""}], "elapsed_ms": 54, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "3a160ff5e14a4afb3a8629ee484016be"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "probe", "sent": {}, "status": 401}
+PASS 401 carries the challenge (0)
+{"at": 1798277383.733, "body": {"code": "unauthenticated", "request_id": "21776a915ce199774d41debdf9f928ee", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "probe-admin-s1-signed-out-1", "client": "probe-admin-s1-signed-out", "cookies": [], "elapsed_ms": 44, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "21776a915ce199774d41debdf9f928ee"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "probe", "sent": {}, "status": 401}
+PASS 401 carries the challenge (1)
+{"at": 1798277383.778, "body": {"code": "unauthenticated", "request_id": "4e53d05d1e86747a04d69a48374cb827", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "probe-admin-s1-signed-out-2", "client": "probe-admin-s1-signed-out", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "4e53d05d1e86747a04d69a48374cb827"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "probe", "sent": {}, "status": 401}
+PASS 401 carries the challenge (2)
+{"at": 1798277383.826, "body": {"code": "unauthenticated", "request_id": "ddf5fc84218be0694a7f10740cacdf0f", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "probe-admin-s1-signed-out-3", "client": "probe-admin-s1-signed-out", "cookies": [], "elapsed_ms": 48, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "ddf5fc84218be0694a7f10740cacdf0f"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "probe", "sent": {}, "status": 401}
+PASS 401 carries the challenge (3)
+{"at": 1798277383.875, "body": {"code": "unauthenticated", "request_id": "bbc77884a6b385f1c8232c427813aed0", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "probe-admin-s1-signed-out-4", "client": "probe-admin-s1-signed-out", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "bbc77884a6b385f1c8232c427813aed0"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "probe", "sent": {}, "status": 401}
+PASS 401 carries the challenge (4)
+{"at": 1798277383.922, "body": {"code": "unauthenticated", "request_id": "0d2dc106870a7f42de73df6ab8708e9f", "status": 401, "title": "Authentication required", "type": "urn:aegis:problem:unauthenticated"}, "case": "probe-admin-s1-signed-out-5", "client": "probe-admin-s1-signed-out", "cookies": [], "elapsed_ms": 47, "headers": {"cache-control": "no-store", "content-type": "application/problem+json", "strict-transport-security": "max-age=31536000", "vary": "Cookie", "www-authenticate": "AEGIS-Session realm=\"aegis\"", "x-request-id": "0d2dc106870a7f42de73df6ab8708e9f"}, "local": "172.20.0.3", "method": "GET", "path": "/api/v1/session", "scenario": "probe", "sent": {}, "status": 401}
+PASS 401 carries the challenge (5)
+PASS 6 x getCurrentSession with admin-s1-signed-out: all 401
+{"scenario": "probe", "failures": []}
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:43Z] $ canary_scan /tmp/lt/w102fg/home-identf lt88identf /tmp/lt/w102fg/scratch/identity-state-fresh
+84 canaries {'setup-token': 2, 'csrf-token': 2, 'totp-secret': 18, 'csrf-cookie': 20, 'session-key': 20, 'password': 1, 'recovery-code': 20, 'totp-uri': 1} in 27 files
+negative control (synthetic value in control.txt) detected: True
+hits (file, kind): count: none
+session keys of this run whose SHA-256 is in the database dump (registry or digest store): 16
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:44Z] $ docker rm -f lt88identf-idc-life lt88identf-idc-rv lt88identf-idc-rc lt88identf-idc-tok
+lt88identf-idc-life
+lt88identf-idc-rv
+lt88identf-idc-rc
+lt88identf-idc-tok
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:44Z] $ DF --profile jobs down -v --remove-orphans
+ Container lt88identf-proxy-1 Stopping 
+ Container lt88identf-proxy-1 Stopped 
+ Container lt88identf-proxy-1 Removing 
+ Container lt88identf-proxy-1 Removed 
+ Container lt88identf-app-1 Stopping 
+ Container lt88identf-proxy-init-1 Stopping 
+ Container lt88identf-proxy-init-1 Stopped 
+ Container lt88identf-proxy-init-1 Removing 
+ Container lt88identf-proxy-init-1 Removed 
+ Container lt88identf-app-1 Stopped 
+ Container lt88identf-app-1 Removing 
+ Container lt88identf-app-1 Removed 
+ Container lt88identf-db-1 Stopping 
+ Container lt88identf-db-1 Stopped 
+ Container lt88identf-db-1 Removing 
+ Container lt88identf-db-1 Removed 
+ Volume lt88identf_dbdata Removing 
+ Volume lt88identf_caddyconfig Removing 
+ Volume lt88identf_caddydata Removing 
+ Volume lt88identf_caddydata Removed 
+ Volume lt88identf_caddyconfig Removed 
+ Volume lt88identf_dbdata Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:45Z] $ net_rm /tmp/lt/w102fg/home-identf
+689b180170958cf044bbffd35abb290c1218455daae7f19a7702e07015bbc7e3
+a4d7f1da49048e5b75a4611b8cc81a33af9b2e0d00288853511545c5d866e5b5
+01bd71d36e8fd29c7b1ca272f00e5a5b941b88038f33e94565bd188ce7e7637f
+--- exit=0 expected==0 ok
+# (G) F-106 (DEC-084): ninth disposable integrated installation, created EMPTY with the candidate as its first release: browser enrolment of the first administrator on a fresh install (the race needs open setup, so F and G are separate installations)
+--- [2026-12-26T09:29:46Z] $ cg init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w102fg/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8469 --project lt88identg --ipv4-edge 10.174.129.0/24
+[aegisctl 2026-12-26T09:29:46Z] initialised /tmp/lt/w102fg/home-identg; add the certificate source to /tmp/lt/w102fg/home-identg/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:46Z] $ cg release-add /tmp/fx8/candidate
+[aegisctl 2026-12-26T09:29:46Z] staged app image archive verified; loading it
+[aegisctl 2026-12-26T09:29:46Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:48Z] release candidate verified from staged copies: signature, image sha256:9f6aab7dcd21, bundle, artifact
+[aegisctl 2026-12-26T09:29:48Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-26T09:29:48Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-26T09:29:48Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:48Z] $ cg identity init
+[aegisctl 2026-12-26T09:29:48Z] identity key ring created at /tmp/lt/w102fg/home-identg/identity/store/keyring: key 66b0eec0e9a74b91 (read-only for the app only)
+--- exit=0 expected==0 ok
+# (G1) The first install interrupted after the release is selected, before anything is started (crash): install again is refused (already installed), aegisctl start completes it
+--- [2026-12-26T09:29:48Z] $ cgf kill:install-selected install candidate
+[aegisctl 2026-12-26T09:29:48Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:49Z] install preflight: effective edge plan verified (Caddy at 10.174.129.2; client trust none)
+[aegisctl 2026-12-26T09:29:49Z] network lt88identg_backend (3e5c539a41db) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-26T09:29:49Z] network lt88identg_edge (f8abfe309867) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-26T09:29:50Z] network lt88identg_ingress (dd3e34d83396) created by aegisctl and recorded for this installation
+ Volume lt88identg_dbdata Creating 
+ Volume lt88identg_dbdata Created 
+ Container lt88identg-db-1 Creating 
+ Container lt88identg-db-1 Created 
+ Container lt88identg-db-1 Starting 
+ Container lt88identg-db-1 Started 
+ Container lt88identg-db-1 Waiting 
+ Container lt88identg-db-1 Healthy 
+[aegisctl 2026-12-26T09:29:53Z] database ready; running the locked migration job
+ Container lt88identg-db-1 Running 
+ Container lt88identg-db-1 Waiting 
+ Container lt88identg-db-1 Healthy 
+ Container lt88identg-migrate-run-c2ad8ae3436b Creating 
+ Container lt88identg-migrate-run-c2ad8ae3436b Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from contenttypes
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+integrity recorded contenttypes.0001_initial 35ed8489a147
+Operations to perform:
+  Target specific migration: 0002_remove_content_type_name, from contenttypes
+Running migrations:
+  Applying contenttypes.0002_remove_content_type_name... OK
+integrity recorded contenttypes.0002_remove_content_type_name 7d3649407575
+Operations to perform:
+  Target specific migration: 0001_initial, from auth
+Running migrations:
+  Applying auth.0001_initial... OK
+integrity recorded auth.0001_initial 845cff319606
+Operations to perform:
+  Target specific migration: 0002_alter_permission_name_max_length, from auth
+Running migrations:
+  Applying auth.0002_alter_permission_name_max_length... OK
+integrity recorded auth.0002_alter_permission_name_max_length feaf97e0e8f7
+Operations to perform:
+  Target specific migration: 0003_alter_user_email_max_length, from auth
+Running migrations:
+  Applying auth.0003_alter_user_email_max_length... OK
+integrity recorded auth.0003_alter_user_email_max_length 9d5657b4db98
+Operations to perform:
+  Target specific migration: 0004_alter_user_username_opts, from auth
+Running migrations:
+  Applying auth.0004_alter_user_username_opts... OK
+integrity recorded auth.0004_alter_user_username_opts 9538db342c9a
+Operations to perform:
+  Target specific migration: 0005_alter_user_last_login_null, from auth
+Running migrations:
+  Applying auth.0005_alter_user_last_login_null... OK
+integrity recorded auth.0005_alter_user_last_login_null 79f60a35dc00
+Operations to perform:
+  Target specific migration: 0006_require_contenttypes_0002, from auth
+Running migrations:
+  Applying auth.0006_require_contenttypes_0002... OK
+integrity recorded auth.0006_require_contenttypes_0002 00cb16e3405f
+Operations to perform:
+  Target specific migration: 0007_alter_validators_add_error_messages, from auth
+Running migrations:
+  Applying auth.0007_alter_validators_add_error_messages... OK
+integrity recorded auth.0007_alter_validators_add_error_messages 115db87dc327
+Operations to perform:
+  Target specific migration: 0008_alter_user_username_max_length, from auth
+Running migrations:
+  Applying auth.0008_alter_user_username_max_length... OK
+integrity recorded auth.0008_alter_user_username_max_length 02857f65f7d6
+Operations to perform:
+  Target specific migration: 0009_alter_user_last_name_max_length, from auth
+Running migrations:
+  Applying auth.0009_alter_user_last_name_max_length... OK
+integrity recorded auth.0009_alter_user_last_name_max_length 19a89500e7f1
+Operations to perform:
+  Target specific migration: 0010_alter_group_name_max_length, from auth
+Running migrations:
+  Applying auth.0010_alter_group_name_max_length... OK
+integrity recorded auth.0010_alter_group_name_max_length 0963ed6498ac
+Operations to perform:
+  Target specific migration: 0011_update_proxy_permissions, from auth
+Running migrations:
+  Applying auth.0011_update_proxy_permissions... OK
+integrity recorded auth.0011_update_proxy_permissions 85a5dde708dc
+Operations to perform:
+  Target specific migration: 0012_alter_user_first_name_max_length, from auth
+Running migrations:
+  Applying auth.0012_alter_user_first_name_max_length... OK
+integrity recorded auth.0012_alter_user_first_name_max_length 6cefbc9f8090
+Operations to perform:
+  Target specific migration: 0001_initial, from identity
+Running migrations:
+  Applying identity.0001_initial... OK
+integrity recorded identity.0001_initial 691427ce871f
+Operations to perform:
+  Target specific migration: 0002_sessions_mfa_admission, from identity
+Running migrations:
+  Applying identity.0002_sessions_mfa_admission... OK
+integrity recorded identity.0002_sessions_mfa_admission 1c5bc979075f
+Operations to perform:
+  Target specific migration: 0003_host_recovery_events, from identity
+Running migrations:
+  Applying identity.0003_host_recovery_events... OK
+integrity recorded identity.0003_host_recovery_events a243ab652b72
+Operations to perform:
+  Target specific migration: 0004_keyring_reset_events, from identity
+Running migrations:
+  Applying identity.0004_keyring_reset_events... OK
+integrity recorded identity.0004_keyring_reset_events b5d5d220020e
+Operations to perform:
+  Target specific migration: 0005_digest_session_store, from identity
+Running migrations:
+  Applying identity.0005_digest_session_store... OK
+integrity recorded identity.0005_digest_session_store 21de859a3077
+Operations to perform:
+  Target specific migration: 0001_initial, from sessions
+Running migrations:
+  Applying sessions.0001_initial... OK
+integrity recorded sessions.0001_initial 2aa438e2393e
+migration lock released
+[aegisctl 2026-12-26T09:29:55Z] TEST FAULT: kill at install-selected
+/tmp/b102/fg-only.sh: line 295:  3102 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IGH" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-26T09:29:55Z] $ same_value current release candidate candidate
+current release: candidate / candidate
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:29:55Z] $ cg install candidate
+[aegisctl 2026-12-26T09:29:55Z] REFUSED: already installed; use `aegisctl update`
+--- exit=5 expected==5 ok
+--- [2026-12-26T09:29:55Z] $ cg start
+[aegisctl 2026-12-26T09:29:55Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T09:29:56Z] start: effective edge plan verified (Caddy at 10.174.129.2; client trust none)
+ Container lt88identg-db-1 Running 
+ Volume lt88identg_caddyconfig Creating 
+ Container lt88identg-app-1 Creating 
+ Volume lt88identg_caddydata Creating 
+ Volume lt88identg_caddyconfig Created 
+ Volume lt88identg_caddydata Created 
+ Container lt88identg-proxy-init-1 Creating 
+ Container lt88identg-app-1 Created 
+ Container lt88identg-proxy-init-1 Created 
+ Container lt88identg-proxy-1 Creating 
+ Container lt88identg-proxy-1 Created 
+ Container lt88identg-db-1 Waiting 
+ Container lt88identg-proxy-init-1 Starting 
+ Container lt88identg-db-1 Healthy 
+ Container lt88identg-app-1 Starting 
+ Container lt88identg-proxy-init-1 Started 
+ Container lt88identg-proxy-init-1 Waiting 
+ Container lt88identg-app-1 Started 
+ Container lt88identg-app-1 Waiting 
+ Container lt88identg-proxy-init-1 Exited 
+ Container lt88identg-app-1 Healthy 
+ Container lt88identg-proxy-1 Starting 
+ Container lt88identg-proxy-1 Started 
+ Container lt88identg-app-1 Waiting 
+ Container lt88identg-proxy-init-1 Waiting 
+ Container lt88identg-proxy-1 Waiting 
+ Container lt88identg-db-1 Waiting 
+ Container lt88identg-proxy-init-1 Exited 
+ Container lt88identg-proxy-1 Healthy 
+ Container lt88identg-db-1 Healthy 
+ Container lt88identg-app-1 Healthy 
+[aegisctl 2026-12-26T09:30:01Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:01Z] $ applied_20 /tmp/lt/w102fg/home-identg lt88identg
+auth.0001_initial
+auth.0002_alter_permission_name_max_length
+auth.0003_alter_user_email_max_length
+auth.0004_alter_user_username_opts
+auth.0005_alter_user_last_login_null
+auth.0006_require_contenttypes_0002
+auth.0007_alter_validators_add_error_messages
+auth.0008_alter_user_username_max_length
+auth.0009_alter_user_last_name_max_length
+auth.0010_alter_group_name_max_length
+auth.0011_update_proxy_permissions
+auth.0012_alter_user_first_name_max_length
+contenttypes.0001_initial
+contenttypes.0002_remove_content_type_name
+identity.0001_initial
+identity.0002_sessions_mfa_admission
+identity.0003_host_recovery_events
+identity.0004_keyring_reset_events
+identity.0005_digest_session_store
+sessions.0001_initial
+applied: 20
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:01Z] $ public_identity_keys 8469 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:02Z] $ g_token /tmp/aegis-browser-ui.JsqWVg/setup-token-replaced
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T09:30:02Z] WARNING: release candidate is a development build (test artifact)
+
+One-time setup token (shown only here; any earlier token no longer works):
+
+    <redacted setup token>
+Open https://aegis.test/setup and enter it before 2026-12-26T11:30:03.708896+00:00.
+
+[aegisctl 2026-12-26T09:30:03Z] setup token issued; valid until 2026-12-26T11:30:03.708896+00:00
+setup-token exit status: 0; token shown on the terminal: yes
+the token is in the client's private run directory (not shown)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:03Z] $ g_token /tmp/aegis-browser-ui.JsqWVg/setup-token
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T09:30:04Z] WARNING: release candidate is a development build (test artifact)
+
+One-time setup token (shown only here; any earlier token no longer works):
+
+    <redacted setup token>
+Open https://aegis.test/setup and enter it before 2026-12-26T11:30:05.301551+00:00.
+
+[aegisctl 2026-12-26T09:30:05Z] setup token issued; valid until 2026-12-26T11:30:05.301551+00:00
+setup-token exit status: 0; token shown on the terminal: yes
+the token is in the client's private run directory (not shown)
+--- exit=0 expected==0 ok
+# (G2) Browser enrolment on the fresh installation: route guard to /setup, the replaced token refused, errors, the first administrator with MFA, recovery codes once, continue to the shell, nothing stored, CSRF rotation, sign-out revokes
+--- [2026-12-26T09:30:05Z] $ gbrowser setup
+host addresses settled after 7 check(s)
+PASS [setup] runner is not root
+PASS [setup] runner has no capabilities and no_new_privs
+PASS [setup] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [setup] candidate shell served by the installation with the strict CSP (script-src 'self', connect-src 'self')
+PASS [setup] signed out with setup open, /findings leads to /setup (route guard)
+PASS [setup] no shell navigation without a session
+PASS [setup] replaced setup token: alert "Setup is not available. The token may be wrong, replaced or expired, or setup is already complete." announced and focused
+PASS [setup] the replaced token is refused by the server (setup-unavailable)
+PASS [setup] setup token step: accessible (lang en, one h1, 1 labelled input(s), 1 named button(s), invalid fields described)
+PASS [setup] wrong setup token: alert "Setup is not available. The token may be wrong, replaced or expired, or setup is already complete." announced and focused
+[setup] wrong token: ["GET /api/v1/auth/csrf 200","POST /api/v1/setup/token 409 setup-unavailable"]
+PASS [setup] wrong token refused by the server (setup-unavailable)
+PASS [setup] TOTP secret shown for manual entry (base32) with an otpauth link (no QR code)
+PASS [setup] setup form: accessible (lang en, one h1, 4 labelled input(s), 1 named button(s), invalid fields described)
+PASS [setup] common password: alert "Some fields need attention." announced and focused
+PASS [setup] setup form with field errors: accessible (lang en, one h1, 4 labelled input(s), 1 named button(s), invalid fields described)
+[setup] common password: ["GET /api/v1/session 401 unauthenticated","GET /api/v1/setup 200","GET /api/v1/setup 200","GET /api/v1/auth/csrf 200","POST /api/v1/setup/token 200","GET /api/v1/auth/csrf 200","POST /api/v1/setup/complete 400 validation-error"]
+PASS [setup] wrong TOTP code shown as a field error
+PASS [setup] setup completed: 10 recovery codes shown once
+PASS [setup] Continue stays disabled until the codes are acknowledged
+PASS [setup] setup done message announced (role status)
+PASS [setup] after acknowledgement: no secret left in the page (14 values checked)
+[setup] setup CSRF trail: POST /api/v1/setup/token current, POST /api/v1/setup/complete current, POST /api/v1/setup/complete current, POST /api/v1/setup/complete current
+PASS [setup] every unsafe setup request carried the current CSRF token
+PASS [setup] verifySetupToken rotated the CSRF token: completeSetup used a new one
+PASS [setup] the UI fetched getAuthCsrf again after the rotation
+PASS [setup] all unsafe identity requests carried the browser's own same-origin Origin and Sec-Fetch-Site
+PASS [setup] completeSetup set the __Host- session cookie (Secure, HttpOnly, SameSite=Lax, Path=/)
+PASS [setup] the session cookie is not readable by page scripts
+PASS [setup] after setup the candidate shows the shell with its navigation
+PASS [setup] after setup: nothing stored by the client (Web Storage, IndexedDB, service workers, Cache Storage; readable cookies only the server's csrftoken)
+PASS [setup] after setup: the page shows "signed in: UI Candidate Administrator"
+PASS [setup] setup session: deleteSession 204 clears the session cookie
+PASS [setup] setup session: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [setup] setup session: the revoked session cookie gets 401 with the AEGIS-Session challenge
+[setup] 32/32 identity interface browser checks passed
+--- exit=0 expected==0 ok
+# (G3) Browser sign-in on the fresh installation: route guards, stale CSRF, keyboard-only, rotation, revocation
+--- [2026-12-26T09:30:10Z] $ gbrowser sign-in
+host addresses settled after 7 check(s)
+PASS [sign-in] runner is not root
+PASS [sign-in] runner has no capabilities and no_new_privs
+PASS [sign-in] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [sign-in] setup closed: /setup leads to /sign-in (route guard)
+PASS [sign-in] sign-in password step: accessible (lang en, one h1, 2 labelled input(s), 1 named button(s), invalid fields described)
+PASS [sign-in] stale CSRF token: alert "The page is out of date. Reload it and try again." announced and focused
+PASS [sign-in] stale token refused before the credential check (403 csrf-failed)
+PASS [sign-in] sign-in second factor step: accessible (lang en, one h1, 1 labelled input(s), 2 named button(s), invalid fields described)
+PASS [sign-in] signed in: /sign-in leads to the shell (route guard)
+PASS [sign-in] after sign-in: nothing stored by the client (Web Storage, IndexedDB, service workers, Cache Storage; readable cookies only the server's csrftoken)
+PASS [sign-in] after sign-in: the page shows "signed in: UI Candidate Administrator"
+[sign-in] ["POST /api/v1/session 200","GET /api/v1/auth/csrf 200","POST /api/v1/session/second_factor 200","GET /api/v1/session 200","GET /api/v1/session 200","GET /api/v1/session 200"]
+[sign-in] sign-in CSRF trail: POST /api/v1/session current, POST /api/v1/session/second_factor current
+PASS [sign-in] every unsafe sign-in request carried the current CSRF token
+PASS [sign-in] createSession rotated the CSRF token: secondFactor used a new one
+PASS [sign-in] the UI fetched getAuthCsrf between createSession and secondFactor
+PASS [sign-in] signed-in session: deleteSession 204 clears the session cookie
+PASS [sign-in] signed-in session: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [sign-in] signed-in session: the revoked session cookie gets 401 with the AEGIS-Session challenge
+PASS [sign-in] after sign-out: no secret left in the page (12 values checked)
+[sign-in] 18/18 identity interface browser checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:15Z] $ bash -c for i in $(seq 30); do pgrep -u 'nobody' >/dev/null || { echo "no process of nobody after $i check(s)"; exit 0; }; sleep 0.5; done; pgrep -u 'nobody' -l; exit 1
+no process of nobody after 5 check(s)
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:17Z] $ canary_scan /tmp/lt/w102fg/home-identg lt88identg /tmp/lt/w102fg/scratch/identity-state-fresh-ui
+18 canaries {'setup-token': 2, 'totp-secret': 1, 'password': 1, 'session-key': 4, 'recovery-code': 10} in 27 files
+negative control (synthetic value in control.txt) detected: True
+hits (file, kind): count: none
+session keys of this run whose SHA-256 is in the database dump (registry or digest store): 0
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:18Z] $ find /tmp/aegis-browser-ui.JsqWVg -mindepth 1 -delete
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:18Z] $ rmdir /tmp/aegis-browser-ui.JsqWVg
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:18Z] $ DG --profile jobs down -v --remove-orphans
+ Container lt88identg-proxy-1 Stopping 
+ Container lt88identg-proxy-1 Stopped 
+ Container lt88identg-proxy-1 Removing 
+ Container lt88identg-proxy-1 Removed 
+ Container lt88identg-proxy-init-1 Stopping 
+ Container lt88identg-app-1 Stopping 
+ Container lt88identg-proxy-init-1 Stopped 
+ Container lt88identg-proxy-init-1 Removing 
+ Container lt88identg-proxy-init-1 Removed 
+ Container lt88identg-app-1 Stopped 
+ Container lt88identg-app-1 Removing 
+ Container lt88identg-app-1 Removed 
+ Container lt88identg-db-1 Stopping 
+ Container lt88identg-db-1 Stopped 
+ Container lt88identg-db-1 Removing 
+ Container lt88identg-db-1 Removed 
+ Volume lt88identg_caddydata Removing 
+ Volume lt88identg_dbdata Removing 
+ Volume lt88identg_caddyconfig Removing 
+ Volume lt88identg_caddydata Removed 
+ Volume lt88identg_dbdata Removed 
+ Volume lt88identg_caddyconfig Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-26T09:30:19Z] $ net_rm /tmp/lt/w102fg/home-identg
+3e5c539a41dbddc03e37b366b24486b93b70015e6a5d6078314d6c9934ff104e
+f8abfe309867294dd2e029a6962e4e552ea2830eb0b02bba5317809aca518ca3
+dd3e34d83396c8a986b888d4e4ff7471caa2388902b816c1cb66c7e8f0dd112c
+--- exit=0 expected==0 ok

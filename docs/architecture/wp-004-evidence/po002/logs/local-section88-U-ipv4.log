@@ -1,0 +1,1060 @@
+### 88-identity-integration — started 2026-12-26T06:10:01Z
+# (U) DEC-083: seventh disposable integrated installation, dual stack (127.0.0.1 and [::1]), its own account budget. The actual product build with the candidate shell (deploy/candidate/build-candidate.sh), installed by the real installer: the product release, then aegisctl identity init and aegisctl update candidate; setup token from aegisctl identity setup-token on a terminal; the candidate's routed /setup, /sign-in and shell in a real browser with nothing intercepted; source policy through aegisctl over IPv4 and IPv6; recovery-code sign-in; an identity-bearing update that fails and is recovered; throttling last. Every observed response goes to the parity check (P)
+# NOT RUN (AEGIS_TEST_IPV6=0): installation U is IPv4 only; its IPv6 steps are recorded as not run
+--- [2026-12-26T06:10:01Z] $ false
+--- exit=1 expected=~ info
+--- [2026-12-26T06:10:01Z] $ cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w100u/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8467 --project lt88identu --ipv4-edge 10.174.127.0/24
+[aegisctl 2026-12-26T06:10:01Z] initialised /tmp/lt/w100u/home-identu; add the certificate source to /tmp/lt/w100u/home-identu/certs, then `release-add` and `install`
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:01Z] $ cu release-add /tmp/fx8/0.1.0.dev0
+[aegisctl 2026-12-26T06:10:02Z] staged app image archive verified; loading it
+[aegisctl 2026-12-26T06:10:02Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:03Z] release 0.1.0.dev0 verified from staged copies: signature, image sha256:a5cce04e5f11, bundle, artifact
+[aegisctl 2026-12-26T06:10:03Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-26T06:10:03Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-26T06:10:03Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:03Z] $ cu release-add /tmp/fx8/candidate
+[aegisctl 2026-12-26T06:10:04Z] staged app image archive verified; loading it
+[aegisctl 2026-12-26T06:10:04Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:06Z] release candidate verified from staged copies: signature, image sha256:9f6aab7dcd21, bundle, artifact
+[aegisctl 2026-12-26T06:10:06Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-26T06:10:06Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-26T06:10:06Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:06Z] $ cu release-add /tmp/fx8/fidbroken
+[aegisctl 2026-12-26T06:10:06Z] staged app image archive verified; loading it
+[aegisctl 2026-12-26T06:10:06Z] WARNING: release fidbroken is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:08Z] release fidbroken verified from staged copies: signature, image sha256:2ab5f94b8f06, bundle, artifact
+[aegisctl 2026-12-26T06:10:08Z]   db: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1 present as sha256:768da55bc594
+[aegisctl 2026-12-26T06:10:08Z]   proxy: docker.io/library/caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 present as sha256:ba5419d52b77
+[aegisctl 2026-12-26T06:10:08Z]   proxy-init: docker.io/library/busybox:1.37@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 present as sha256:5b0da975d434
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:08Z] $ cu install 0.1.0.dev0
+[aegisctl 2026-12-26T06:10:08Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:09Z] install preflight: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+[aegisctl 2026-12-26T06:10:09Z] network lt88identu_backend (672c562ca781) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-26T06:10:09Z] network lt88identu_edge (d722ac4a884b) created by aegisctl and recorded for this installation
+[aegisctl 2026-12-26T06:10:09Z] network lt88identu_ingress (174443fda02d) created by aegisctl and recorded for this installation
+ Volume lt88identu_dbdata Creating 
+ Volume lt88identu_dbdata Created 
+ Container lt88identu-db-1 Creating 
+ Container lt88identu-db-1 Created 
+ Container lt88identu-db-1 Starting 
+ Container lt88identu-db-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:10:12Z] database ready; running the locked migration job
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-migrate-run-fca44c029089 Creating 
+ Container lt88identu-migrate-run-fca44c029089 Created 
+migration lock acquired
+No migrations to apply.
+migration lock released
+[aegisctl 2026-12-26T06:10:14Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-app-1 Creating 
+ Volume lt88identu_caddyconfig Creating 
+ Volume lt88identu_caddydata Creating 
+ Volume lt88identu_caddyconfig Created 
+ Volume lt88identu_caddydata Created 
+ Container lt88identu-proxy-init-1 Creating 
+ Container lt88identu-app-1 Created 
+ Container lt88identu-proxy-init-1 Created 
+ Container lt88identu-proxy-1 Creating 
+ Container lt88identu-proxy-1 Created 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Starting 
+ Container lt88identu-proxy-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-proxy-1 Healthy 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Healthy 
+[aegisctl 2026-12-26T06:10:19Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-26T06:10:19Z] installed release 0.1.0.dev0
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:19Z] $ cu identity init
+[aegisctl 2026-12-26T06:10:19Z] identity key ring created at /tmp/lt/w100u/home-identu/identity/store/keyring: key 9c7cbe4debed37cd (read-only for the app only)
+--- exit=0 expected==0 ok
+# (U1) Interruption: aegisctl update candidate killed at the locked migration; nothing serves and start is refused while the update is open; recover is refused (rollback limit: a restore serves only an update whose gate decided RESTORE_REQUIRED); resolve finds no migration applied (gate PREVIOUS_EXACT) and restarts the product release (exit 2); the update is then run again and completes
+--- [2026-12-26T06:10:19Z] $ cuf kill:migrating update candidate
+[aegisctl 2026-12-26T06:10:20Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:20Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:21Z] update preflight: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+[aegisctl 2026-12-26T06:10:21Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: stopping-writers
+ Container lt88identu-app-1 Stopping 
+ Container lt88identu-app-1 Stopped 
+[aegisctl 2026-12-26T06:10:22Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: capturing
+[aegisctl 2026-12-26T06:10:24Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: captured
+[aegisctl 2026-12-26T06:10:24Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: migrating
+[aegisctl 2026-12-26T06:10:24Z] TEST FAULT: kill at migrating
+/tmp/b100/u-only.sh: line 217: 19262 Killed                  AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IUH" "$@"
+--- exit=137 expected==137 ok
+--- [2026-12-26T06:10:24Z] $ cu start
+[aegisctl 2026-12-26T06:10:24Z] REFUSED: update a2384f35-77fd-443f-bf4f-9fd6220a42b6 is open at step 'migrating'; run `aegisctl resolve` (or `aegisctl recover` if a restore is required)
+--- exit=5 expected==5 ok
+--- [2026-12-26T06:10:24Z] $ cu recover
+[aegisctl 2026-12-26T06:10:24Z] REFUSED: recover needs an update whose gate decided RESTORE_REQUIRED
+--- exit=5 expected==5 ok
+--- [2026-12-26T06:10:24Z] $ cu resolve
+[aegisctl 2026-12-26T06:10:24Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:24Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:25Z] stopping leftover proxy container 93497e8cc8b3
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+{
+ "complete": false,
+ "mismatched": [],
+ "pending": [
+  "contenttypes.0001_initial",
+  "contenttypes.0002_remove_content_type_name",
+  "auth.0001_initial",
+  "auth.0002_alter_permission_name_max_length",
+  "auth.0003_alter_user_email_max_length",
+  "auth.0004_alter_user_username_opts",
+  "auth.0005_alter_user_last_login_null",
+  "auth.0006_require_contenttypes_0002",
+  "auth.0007_alter_validators_add_error_messages",
+  "auth.0008_alter_user_username_max_length",
+  "auth.0009_alter_user_last_name_max_length",
+  "auth.0010_alter_group_name_max_length",
+  "auth.0011_update_proxy_permissions",
+  "auth.0012_alter_user_first_name_max_length",
+  "identity.0001_initial",
+  "identity.0002_sessions_mfa_admission",
+  "identity.0003_host_recovery_events",
+  "identity.0004_keyring_reset_events",
+  "identity.0005_digest_session_store",
+  "sessions.0001_initial"
+ ],
+ "release": "candidate"
+}
+[aegisctl 2026-12-26T06:10:28Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: gate
+[aegisctl 2026-12-26T06:10:28Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:28Z] WARNING: release candidate is a development build (test artifact)
+{
+ "action": "previous release 0.1.0.dev0 may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "0.1.0.dev0",
+ "reasons": [],
+ "release": "candidate",
+ "target_pending": [
+  "auth.0001_initial",
+  "auth.0002_alter_permission_name_max_length",
+  "auth.0003_alter_user_email_max_length",
+  "auth.0004_alter_user_username_opts",
+  "auth.0005_alter_user_last_login_null",
+  "auth.0006_require_contenttypes_0002",
+  "auth.0007_alter_validators_add_error_messages",
+  "auth.0008_alter_user_username_max_length",
+  "auth.0009_alter_user_last_name_max_length",
+  "auth.0010_alter_group_name_max_length",
+  "auth.0011_update_proxy_permissions",
+  "auth.0012_alter_user_first_name_max_length",
+  "contenttypes.0001_initial",
+  "contenttypes.0002_remove_content_type_name",
+  "identity.0001_initial",
+  "identity.0002_sessions_mfa_admission",
+  "identity.0003_host_recovery_events",
+  "identity.0004_keyring_reset_events",
+  "identity.0005_digest_session_store",
+  "sessions.0001_initial"
+ ],
+ "update_id": "a2384f35-77fd-443f-bf4f-9fd6220a42b6"
+}
+[aegisctl 2026-12-26T06:10:30Z] allow decision: restarting previous release 0.1.0.dev0
+[aegisctl 2026-12-26T06:10:30Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: finalizing
+[aegisctl 2026-12-26T06:10:30Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:31Z] WARNING: release candidate is a development build (test artifact)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:10:33Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Starting 
+ Container lt88identu-proxy-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:10:38Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-26T06:10:38Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6: closed
+[aegisctl 2026-12-26T06:10:38Z] update a2384f35-77fd-443f-bf4f-9fd6220a42b6 finalized: previous-allowed; release 0.1.0.dev0 on database aegis running
+--- exit=2 expected==2 ok
+--- [2026-12-26T06:10:38Z] $ same_value current release 0.1.0.dev0 0.1.0.dev0
+current release: 0.1.0.dev0 / 0.1.0.dev0
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:38Z] $ meta_rev5 8467
+{'api_version': '1', 'supported_versions': ['1'], 'deprecated_versions': []}
+revision 5 metadata body
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:38Z] $ cu update candidate
+[aegisctl 2026-12-26T06:10:38Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:38Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:39Z] update preflight: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+[aegisctl 2026-12-26T06:10:39Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93: stopping-writers
+ Container lt88identu-app-1 Stopping 
+ Container lt88identu-app-1 Stopped 
+[aegisctl 2026-12-26T06:10:40Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93: capturing
+[aegisctl 2026-12-26T06:10:42Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93: captured
+[aegisctl 2026-12-26T06:10:42Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93: migrating
+ Container lt88identu-db-1 Recreate 
+ Container lt88identu-db-1 Recreated 
+ Container lt88identu-db-1 Starting 
+ Container lt88identu-db-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-migrate-run-d54383c15553 Creating 
+ Container lt88identu-migrate-run-d54383c15553 Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from contenttypes
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+integrity recorded contenttypes.0001_initial 35ed8489a147
+Operations to perform:
+  Target specific migration: 0002_remove_content_type_name, from contenttypes
+Running migrations:
+  Applying contenttypes.0002_remove_content_type_name... OK
+integrity recorded contenttypes.0002_remove_content_type_name 7d3649407575
+Operations to perform:
+  Target specific migration: 0001_initial, from auth
+Running migrations:
+  Applying auth.0001_initial... OK
+integrity recorded auth.0001_initial 845cff319606
+Operations to perform:
+  Target specific migration: 0002_alter_permission_name_max_length, from auth
+Running migrations:
+  Applying auth.0002_alter_permission_name_max_length... OK
+integrity recorded auth.0002_alter_permission_name_max_length feaf97e0e8f7
+Operations to perform:
+  Target specific migration: 0003_alter_user_email_max_length, from auth
+Running migrations:
+  Applying auth.0003_alter_user_email_max_length... OK
+integrity recorded auth.0003_alter_user_email_max_length 9d5657b4db98
+Operations to perform:
+  Target specific migration: 0004_alter_user_username_opts, from auth
+Running migrations:
+  Applying auth.0004_alter_user_username_opts... OK
+integrity recorded auth.0004_alter_user_username_opts 9538db342c9a
+Operations to perform:
+  Target specific migration: 0005_alter_user_last_login_null, from auth
+Running migrations:
+  Applying auth.0005_alter_user_last_login_null... OK
+integrity recorded auth.0005_alter_user_last_login_null 79f60a35dc00
+Operations to perform:
+  Target specific migration: 0006_require_contenttypes_0002, from auth
+Running migrations:
+  Applying auth.0006_require_contenttypes_0002... OK
+integrity recorded auth.0006_require_contenttypes_0002 00cb16e3405f
+Operations to perform:
+  Target specific migration: 0007_alter_validators_add_error_messages, from auth
+Running migrations:
+  Applying auth.0007_alter_validators_add_error_messages... OK
+integrity recorded auth.0007_alter_validators_add_error_messages 115db87dc327
+Operations to perform:
+  Target specific migration: 0008_alter_user_username_max_length, from auth
+Running migrations:
+  Applying auth.0008_alter_user_username_max_length... OK
+integrity recorded auth.0008_alter_user_username_max_length 02857f65f7d6
+Operations to perform:
+  Target specific migration: 0009_alter_user_last_name_max_length, from auth
+Running migrations:
+  Applying auth.0009_alter_user_last_name_max_length... OK
+integrity recorded auth.0009_alter_user_last_name_max_length 19a89500e7f1
+Operations to perform:
+  Target specific migration: 0010_alter_group_name_max_length, from auth
+Running migrations:
+  Applying auth.0010_alter_group_name_max_length... OK
+integrity recorded auth.0010_alter_group_name_max_length 0963ed6498ac
+Operations to perform:
+  Target specific migration: 0011_update_proxy_permissions, from auth
+Running migrations:
+  Applying auth.0011_update_proxy_permissions... OK
+integrity recorded auth.0011_update_proxy_permissions 85a5dde708dc
+Operations to perform:
+  Target specific migration: 0012_alter_user_first_name_max_length, from auth
+Running migrations:
+  Applying auth.0012_alter_user_first_name_max_length... OK
+integrity recorded auth.0012_alter_user_first_name_max_length 6cefbc9f8090
+Operations to perform:
+  Target specific migration: 0001_initial, from identity
+Running migrations:
+  Applying identity.0001_initial... OK
+integrity recorded identity.0001_initial 691427ce871f
+Operations to perform:
+  Target specific migration: 0002_sessions_mfa_admission, from identity
+Running migrations:
+  Applying identity.0002_sessions_mfa_admission... OK
+integrity recorded identity.0002_sessions_mfa_admission 1c5bc979075f
+Operations to perform:
+  Target specific migration: 0003_host_recovery_events, from identity
+Running migrations:
+  Applying identity.0003_host_recovery_events... OK
+integrity recorded identity.0003_host_recovery_events a243ab652b72
+Operations to perform:
+  Target specific migration: 0004_keyring_reset_events, from identity
+Running migrations:
+  Applying identity.0004_keyring_reset_events... OK
+integrity recorded identity.0004_keyring_reset_events b5d5d220020e
+Operations to perform:
+  Target specific migration: 0005_digest_session_store, from identity
+Running migrations:
+  Applying identity.0005_digest_session_store... OK
+integrity recorded identity.0005_digest_session_store 21de859a3077
+Operations to perform:
+  Target specific migration: 0001_initial, from sessions
+Running migrations:
+  Applying sessions.0001_initial... OK
+integrity recorded sessions.0001_initial 2aa438e2393e
+migration lock released
+[aegisctl 2026-12-26T06:10:47Z] stopping leftover proxy container 93497e8cc8b3
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:10:49Z] session invalidation: not needed (identity-free at capture; no session rows now)
+[aegisctl 2026-12-26T06:10:49Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93: finalizing
+[aegisctl 2026-12-26T06:10:49Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:10:50Z] WARNING: release candidate is a development build (test artifact)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:10:52Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-app-1 Recreate 
+ Container lt88identu-app-1 Recreated 
+ Container lt88identu-proxy-1 Recreate 
+ Container lt88identu-proxy-1 Recreated 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Starting 
+ Container lt88identu-proxy-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+[aegisctl 2026-12-26T06:10:57Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-26T06:10:57Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93: closed
+[aegisctl 2026-12-26T06:10:57Z] update 5b60f41a-ef67-4a28-a813-85e4528c3b93 finalized: completed; release candidate on database aegis running
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:57Z] $ docker inspect lt88identu-app-1 --format candidate app: {{index .Config.Labels "org.aegis.candidate"}} version={{index .Config.Labels "org.opencontainers.image.version"}}
+candidate app: DEC-083 isolated candidate, not for distribution version=candidate
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:57Z] $ public_identity_keys 8467 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+# (U2) Setup token from the installer on a terminal only: refused without one (nothing issued); issued, then replaced by a second run (the first is kept only for the browser's refusal check)
+--- [2026-12-26T06:10:57Z] $ cu identity setup-token
+[aegisctl 2026-12-26T06:10:57Z] REFUSED: identity setup-token needs a terminal on stdin and stdout
+--- exit=5 expected==5 ok
+--- [2026-12-26T06:10:57Z] $ u_token /tmp/aegis-browser-ui.13DIGI/setup-token-replaced
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T06:10:58Z] WARNING: release candidate is a development build (test artifact)
+
+One-time setup token (shown only here; any earlier token no longer works):
+
+    <redacted setup token>
+Open https://aegis.test/setup and enter it before 2026-12-26T08:10:59.285403+00:00.
+
+[aegisctl 2026-12-26T06:10:59Z] setup token issued; valid until 2026-12-26T08:10:59.285403+00:00
+setup-token exit status: 0; token shown on the terminal: yes
+the token is in the client's private run directory (not shown)
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:10:59Z] $ u_token /tmp/aegis-browser-ui.13DIGI/setup-token
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T06:10:59Z] WARNING: release candidate is a development build (test artifact)
+
+One-time setup token (shown only here; any earlier token no longer works):
+
+    <redacted setup token>
+Open https://aegis.test/setup and enter it before 2026-12-26T08:11:00.769205+00:00.
+
+[aegisctl 2026-12-26T06:11:00Z] setup token issued; valid until 2026-12-26T08:11:00.769205+00:00
+setup-token exit status: 0; token shown on the terminal: yes
+the token is in the client's private run directory (not shown)
+--- exit=0 expected==0 ok
+# (U3) Setup in the browser over IPv4: the shell's route guard leads to /setup; the replaced token is refused; wrong token, common password, wrong code (each a translated, announced error), then the first administrator; recovery codes shown once; continue to the shell; nothing stored by the client; CSRF rotation; sign-out revokes the cookie
+--- [2026-12-26T06:11:00Z] $ ubrowser setup
+PASS [setup] runner is not root
+PASS [setup] runner has no capabilities and no_new_privs
+PASS [setup] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [setup] candidate shell served by the installation with the strict CSP (script-src 'self', connect-src 'self')
+PASS [setup] signed out with setup open, /findings leads to /setup (route guard)
+PASS [setup] no shell navigation without a session
+PASS [setup] replaced setup token: alert "Setup is not available. The token may be wrong, replaced or expired, or setup is already complete." announced and focused
+PASS [setup] the replaced token is refused by the server (setup-unavailable)
+PASS [setup] setup token step: accessible (lang en, one h1, 1 labelled input(s), 1 named button(s), invalid fields described)
+PASS [setup] wrong setup token: alert "Setup is not available. The token may be wrong, replaced or expired, or setup is already complete." announced and focused
+[setup] wrong token: ["GET /api/v1/auth/csrf 200","POST /api/v1/setup/token 409 setup-unavailable"]
+PASS [setup] wrong token refused by the server (setup-unavailable)
+PASS [setup] TOTP secret shown for manual entry (base32) with an otpauth link (no QR code)
+PASS [setup] setup form: accessible (lang en, one h1, 4 labelled input(s), 1 named button(s), invalid fields described)
+PASS [setup] common password: alert "Some fields need attention." announced and focused
+PASS [setup] setup form with field errors: accessible (lang en, one h1, 4 labelled input(s), 1 named button(s), invalid fields described)
+[setup] common password: ["GET /api/v1/session 401 unauthenticated","GET /api/v1/setup 200","GET /api/v1/setup 200","GET /api/v1/auth/csrf 200","POST /api/v1/setup/token 200","GET /api/v1/auth/csrf 200","POST /api/v1/setup/complete 400 validation-error"]
+PASS [setup] wrong TOTP code shown as a field error
+PASS [setup] setup completed: 10 recovery codes shown once
+PASS [setup] Continue stays disabled until the codes are acknowledged
+PASS [setup] setup done message announced (role status)
+PASS [setup] after acknowledgement: no secret left in the page (14 values checked)
+[setup] setup CSRF trail: POST /api/v1/setup/token current, POST /api/v1/setup/complete current, POST /api/v1/setup/complete current, POST /api/v1/setup/complete current
+PASS [setup] every unsafe setup request carried the current CSRF token
+PASS [setup] verifySetupToken rotated the CSRF token: completeSetup used a new one
+PASS [setup] the UI fetched getAuthCsrf again after the rotation
+PASS [setup] all unsafe identity requests carried the browser's own same-origin Origin and Sec-Fetch-Site
+PASS [setup] completeSetup set the __Host- session cookie (Secure, HttpOnly, SameSite=Lax, Path=/)
+PASS [setup] the session cookie is not readable by page scripts
+PASS [setup] after setup the candidate shows the shell with its navigation
+PASS [setup] after setup: nothing stored by the client (Web Storage, IndexedDB, service workers, Cache Storage; readable cookies only the server's csrftoken)
+PASS [setup] after setup: the page shows "signed in: UI Candidate Administrator"
+PASS [setup] setup session: deleteSession 204 clears the session cookie
+PASS [setup] setup session: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [setup] setup session: the revoked session cookie gets 401 with the AEGIS-Session challenge
+[setup] 32/32 identity interface browser checks passed
+--- exit=0 expected==0 ok
+# (U4) Sign-in in the browser: route guards (/setup leads to /sign-in, signed in /sign-in leads to the shell); a stale CSRF token gives csrf-failed; keyboard-only password and code; token rotation; sign-out revokes the cookie
+--- [2026-12-26T06:11:03Z] $ ubrowser sign-in
+PASS [sign-in] runner is not root
+PASS [sign-in] runner has no capabilities and no_new_privs
+PASS [sign-in] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [sign-in] setup closed: /setup leads to /sign-in (route guard)
+PASS [sign-in] sign-in password step: accessible (lang en, one h1, 2 labelled input(s), 1 named button(s), invalid fields described)
+PASS [sign-in] stale CSRF token: alert "The page is out of date. Reload it and try again." announced and focused
+PASS [sign-in] stale token refused before the credential check (403 csrf-failed)
+PASS [sign-in] sign-in second factor step: accessible (lang en, one h1, 1 labelled input(s), 2 named button(s), invalid fields described)
+PASS [sign-in] signed in: /sign-in leads to the shell (route guard)
+PASS [sign-in] after sign-in: nothing stored by the client (Web Storage, IndexedDB, service workers, Cache Storage; readable cookies only the server's csrftoken)
+PASS [sign-in] after sign-in: the page shows "signed in: UI Candidate Administrator"
+[sign-in] ["POST /api/v1/session 200","GET /api/v1/auth/csrf 200","POST /api/v1/session/second_factor 200","GET /api/v1/session 200","GET /api/v1/session 200","GET /api/v1/session 200"]
+[sign-in] sign-in CSRF trail: POST /api/v1/session current, POST /api/v1/session/second_factor current
+PASS [sign-in] every unsafe sign-in request carried the current CSRF token
+PASS [sign-in] createSession rotated the CSRF token: secondFactor used a new one
+PASS [sign-in] the UI fetched getAuthCsrf between createSession and secondFactor
+PASS [sign-in] signed-in session: deleteSession 204 clears the session cookie
+PASS [sign-in] signed-in session: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [sign-in] signed-in session: the revoked session cookie gets 401 with the AEGIS-Session challenge
+PASS [sign-in] after sign-out: no secret left in the page (12 values checked)
+[sign-in] 18/18 identity interface browser checks passed
+--- exit=0 expected==0 ok
+# (U4) Setup complete: aegisctl identity setup-token is refused (exit 3, nothing issued)
+--- [2026-12-26T06:11:04Z] $ u_token /tmp/lt/w100u/scratch/u-token-after
+setup-token transcript (token redacted):
+[aegisctl 2026-12-26T06:11:04Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:06Z] setup token refused: setup is already complete (sign in, or use `aegisctl identity recover`)
+setup-token exit status: 3; token shown on the terminal: no
+--- exit=3 expected==3 ok
+--- [2026-12-26T06:11:06Z] $ test ! -e /tmp/lt/w100u/scratch/u-token-after
+--- exit=0 expected==0 ok
+# (U5) Source policy through aegisctl: 192.0.2.1/32 (TEST-NET-1) excludes the browser over IPv4 and IPv6; then the IPv6 ingress subnet () admits [::1] and still refuses 127.0.0.1; then the IPv4 ingress subnet (172.20.0.0/16) the reverse; cleared
+--- [2026-12-26T06:11:06Z] $ cu identity source-policy --set 192.0.2.1/32
+[aegisctl 2026-12-26T06:11:06Z] source policy set: 192.0.2.1/32; run `aegisctl start` to apply it (the app is recreated)
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:06Z] $ cu start
+[aegisctl 2026-12-26T06:11:06Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:07Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-proxy-1 Running 
+ Container lt88identu-db-1 Running 
+ Container lt88identu-app-1 Recreate 
+ Container lt88identu-app-1 Recreated 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:11:12Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:12Z] $ public_identity_keys 8467 available
+public readiness identity member: {"admin_source_policy": "enforced (1 networks)", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:12Z] $ ubrowser denied 127.0.0.1
+PASS [denied] runner is not root
+PASS [denied] runner has no capabilities and no_new_privs
+PASS [denied] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [denied] source not allowed (browser connects to 127.0.0.1): alert "Sign-in is not allowed from this network address." announced and focused
+[denied] ["GET /api/v1/session 401 unauthenticated","GET /api/v1/setup 404 setup-unavailable","GET /api/v1/auth/csrf 200","POST /api/v1/session 403 source-not-allowed"]
+PASS [denied] the installation refused the browser's address (403 source-not-allowed)
+PASS [denied] no session cookie was set
+PASS [denied] source refusal: accessible (lang en, one h1, 2 labelled input(s), 1 named button(s), invalid fields described)
+[denied] 7/7 identity interface browser checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:13Z] $ cu identity source-policy --set 172.20.0.0/16
+[aegisctl 2026-12-26T06:11:13Z] source policy set: 172.20.0.0/16; run `aegisctl start` to apply it (the app is recreated)
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:13Z] $ cu start
+[aegisctl 2026-12-26T06:11:13Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:14Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-proxy-1 Running 
+ Container lt88identu-app-1 Recreate 
+ Container lt88identu-app-1 Recreated 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+ Container lt88identu-app-1 Healthy 
+[aegisctl 2026-12-26T06:11:19Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:19Z] $ u_admission_day
+admission windows moved back one day: budgets 1, counters 2
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:19Z] $ ubrowser allowed 127.0.0.1
+PASS [allowed] runner is not root
+PASS [allowed] runner has no capabilities and no_new_privs
+PASS [allowed] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [allowed] allowed source (browser connects to 127.0.0.1): the page shows "signed in: UI Candidate Administrator"
+PASS [allowed] sign-in admitted over 127.0.0.1
+PASS [allowed] allowed over 127.0.0.1: deleteSession 204 clears the session cookie
+PASS [allowed] allowed over 127.0.0.1: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [allowed] allowed over 127.0.0.1: the revoked session cookie gets 401 with the AEGIS-Session challenge
+[allowed] 8/8 identity interface browser checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:21Z] $ cu identity source-policy --clear
+[aegisctl 2026-12-26T06:11:21Z] source policy cleared; run `aegisctl start` to apply it (the app is recreated)
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:21Z] $ cu start
+[aegisctl 2026-12-26T06:11:21Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:22Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-proxy-1 Running 
+ Container lt88identu-db-1 Running 
+ Container lt88identu-app-1 Recreate 
+ Container lt88identu-app-1 Recreated 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:11:28Z] live edge network and proxy address equal the plan
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:28Z] $ cu identity source-policy
+[aegisctl 2026-12-26T06:11:28Z] source policy: none (every source may sign in)
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:28Z] $ public_identity_keys 8467 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+# (U6) Recovery in the browser: a recovery code signs in to TOTP re-enrolment only, a new secret (manual entry, no QR code) and new codes, the replaced authenticator is refused, the new one signs in; sign-out revokes the cookie
+--- [2026-12-26T06:11:28Z] $ u_admission_day
+admission windows moved back one day: budgets 1, counters 2
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:11:28Z] $ ubrowser recovery
+PASS [recovery] runner is not root
+PASS [recovery] runner has no capabilities and no_new_privs
+PASS [recovery] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [recovery] a recovery code leads to TOTP re-enrolment (next: enrol_totp)
+PASS [recovery] re-enrolment: accessible (lang en, one h1, 0 labelled input(s), 1 named button(s), invalid fields described)
+PASS [recovery] a new TOTP secret, different from the replaced one
+PASS [recovery] re-enrolment confirmed: 10 new recovery codes
+PASS [recovery] after re-enrolment: no secret left in the page (23 values checked)
+[recovery] ["GET /api/v1/session 401 unauthenticated","GET /api/v1/setup 404 setup-unavailable","GET /api/v1/auth/csrf 200","POST /api/v1/session 200","GET /api/v1/auth/csrf 200","POST /api/v1/session/second_factor 200","GET /api/v1/auth/csrf 200","POST /api/v1/session/totp 200","POST /api/v1/session/totp/confirm 200","GET /api/v1/session 200"]
+[recovery] recovery CSRF trail: POST /api/v1/session current, POST /api/v1/session/second_factor current, POST /api/v1/session/totp current, POST /api/v1/session/totp/confirm current
+PASS [recovery] every unsafe recovery request carried the current CSRF token
+PASS [recovery] after re-enrolment: the page shows "signed in: UI Candidate Administrator"
+PASS [recovery] re-enrolled session: deleteSession 204 clears the session cookie
+PASS [recovery] re-enrolled session: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [recovery] re-enrolled session: the revoked session cookie gets 401 with the AEGIS-Session challenge
+PASS [recovery] code of the replaced authenticator: alert "The sign-in details are not correct, or the sign-in step expired. Start again." announced and focused
+PASS [recovery] after the refusal the UI starts again from the password
+PASS [recovery] server refused the replaced authenticator (401 invalid-credentials)
+PASS [recovery] new authenticator: the page shows "signed in: UI Candidate Administrator"
+[recovery] 17/17 identity interface browser checks passed
+--- exit=0 expected==0 ok
+# (U7) Upgrade and recovery limits: an identity-bearing update to fidbroken fails (RESTORE_REQUIRED, exit 3); aegisctl recover restores the candidate's pre-update backup and key ring pairing and invalidates sessions before serving; sign-in (over IPv6 when dual stack) works afterwards; an update back to the product release is refused by the migration gate and the candidate keeps serving
+--- [2026-12-26T06:11:31Z] $ cu update fidbroken
+[aegisctl 2026-12-26T06:11:31Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:31Z] WARNING: release fidbroken is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:32Z] update preflight: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+[aegisctl 2026-12-26T06:11:32Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: stopping-writers
+ Container lt88identu-app-1 Stopping 
+ Container lt88identu-app-1 Stopped 
+[aegisctl 2026-12-26T06:11:33Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: capturing
+[aegisctl 2026-12-26T06:11:35Z] key ring paired with the capture: keys 9c7cbe4debed37cd, active 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:11:35Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: captured
+[aegisctl 2026-12-26T06:11:35Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: migrating
+ Container lt88identu-db-1 Recreate 
+ Container lt88identu-db-1 Recreated 
+ Container lt88identu-db-1 Starting 
+ Container lt88identu-db-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-migrate-run-4a10a06f0fa4 Creating 
+ Container lt88identu-migrate-run-4a10a06f0fa4 Created 
+migration lock acquired
+Operations to perform:
+  Target specific migration: 0001_initial, from fx_idnext
+Running migrations:
+  Applying fx_idnext.0001_initial... OK
+integrity recorded fx_idnext.0001_initial c54f7bf04fa8
+Operations to perform:
+  Target specific migration: 0001_partial, from fx_idbreak
+Running migrations:
+  Applying fx_idbreak.0001_partial...migration lock released
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.DivisionByZero: division by zero
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/app/manage.py", line 19, in <module>
+    main()
+    ~~~~^^
+  File "/app/manage.py", line 15, in main
+    execute_from_command_line(sys.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 443, in execute_from_command_line
+    utility.execute()
+    ~~~~~~~~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 437, in execute
+    self.fetch_command(subcommand).run_from_argv(self.argv)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 422, in run_from_argv
+    self.execute(*args, **cmd_options)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 48, in handle
+    self._migrate(cur, runtime)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/app/src/aegis/ops/management/commands/migrate_locked.py", line 85, in _migrate
+    call_command(
+    ~~~~~~~~~~~~^
+        "migrate", migration.app_label, migration.name, interactive=False, verbosity=1
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/__init__.py", line 195, in call_command
+    return command.execute(*args, **defaults)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 466, in execute
+    output = self.handle(*args, **options)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/base.py", line 113, in wrapper
+    res = handle_func(*args, **kwargs)
+  File "/opt/venv/lib/python3.14/site-packages/django/core/management/commands/migrate.py", line 355, in handle
+    post_migrate_state = executor.migrate(
+        targets,
+    ...<3 lines>...
+        fake_initial=fake_initial,
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 137, in migrate
+    state = self._migrate_all_forwards(
+        state, plan, full_plan, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 169, in _migrate_all_forwards
+    state = self.apply_migration(
+        state, migration, fake=fake, fake_initial=fake_initial
+    )
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/executor.py", line 257, in apply_migration
+    state = migration.apply(state, schema_editor)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/migration.py", line 132, in apply
+    operation.database_forwards(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.app_label, schema_editor, old_state, project_state
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 112, in database_forwards
+    self._run_sql(schema_editor, self.sql)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/migrations/operations/special.py", line 139, in _run_sql
+    schema_editor.execute(statement, params=None)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/postgresql/schema.py", line 45, in execute
+    return super().execute(sql, params)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/base/schema.py", line 211, in execute
+    cursor.execute(sql, params)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 79, in execute
+    return self._execute_with_wrappers(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        sql, params, many=False, executor=self._execute
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 92, in _execute_with_wrappers
+    return executor(sql, params, many, context)
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 100, in _execute
+    with self.db.wrap_database_errors:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/django/db/utils.py", line 94, in __exit__
+    raise dj_exc_value.with_traceback(traceback) from exc_value
+  File "/opt/venv/lib/python3.14/site-packages/django/db/backends/utils.py", line 103, in _execute
+    return self.cursor.execute(sql)
+           ~~~~~~~~~~~~~~~~~~~^^^^^
+  File "/opt/venv/lib/python3.14/site-packages/psycopg/cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+django.db.utils.DataError: division by zero
+
+[aegisctl 2026-12-26T06:11:40Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-26T06:11:40Z] stopping leftover proxy container 21171e8bc9df
+[aegisctl 2026-12-26T06:11:40Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: gate
+[aegisctl 2026-12-26T06:11:40Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:41Z] WARNING: release fidbroken is a development build (test artifact)
+{
+ "action": "keep all releases stopped; restore the verified backup into a new database and pass the recovery gate before cutover",
+ "applied_since_record": [
+  "fx_idnext.0001_initial"
+ ],
+ "decision": "RESTORE_REQUIRED",
+ "mode": "update",
+ "previous_release": "candidate",
+ "reasons": [
+  "non-atomic migrations may have left side effects: ['fx_idbreak.0001_partial']"
+ ],
+ "release": "fidbroken",
+ "target_pending": [
+  "fx_idbreak.0001_partial"
+ ],
+ "update_id": "394082f8-2fb5-4d22-9e18-6fa2ba305fac"
+}
+[aegisctl 2026-12-26T06:11:43Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: restore-required
+[aegisctl 2026-12-26T06:11:43Z] restore required: all releases stay stopped; run `aegisctl recover`
+--- exit=3 expected==3 ok
+--- [2026-12-26T06:11:43Z] $ cu recover
+[aegisctl 2026-12-26T06:11:43Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:43Z] WARNING: release fidbroken is a development build (test artifact)
+ Container lt88identu-db-1 Recreate 
+ Container lt88identu-db-1 Recreated 
+ Container lt88identu-db-1 Starting 
+ Container lt88identu-db-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:11:47Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: restoring
+[aegisctl 2026-12-26T06:11:48Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: recovery-gate
+{
+ "action": "cut over to aegis_r394082f8 and start release candidate",
+ "database": "aegis_r394082f8",
+ "decision": "RESTORED_VERIFIED",
+ "mode": "recovery",
+ "reasons": [],
+ "release": "candidate",
+ "update_id": "394082f8-2fb5-4d22-9e18-6fa2ba305fac"
+}
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:11:52Z] session invalidation required (restore) in aegis_r394082f8, with release candidate, before anything is selected or started
+[aegisctl 2026-12-26T06:11:54Z] sessions invalidated: registry=1, pending=1, digest=1, legacy=0
+[aegisctl 2026-12-26T06:11:54Z] session invalidation complete in aegis_r394082f8 (restore); every user signs in again
+[aegisctl 2026-12-26T06:11:56Z] ring check: keyring: usable
+[aegisctl 2026-12-26T06:11:56Z] ring check: needed: 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:11:56Z] ring check: keys: 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:11:56Z] ring check: active: 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:11:56Z] ring check: devices: 1 opened 1
+[aegisctl 2026-12-26T06:11:56Z] recovery gate verified aegis_r394082f8; cutting over. aegis is kept for analysis.
+[aegisctl 2026-12-26T06:11:56Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: finalizing
+[aegisctl 2026-12-26T06:11:56Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:11:57Z] WARNING: release fidbroken is a development build (test artifact)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:11:59Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-app-1 Recreate 
+ Container lt88identu-app-1 Recreated 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Starting 
+ Container lt88identu-proxy-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+[aegisctl 2026-12-26T06:12:04Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-26T06:12:04Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac: closed
+[aegisctl 2026-12-26T06:12:04Z] update 394082f8-2fb5-4d22-9e18-6fa2ba305fac finalized: restored; release candidate on database aegis_r394082f8 running
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:04Z] $ cu identity keyring-check
+[aegisctl 2026-12-26T06:12:04Z] layout: identity root 0700
+[aegisctl 2026-12-26T06:12:04Z] layout: identity/store root 0700
+[aegisctl 2026-12-26T06:12:04Z] live ring: keys 9c7cbe4debed37cd, active 9c7cbe4debed37cd (single)
+[aegisctl 2026-12-26T06:12:04Z] custody record: established, key 9c7cbe4debed37cd, by init
+[aegisctl 2026-12-26T06:12:04Z] evidence 394082f8-2fb5-4d22-9e18-6fa2ba305fac: paired ring intact, keys 9c7cbe4debed37cd, active 9c7cbe4debed37cd, equals live ring: yes
+[aegisctl 2026-12-26T06:12:04Z] evidence 5b60f41a-ef67-4a28-a813-85e4528c3b93: identity-free at capture
+[aegisctl 2026-12-26T06:12:04Z] evidence a2384f35-77fd-443f-bf4f-9fd6220a42b6: identity-free at capture
+[aegisctl 2026-12-26T06:12:04Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:12:06Z] database check: keyring: usable
+[aegisctl 2026-12-26T06:12:06Z] database check: needed: 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:12:06Z] database check: keys: 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:12:06Z] database check: active: 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:12:06Z] database check: devices: 1 opened 1
+[aegisctl 2026-12-26T06:12:06Z] keyring-check: usable
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:06Z] $ cu status
+{
+ "home": "/tmp/lt/w100u/home-identu",
+ "current": {
+  "release": "candidate",
+  "db": "aegis_r394082f8"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:06Z] $ public_identity_keys 8467 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:06Z] $ u_admission_day
+admission windows moved back one day: budgets 1, counters 2
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:06Z] $ ubrowser allowed 127.0.0.1
+PASS [allowed] runner is not root
+PASS [allowed] runner has no capabilities and no_new_privs
+PASS [allowed] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+PASS [allowed] allowed source (browser connects to 127.0.0.1): the page shows "signed in: UI Candidate Administrator"
+PASS [allowed] sign-in admitted over 127.0.0.1
+PASS [allowed] allowed over 127.0.0.1: deleteSession 204 clears the session cookie
+PASS [allowed] allowed over 127.0.0.1: replayed pre-sign-out cookie: the page shows "signed out"
+PASS [allowed] allowed over 127.0.0.1: the revoked session cookie gets 401 with the AEGIS-Session challenge
+[allowed] 8/8 identity interface browser checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:08Z] $ cu update 0.1.0.dev0
+[aegisctl 2026-12-26T06:12:08Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:12:08Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+[aegisctl 2026-12-26T06:12:09Z] update preflight: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+[aegisctl 2026-12-26T06:12:09Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: stopping-writers
+ Container lt88identu-app-1 Stopping 
+ Container lt88identu-app-1 Stopped 
+[aegisctl 2026-12-26T06:12:10Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: capturing
+[aegisctl 2026-12-26T06:12:12Z] key ring paired with the capture: keys 9c7cbe4debed37cd, active 9c7cbe4debed37cd
+[aegisctl 2026-12-26T06:12:12Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: captured
+[aegisctl 2026-12-26T06:12:12Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: migrating
+ Container lt88identu-db-1 Recreate 
+ Container lt88identu-db-1 Recreated 
+ Container lt88identu-db-1 Starting 
+ Container lt88identu-db-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-migrate-run-baddf113141a Creating 
+ Container lt88identu-migrate-run-baddf113141a Created 
+migration lock acquired
+migration lock released
+CommandError: refusing to migrate: applied migrations without a matching integrity record: ['auth.0001_initial', 'auth.0002_alter_permission_name_max_length', 'auth.0003_alter_user_email_max_length', 'auth.0004_alter_user_username_opts', 'auth.0005_alter_user_last_login_null', 'auth.0006_require_contenttypes_0002', 'auth.0007_alter_validators_add_error_messages', 'auth.0008_alter_user_username_max_length', 'auth.0009_alter_user_last_name_max_length', 'auth.0010_alter_group_name_max_length', 'auth.0011_update_proxy_permissions', 'auth.0012_alter_user_first_name_max_length', 'contenttypes.0001_initial', 'contenttypes.0002_remove_content_type_name', 'identity.0001_initial', 'identity.0002_sessions_mfa_admission', 'identity.0003_host_recovery_events', 'identity.0004_keyring_reset_events', 'identity.0005_digest_session_store', 'sessions.0001_initial']
+
+[aegisctl 2026-12-26T06:12:17Z] migration job failed (exit 1); running the release gate
+[aegisctl 2026-12-26T06:12:17Z] stopping leftover proxy container 21171e8bc9df
+[aegisctl 2026-12-26T06:12:17Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: gate
+[aegisctl 2026-12-26T06:12:17Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:12:18Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+{
+ "action": "previous release candidate may start; retry later with a corrected release",
+ "applied_since_record": [],
+ "decision": "PREVIOUS_EXACT",
+ "mode": "update",
+ "previous_release": "candidate",
+ "reasons": [],
+ "release": "0.1.0.dev0",
+ "target_pending": [],
+ "update_id": "c2c2ca7d-bac7-4614-9c62-3338f1f8586b"
+}
+[aegisctl 2026-12-26T06:12:20Z] allow decision: restarting previous release candidate
+[aegisctl 2026-12-26T06:12:20Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: finalizing
+[aegisctl 2026-12-26T06:12:20Z] WARNING: release candidate is a development build (test artifact)
+[aegisctl 2026-12-26T06:12:20Z] WARNING: release 0.1.0.dev0 is a development build (test artifact)
+ Container lt88identu-db-1 Recreate 
+ Container lt88identu-db-1 Recreated 
+ Container lt88identu-db-1 Starting 
+ Container lt88identu-db-1 Started 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+[aegisctl 2026-12-26T06:12:25Z] start: effective edge plan verified (Caddy at 10.174.127.2; client trust none)
+ Container lt88identu-db-1 Running 
+ Container lt88identu-proxy-init-1 Starting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-app-1 Starting 
+ Container lt88identu-proxy-init-1 Started 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-app-1 Started 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-app-1 Healthy 
+ Container lt88identu-proxy-1 Starting 
+ Container lt88identu-proxy-1 Started 
+ Container lt88identu-proxy-1 Waiting 
+ Container lt88identu-db-1 Waiting 
+ Container lt88identu-app-1 Waiting 
+ Container lt88identu-proxy-init-1 Waiting 
+ Container lt88identu-proxy-init-1 Exited 
+ Container lt88identu-db-1 Healthy 
+ Container lt88identu-proxy-1 Healthy 
+ Container lt88identu-app-1 Healthy 
+[aegisctl 2026-12-26T06:12:30Z] live edge network and proxy address equal the plan
+[aegisctl 2026-12-26T06:12:30Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b: closed
+[aegisctl 2026-12-26T06:12:30Z] update c2c2ca7d-bac7-4614-9c62-3338f1f8586b finalized: previous-allowed; release candidate on database aegis_r394082f8 running
+--- exit=2 expected=!0 ok
+--- [2026-12-26T06:12:30Z] $ cu status
+{
+ "home": "/tmp/lt/w100u/home-identu",
+ "current": {
+  "release": "candidate",
+  "db": "aegis_r394082f8"
+ },
+ "journal": null
+}
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:30Z] $ public_identity_keys 8467 available
+public readiness identity member: {"admin_source_policy": "unset", "proxy_mode": "integrated", "proxy_peer": "configured", "reason": null, "state": "available"}
+PASS: no peer addresses and no unexpected-peer counter through the proxy
+--- exit=0 expected==0 ok
+# (U8) Throttling last (an unknown account): 429 with Retry-After, the wait shown as a translated, announced message
+--- [2026-12-26T06:12:30Z] $ ubrowser throttle
+PASS [throttle] runner is not root
+PASS [throttle] runner has no capabilities and no_new_privs
+PASS [throttle] runner cannot reach the Docker daemon socket
+browser 158.0.8127.88
+[throttle] throttled after 11 attempt(s): ["POST /api/v1/session 429 too-many-attempts"]
+PASS [throttle] the server throttles repeated attempts (429 with a numeric Retry-After)
+PASS [throttle] throttled: alert "Too many attempts. Try again in about 3 minutes." announced and focused
+PASS [throttle] throttled sign-in: accessible (lang en, one h1, 2 labelled input(s), 1 named button(s), invalid fields described)
+[throttle] 6/6 identity interface browser checks passed
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:33Z] $ bash -c for i in $(seq 30); do pgrep -u 'nobody' >/dev/null || { echo "no process of nobody after $i check(s)"; exit 0; }; sleep 0.5; done; pgrep -u 'nobody' -l; exit 1
+no process of nobody after 4 check(s)
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:35Z] $ canary_scan /tmp/lt/w100u/home-identu lt88identu /tmp/lt/w100u/scratch/identity-state-ui
+39 canaries {'setup-token': 2, 'totp-secret': 2, 'password': 1, 'session-key': 14, 'recovery-code': 20} in 47 files
+negative control (synthetic value in control.txt) detected: True
+hits (file, kind): count: none
+session keys of this run whose SHA-256 is in the database dump (registry or digest store): 0
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:35Z] $ find /tmp/aegis-browser-ui.13DIGI -mindepth 1 -delete
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:35Z] $ rmdir /tmp/aegis-browser-ui.13DIGI
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:35Z] $ DU --profile jobs down -v --remove-orphans
+ Container lt88identu-proxy-1 Stopping 
+ Container lt88identu-proxy-1 Stopped 
+ Container lt88identu-proxy-1 Removing 
+ Container lt88identu-proxy-1 Removed 
+ Container lt88identu-app-1 Stopping 
+ Container lt88identu-proxy-init-1 Stopping 
+ Container lt88identu-proxy-init-1 Stopped 
+ Container lt88identu-proxy-init-1 Removing 
+ Container lt88identu-proxy-init-1 Removed 
+ Container lt88identu-app-1 Stopped 
+ Container lt88identu-app-1 Removing 
+ Container lt88identu-app-1 Removed 
+ Container lt88identu-db-1 Stopping 
+ Container lt88identu-db-1 Stopped 
+ Container lt88identu-db-1 Removing 
+ Container lt88identu-db-1 Removed 
+ Volume lt88identu_dbdata Removing 
+ Volume lt88identu_caddyconfig Removing 
+ Volume lt88identu_caddydata Removing 
+ Volume lt88identu_caddyconfig Removed 
+ Volume lt88identu_dbdata Removed 
+ Volume lt88identu_caddydata Removed 
+--- exit=0 expected==0 ok
+--- [2026-12-26T06:12:36Z] $ net_rm /tmp/lt/w100u/home-identu
+672c562ca7817fd25799e2b2aae1ea7cc44201dea834842d8abb5d3d841793b9
+d722ac4a884bf500ecfd1f83678c63e03141f98675e8250e3f9a246d287e5b8e
+174443fda02dd50308f30b82cbe8d6c0d9236489abd2d6267353fcb8cde4a892
+--- exit=0 expected==0 ok

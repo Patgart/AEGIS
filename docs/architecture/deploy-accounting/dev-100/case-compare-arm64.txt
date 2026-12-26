@@ -1,0 +1,111 @@
+# deploy_cases.py compare: DEV-098 monolith job 160253656813 (0c55722) vs c30b38a groups 160379301260/401/293 (arm64). Generated; see dev-100.md.
+ubuntu-24.04-arm core 00-environment: monolith 13, group 13, identical
+ubuntu-24.04-arm core 10-build: monolith 22, group 22, identical
+ubuntu-24.04-arm core 15-release-verification: monolith 95, group 95, identical
+ubuntu-24.04-arm core 20-install: monolith 18, group 18, identical
+ubuntu-24.04-arm core 25-upgrade: monolith 20, group 20, identical
+ubuntu-24.04-arm core 30-database-principals: monolith 16, group 16, identical
+ubuntu-24.04-arm core 35-containers-and-network: monolith 17, group 17, identical
+ubuntu-24.04-arm core 37-api-preview: monolith 100, group 100, identical
+ubuntu-24.04-arm core 38-packaged-preview: monolith 129, group 129, identical
+ubuntu-24.04-arm core 40-serialization-and-interruption: monolith 33, group 33, identical
+ubuntu-24.04-arm core 45-capture-refusal: monolith 7, group 7, identical
+ubuntu-24.04-arm core 50-atomic-failure: monolith 23, group 23, identical
+ubuntu-24.04-arm core 55-partial-and-resume: monolith 30, group 30, identical
+ubuntu-24.04-arm core 60-evidence-binding: monolith 11, group 11, identical
+ubuntu-24.04-arm core 65-non-atomic-failure-and-recovery: monolith 56, group 56, identical
+ubuntu-24.04-arm core 66-cross-image-restore: monolith 18, group 18, identical
+ubuntu-24.04-arm core 68-database-pin-finalization: monolith 22, group 22, identical
+ubuntu-24.04-arm core 69-resolve-preflight: monolith 27, group 27, identical
+ubuntu-24.04-arm core 70-relay-mode: monolith 31, group 31, identical
+ubuntu-24.04-arm core 75-internal-ca: monolith 5, group 5, identical
+ubuntu-24.04-arm core 80-acme-local-ca: monolith 18, group 18, identical
+ubuntu-24.04-arm core 85-ipv6: monolith 34, group 34, identical
+ubuntu-24.04-arm core 86-identity-proxy-peer: monolith 2, group 2, identical
+ubuntu-24.04-arm core 95-clean-host-official-images: monolith 60, group 60, 2 differences
+    95-clean-host-official-images: missing 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx; d
+    95-clean-host-official-images: unexpected 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx Pi
+ubuntu-24.04-arm core 99-teardown: monolith 9, group 9, 2 differences
+    99-teardown: missing 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx; d
+    99-teardown: unexpected 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx Pi
+ubuntu-24.04-arm identity 00-environment: monolith 13, group 13, identical
+ubuntu-24.04-arm identity 10-build: monolith 22, group 22, identical
+ubuntu-24.04-arm identity 15-release-verification: monolith 95, group 95, identical
+ubuntu-24.04-arm identity 20-install: monolith 18, group 18, identical
+ubuntu-24.04-arm identity 87-edge-integration: monolith 332, group 332, identical
+ubuntu-24.04-arm identity 88-identity-integration: monolith 339, group 411, 60 differences
+    88-identity-integration: missing 1 x [ok] docker rm -f Pidentr-idc-host Pidentr-operator-proxy Pidentv-idc-v Pidentw-idc-w
+    88-identity-integration: unexpected 1 x [ok] docker rm -f Pidentr-idc-host Pidentr-operator-proxy Pidentv-idc-v Pidentw-idc-w Pidenty-idc-y
+    88-identity-integration: unexpected 1 x [ok] id_ring R/deploy-work/home-identy
+    88-identity-integration: unexpected 1 x [ok] cy release-add R/deploy-work/releases/fidnext
+    88-identity-integration: unexpected 1 x [ok] cy recover
+    88-identity-integration: unexpected 2 x [ok] y_evidence_keep
+    88-identity-integration: unexpected 1 x [ok] public_identity_keys N available
+    88-identity-integration: unexpected 1 x [ok] expect_in_log session invalidation: not needed \(ordinary update; the session store is unchanged and
+    88-identity-integration: unexpected 1 x [ok] iyc sign-in --jar y-b
+    88-identity-integration: unexpected 1 x [ok] iyc sign-in --jar y-a
+    88-identity-integration: unexpected 1 x [ok] cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s
+    88-identity-integration: unexpected 2 x [ok] expect_in_log STOP_UNVERIFIED: database .* is not bound to update .*; nothing was invalidated
+    88-identity-integration: unexpected 1 x [ok] cy update fidbroken
+    88-identity-integration: unexpected 1 x [ok] y_paused sessions-before-check y_unbind_recovery recover
+    88-identity-integration: unexpected 1 x [ok] cy release-add R/deploy-work/releases/fidentity
+    88-identity-integration: unexpected 3 x [ok] iyc probe --jar y-a --expect N --n N
+    88-identity-integration: unexpected 1 x [ok] y_browser y-old sign-in
+    88-identity-integration: unexpected 1 x [ok] rmdir T
+    88-identity-integration: unexpected 1 x [ok] y_paused sessions-before-check y_hide_digest recover
+    88-identity-integration: unexpected 1 x [ok] id_issue DY R/deploy-work/scratch/identity-state-refusal
+    88-identity-integration: unexpected 1 x [ok] iyc probe --jar y-b --expect N --n N
+    88-identity-integration: unexpected 1 x [ok] y_paused sessions-before-check y_unbind_marker update fidnext
+    88-identity-integration: unexpected 3 x [ok] w_step_is R/deploy-work/home-identy migrating
+    88-identity-integration: unexpected 1 x [ok] uid_exclusive
+    88-identity-integration: unexpected 1 x [ok] y_browser y-new sign-in
+    88-identity-integration: unexpected 1 x [ok] same_value current release fidnext fidnext
+    88-identity-integration: unexpected 1 x [ok] DY --profile jobs down -v --remove-orphans
+    88-identity-integration: unexpected 2 x [ok] y_evidence_same
+    88-identity-integration: unexpected 1 x [ok] expect_in_log STOP_UNVERIFIED: .* lacks the session tables \['identity_digestsession'\] its evidence
+    88-identity-integration: unexpected 1 x [ok] same_value current release fidentity fidentity
+    88-identity-integration: unexpected 1 x [ok] cy release-add R/deploy-work/releases/fidbroken
+    88-identity-integration: unexpected 1 x [ok] bash -c s=$(sha256sum < '/opt/aegis-test-browser/CHS/chrome-headless-shell' | cut -d' ' -f1); echo "
+    88-identity-integration: unexpected 1 x [ok] expect_in_log STOP_UNVERIFIED: .* lacks the session tables \['identity_pendingsecondfactor'\] its ev
+    88-identity-integration: unexpected 1 x [ok] bash -c u=$(id -u 'aegis-browser'); g=$(id -nG 'aegis-browser'); echo "aegis-browser uid=$u groups=$
+    88-identity-integration: unexpected 1 x [ok] idc_start Pidenty y Pidenty_ingress R/deploy-work/scratch/identity-state-refusal
+    88-identity-integration: unexpected 1 x [ok] iyc setup-single
+    88-identity-integration: unexpected 1 x [ok] y_paused sessions-before-check y_plant_row update fidentity
+    88-identity-integration: unexpected 1 x [ok] y_rebind_marker
+    88-identity-integration: unexpected 1 x [ok] canary_scan R/deploy-work/home-identy Pidenty R/deploy-work/scratch/identity-state-refusal
+    88-identity-integration: unexpected 2 x [ok] y_browser y-old check N
+    88-identity-integration: unexpected 1 x [ok] cat /opt/aegis-test-browser/manifest.txt
+    88-identity-integration: unexpected 1 x [ok] y_browser y-new check N
+    88-identity-integration: unexpected 1 x [ok] ybrowser find T -mindepth N -delete
+    88-identity-integration: unexpected 1 x [ok] y_show identity_pendingsecondfactor
+    88-identity-integration: unexpected 1 x [ok] expect_in_log STOP_UNVERIFIED: the record shows no identity at capture, but .* holds session rows; n
+    88-identity-integration: unexpected 1 x [ok] expect_in_log session invalidation: not needed \(identity-free at capture; no session rows now\)
+    88-identity-integration: unexpected 1 x [ok] net_rm R/deploy-work/home-identy
+    88-identity-integration: unexpected 1 x [ok] y_paused sessions-before-check y_hide_pending resolve
+    88-identity-integration: unexpected 1 x [ok] cy release-add R/deploy-work/releases/N.N.N.dev0
+    88-identity-integration: unexpected 5 x [ok] w_not_serving Pidenty N
+    88-identity-integration: unexpected 1 x [ok] bash -c find '/opt/aegis-test-browser' ! -type l \( -perm -o+w -o -perm -g+w -o ! -user root \) -pri
+    88-identity-integration: unexpected 1 x [ok] y_clear_row
+    88-identity-integration: unexpected 1 x [ok] expect_in_log session invalidation complete in .* \(restore\); every user signs in again
+    88-identity-integration: unexpected 1 x [ok] cy install N.N.N.dev0
+    88-identity-integration: unexpected 2 x [ok] w_step_is R/deploy-work/home-identy recovery-refused refused databases: N
+    88-identity-integration: unexpected 2 x [ok] cy resolve
+    88-identity-integration: unexpected 1 x [ok] same_value current release N.N.N.dev0 N.N.N.dev0
+    88-identity-integration: unexpected 3 x [ok] w_step_is R/deploy-work/home-identy none
+    88-identity-integration: unexpected result 3 x 5/5 browser session checks passed
+    88-identity-integration: unexpected result 2 x 9/9 browser session checks passed
+ubuntu-24.04-arm identity 99-teardown: monolith 9, group 9, 4 differences
+    99-teardown: missing 1 x [ok] D fpartialfix aegis_rX_1 --profile jobs down -v --remove-orphans
+    99-teardown: missing 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx; d
+    99-teardown: unexpected 1 x [ok] D N.N.N.dev0 aegis --profile jobs down -v --remove-orphans
+    99-teardown: unexpected 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx Pi
+ubuntu-24.04-arm scan 00-environment: monolith 13, group 13, identical
+ubuntu-24.04-arm scan 10-build: monolith 22, group 22, identical
+ubuntu-24.04-arm scan 15-release-verification: monolith 95, group 95, identical
+ubuntu-24.04-arm scan 20-install: monolith 18, group 18, identical
+ubuntu-24.04-arm scan 90-sbom-and-scan: monolith 108, group 108, identical
+ubuntu-24.04-arm scan 99-teardown: monolith 9, group 9, 4 differences
+    99-teardown: missing 1 x [ok] D fpartialfix aegis_rX_1 --profile jobs down -v --remove-orphans
+    99-teardown: missing 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx; d
+    99-teardown: unexpected 1 x [ok] D N.N.N.dev0 aegis --profile jobs down -v --remove-orphans
+    99-teardown: unexpected 1 x [info] bash -c for p in Pedge Pedgex Pedgez Pedgeo Pedgep Pedgeq Pidenti Pidentr Pidentv Pidentw Pidentx Pi

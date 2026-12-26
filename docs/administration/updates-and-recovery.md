@@ -113,9 +113,10 @@ The failed database is not dropped. Drop it manually once you no longer need it 
 
 ## 4a. Sign-in sessions after an update or a recovery (DEC-075 P-2/P-3, DEC-076)
 
-Status: implemented for PO review in COORD-20261225-DEV-098; exercised only with the test-only
-identity fixture releases (suite section 88 W and X). The product release has no identity yet, so
-for it this step always reports "not needed".
+Status: implemented for PO review in COORD-20261225-DEV-098, corrected under PO-013 (F-099);
+exercised with the test-only identity fixture releases (suite section 88 W, X and Y) and, since DEC-085 (DEV-103), with the
+standard product release, which carries identity through `identity.0005` (section 88 I, R, U, F and G). For the
+pre-integration product release (no identity) this step always reports "not needed".
 
 A restored database contains the sign-in sessions that were valid when the backup was taken, and
 the change to the digest-keyed session store (identity migration `identity.0005`) leaves sessions in
@@ -131,7 +132,7 @@ at capture (`state.applied`, bound by the record digest) and the selected releas
 | Situation | Evidence | Action |
 |---|---|---|
 | Installation without identity (no `identity.*` or `sessions.*` migration at capture) | record | Not needed; if session rows exist anyway, stop (exit 4): contradictory evidence. |
-| Ordinary update of an identity release (`identity.0005` already applied at capture) | record | Not needed; sessions are kept. |
+| Ordinary update of an identity release (`identity.0005` already applied at capture) | record + target manifest | Not needed; sessions are kept. Every session table the evidence requires must still exist (F-099), otherwise stop (exit 4). |
 | Store transition: identity at capture without `identity.0005`, target manifest has it | record + target manifest | Invalidate with the **target** release, after its migrations completed. |
 | Identity release at capture, target without `identity.0005` | record + target manifest | Not needed; sessions kept (no store change). |
 | Recovery (`aegisctl recover`) of a backup with identity | record | Invalidate in the **restored** database with the **previous** release, after the recovery gate. |
@@ -140,7 +141,8 @@ at capture (`state.applied`, bound by the record digest) and the selected releas
 **How it runs.** With every writer stopped (the same quiescence check as section 5) and the
 database container of the selected release running: (1) the database must be the update's own:
 its open marker (update) or its recovery attestation (recover) carries this update ID and record
-digest; (2) the session tables that the evidence requires must exist; (3) the selected release's
+digest; (2) no session rows where the record shows no identity, and every session table that the
+evidence requires exists (also when no invalidation is planned, F-099); (3) the selected release's
 image must contain the invalidation command (`identity.sessions`); (4) `python -m identity.sessions
 invalidate` runs as a one-off container of that release: one transaction, exclusive locks on the
 four session tables, at most 5 seconds of lock wait; (5) afterwards every session table must be
@@ -151,7 +153,7 @@ empty. Output: `sessions invalidated: registry=N, pending=N, digest=N, legacy=N`
 | Failure | Update path (`update`, `resolve`) | Recovery path (`recover`) | What to do |
 |---|---|---|---|
 | Database not bound to this update | exit 4 `STOP_UNVERIFIED`, journal unchanged (`migrating`) | exit 4, journal `recovery-refused`, attempt database kept | Investigate; do not select by hand. |
-| Required session table missing, or session rows where the record shows no identity | as above | as above | Investigate (contradictory evidence). |
+| Required session table missing (also on an ordinary update that keeps sessions), or session rows where the record shows no identity | as above; message `lacks the session tables [...] its evidence requires` or `holds session rows` | as above | Investigate (contradictory evidence). The journal and every earlier evidence file are kept; after the cause is removed, `aegisctl resolve` (update) or `aegisctl recover` (recovery, a fresh restore) retries. |
 | Selected release has no invalidation command | exit 4 `REFUSED`, journal unchanged | exit 4 `REFUSED`, `recovery-refused` | See "Unsupported rollback" below. |
 | Lock wait exceeded (another transaction holds a session table), command failure | exit 4 `STOP_UNVERIFIED`; the command reports `nothing was changed, retry` | exit 4, `recovery-refused` | End the competing work (`pg_stat_activity`), then `aegisctl resolve` (update) or `aegisctl recover` (recovery). |
 | Rows remain after the command | exit 4 `STOP_UNVERIFIED` | exit 4, `recovery-refused` | Investigate. |
@@ -170,6 +172,158 @@ then run the command it names (`aegisctl resolve` or `aegisctl recover`). 3. Aft
 (including the administrator) signs in again. 4. If an administrator cannot sign in (lost password
 or authenticator), use host recovery (`python -m identity.recover <user>` in the app container on
 a terminal; the `aegisctl identity recover` wrapper is not implemented yet).
+
+## 4b. Identity key ring custody (DEC-082; the product since DEC-085)
+
+Status: implemented and verified for releases whose signed bundle mounts the identity key ring:
+since DEC-085 (DEV-103) the standard product release (`0.1.0.dev1` and later) and the test
+fixtures. Not activated publicly. Design,
+trust boundaries and evidence: [custody.md](../architecture/wp-004-evidence/po001/custody.md).
+
+**Layout.** `AEGIS_HOME/identity/` (root 0700) holds `store/` (root 0700) with the live ring
+`store/keyring/` (UID 10001, 0700, one 32-byte `<id>.key` per key, 0600) and `retained/` (root
+0700). Only the app service sees the live ring, read-only. Update evidence keeps a root-only copy
+in `evidence/<update-id>/keyring/`. Do not change owners or modes by hand: every start refuses a
+ring that is not exactly as described, naming the condition.
+
+**Custody directories.** `identity/` and `identity/store/` must be real directories (not links),
+owned by root:root with mode 0700. Every identity command refuses (exit 5, or exit 4 during a
+recovery) when one of them is not, naming the directory, before it writes, changes an owner,
+mounts or starts anything; running services keep running. Put the directory back as described
+(no `chmod -R`, no link) and run the command again.
+
+**Create the ring once, explicitly.** On a new installation, before installing or updating to a
+release with identity: `aegisctl identity init`. It writes `state/identity-custody.json` (this
+installation's key ring record) and never replaces a ring. If it was interrupted, run it again:
+it completes its own initialisation or names what to inspect. It refuses after a loss: when the
+record says the ring was established, when there is no record but the installation has used
+identity (update evidence with identity, retained ring material, a selected release with
+identity), and on a record of another installation. After a loss, restore the ring paired with
+a backup (`aegisctl recover --restore-keyring`) or confirm the loss with
+`aegisctl identity keyring-reset`; both rewrite the record.
+
+**Check without changing anything.** `aegisctl identity keyring-check` (exit 0 usable, 3 not
+usable) reports the layout, the live ring's key ids, retained material by name, every paired
+evidence ring and whether the live database can use the live ring.
+
+**Updates.** With identity applied, the update pairs the live ring with its backup (record field
+`keyring`, evidence copy). An update refuses to start when the ring is not usable.
+
+**Recovery and the ring.**
+
+- `aegisctl recover` verifies the evidence ring against the record before anything changes;
+  damaged evidence stops it (exit 4). Restore the evidence directory from your own copy; never
+  edit it.
+- If the live ring is not the ring paired with the backup (lost, replaced, damaged), recover stops
+  (exit 4) and names both key sets. Decide:
+  - the live ring was damaged or replaced by mistake and the backup's ring is the right one: run
+    `aegisctl recover --restore-keyring`. The live ring is moved to
+    `identity/retained/superseded-<update-id>` (kept), the paired ring is restored from a verified
+    copy, and the restored database must open every sealed secret with it before it is selected.
+    Credentials revoked after the backup was taken come back with that backup (sessions do not:
+    every session is invalidated). Review the security events afterwards;
+  - otherwise investigate first: `aegisctl` never restores a ring by key id and never resets on its
+    own.
+- An interrupted `recover` (also during the ring restore) is finished by `aegisctl resolve`
+  (back to `restore-required`) and `aegisctl recover` again; the ring restore continues where it
+  stopped.
+- A record written before DEC-082 with identity applied has no paired ring: recover stops (exit 4).
+  Such records exist only on test installations; do not try to pair a ring by hand.
+
+**Confirmed loss: offline reset.** Only when no copy of the ring that opens the database exists
+(no matching evidence ring, no backup): on the host terminal run `aegisctl identity keyring-reset`.
+It stops the app and proxy, runs the ADR-034 D9 reset on that terminal (type the installation id
+it shows), and starts the services again. Every TOTP secret, recovery code and session is revoked;
+then re-enrol each account with `aegisctl identity recover <username>` (terminal only). A usable
+ring is never reset. If the reset is interrupted or ends with "run the command again", every
+service stays stopped and every start is refused until `aegisctl identity keyring-reset` (with the
+reference or `--declare-lost` it printed, if any) completes. The open reset is recorded in
+`state/identity-maintenance.json` for this installation, release, image and database; a record
+that names anything else (stale or foreign) is never resumed: the command refuses without
+changing anything, and you inspect the record before removing it. Rolling back a reset is not possible:
+the old ring is retired, and an older backup restores the older credentials only together with its
+own paired ring.
+
+**Retained material and disposal.** `store/.keyring.retired-*`, `store/.keyring.lost-*.xid`,
+`retained/superseded-*` and every `evidence/*/keyring` stay until you remove them. Before removing
+one, confirm with `keyring-check` that no backup or evidence you still keep needs that ring (a dump
+can only be used with the ring paired with it). Remove offline (services stopped) as root; nothing
+is removed automatically.
+
+**Conflicting operations.** All of these commands take the installation lock: a second command
+refuses while one runs. `keyring-reset` refuses during an open update; `init`, `start`, `update`
+and `recover` refuse while a reset is open.
+
+## 4c. First administrator and sign-in source policy (DEC-083; the product since DEC-085)
+
+Status: implemented and verified for the standard product release since DEC-085 (DEV-103; suite
+section 88: upgrade from the pre-integration product in installations I, R and U, fresh
+installation in F and G). Before DEC-085 the same steps were verified on the disposable DEC-083
+candidate. On a release without identity these commands refuse because no identity release is
+selected. Nothing here is activated publicly. Evidence:
+[dec085/README.md](../architecture/wp-004-evidence/dec085/README.md),
+[fresh-install.md](../architecture/wp-004-evidence/po003/fresh-install.md).
+
+**Updating to the first product release with identity (`0.1.0.dev1`, DEC-085).** The release
+mounts the key ring, so run `aegisctl identity init` once before `aegisctl update 0.1.0.dev1`;
+without it the update refuses before stopping anything (exit 5) and the installation keeps
+serving the previous release. An installation set up by an earlier aegisctl has no identity
+yet: `identity init` gives it one at this point (F-107), once, and refuses with no change when
+the installation shows earlier identity use or copied state. The update applies the 20 identity, account and session migrations
+(all expand-safe). Afterwards setup is open with no token: create the first administrator as
+below. Going back to `0.1.0.dev0` is refused by the migration gate (section 3); it needs the
+pre-update backup. A new installation of `0.1.0.dev1` follows the fresh-installation order
+below.
+
+**Fresh installation with an identity release (F-106).** Tested order on an empty host
+directory, with no earlier product install:
+
+1. `aegisctl init ...` and the certificate source, as for any installation (sections 1 and 2).
+2. `aegisctl release-add <identity release>`.
+3. `aegisctl identity init` (key ring custody, first use, section 4b). Without it
+   `aegisctl install` refuses (exit 5) before it creates a network, starts the database, runs a
+   migration or selects the release: nothing exists afterwards and init can still run. If init is
+   interrupted, run it again: it resumes its own record (`aegisctl identity keyring-check` then
+   verifies the ring); a second init after success refuses.
+4. `aegisctl install <identity release>`. If it is interrupted after the migrations and before the
+   release is selected, nothing is selected and `aegisctl start` refuses (not installed): run
+   `aegisctl install` again (the migrations are idempotent). If it is interrupted after the
+   release is selected, `aegisctl install` refuses (already installed): run `aegisctl start`.
+5. The first administrator, below. Setup is open with no token and no account; without a
+   session every identity read is `401` and protected routes are absent (`404`).
+
+**First administrator.** After `aegisctl install` or `aegisctl update` to an identity release,
+setup is open with no token.
+
+1. On the host, as root, in a terminal: `aegisctl identity setup-token [--ttl-hours 1..72]`
+   (default 24). The token is generated on the host and shown only on that terminal; the app
+   receives only its SHA-256. It is never logged, written to a file or passed as an argument. A
+   second run replaces the previous token (the old one stops working).
+2. Open `https://<site>/setup` in a browser and enter the token, then the administrator's name,
+   password and authenticator code. Keep the recovery codes the page shows once.
+
+Refusals (nothing is issued): no terminal, an open update or key ring maintenance, no usable key
+ring, or the app not running (the message names the condition); setup already complete (exit 3:
+sign in, or use `aegisctl identity recover <username>` for lost access). A failure of the app
+command is exit 4, nothing changed.
+
+**Sign-in source policy (ADR-034 D8).** `aegisctl identity source-policy` shows the policy;
+`--set "<network> [<network> ...]"` replaces it; `--clear` removes it (every source may sign in).
+Networks are comma or space separated, at most 64, IPv4 or IPv6, host bits zero, never `/0`. The
+installer applies the app's own rule (they are tested to agree case by case) and refuses before
+writing anything; the app validates the rendered value again and refuses to start on any
+difference. The change takes effect on the next `aegisctl start` (the app is recreated). The
+address compared is the client address the app sees: in integrated mode the TCP peer of the proxy
+(for connections through a published port on the host, Docker's address on the ingress network,
+not the browser's own address), in relay mode the address the trusted relay appended. Identity
+requests from other sources get `403 source-not-allowed` before any credential is checked. `aegisctl init --admin-source-cidrs` sets it at initialisation.
+
+**Interruptions and limits.** An update to an identity release that is interrupted before its
+migrations ran is closed by `aegisctl resolve`, which restarts the previous release (exit 2; run
+the update again). `aegisctl recover` serves only an update whose gate decided `RESTORE_REQUIRED`;
+it restores the pre-update backup with its key ring pairing and signs every user out before
+anything is served. Going back from an identity release to a release without identity is refused
+by the migration gate; it needs the pre-update backup of that release.
 
 ## 5. Interrupted updates (`aegisctl resolve`)
 
@@ -237,6 +391,6 @@ start-up check refuses to serve, and the readiness endpoint reports `maintenance
 ## 6. Evidence retention
 
 `AEGIS_HOME/evidence/<update-id>/` keeps `record.json`, `record.sha256`, `backup.dump`,
-`gate-update-<n>.json` and `gate-recovery-<database>.json` (the gate decisions, when a gate ran) and the final journal. They contain the full database contents.
+`gate-update-<n>.json` and `gate-recovery-<database>.json` (the gate decisions, when a gate ran), the final journal and, with identity, `keyring/` (the paired key ring, section 4b). They contain the full database contents.
 Keep them as long as you might need to recover to that point, and protect them like the
 database itself; `aegisctl` never deletes them.

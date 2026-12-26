@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // TEST ONLY (COORD-20261217-PO-011, F-035): real-browser checks of the packaged preview, served by
 // the disposable candidate app behind the AEGIS Caddy proxy over HTTPS.
-// Usage: node browser-preview.mjs <https-origin> <connect-ip> <server-spki-sha256-base64> <shot-dir> <chrome-executable>
+// Usage: node browser-preview.mjs <https-origin> <connect-ip> <server-spki-sha256-base64> <shot-dir> <chrome-executable> [<sign-in-dir>]
+// DEC-085: the product shell is shown only with a session. With <sign-in-dir> (the suite's synthetic
+// administrator: account.json with username, password, TOTP secret and the last TOTP step used,
+// and the UI's en.json) the browser first signs in on the routed /sign-in page with password and
+// authenticator code, then runs the shell checks signed in.
 // Isolation (F-035): the suite starts this script under an unprivileged account (setpriv: own
 // UID/GID, no supplementary groups, empty capability bounding set, no_new_privs) that has no
 // Docker access; Chromium runs with its own sandbox enabled. The script checks all of that itself
@@ -9,6 +13,7 @@
 // TLS: Chromium resolves the site name to <connect-ip> and accepts exactly the synthetic server
 // key named by its SPKI hash (--ignore-certificate-errors-spki-list). Any other certificate is
 // still refused (checked first). Playwright comes from NODE_PATH (playwright-core).
+import { createHmac } from "node:crypto";
 import { connect } from "node:net";
 import { readFileSync, readdirSync, readlinkSync } from "node:fs";
 import path from "node:path";
@@ -19,13 +24,35 @@ let playwright;
 try { playwright = require("playwright-core"); } catch { playwright = require("playwright"); }
 const { chromium } = playwright;
 
-const [origin, connectIp, spki, shots, executable] = process.argv.slice(2);
+const [origin, connectIp, spki, shots, executable, signInDir] = process.argv.slice(2);
 if (!origin || !connectIp || !spki || !shots || !executable) throw new Error("usage: browser-preview.mjs <origin> <ip> <spki> <shots> <chrome>");
 const site = new URL(origin).hostname;
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
   "connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const KEY = "aegis.appearance.v1";
+
+// TOTP (RFC 6238, SHA-1, 6 digits, 30 s) for the synthetic administrator: never a step already used.
+const b32 = (t) => {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of t.replace(/=+$/, "")) bits += alphabet.indexOf(c).toString(2).padStart(5, "0");
+  return Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+};
+const hotp = (secret, counter) => {
+  const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(counter));
+  const d = createHmac("sha1", b32(secret)).update(buf).digest();
+  const o = d[d.length - 1] & 0x0f;
+  return String((d.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+};
+async function totpAfter(secret, last) {
+  for (;;) {
+    const now = Math.floor(Date.now() / 30000);
+    const step = Math.max((Date.now() % 30000) < 25000 ? now - 1 : now, (last ?? -1) + 1);
+    if (step <= now + 1) return hotp(secret, step);
+    await new Promise((r) => setTimeout(r, 30000 - (Date.now() % 30000) + 200));
+  }
+}
 
 const results = [];
 const check = (name, ok, detail = "") => {
@@ -97,10 +124,35 @@ try {
   page.on("console", (m) => { if (m.type() === "error" || /Content Security Policy/i.test(m.text())) problems.push(m.text()); });
   page.on("pageerror", (e) => problems.push(String(e)));
   page.on("request", (r) => { if (!r.url().startsWith(origin)) foreign.push(r.url()); });
+  // DEC-085: the identity shell checks the session on every page load before it shows the shell.
+  const settle = async () => { if (signInDir) await page.locator('[data-session="principal"]').waitFor({ timeout: 20000 }); };
+  const go = async (url) => { const r = await page.goto(url); await settle(); return r; };
 
   const first = await page.goto(`${origin}/`);
   check("HTTPS document loads with a valid pinned server key", first?.status() === 200 && first.url().startsWith("https://"));
   check("document carries the strict CSP", first?.headers()["content-security-policy"] === CSP);
+  if (signInDir) {
+    // DEC-085: signed out, the shell leads to /sign-in (setup is complete); sign in with the
+    // password and an authenticator code (RFC 6238, a step after the one setup used).
+    const account = JSON.parse(readFileSync(path.join(signInDir, "account.json"), "utf8"));
+    const S = JSON.parse(readFileSync(path.join(signInDir, "en.json"), "utf8")).identity.signIn;
+    await page.getByRole("heading", { level: 1, name: S.heading }).waitFor({ timeout: 20000 });
+    check("signed out, the shell leads to the sign-in page", new URL(page.url()).pathname === "/sign-in");
+    await page.getByLabel(S.username).fill(account.username);
+    await page.getByLabel(S.password).fill(account.password);
+    await page.getByRole("button", { name: S.continue }).click();
+    await page.getByLabel(S.totpCode).fill(await totpAfter(account.secret, account.last_step));
+    await page.getByRole("button", { name: S.signIn, exact: true }).click();
+    await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor({ timeout: 20000 });
+    check("signed in, the shell shows the overview", new URL(page.url()).pathname === "/");
+    // A fresh page load, as a returning user: the shell checks the session and shows the overview.
+    await go(`${origin}/`);
+    // Signed out, the shell's session check is answered 401 and the closed setup 404; Chromium
+    // reports those responses on the console. Nothing else may appear before the sign-in.
+    const expected = /^Failed to load resource: the server responded with a status of (401|404) \(.*\)$/;
+    check("before sign-in only the expected 401 and 404 responses reach the console", problems.every((m) => expected.test(m)), problems.join(" | "));
+    problems.length = 0;
+  }
   await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
   check("overview renders", true);
   const procs = sandboxReport();
@@ -136,7 +188,7 @@ try {
 
   // Accessibility smoke on each section: one h1, the landmarks, named controls.
   for (const p of ["/", "/domains", "/findings", "/reports", "/settings", "/no-such-section"]) {
-    const r = await page.goto(`${origin}${p}`);
+    const r = await go(`${origin}${p}`);
     const facts = await page.evaluate(() => ({
       h1: document.querySelectorAll("h1").length,
       main: document.querySelectorAll("main").length,
@@ -153,21 +205,21 @@ try {
   check("unknown section shows the shell's not-found page", (await page.locator("h1").textContent()) === "Page not found");
 
   // Appearance: dark, light and system choices persist across deep-link reloads.
-  await page.goto(`${origin}/settings`);
+  await go(`${origin}/settings`);
   await page.getByRole("radio", { name: "Dark" }).check();
   check("dark choice applied and stored", (await theme(page)) === "dark" && (await page.evaluate((k) => localStorage.getItem(k), KEY)) === "dark");
   await page.screenshot({ path: path.join(shots, "preview-settings-dark.png") });
-  await page.reload();
+  await page.reload(); await settle();
   await page.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
   check("deep link reload keeps dark", (await page.getByRole("radio", { name: "Dark" }).isChecked()) && (await theme(page)) === "dark");
   await page.getByRole("radio", { name: "Light" }).check();
-  await page.goto(`${origin}/reports`);
+  await go(`${origin}/reports`);
   check("light choice persists on another deep link", (await theme(page)) === "light");
-  await page.goto(`${origin}/settings`);
+  await go(`${origin}/settings`);
   await page.getByRole("radio", { name: "Use system setting" }).check();
   check("system choice removes the stored key", (await page.evaluate((k) => localStorage.getItem(k), KEY)) === null);
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.reload();
+  await page.reload(); await settle();
   check("system choice follows the OS after reload", (await theme(page)) === "dark");
   await page.emulateMedia({ colorScheme: "light" });
 
@@ -179,7 +231,7 @@ try {
   check("pre-paint script applies the stored theme before the app loads", (await theme(bare)) === "dark");
   await bare.close();
 
-  await page.goto(`${origin}/`);
+  await go(`${origin}/`);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.goBack();
   await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor();
@@ -203,7 +255,8 @@ try {
   check("no requests to other origins", foreign.length === 0, foreign.join(" "));
 
   // API and health paths opened as documents are not the shell.
-  for (const p of ["/api/v1/session", "/api/v1/jobs", "/api/v1/unknown", "/assets/index-Missing0.js"]) {
+  // (DEC-085: /api/v1/session is an operation of the product; signed in it answers JSON.)
+  for (const p of [...(signInDir ? [] : ["/api/v1/session"]), "/api/v1/jobs", "/api/v1/unknown", "/assets/index-Missing0.js"]) {
     const r = await page.goto(`${origin}${p}`);
     check(`${p} opened in the browser is a 404 problem, not the shell`,
       r?.status() === 404 && (r.headers()["content-type"] ?? "") === "application/problem+json");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAppearance } from "./appearance/useAppearance";
@@ -11,7 +11,11 @@ import { OverviewView } from "./views/OverviewView";
 import { PlannedView } from "./views/PlannedView";
 import { SettingsView } from "./views/SettingsView";
 
-export function App() {
+/**
+ * The shell. `sessionArea` (DEC-085: the identity shell's signed-in session bar) is placed in the
+ * header after the skip link, so the skip link stays the first focus stop.
+ */
+export function App({ sessionArea }: { sessionArea?: ReactNode } = {}) {
   const { t } = useTranslation();
   const { path } = useRouter();
   const appearance = useAppearance();
@@ -52,6 +56,7 @@ export function App() {
           <span className="brand-name">{t("app.name")}</span>
           <span className="brand-tagline">{t("app.tagline")}</span>
         </div>
+        {sessionArea}
         <button
           type="button"
           className="menu-button"

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Post-build checks on dist/: no inline script or style (strict CSP), no source maps, no
-// absolute origins, and every bundled third-party licence on the allow list.
+// Post-build checks on dist/ (or the directory given, e.g. the DEC-083 candidate build): no inline
+// script or style (strict CSP), no source maps, no absolute origins, and every bundled third-party
+// licence on the allow list.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
-const dist = path.resolve("dist");
+const dist = path.resolve(process.argv[2] ?? "dist");
 const ALLOWED_LICENCES = new Set(["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD"]);
 const failures = [];
 
