@@ -722,16 +722,158 @@ step w_step_is "$IXH" "recovery-refused refused databases: 2"
 step w_not_serving "$IXP" "$IXPORT"
 rm -f "$SCR/aegisctl-dev097"
 
+# --- PO-013 item 3 (F-099): refusals in aegisctl's session step on real PostgreSQL (installation Y) ---
+#   Y  integrated: home-identy, port 8465, edge 10.174.125.0/24: product -> fidentity (identity-free
+#      capture) -> fidnext (ordinary update) -> fidbroken (RESTORE_REQUIRED) and recover. aegisctl is
+#      paused at the fault point sessions-before-check (writers stopped, database reachable, nothing
+#      checked yet); the test then makes the evidence wrong in the database about to be selected:
+#      contradictory session rows, an unbound update or recovery record, a missing session table.
+#      Each attempt must stop before anything is selected or started, keep the journal and the
+#      evidence, and a retry after the cause is removed must finish. A real browser holds a session
+#      from before the restore: refused after it, while a fresh browser sign-in works.
+IYH="$WORK/home-identy"; IYP="${PROJECT}identy"; IYPORT=8465; IYS="$SCR/identity-state-refusal"
+cy(){ python3 "$WORK/bootstrap/aegisctl" --home "$IYH" "$@"; }
+DY(){ DC "$IYH" "$IYP" "$(cur_of "$IYH" release)" "$(cur_of "$IYH" db)" "$@"; }
+iyc(){ docker exec "$IYP-idc-y" python -I /c/client.py aegis.test 443 /c/ca.pem "$@" --state /state; }
+# y_sql <sql>: the newest installation database of Y (the one aegisctl is about to select)
+y_sql(){ docker exec "$IYP-db-1" psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "$(w_newest "$IYP")" -Atc "$1"; }
+# y_paused <point> <action> <aegisctl args...>: aegisctl (Y) paused at a fault point; <action>; resumed
+y_paused(){ local point=$1 action=$2 pid rc; shift 2
+  AEGIS_TEST_FAULT="stop:$point" python3 "$WORK/bootstrap/aegisctl" --home "$IYH" "$@" > "$SCR/y-paused.log" 2>&1 & pid=$!
+  for _ in $(seq 900); do grep -q "TEST FAULT: stop at $point" "$SCR/y-paused.log" && break; sleep 0.2; done
+  if ! grep -q "TEST FAULT: stop at $point" "$SCR/y-paused.log"; then kill -9 "$pid"; cat "$SCR/y-paused.log"; return 99; fi
+  echo "aegisctl paused at $point"; "$action"; kill -CONT "$pid"; wait "$pid"; rc=$?; cat "$SCR/y-paused.log"; return "$rc"; }
+# Wrong evidence, made while aegisctl is paused (each prints what it changed; counts and names only)
+y_plant_row(){ y_sql "insert into aegis.django_session (session_key, session_data, expire_date) values ('y' || md5(random()::text), 'synthetic', now() + interval '1 hour') returning 'planted one django_session row in ' || current_database()"; }
+y_clear_row(){ y_sql "with d as (delete from aegis.django_session returning 1) select 'removed ' || count(*) || ' django_session rows from ' || current_database() from d"; }
+y_unbind_marker(){ y_sql "select record_sha256 from aegis_ops.update_marker where outcome is null" > "$SCR/y-marker.sha256"
+  y_sql "update aegis_ops.update_marker set record_sha256 = repeat('0', 64) where outcome is null returning 'update marker of ' || current_database() || ' names another record'"; }
+y_rebind_marker(){ y_sql "update aegis_ops.update_marker set record_sha256 = '$(cat "$SCR/y-marker.sha256")' where outcome is null returning 'update marker restored in ' || current_database()"; }
+y_unbind_recovery(){ y_sql "update aegis_ops.recovery set record_sha256 = repeat('0', 64) returning 'recovery row of ' || current_database() || ' names another record'"; }
+y_hide(){ y_sql "alter table aegis.$1 rename to $1_hidden; select 'renamed aegis.$1 in ' || current_database()"; }
+y_show(){ y_sql "alter table aegis.$1_hidden rename to $1; select 'restored aegis.$1 in ' || current_database()"; }
+y_hide_pending(){ y_hide identity_pendingsecondfactor; }
+y_hide_digest(){ y_hide identity_digestsession; }
+# y_evidence_keep / y_evidence_same: every evidence file aegisctl kept before (record, digest, backup,
+# earlier gate results) is unchanged by a refusal; a refused attempt may only add its own gate result
+y_evidence_keep(){ find "$IYH/evidence" -type f -print0 | sort -z | xargs -0 sha256sum > "$SCR/y-evidence.sha256"
+  echo "evidence files kept: $(wc -l < "$SCR/y-evidence.sha256")"; }
+y_evidence_same(){ sha256sum --quiet -c "$SCR/y-evidence.sha256" && echo "all $(wc -l < "$SCR/y-evidence.sha256") earlier evidence files unchanged"; }
+# y_browser <state-name> sign-in | check <status>: browser-session.mjs under the browser account (F-035)
+y_browser(){ local name=$1; shift
+  if [ "$1" = sign-in ]; then
+    python3 - "$IYS/secrets.json" "$YBRUN/creds.json" <<'PY'
+import json, os, sys
+a = json.load(open(sys.argv[1]))["admin"]
+fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+os.write(fd, json.dumps({"username": "admin-synthetic", "password": a["password"], "secret": a["secret"], "last_step": a.get("last_step")}).encode()); os.close(fd)
+PY
+    chown "$BUSER:" "$YBRUN/creds.json"
+    ybrowser "$BROOT/node/bin/node" "$YBRUN/browser-session.mjs" "https://aegis.test:$IYPORT" 127.0.0.1 "$YSPKI" "$EXE" "$YBRUN/$name.json" sign-in "$YBRUN/creds.json"; local rc=$?
+    rm -f "$YBRUN/creds.json"
+    # the TOTP step the browser used: the suite's own client never uses it again (no replay)
+    [ -s "$YBRUN/$name.json.step" ] && python3 - "$IYS/secrets.json" "$(cat "$YBRUN/$name.json.step")" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1])); a = s["admin"]; a["last_step"] = max(int(sys.argv[2]), a.get("last_step") or 0)
+json.dump(s, open(sys.argv[1], "w"))
+PY
+    return $rc
+  fi
+  ybrowser "$BROOT/node/bin/node" "$YBRUN/browser-session.mjs" "https://aegis.test:$IYPORT" 127.0.0.1 "$YSPKI" "$EXE" "$YBRUN/$name.json" "$@"; }
+
+note "(Y1) PO-013 item 3 (F-099): fifth disposable integrated installation; product release, then fidentity. Paused before the session checks, a django_session row is planted in the update's database although the record shows no identity at capture: aegisctl stops (exit 4) before selecting, journal migrating, nothing serves. Row removed, resolve completes without invalidation"
+mkdir -p "$IYS"; chown 10001:10001 "$IYS"; chmod 0700 "$IYS"
+step cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IYPORT" --project "$IYP" --ipv4-edge 10.174.125.0/24
+cp "$SCR/server.pem" "$IYH/certs/cert.pem"; cp "$SCR/server.key" "$IYH/certs/key.pem"; chown 10002:10002 "$IYH/certs/key.pem"; chmod 0400 "$IYH/certs/key.pem"
+for r in "$PRODUCT" fidentity fidnext fidbroken; do step cy release-add "$REL/$r"; done
+step cy install "$PRODUCT"
+step id_ring "$IYH"
+step '=4' y_paused sessions-before-check y_plant_row update fidentity
+step expect_in_log 'STOP_UNVERIFIED: the record shows no identity at capture, but .* holds session rows; nothing was selected'
+step w_step_is "$IYH" migrating
+step same_value "current release" "$PRODUCT" "$(cur_of "$IYH" release)"
+step w_not_serving "$IYP" "$IYPORT"
+step y_clear_row
+step cy resolve
+step expect_in_log 'session invalidation: not needed \(identity-free at capture; no session rows now\)'
+step w_step_is "$IYH" none
+step same_value "current release" fidentity "$(cur_of "$IYH" release)"
+step public_identity_keys "$IYPORT" available
+step idc_start "$IYP" y "${IYP}_ingress" "$IYS"
+step id_issue DY "$IYS"
+step iyc setup-single
+step iyc sign-in --jar y-a
+step iyc probe --jar y-a --expect 200 --n 2
+if [ "${BSTATE:-unconfigured}" = run ]; then
+  YBRUN=$(mktemp -d /tmp/aegis-browser-session.XXXXXX); cp "$HERE/browser-session.mjs" "$YBRUN/"; chown -R "$BUSER:" "$YBRUN"; chmod 0700 "$YBRUN"
+  ybrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
+      --reset-env env HOME="$YBRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
+  YSPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+  note "(Y1b) Real browser (F-035 isolation): the administrator signs in in Chromium; its session works"
+  step y_browser y-old sign-in
+  step y_browser y-old check 200
+else
+  note "NOT RUN: real browser session checks of Y (no staged browser; see section 38)"
+fi
+
+note "(Y2) Ordinary update fidentity -> fidnext (same session store). Attempt 1: the update marker of the update's database names another record (wrong database or record): stop (exit 4) before anything is checked further or invalidated, journal migrating, nothing serves. Attempt 2 (resolve): the marker is right again, but identity_pendingsecondfactor, required by the record's identity.0002, is missing: stop (exit 4) although no invalidation is planned (F-099: the table check precedes the no-invalidation return). Evidence unchanged by both refusals. Attempt 3 (resolve) completes; the live session is kept"
+step '=4' y_paused sessions-before-check y_unbind_marker update fidnext
+step expect_in_log 'STOP_UNVERIFIED: database .* is not bound to update .*; nothing was invalidated'
+step w_step_is "$IYH" migrating
+step w_not_serving "$IYP" "$IYPORT"
+step y_evidence_keep
+step y_rebind_marker
+step '=4' y_paused sessions-before-check y_hide_pending resolve
+step expect_in_log "STOP_UNVERIFIED: .* lacks the session tables \['identity_pendingsecondfactor'\] its evidence requires; nothing was selected"
+step w_step_is "$IYH" migrating
+step w_not_serving "$IYP" "$IYPORT"
+step y_evidence_same
+step y_show identity_pendingsecondfactor
+step cy resolve
+step expect_in_log 'session invalidation: not needed \(ordinary update; the session store is unchanged and sessions are kept\)'
+step w_step_is "$IYH" none
+step same_value "current release" fidnext "$(cur_of "$IYH" release)"
+step iyc probe --jar y-a --expect 200 --n 2
+
+note "(Y3) Restore: fidbroken fails (RESTORE_REQUIRED). Recover attempt 1: the restored database's recovery row names another record: refused (exit 4, recovery-refused, the attempt's database kept), nothing serves. Attempt 2: the restored database lacks identity_digestsession, required by the record's identity.0005: refused the same way. Evidence unchanged by both. Attempt 3 restores a fresh database and invalidates every session before cutover: the session from before the update is refused, in the client and in the real browser; fresh sign-ins work"
+step '=3' cy update fidbroken
+step y_evidence_keep
+step '=4' y_paused sessions-before-check y_unbind_recovery recover
+step expect_in_log 'STOP_UNVERIFIED: database .* is not bound to update .*; nothing was invalidated'
+step w_step_is "$IYH" "recovery-refused refused databases: 1"
+step w_not_serving "$IYP" "$IYPORT"
+step '=4' y_paused sessions-before-check y_hide_digest recover
+step expect_in_log "STOP_UNVERIFIED: .* lacks the session tables \['identity_digestsession'\] its evidence requires; nothing was selected"
+step w_step_is "$IYH" "recovery-refused refused databases: 2"
+step w_not_serving "$IYP" "$IYPORT"
+step y_evidence_same
+step cy recover
+step expect_in_log 'session invalidation complete in .* \(restore\); every user signs in again'
+step w_step_is "$IYH" none
+step iyc probe --jar y-a --expect 401 --n 2
+if [ "${BSTATE:-unconfigured}" = run ]; then
+  step y_browser y-old check 401
+  step y_browser y-new sign-in
+  step y_browser y-new check 200
+  step ybrowser find "$YBRUN" -mindepth 1 -delete
+  step rmdir "$YBRUN"
+  unset -f ybrowser
+fi
+step iyc sign-in --jar y-b
+step iyc probe --jar y-b --expect 200 --n 2
+step canary_scan "$IYH" "$IYP" "$IYS"
+
 note "(P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)"
-cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" > "$SCR/identity-observations.jsonl"
+cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" "$IYS/observations.jsonl" > "$SCR/identity-observations.jsonl"
 step uv run --project "$REPO/backend" --locked python -I "$HERE/identity-parity.py" \
   "$SCR/identity-observations.jsonl" "$REPO/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml" "$LOGS/88-identity-matrix.md"
-step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v" "$IWP-idc-w"
+step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v" "$IWP-idc-w" "$IYP-idc-y"
 note "Teardown of both identity installations (their own networks by recorded ID)"
 step DI --profile jobs down -v --remove-orphans
 step DR --profile jobs down -v --remove-orphans
 step DV --profile jobs down -v --remove-orphans
 step DW --profile jobs down -v --remove-orphans
 step DX --profile jobs down -v --remove-orphans
-step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"; step net_rm "$IWH"; step net_rm "$IXH"
-rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$SCR/identity-observations.jsonl"
+step DY --profile jobs down -v --remove-orphans
+step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"; step net_rm "$IWH"; step net_rm "$IXH"; step net_rm "$IYH"
+rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$IYS" "$SCR/identity-observations.jsonl"

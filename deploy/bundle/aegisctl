@@ -2361,6 +2361,7 @@ def _sessions_before_finalize(
     uid = str(uuid.UUID(journal["update_id"]))
     inst.quiesce()  # app and proxy stopped, no writer session: nothing serves or writes meanwhile
     inst.wait_db(ctx)
+    fault("sessions-before-check")
     # The database is the update's, not one that merely has the same name.
     if outcome == "restored":
         bound = inst.psql(
@@ -2379,25 +2380,32 @@ def _sessions_before_finalize(
     if bound != "1":
         raise Stop(4, f"STOP_UNVERIFIED: database {db} is not bound to update {uid}; nothing was invalidated")
     rows = _session_rows(inst, ctx, db)
-    if why is None:
-        if not _session_bearing(list(record["state"]["applied"])) and any(rows.values()):
-            raise Stop(
-                4,
-                f"STOP_UNVERIFIED: the record shows no identity at capture, but {db} holds session rows; "
-                "nothing was selected",
-            )
-        if not _session_bearing(list(record["state"]["applied"])):
-            kept = "identity-free at capture; no session rows now"
-        else:
-            kept = "ordinary update; the session store is unchanged and sessions are kept"
-        log(f"session invalidation: not needed ({kept})")
-        return
+    bearing = _session_bearing(list(record["state"]["applied"]))
+    if not bearing and any(rows.values()):
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: the record shows no identity at capture, but {db} holds session rows; "
+            "nothing was selected",
+        )
+    # F-099: every session table the evidence requires must exist, whether or not this outcome
+    # invalidates (an ordinary update keeps sessions only in the store its evidence names). The
+    # evidence is the record's applied migrations, plus the target's when the update completed.
     expected = set(record["state"]["applied"]) | (
         set(tgt["artifact"]["migrations"]) if outcome == "completed" else set()
     )
     missing = [t for t, origin in SESSION_TABLE_ORIGIN.items() if origin in expected and t not in rows]
     if missing:
-        raise Stop(4, f"STOP_UNVERIFIED: {db} lacks the session tables {missing} its evidence requires")
+        raise Stop(
+            4, f"STOP_UNVERIFIED: {db} lacks the session tables {missing} its evidence requires; nothing was selected"
+        )
+    if why is None:
+        kept = (
+            "ordinary update; the session store is unchanged and sessions are kept"
+            if bearing
+            else "identity-free at capture; no session rows now"
+        )
+        log(f"session invalidation: not needed ({kept})")
+        return
     log(
         f"session invalidation required ({why}) in {db}, with release {release}, before anything is selected or started"
     )
