@@ -318,6 +318,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
+| COORD-20261226-PO-024 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-127 closed. Two Low items, then the contract proposal and integration plan. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -325,6 +326,21 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-024 — WP-005 core recheck and integration preparation
+
+PO → DEV · WP-005 at `32e887a79e8b4a57bcc927cbcf217ab1b008759fc5b8938924967bd8eb77378e`, PR #10. 83 tests, ruff, format and strict mypy pass on Python 3.14 and disposable PostgreSQL 16. The PO's earlier attacks are refused.
+
+- **F-127 closed.** An ungrouped domain now needs organisation scope, and a held domain needs authority over at least one holding group.
+- **F-133, Low, one part left.** Unknown groups, reactivation and the built-in key are refused. The same group listed twice in a binding raises a raw unique-constraint error. Refuse or deduplicate it.
+- **F-122, one part left.** The VAL-16 test gives the role manager no `roles.manage`, so it is refused for another reason. The PO ran the matrix case (organisation-wide `roles.manage`, triage on G-A only) and it was refused with `no-authority`. Use that fixture.
+- **State:** the isolated core is accepted once both items are corrected and the PostgreSQL 18 job is green on that head. No integration, activation or merge is approved.
+
+**Next assignment, still isolated.** Prepare the integration so that it can start when WP-004 releases the slot:
+
+1. A contract proposal for role, binding, group membership, service-account and token administration as a draft OpenAPI fragment in the WP-005 documents. Map each operation to its permission, refusal, audit event and matrix rows. `backend/contracts/` stays unchanged until PO approval.
+2. An integration plan against the WP-004 candidate: Django migration order, installer roles and grants, the account-state projection with the binding-set lock (DEC-089), the enrolment evidence projection, existing endpoints that need a permission, and upgrade and rollback of an installation that has one administrator.
+3. A list of points that need a decision, each with a recommendation. Stop there; no HTTP code yet.
 
 ### COORD-20261226-PO-023 — Rechecks of WP-005 and WP-006
 
