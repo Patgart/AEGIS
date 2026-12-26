@@ -49,6 +49,7 @@ import re
 import secrets
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -111,6 +112,21 @@ WAIT_TIMEOUT = "180"
 QUIESCE_POLLS = 15  # seconds to wait for writer sessions to end after their containers stop
 QUIESCE_SETTLE = 5  # final polls without termination: a session still there then keeps coming back
 RUNTIME_UID, DB_UID, PROXY_UID = 10001, 999, 10002
+# DEC-082 identity key custody (ADR-034 D4/D9). <home>/identity is root-only (0700); its "store"
+# subdirectory is root-owned 0700 except during the offline key ring reset, when it belongs to the
+# runtime user so that identity.keyring_reset can stage, retire and rename its siblings there. The
+# live ring <home>/identity/store/keyring (runtime user, 0700, keys 0600) is the only part an app
+# container sees, read-only, at RING_TARGET. Superseded rings go to <home>/identity/retained.
+IDENTITY_DIR, RING_STORE, RING_NAME, RETAINED_DIR = "identity", "store", "keyring", "retained"
+RING_TARGET = "/run/aegis-identity-keyring"
+RING_MOUNT = "${AEGIS_HOME:?set by aegisctl}/identity/store/keyring:" + RING_TARGET + ":ro"
+STORE_TARGET = "/run/aegis-identity-store"  # offline reset only, never in a bundle
+PAIRING_FORMAT = "aegis-keyring-pairing/1"
+KEY_FILE = re.compile(r"^([0-9a-f]{16})\.key$")
+MAINTENANCE_FILE = "identity-maintenance.json"
+USERNAME = re.compile(r"^[A-Za-z0-9_.@+-]{1,150}$")
+RESET_ATTEMPT = re.compile(r"^kr1-[0-9a-f]{32}$")
+RESET_REFERENCE = re.compile(r"^kr1-[0-9a-f]{32}\.[1-9][0-9]{0,19}$")
 
 
 class Refused(Exception):
@@ -219,6 +235,181 @@ def run(
     return result
 
 
+# --- identity key ring custody helpers (DEC-082) ------------------------------------------------
+class RingProblem(Exception):
+    """A key ring (live, staged or evidence copy) is not exactly as required. The message names
+    the condition and at most an entry name (a key id), never key material."""
+
+
+def fsync_dir(path: Path) -> None:
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _read_private(path: Path, limit: int = 4096) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        data = b""
+        while len(data) <= limit:
+            chunk = os.read(fd, limit + 1 - len(data))
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        os.close(fd)
+    if len(data) > limit:
+        raise RingProblem(f"{path.name}: unexpectedly large")
+    return data
+
+
+def scan_ring(path: Path, owner: int) -> dict[str, Any]:
+    """Validate a key ring directory strictly and describe it (DEC-082 item 2).
+
+    The directory and every entry must belong to `owner` (uid and gid), the directory 0700, every
+    entry a regular file with a single link, 0600 or 0400, and either `<key id>.key` holding a
+    32-byte key whose SHA-256 starts with that id or the `active` selector naming one of them.
+    Links, other entries, missing or extra selectors and corrupt keys are refused. The result
+    binds the complete key set by content digest and the active selector by its bytes."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        raise RingProblem("missing") from None
+    if not stat.S_ISDIR(st.st_mode):
+        raise RingProblem("not a directory (a link or a file)")
+    if stat.S_IMODE(st.st_mode) != 0o700 or (st.st_uid, st.st_gid) != (owner, owner):
+        raise RingProblem(f"directory is not {owner}:{owner} 0700")
+    keys: dict[str, str] = {}
+    marker: bytes | None = None
+    for name in sorted(os.listdir(path)):
+        entry = path / name
+        est = os.lstat(entry)
+        if not stat.S_ISREG(est.st_mode):
+            raise RingProblem(f"{name!r}: not a regular file (link or other)")
+        if est.st_nlink != 1:
+            raise RingProblem(f"{name!r}: has another hard link")
+        if stat.S_IMODE(est.st_mode) not in (0o600, 0o400) or (est.st_uid, est.st_gid) != (owner, owner):
+            raise RingProblem(f"{name!r}: not {owner}:{owner} 0600 or 0400")
+        data = _read_private(entry)
+        match = KEY_FILE.match(name)
+        if match:
+            digest = hashlib.sha256(data).hexdigest()
+            if len(data) != 32 or digest[:16] != match.group(1):
+                raise RingProblem(f"{name!r}: not a valid key for its id")
+            keys[match.group(1)] = digest
+        elif name == "active":
+            marker = data
+        else:
+            raise RingProblem(f"unexpected entry {name!r}")
+    if not keys:
+        raise RingProblem("no key")
+    if marker is None:
+        if len(keys) != 1:
+            raise RingProblem("several keys and no active selector")
+        active, selector, marker_sha = next(iter(keys)), "single", None
+    else:
+        try:
+            active = marker.decode("ascii").strip()
+        except UnicodeDecodeError:
+            raise RingProblem("active selector is not ASCII") from None
+        selector, marker_sha = "file", hashlib.sha256(marker).hexdigest()
+    if active not in keys:
+        raise RingProblem("active selector names no key of the ring")
+    return {
+        "format": PAIRING_FORMAT,
+        "present": True,
+        "dir": RING_NAME,
+        "active": active,
+        "selector": selector,
+        "active_sha256": marker_sha,
+        "keys": keys,
+    }
+
+
+def same_ring(found: dict[str, Any], pairing: dict[str, Any]) -> bool:
+    fields = ("active", "selector", "active_sha256", "keys")
+    return all(found.get(f) == pairing.get(f) for f in fields)
+
+
+def copy_ring(src: Path, dst: Path, src_owner: int, owner: int, mode: int) -> dict[str, Any]:
+    """Copy a verified ring into a new private directory (synced), then verify the copy."""
+    described = scan_ring(src, src_owner)
+    os.mkdir(dst, 0o700)
+    try:
+        for name in sorted(os.listdir(src)):
+            write_new(dst / name, _read_private(src / name), mode)
+            os.chown(dst / name, owner, owner)
+        os.chown(dst, owner, owner)
+        os.chmod(dst, 0o700)
+        fsync_dir(dst)
+    finally:
+        fsync_dir(dst.parent)
+    copied = scan_ring(dst, owner)
+    if not same_ring(copied, described):
+        raise RingProblem("the copy differs from its source")
+    return copied
+
+
+def check_private_dir(path: Path, owner: int) -> None:
+    st = os.lstat(path)
+    if not stat.S_ISDIR(st.st_mode) or stat.S_IMODE(st.st_mode) != 0o700 or (st.st_uid, st.st_gid) != (owner, owner):
+        raise RingProblem(f"{path.name} is not a {owner}:{owner} 0700 directory")
+
+
+def make_private_dir(path: Path, owner: int = 0) -> None:
+    """Create (or check) a private directory: never follows a link, never widens anything."""
+    if not os.path.lexists(path):
+        os.mkdir(path, 0o700)
+        os.chown(path, owner, owner)
+        os.chmod(path, 0o700)
+        fsync_dir(path.parent)
+    check_private_dir(path, owner)
+
+
+def identity_at_capture(record: dict[str, Any]) -> bool:
+    """Positive evidence only: the record's applied migrations (a mandatory field) name identity."""
+    return any(str(n).startswith("identity.") for n in record["state"]["applied"])
+
+
+def record_pairing(record: dict[str, Any]) -> dict[str, Any] | None:
+    """The record's key ring pairing, None for an identity-free capture; Stop otherwise.
+
+    A record without the field (written before DEC-082) is legacy: accepted only when its applied
+    migrations show no identity. Absence of the field is never read as absence of identity."""
+    identity = identity_at_capture(record)
+    if "keyring" not in record:
+        if identity:
+            raise Stop(
+                4,
+                "STOP_UNVERIFIED: legacy update record without a key ring pairing, but identity was applied "
+                "at capture; aegisctl restores no key ring by id and nothing changed (runbook: identity "
+                "custody, legacy records)",
+            )
+        log("legacy update record without a key ring pairing: identity-free at capture (no identity migration)")
+        return None
+    pairing = record["keyring"]
+    if not isinstance(pairing, dict) or pairing.get("format") != PAIRING_FORMAT:
+        raise Stop(4, "STOP_UNVERIFIED: unsupported key ring pairing format in the update record; nothing changed")
+    if pairing.get("present") is False and not identity:
+        return None
+    if pairing.get("present") is not True or not identity:
+        raise Stop(4, "STOP_UNVERIFIED: the record's key ring pairing contradicts its applied migrations")
+    keys = pairing.get("keys")
+    ok = (
+        pairing.get("dir") == RING_NAME
+        and isinstance(keys, dict)
+        and keys
+        and all(re.fullmatch(r"[0-9a-f]{16}", k) and HEX64.match(str(v)) and v[:16] == k for k, v in keys.items())
+        and pairing.get("active") in keys
+        and (pairing.get("selector"), pairing.get("active_sha256") is None) in (("single", True), ("file", False))
+    )
+    if not ok:
+        raise Stop(4, "STOP_UNVERIFIED: the record's key ring pairing is malformed; nothing changed")
+    return pairing
+
+
 class Install:
     def __init__(self, home: Path) -> None:
         self.home = home.resolve()
@@ -231,6 +422,11 @@ class Install:
         self.evidence = self.home / "evidence"
         self.journal_file = self.state / "journal.json"
         self.current_file = self.state / "current.json"
+        self.identity = self.home / IDENTITY_DIR
+        self.ring_store = self.identity / RING_STORE
+        self.ring = self.ring_store / RING_NAME
+        self.retained = self.identity / RETAINED_DIR
+        self.maintenance_file = self.state / MAINTENANCE_FILE
 
     # --- configuration and state -------------------------------------------------------
     def config(self) -> dict[str, str]:
@@ -641,10 +837,14 @@ class Install:
         return rel
 
     # --- compose and database helpers --------------------------------------------------
-    def compose_cmd(self, release: str, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
-        return self.bundle_compose_cmd(self.release_dir(release) / "bundle", image, db, *args)
+    def compose_cmd(
+        self, release: str, image: str, db: str, *args: str, overlay: Path | None = None
+    ) -> tuple[list[str], dict[str, str]]:
+        return self.bundle_compose_cmd(self.release_dir(release) / "bundle", image, db, *args, overlay=overlay)
 
-    def bundle_compose_cmd(self, bundle: Path, image: str, db: str, *args: str) -> tuple[list[str], dict[str, str]]:
+    def bundle_compose_cmd(
+        self, bundle: Path, image: str, db: str, *args: str, overlay: Path | None = None
+    ) -> tuple[list[str], dict[str, str]]:
         cfg = self.config()
         files = ["-f", str(bundle / "compose.yaml")]
         if cfg["AEGIS_IPV6"] == "1":
@@ -659,6 +859,8 @@ class Install:
         if edge is not None:
             env.update(edge["env"])
         files += ["-f", str(self.write_projection(cfg))]  # F-091 / DEC-071: the networks are external
+        if overlay is not None:
+            files += ["-f", str(overlay)]
         cmd = ["docker", "compose", "-p", cfg["AEGIS_PROJECT"], "--project-directory", str(self.home), *files, *args]
         return cmd, env
 
@@ -1697,8 +1899,14 @@ class Install:
         check: bool = True,
         stdout: Any = None,
         edge_transition: bool = False,
+        ring_check: bool = True,
+        overlay: Path | None = None,
     ) -> subprocess.CompletedProcess[bytes]:
-        cmd, env = self.compose_cmd(release, image, db, *args)
+        # DEC-082: nothing that creates an app container runs on a key ring that is not exactly
+        # as required (Docker would otherwise create a missing bind source as an empty directory).
+        if ring_check and "app" in args:
+            self.require_ring(release)
+        cmd, env = self.compose_cmd(release, image, db, *args, overlay=overlay)
         sub = next(
             (a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "--profile")), ""
         )
@@ -1719,6 +1927,42 @@ class Install:
             raise
         self.verify_networks(self.config(), ids, what)
         return result
+
+    # --- identity key ring custody (DEC-082) ----------------------------------------------
+    def bundle_needs_ring(self, bundle: Path) -> bool:
+        """Whether a release's bundle mounts the identity key ring, checked strictly: only the app
+        service may name anything under <home>/identity, exactly once, as the read-only live ring.
+        Any other service, a writable mount or the store itself refuses the release."""
+        texts = {p.name: p.read_text("utf-8") for p in sorted(bundle.glob("compose*.y*ml"))}
+        hits = [(n, ln.strip()) for n, t in texts.items() for ln in t.splitlines() if "/identity" in ln]
+        if not hits:
+            return False
+        app = re.search(r"(?ms)^  app:\n(.*?)(?=^  \S|^\S|\Z)", texts.get("compose.yaml", ""))
+        mount_line = f"- {RING_MOUNT}"
+        if hits != [("compose.yaml", mount_line)] or app is None or mount_line not in app.group(1):
+            raise Refused("release bundle mounts identity custody material other than the app's read-only key ring")
+        return True
+
+    def require_ring(self, release: str) -> dict[str, Any] | None:
+        """The live ring's description when the release needs one; Refused unless the custody
+        layout is exactly as DEC-082 requires and no offline maintenance is open."""
+        if not self.bundle_needs_ring(self.release_dir(release) / "bundle"):
+            return None
+        if self.maintenance_file.exists():
+            raise Refused("identity key ring maintenance is open; run `aegisctl identity keyring-reset` again")
+        try:
+            check_private_dir(self.identity, 0)
+            check_private_dir(self.ring_store, 0)
+            return scan_ring(self.ring, RUNTIME_UID)
+        except FileNotFoundError:
+            problem = "missing"
+        except RingProblem as exc:
+            problem = str(exc)
+        raise Refused(
+            f"release {release} needs the identity key ring, which is not usable ({problem}); nothing was "
+            "started. Run `aegisctl identity keyring-check` (create a new ring only on a new installation "
+            "with `aegisctl identity init`)"
+        )
 
     def psql(self, ctx: tuple[str, str, str], db: str, sql: str, check: bool = True) -> str:
         result = self.compose(
@@ -2199,6 +2443,7 @@ def _capture(inst: Install, journal: dict[str, Any], prev: dict[str, Any], tgt: 
         inst.compose(*pctx, "exec", "-T", "db", "pg_dump", "-U", "aegis_bootstrap", "-d", db, "-Fc", stdout=f)
     dump = evidence / "backup.dump"
     toc = toc_digest(inst, pctx, dump)
+    keyring = _capture_ring(inst, evidence, state)
     record = {
         "format": RECORD_FORMAT,
         "update_id": uid,
@@ -2221,6 +2466,7 @@ def _capture(inst: Install, journal: dict[str, Any], prev: dict[str, Any], tgt: 
         "state": {k: state[k] for k in ("applied", "integrity", "tables", "data", "acl")},
         "consistency": {"writers_stopped": True, "runtime_sessions": journal["runtime_sessions"]},
         "backup": {"file": "backup.dump", "bytes": dump.stat().st_size, "sha256": sha256_file(dump), "toc_sha256": toc},
+        "keyring": keyring,
     }
     raw = json.dumps(record, indent=1, sort_keys=True).encode()
     digest = hashlib.sha256(raw).hexdigest()
@@ -2237,6 +2483,28 @@ def _capture(inst: Install, journal: dict[str, Any], prev: dict[str, Any], tgt: 
         raise RuntimeError("could not bind the record digest to the update marker")
     journal["record_sha256"] = digest
     inst.set_journal(journal, "captured")
+
+
+def _capture_ring(inst: Install, evidence: Path, state: dict[str, Any]) -> dict[str, Any]:
+    """DEC-082 item 2: pair the live key ring with this capture. With identity applied, the live
+    ring (writers stopped, lock held) is copied into the update's private evidence (root 0700/0400,
+    synced) and the copy verified; the record binds its complete key set, content digests and
+    active selector, so the record digest binds them to the installation, update and dump. An
+    identity-free capture says so explicitly."""
+    if not identity_at_capture({"state": state}):
+        return {"format": PAIRING_FORMAT, "present": False}
+    try:
+        check_private_dir(inst.identity, 0)
+        check_private_dir(inst.ring_store, 0)
+        live = scan_ring(inst.ring, RUNTIME_UID)
+        paired = copy_ring(inst.ring, evidence / RING_NAME, RUNTIME_UID, 0, 0o400)
+    except (OSError, RingProblem) as exc:
+        raise RuntimeError(f"identity key ring cannot be paired with this capture: {exc}") from None
+    if not same_ring(paired, live):
+        raise RuntimeError("identity key ring changed while it was paired")
+    fault("ring-captured")
+    log(f"key ring paired with the capture: keys {','.join(sorted(paired['keys']))}, active {paired['active']}")
+    return paired
 
 
 def toc_digest(inst: Install, ctx: tuple[str, str, str], dump: Path) -> str:
@@ -2569,6 +2837,9 @@ def cmd_update(inst: Install, args: argparse.Namespace) -> int:
         tgt = inst.release(args.release)
         db = cur["db"]
         pctx = (cur["release"], prev["image"]["local_id"], db)
+        # DEC-082: a release that mounts the key ring needs it intact before anything is stopped.
+        inst.require_ring(cur["release"])
+        inst.require_ring(args.release)
         # PO-006: the target's effective proxy configuration is verified while the previous release
         # still runs untouched; a refusal leaves it serving.
         inst.edge_effective((args.release, tgt["image"]["local_id"], db), "update preflight")
@@ -2638,7 +2909,7 @@ def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
         # F-022 preflight: every release this phase needs is verified, bound to the update's record
         # where one exists, and has its pinned images (Compose pull) before anything is stopped,
         # started or written; quiescence still comes before any classification.
-        needs_target = step not in ("stopping-writers", "capturing", "restoring", "recovery-gate")
+        needs_target = step not in ("stopping-writers", "capturing", "ring-restoring", "restoring", "recovery-gate")
         if needs_target:
             prev, tgt, _raw, _digest = _releases_for(inst, journal)
         else:
@@ -2649,7 +2920,7 @@ def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
         if step in ("stopping-writers", "capturing"):
             # The journal is written before the migration job starts, so no migration ran.
             return _plan_finalize(inst, journal, "aborted", journal["previous"], journal["db"])
-        if step in ("restoring", "recovery-gate"):
+        if step in ("ring-restoring", "restoring", "recovery-gate"):
             # An interrupted restore attempt is never selected: abandon its database and return to
             # restore-required; `aegisctl recover` restores again into a fresh database.
             attempt = journal.get("recovery_db")
@@ -2667,6 +2938,133 @@ def cmd_resolve(inst: Install, args: argparse.Namespace) -> int:
             _sessions_before_finalize(inst, journal, "completed", tctx, tgt)
             return _plan_finalize(inst, journal, "completed", journal["target"], journal["db"])
         return _gate_after_failure(inst, journal)
+
+
+def _evidence_ring(inst: Install, uid: str, pairing: dict[str, Any]) -> Path:
+    """The update's evidence copy of the paired ring, verified against the record (root-owned
+    0700/0400; missing, extra, linked, substituted or corrupt material is refused). Never moved,
+    changed or consumed."""
+    path = inst.evidence / uid / RING_NAME
+    try:
+        found = scan_ring(path, 0)
+    except (OSError, RingProblem) as exc:
+        raise Stop(4, f"REFUSED: the key ring paired with this backup is not intact ({exc}); nothing changed") from None
+    if not same_ring(found, pairing):
+        raise Stop(4, "REFUSED: the evidence key ring differs from the ring the record pairs; nothing changed")
+    return path
+
+
+def _ring_decision(inst: Install, journal: dict[str, Any], pairing: dict[str, Any], requested: bool) -> bool:
+    """Whether the paired ring must be restored: False when the live ring is exactly the paired
+    one. A differing, missing or invalid live ring stops unless the operator asked for the paired
+    ring (`--restore-keyring`) or an interrupted restore of this update is being resumed."""
+    _evidence_ring(inst, journal["update_id"], pairing)
+    try:
+        check_private_dir(inst.identity, 0)
+        check_private_dir(inst.ring_store, 0)
+        live: dict[str, Any] | str = scan_ring(inst.ring, RUNTIME_UID)
+    except FileNotFoundError:
+        raise Stop(4, "STOP_UNVERIFIED: identity custody directories are missing; nothing changed") from None
+    except RingProblem as exc:
+        live = str(exc)
+    if isinstance(live, dict) and same_ring(live, pairing):
+        if requested:
+            log("the live key ring is already the ring paired with this backup; nothing to restore")
+        return False
+    resuming = bool(journal.get("ring_restore")) and journal["ring_restore"].get("done") is not True
+    if requested or resuming:
+        return True
+    what = live if isinstance(live, str) else f"keys {','.join(sorted(live['keys']))}, active {live['active']}"
+    raise Stop(
+        4,
+        f"STOP_UNVERIFIED: the live key ring ({what}) is not the ring paired with this backup (keys "
+        f"{','.join(sorted(pairing['keys']))}, active {pairing['active']}); nothing changed. Inspect with "
+        "`aegisctl identity keyring-check`. To restore the paired ring (the live ring is kept under "
+        "identity/retained, never deleted) run `aegisctl recover --restore-keyring`",
+    )
+
+
+def _restore_ring(inst: Install, journal: dict[str, Any], pairing: dict[str, Any]) -> None:
+    """Journaled, resumable ring transition with every writer stopped (DEC-082 item 2): stage a
+    verified copy of the evidence ring next to the live ring, move the live ring (if any) to
+    identity/retained, rename the staged copy into place; each step synced. A rerun after an
+    interruption continues from what the file system shows; both versions are always kept."""
+    uid = journal["update_id"]
+    evidence = _evidence_ring(inst, uid, pairing)
+    staging = inst.ring_store / f".{RING_NAME}.restore-{uid}"
+    state = journal.setdefault("ring_restore", {"superseded": []})
+    inst.set_journal(journal, "ring-restoring")
+    make_private_dir(inst.retained)
+    try:
+        if os.path.lexists(inst.ring):
+            try:
+                if same_ring(scan_ring(inst.ring, RUNTIME_UID), pairing):
+                    log("the paired key ring is already in place")
+                    return
+            except RingProblem:
+                pass
+        if not os.path.lexists(staging):
+            copy_ring(evidence, staging, 0, RUNTIME_UID, 0o600)
+            fault("ring-staged")
+        if not same_ring(scan_ring(staging, RUNTIME_UID), pairing):
+            raise RingProblem("the staged copy differs from the paired ring")
+        if os.path.lexists(inst.ring):
+            n = len(list(inst.retained.glob(f"superseded-{uid}*")))
+            dest = inst.retained / (f"superseded-{uid}" + (f"-{n}" if n else ""))
+            os.rename(inst.ring, dest)
+            fsync_dir(inst.ring_store)
+            fsync_dir(inst.retained)
+            state["superseded"].append(dest.name)
+            inst.set_journal(journal, "ring-restoring")
+            log(f"live key ring kept as identity/retained/{dest.name} (explicit operator disposal only)")
+            fault("ring-superseded")
+        os.rename(staging, inst.ring)
+        fsync_dir(inst.ring_store)
+        fault("ring-installed")
+        if not same_ring(scan_ring(inst.ring, RUNTIME_UID), pairing):
+            raise RingProblem("the installed ring differs from the paired ring")
+    except (OSError, RingProblem) as exc:
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: key ring restore did not complete ({exc}); "
+            "run `aegisctl resolve`, then `aegisctl recover` again",
+        ) from None
+    state["done"] = True
+    log(f"paired key ring restored: keys {','.join(sorted(pairing['keys']))}, active {pairing['active']}")
+
+
+def _prove_ring(inst: Install, ctx: tuple[str, str, str], pairing: dict[str, Any]) -> None:
+    """The restored database can use the ring: the selected release's identity.keyring_check
+    (read-only) must find it usable, with every sealed secret opening, before cutover."""
+    try:
+        live = scan_ring(inst.ring, RUNTIME_UID)
+    except RingProblem as exc:
+        raise Stop(4, f"STOP_UNVERIFIED: the live key ring is not usable ({exc}); nothing was selected") from None
+    if not same_ring(live, pairing):
+        raise Stop(4, "STOP_UNVERIFIED: the live key ring is not the paired ring; nothing was selected")
+    result = inst.compose(
+        *ctx,
+        "run",
+        "--rm",
+        "-T",
+        "--no-deps",
+        "app",
+        "python",
+        "-m",
+        "identity.keyring_check",
+        capture=True,
+        check=False,
+        edge_transition=True,
+    )
+    for line in result.stdout.decode(errors="replace").splitlines():
+        if re.fullmatch(r"(keyring|keys|active|needed|devices|error): [A-Za-z0-9,. -]*", line):
+            log(f"ring check: {line}")
+    if result.returncode != 0:
+        raise Stop(
+            4,
+            f"STOP_UNVERIFIED: the restored database {ctx[2]} cannot use the paired key ring with release "
+            f"{ctx[0]} (exit {result.returncode}); nothing was selected",
+        )
 
 
 def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
@@ -2696,7 +3094,13 @@ def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
             raise Stop(4, "REFUSED: backup file does not match the recorded digest")
         if toc_digest(inst, pctx, dump) != record["backup"]["toc_sha256"]:
             raise Stop(4, "REFUSED: backup catalogue does not match the record")
+        # DEC-082 item 2: the ring paired with this backup is verified before anything is selected;
+        # a live ring that is not exactly that ring is replaced only on explicit request.
+        pairing = record_pairing(record)
+        swap = _ring_decision(inst, journal, pairing, args.restore_keyring) if pairing else False
         inst.quiesce()
+        if pairing and swap:
+            _restore_ring(inst, journal, pairing)
         inst.wait_db(pctx)
         exists = f"SELECT count(*) FROM pg_database WHERE datname = {lit(new_db)}"  # noqa: S608
         if inst.psql(pctx, "aegis", exists) != "0":
@@ -2759,9 +3163,297 @@ def cmd_recover(inst: Install, args: argparse.Namespace) -> int:
             inst.set_journal(journal, "recovery-refused")
             log(f"{new_db} is kept for analysis and nothing was started; run `aegisctl recover` again")
             raise
+        if pairing:
+            try:
+                _prove_ring(inst, rctx, pairing)
+            except Stop:
+                journal.setdefault("refused_databases", []).append(new_db)
+                inst.set_journal(journal, "recovery-refused")
+                log(f"{new_db} is kept for analysis and nothing was started")
+                raise
         journal["restored_db"] = new_db
         log(f"recovery gate verified {new_db}; cutting over. {old_db} is kept for analysis.")
         return _plan_finalize(inst, journal, "restored", journal["previous"], new_db)
+
+
+# --- identity key custody commands (DEC-082 item 3) -----------------------------------------------
+def _terminal() -> bool:
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def _selected_identity_release(inst: Install) -> tuple[tuple[str, str, str], dict[str, Any]]:
+    """The selected release and database, verified, and the release's key ring need."""
+    cur = inst.current()
+    if cur is None:
+        raise Refused("not installed")
+    rel = inst.release(cur["release"])
+    if not inst.bundle_needs_ring(inst.release_dir(cur["release"]) / "bundle"):
+        raise Refused(f"release {cur['release']} has no identity key ring")
+    return (cur["release"], rel["image"]["local_id"], cur["db"]), rel
+
+
+def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
+    """Create the custody layout and a new one-key ring, explicitly, on the host. Refuses when a
+    ring exists: it never replaces or regenerates keys (lost keys are a reset, never an init). An
+    interrupted run resumes its own staged ring when that ring is intact."""
+    with inst.locked():
+        inst.refuse_if_open_update()
+        inst.config()
+        if inst.maintenance_file.exists():
+            raise Refused("identity key ring maintenance is open")
+        if os.path.lexists(inst.ring):
+            raise Refused(f"a key ring exists at {inst.ring}; nothing changed (use `aegisctl identity keyring-check`)")
+        try:
+            make_private_dir(inst.identity)
+            make_private_dir(inst.ring_store)
+        except RingProblem as exc:
+            raise Refused(f"identity custody directory refused: {exc}") from None
+        staging = inst.ring_store / f".{RING_NAME}.init"
+        if os.path.lexists(staging):
+            try:
+                scan_ring(staging, RUNTIME_UID)
+            except (OSError, RingProblem) as exc:
+                raise Refused(f"an interrupted initialisation left {staging} ({exc}); inspect and remove it") from None
+            log("resuming an interrupted initialisation")
+        else:
+            os.mkdir(staging, 0o700)
+            key = secrets.token_bytes(32)
+            write_new(staging / f"{hashlib.sha256(key).hexdigest()[:16]}.key", key, 0o600)
+            del key
+            for path in (*staging.iterdir(), staging):
+                os.chown(path, RUNTIME_UID, RUNTIME_UID)
+            fsync_dir(staging)
+            fsync_dir(inst.ring_store)
+            fault("ring-init-staged")
+        os.rename(staging, inst.ring)
+        fsync_dir(inst.ring_store)
+        fault("ring-init-renamed")
+        ring = scan_ring(inst.ring, RUNTIME_UID)
+        log(f"identity key ring created at {inst.ring}: key {ring['active']} (read-only for the app only)")
+        return 0
+
+
+def _inventory(inst: Install) -> list[str]:
+    """Names of retained and in-flight custody material, never contents (DEC-082 item 4)."""
+    lines = []
+    for base, label in ((inst.ring_store, "store"), (inst.retained, "retained")):
+        if base.is_dir():
+            for path in sorted(base.iterdir()):
+                if path.name != RING_NAME or base != inst.ring_store:
+                    st = os.lstat(path)
+                    kind = "dir" if stat.S_ISDIR(st.st_mode) else "file" if stat.S_ISREG(st.st_mode) else "other"
+                    lines.append(
+                        f"retained: {label}/{path.name} ({kind}, uid {st.st_uid}, mode {stat.S_IMODE(st.st_mode):o})"
+                    )
+    return lines
+
+
+def cmd_identity_keyring_check(inst: Install, args: argparse.Namespace) -> int:
+    """Read-only: custody layout, live ring, retained material, paired evidence rings and, when the
+    selected release serves identity, whether the live database can use the live ring. Changes
+    nothing; restores and resets nothing. Exit 0 usable, 3 not usable."""
+    with inst.locked():
+        problems = []
+        for path in (inst.identity, inst.ring_store):
+            try:
+                check_private_dir(path, 0)
+                log(f"layout: {path.relative_to(inst.home)} root 0700")
+            except (OSError, RingProblem) as exc:
+                problems.append(f"{path.relative_to(inst.home)}: {exc}")
+        if inst.maintenance_file.exists():
+            problems.append("key ring maintenance is open (run `aegisctl identity keyring-reset` again)")
+        live: dict[str, Any] | None = None
+        try:
+            live = scan_ring(inst.ring, RUNTIME_UID)
+            log(f"live ring: keys {','.join(sorted(live['keys']))}, active {live['active']} ({live['selector']})")
+        except (OSError, RingProblem) as exc:
+            problems.append(f"live ring: {exc}")
+        for line in _inventory(inst):
+            log(line)
+        for record_file in sorted(inst.evidence.glob("*/record.json")):
+            uid = record_file.parent.name
+            try:
+                raw = record_file.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != (record_file.parent / "record.sha256").read_text().strip():
+                    raise RingProblem("record does not match its digest")
+                record = json.loads(raw)
+                if "keyring" not in record:
+                    kind = "identity" if identity_at_capture(record) else "identity-free"
+                    log(f"evidence {uid}: legacy record ({kind})")
+                    continue
+                pairing = record_pairing(record)
+                if pairing is None:
+                    log(f"evidence {uid}: identity-free at capture")
+                    continue
+                _evidence_ring(inst, uid, pairing)
+                equal = "yes" if live is not None and same_ring(live, pairing) else "no"
+                log(
+                    f"evidence {uid}: paired ring intact, keys {','.join(sorted(pairing['keys']))}, "
+                    f"active {pairing['active']}, equals live ring: {equal}"
+                )
+            except (OSError, ValueError, KeyError, RingProblem, Stop) as exc:
+                log(f"evidence {uid}: not usable ({exc})")
+        if live is not None and not problems:
+            journal = inst.journal()
+            cur = inst.current()
+            if journal is not None or cur is None:
+                log("database check: skipped (no selected release, or an update is open)")
+            else:
+                rel = inst.release(cur["release"])
+                if inst.bundle_needs_ring(inst.release_dir(cur["release"]) / "bundle"):
+                    ctx = (cur["release"], rel["image"]["local_id"], cur["db"])
+                    result = inst.compose(
+                        *ctx,
+                        "run",
+                        "--rm",
+                        "-T",
+                        "--no-deps",
+                        "app",
+                        "python",
+                        "-m",
+                        "identity.keyring_check",
+                        capture=True,
+                        check=False,
+                        edge_transition=True,
+                    )
+                    for line in result.stdout.decode(errors="replace").splitlines():
+                        if re.fullmatch(r"(keyring|keys|active|needed|devices|error): [A-Za-z0-9,. -]*", line):
+                            log(f"database check: {line}")
+                    if result.returncode != 0:
+                        problems.append(f"the database cannot use the live ring (exit {result.returncode})")
+                else:
+                    log(f"database check: release {cur['release']} has no identity key ring")
+        for problem in problems:
+            log(f"PROBLEM: {problem}")
+        log("keyring-check: " + ("usable" if not problems else "not usable; nothing was changed"))
+        return 0 if not problems else 3
+
+
+def cmd_identity_keyring_reset(inst: Install, args: argparse.Namespace) -> int:
+    """Offline key ring reset for a confirmed loss (ADR-034 D9): only on a terminal; app and proxy
+    stopped, no writer session; the store belongs to the runtime user only while the existing
+    `identity.keyring_reset_cmd` runs in a one-off container of the selected release, which shows
+    the installation id and requires it typed back. Every credential and session is revoked and
+    every account re-enrols. A maintenance record keeps every other command refused until a run
+    ends without an open reset; an interrupted run is resumed by running this command again."""
+    if not _terminal():
+        raise Refused("keyring-reset needs a terminal on stdin and stdout")
+    extra: list[str] = []
+    if args.declare_lost:
+        if not RESET_ATTEMPT.match(args.declare_lost):
+            raise Refused("--declare-lost: not a key ring reset attempt")
+        extra = ["--declare-lost", args.declare_lost]
+    if args.check:
+        if not RESET_REFERENCE.match(args.check):
+            raise Refused("--check: not a key ring reset reference")
+        extra = ["--check", args.check]
+    with inst.locked():
+        inst.refuse_if_open_update()
+        ctx, _rel = _selected_identity_release(inst)
+        try:
+            check_private_dir(inst.identity, 0)
+        except (OSError, RingProblem) as exc:
+            raise Refused(f"identity custody directory refused: {exc}") from None
+        record = {"operation": "keyring-reset", "release": ctx[0], "db": ctx[2]}
+        if not inst.maintenance_file.exists():
+            write_atomic(inst.maintenance_file, json.dumps(record).encode())
+        fault("reset-maintenance-recorded")
+        inst.quiesce()  # app and proxy stopped, no writer session
+        inst.wait_db(ctx)
+        try:
+            before: dict[str, Any] | None = scan_ring(inst.ring, RUNTIME_UID)
+        except RingProblem:
+            before = None
+        os.chown(inst.ring_store, RUNTIME_UID, RUNTIME_UID)
+        fsync_dir(inst.identity)
+        fault("reset-store-opened")
+        overlay = inst.state / "identity-reset-overlay.yaml"
+        write_atomic(
+            overlay,
+            (
+                "services:\n  app:\n    volumes: !override\n"
+                f"      - type: bind\n        source: {json.dumps(str(inst.ring_store))}\n"
+                f"        target: {STORE_TARGET}\n        read_only: false\n"
+                "    environment:\n"
+                f"      AEGIS_IDENTITY_KEYRING_DIR: {STORE_TARGET}/{RING_NAME}\n"
+            ).encode(),
+        )
+        result = inst.compose(
+            *ctx,
+            "run",
+            "--rm",
+            "--no-deps",
+            "app",
+            "python",
+            "-m",
+            "identity.keyring_reset_cmd",
+            *extra,
+            check=False,
+            ring_check=False,
+            overlay=overlay,
+            edge_transition=True,
+        )
+        fault("reset-command-ended")
+        os.chown(inst.ring_store, 0, 0)
+        os.chmod(inst.ring_store, 0o700)
+        fsync_dir(inst.identity)
+        overlay.unlink()
+        if result.returncode not in (0, 1):
+            log(
+                f"key ring reset exit {result.returncode}: not complete. Every service stays stopped; run "
+                "`aegisctl identity keyring-reset` again (with the reference it printed, if any)"
+            )
+            return 4
+        try:
+            after: dict[str, Any] | None = scan_ring(inst.ring, RUNTIME_UID)
+        except RingProblem as exc:
+            log(f"key ring reset exit {result.returncode}; the ring is not usable ({exc}); services stay stopped")
+            return 4
+        if result.returncode == 1:
+            # "not changed" (or the one-off container did not run): only an unchanged, usable ring
+            # ends the maintenance and starts the services again.
+            if before is None or not same_ring(after, before):
+                log("key ring reset exit 1 but the ring changed; services stay stopped. Run the reset again")
+                return 4
+            inst.maintenance_file.unlink()
+            fsync_dir(inst.state)
+            inst.start_services(ctx)
+            log("key ring reset made no change (exit 1); the ring is as before and services started")
+            return 5
+        inst.maintenance_file.unlink()
+        fsync_dir(inst.state)
+        inst.start_services(ctx)
+        log("key ring reset complete; every account re-enrols with `aegisctl identity recover <username>`")
+        return 0
+
+
+def cmd_identity_recover(inst: Install, args: argparse.Namespace) -> int:
+    """Host recovery of one account (ADR-034 D9/F-052) through the running app: terminal only;
+    password, TOTP secret and recovery codes are entered and shown only on that terminal."""
+    if not USERNAME.match(args.username):
+        raise Refused("not a valid user name")
+    if not _terminal():
+        raise Refused("identity recover needs a terminal on stdin and stdout")
+    with inst.locked():
+        inst.refuse_if_open_update()
+        ctx, _rel = _selected_identity_release(inst)
+        inst.require_ring(ctx[0])
+        if not inst._containers("app", False):
+            raise Refused("the app is not running; run `aegisctl start` first")
+        result = inst.compose(*ctx, "exec", "app", "python", "-m", "identity.recover", args.username, check=False)
+        return result.returncode
+
+
+def cmd_identity(inst: Install, args: argparse.Namespace) -> int:
+    return IDENTITY_COMMANDS[args.identity_command](inst, args)
+
+
+IDENTITY_COMMANDS = {
+    "init": cmd_identity_init,
+    "keyring-check": cmd_identity_keyring_check,
+    "keyring-reset": cmd_identity_keyring_reset,
+    "recover": cmd_identity_recover,
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2797,11 +3489,25 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("resolve", help="finish an interrupted update")
     p = sub.add_parser("recover", help="restore the pre-update backup into a new database")
     p.add_argument("--database")
+    p.add_argument(
+        "--restore-keyring",
+        action="store_true",
+        help="replace a live identity key ring that differs from the backup's paired ring (it is kept)",
+    )
     sub.add_parser("start", help="start the current release")
     p = sub.add_parser("stop", help="stop proxy and app (with --all also the database)")
     p.add_argument("--all", action="store_true")
     sub.add_parser("status", help="show the current release and any open update")
     sub.add_parser("proxy-check", help="verify the proxy edge plan, effective configuration and live addresses")
+    p = sub.add_parser("identity", help="identity key ring custody and host recovery (DEC-082)")
+    isub = p.add_subparsers(dest="identity_command", required=True)
+    isub.add_parser("init", help="create the key ring of a new installation (never replaces one)")
+    isub.add_parser("keyring-check", help="read-only: layout, live ring, retained material, paired evidence")
+    q = isub.add_parser("keyring-reset", help="offline reset after a confirmed key loss (terminal, typed confirmation)")
+    q.add_argument("--declare-lost", metavar="ATTEMPT")
+    q.add_argument("--check", metavar="REFERENCE")
+    q = isub.add_parser("recover", help="host recovery of one account (terminal only)")
+    q.add_argument("username")
     args = parser.parse_args(argv)
     inst = Install(Path(args.home))
     commands = {
@@ -2816,6 +3522,7 @@ def main(argv: list[str] | None = None) -> int:
         "stop": cmd_stop,
         "status": cmd_status,
         "proxy-check": cmd_proxy_check,
+        "identity": cmd_identity,
     }
     os.umask(0o022)
     try:

@@ -130,7 +130,7 @@ jobs:
         # Run from deploy/ so deploy/ruff.toml and its per-file ignores apply.
         working-directory: deploy
         run: |
-          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py tests/edge-probe.py tests/network-ownership-probe.py tests/f064-readiness.py tests/f064-readiness-test.py tests/identity-client.py tests/identity-parity.py tests/identity-host-recovery.py tests/fixtures/identity)
+          deploy_py=(bundle/aegisctl security tests/route-check.py tests/craft-release.py tests/fixtures/app tests/api-preview-client.py tests/shell-preview-check.py tests/fixtures/api-preview tests/browser/shots-send.py tests/browser/shots-receive.py tests/browser/shots-handoff-test.py release/frontend-sbom.py release/k1-inventory.py tests/k1-inventory-test.py tests/frontend-sbom-test.py tests/finding-map.py tests/layer-inventory.py tests/layer-inventory-test.py tests/throttle-contrast.py tests/throttle-contrast-test.py tests/edge-probe.py tests/network-ownership-probe.py tests/f064-readiness.py tests/f064-readiness-test.py tests/identity-client.py tests/identity-parity.py tests/identity-host-recovery.py tests/identity-custody-test.py tests/identity-host-reset.py tests/fixtures/identity)
           uv run --project ../backend ruff check "${deploy_py[@]}"
           uv run --project ../backend ruff format --check "${deploy_py[@]}"
 
@@ -435,6 +435,11 @@ jobs:
       # COORD-20261225-PO-006 (DEC-074 D-5): installer-to-attestation derivation of the fidentity fixture.
       - name: WP-004 D-5 - fixture attestation matrix (missing, mismatched, untrusted refused)
         run: python3 -I -B ../deploy/tests/identity-attestation-test.py
+
+      # COORD-20261226-PO-001 item 4 (DEC-082): aegisctl key ring custody checks on synthetic keys.
+      # Root, as aegisctl runs: the cases give files the runtime user's UID.
+      - name: WP-004 DEC-082 - key ring custody checks (links, ids, evidence, pairing, mounts)
+        run: sudo python3 -I -B ../deploy/tests/identity-custody-test.py
 
       - name: WP-004 I2 - type check with K1 installed
         env:

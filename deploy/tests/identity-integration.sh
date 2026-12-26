@@ -30,16 +30,10 @@ cv(){ python3 "$WORK/bootstrap/aegisctl" --home "$IVH" "$@"; }
 DV(){ DC "$IVH" "$IVP" "$(cur_of "$IVH" release)" "$(cur_of "$IVH" db)" "$@"; }
 # ipsql <home> <project> <sql>: the installation's database as the bootstrap superuser (host side)
 ipsql(){ docker exec -i "$2-db-1" psql -X -q -v ON_ERROR_STOP=1 -U aegis_bootstrap -d "$(cur_of "$1" db)" -Atc "$3"; }
-# id_ring <home>: a throwaway one-key test ring (ADR-034 D4) for the app user; prints the key id only
-id_ring(){ local d="$1/identity-test-keyring"; rm -rf "$d"; mkdir -m 0700 "$d"; python3 - "$d" <<'PY'
-import hashlib, os, sys
-key = os.urandom(32)
-path = os.path.join(sys.argv[1], hashlib.sha256(key).hexdigest()[:16] + ".key")
-fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-os.write(fd, key); os.close(fd)
-print("throwaway test key ring with one key, id", os.path.basename(path)[:16])
-PY
-  chown -R 10001:10001 "$d"; }
+# id_ring <home>: the installation's key ring, created explicitly by the installer (DEC-082 item 3:
+# `aegisctl identity init`, kernel CSPRNG, runtime user 0700/0600 under the root-only identity dir);
+# a throwaway key of a disposable test installation. Prints the key id only.
+id_ring(){ python3 "$WORK/bootstrap/aegisctl" --home "$1" identity init; }
 # id_issue <compose-fn> <state-dir>: host-generated setup token; only its digest reaches the container
 id_issue(){ local fn=$1 st=$2 tf="$2/${3:-setup-token}"
   python3 -c 'import secrets;print(secrets.token_urlsafe(32))' > "$tf"; chown 10001:10001 "$tf"; chmod 0600 "$tf"
@@ -130,7 +124,7 @@ with open(os.path.join(sys.argv[3], "control.txt"), "w") as fh:
 canaries[control] = "control"
 files = [os.path.join(sys.argv[3], f) for f in sorted(os.listdir(sys.argv[3]))]
 for root, _, names in [*os.walk(sys.argv[4]), *os.walk(sys.argv[5])]:
-    if "identity-test-keyring" in root or "/releases" in root:
+    if (root + os.sep).startswith(os.path.join(sys.argv[4], "identity") + os.sep) or root.endswith(os.sep + "keyring") or "/releases" in root:
         continue
     files += [os.path.join(root, n) for n in names]
 hits = Counter()
@@ -720,7 +714,6 @@ step w_not_serving "$IXP" "$IXPORT"
 step '=4' cx recover
 step w_step_is "$IXH" "recovery-refused refused databases: 2"
 step w_not_serving "$IXP" "$IXPORT"
-rm -f "$SCR/aegisctl-dev097"
 
 # --- PO-013 item 3 (F-099): refusals in aegisctl's session step on real PostgreSQL (installation Y) ---
 #   Y  integrated: home-identy, port 8465, edge 10.174.125.0/24: product -> fidentity (identity-free
@@ -863,11 +856,281 @@ step iyc sign-in --jar y-b
 step iyc probe --jar y-b --expect 200 --n 2
 step canary_scan "$IYH" "$IYP" "$IYS"
 
+# --- COORD-20261226-PO-001 item 4 (DEC-082): installer key ring custody on real containers (Z) ---
+#   Z  integrated: home-identz, port 8466, edge 10.174.126.0/24: product -> fidentity -> fidnext ->
+#      fidbroken (RESTORE_REQUIRED) and recover. Explicit creation and its interruption; layout and
+#      actual UIDs (host and containers); denied services and links; pairing with the capture and its
+#      interruption; evidence missing, extra, substituted under the same id, replaced or linked; a live
+#      ring that is not the paired one; the verified restore interrupted at every durable boundary;
+#      a legacy record (DEV-097 aegisctl) refused; the offline reset (terminal only, wrong
+#      confirmation, interrupted maintenance, sessions revoked, re-enrolment) and the terminal-only
+#      host recovery wrapper. Every key is a throwaway key of this disposable installation.
+IZH="$WORK/home-identz"; IZP="${PROJECT}identz"; IZPORT=8466; IZS="$SCR/identity-state-custody"
+ZRING="$IZH/identity/store/keyring"
+cz(){ python3 "$WORK/bootstrap/aegisctl" --home "$IZH" "$@"; }
+czf(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IZH" "$@"; }
+cz097(){ python3 "$SCR/aegisctl-dev097" --home "$IZH" "$@"; }
+DZ(){ DC "$IZH" "$IZP" "$(cur_of "$IZH" release)" "$(cur_of "$IZH" db)" "$@"; }
+izc(){ docker exec "$IZP-idc-z" python -I /c/client.py aegis.test 443 /c/ca.pem "$@" --state /state; }
+# z_tree <dir>: every entry below a directory: name, type, uid, gid, mode, links, content digest prefix
+# (of a key file that is its id). Names and digests only, never content.
+z_tree(){ python3 - "$1" <<'PY'
+import hashlib, os, stat, sys
+base = sys.argv[1]
+for root, dirs, files in os.walk(base):
+    dirs.sort()
+    for name in sorted(dirs + files):
+        p = os.path.join(root, name); st = os.lstat(p)
+        kind = "dir" if stat.S_ISDIR(st.st_mode) else "file" if stat.S_ISREG(st.st_mode) else "other"
+        digest = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16] if kind == "file" else "-"
+        print(os.path.relpath(p, base), kind, st.st_uid, st.st_gid, oct(stat.S_IMODE(st.st_mode)), st.st_nlink, digest)
+PY
+}
+# z_layout: DEC-082 item 1 on the host: identity and store root 0700, the live ring 10001 0700, keys 10001 0600
+z_layout(){ python3 - "$IZH" <<'PY'
+import os, stat, sys
+h = sys.argv[1]
+want = {"identity": (0, 0, 0o700), "identity/store": (0, 0, 0o700), "identity/store/keyring": (10001, 10001, 0o700)}
+bad = []
+for rel, (uid, gid, mode) in want.items():
+    st = os.lstat(os.path.join(h, rel))
+    got = (st.st_uid, st.st_gid, stat.S_IMODE(st.st_mode))
+    print(f"{rel}: {got[0]}:{got[1]} {got[2]:o}")
+    bad += [rel] if got != (uid, gid, mode) or not stat.S_ISDIR(st.st_mode) else []
+ring = os.path.join(h, "identity/store/keyring")
+for name in sorted(os.listdir(ring)):
+    st = os.lstat(os.path.join(ring, name))
+    print(f"identity/store/keyring/{name}: {st.st_uid}:{st.st_gid} {stat.S_IMODE(st.st_mode):o}")
+    bad += [name] if (st.st_uid, st.st_gid, stat.S_IMODE(st.st_mode)) != (10001, 10001, 0o600) else []
+print("PASS: custody layout" if not bad else f"FAIL: {bad}"); sys.exit(1 if bad else 0)
+PY
+}
+# z_uids: DEC-082 item 1 with the actual IDs. The app runs as 10001, reads the ring through its read-only
+# mount and cannot write it or see the store; no other container has any identity custody mount; on the
+# host neither 10001 nor the proxy or database UIDs can traverse the root-only identity directory.
+z_uids(){ local rc=0 u
+  docker exec "$IZP-app-1" sh -c 'echo "app process: uid $(id -u) gid $(id -g)"; [ "$(id -u):$(id -g)" = 10001:10001 ]' || rc=1
+  docker exec "$IZP-app-1" python -I -c 'import os; d = "/run/aegis-identity-keyring"; print("app reads the ring:", len([n for n in os.listdir(d) if n.endswith(".key")]), "key file(s)")' || rc=1
+  if docker exec "$IZP-app-1" sh -c 'echo x > /run/aegis-identity-keyring/x' 2>/dev/null; then echo "UNEXPECTED: the app wrote into the ring"; rc=1; else echo "PASS: the app cannot write the ring"; fi
+  if docker exec "$IZP-app-1" test -e /run/aegis-identity-store; then echo "UNEXPECTED: the store is visible"; rc=1; else echo "PASS: the store is not visible to the app"; fi
+  for c in $(docker ps -aq --filter "label=com.docker.compose.project=$IZP"); do docker inspect "$c" --format '{{.Name}} {{json .Mounts}}'; done | python3 -c '
+import json, sys
+home = sys.argv[1]; bad = []
+for line in sys.stdin:
+    name, mounts = line.split(" ", 1)
+    for m in json.loads(mounts):
+        if m.get("Source", "").startswith(home + "/identity"):
+            ok = name.endswith("-app-1") and m["Source"] == home + "/identity/store/keyring" and m["RW"] is False and m["Destination"] == "/run/aegis-identity-keyring"
+            print(name, m["Source"][len(home):], "->", m["Destination"], "rw=" + str(m["RW"]), "" if ok else "DENIED")
+            bad += [] if ok else [name]
+print("PASS: only the app mounts identity custody material, the live ring read-only" if not bad else f"FAIL: {bad}")
+sys.exit(1 if bad else 0)' "$IZH" || rc=1
+  for u in 10001 10002 999; do
+    if setpriv --reuid="$u" --regid="$u" --clear-groups ls "$IZH/identity" >/dev/null 2>&1; then echo "UNEXPECTED: uid $u can list identity"; rc=1
+    else echo "PASS: uid $u cannot traverse $IZH/identity"; fi
+  done; return $rc; }
+# z_snap/z_unsnap <name>: the test's own copy of the live ring (cp -a, owners and modes kept)
+z_snap(){ rm -rf "${SCR:?}/z-${1:?}"; cp -a "$ZRING" "$SCR/z-$1"; echo "live ring copied to scratch ($1)"; }
+z_unsnap(){ rm -rf "${ZRING:?}"; cp -a "$SCR/z-$1" "$ZRING"; echo "live ring restored from scratch ($1)"; }
+z_key(){ local f; for f in "$1"/*.key; do basename "$f"; return 0; done; }
+# z_tamper <kind>: one deviation in the live ring (services stopped)
+z_tamper(){ local k; k=$(z_key "$ZRING")
+  case "$1" in
+    symlink) mv "$ZRING/$k" "$SCR/z-moved.key"; ln -s "$SCR/z-moved.key" "$ZRING/$k" ;;
+    hardlink) ln "$ZRING/$k" "$IZH/identity/z-hard" ;;
+    extra) install -o 10001 -g 10001 -m 0600 /dev/null "$ZRING/extra" ;;
+    mode) chmod 0640 "$ZRING/$k" ;;
+    owner) chown 0:0 "$ZRING/$k" ;;
+  esac; echo "live ring tampered: $1"; }
+z_untamper(){ rm -f "${IZH:?}/identity/z-hard" "${SCR:?}/z-moved.key"; z_unsnap base; }
+z_uid(){ python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["update_id"])' "$IZH/state/journal.json"; }
+# z_new_ring <dir> <uid> <mode>: a different, valid one-key ring (another throwaway key)
+z_new_ring(){ mkdir -m 0700 "$1"; python3 - "$1" "$3" <<'PY'
+import hashlib, os, sys
+key = os.urandom(32); path = os.path.join(sys.argv[1], hashlib.sha256(key).hexdigest()[:16] + ".key")
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, int(sys.argv[2], 8)); os.write(fd, key); os.close(fd)
+print("another valid ring with key", os.path.basename(path)[:16])
+PY
+  chown -R "$2:$2" "$1"; }
+# z_same_key_other_content <file>: a file keeps its name (the key id) and gets other 32 bytes
+z_same_key_other_content(){ chmod u+w "$1"; head -c 32 /dev/urandom > "$1"; chmod 0400 "$1"; echo "key content replaced under the same id: $(basename "$1")"; }
+z_reset(){ python3 -I "$HERE/identity-host-reset.py" -- python3 "$WORK/bootstrap/aegisctl" --home "$IZH" identity keyring-reset; }
+z_reset_wrong(){ python3 -I "$HERE/identity-host-reset.py" --wrong -- python3 "$WORK/bootstrap/aegisctl" --home "$IZH" identity keyring-reset; }
+z_reset_fault(){ AEGIS_TEST_FAULT="$1" z_reset; }
+z_host_recover(){ python3 -I "$HERE/identity-host-recovery.py" "$IZS/secrets.json" admin-synthetic -- \
+  python3 "$WORK/bootstrap/aegisctl" --home "$IZH" identity recover admin-synthetic; }
+z_store_owner(){ local o; o=$(stat -c '%u:%g %a' "$IZH/identity/store"); echo "store: $o (want $1)"; [ "$o" = "$1" ]; }
+z_admin(){ ipsql "$IZH" "$IZP" "select 'needs_reenrolment=' || needs_reenrolment || ' devices=' || (select count(*) from aegis.identity_totpdevice) || ' codes=' || (select count(*) from aegis.identity_recoverycode where used_at is null) from aegis.identity_account where username = 'admin-synthetic'"; }
+z_admin_is(){ local got; got=$(z_admin); echo "$got (want $1)"; [ "$got" = "$1" ]; }
+
+note "(Z1) DEC-082 items 1 and 3: sixth disposable integrated installation. An identity release is refused until the ring is created explicitly (no implicit creation); init interrupted after staging resumes, a second init is refused; host layout and actual UIDs; only the app mounts the live ring, read-only"
+mkdir -p "$IZS"; chown 10001:10001 "$IZS"; chmod 0700 "$IZS"
+step cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IZPORT" --project "$IZP" --ipv4-edge 10.174.126.0/24
+cp "$SCR/server.pem" "$IZH/certs/cert.pem"; cp "$SCR/server.key" "$IZH/certs/key.pem"; chown 10002:10002 "$IZH/certs/key.pem"; chmod 0400 "$IZH/certs/key.pem"
+for r in "$PRODUCT" fidentity fidnext fidbroken; do step cz release-add "$REL/$r"; done
+step cz install "$PRODUCT"
+step '=5' cz update fidentity
+step expect_in_log 'release fidentity needs the identity key ring, which is not usable \(missing\); nothing was started'
+step '!0' test -e "$ZRING"
+step same_value "current release" "$PRODUCT" "$(cur_of "$IZH" release)"
+step '=137' czf kill:ring-init-staged identity init
+step '!0' test -e "$ZRING"
+step cz identity init
+step expect_in_log 'resuming an interrupted initialisation'
+step '=5' cz identity init
+step expect_in_log 'a key ring exists at .*; nothing changed'
+step z_layout
+step z_snap base
+step cz update fidentity
+step z_uids
+step idc_start "$IZP" z "${IZP}_ingress" "$IZS"
+step id_issue DZ "$IZS"
+step izc setup-single
+step izc sign-in --jar z-a
+step cz identity keyring-check
+step expect_in_log 'database check: keyring: usable'
+step expect_in_log 'database check: devices: 1 opened 1'
+step same_value "live ring unchanged by keyring-check" "$(z_tree "$SCR/z-base")" "$(z_tree "$ZRING")"
+
+note "(Z2) Denied links and deviations: with any of them in the live ring nothing that serves identity starts (exit 5, named condition, no key material); the intact ring starts again"
+step cz stop
+for kind in symlink hardlink extra mode owner; do
+  step z_tamper "$kind"
+  step '=5' cz start
+  step w_not_serving "$IZP" "$IZPORT"
+  step z_untamper
+done
+step expect_in_log "needs the identity key ring, which is not usable \('[0-9a-f]{16}\.key': not a regular file \(link or other\)\)"
+step expect_in_log "needs the identity key ring, which is not usable \('[0-9a-f]{16}\.key': has another hard link\)"
+step expect_in_log "needs the identity key ring, which is not usable \(unexpected entry 'extra'\)"
+step expect_in_log "needs the identity key ring, which is not usable \('[0-9a-f]{16}\.key': not 10001:10001 0600 or 0400\)"
+step cz start
+step izc probe --jar z-a --expect 200 --n 2
+
+note "(Z3) DEC-082 item 2: pairing with the update capture. A crash right after the ring copy aborts the update (resolve restarts the previous release); the next update pairs the complete key set, digests and selector, root-only 0700/0400 in the update's evidence"
+step '=137' czf kill:ring-captured update fidnext
+step w_step_is "$IZH" capturing
+step '=2' cz resolve
+step same_value "current release" fidentity "$(cur_of "$IZH" release)"
+step cz update fidnext
+step expect_in_log 'key ring paired with the capture: keys [0-9a-f]{16}, active [0-9a-f]{16}'
+step izc probe --jar z-a --expect 200 --n 2
+
+note "(Z4) Recovery refuses an evidence ring that is not exactly the paired one, before anything is selected or changed: an extra entry, a missing key, another key under the same id, a different valid ring, a link instead of the directory. The journal stays restore-required, nothing serves, the evidence is never consumed"
+step '=3' cz update fidbroken
+ZU=$(z_uid); ZE="$IZH/evidence/$ZU/keyring"; ZK=$(z_key "$ZE")
+step z_tree "$ZE"
+ZEV=$(z_tree "$ZE")
+install -o 0 -g 0 -m 0400 /dev/null "$ZE/extra"
+step '=4' cz recover
+step expect_in_log "REFUSED: the key ring paired with this backup is not intact \(unexpected entry 'extra'\); nothing changed"
+rm -f "${ZE:?}/extra"
+mv "$ZE/$ZK" "$SCR/z-evidence.key"
+step '=4' cz recover
+step expect_in_log 'REFUSED: the key ring paired with this backup is not intact \(no key\); nothing changed'
+cp -a "$SCR/z-evidence.key" "$ZE/$ZK"
+step z_same_key_other_content "$ZE/$ZK"
+step '=4' cz recover
+step expect_in_log "REFUSED: the key ring paired with this backup is not intact \('[0-9a-f]{16}\.key': not a valid key for its id\); nothing changed"
+rm -f "${ZE:?}/${ZK:?}"; mv "$SCR/z-evidence.key" "$ZE/$ZK"
+mv "$ZE" "$SCR/z-evidence-dir"
+step z_new_ring "$ZE" 0 0400
+step '=4' cz recover
+step expect_in_log 'REFUSED: the evidence key ring differs from the ring the record pairs; nothing changed'
+rm -rf "${ZE:?}"; ln -s "$ZRING" "$ZE"
+step '=4' cz recover
+step expect_in_log 'REFUSED: the key ring paired with this backup is not intact \(not a directory \(a link or a file\)\); nothing changed'
+rm -f "${ZE:?}"; mv "$SCR/z-evidence-dir" "$ZE"
+step same_value "evidence ring as captured" "$ZEV" "$(z_tree "$ZE")"
+step w_step_is "$IZH" "restore-required refused databases: 0"
+step w_not_serving "$IZP" "$IZPORT"
+
+note "(Z5) The live ring is not the paired ring (lost and replaced by another key): recover stops with no change and names both key sets; no restoration by id. --restore-keyring restores the paired ring through a verified staged copy, interrupted after staging, after the live ring was set aside and after installing (each followed by resolve); the restored database is proven to open every sealed secret with it before cutover. The replaced ring is kept under identity/retained; the evidence copy is unchanged"
+mv "$ZRING" "$SCR/z-live-paired"
+step z_new_ring "$ZRING" 10001 0600
+ZOTHER=$(z_tree "$ZRING")
+step '=4' cz recover
+step expect_in_log 'STOP_UNVERIFIED: the live key ring \(keys [0-9a-f]{16}, active [0-9a-f]{16}\) is not the ring paired with this backup \(keys [0-9a-f]{16}, active [0-9a-f]{16}\); nothing changed'
+step same_value "replacement ring untouched" "$ZOTHER" "$(z_tree "$ZRING")"
+step '=137' czf kill:ring-staged recover --restore-keyring
+step w_step_is "$IZH" ring-restoring
+step w_not_serving "$IZP" "$IZPORT"
+step '=3' cz resolve
+step '=137' czf kill:ring-superseded recover
+step '!0' test -e "$ZRING"
+step w_not_serving "$IZP" "$IZPORT"
+step '=3' cz resolve
+step '=137' czf kill:ring-installed recover
+step '=3' cz resolve
+step cz recover
+step expect_in_log 'ring check: keyring: usable'
+step expect_in_log 'ring check: devices: 1 opened 1'
+step expect_in_log 'session invalidation complete in .* \(restore\); every user signs in again'
+step w_step_is "$IZH" none
+step same_value "live ring equals the paired ring" "$(z_tree "$SCR/z-live-paired")" "$(z_tree "$ZRING")"
+step same_value "replaced ring kept in identity/retained" "$ZOTHER" "$(z_tree "$IZH/identity/retained/superseded-$ZU")"
+step same_value "evidence ring as captured" "$ZEV" "$(z_tree "$ZE")"
+step z_layout
+step izc probe --jar z-a --expect 401 --n 2
+step izc sign-in --jar z-b
+rm -rf "${SCR:?}/z-live-paired"
+
+note "(Z6) Legacy record: an identity-bearing update captured by the DEV-097 aegisctl (no pairing) cannot be recovered by this aegisctl, which never infers identity from a missing field and restores no ring by id: exit 4, nothing changed. The old tool finishes it (isolated test control)"
+step '=3' cz097 update fidbroken
+step '=4' cz recover
+step expect_in_log 'STOP_UNVERIFIED: legacy update record without a key ring pairing, but identity was applied at capture'
+step w_step_is "$IZH" "restore-required refused databases: 0"
+step w_not_serving "$IZP" "$IZPORT"
+step cz097 recover
+step w_step_is "$IZH" none
+
+note "(Z7) Offline key ring reset (ADR-034 D9 through aegisctl): refused without a terminal; a wrong typed confirmation changes nothing; a usable ring is never reset. The key is then lost (moved away by the test): nothing starts. The reset, interrupted with the store opened, leaves every other command refused until it is run again; then every credential and session is revoked, a new key is active, the old ring is retained, and the administrator re-enrols through the terminal-only host recovery wrapper"
+step izc sign-in --jar z-c
+step '=5' cz identity keyring-reset < /dev/null
+step expect_in_log 'keyring-reset needs a terminal on stdin and stdout'
+step '=5' cz identity recover admin-synthetic < /dev/null
+step expect_in_log 'identity recover needs a terminal on stdin and stdout'
+FPZ=$(identity_fp "$IZH" "$IZP")
+step '=5' z_reset_wrong
+step expect_in_log 'outcome: not changed'
+step same_value "identity state after a wrong confirmation" "$FPZ" "$(identity_fp "$IZH" "$IZP")"
+step izc probe --jar z-c --expect 200 --n 2
+ZOLD=$(z_key "$ZRING")
+step '=5' z_reset
+step expect_in_log 'outcome: not changed \(ring-usable\)'
+mv "$ZRING/$ZOLD" "$SCR/z-lost.key"
+step '=5' cz start
+step expect_in_log "needs the identity key ring, which is not usable \(no key\)"
+step '=137' z_reset_fault kill:reset-store-opened
+step z_store_owner "10001:10001 700"
+step '=5' cz start
+step expect_in_log 'identity key ring maintenance is open'
+step z_reset
+step expect_in_log 'outcome: key ring reset; accounts to re-enrol: 1; sessions revoked: [1-9]'
+step expect_in_log 'key ring reset complete; every account re-enrols'
+step z_store_owner "0:0 700"
+step '!0' test -e "$IZH/state/identity-maintenance.json"
+step z_layout
+step '!0' test -e "$ZRING/$ZOLD"
+step izc probe --jar z-c --expect 401 --n 2
+step z_admin_is "needs_reenrolment=true devices=0 codes=0"
+step cz identity keyring-check
+step expect_in_log 'retained: store/\.keyring\.retired-kr1-[0-9a-f]{32} \(dir, uid 10001, mode 700\)'
+step expect_in_log "retained: retained/superseded-$ZU \(dir, uid 10001, mode 700\)"
+step expect_in_log "evidence $ZU: paired ring intact, keys [0-9a-f]{16}, active [0-9a-f]{16}, equals live ring: no"
+step z_host_recover
+step expect_in_log 'outcome: recovered'
+step z_admin_is "needs_reenrolment=false devices=1 codes=10"
+step izc sign-in --jar z-d
+step izc probe --jar z-d --expect 200 --n 2
+step canary_scan "$IZH" "$IZP" "$IZS"
+rm -f "${SCR:?}/aegisctl-dev097" "${SCR:?}/z-lost.key"; rm -rf "${SCR:?}/z-base"
+
 note "(P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)"
-cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" "$IYS/observations.jsonl" > "$SCR/identity-observations.jsonl"
+cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" "$IYS/observations.jsonl" "$IZS/observations.jsonl" > "$SCR/identity-observations.jsonl"
 step uv run --project "$REPO/backend" --locked python -I "$HERE/identity-parity.py" \
   "$SCR/identity-observations.jsonl" "$REPO/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml" "$LOGS/88-identity-matrix.md"
-step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v" "$IWP-idc-w" "$IYP-idc-y"
+step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v" "$IWP-idc-w" "$IYP-idc-y" "$IZP-idc-z"
 note "Teardown of both identity installations (their own networks by recorded ID)"
 step DI --profile jobs down -v --remove-orphans
 step DR --profile jobs down -v --remove-orphans
@@ -875,5 +1138,6 @@ step DV --profile jobs down -v --remove-orphans
 step DW --profile jobs down -v --remove-orphans
 step DX --profile jobs down -v --remove-orphans
 step DY --profile jobs down -v --remove-orphans
-step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"; step net_rm "$IWH"; step net_rm "$IXH"; step net_rm "$IYH"
-rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$IYS" "$SCR/identity-observations.jsonl"
+step DZ --profile jobs down -v --remove-orphans
+step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"; step net_rm "$IWH"; step net_rm "$IXH"; step net_rm "$IYH"; step net_rm "$IZH"
+rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$IYS" "$IZS" "$SCR/identity-observations.jsonl"
