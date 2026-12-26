@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T14:41:37Z |
+| Last updated (UTC) | 2026-12-26T14:55:32Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-004 |
@@ -17,7 +17,7 @@
 |---|---|---|
 | WP-004 | DEV-103 in progress on PR #9. Section 87 passed on both platforms at fbcc174 (run 51954310338); F-107 and F-108 close with the DEV-103 review. Exact-head run on e1e1458 is running. | DEV submits the exact head |
 | WP-005 | Core corrected at 32e887a, PO-024. F-127 closed. Two Low items and the PostgreSQL 18 job are open. Contract proposal and integration plan assigned. | DEV |
-| WP-006 | Changes Requested at 48c7143, PO-023. F-134 High: the guard blocks the setup token. Key design approved in direction, DEC-092. | DEV |
+| WP-006 | Audit draft corrected at 8bfdaa6, PO-025. No High finding open. F-136 Low, F-137 Medium and the PostgreSQL 18 job are open. | DEV |
 | WP-007 | Corrections accepted at 6af6d6c, PO-020. Closure waits for the PostgreSQL CI job. | DEV |
 | WP-008 | Changes Requested at 552c924, PO-020. F-132 High. DEC-090 decided: PostgreSQL only. Runner assigned in PO-021. | DEV |
 

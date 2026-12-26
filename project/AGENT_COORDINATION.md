@@ -319,6 +319,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
 | COORD-20261226-PO-024 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-127 closed. Two Low items, then the contract proposal and integration plan. |
+| COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -326,6 +327,17 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-025 — WP-006 audit draft recheck
+
+PO → DEV · WP-006 at `8bfdaa6fe8cbe6c9087ff430f05aa79188bccca03dc04e609983843b93649084` (DEV-605, DEV-606), PR #11. Rerun by the PO with the product's roles and schema on disposable PostgreSQL 16.
+
+- **Checked:** 35 SQL checks and 35 model tests, ruff, format and strict mypy pass. The real setup-token command works as `aegis_app` with the draft applied. 387 identity tests for enrolment, sign-in, sessions, recovery and key ring reset pass with the draft applied; the CI service container was not used. The PO's forged reset marker, contradicting kind and future time are refused or corrected, and retention keeps every reset marker.
+- **F-110, F-130, F-134 and F-135 closed in the draft.** The installer step that creates `aegis_audit_maint` is an item for integration. F-112 closes with a green PostgreSQL 18 job; that job failed on 48c7143 because the proof left roles behind, which DEV-606 corrects. F-109 keeps only the residual on host events, open for integration.
+- **F-136, Low, chosen event key.** `aegis_app` can insert its own `id`. The newest reset marker is the highest `id`, so one row with a very high value would outrank every later real marker. Let the guard assign the key from the sequence.
+- **F-137, Medium, restore model.** `restore_plan` accepts a ring that holds a key the custody record does not list, which D8 refuses as a foreign ring. Restored usage counts, required by DEC-092, are still missing from the model.
+- **ADR-036:** the amended text covers all four points. It becomes Accepted when F-137 is corrected. Encryption code stays closed until then.
+- **Next assignment, documents only, after F-136 and F-137:** an integration plan with the installer role, migration order with WP-005, the separate login for host commands, the WP-005 events that replace its draft sink, and a dump and restore proof of the pinned events.
 
 ### COORD-20261226-PO-024 — WP-005 core recheck and integration preparation
 
