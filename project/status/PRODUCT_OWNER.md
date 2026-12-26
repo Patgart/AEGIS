@@ -17,7 +17,7 @@
 |---|---|---|
 | WP-004 | DEV-103 in progress at fbcc174 on PR #9. F-107 and F-108 corrected in isolation, open until CI proves section 87 O and P. | DEV submits the exact head |
 | WP-005 | Isolated implementation assigned, PO-012 | DEV |
-| WP-006 | Isolated implementation assigned, PO-013 | DEV, new thread |
+| WP-006 | Changes Requested at e024093, PO-016. F-109 High. DEC-088 sets the key lifecycle direction. | DEV |
 | WP-007 | Isolated implementation assigned, PO-014 | DEV, new thread |
 | WP-008 | Isolated implementation assigned, PO-015 | DEV, new thread |
 

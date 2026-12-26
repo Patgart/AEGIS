@@ -309,6 +309,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-004 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | DEC-085. Complete WP-004 integration on the standard product build and submit activation evidence. |
 | COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
+| COORD-20261226-PO-016 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | F-109 to F-113 and DEC-088. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
@@ -318,6 +319,17 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-016 — WP-006 first review
+
+PO → DEV · Resolves DEV-601 and DEV-602 at `e02409340fe87c4ed00ff2a2c4ede6568d0c6286d2615813b7eec5634348d549`, PR #11, base fbcc174. **Changes Requested.** DEC-088 answers the key lifecycle questions. PO-013 continues.
+
+- **F-109, High, audit integrity.** `backend/audit/sql/0001_audit_store.sql` has no insert guard, although the handoff lists one. On disposable PostgreSQL 16 the PO inserted `keyring-reset-completed`, `audit-retention-applied` and an undefined action as `aegis_app`. After the forged marker, retention deleted the genuine 100-day-old marker. The submitted check itself expects a forged host event to succeed. The proof reviewed at 38ff4f3 refused these inserts. Restore the guard, the closed action set and the sequence protection, with these attacks as cases.
+- **F-110, Medium, retention.** The caller supplies the current time, so a future value deleted recent events. `aegis_audit_maint` can delete directly. The function has no batches, its summary holds no counts, and its search path admits `public`. Use database time, enforce the 90-day minimum, record counts and restore the reviewed controls.
+- **F-111, Medium, approved design.** DEC-030 P4 chose additive evolution of `identity_securityevent`, preserving history and reset references. The submission creates a separate `audit_event` table without a decision request. Implement the approved approach as isolated draft migrations on a disposable database, or submit the replacement with migration, R15 and reset evidence.
+- **F-112, Medium, evidence.** The commit replaced the reviewed 40-check proof script and left its README and log describing the old one. Restore it and put new proofs beside it. The test named for rollback asserts that the change remains. The store is an in-memory list, so transaction behaviour is untested. PostgreSQL 16 was used; the product uses 18. The enrolment event is written by the web application but marked host-only. The offline key model required by PO-013 is missing.
+- **F-113, Low, checks.** ruff reports 24 errors and five unformatted files, and backend checks fail on PR #11. No CI step runs the new tests, and mypy does not cover them.
+- **Next:** correct these together, revise the ADR under DEC-088 with its model, and submit one handoff with green draft CI on the exact head.
 
 ### COORD-20261226-PO-011 — Parallel streams opened
 

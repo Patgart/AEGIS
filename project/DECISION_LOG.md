@@ -207,6 +207,19 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-088 — WP-006 data key lifecycle direction (DEC-031)
+
+26 December 2026 · PO · DEV-601 at `e02409340fe87c4ed00ff2a2c4ede6568d0c6286d2615813b7eec5634348d549`. Direction only. Encryption code stays closed until the PO reviews the revised ADR with its offline model.
+
+- **Approved in direction:** D1 separate data ring, D3 key identity and one active key, D5 redaction, D9 separation from identity. Reuse of AES-256-GCM from the installed `cryptography` package, without a new dependency or algorithm.
+- **D2 amend:** specify interrupted, repeated and older-installation bootstrap with `initialising` and `established` states. Apply the lessons of F-104, F-107 and F-108. A missing installation ID or lost ring never leads to a new key over an existing record.
+- **D4 amend:** 2^32 random-nonce encryptions per key is the NIST SP 800-38D limit, not "far below" it. Require rotation by 2^30 and refusal before 2^32, and show how the count stays correct across processes, crashes and restores.
+- **D6 amend:** a database transaction cannot include the removal of a key file. Specify the ordering, crash points and running workers that still hold the old active key. Keep retired keys as long as any retained backup needs them.
+- **D7 confirmed:** with the ring and its off-host copy lost, the data is unreadable and the feature fails closed. Add an explicit, confirmed and audited reset after which credentials are entered again.
+- **D8 amend:** decide by installation and key IDs, not by which side is newer.
+- **D10 confirmed:** use the WP-009 D12 custody requirements and no new service. WP-009 owns archive and delivery.
+- **Residual risk R1**, a compromised application process that can read the mounted ring, is not accepted here. It goes to the human owner with the release evidence.
+
 ### DEC-087 — Parallel work packages with up to five developers
 
 26 December 2026 · Human owner direction, Patrick Zander: "Update the governance and prompt files. We should work on more work packages in parallel. We can start up to 5 devs in parallel." Recorded by the PO.
