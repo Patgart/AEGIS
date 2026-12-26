@@ -52,8 +52,8 @@ def write_value(
     value: bytes,
     *,
     purpose: str = PURPOSE,
-) -> str:
-    """Seals and stores the value for a live binding; returns the reference. Stores no value."""
+) -> tuple[str, str]:
+    """Seals and stores the value for a live binding; returns (reference, key ID)."""
     if not value or len(value) > MAX_VALUE_BYTES or not HEADER_SAFE.fullmatch(value):
         raise SealError("invalid-value")
     bound = conn.execute(
@@ -86,7 +86,7 @@ def write_value(
             " VALUES (%s, %s, %s, %s, %s, %s)",
             (binding_id, reference, key_id, nonce, ciphertext, actor),
         )
-    return reference
+    return reference, key_id
 
 
 def open_for_attach(

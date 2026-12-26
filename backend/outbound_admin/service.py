@@ -438,7 +438,7 @@ class Admin:
                     "data-key-unavailable", {"binding_id": binding_id}, credential=True
                 )
             try:
-                reference = write_value(self.conn, self._keys, actor, binding_id, value)
+                reference, key_id = write_value(self.conn, self._keys, actor, binding_id, value)
             except SealError as refused:
                 raise _RefusalError(
                     refused.code, {"binding_id": binding_id}, credential=True
@@ -447,7 +447,7 @@ class Admin:
                 self.conn,
                 actor,
                 "credential-value-set",
-                {"binding_id": binding_id, "reference": reference},
+                {"binding_id": binding_id, "reference": reference, "key_id": key_id},
             )
 
         self._guarded(actor, run)
