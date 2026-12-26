@@ -47,6 +47,7 @@ NORMALISE = (
     (r"sha256:[0-9a-f]{64}", "H"),
     (r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\b", "TS"),             # recorded container start times
     (r"fd00:[0-9a-f]{1,4}:[0-9a-f]{1,4}:", "fd00:V:V:"),                  # per-run IPv6 prefix
+    (r"AEGIS_IPV4_EDGE (\d{1,3}\.){3}\d{1,3}/\d{1,2}", "AEGIS_IPV4_EDGE V4"),  # per-run edge subnet (DEV-103: from the runner's route table)
     (r"\b(?=[0-9a-f]*[a-f])[0-9a-f]{6,}\b", "X"),                         # ids and digests (with a letter)
     (r"[A-Za-z0-9+/]{43}=", "K"),                                         # pinned key (base64)
 )
