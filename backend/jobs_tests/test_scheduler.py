@@ -47,7 +47,7 @@ def test_missed_slots_coalesce_into_one_job(connect: Any) -> None:
         "duplicates": 0,
     }
     assert _jobs(work) == 1
-    nxt = work.execute("SELECT extract(epoch FROM next_due) FROM job_schedules").fetchone()[0]  # type: ignore[index]
+    nxt = work.execute("SELECT extract(epoch FROM next_due) FROM job_schedules").fetchone()[0]
     assert nxt > now
 
 
@@ -61,7 +61,7 @@ def test_a_full_queue_refuses_the_slot_and_the_schedule_stays_due(connect: Any) 
     assert _jobs(work) == 1  # only the filler; the slot was not enqueued
     due = work.execute("SELECT next_due <= to_timestamp(%s) FROM job_schedules", (now,)).fetchone()[
         0
-    ]  # type: ignore[index]
+    ]
     assert due is True
     # The lock was released after the refusal, so the next pass with room enqueues the slot.
     store.claim(work, lease_s=30, max_running=5)

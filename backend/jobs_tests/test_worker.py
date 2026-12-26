@@ -16,14 +16,14 @@ def test_success_publishes_the_result(conn: Any) -> None:
     assert conn.execute("SELECT result FROM job_results").fetchone()[0] == {"total": 5}
 
 
-def test_an_exception_is_retried_with_its_class_name(conn: Any) -> None:
+def test_an_exception_is_retried_with_a_closed_code(conn: Any) -> None:
     store.enqueue(conn, "x", {}, queue_bound=10)
 
     def broken(_p: Any, _c: Any) -> Any:
         raise ConnectionError("upstream")
 
     assert Worker(conn, {"x": broken}).run_once() == Outcome("queued")
-    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "ConnectionError"
+    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "retryable"
 
 
 def test_a_permanent_error_is_not_retried(conn: Any) -> None:
@@ -55,7 +55,7 @@ def test_cancellation_is_seen_at_the_next_checkpoint(connect: Any) -> None:
 
     assert Worker(conn, {"long": handler}).run_once() == Outcome("cancelled")
     assert steps == ["first"]
-    assert conn.execute("SELECT status FROM jobs").fetchone()[0] == "cancelled"  # type: ignore[index]
+    assert conn.execute("SELECT status FROM jobs").fetchone()[0] == "cancelled"
 
 
 def test_a_lost_lease_is_abandoned_and_the_repeated_start_completes(connect: Any) -> None:
@@ -79,7 +79,7 @@ def test_a_lost_lease_is_abandoned_and_the_repeated_start_completes(connect: Any
     fast.execute("UPDATE jobs SET due_at = now()")
     assert second.run_once() == Outcome("succeeded")
     assert len(starts) == 2
-    assert fast.execute("SELECT count(*) FROM job_results").fetchone()[0] == 1  # type: ignore[index]
+    assert fast.execute("SELECT count(*) FROM job_results").fetchone()[0] == 1
 
 
 def test_clean_stop_finishes_the_job_in_hand_and_returns(connect: Any) -> None:
@@ -99,7 +99,7 @@ def test_clean_stop_finishes_the_job_in_hand_and_returns(connect: Any) -> None:
     while (
         time.time() < deadline
         and conn.execute("SELECT count(*) FROM job_results").fetchone()[0] < 3
-    ):  # type: ignore[index]
+    ):
         time.sleep(0.05)
     stop.set()
     thread.join(timeout=20)

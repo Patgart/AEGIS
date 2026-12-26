@@ -20,6 +20,7 @@ from psycopg.types.json import Jsonb
 ACTIVE = ("queued", "running", "cancelling")
 LIVE = ("queued", "running", "cancelling", "succeeded")
 RETRY_CAP_S = 16
+ERROR_CODES = ("retryable", "permanent", "unknown-kind", "lease-expired")  # F-149: closed set
 CLAIM_LOCK = 0x4A4F4201
 ADMISSION_LOCK = 0x4A4F4202
 
@@ -73,19 +74,17 @@ def enqueue(
 ) -> tuple[int, bool]:
     """Return (job id, created). Joins the caller's transaction; the caller commits.
 
-    A live or succeeded job with the same key is returned as it is (J2). Otherwise the bound is
-    checked under an advisory lock: unfinished jobs, running ones included, count against it.
+    The admission lock is transaction scoped: it is held from here until the caller commits, so
+    the caller should enqueue as its last write (measured in jobs_tests/test_admission_lock.py).
+    The dedup key is checked again under the lock, and a concurrent insert of the same live key
+    resolves to the existing job instead of a unique violation (F-147).
     """
     with conn.cursor() as cur:
-        if dedup_key is not None:
-            cur.execute(
-                "SELECT id FROM jobs WHERE dedup_key = %s AND status = ANY(%s)",
-                (dedup_key, list(LIVE)),
-            )
-            row = cur.fetchone()
-            if row is not None:
-                return int(row[0]), False
         cur.execute("SELECT pg_advisory_xact_lock(%s)", (ADMISSION_LOCK,))
+        if dedup_key is not None:
+            existing = _live_by_key(cur, dedup_key)
+            if existing is not None:
+                return existing, False
         cur.execute("SELECT count(*) FROM jobs WHERE status = ANY(%s)", (list(ACTIVE),))
         unfinished = int(_one(cur)[0])
         if unfinished >= queue_bound:
@@ -93,10 +92,29 @@ def enqueue(
         cur.execute(
             """INSERT INTO jobs (kind, dedup_key, status, max_attempts, due_at, payload)
                VALUES (%s, %s, 'queued', %s, now() + make_interval(secs => %s), %s)
+               ON CONFLICT (dedup_key) WHERE status IN ('queued', 'running', 'cancelling', 'succeeded')
+               DO NOTHING
                RETURNING id""",
             (kind, dedup_key, max_attempts, delay_s, Jsonb(dict(payload))),
         )
-        return int(_one(cur)[0]), True
+        row = cur.fetchone()
+        if row is not None:
+            return int(row[0]), True
+        if dedup_key is None:
+            raise JobError("insert produced no row")
+        existing = _live_by_key(cur, dedup_key)
+        if existing is None:
+            raise JobError("conflicting live key vanished")
+        return existing, False
+
+
+def _live_by_key(cur: psycopg.Cursor[Any], dedup_key: str) -> int | None:
+    cur.execute(
+        "SELECT id FROM jobs WHERE dedup_key = %s AND status = ANY(%s)",
+        (dedup_key, list(LIVE)),
+    )
+    row = cur.fetchone()
+    return None if row is None else int(row[0])
 
 
 def claim(conn: psycopg.Connection[Any], *, lease_s: int, max_running: int) -> Claim | None:
@@ -151,7 +169,12 @@ def renew(conn: psycopg.Connection[Any], job_id: int, token: int, *, lease_s: in
 def commit(
     conn: psycopg.Connection[Any], job_id: int, token: int, result: Mapping[str, Any]
 ) -> None:
-    """Fenced commit: result and succeeded state together, or nothing (J3, J4)."""
+    """Fenced commit: result and succeeded state together, or nothing (J3, J4).
+
+    A stop found here marks the job cancelled in its own committed transaction (F-150); the
+    StoppedError is raised after that transaction ends, so the cancelled state is kept.
+    """
+    stopped = False
     with conn.transaction(), conn.cursor() as cur:
         status, current, lease_ok, cancelled = _locked(cur, job_id)
         if current != token or not lease_ok or status not in ("running", "cancelling"):
@@ -161,38 +184,51 @@ def commit(
                 "UPDATE jobs SET status = 'cancelled', lease_until = NULL, updated_at = now() WHERE id = %s",
                 (job_id,),
             )
-            raise StoppedError("cancellation requested before commit")
-        cur.execute(
-            "INSERT INTO job_results (job_id, result) VALUES (%s, %s)",
-            (job_id, Jsonb(dict(result))),
-        )
-        cur.execute(
-            "UPDATE jobs SET status = 'succeeded', lease_until = NULL, updated_at = now() WHERE id = %s",
-            (job_id,),
-        )
+            stopped = True
+        else:
+            cur.execute(
+                "INSERT INTO job_results (job_id, result) VALUES (%s, %s)",
+                (job_id, Jsonb(dict(result))),
+            )
+            cur.execute(
+                "UPDATE jobs SET status = 'succeeded', lease_until = NULL, updated_at = now() WHERE id = %s",
+                (job_id,),
+            )
+    if stopped:
+        raise StoppedError("cancellation requested before commit")
 
 
 def fail(
     conn: psycopg.Connection[Any],
     job_id: int,
     token: int,
-    error: str,
+    code: str,
     *,
     permanent: bool = False,
     rng: random.Random | None = None,
 ) -> str:
-    """Record a failed attempt. Returns the new status: queued (retry) or failed (final)."""
+    """Record a failed attempt with a closed error code (F-149). Returns the new status.
+
+    A cancelling job ends cancelled and is never requeued (F-150).
+    """
+    if code not in ERROR_CODES:
+        raise JobError(f"error code not in the closed set: {code}")
     with conn.transaction(), conn.cursor() as cur:
         status, current, lease_ok, _cancelled = _locked(cur, job_id)
         if current != token or not lease_ok or status not in ("running", "cancelling"):
             raise LeaseLostError("stale token or expired lease")
+        if status == "cancelling":
+            cur.execute(
+                "UPDATE jobs SET status = 'cancelled', lease_until = NULL, updated_at = now() WHERE id = %s",
+                (job_id,),
+            )
+            return "cancelled"
         cur.execute("SELECT attempts, max_attempts FROM jobs WHERE id = %s", (job_id,))
         attempts, max_attempts = (int(v) for v in _one(cur))
-        message = error[:200]
         if permanent or attempts >= max_attempts:
             cur.execute(
                 "UPDATE jobs SET status = 'failed', lease_until = NULL, last_error = %s, updated_at = now() WHERE id = %s",
-                (message, job_id),
+                (code, job_id),
             )
             return "failed"
         delay = backoff_seconds(attempts, rng)
@@ -200,17 +236,23 @@ def fail(
             """UPDATE jobs SET status = 'queued', lease_until = NULL, last_error = %s,
                    due_at = now() + make_interval(secs => %s), updated_at = now()
              WHERE id = %s""",
-            (message, delay, job_id),
+            (code, delay, job_id),
         )
         return "queued"
 
 
 def finish_cancelled(conn: psycopg.Connection[Any], job_id: int, token: int) -> None:
-    """A worker that stopped at its check marks its own job cancelled (token checked)."""
+    """A worker that stopped at its check marks its own job cancelled (token checked).
+
+    Only a running or cancelling job can change here, so a succeeded job is never overwritten.
+    A job that commit already marked cancelled (same token) is left as it is.
+    """
     with conn.transaction(), conn.cursor() as cur:
-        _status, current, _lease_ok, _cancelled = _locked(cur, job_id)
-        if current != token:
-            raise LeaseLostError("stale token")
+        status, current, _lease_ok, _cancelled = _locked(cur, job_id)
+        if current == token and status == "cancelled":
+            return
+        if current != token or status not in ("running", "cancelling"):
+            raise LeaseLostError("stale token or finished job")
         cur.execute(
             "UPDATE jobs SET status = 'cancelled', lease_until = NULL, updated_at = now() WHERE id = %s",
             (job_id,),
@@ -269,6 +311,31 @@ def reconcile(conn: psycopg.Connection[Any], *, rng: random.Random | None = None
                 )
                 counts["returned"] += 1
     return counts
+
+
+def purge_finished(conn: psycopg.Connection[Any], *, older_than_s: int, batch: int = 500) -> int:
+    """Delete finished jobs and their results older than the retention window, in batches.
+
+    The window must be longer than the longest dedup window a caller relies on, because a purged
+    succeeded job frees its key. Returns the number of jobs deleted.
+    """
+    deleted = 0
+    while True:
+        with conn.transaction(), conn.cursor() as cur:
+            cur.execute(
+                """WITH victims AS (
+                       SELECT id FROM jobs
+                        WHERE status IN ('succeeded', 'failed', 'cancelled')
+                          AND updated_at < now() - make_interval(secs => %s)
+                        ORDER BY id LIMIT %s FOR UPDATE SKIP LOCKED),
+                   results AS (DELETE FROM job_results WHERE job_id IN (SELECT id FROM victims))
+                   DELETE FROM jobs WHERE id IN (SELECT id FROM victims)""",
+                (older_than_s, batch),
+            )
+            count = cur.rowcount
+        deleted += max(count, 0)
+        if count < batch:
+            return deleted
 
 
 def snapshot(conn: psycopg.Connection[Any]) -> dict[str, float]:

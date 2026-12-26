@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed by the developer for PO acceptance. Decision owner: Patrick Zander, recorded as DEC-090 on 2026-12-26 ("PostgreSQL only") |
+| Status | Accepted under DEC-090 (PO-032, 2026-12-26). Decision owner: Patrick Zander, recorded as DEC-090 on 2026-12-26 ("PostgreSQL only") |
 | Work package | WP-008 (health, worker and job foundation), WP-015 (durable jobs model) |
 | Evidence | [WP-008 worker evidence](../architecture/wp-008-evidence/worker/README.md), [WP-015 model](../architecture/WP-015-durable-jobs-design.md) at 670340c, runner at `backend/jobs/` with tests in `backend/jobs_tests/` |
 
@@ -34,6 +34,19 @@ same redelivery behaviour at a comparable scale and adds no service.
    the handler.
 6. Health is exported as bounded gauges: job counts by fixed state, the age of the oldest due job,
    and expired leases. No job id, kind, payload or error text is exported (`backend/telemetry`).
+7. The worker runs the reconciler on an interval inside its own loop, so an expired lease is returned
+   without a manual call. The worker reopens its database connection after a lost connection.
+8. Errors are stored as closed codes only: `retryable`, `permanent`, `unknown-kind` or
+   `lease-expired`. Handler text, including exception messages, is never stored, so no NUL byte or
+   secret reaches the database. A cancelling job that fails ends `cancelled` and is not requeued. A
+   succeeded job is never overwritten by a late worker.
+9. Finished jobs and their results are removed by `purge_finished` after a retention window. The
+   window must be longer than any dedup window a caller relies on, because a purged succeeded job
+   frees its dedup key. Purge runs in batches and is tested in `jobs_tests/test_store.py`.
+10. Admission is serialised by a transaction-scoped advisory lock taken before the bound check and
+   the dedup recheck. Concurrent same-key enqueues resolve to one job. The lock is held until the
+   caller commits, so a caller should enqueue as its last write; the measured wait is in
+   `jobs_tests/test_admission_lock.py`.
 
 ## Measured basis
 

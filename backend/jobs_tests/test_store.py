@@ -30,7 +30,7 @@ def test_dedup_returns_the_live_job_and_a_failed_key_is_reusable(
     assert created and not created_again and first == again
     claim = store.claim(conn, lease_s=30, max_running=5)
     assert claim is not None
-    assert store.fail(conn, claim.id, claim.token, "boom", permanent=True) == "failed"
+    assert store.fail(conn, claim.id, claim.token, "permanent", permanent=True) == "failed"
     third, created_third = store.enqueue(conn, "scan", {}, queue_bound=10, dedup_key="k1")
     assert created_third and third != first
 
@@ -127,19 +127,19 @@ def test_failures_retry_with_backoff_until_the_attempt_limit(conn: psycopg.Conne
     store.enqueue(conn, "a", {}, queue_bound=10, max_attempts=2)
     claim = store.claim(conn, lease_s=30, max_running=5)
     assert claim is not None
-    assert store.fail(conn, claim.id, claim.token, "transient", rng=random.Random(3)) == "queued"
+    assert store.fail(conn, claim.id, claim.token, "retryable", rng=random.Random(3)) == "queued"
     conn.execute("UPDATE jobs SET due_at = now()")
     claim = store.claim(conn, lease_s=30, max_running=5)
     assert claim is not None and claim.attempts == 2
-    assert store.fail(conn, claim.id, claim.token, "transient again") == "failed"
-    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "transient again"  # type: ignore[index]
+    assert store.fail(conn, claim.id, claim.token, "retryable") == "failed"
+    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "retryable"  # type: ignore[index]
 
 
 def test_permanent_errors_are_not_retried(conn: psycopg.Connection[Any]) -> None:
     store.enqueue(conn, "a", {}, queue_bound=10)
     claim = store.claim(conn, lease_s=30, max_running=5)
     assert claim is not None
-    assert store.fail(conn, claim.id, claim.token, "bad input", permanent=True) == "failed"
+    assert store.fail(conn, claim.id, claim.token, "permanent", permanent=True) == "failed"
 
 
 def test_expired_lease_at_the_attempt_limit_fails_the_job(conn: psycopg.Connection[Any]) -> None:
@@ -176,3 +176,86 @@ def test_snapshot_reports_states_and_oldest_due_age(conn: psycopg.Connection[Any
     assert snap["status_queued"] == 1.0
     assert snap["oldest_due_seconds"] >= 0.0
     assert snap["expired_leases"] == 0.0
+
+
+def test_only_closed_error_codes_are_stored(conn: psycopg.Connection[Any]) -> None:
+    """F-149: free text (and NUL bytes) can never reach last_error."""
+    store.enqueue(conn, "a", {}, queue_bound=10)
+    claim = store.claim(conn, lease_s=30, max_running=5)
+    assert claim is not None
+    with pytest.raises(store.JobError):
+        store.fail(conn, claim.id, claim.token, "boom\x00 secret=abc")
+    assert conn.execute("SELECT status FROM jobs").fetchone()[0] == "running"  # type: ignore[index]
+    assert store.fail(conn, claim.id, claim.token, "unknown-kind", permanent=True) == "failed"
+    assert conn.execute("SELECT last_error FROM jobs").fetchone()[0] == "unknown-kind"  # type: ignore[index]
+
+
+def test_a_cancelling_job_that_fails_ends_cancelled_and_is_not_requeued(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """F-150: fail on a cancelling job ends cancelled; it is never requeued."""
+    store.enqueue(conn, "a", {}, queue_bound=10, max_attempts=3)
+    claim = store.claim(conn, lease_s=30, max_running=5)
+    assert claim is not None
+    store.request_cancel(conn, claim.id)
+    assert store.fail(conn, claim.id, claim.token, "retryable") == "cancelled"
+    assert _count(conn, "queued") == 0
+    assert _count(conn, "cancelled") == 1
+
+
+def test_a_succeeded_job_is_not_overwritten_by_a_late_failure(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """F-150: once committed, a stale worker's fail or finish_cancelled is refused."""
+    store.enqueue(conn, "a", {}, queue_bound=10)
+    claim = store.claim(conn, lease_s=30, max_running=5)
+    assert claim is not None
+    store.commit(conn, claim.id, claim.token, {"ok": 1})
+    with pytest.raises(store.LeaseLostError):
+        store.fail(conn, claim.id, claim.token, "retryable")
+    with pytest.raises(store.LeaseLostError):
+        store.finish_cancelled(conn, claim.id, claim.token)
+    assert _count(conn, "succeeded") == 1
+
+
+def test_a_cancelled_job_persists_after_the_commit_is_refused(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """F-150: commit on a cancelling job raises StoppedError and keeps the cancelled state."""
+    store.enqueue(conn, "a", {}, queue_bound=10)
+    claim = store.claim(conn, lease_s=30, max_running=5)
+    assert claim is not None
+    store.request_cancel(conn, claim.id)
+    with pytest.raises(store.StoppedError):
+        store.commit(conn, claim.id, claim.token, {"late": True})
+    assert _count(conn, "cancelled") == 1
+    store.finish_cancelled(conn, claim.id, claim.token)  # the worker's follow-up is harmless
+    assert conn.execute("SELECT count(*) FROM job_results").fetchone()[0] == 0  # type: ignore[index]
+
+
+def test_purge_removes_finished_jobs_and_their_results_past_retention(
+    conn: psycopg.Connection[Any],
+) -> None:
+    """Finished jobs and results are removed only after the retention window (ADR-035)."""
+    for i in range(3):
+        store.enqueue(conn, "a", {"i": i}, queue_bound=10)
+    for _ in range(3):
+        claim = store.claim(conn, lease_s=30, max_running=5)
+        assert claim is not None
+        store.commit(conn, claim.id, claim.token, {})
+    conn.execute("UPDATE jobs SET updated_at = now() - interval '2 hours' WHERE id = 1")
+    assert store.purge_finished(conn, older_than_s=3600, batch=1) == 1
+    assert conn.execute("SELECT count(*) FROM job_results").fetchone()[0] == 2  # type: ignore[index]
+    assert store.purge_finished(conn, older_than_s=86400) == 0
+    assert _count(conn, "succeeded") == 2
+
+
+def test_a_purged_succeeded_job_frees_its_dedup_key(conn: psycopg.Connection[Any]) -> None:
+    first, _ = store.enqueue(conn, "a", {}, queue_bound=10, dedup_key="p")
+    claim = store.claim(conn, lease_s=30, max_running=5)
+    assert claim is not None
+    store.commit(conn, claim.id, claim.token, {})
+    conn.execute("UPDATE jobs SET updated_at = now() - interval '2 hours'")
+    assert store.purge_finished(conn, older_than_s=3600) == 1
+    again, created = store.enqueue(conn, "a", {}, queue_bound=10, dedup_key="p")
+    assert created and again != first

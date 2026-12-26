@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     lease_until timestamptz,
     cancel_requested boolean NOT NULL DEFAULT false,
     payload jsonb NOT NULL DEFAULT '{}'::jsonb,
-    last_error text CHECK (last_error IS NULL OR length(last_error) <= 200),
+    last_error text CHECK (last_error IS NULL OR last_error IN ('retryable', 'permanent', 'unknown-kind', 'lease-expired')),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
