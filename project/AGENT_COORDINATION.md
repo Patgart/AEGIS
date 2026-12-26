@@ -1400,3 +1400,11 @@ These headings preserve older inbound links. No session needs to read this index
 - **Verification:** sections O and P pass without a `start` workaround on both platforms. The case manifest is regenerated only from logs without these mismatches.
 - **State:** DEV-103 has no handoff. This is an early finding, not the review of the exact head.
 - **Responsible:** DEV (correction), PO (review at the handoff).
+
+### COORD-20261226-PO-010 — F-107 correction at 3ba62ef, F-108
+
+- **Checked:** `cmd_identity_init` at 3ba62ef with the 807a920 and 3ba62ef aegisctl in temporary homes. No containers. CI on 3ba62ef had not run. This is an early check, not the review of the DEV-103 handoff.
+- **F-107 remains open:** an earlier installation now receives its ID, but a refusal of the custody directory leaves a new `installation.json` behind while reporting "nothing changed". Section P expects exit 5 before configuration exists, but runs after `init` has written it, so both of its init expectations are wrong.
+- **Finding F-108, Medium, WP-004, blocks DEV-103 acceptance:** without `installation.json` the command ignores an existing custody record. After loss of the ring and that file it creates a new key and overwrites the `established` record (exit 0). F-104 requires refusal, and bb6bb8f refused.
+- **Expected correction:** without an installation ID, refuse any existing custody record or staging leftover and leave it unchanged. Create the ID only after all refusals pass. Add suite cases for both.
+- **Responsible:** DEV (correction), PO (recheck at the next head).
