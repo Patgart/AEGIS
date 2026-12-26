@@ -1984,12 +1984,13 @@ for k in sys.argv[2].split("."):
     d = d.get(k) if isinstance(d, dict) else None
 print(d)' "$HO/state/networks.json" "$1"; }
 step cold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTO" --project "$PO" --ipv4-edge 10.174.106.0/24
-step co identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HO/certs/cert.pem"; cp "$SCR/server.key" "$HO/certs/key.pem"; chown 10002:10002 "$HO/certs/key.pem"; chmod 0400 "$HO/certs/key.pem"
 step cold release-add "$REL/fmanaged"
 step cold install f2
 note "O1: the earlier installation: Compose's labels on all three networks, a format 1 record, no installation identity"
 step bash -c "python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(sorted(d));sys.exit(0 if \"format\" not in d and len(d) == 3 else 1)' '$HO/state/networks.json' && test ! -e '$HO/state/installation.json' && docker network inspect '${PO}_edge' --format '{{json .Labels}}' | grep -q '\"com.docker.compose.network\":\"edge\"' && echo 'format 1, Compose-managed'"
+# DEC-085 (F-107): the earlier installation gets its identity here, after the O1 check, before the update that needs the ring
+step co identity init
 O_IDS=$(oids)
 step co release-add "$REL/fedge"; step co release-add "$REL/ffail"
 step co proxy-check; step expect_in_log '"live_problems": \[\]'
@@ -2079,10 +2080,12 @@ cp_(){ python3 "$WORK/bootstrap/aegisctl" --home "$HP" "$@"; }
 cpold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HP" "$@"; }
 pget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTP:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTP$p"; }
 step cpold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTP" --project "$PP" --ipv4-edge 10.174.107.0/24
-step cp_ identity init  # DEC-085: the product mounts the identity key ring
+step "=5" cp_ identity init  # DEC-085 (F-107): no configuration yet, so refused and no identity is created
+step bash -c "test ! -e '$HP/state/installation.json'" 
 cp "$SCR/server.pem" "$HP/certs/cert.pem"; cp "$SCR/server.key" "$HP/certs/key.pem"; chown 10002:10002 "$HP/certs/key.pem"; chmod 0400 "$HP/certs/key.pem"
 step cpold release-add "$REL/f2pre"
 step cpold install f2
+step cp_ identity init  # DEC-085 (F-107): the installation of an earlier aegisctl gets its identity once
 P_EDGE=$(docker network inspect "${PP}_edge" --format '{{.Id}}')
 step cp_ release-add "$REL/fedge"
 step "=5" cp_ update fedge; step expect_in_log "differs from the plan: subnets, gateways or ranges differ from the plan; it was not created by this aegisctl \(legacy-attributed\) and is not removed automatically \(DEC-071\)"

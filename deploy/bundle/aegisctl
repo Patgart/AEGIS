@@ -3434,12 +3434,14 @@ def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
     F-103: the custody chain is created or verified and pinned before any write."""
     with inst.locked():
         inst.refuse_if_open_update()
-        ident = inst.installation_id(inst.config(), create=False)
-        if ident is None:
-            raise Refused("not initialised (run `aegisctl init` first)")
+        cfg = inst.config()  # refuses when this home was never initialised
+        ident = inst.installation_id(cfg, create=False)
+        # F-107 (DEC-085): an installation set up by an earlier aegisctl has its configuration but no
+        # installation identity yet. It gets one here, once, after every refusal below has passed.
+        legacy = ident is None
         if os.path.lexists(inst.maintenance_file):
             raise Refused("identity key ring maintenance is open")
-        record = _custody_record(inst, ident)
+        record = None if legacy else _custody_record(inst, ident)
         initialising = record is not None and record["status"] == "initialising"
         if os.path.lexists(inst.ring) and not initialising:
             raise Refused(f"a key ring exists at {inst.ring}; nothing changed (use `aegisctl identity keyring-check`)")
@@ -3458,6 +3460,8 @@ def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
                     "custody record; init creates a ring on first use only. Restore the paired ring or confirm "
                     "the loss with `aegisctl identity keyring-reset`; nothing changed"
                 )
+        if legacy:
+            ident = inst.installation_id(cfg, create=True)
         try:
             custody = Custody(inst, create=True)
         except CustodyProblem as exc:

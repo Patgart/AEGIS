@@ -267,7 +267,9 @@ selected. Nothing here is activated publicly. Evidence:
 **Updating to the first product release with identity (`0.1.0.dev1`, DEC-085).** The release
 mounts the key ring, so run `aegisctl identity init` once before `aegisctl update 0.1.0.dev1`;
 without it the update refuses before stopping anything (exit 5) and the installation keeps
-serving the previous release. The update applies the 20 identity, account and session migrations
+serving the previous release. An installation set up by an earlier aegisctl has no identity
+yet: `identity init` gives it one at this point (F-107), once, and refuses with no change when
+the installation shows earlier identity use or copied state. The update applies the 20 identity, account and session migrations
 (all expand-safe). Afterwards setup is open with no token: create the first administrator as
 below. Going back to `0.1.0.dev0` is refused by the migration gate (section 3); it needs the
 pre-update backup. A new installation of `0.1.0.dev1` follows the fresh-installation order
