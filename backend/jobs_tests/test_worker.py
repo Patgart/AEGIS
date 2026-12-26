@@ -140,3 +140,49 @@ def test_handler_failures_log_the_class_and_job_id_never_the_text(
         Worker(lambda: conn, {"x": leaky}).run_once()
     assert "ValueError" in caplog.text
     assert "hunter2" not in caplog.text
+
+
+BAD_RESULTS = [
+    ("none", None),
+    ("list", [1, 2]),
+    ("datetime", __import__("datetime").datetime(2026, 1, 1)),
+    ("nan", {"x": float("nan")}),
+    ("nul", {"x": "a\x00b"}),
+    ("surrogate", {"x": "\ud800"}),
+]
+
+
+def test_the_loop_fails_only_the_job_whose_result_cannot_be_stored(connect: Any) -> None:
+    """F-161: one unstorable result fails that job, and the loop goes on to the next job."""
+    conn = connect()
+    for name, _ in BAD_RESULTS:
+        store.enqueue(conn, name, {}, queue_bound=50)
+    store.enqueue(conn, "good", {}, queue_bound=50)
+
+    def constant(value: Any) -> Any:
+        return lambda p, c: value
+
+    handlers: dict[str, Any] = {name: constant(value) for name, value in BAD_RESULTS}
+    handlers["good"] = lambda p, c: {"ok": True}
+    stop = threading.Event()
+    worker = Worker(connect, handlers)
+    thread = threading.Thread(target=worker.run, args=(stop,), kwargs={"idle_s": 0.02})
+    thread.start()
+    try:
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            done = conn.execute(
+                "SELECT count(*) FROM jobs WHERE status IN ('succeeded','failed')"
+            ).fetchone()[0]
+            if done == len(BAD_RESULTS) + 1:
+                break
+            time.sleep(0.05)
+    finally:
+        stop.set()
+        thread.join(timeout=20)
+    assert not thread.is_alive()
+    rows = conn.execute("SELECT kind, status, last_error FROM jobs ORDER BY id").fetchall()
+    assert [r[1] for r in rows[:-1]] == ["failed"] * len(BAD_RESULTS)
+    assert all(r[2] == "permanent" for r in rows[:-1])
+    assert rows[-1][1:] == ("succeeded", None)
+    assert conn.execute("SELECT count(*) FROM job_results").fetchone()[0] == 1

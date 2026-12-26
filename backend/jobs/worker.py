@@ -115,6 +115,11 @@ class Worker:
             return self._safe_finish_cancelled(job)
         except store.LeaseLostError:
             return Outcome("lease-lost")
+        except psycopg.OperationalError:
+            raise  # a lost runner connection: the loop reconnects (F-151)
+        except Exception as exc:  # an unstorable result (F-161): this job only
+            log.warning("job %s result could not be stored (%s)", job.id, type(exc).__name__)
+            return self._safe_fail(job, "permanent", permanent=True)
         return Outcome("succeeded")
 
     def _safe_fail(self, job: store.Claim, code: str, *, permanent: bool = False) -> Outcome:
