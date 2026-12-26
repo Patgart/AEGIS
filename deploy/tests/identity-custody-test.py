@@ -222,7 +222,8 @@ class BundleMount(unittest.TestCase):
 
     def test_product_and_fixture(self) -> None:
         product = (HERE.parent / "bundle" / "compose.yaml").read_text()
-        self.assertFalse(self.needs(product))
+        # DEC-085: the product bundle mounts the key ring (read-only, app service only).
+        self.assertTrue(self.needs(product))
         sys.path.insert(0, str(HERE / "fixtures" / "identity"))
         patch = HERE / "fixtures" / "identity" / "patch-bundle.py"
         bundle = Path(tempfile.mkdtemp())
