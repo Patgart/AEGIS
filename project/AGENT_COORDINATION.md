@@ -312,7 +312,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store under PO-052 and DEC-097. |
-| COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration authorised in the listed shared files. DEC-096 fixes the action list. |
+| COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053 at 6245a15: F-172 Medium, F-173 Low, and the remaining evidence of PO-048. |
 | COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 on a green run. Prepare migration and service drafts, wait for the slot. |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-157 to F-159 closed. F-169 and F-170 Medium, F-171 Low. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
@@ -322,6 +322,19 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-053 — WP-006 interim review of identity.0006
+
+PO → DEV · Follows COORD-20261226-PO-048 · WP-006 at 6245a15, an interim state without acceptance. The migration ran as `aegis_migrator` in the PO's database, `makemigrations --check` is clean, and the guard, the size limit and the retention rights work as the application and maintenance roles. Correct with the remaining parts of PO-048:
+
+- **F-172, Medium.** The only system actor is the text `retention`. A credential summary or a job cancelled by the worker can therefore be written only as `retention`, which names the wrong origin, and `worker` is refused. Use the system actors `retention`, `worker` and `scheduler`, each bound to its own actions, and refuse `retention` for the application role.
+- **F-173, Low.** Five smaller points:
+  1. `domain-group-created` is missing. It joined DEC-096 after your start.
+  2. `access-refused` with outcome `success` is accepted. Bind it to `refused`.
+  3. `administrator-repaired` is refused for `aegis_app`, but the repair command of WP-005 is a host command that runs with that role, like the other recovery commands. Allow the host pair. The residual stays in F-109.
+  4. `actor_kind` exists only in the database. Put it into the model as well (PO-048 item 2). Look the table up in the current schema and not by name in every schema.
+  5. The reverse step claims success and leaves the trigger behind. Make the migration irreversible. Return goes through the dump. `CONNECT` for the maintenance role is not needed.
+- The allowed keys per action belong to this integration, because later streams build on them. Refuse unknown keys in one place in the writer, with a test per action.
 
 ### COORD-20261226-PO-052 — Credential sealing approved for isolated work
 
