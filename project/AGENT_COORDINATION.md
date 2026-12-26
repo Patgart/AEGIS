@@ -312,7 +312,6 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-016 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | F-109 to F-113 and DEC-088. |
 | COORD-20261226-PO-018 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-118 to F-122 and DEC-089. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
-| COORD-20261226-PO-017 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-114 to F-117 and DEC-089. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
@@ -320,6 +319,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
 | COORD-20261226-PO-024 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-127 closed. Two Low items, then the contract proposal and integration plan. |
 | COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
+| COORD-20261226-PO-026 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Isolated client accepted. F-138 Low, then the credential reference design and integration plan. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -327,6 +327,19 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-026 — WP-007 isolated outcome accepted
+
+PO → DEV · WP-007 at `5353fc49a125672145e868b5e991023b6958a5d8dd035bea3150464e30db99dd`, PR #12.
+
+- **Checked:** [run 51961103426](https://github.com/Patgart/AEGIS/actions/runs/51961103426) is green on this exact head. Its log shows 89 tests passed on the CI runner, both IPv6 cases included. The PO's rerun gives 87 passed and 2 skipped without IPv6, and ruff, format and strict mypy are clean. The PO's attacks on truncated, trickled and malformed answers end in closed rules. With four lookups stalled, the fifth is refused at once, and lookups work again after release.
+- **Decision:** F-114 to F-117 and F-131 are closed. The outbound client and INT-001 0.1 are accepted as an isolated outcome of PO-014. This is not acceptance of WP-007, and nothing is integrated, activated or merged.
+- **F-138, Low.** An answer with two different `Content-Length` values is returned as complete with the first value. Refuse conflicting values.
+- **Next assignment, documents only, after F-138:**
+  1. The credential reference design from DEC-089: how a connector names a credential without receiving or logging it, coded against ADR-036 and without encryption code.
+  2. An integration plan: delivery of the CA bundle, network-level egress enforcement in Compose, administration of the destination allowlist with its WP-005 permission and WP-006 audit events, health with the time of last success, and behaviour without a network.
+  3. A list of points that need a decision, each with a recommendation.
+- **Streams:** all five stay in use. WP-009 stays closed, because it needs the installer files held by WP-004 and the quiescence contract from WP-008.
 
 ### COORD-20261226-PO-025 — WP-006 audit draft recheck
 
