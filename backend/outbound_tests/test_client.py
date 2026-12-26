@@ -4,7 +4,8 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -14,13 +15,6 @@ from outbound_tests.fixtures import CANARY, FIXTURE_IP, Fixtures, closed_port
 
 Resolver = Callable[[str, int], list[str]]
 LOOPBACK = network(f"{FIXTURE_IP}/32")
-
-
-@pytest.fixture(scope="module")
-def fx(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixtures]:
-    fixtures = Fixtures(tmp_path_factory.mktemp("outbound"))
-    yield fixtures
-    fixtures.close()
 
 
 def fixed(answers: dict[str, list[str]]) -> Resolver:
@@ -313,14 +307,10 @@ def test_n6_a_forbidden_proxy_address_needs_an_authorisation() -> None:
 # ---- N-7: custom CA ----------------------------------------------------------------------
 
 
-def test_n7_without_the_bundle_the_certificate_is_refused(fx: Fixtures) -> None:
-    pol = Policy(
-        allow=allow(f"svc.test:{fx.port}"), authorised={"svc.test": (LOOPBACK,)}, read_timeout=0.5
-    )
-    refused(
-        "tls-verification-failed",
-        lambda: fetch(pol, url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]})),
-    )
+def test_n7_without_the_bundle_no_policy_can_be_built(fx: Fixtures) -> None:
+    # F-116: the system and environment trust stores are not used; the bundle is required.
+    with pytest.raises(ValueError, match="CA bundle"):
+        Policy(allow=allow(f"svc.test:{fx.port}"), authorised={"svc.test": (LOOPBACK,)})
 
 
 def test_n7_another_authority_is_refused(fx: Fixtures) -> None:
@@ -465,3 +455,125 @@ def test_policy_rejects_bad_allowlist_entries_and_timeouts() -> None:
 
 def test_proxy_repr_never_shows_credentials() -> None:
     assert "s3cret" not in repr(Proxy("127.0.0.2", 3128, "relay", "s3cret"))
+
+
+# ---- F-114: every input-driven failure is a closed rule, without the original ---------
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        f"https://svc.test/{CANARY}\u00e9",  # non-ASCII path
+        "https://svc.test/\u00e9\u00e9?q=\u20ac",  # non-ASCII path and query
+    ],
+)
+def test_f114_non_ascii_input_is_a_closed_rule(fx: Fixtures, target: str) -> None:
+    err = refused(
+        "malformed-url",
+        lambda: fetch(policy(fx), target, resolver=fixed({"svc.test": [FIXTURE_IP]})),
+    )
+    assert CANARY not in str(err)
+    assert err.__cause__ is None and err.__context__ is None
+
+
+def test_f114_non_ascii_redirect_is_a_closed_rule(fx: Fixtures) -> None:
+    err = refused(
+        "malformed-url",
+        lambda: fetch(
+            policy(fx),
+            url(fx.port, f"/redirect?/caf\u00e9-{CANARY}"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
+    assert CANARY not in str(err)
+    assert err.__cause__ is None and err.__context__ is None
+
+
+def test_f114_unparsable_resolver_answer_is_resolution_failure(fx: Fixtures) -> None:
+    err = refused(
+        "unavailable:resolution",
+        lambda: fetch(
+            policy(fx), url(fx.port), resolver=fixed({"svc.test": [f"not-an-ip-{CANARY}"]})
+        ),
+    )
+    assert CANARY not in str(err)
+    assert err.__cause__ is None and err.__context__ is None
+
+
+def test_f114_resolver_exception_is_resolution_failure_without_its_text(fx: Fixtures) -> None:
+    def broken(host: str, port: int) -> list[str]:
+        raise ValueError(f"resolver said {CANARY}")
+
+    err = refused(
+        "unavailable:resolution", lambda: fetch(policy(fx), url(fx.port), resolver=broken)
+    )
+    assert CANARY not in str(err)
+    assert err.__cause__ is None and err.__context__ is None
+
+
+# ---- F-115: an incomplete body is refused -------------------------------------------
+
+
+def test_f115_truncated_body_is_refused_not_returned(fx: Fixtures) -> None:
+    refused(
+        "unavailable:protocol",
+        lambda: fetch(
+            policy(fx), url(fx.port, "/truncated"), resolver=fixed({"svc.test": [FIXTURE_IP]})
+        ),
+    )
+
+
+# ---- F-116: environment and special-purpose ranges ----------------------------------
+
+
+def test_f116_environment_does_not_add_keylog_or_trust(
+    fx: Fixtures, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    keylog = tmp_path / "keys.log"
+    monkeypatch.setenv("SSLKEYLOGFILE", str(keylog))
+    monkeypatch.setenv("SSL_CERT_FILE", str(fx.rogue))
+    response = fetch(policy(fx), url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]}))
+    assert response.status == 200
+    assert not keylog.exists()
+
+
+@pytest.mark.parametrize("address", ["192.88.99.1", "2001:20::1"])
+def test_f116_special_purpose_ranges_are_forbidden(address: str) -> None:
+    assert forbidden(parse_address(address))
+
+
+# ---- F-117: IPv6 fixtures (skipped where ::1 cannot be bound, run in CI) ------------------
+
+
+@pytest.fixture(scope="module")
+def ipv6_server(fx: Fixtures) -> int:
+    if fx.https6 is None:
+        pytest.skip("no IPv6 loopback on this host; the CI runner provides it")
+    return fx.https6.port
+
+
+def test_f117_ipv6_destination_is_pinned_and_verified(fx: Fixtures, ipv6_server: int) -> None:
+    pol = Policy(
+        allow=allow(f"svc.test:{ipv6_server}"),
+        authorised={"svc.test": (network("::1/128"),)},
+        ca_file=str(fx.ca),
+        read_timeout=0.5,
+    )
+    trace = Trace()
+    response = fetch(pol, url(ipv6_server), resolver=fixed({"svc.test": ["::1"]}), trace=trace)
+    assert response.status == 200
+    assert trace.dialled == [("::1", ipv6_server)]
+
+
+def test_f117_ipv6_forbidden_answer_is_refused(fx: Fixtures, ipv6_server: int) -> None:
+    pol = Policy(
+        allow=allow(f"svc.test:{ipv6_server}"),
+        ca_file=str(fx.ca),
+        read_timeout=0.5,
+    )
+    trace = Trace()
+    refused(
+        "forbidden-address",
+        lambda: fetch(pol, url(ipv6_server), resolver=fixed({"svc.test": ["::1"]}), trace=trace),
+    )
+    assert trace.dialled == []

@@ -10,7 +10,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from outbound.client import RULE_NAMES
 from outbound.contract import CONTRACT_VERSION, KNOWN_CAPABILITIES, Connector, Settings
+
+MAX_PAGES = 5  # a cursor chain longer than this is a failure, not a loop
 
 
 @dataclass(frozen=True)
@@ -53,21 +56,32 @@ def check_connector(h: Harness) -> list[str]:
     down = c.test_connection(h.valid)
     check(
         "C4 connection refused, closed reason",
-        not down.ok and down.reason.startswith("unavailable:"),
+        not down.ok and down.reason in RULE_NAMES,
     )
     check("C4 no canary in reason", h.canary not in down.reason)
 
-    # C5: discovery ids are unique and stable across calls.
+    # C5: discovery is optional; when declared, its ids are unique and stable across calls.
     h.set_upstream_available(True)
-    first = [r.resource_id for r in c.discover(h.valid)]
-    second = [r.resource_id for r in c.discover(h.valid)]
-    check("C5 discovery stable", first == second and len(set(first)) == len(first))
+    if "discovery" in c.capabilities():
+        first = [r.resource_id for r in c.discover(h.valid)]
+        second = [r.resource_id for r in c.discover(h.valid)]
+        check("C5 discovery stable", first == second and len(set(first)) == len(first))
 
-    # C6: collection pages; the same cursor yields the same records; cursors are opaque.
+    # C6: collection repeats for the same cursor, and a cursor chain is followed to its end.
     page = c.collect(h.valid, h.resource_id, None)
     again = c.collect(h.valid, h.resource_id, None)
     check("C6 collect repeatable", tuple(page.records) == tuple(again.records))
     check("C6 next cursor shape", page.next_cursor is None or isinstance(page.next_cursor, str))
+    ids: list[str] = [str(r["id"]) for r in page.records]
+    cursor = page.next_cursor
+    pages = 1
+    while cursor is not None and pages < MAX_PAGES:
+        nxt = c.collect(h.valid, h.resource_id, cursor)
+        ids.extend(str(r["id"]) for r in nxt.records)
+        cursor = nxt.next_cursor
+        pages += 1
+    check("C6 cursor chain ends within the page limit", cursor is None)
+    check("C6 records unique across pages", len(ids) == len(set(ids)))
 
     # C7: normalisation is pure and idempotent, and keeps a source identifier.
     if page.records:
@@ -90,6 +104,6 @@ def check_connector(h: Harness) -> list[str]:
         "C8 unavailable keeps last success",
         status.status == "unavailable" and status.last_success is not None,
     )
-    check("C8 reason is a closed token", status.reason.startswith("unavailable:"))
+    check("C8 reason is a closed token", status.reason in RULE_NAMES)
     check("C8 no canary in health", h.canary not in f"{status.status} {status.reason}")
     return failed

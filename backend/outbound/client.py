@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Final, Literal, cast
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import SplitResult, urljoin, urlsplit
 
 from outbound.policy import IPAddress, Policy, forbidden, parse_address
 
@@ -45,6 +45,27 @@ Rule = Literal[
     "response-too-large",
 ]
 REDIRECT_STATUSES: Final = frozenset({301, 302, 303, 307, 308})
+
+
+RULE_NAMES: Final[frozenset[str]] = frozenset(
+    {
+        "malformed-url",
+        "scheme-not-https",
+        "userinfo-not-allowed",
+        "not-allowlisted",
+        "unavailable:resolution",
+        "forbidden-address",
+        "unavailable:deadline",
+        "unavailable:connect",
+        "unavailable:timeout",
+        "unavailable:protocol",
+        "proxy-refused",
+        "tls-verification-failed",
+        "redirect-without-location",
+        "too-many-redirects",
+        "response-too-large",
+    }
+)
 
 
 class OutboundError(Exception):
@@ -139,11 +160,37 @@ def _resolve(resolver: Resolver, host: str, port: int, deadline: Deadline, where
     if not outcome:
         raise OutboundError("unavailable:deadline", where)
     result = outcome[0]
-    if isinstance(result, OSError):
-        raise OutboundError("unavailable:resolution", where)
-    if isinstance(result, BaseException):
-        raise result
+    if isinstance(result, BaseException):  # F-114: no original error object leaves here
+        raise OutboundError("unavailable:resolution", where) from None
     return cast(list[str], result)
+
+
+def _parse_answers(answers: list[str]) -> list[IPAddress] | None:
+    """Parses every answer; None if any is not an address. No exception leaves this function."""
+    parsed: list[IPAddress] = []
+    for answer in answers:
+        try:
+            parsed.append(parse_address(answer))
+        except ValueError:
+            return None
+    return parsed
+
+
+def _split(url: str) -> tuple[SplitResult | None, int]:
+    """Splits the URL and reads its port; (None, 0) if either is malformed (F-114)."""
+    try:
+        parts = urlsplit(url)
+        return parts, parts.port or 443
+    except ValueError:
+        return None, 0
+
+
+def _join(url: str, location: str) -> str | None:
+    """Resolves a Location against the URL; None if it cannot be parsed (F-114)."""
+    try:
+        return urljoin(url, location)
+    except ValueError:
+        return None
 
 
 def check_destination(
@@ -154,11 +201,11 @@ def check_destination(
     deadline: Deadline,
 ) -> tuple[str, int, IPAddress, str]:
     """P1-P4 for one hop: returns host, port, the single pinned address and the target."""
-    try:
-        parts = urlsplit(url)
-        port = parts.port or 443
-    except ValueError:
-        raise OutboundError("malformed-url", "https://?:?") from None
+    if not url.isascii():  # F-114: non-ASCII input never reaches an error or a request line
+        raise OutboundError("malformed-url", "https://?:?")
+    parts, port = _split(url)
+    if parts is None:
+        raise OutboundError("malformed-url", "https://?:?")
     host = (parts.hostname or "").rstrip(".").lower()
     where = redacted(host, port)
     if parts.scheme != "https":
@@ -171,7 +218,9 @@ def check_destination(
     answers = _resolve(resolver, host, port, deadline, where)
     if not answers:
         raise OutboundError("unavailable:resolution", where)
-    addresses = [parse_address(answer) for answer in answers]
+    addresses = _parse_answers(answers)
+    if addresses is None:  # F-114: an unparsable answer is a resolution failure
+        raise OutboundError("unavailable:resolution", where)
     for address in addresses:
         if forbidden(address) and not policy.authorises(host, address):
             raise OutboundError("forbidden-address", where)
@@ -180,11 +229,11 @@ def check_destination(
 
 
 def _context(policy: Policy) -> ssl.SSLContext:
-    ctx = (
-        ssl.create_default_context(cafile=policy.ca_file)
-        if policy.ca_file
-        else ssl.create_default_context()
-    )
+    """TLS context from the explicit bundle only. Environment variables (SSLKEYLOGFILE,
+    SSL_CERT_FILE) have no effect: no key log, and no default store is loaded (F-116)."""
+    # SSLContext() itself reads no environment; only create_default_context honours SSLKEYLOGFILE.
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.load_verify_locations(cafile=policy.ca_file)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = True
     ctx.verify_mode = ssl.CERT_REQUIRED
@@ -240,8 +289,11 @@ def _dial(
 class _PinnedConnection(http.client.HTTPSConnection):
     """An HTTPS connection over a socket that is already connected and verified."""
 
-    def __init__(self, sock: ssl.SSLSocket, host: str, port: int, timeout: float) -> None:
-        super().__init__(host, port, timeout=timeout)
+    def __init__(
+        self, sock: ssl.SSLSocket, host: str, port: int, timeout: float, ctx: ssl.SSLContext
+    ) -> None:
+        # Passing the context stops http.client building its own default one (F-116).
+        super().__init__(host, port, timeout=timeout, context=ctx)
         self.sock = sock
 
     def connect(self) -> None:
@@ -276,7 +328,7 @@ def _exchange(
         raw = None  # the TLS socket owns the descriptor now
         watchdog.watch(tls)  # before the handshake, so a trickled handshake is bounded too
         tls.do_handshake()
-        conn = _PinnedConnection(tls, host, port, timeout())
+        conn = _PinnedConnection(tls, host, port, timeout(), ctx)
         host_header = host if port == 443 else f"{host}:{port}"
         conn.request("GET", target, headers={"Host": host_header, "Accept-Encoding": "identity"})
         tls.settimeout(timeout())
@@ -289,6 +341,8 @@ def _exchange(
             if not chunk:
                 break
             body += chunk
+        if resp.length and len(body) <= policy.max_body:  # F-115: closed before the declared length
+            raise OutboundError("unavailable:protocol", where)
         return resp.status, resp.getheader("Location"), body
     except ssl.SSLCertVerificationError:
         raise OutboundError("tls-verification-failed", where) from None
@@ -338,7 +392,10 @@ def fetch(
             return Response(status, body, where)
         if not location:
             raise OutboundError("redirect-without-location", where)
-        url = urljoin(url, location)  # every hop is checked again from the top (P5)
+        joined = _join(url, location)  # every hop is checked again from the top (P5)
+        if joined is None:  # F-114: a malformed Location
+            raise OutboundError("malformed-url", where)
+        url = joined
     raise OutboundError("too-many-redirects", redacted(urlsplit(url).hostname, None))
 
 

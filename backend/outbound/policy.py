@@ -20,6 +20,11 @@ _V4_COMPATIBLE: Final = ipaddress.ip_network("::/96")
 _METADATA: Final = frozenset(
     {ipaddress.ip_address("169.254.169.254"), ipaddress.ip_address("fd00:ec2::254")}
 )
+# Special-purpose ranges treated as not public (F-116): 6to4 relay anycast, ORCHIDv2.
+_SPECIAL: Final = (
+    ipaddress.ip_network("192.88.99.0/24"),
+    ipaddress.ip_network("2001:20::/28"),
+)
 DEFAULT_MAX_REDIRECTS: Final = 5
 DEFAULT_MAX_BODY: Final = 1 << 20
 
@@ -44,7 +49,7 @@ def embedded_ipv4(addr: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
 
 def forbidden(address: IPAddress) -> bool:
     """True for every address class P3 refuses unless it is explicitly authorised."""
-    if address in _METADATA:
+    if address in _METADATA or any(address in net for net in _SPECIAL):
         return True
     if isinstance(address, ipaddress.IPv6Address):
         inner = embedded_ipv4(address)
@@ -87,7 +92,7 @@ class Policy:
     allow: dict[str, frozenset[int]]
     authorised: dict[str, tuple[IPNetwork, ...]] = field(default_factory=dict)
     proxy_authorised: tuple[IPNetwork, ...] = ()
-    ca_file: str | None = None
+    ca_file: str | None = None  # required: the explicit bundle is the only trust (F-116)
     proxy: Proxy | None = None
     connect_timeout: float = 5.0
     read_timeout: float = 10.0
@@ -108,6 +113,9 @@ class Policy:
             address = parse_address(self.proxy.address)
             if forbidden(address) and not any(address in net for net in self.proxy_authorised):
                 raise ValueError("proxy address is forbidden without an authorisation")
+        if self.ca_file is None:
+            # F-116: no system or environment trust store. The bundle is explicit.
+            raise ValueError("an explicit CA bundle is required (ca_file)")
         if self.deadline <= 0 or self.connect_timeout <= 0 or self.read_timeout <= 0:
             raise ValueError("timeouts must be positive")
         if self.max_redirects < 0 or self.max_body <= 0:

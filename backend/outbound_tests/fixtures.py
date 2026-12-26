@@ -108,6 +108,7 @@ def make_pki(directory: Path) -> tuple[Path, Path, Path]:
                 [
                     x509.DNSName(SERVER_NAME),
                     x509.IPAddress(ipaddress.ip_address(FIXTURE_IP)),
+                    x509.IPAddress(ipaddress.ip_address("::1")),
                 ]
             ),
             critical=False,
@@ -175,6 +176,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, b"x" * (2 << 20))
         elif path == "/silent":
             time.sleep(3)  # never answers within the read timeout
+        elif path == "/truncated":
+            # Declares 100 bytes, sends 5, then closes (F-115).
+            self.send_response(200)
+            self.send_header("Content-Length", "100")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"12345")
+            self.wfile.flush()
         elif path == "/trickle":
             # Sends a byte every 0.2 s, inside the 0.5 s read timeout, for four seconds.
             self.send_response(200)
@@ -194,8 +203,8 @@ class _HTTPS(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, cert: Path, key: Path) -> None:
-        super().__init__((FIXTURE_IP, 0), _Handler)
+    def __init__(self, cert: Path, key: Path, host: str = FIXTURE_IP) -> None:
+        super().__init__((host, 0), _Handler)
         self.hits: list[str] = []
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(cert, key)
@@ -204,6 +213,10 @@ class _HTTPS(ThreadingHTTPServer):
     @property
     def port(self) -> int:
         return int(self.server_address[1])
+
+
+class _HTTPS6(_HTTPS):
+    address_family = socket.AF_INET6
 
 
 @dataclass
@@ -266,6 +279,18 @@ def _proxy_conn(client: socket.socket, state: Proxy) -> None:
         client.close()
 
 
+IPV6_LOOPBACK = "::1"
+
+
+def ipv6_loopback_available() -> bool:
+    try:
+        with socket.socket(socket.AF_INET6) as probe:
+            probe.bind((IPV6_LOOPBACK, 0))
+    except OSError:
+        return False
+    return True
+
+
 class Fixtures:
     """Owns the running fixture servers for one test session."""
 
@@ -274,6 +299,10 @@ class Fixtures:
         self.rogue = directory / "rogue.pem"
         self.https = _HTTPS(self.cert, self.key)
         threading.Thread(target=self.https.serve_forever, daemon=True).start()
+        self.https6: _HTTPS | None = None
+        if ipv6_loopback_available():
+            self.https6 = _HTTPS6(self.cert, self.key, IPV6_LOOPBACK)
+            threading.Thread(target=self.https6.serve_forever, daemon=True).start()
         self._listener = socket.create_server((FIXTURE_IP, 0))
         self.proxy = Proxy(
             port=self._listener.getsockname()[1],
@@ -291,6 +320,8 @@ class Fixtures:
         self.proxy.required_auth = base64.b64encode(f"{user}:{password}".encode()).decode()
 
     def close(self) -> None:
+        if self.https6 is not None:
+            self.https6.shutdown()
         self.https.shutdown()
         self._listener.close()
 

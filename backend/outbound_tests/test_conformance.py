@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from outbound.client import OutboundError
 from outbound.conformance import Harness, check_connector
-from outbound.contract import Record, Settings
+from outbound.contract import Batch, ConnectionResult, Record, Settings
 from outbound.health import HealthStatus
 from outbound.synthetic import RESOURCE_ID, SyntheticFeedConnector
 from outbound_tests.fixtures import CANARY
@@ -92,3 +92,58 @@ def test_mutant_health_that_forgets_the_last_success_is_caught() -> None:
     upstream = Upstream()
     failed = check_connector(harness(upstream, Forgetful(upstream.fetch, lambda: 0.0)))
     assert "C8 unavailable keeps last success" in failed
+
+
+def test_mutant_canary_in_connection_reason_is_caught() -> None:
+    class Leaky(SyntheticFeedConnector):
+        def test_connection(self, settings: Settings) -> ConnectionResult:
+            return ConnectionResult(ok=False, reason=CANARY)
+
+    upstream = Upstream()
+    failed = check_connector(harness(upstream, Leaky(upstream.fetch, lambda: 0.0)))
+    assert "C4 no canary in reason" in failed
+
+
+def test_mutant_canary_in_health_is_caught() -> None:
+    class Leaky(SyntheticFeedConnector):
+        def observe_health(self, settings: Settings) -> HealthStatus:
+            status = super().observe_health(settings)
+            self._health = HealthStatus(status.status, CANARY, status.last_success)
+            return self._health
+
+    upstream = Upstream()
+    failed = check_connector(harness(upstream, Leaky(upstream.fetch, lambda: 0.0)))
+    assert "C8 no canary in health" in failed
+
+
+def test_mutant_endless_cursor_chain_is_caught() -> None:
+    class Endless(SyntheticFeedConnector):
+        def collect(self, settings: Settings, resource_id: str, cursor: str | None) -> Batch:
+            batch = super().collect(settings, resource_id, cursor)
+            return Batch(records=batch.records, next_cursor="2")
+
+    upstream = Upstream()
+    failed = check_connector(harness(upstream, Endless(upstream.fetch, lambda: 0.0)))
+    assert "C6 cursor chain ends within the page limit" in failed
+
+
+def test_other_closed_rules_are_accepted_as_reasons() -> None:
+    class Timeout(SyntheticFeedConnector):
+        def test_connection(self, settings: Settings) -> ConnectionResult:
+            return ConnectionResult(ok=False, reason="unavailable:timeout")
+
+    upstream = Upstream()
+    failed = check_connector(harness(upstream, Timeout(upstream.fetch, lambda: 0.0)))
+    assert "C4 connection refused, closed reason" not in failed
+
+
+def test_discovery_is_optional() -> None:
+    class NoDiscovery(SyntheticFeedConnector):
+        def capabilities(self) -> frozenset[str]:
+            return frozenset()
+
+        def discover(self, settings: Settings):  # type: ignore[no-untyped-def]
+            raise NotImplementedError
+
+    upstream = Upstream()
+    assert check_connector(harness(upstream, NoDiscovery(upstream.fetch, lambda: 0.0))) == []
