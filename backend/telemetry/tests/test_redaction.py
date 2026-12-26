@@ -165,3 +165,39 @@ def test_exception_text_and_extra_fields_are_redacted() -> None:
     joined = "\n".join(lines)
     assert joined and CANARY_PASSWORD not in joined
     assert "Traceback" not in joined or "RuntimeError" in joined
+
+
+@pytest.mark.parametrize(
+    ("text", "leaked"),
+    [
+        ('password="quoted-value-x"', "quoted-value-x"),
+        ('password: "colon-quoted-x"', "colon-quoted-x"),
+        (r"{\"password\":\"escaped-json-value\"}", "escaped-json-value"),
+        (r'{"password": "pa\"ss-escaped"}', "ss-escaped"),
+        ('{"tokens": ["tok-one-list", "tok-two-list"]}', "tok-one-list"),
+        ("passphrase=pass-phrase-value", "pass-phrase-value"),
+        ("credential=cred-value-xyz", "cred-value-xyz"),
+        ("otp=123456", "123456"),
+        ("-----BEGIN RSA PRIVATE KEY-----\nAAAAtruncatedkeymaterial", "truncatedkeymaterial"),
+    ],
+)
+def test_f123_shapes_are_redacted(text: str, leaked: str) -> None:
+    assert leaked not in Redactor()(text)
+
+
+def test_f132_redaction_time_is_linear_on_hostile_input() -> None:
+    import time
+
+    redact = Redactor([CANARY_PASSWORD])
+    for hostile in (
+        "password." * 8000,
+        "password=" * 8000,
+        '"password" ' * 4000,
+        '"' * 16000,
+        "a" * 64000,
+        "-----BEGIN PRIVATE KEY-----" + "x" * 64000,
+        "Cookie: " + "a=b; " * 12000,
+    ):
+        start = time.perf_counter()
+        redact(hostile)
+        assert time.perf_counter() - start < 0.5, hostile[:20]

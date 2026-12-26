@@ -50,7 +50,7 @@ def test_failing_query_gives_class_name_only_and_no_false_reason() -> None:
     assert signals.database_read_only is None
     assert set(signals.collection_errors) == {"database:RuntimeError", "database_size:RuntimeError"}
     assert all("password" not in e for e in signals.collection_errors)
-    assert storage_reasons(signals) == []
+    assert storage_reasons(signals) == ["database_unknown"]
 
 
 def test_missing_volume_is_recorded_not_raised() -> None:
@@ -60,6 +60,7 @@ def test_missing_volume_is_recorded_not_raised() -> None:
     signals = collect(_query(), "/data", disk_usage=gone)
     assert signals.volume_free_bytes is None
     assert signals.collection_errors == ("volume:FileNotFoundError",)
+    assert storage_reasons(signals) == ["volume_unknown"]
 
 
 class SqlstateError(Exception):

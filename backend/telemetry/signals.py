@@ -66,9 +66,13 @@ def storage_reasons(
     if signals.database_read_only is None and signals.volume_free_bytes is None:
         # Nothing could be read: report an unknown state, never an empty (healthy) list.
         return ["storage_unknown"]
-    if signals.database_read_only:
+    if signals.database_read_only is None:
+        reasons.append("database_unknown")
+    elif signals.database_read_only:
         reasons.append("database_read_only")
-    if signals.volume_free_bytes is not None and signals.volume_free_bytes < min_free_bytes:
+    if signals.volume_free_bytes is None:
+        reasons.append("volume_unknown")
+    elif signals.volume_free_bytes < min_free_bytes:
         reasons.append("storage_low")
     return reasons
 
