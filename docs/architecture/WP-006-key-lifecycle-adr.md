@@ -97,7 +97,7 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 | D6 which key new writes use, worker switch | `data_key_state` row, read per transaction; switches at `rewrapping` (above). |
 | D6 retired key retention | Kept while a retained backup references it; removal is separate and audited (above). |
 | D7 confirmed, audited reset | Explicit host command with typed confirmation and audit events (above). |
-| Offline model | `backend/audit/datakeys.py`; the restore and counts rules are not yet in the model and are the next change. |
+| Offline model | `backend/audit/datakeys.py`; the restore and counts rules are in the model (F-137, DEC-092). |
 
 ## 4b. ADR-036 amendments (DEC-092, revision 4)
 
@@ -108,7 +108,7 @@ Approved in direction by the PO as ADR-036 with these four amendments. They supe
 3. **Restore with retired keys (D8).** A dump whose key is only in the retired archive is restorable: the restore first returns the needed archived keys to the ring for decryption only, each checked against the custody record. It then compares the ID sets and creates a new active key. Retired keys are kept for this case (D6).
 4. **Named writers of key events (D6, D7).** `key-rotated` and `data-key-reset` are written by the installer's host role only. The application role may not write them (binding in the draft migration).
 
-Model additions in revision 4 (`backend/audit/datakeys.py`, 35 tests): the switch with a late writer, restore from the retired archive, and an interrupted reset that stays pending until the confirmed command is repeated. Restored usage counts after a restore are not yet modelled; that is the next change.
+Model additions in revision 4 (`backend/audit/datakeys.py`, 35 tests): the switch with a late writer, restore from the retired archive, and an interrupted reset that stays pending until the confirmed command is repeated. Restored usage counts are modelled as well (`restore_ring`: counts cleared, all keys retired, new active key recorded in custody). The ring check refuses a key the custody record does not list (F-137). Revision 5 records these corrections; ADR-036 is Accepted when the PO accepts them (PO-025).
 
 ## 5. Open questions for the PO
 

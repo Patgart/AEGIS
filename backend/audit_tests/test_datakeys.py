@@ -163,6 +163,27 @@ class Amendment36Tests(unittest.TestCase):
         self.assertFalse(ok)
         returned, ok = restore_plan({"a", "gone"}, {"a"}, set(), {"a"})  # needed key nowhere
         self.assertFalse(ok)
+        # F-137: dump key present, but the ring holds a key custody does not list
+        returned, ok = restore_plan({"a"}, {"a", "foreign"}, set(), {"a"})
+        self.assertFalse(ok)
+
+    def test_restore_clears_counts_and_creates_new_active_key(self) -> None:
+        from audit.datakeys import restore_ring
+
+        ring = Ring(
+            keys={"old1": "active"},
+            custody={"old1"},
+            installation="inst",
+            usage={"old1": HARD_NONCE_LIMIT - 1},  # restored count must not block the new key
+        )
+        restore_ring(ring, "new1")
+        self.assertEqual(ring.active(), "new1")
+        self.assertEqual(ring.keys["old1"], "retired")
+        self.assertEqual(ring.usage, {})
+        self.assertIn("new1", ring.custody)
+        self.assertEqual(encrypt_under(ring), "new1")
+        with self.assertRaises(RefusedError):
+            restore_ring(ring, "new1")  # the new key ID must not already exist
 
     def test_reset_needs_matching_confirmation_and_no_worker(self) -> None:
         from audit.datakeys import ResetState, confirmed_reset

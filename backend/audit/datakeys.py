@@ -182,8 +182,28 @@ def restore_plan(
     """
     missing = dump_ids - ring_ids
     returned = missing & archive_ids & custody_ids
-    ok = (missing <= returned) and (custody_ids <= (ring_ids | archive_ids))
+    # D8 and DEC-092: a ring key the custody record does not list is a stale or foreign ring.
+    ok = (
+        (missing <= returned)
+        and (custody_ids <= (ring_ids | archive_ids))
+        and (ring_ids <= custody_ids)
+    )
     return returned, ok
+
+
+def restore_ring(ring: Ring, new_key: str) -> None:
+    """After a restore the restored usage counts are unknown and never used as the bound.
+
+    Every key becomes retired, the counts are cleared, and a new active key with a zero count is
+    created and recorded in custody before the first write.
+    """
+    if new_key in ring.keys:
+        raise RefusedError("restore needs a new key ID")
+    ring.usage.clear()
+    for key_id in ring.keys:
+        ring.keys[key_id] = "retired"
+    ring.keys[new_key] = "active"
+    ring.custody.add(new_key)
 
 
 @dataclass

@@ -87,6 +87,9 @@ BEGIN
             END IF;
             IF current_user = 'aegis_app' THEN
                 NEW.occurred_at := now();
+                -- F-136: the application role cannot choose the id. A supplied value could outrank later
+                -- markers (the newest reset marker is the highest id), so the id comes from the sequence.
+                NEW.id := nextval(pg_get_serial_sequence(format('%%I.%%I', TG_TABLE_SCHEMA, TG_TABLE_NAME), 'id')::regclass);
                 IF NEW.action IN ('key-rotated','identity-availability-changed','audit-retention-applied','audit-exported') THEN
                     RAISE EXCEPTION 'audit guard: action refused for the application role'
                         USING ERRCODE = 'insufficient_privilege';

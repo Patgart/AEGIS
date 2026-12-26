@@ -57,6 +57,10 @@ kind="$(A -Atc "SELECT actor_kind FROM aegis.identity_securityevent WHERE actor=
 accepted "app chooses no time (database clock)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES ('2001-01-01','00000000-0000-4000-8000-000000000007','token-issued','','success','');"
 stamp="$(A -Atc "SELECT occurred_at > now() - interval '1 minute' FROM aegis.identity_securityevent WHERE actor='00000000-0000-4000-8000-000000000007'")"
 [ "$stamp" = t ] && ok "event time is the database clock" || bad "event time ($stamp)"
+# F-136: a client-chosen id is replaced from the sequence, so it cannot outrank later markers
+accepted "app supplies a very high id (ignored)" "INSERT INTO aegis.identity_securityevent (id, occurred_at, actor, action, target, outcome, request_id) VALUES (2000000000, now(),'00000000-0000-4000-8000-000000000008','token-issued','','success','');"
+hi="$(A -Atc "SELECT count(*) FROM aegis.identity_securityevent WHERE actor='00000000-0000-4000-8000-000000000008' AND id < 2000000000")"
+[ "$hi" = 1 ] && ok "client-supplied id is replaced by a sequence id" || bad "client id honoured ($hi)"
 
 # Maintenance role and retention (F-110, F-112)
 refused "app retention refused (no EXECUTE)" "SELECT aegis.audit_apply_retention();"
