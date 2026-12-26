@@ -511,7 +511,7 @@ jobs:
       - name: WP-007 outbound client and connector conformance tests
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
-        run: uv run --no-sync pytest -v -rA -p no:cacheprovider outbound_tests -o addopts=""
+        run: uv run --no-sync pytest -v -rA -p no:cacheprovider outbound_tests outbound_admin_tests -o addopts=""
 
       - name: WP-008 synthetic failure probe (inventory evidence)
         env:

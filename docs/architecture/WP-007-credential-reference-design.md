@@ -3,9 +3,22 @@
 
 | Field | Value |
 |---|---|
-| Status | **Design only, for PO review.** No encryption code, no storage, no provider. |
+| Status | **Design only, updated by DEC-093 (PO-027).** No encryption code, no value storage, no provider. The binding and health administration is implemented in isolation (`backend/outbound_admin/`). |
 | Requirements | SEC-005 (egress and secret handling), INT-001 (no secrets in the contract), WP-006 (stored credentials, sealing), WP-005 (permissions), WP-006 audit events |
 | Depends on | INT-001 0.1 (approved for isolated connectors, DEC-091). ADR-036 data keys as revised under DEC-092 (active key chosen by the database row, shared lock per encrypting transaction, restore with retired keys) |
+
+## 0. DEC-093 amendments (implemented in `backend/outbound_admin/`)
+
+- An administrator binds a credential reference to one connector and to exact destinations when it
+  is created. The host refuses a reference that belongs to another connector or destination
+  (`may_attach`). A change of connector settings or allowlist never redirects a credential, because
+  the binding points at the destination row by identifier.
+- Values are write-only. The administration API takes a reference, never a value. No table has a
+  value, secret, token, password or ciphertext column (tested).
+- The header name comes from a fixed list: `Authorization`, `X-Api-Key`. Other names are refused.
+- The reference format is `cred:<connector>/<purpose>`, checked by the database and by the service.
+- Audit: one `credential-job-summary` event per job and credential, with counts (D10). Refusals are
+  audited in their own transaction, so they survive the rollback.
 
 ## 1. Rule
 
@@ -65,9 +78,9 @@ This keeps the INT-001 settings non-secret (`validate` stays pure) and the `Fetc
 | Event | Written by | Carries |
 |---|---|---|
 | `credential-created` | host command | reference id, purpose, actor |
-| `credential-rotated` | host command | reference id, new version, actor |
-| `credential-revoked` | host command | reference id, actor, reason code |
-| `credential-used` | host, per request | reference id, connector id, destination host, outcome rule |
+| `credential-rotated` | host command (not yet implemented) | reference id, new version, actor |
+| `credential-revoked` | host command (not yet implemented) | reference id, actor, reason code |
+| `credential-job-summary` | host, once per job and credential | reference id, connector id, counts of used and refused requests (DEC-093 D10) |
 | `credential-refused` | host | reference id, closed rule |
 
 No event carries a value, a header, a URL path or a query. The role that writes each event

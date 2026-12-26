@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Plan for PO review. No integration is authorised by this document.** |
+| Status | **Plan, updated by DEC-093 (PO-027). No integration is authorised by this document.** The destination administration and health tables are built in isolation in `backend/outbound_admin/` and proven on disposable PostgreSQL. |
 | Owner at integration | The WP-004 integration slot holder (Compose, Caddy, `aegisctl`, settings, image) with WP-005 and WP-006 for permissions and audit |
 | Depends on | INT-001 0.1 (DEC-091), the credential reference design (`WP-007-credential-reference-design.md`), the resolver pool (`backend/outbound/client.py`, `ResolverSlots`), DEC-032 P1-P9 |
 
@@ -18,6 +18,10 @@
 - No environment variable chooses the bundle. The client already ignores `SSL_CERT_FILE`.
 - Test: the bundle hash in the running container matches the manifest; a rogue bundle is refused
   with `tls-verification-failed` (the N-7 case, run in the deployed image).
+
+DEC-093 status: the egress proxy (section 2) is **not approved**. It needs a comparison and the
+owner's decision before the first real connector. v0.1 ships no real connector, so no container
+receives an outbound route for connectors. No enforcement component reads the database directly.
 
 ## 2. Network-level egress enforcement (Compose)
 
@@ -39,14 +43,20 @@ by the network. The integration design:
 
 ## 3. Destination allowlist administration
 
-- **Storage:** a PostgreSQL table `outbound_destination` (host, port, authorised CIDRs, enabled,
-  version). It replaces a static configuration file, so that administrators can change it at
-  runtime. The table is the source of truth. The client reads it into a `Policy` at the start of
-  each job, never caches it longer than one job (decision D3).
-- **Permission:** `outbound.destinations.manage` (WP-005). Read access is a separate permission.
-- **Audit (WP-006):** `destination-added`, `destination-changed`, `destination-removed`, each with
-  actor, host and port. The authorised CIDR list is itself an exception to P3, so an entry with a
-  CIDR also writes `destination-authorised`.
+- **Storage:** a PostgreSQL table `outbound_destination` (host, port, scope, authorised CIDRs,
+  enabled, version), implemented in `backend/outbound_admin/schema.sql`. It replaces a static file.
+  The client reads it into a `Policy` at the start of each job (D3).
+- **Authorisation rules (DEC-093):** loopback, link-local, metadata, multicast, unspecified and AEGIS's
+  own networks are refused. A private range needs organisation scope, a fresh second factor and its
+  own audit event (`destination-internal-authorised`). Public and reserved ranges are not
+  authorisable.
+- **Optimistic version:** every change names the version it was made against; a stale version is
+  refused (`stale-version`). Removal disables the row, so existing bindings keep their meaning.
+- **Permission:** `outbound.destinations.manage` (WP-005 interface, `Permissions.allowed`). Read
+  access is a separate permission.
+- **Audit (WP-006 stand-in):** `destination-added`, `destination-changed`, `destination-removed`,
+  `destination-refused`, `destination-internal-authorised`, each with actor, host and port. The
+  runtime role can append but not edit or delete audit events (tested).
 - **Validation at write time:** the same rules as `Policy.__post_init__`: lower-case host, valid
   ports, no authorisation for an unlisted host, forbidden proxy addresses refused unless
   authorised. A rejected change writes no row and an audit event `destination-refused` with the
@@ -56,8 +66,9 @@ by the network. The integration design:
 
 ## 4. Health with the time of last success (NFR-019)
 
-- One row per connector: status (`unknown`, `available`, `unavailable`), closed reason (a
-  `RULE_NAMES` member, never a URL), `last_success` timestamp and the time of the last attempt.
+- One row per connector (`outbound_health`): status (`unknown`, `available`, `unavailable`), closed
+  reason (a `RULE_NAMES` member, enforced by a database check), `last_success` and `last_attempt`.
+  A failure keeps `last_success`; a success clears the reason (tested).
 - The worker updates it once per scheduled attempt. There is no retry loop inside a connector.
 - The UI shows the status, the reason and the age of `last_success`. Data collected before the
   last success is marked stale when the status is `unavailable`.
