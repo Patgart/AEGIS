@@ -18,6 +18,11 @@
 #                                     the packaged frontend and default routes (default 99)
 #   AEGIS_TEST_FRONTEND_DIST=<dir>    REQUIRED: the frontend build (frontend/dist) that 10-build packs
 #                                     into the app image (deploy/release/build-image.sh)
+#   AEGIS_TEST_IDENTITY_CANDIDATE_DIST=<dir>  DEC-083: the candidate shell
+#                                     (frontend/scripts/build-identity-candidate.mjs output); groups
+#                                     all and identity build the disposable candidate release from it
+#                                     (deploy/candidate/build-candidate.sh); section 88 installs it.
+#                                     Unset: section 88 fails at its first candidate step (never a pass)
 #   AEGIS_TEST_BROWSER_ROOT=<dir>     section 38 browser checks: the runtime staged by
 #                                     deploy/tests/browser/stage-browser.sh (pinned Chromium, Node.js,
 #                                     Playwright); with AEGIS_TEST_BROWSER_USER=<unprivileged account>.
@@ -410,6 +415,16 @@ step ssh-keygen -q -t ed25519 -N '' -C untrusted -f "$SCR/untrusted-key"
 echo "aegis-release $(cut -d' ' -f1,2 "$SCR/release-key.pub")" > "$SCR/allowed_signers"
 DEVFLAG=(); [ "$VARIANT" = system ] || DEVFLAG=(--development)
 step bash "$HERE/build-fixture-releases.sh" "$APP_TAG" "$REL" "$SCR/release-key" "${DEVFLAG[@]}"
+if { [ "$GROUP" = all ] || [ "$GROUP" = identity ]; } && [ "$STOP_AFTER" = 99 ]; then
+  note "DEC-083: the isolated full-build candidate (deploy/candidate/build-candidate.sh): the product image build (build-image.sh, $VARIANT) with the candidate shell as its frontend, the reviewed identity chain on top, a patched scratch bundle, signed with the run's key; disposable, never distributed"
+  CAND_UI=${AEGIS_TEST_IDENTITY_CANDIDATE_DIST:-}
+  if [ -n "$CAND_UI" ]; then
+    step bash "$REPO/deploy/candidate/build-candidate.sh" "$CAND_UI" "$SCR/candidate-build" "$REL/candidate" "$SCR/release-key" "$VARIANT" "${DEVFLAG[@]}"
+    step rm -rf "${SCR:?}/candidate-build"
+  else
+    note "NOT BUILT: AEGIS_TEST_IDENTITY_CANDIDATE_DIST is unset; section 88 fails at its first candidate step"
+  fi
+fi
 PRODUCT=$(cat "$REL/PRODUCT_RELEASE" 2>/dev/null || echo missing)
 note "Product release: $PRODUCT"
 note "DEC-057: the product release is app-only: exactly the signed manifest, its signature, the AEGIS app image and the bundle"

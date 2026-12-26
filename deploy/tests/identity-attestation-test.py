@@ -8,8 +8,8 @@ derived value. Usage: identity-attestation-test.py (exit 0 when every case passe
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "identity"))
-from aegis_identity_fixture.attestation import AttestationError, derive
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
+from apidev.attestation import AttestationError, derive  # DEC-083: the fixture re-exports this
 
 R = "10.174.121.0/24"
 OK = [

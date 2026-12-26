@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// TEST ONLY (DEC-082 item 4): the isolated identity UI (frontend/src/identity) in a real browser,
-// against a disposable installation of the test-only release fidentity (section 88 U).
-// Usage: node browser-identity-ui.mjs <phase> <https-origin> <connect-ip> <server-spki-sha256-base64> <chrome> <run-dir>
+// TEST ONLY (DEC-082 item 4, DEC-083): the identity UI (frontend/src/identity) in a real browser,
+// against a disposable installation (section 88 U).
+// Usage: node browser-identity-ui.mjs <phase> <https-origin> <connect-ip> <server-spki-sha256-base64> <chrome> <run-dir> [harness|candidate]
 // Phases, in order: setup, sign-in, denied (the suite has applied a source policy that excludes the
-// browser), recovery.
+// browser), recovery; candidate mode adds allowed (sign in and out, e.g. over the other address
+// family) and throttle (last: an unknown account until the server throttles it).
 //
+// Mode candidate (DEC-083, the default of section 88 U): the DEC-083 candidate release serves its own
+// shell; the pages are the routed /setup, /sign-in and the signed-in shell, with the candidate's
+// restricted same-origin transport. Nothing is intercepted: every request, header and redirect is the
+// installation's own. <run-dir>/en.json and <run-dir>/candidate-en.json are the UI's resources.
+//
+// Mode harness (DEC-082 item 4):
 // The non-shipped harness (frontend/src/identity/harness, built by
 // frontend/scripts/build-identity-harness.mjs into <run-dir>/harness) is served by this test at
 // <origin>/harness/ through Playwright's request routing, so the page has the installation's own
@@ -33,10 +40,15 @@ let playwright;
 try { playwright = require("playwright-core"); } catch { playwright = require("playwright"); }
 const { chromium } = playwright;
 
-const [phase, origin, connectIp, spki, executable, runDir] = process.argv.slice(2);
-if (!["setup", "sign-in", "denied", "recovery"].includes(phase) || !origin || !connectIp || !spki || !executable || !runDir) {
-  throw new Error("usage: browser-identity-ui.mjs <setup|sign-in|denied|recovery> <origin> <ip> <spki> <chrome> <run-dir>");
+const [phase, origin, connectIp, spki, executable, runDir, modeArg] = process.argv.slice(2);
+const mode = modeArg ?? "harness";
+const PHASES = mode === "candidate" ? ["setup", "sign-in", "denied", "recovery", "allowed", "throttle"] : ["setup", "sign-in", "denied", "recovery"];
+if (!PHASES.includes(phase) || !["harness", "candidate"].includes(mode) || !origin || !connectIp || !spki || !executable || !runDir) {
+  throw new Error("usage: browser-identity-ui.mjs <setup|sign-in|denied|recovery|allowed|throttle> <origin> <ip> <spki> <chrome> <run-dir> [harness|candidate]");
 }
+const CANDIDATE = mode === "candidate";
+/** The page of a view: the harness's hash views or the candidate's routes. */
+const view = (v) => (CANDIDATE ? `${origin}${v === "session" ? "/" : `/${v}`}` : `${origin}/harness/#${v}`);
 const site = new URL(origin).hostname;
 const harnessDir = path.join(runDir, "harness");
 const statePath = path.join(runDir, "ui-state.json");
@@ -46,7 +58,8 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"} [${phase}] ${name}${detail && !ok ? ` (${detail})` : ""}`);
 };
 const writePrivate = (file, text) => writeFileSync(file, text, { mode: 0o600 });
-const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : { username: "ui-admin", display: "UI Harness Administrator", canaries: [] };
+const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8"))
+  : { username: "ui-admin", display: CANDIDATE ? "UI Candidate Administrator" : "UI Harness Administrator", canaries: [] };
 const saveState = () => {
   writePrivate(statePath, JSON.stringify(state));
   // The canary scan's format (section 88 canary_scan): every secret this browser used or saw.
@@ -126,21 +139,26 @@ function parseCookie(line) {
 async function newContext(storageState) {
   if (!storageState) latest = null;
   const context = await browser.newContext(storageState ? { storageState } : {});
-  await context.addInitScript(() => {
-    // The harness transport: the browser's own fetch, same origin, with its cookies.
-    globalThis.__aegisTransport = (input, init) => fetch(input, init);
-  });
-  await context.route(`${origin}/harness/**`, async (route) => {
-    const rel = new URL(route.request().url()).pathname.replace(/^\/harness\/?/, "") || "index.html";
-    const file = path.join(harnessDir, path.normalize(rel));
-    if (!file.startsWith(harnessDir + path.sep) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
-  });
+  if (!CANDIDATE) {
+    await context.addInitScript(() => {
+      // The harness transport: the browser's own fetch, same origin, with its cookies.
+      globalThis.__aegisTransport = (input, init) => fetch(input, init);
+    });
+    await context.route(`${origin}/harness/**`, async (route) => {
+      const rel = new URL(route.request().url()).pathname.replace(/^\/harness\/?/, "") || "index.html";
+      const file = path.join(harnessDir, path.normalize(rel));
+      if (!file.startsWith(harnessDir + path.sep) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+    });
+  }
   context.on("request", (r) => {
     const url = new URL(r.url());
     if (url.origin !== origin || !url.pathname.startsWith("/api/v1/")) return;
     const entry = { seq: ++seq, method: r.method(), path: url.pathname, request: r };
     entry.headers = r.allHeaders();
+    // Read the body as soon as it arrives: Chromium drops response bodies when the page navigates
+    // (the candidate's routed pages navigate between an exchange and the phase's settle()).
+    entry.text = r.response().then((res) => (res ? res.text().catch(() => "") : "")).catch(() => "");
     traffic.push(entry);
   });
   return context;
@@ -157,7 +175,7 @@ async function settle(caseName) {
     for (const h of RECORDED) { const v = await response.headerValue(h); if (v !== null) headers[h] = v; }
     const cookies = headersArray.filter((h) => h.name.toLowerCase() === "set-cookie").flatMap((h) => h.value.split("\n")).map(parseCookie);
     let body = null;
-    const text = await response.text().catch(() => "");
+    const text = await t.text;
     if (text) { try { body = JSON.parse(text); } catch { body = { "<non-json>": text.slice(0, 200) }; } }
     const obs = {
       scenario: "ui", case: `${phase}/${caseName}/${t.seq}`, client: "browser", method: t.method, path: t.path,
@@ -168,9 +186,10 @@ async function settle(caseName) {
     for (const c of cookies) if (c.name === "__Host-aegis_session" && !c.deleted) canary("session-key", c.value);
     const csrfSent = sent["x-csrftoken"] ?? null;
     const current = csrfSent !== null && csrfSent === latest;
+    const latestBefore = latest ? sha(latest) : null;
     const issued = tokenOf(obs);
     if (issued && obs.status < 300) latest = issued;
-    out.push({ ...obs, csrfSent, current });
+    out.push({ ...obs, csrfSent, current, expected: latestBefore });
   }
   return out;
 }
@@ -181,8 +200,8 @@ const sha = (v) => createHash("sha256").update(v).digest("hex").slice(0, 12);
  * (marked per exchange by settle(), in request order, across the whole browser profile). */
 function csrfTrail(exchanges, label) {
   const used = exchanges.filter((o) => o.method !== "GET" && o.method !== "HEAD")
-    .map((o) => ({ op: `${o.method} ${o.path}`, token: o.csrfSent ? sha(o.csrfSent) : null, current: o.current }));
-  console.log(`[${phase}] ${label} CSRF trail: ${used.map((u) => `${u.op} ${u.current ? "current" : "STALE"}`).join(", ")}`);
+    .map((o) => ({ op: `${o.method} ${o.path}`, token: o.csrfSent ? sha(o.csrfSent) : null, current: o.current, expected: o.expected }));
+  console.log(`[${phase}] ${label} CSRF trail: ${used.map((u) => `${u.op} ${u.current ? "current" : `STALE (sent ${u.token ?? "none"}, latest ${u.expected ?? "none"})`}`).join(", ")}`);
   return { ok: used.every((u) => u.current), used };
 }
 const sequence = (exchanges) => exchanges.map((o) => `${o.method} ${o.path} ${o.status}${o.body?.code ? ` ${o.body.code}` : ""}`);
@@ -215,6 +234,21 @@ async function noSecretsInDom(page, label, values) {
   check(`${label}: no secret left in the page (${values.filter(Boolean).length} values checked)`, left === 0, `${left} found`);
 }
 async function sessionIs(page, want, label) {
+  if (CANDIDATE) {
+    // The candidate asks the server on every page load: the session bar, or the sign-in page.
+    await page.goto(view("session"));
+    let got;
+    if (want === "signed out") {
+      await page.getByRole("heading", { name: E.signIn.heading }).waitFor({ timeout: 20000 });
+      got = new URL(page.url()).pathname === "/sign-in" ? "signed out" : `at ${new URL(page.url()).pathname}`;
+    } else {
+      const bar = page.locator('[data-session="principal"]');
+      await bar.waitFor({ timeout: 20000 });
+      got = ((await bar.textContent()) ?? "").trim() === C.signedInAs.replace("{{name}}", state.display) ? `signed in: ${state.display}` : (await bar.textContent());
+    }
+    check(`${label}: the page shows "${want}"`, got === want, got);
+    return;
+  }
   await page.getByRole("button", { name: "Harness: session" }).click();
   await page.getByRole("button", { name: "Check session" }).click();
   const box = page.locator('[data-harness="session-state"]');
@@ -226,30 +260,84 @@ async function revoked(context, page, label) {
   // Revocation: the cookie as it was before sign-out, in a fresh browser profile, is refused.
   const before = await context.storageState();
   await page.getByRole("button", { name: "Sign out" }).click();
-  await page.locator('[data-harness="session-state"]', { hasText: "signed out by request" }).waitFor();
+  if (CANDIDATE) await page.getByRole("heading", { name: E.signIn.heading }).waitFor({ timeout: 20000 });
+  else await page.locator('[data-harness="session-state"]', { hasText: "signed out by request" }).waitFor();
   const out = (await settle(`${label}-sign-out`)).filter((o) => o.method === "DELETE");
   check(`${label}: deleteSession 204 clears the session cookie`, out.length === 1 && out[0].status === 204
     && out[0].cookies.some((c) => c.name === "__Host-aegis_session" && c.deleted), JSON.stringify(sequence(out)));
   const replay = await newContext(before);
   const p2 = await replay.newPage();
-  await p2.goto(`${origin}/harness/#session`);
+  if (!CANDIDATE) await p2.goto(view("session"));
   await sessionIs(p2, "signed out", `${label}: replayed pre-sign-out cookie`);
   const ex = (await settle(`${label}-replay`)).filter((o) => o.path === "/api/v1/session" && o.method === "GET");
   check(`${label}: the revoked session cookie gets 401 with the AEGIS-Session challenge`,
     ex.length >= 1 && ex.every((o) => o.status === 401 && o.headers["www-authenticate"] === 'AEGIS-Session realm="aegis"'), JSON.stringify(sequence(ex)));
   await replay.close();
 }
-const E = JSON.parse(readFileSync(path.join(harnessDir, "en.json"), "utf8")).identity;
+const E = JSON.parse(readFileSync(CANDIDATE ? path.join(runDir, "en.json") : path.join(harnessDir, "en.json"), "utf8")).identity;
+const C = CANDIDATE ? JSON.parse(readFileSync(path.join(runDir, "candidate-en.json"), "utf8")).candidate : {};
+/** Signed in: the harness's session view, or the candidate shell with its session bar. */
+async function signedInView(page) {
+  if (CANDIDATE) await page.locator('[data-session="principal"]').waitFor({ timeout: 20000 });
+  else await page.getByRole("heading", { name: "Session (harness)" }).waitFor({ timeout: 20000 });
+}
+/** DEC-083: what the candidate keeps in the browser: nothing but the HttpOnly session cookie. */
+async function nothingStored(page, label) {
+  const r = await page.evaluate(async () => ({
+    local: localStorage.length, session: sessionStorage.length,
+    idb: (await indexedDB.databases()).length,
+    workers: (await navigator.serviceWorker?.getRegistrations?.() ?? []).length,
+    caches: (await caches.keys()).length,
+    cookies: document.cookie.split(";").map((c) => c.trim().split("=")[0]).filter(Boolean),
+  }));
+  // The only script-readable cookie is the server's CSRF cookie (Django's, set by the server, not a
+  // credential); the session cookie is HttpOnly and the client writes no cookie of its own.
+  check(`${label}: nothing stored by the client (Web Storage, IndexedDB, service workers, Cache Storage; readable cookies only the server's csrftoken)`,
+    r.local === 0 && r.session === 0 && r.idb === 0 && r.workers === 0 && r.caches === 0 && r.cookies.every((n) => n === "csrftoken"), JSON.stringify(r));
+}
+async function signIn(page, which = "secret") {
+  await page.getByLabel(E.signIn.username).fill(state.username);
+  await page.getByLabel(E.signIn.password).fill(state.password);
+  await page.getByRole("button", { name: E.signIn.continue }).click();
+  await page.getByLabel(E.signIn.totpCode).fill(await totp(which));
+  await page.getByRole("button", { name: E.signIn.signIn, exact: true }).click();
+}
 
 try {
   if (phase === "setup") {
     const token = readFileSync(path.join(runDir, "setup-token"), "utf8").trim();
     const context = await newContext();
     const page = await context.newPage();
-    const doc = await page.goto(`${origin}/harness/#setup`);
-    check("harness page served at the installation's origin", doc?.status() === 200 && new URL(page.url()).origin === origin);
-    await page.getByLabel(E.setup.token).waitFor();
-    check("harness is the test build (banner present)", (await page.locator('[data-harness="banner"]').count()) === 1);
+    if (CANDIDATE) {
+      // Signed out with setup open, any path leads to /setup; the installation serves the candidate
+      // shell itself with the product's strict CSP.
+      const doc = await page.goto(`${origin}/findings`);
+      const csp = (await doc?.headerValue("content-security-policy")) ?? "";
+      check("candidate shell served by the installation with the strict CSP (script-src 'self', connect-src 'self')",
+        doc?.status() === 200 && /script-src 'self'/.test(csp) && /connect-src 'self'/.test(csp) && /default-src 'none'/.test(csp), csp);
+      await page.getByLabel(E.setup.token).waitFor();
+      check("signed out with setup open, /findings leads to /setup (route guard)", new URL(page.url()).pathname === "/setup");
+      check("no shell navigation without a session", (await page.getByRole("navigation").count()) === 0);
+      const replaced = path.join(runDir, "setup-token-replaced");
+      if (existsSync(replaced)) {
+        // The first token of `aegisctl identity setup-token`, replaced by its second run.
+        const old = readFileSync(replaced, "utf8").trim();
+        canary("setup-token", old);
+        await page.getByLabel(E.setup.token).fill(old);
+        await page.getByRole("button", { name: E.setup.verifyToken }).click();
+        await alertShown(page, E.error.setupUnavailable, "replaced setup token");
+        const rx = await settle("replaced-token");
+        check("the replaced token is refused by the server (setup-unavailable)", rx.some((o) => o.path === "/api/v1/setup/token" && o.body?.code === "setup-unavailable"), JSON.stringify(sequence(rx)));
+        await page.reload();
+        await page.getByLabel(E.setup.token).waitFor();
+        await settle("reload");
+      }
+    } else {
+      const doc = await page.goto(view("setup"));
+      check("harness page served at the installation's origin", doc?.status() === 200 && new URL(page.url()).origin === origin);
+      await page.getByLabel(E.setup.token).waitFor();
+      check("harness is the test build (banner present)", (await page.locator('[data-harness="banner"]').count()) === 1);
+    }
     await a11y(page, "setup token step");
     // A wrong token: refused with the stable setup-unavailable code, shown as translated text.
     await page.getByLabel(E.setup.token).fill(`synthetic-wrong-${randomBytes(12).toString("hex")}`);
@@ -316,15 +404,22 @@ try {
     check("verifySetupToken rotated the CSRF token: completeSetup used a new one",
       verified?.csrfSent && completed?.csrfSent && verified.csrfSent !== completed.csrfSent);
     check("the UI fetched getAuthCsrf again after the rotation", ex.findLastIndex((o) => o.path === "/api/v1/auth/csrf") > ex.findLastIndex((o) => o.path === "/api/v1/setup/token" && o.status === 200));
-    // Sec-Fetch-Site is added below the interception layer this test uses to serve the harness, so
-    // it is not visible here (section 88 I6b proves it without interception); Origin is.
-    const cross = ex.filter((o) => o.method !== "GET" && o.sent.origin !== origin);
-    check("all unsafe identity requests carried the browser's own same-origin Origin", cross.length === 0,
+    // Harness mode: Sec-Fetch-Site is added below the interception layer that serves the harness, so
+    // only Origin is visible. Candidate mode intercepts nothing: both are the browser's own.
+    const cross = ex.filter((o) => o.method !== "GET" && (o.sent.origin !== origin || (CANDIDATE && o.sent["sec-fetch-site"] !== "same-origin")));
+    check(`all unsafe identity requests carried the browser's own same-origin Origin${CANDIDATE ? " and Sec-Fetch-Site" : ""}`, cross.length === 0,
       JSON.stringify(cross.map((o) => [o.method, o.path, o.sent.origin, o.sent["sec-fetch-site"]])));
     const session = ex.find((o) => o.path === "/api/v1/setup/complete" && o.status === 201);
     const cookie = session?.cookies.find((c) => c.name === "__Host-aegis_session");
     check("completeSetup set the __Host- session cookie (Secure, HttpOnly, SameSite=Lax, Path=/)", cookie && cookie.secure && cookie.httponly && /lax/i.test(cookie.samesite) && cookie.path === "/" && !cookie.domain);
     check("the session cookie is not readable by page scripts", !(await page.evaluate(() => document.cookie)).includes("__Host-aegis_session"));
+    if (CANDIDATE) {
+      await page.getByRole("button", { name: C.continue }).click();
+      await signedInView(page);
+      check("after setup the candidate shows the shell with its navigation", (await page.getByRole("navigation").count()) === 1 && new URL(page.url()).pathname === "/");
+      await nothingStored(page, "after setup");
+      await settle("continue");
+    }
     await sessionIs(page, `signed in: ${state.display}`, "after setup");
     await revoked(context, page, "setup session");
     await context.close();
@@ -333,8 +428,9 @@ try {
   if (phase === "sign-in") {
     const context = await newContext();
     const page = await context.newPage();
-    await page.goto(`${origin}/harness/#sign-in`);
+    await page.goto(CANDIDATE ? `${origin}/setup` : view("sign-in"));
     await page.getByLabel(E.signIn.username).waitFor();
+    if (CANDIDATE) check("setup closed: /setup leads to /sign-in (route guard)", new URL(page.url()).pathname === "/sign-in");
     await a11y(page, "sign-in password step");
     // A stale CSRF token (rewritten on the wire by this test): the server's csrf-failed, shown as text.
     let stale = true;
@@ -359,7 +455,13 @@ try {
     await a11y(page, "sign-in second factor step");
     await page.getByLabel(E.signIn.totpCode).fill(await totp("secret"));
     await page.getByLabel(E.signIn.totpCode).press("Enter");
-    await page.getByRole("heading", { name: "Session (harness)" }).waitFor({ timeout: 20000 });
+    await signedInView(page);
+    if (CANDIDATE) {
+      await page.goto(`${origin}/sign-in`);
+      await signedInView(page);
+      check("signed in: /sign-in leads to the shell (route guard)", new URL(page.url()).pathname === "/");
+      await nothingStored(page, "after sign-in");
+    }
     await sessionIs(page, `signed in: ${state.display}`, "after sign-in");
     ex = await settle("sign-in");
     console.log(`[sign-in] ${JSON.stringify(sequence(ex))}`);
@@ -379,11 +481,11 @@ try {
   if (phase === "denied") {
     const context = await newContext();
     const page = await context.newPage();
-    await page.goto(`${origin}/harness/#sign-in`);
+    await page.goto(view("sign-in"));
     await page.getByLabel(E.signIn.username).fill(state.username);
     await page.getByLabel(E.signIn.password).fill(state.password);
     await page.getByRole("button", { name: E.signIn.continue }).click();
-    await alertShown(page, E.error.sourceNotAllowed, "source not allowed");
+    await alertShown(page, E.error.sourceNotAllowed, `source not allowed (browser connects to ${connectIp})`);
     const ex = await settle("denied");
     console.log(`[denied] ${JSON.stringify(sequence(ex))}`);
     check("the installation refused the browser's address (403 source-not-allowed)", ex.some((o) => o.status === 403 && o.body?.code === "source-not-allowed"));
@@ -395,7 +497,7 @@ try {
   if (phase === "recovery") {
     const context = await newContext();
     const page = await context.newPage();
-    await page.goto(`${origin}/harness/#sign-in`);
+    await page.goto(view("sign-in"));
     await page.getByLabel(E.signIn.username).fill(state.username);
     await page.getByLabel(E.signIn.password).fill(state.password);
     await page.getByRole("button", { name: E.signIn.continue }).click();
@@ -424,7 +526,7 @@ try {
     check(`re-enrolment confirmed: ${state.codes.length} new recovery codes`, state.codes.length === 10 && !state.codes.includes(used));
     await page.getByLabel(E.recovery.stored).check();
     await page.getByRole("button", { name: E.recovery.continue }).click();
-    await page.getByRole("heading", { name: "Session (harness)" }).waitFor();
+    await signedInView(page);
     await noSecretsInDom(page, "after re-enrolment", [state.secret, state.oldSecret, state.password, ...state.codes, ...state.oldCodes]);
     let ex = await settle("recovery");
     console.log(`[recovery] ${JSON.stringify(sequence(ex))}`);
@@ -436,7 +538,7 @@ try {
     // The replaced authenticator no longer signs in; the new one does.
     const c2 = await newContext();
     const p2 = await c2.newPage();
-    await p2.goto(`${origin}/harness/#sign-in`);
+    await p2.goto(view("sign-in"));
     await p2.getByLabel(E.signIn.username).fill(state.username);
     await p2.getByLabel(E.signIn.password).fill(state.password);
     await p2.getByRole("button", { name: E.signIn.continue }).click();
@@ -451,10 +553,52 @@ try {
     await p2.getByRole("button", { name: E.signIn.continue }).click();
     await p2.getByLabel(E.signIn.totpCode).fill(await totp("secret"));
     await p2.getByRole("button", { name: E.signIn.signIn, exact: true }).click();
-    await p2.getByRole("heading", { name: "Session (harness)" }).waitFor({ timeout: 20000 });
+    await signedInView(p2);
     await sessionIs(p2, `signed in: ${state.display}`, "new authenticator");
     await settle("new-authenticator");
     await c2.close();
+  }
+
+  if (phase === "allowed") {
+    // Candidate: the source policy admits this address (family): sign in, see the shell, sign out.
+    const context = await newContext();
+    const page = await context.newPage();
+    await page.goto(view("sign-in"));
+    await signIn(page);
+    await signedInView(page);
+    await sessionIs(page, `signed in: ${state.display}`, `allowed source (browser connects to ${connectIp})`);
+    const ex = await settle("allowed");
+    check(`sign-in admitted over ${connectIp}`, ex.some((o) => o.path === "/api/v1/session/second_factor" && o.status === 200), JSON.stringify(sequence(ex)));
+    await revoked(context, page, `allowed over ${connectIp}`);
+    await context.close();
+  }
+
+  if (phase === "throttle") {
+    // Candidate, last phase: an unknown account (the administrator's budget stays untouched) until
+    // the server throttles; the UI shows the wait from Retry-After, announced.
+    const context = await newContext();
+    const page = await context.newPage();
+    await page.goto(view("sign-in"));
+    let throttled = null;
+    for (let i = 1; i <= 40 && !throttled; i++) {
+      await page.getByLabel(E.signIn.username).fill("ui-throttle-probe");
+      await page.getByLabel(E.signIn.password).fill(`synthetic-wrong-${randomBytes(9).toString("hex")}`);
+      await Promise.all([
+        page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/session" && r.request().method() === "POST", { timeout: 20000 }),
+        page.getByRole("button", { name: E.signIn.continue }).click(),
+      ]);
+      await page.getByRole("alert").waitFor({ timeout: 20000 });
+      const ex = await settle(`throttle-${i}`);
+      throttled = ex.find((o) => o.status === 429) ?? null;
+      if (throttled) console.log(`[throttle] throttled after ${i} attempt(s): ${JSON.stringify(sequence(ex))}`);
+    }
+    const retry = throttled?.headers["retry-after"];
+    check("the server throttles repeated attempts (429 with a numeric Retry-After)", throttled !== null && /^\d+$/.test(retry ?? ""), retry);
+    const minutes = Math.max(1, Math.ceil(Number(retry ?? 0) / 60));
+    const want = (minutes === 1 ? E.error.tooManyAttemptsRetry_one : E.error.tooManyAttemptsRetry_other).replace("{{count}}", String(minutes));
+    await alertShown(page, want, "throttled");
+    await a11y(page, "throttled sign-in");
+    await context.close();
   }
 } catch (error) {
   // First line and the locator waited for (labels only, never a typed value).

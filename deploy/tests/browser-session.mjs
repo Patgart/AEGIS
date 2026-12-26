@@ -74,7 +74,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freshStep = async (last) => {
   for (;;) {
     const now = Math.floor(Date.now() / 1000 / 30);
-    const step = Math.max(now - 1, (last ?? -1) + 1);
+    // Near the end of a step start from the current one: step now-1 would be outside the server's
+    // window (now-1 to now+1) by the time the code arrives if the step changes meanwhile (seen in CI
+    // run 51904788283, section 88 Y: 401 invalid-credentials; the same fix as identity-client.py).
+    const low = (Date.now() % 30000) < 25000 ? now - 1 : now;
+    const step = Math.max(low, (last ?? -1) + 1);
     if (step <= now + 1) return step;
     await sleep((30 - (Date.now() / 1000) % 30 + 0.2) * 1000);
   }

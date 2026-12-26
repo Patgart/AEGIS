@@ -211,14 +211,19 @@ peer_counter(){ local _i; for _i in 1 2 3 4 5 6; do inner_readyz "$1"; done | py
 row_gone(){ local n; [ -n "$3" ] || { echo "no session key"; return 1; }; n=$(ipsql "$1" "$2" "select count(*) from aegis.identity_sessionrecord where session_key_sha256 = '$3'"); echo "session rows with that key: $n"; [ "$n" = 0 ]; }
 readyz_reason(){ curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$1:127.0.0.1" "https://aegis.test:$1/readyz" | python3 -c 'import json,sys; i=json.load(sys.stdin)["identity"]; print("reason:", i["reason"]); assert i["state"] == "unavailable" and i["reason"]'; }
 
-note "WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + fixture settings (test-only URL configuration, identity's digest-keyed session store identity.sessionstore with migration identity.0005 per DEC-075, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are."
+note "WP-004 isolated identity integration (COORD-20261225-PO-004). Installations I, R and U install the DEC-083 candidate; V to Z the TEST FIXTURE release fidentity = the product image + backend/identity + backend/apidev + fixture settings (test-only URL configuration, identity's digest-keyed session store identity.sessionstore with migration identity.0005 per DEC-075, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are."
 mkdir -p "$IDS" "$IRS"; chown 10001:10001 "$IDS" "$IRS"; chmod 0700 "$IDS" "$IRS"
+# DEC-083: installations I and R prove the isolated full-build candidate (deploy/candidate: the actual
+# product image build with the candidate shell, the reviewed identity chain, candidate settings and
+# the patched bundle; built by build-fixture-releases.sh). It is required: without it this fails.
+IDREL=candidate
+step test -f "$REL/$IDREL/release.json"
 
 note "(I1) Integrated installation of the normal product release by the real installer"
 step ci init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IDPORT" --project "$IDP" --ipv4-edge 10.174.120.0/24
 cp "$SCR/server.pem" "$IDH/certs/cert.pem"; cp "$SCR/server.key" "$IDH/certs/key.pem"; chown 10002:10002 "$IDH/certs/key.pem"; chmod 0400 "$IDH/certs/key.pem"
 step ci release-add "$REL/$PRODUCT"
-step ci release-add "$REL/fidentity"
+step ci release-add "$REL/$IDREL"
 step ci install "$PRODUCT"
 note "(I1) Normal build: revision 5 metadata is public, every identity and protected route is 404, readiness has no identity member"
 step meta_rev5 "$IDPORT"
@@ -228,12 +233,12 @@ done
 step no_identity_readyz "$IDPORT"
 step docker inspect "$IDP-app-1" --format 'product app: image {{.Config.Image}} cmd {{json .Config.Cmd}} settings {{range .Config.Env}}{{if eq (slice . 0 7) "DJANGO_"}}{{.}}{{end}}{{end}}'
 
-note "(I2) Disposable upgrade to fidentity through aegisctl update (backup, locked migration, release gate). Key ring first (throwaway)"
+note "(I2) Disposable upgrade to the DEC-083 candidate through aegisctl update (backup, locked migration, release gate). Key ring first (aegisctl identity init, throwaway)"
 step id_ring "$IDH"
-step ci update fidentity
+step ci update "$IDREL"
 step ci status
-step docker inspect "$IDP-app-1" --format 'fixture app: fixture={{index .Config.Labels "org.aegis.test-fixture"}} version={{index .Config.Labels "org.opencontainers.image.version"}} cmd {{json .Config.Cmd}}'
-note "(I2) AC-60: the applied plan equals the fixture manifest (20 names: the identity profile with identity.0005, the digest-keyed session store of DEC-075), migration state clean; ownership and privileges as ADR-034"
+step docker inspect "$IDP-app-1" --format 'candidate app: {{index .Config.Labels "org.aegis.candidate"}} version={{index .Config.Labels "org.opencontainers.image.version"}} cmd {{json .Config.Cmd}} settings {{range .Config.Env}}{{if eq (slice . 0 7) "DJANGO_"}}{{.}}{{end}}{{end}}'
+note "(I2) AC-60: the applied plan equals the candidate manifest (20 names: the identity profile with identity.0005, the digest-keyed session store of DEC-075), migration state clean; ownership and privileges as ADR-034"
 step DI run --rm -T --no-deps app python /app/manage.py migration_status
 step applied_20 "$IDH" "$IDP"
 step ipsql "$IDH" "$IDP" "select tableowner || ' ' || count(*) from pg_tables where schemaname = 'aegis' and tablename like 'identity\_%' group by tableowner"
@@ -278,10 +283,17 @@ step idc life probe --jar admin-s1-signed-out --expect 401 --n 12
 step idc life probe --jar admin-s3 --expect 200 --n 4
 note "(I4b) DEC-074 D-1: every unsafe operation with a non-empty non-JSON body (415 after session and CSRF), an empty body and a JSON body"
 step idc life media --jar admin-s3
-note "(I5) D8 source policy (test overlay: AEGIS_ADMIN_SOURCE_CIDRS = client srca/32): srca reaches admission, srcb gets 403 before admission; admission state unchanged by the refusal"
+note "(I5) D8 source policy set through the installer (DEC-083: aegisctl identity source-policy validates it with the app's rule and renders it; the wildcard is refused before anything is written): srca reaches admission, srcb gets 403 before admission; admission state unchanged by the refusal"
 SRCA=$(idc_ip srca); step echo "srca $SRCA srcb $(idc_ip srcb)"
-id_overlay "$SCR/identity-source.yaml" "AEGIS_ADMIN_SOURCE_CIDRS=$SRCA/32" >/dev/null
-step DI -f "$SCR/identity-source.yaml" up -d --no-deps --force-recreate --wait app
+step ci identity source-policy
+step expect_in_log 'source policy: none'
+for bad in 0.0.0.0/0 ::/0 "$SRCA/8" "" "10.0.0.0/8 nonsense"; do
+  step '=5' ci identity source-policy --set "$bad"
+done
+step '!0' grep -q AEGIS_ADMIN_SOURCE_CIDRS "$IDH/config/aegis.env"
+step ci identity source-policy --set "$SRCA/32"
+step ci start
+step bash -c "docker inspect '$IDP-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^AEGIS_ADMIN_SOURCE_CIDRS='"
 step public_identity_keys "$IDPORT" available
 step idc srca source --expect allowed --user nobody-source-a
 FP1=$(admission_fp "$IDH" "$IDP")
@@ -296,7 +308,8 @@ note "(I5) A wrong attestation (relay-trusted in integrated mode) refuses start-
 id_overlay "$SCR/identity-badattest.yaml" "AEGIS_CLIENT_ADDRESS=relay-trusted" >/dev/null
 step '!0' DI -f "$SCR/identity-badattest.yaml" up -d --no-deps --force-recreate --wait --wait-timeout 60 app
 step log_has "$IDP-app-1" "AEGIS_CLIENT_ADDRESS"
-note "(I5) aegisctl start restores the release's own configuration"
+note "(I5) aegisctl start restores the release's own configuration (the installer's policy cleared first)"
+step ci identity source-policy --clear
 step ci start
 step public_identity_keys "$IDPORT" available
 note "(I6) AC-10/11/12/16: admission over HTTPS (unknown accounts, so the administrator's budget is untouched)"
@@ -331,7 +344,7 @@ step row_gone "$IDH" "$IDP" "$S3"
 note "(I9) AC-51/AC-50: bounded security events of this run; no secret in logs, inspect output, process environment, database dump or home"
 step ipsql "$IDH" "$IDP" "select action || ' ' || outcome || ' ' || count(*) from aegis.identity_securityevent group by action, outcome order by 1"
 step canary_scan "$IDH" "$IDP" "$IDS"
-note "(I10) Recovery limits (AC-60, DEC-070): an update back to the product release stops writers and captures a backup, then the locked migration refuses the 20 applied identity migrations the product does not know; the release gate allows only the previous release (fidentity), which is restarted. No schema change; going back to the product means restoring the pre-update backup (aegisctl recover only serves an open update)"
+note "(I10) Recovery limits (AC-60, DEC-070): an update back to the product release stops writers and captures a backup, then the locked migration refuses the 20 applied identity migrations the product does not know; the release gate allows only the previous release (the candidate), which is restarted. No schema change; going back to the product means restoring the pre-update backup (aegisctl recover only serves an open update)"
 step '!0' ci update "$PRODUCT"
 step ci status
 step public_identity_keys "$IDPORT" available
@@ -343,7 +356,7 @@ step cr init --site aegis.test --proxy-mode relay --tls-mode files --trusted-sig
 cp "$SCR/server.pem" "$IRH/certs/cert.pem"; cp "$SCR/server.key" "$IRH/certs/key.pem"; chown 10002:10002 "$IRH/certs/key.pem"; chmod 0400 "$IRH/certs/key.pem"
 step cr relay-credentials "$SCR/operator-credentials-ident" --days 2
 step cr release-add "$REL/$PRODUCT"
-step cr release-add "$REL/fidentity"
+step cr release-add "$REL/$IDREL"
 step cr install "$PRODUCT"
 FIXI="$SCR/operator-fixture-ident"; mkdir -p "$FIXI"
 cp "$SCR/server.pem" "$FIXI/cert.pem"; cp "$SCR/server.key" "$FIXI/key.pem"; cp "$SCR/server-ca.pem" "$FIXI/ca.pem"
@@ -359,7 +372,7 @@ step docker run -d --name "$IRP-operator-proxy" --network host --user 101:101 --
 sleep 2
 step status_at "$IROPORT" /api/v1/session GET 404
 step id_ring "$IRH"
-step cr update fidentity
+step cr update "$IDREL"
 step public_identity_keys "$IROPORT" unavailable
 step readyz_reason "$IROPORT"
 step enrol_open DR
@@ -1243,43 +1256,112 @@ step cz identity keyring-check
 step izc probe --jar z-d --expect 401 --n 2
 rm -f "${SCR:?}/aegisctl-dev097" "${SCR:?}/z-lost.key" "${SCR:?}/z-lost2.key" "${SCR:?}/z-maint.json"; rm -rf "${SCR:?}/z-base"
 
-# --- DEC-082 item 4: the isolated identity UI in a real browser (installation U) ---------------------
+# --- DEC-083: the candidate in a real browser (installation U) -------------------------------------
 IUH="$WORK/home-identu"; IUP="${PROJECT}identu"; IUPORT=8467; IUS="$SCR/identity-state-ui"
 cu(){ python3 "$WORK/bootstrap/aegisctl" --home "$IUH" "$@"; }
+cuf(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$IUH" "$@"; }
 DU(){ DC "$IUH" "$IUP" "$(cur_of "$IUH" release)" "$(cur_of "$IUH" db)" "$@"; }
-note "(U) DEC-082 item 4: seventh disposable integrated installation (fidentity, its own account budget). The non-shipped UI harness (frontend/src/identity/harness, built by frontend/scripts/build-identity-harness.mjs) in a real browser, same origin: setup with the host token, sign-in, CSRF rotation, source denial, recovery-code sign-in with TOTP re-enrolment, revocation; error and accessibility checks; every observed response goes to the parity check (P)"
-UHARN=${AEGIS_TEST_IDENTITY_HARNESS:-}
-if [ "${BSTATE:-unconfigured}" = run ] && [ -n "$UHARN" ] && [ -f "$UHARN/index.html" ] && [ -f "$UHARN/en.json" ]; then
+# u_token <file>: `aegisctl identity setup-token` on a terminal (test adapter, token redacted in the log)
+u_token(){ python3 -I "$HERE/identity-setup-token.py" "$1" -- python3 "$WORK/bootstrap/aegisctl" --home "$IUH" identity setup-token --ttl-hours 2; }
+# u_admission_day: as w_admission_day, for U (its sign-ins across the source policy, recovery and
+# post-recovery phases exceed one 15-minute budget of the administrator's account). Counts only.
+u_admission_day(){ ipsql "$IUH" "$IUP" "with b as (update aegis.identity_admissionbudget set window_start = window_start - interval '1 day' returning 1),
+  c as (update aegis.identity_admissioncounter set window_start = window_start - interval '1 day' returning 1)
+  select 'admission windows moved back one day: budgets ' || (select count(*) from b) || ', counters ' || (select count(*) from c)"; }
+# u_subnet <family 4|6>: the ingress subnet of U (where the published port's connections come from)
+u_subnet(){ docker network inspect "${IUP}_ingress" --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}' | tr ' ' '\n' | grep -E "$([ "$1" = 6 ] && echo : || echo '^[0-9.]+/')" | head -1; }
+note "(U) DEC-083: seventh disposable integrated installation, dual stack (127.0.0.1 and [::1]), its own account budget. The actual product build with the candidate shell (deploy/candidate/build-candidate.sh), installed by the real installer: the product release, then aegisctl identity init and aegisctl update candidate; setup token from aegisctl identity setup-token on a terminal; the candidate's routed /setup, /sign-in and shell in a real browser with nothing intercepted; source policy through aegisctl over IPv4 and IPv6; recovery-code sign-in; an identity-bearing update that fails and is recovered; throttling last. Every observed response goes to the parity check (P)"
+UCAND=${AEGIS_TEST_IDENTITY_CANDIDATE_DIST:-}
+if [ "${BSTATE:-unconfigured}" = run ] && [ -n "$UCAND" ] && [ -f "$UCAND/index.html" ]; then
   mkdir -p "$IUS"; chown 10001:10001 "$IUS"; chmod 0700 "$IUS"
-  step cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IUPORT" --project "$IUP" --ipv4-edge 10.174.127.0/24
+  # Dual stack unless the run disables IPv6 (AEGIS_TEST_IPV6=0: the IPv6 steps are recorded NOT RUN)
+  if [ "${AEGIS_TEST_IPV6:-1}" = 1 ]; then U6=1; U6ADDR=::1; else U6=0; U6ADDR=127.0.0.1; fi
+  if [ "$U6" = 1 ]; then
+    step cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IUPORT" \
+      --ipv6 --https-bind6 ::1 --project "$IUP" --ipv4-edge 10.174.127.0/24 --ipv6-edge "fd00:ae97:${RUN_ID:0:4}:2::/64"
+    sed -i "s/^AEGIS_IPV6=1/AEGIS_IPV6=1\nAEGIS_IPV6_BACKEND=fd00:ae97:${RUN_ID:0:4}:1::\/64\nAEGIS_IPV6_INGRESS=fd00:ae97:${RUN_ID:0:4}:3::\/64/" "$IUH/config/aegis.env"
+  else
+    note "NOT RUN (AEGIS_TEST_IPV6=0): installation U is IPv4 only; its IPv6 steps are recorded as not run"
+    step '~' false
+    step cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IUPORT" \
+      --project "$IUP" --ipv4-edge 10.174.127.0/24
+  fi
   cp "$SCR/server.pem" "$IUH/certs/cert.pem"; cp "$SCR/server.key" "$IUH/certs/key.pem"; chown 10002:10002 "$IUH/certs/key.pem"; chmod 0400 "$IUH/certs/key.pem"
-  for r in "$PRODUCT" fidentity; do step cu release-add "$REL/$r"; done
+  for r in "$PRODUCT" candidate fidbroken; do step cu release-add "$REL/$r"; done
   step cu install "$PRODUCT"
   step cu identity init
-  step cu update fidentity
+  note "(U1) Interruption: aegisctl update candidate killed at the locked migration; nothing serves and start is refused while the update is open; recover is refused (rollback limit: a restore serves only an update whose gate decided RESTORE_REQUIRED); resolve finds no migration applied (gate PREVIOUS_EXACT) and restarts the product release (exit 2); the update is then run again and completes"
+  step '=137' cuf kill:migrating update candidate
+  step '=5' cu start
+  step '=5' cu recover
+  step '=2' cu resolve
+  step same_value "current release" "$PRODUCT" "$(cur_of "$IUH" release)"
+  step meta_rev5 "$IUPORT"
+  step cu update candidate
+  step docker inspect "$IUP-app-1" --format 'candidate app: {{index .Config.Labels "org.aegis.candidate"}} version={{index .Config.Labels "org.opencontainers.image.version"}}'
   step public_identity_keys "$IUPORT" available
-  step id_issue DU "$IUS"
-  UBRUN=$(mktemp -d /tmp/aegis-browser-ui.XXXXXX); cp "$HERE/browser-identity-ui.mjs" "$UBRUN/"; cp -R "$UHARN" "$UBRUN/harness"
-  install -m 0600 "$IUS/setup-token" "$UBRUN/setup-token"
-  chown -R "$BUSER:" "$UBRUN"; chmod 0700 "$UBRUN"
+  note "(U2) Setup token from the installer on a terminal only: refused without one (nothing issued); issued, then replaced by a second run (the first is kept only for the browser's refusal check)"
+  step '=5' cu identity setup-token
+  UBRUN=$(mktemp -d /tmp/aegis-browser-ui.XXXXXX); cp "$HERE/browser-identity-ui.mjs" "$UBRUN/"
+  step u_token "$UBRUN/setup-token-replaced"
+  step u_token "$UBRUN/setup-token"
+  install -m 0600 "$UBRUN/setup-token" "$IUS/setup-token"   # the canary scan's copy (private state)
+  python3 -I - "$REPO/frontend/src/i18n/locales/en.json" "$UBRUN/en.json" "$REPO/frontend/src/candidate/locales/en.json" "$UBRUN/candidate-en.json" <<'PY'
+import json, sys
+for src, dst in zip(sys.argv[1::2], sys.argv[2::2]):
+    json.dump(json.load(open(src, encoding="utf-8")), open(dst, "w", encoding="utf-8"))
+PY
+  chown -R "$BUSER:" "$UBRUN"; chmod 0700 "$UBRUN"; chmod 0600 "$UBRUN"/setup-token*
   USPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
   ubrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
       --reset-env env HOME="$UBRUN" NODE_PATH="$BROOT/node_modules" "$BROOT/node/bin/node" "$UBRUN/browser-identity-ui.mjs" "$1" \
-      "https://aegis.test:$IUPORT" 127.0.0.1 "$USPKI" "$EXE" "$UBRUN"; }
-  note "(U1) Setup in the browser: wrong token, common password, wrong code (each a translated, announced error), then the first administrator; recovery codes shown once; no secret left in the page; CSRF rotation after verifySetupToken; sign-out revokes the cookie"
+      "https://aegis.test:$IUPORT" "${2:-127.0.0.1}" "$USPKI" "$EXE" "$UBRUN" candidate; }
+  note "(U3) Setup in the browser over IPv4: the shell's route guard leads to /setup; the replaced token is refused; wrong token, common password, wrong code (each a translated, announced error), then the first administrator; recovery codes shown once; continue to the shell; nothing stored by the client; CSRF rotation; sign-out revokes the cookie"
   step ubrowser setup
-  rm -f "${UBRUN:?}/setup-token"
-  note "(U2) Sign-in in the browser: a stale CSRF token (rewritten on the wire) gives csrf-failed; keyboard-only password and code; createSession rotates the token and the UI fetches a new one; sign-out revokes the cookie"
+  rm -f "${UBRUN:?}/setup-token" "${UBRUN:?}/setup-token-replaced"
+  note "(U4) Sign-in in the browser: route guards (/setup leads to /sign-in, signed in /sign-in leads to the shell); a stale CSRF token gives csrf-failed; keyboard-only password and code; token rotation; sign-out revokes the cookie"
   step ubrowser sign-in
-  note "(U3) Source denial: a test overlay restricts the identity operations to 192.0.2.1/32 (TEST-NET-1, not the browser); the UI shows the source refusal; aegisctl start restores the release's configuration"
-  id_overlay "$SCR/identity-source-ui.yaml" "AEGIS_ADMIN_SOURCE_CIDRS=192.0.2.1/32" >/dev/null
-  step DU -f "$SCR/identity-source-ui.yaml" up -d --no-deps --force-recreate --wait app
-  step public_identity_keys "$IUPORT" available
-  step ubrowser denied
+  note "(U4) Setup complete: aegisctl identity setup-token is refused (exit 3, nothing issued)"
+  step '=3' u_token "$SCR/u-token-after"
+  step test ! -e "$SCR/u-token-after"
+  U4NET=$(u_subnet 4); U6NET=$(u_subnet 6)
+  note "(U5) Source policy through aegisctl: 192.0.2.1/32 (TEST-NET-1) excludes the browser over IPv4 and IPv6; then the IPv6 ingress subnet ($U6NET) admits [::1] and still refuses 127.0.0.1; then the IPv4 ingress subnet ($U4NET) the reverse; cleared"
+  step cu identity source-policy --set 192.0.2.1/32
   step cu start
   step public_identity_keys "$IUPORT" available
-  note "(U4) Recovery in the browser: a recovery code signs in to TOTP re-enrolment only, a new secret (manual entry, no QR code) and new codes, the replaced authenticator is refused, the new one signs in; sign-out revokes the cookie"
+  step ubrowser denied 127.0.0.1
+  if [ "$U6" = 1 ]; then
+    step ubrowser denied ::1
+    step cu identity source-policy --set "$U6NET"
+    step cu start
+    step ubrowser allowed ::1
+    step ubrowser denied 127.0.0.1
+  fi
+  step cu identity source-policy --set "$U4NET"
+  step cu start
+  step u_admission_day
+  step ubrowser allowed 127.0.0.1
+  [ "$U6" = 0 ] || step ubrowser denied ::1
+  step cu identity source-policy --clear
+  step cu start
+  step cu identity source-policy
+  step public_identity_keys "$IUPORT" available
+  note "(U6) Recovery in the browser: a recovery code signs in to TOTP re-enrolment only, a new secret (manual entry, no QR code) and new codes, the replaced authenticator is refused, the new one signs in; sign-out revokes the cookie"
+  step u_admission_day
   step ubrowser recovery
+  note "(U7) Upgrade and recovery limits: an identity-bearing update to fidbroken fails (RESTORE_REQUIRED, exit 3); aegisctl recover restores the candidate's pre-update backup and key ring pairing and invalidates sessions before serving; sign-in (over IPv6 when dual stack) works afterwards; an update back to the product release is refused by the migration gate and the candidate keeps serving"
+  step '=3' cu update fidbroken
+  step cu recover
+  step cu identity keyring-check
+  step cu status
+  step public_identity_keys "$IUPORT" available
+  step u_admission_day
+  step ubrowser allowed "$U6ADDR"
+  step '!0' cu update "$PRODUCT"
+  step cu status
+  step public_identity_keys "$IUPORT" available
+  note "(U8) Throttling last (an unknown account): 429 with Retry-After, the wait shown as a translated, announced message"
+  step ubrowser throttle
   install -m 0600 "$UBRUN/ui-observations.jsonl" "$IUS/observations.jsonl"
   install -m 0600 "$UBRUN/ui-secrets.json" "$IUS/secrets.json"
   step bash -c "for i in \$(seq 30); do pgrep -u '$BUSER' >/dev/null || { echo \"no process of $BUSER after \$i check(s)\"; exit 0; }; sleep 0.5; done; pgrep -u '$BUSER' -l; exit 1"
@@ -1290,7 +1372,7 @@ if [ "${BSTATE:-unconfigured}" = run ] && [ -n "$UHARN" ] && [ -f "$UHARN/index.
   step DU --profile jobs down -v --remove-orphans
   step net_rm "$IUH"
 else
-  note "NOT RUN: the browser runtime of section 38 (AEGIS_TEST_BROWSER_ROOT/USER) or the built harness (AEGIS_TEST_IDENTITY_HARNESS) is not available in this run"
+  note "NOT RUN: the browser runtime of section 38 (AEGIS_TEST_BROWSER_ROOT/USER) or the candidate shell (AEGIS_TEST_IDENTITY_CANDIDATE_DIST) is not available in this run"
   step '~' false
   mkdir -p "$IUS"; : > "$IUS/observations.jsonl"
 fi

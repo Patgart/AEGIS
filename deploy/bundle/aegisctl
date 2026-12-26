@@ -92,6 +92,7 @@ CONFIG_KEYS = {
     "AEGIS_IPV6_INGRESS",
     "AEGIS_IPV4_EDGE",
     "AEGIS_RELAY_TRUSTED_CIDRS",
+    "AEGIS_ADMIN_SOURCE_CIDRS",
 }
 # ADR-034 D7 / COORD-20261224-PO-006: the edge network between Caddy and the app is planned by the
 # signed bundle's aegis_edge.py (the same file as the app's identity/edge.py). Defaults; an
@@ -236,6 +237,35 @@ def run(
         detail = (result.stderr or b"").decode(errors="replace").strip()[-2000:]
         raise RuntimeError(f"command failed ({result.returncode}): {' '.join(cmd[:6])} ... {detail}")
     return result
+
+
+# --- identity administrative source policy (ADR-034 D8, DEC-083) -------------------------------
+ADMIN_SOURCE_MAX = 64  # identity.boundary.MAX_ENTRIES
+
+
+def parse_admin_source_cidrs(text: str) -> list[str]:
+    """AEGIS_ADMIN_SOURCE_CIDRS, validated by the installer with the app's rule
+    (identity.boundary.parse_networks): a non-empty list (comma or space separated) of at most 64
+    networks with zero host bits and no /0 wildcard. The app validates the rendered value again
+    and refuses to start on any difference. Messages name the position, never the value."""
+    name = "AEGIS_ADMIN_SOURCE_CIDRS"
+    entries = [part for part in text.replace(",", " ").split() if part]
+    if not entries:
+        raise Refused(f"{name}: empty (remove the setting for no source policy)")
+    if len(entries) > ADMIN_SOURCE_MAX:
+        raise Refused(f"{name}: more than {ADMIN_SOURCE_MAX} networks")
+    networks = []
+    for i, entry in enumerate(entries, 1):
+        if not entry.isascii() or "%" in entry:
+            raise Refused(f"{name}: entry {i} is not a network")
+        try:
+            networks.append(ipaddress.ip_network(entry, strict=True))
+        except ValueError:
+            raise Refused(f"{name}: entry {i} is not a network") from None
+    for i, network in enumerate(networks, 1):
+        if network.prefixlen == 0:
+            raise Refused(f"{name}: entry {i} allows every address")
+    return [str(n) for n in networks]
 
 
 # --- identity key ring custody helpers (DEC-082) ------------------------------------------------
@@ -579,6 +609,8 @@ class Install:
             raise Refused("ACME settings are only allowed with AEGIS_TLS_MODE=acme or acme-private")
         if cfg.get("AEGIS_RELAY_TRUSTED_CIDRS") and mode != "relay":
             raise Refused("AEGIS_RELAY_TRUSTED_CIDRS is only allowed with AEGIS_PROXY_MODE=relay")
+        if "AEGIS_ADMIN_SOURCE_CIDRS" in cfg:
+            parse_admin_source_cidrs(cfg["AEGIS_ADMIN_SOURCE_CIDRS"])
         if cfg["AEGIS_IPV6"] not in ("0", "1"):
             raise Refused("AEGIS_IPV6 must be 0 or 1")
         for key in NETWORK_V6_DEFAULTS:
@@ -2308,6 +2340,8 @@ def cmd_init(inst: Install, args: argparse.Namespace) -> int:
         cfg["AEGIS_IPV6_EDGE"] = args.ipv6_edge
     if args.relay_trusted_cidrs:
         cfg["AEGIS_RELAY_TRUSTED_CIDRS"] = args.relay_trusted_cidrs
+    if args.admin_source_cidrs:
+        cfg["AEGIS_ADMIN_SOURCE_CIDRS"] = " ".join(parse_admin_source_cidrs(args.admin_source_cidrs))
     if args.acme_directory or args.acme_email:
         cfg.update({"AEGIS_ACME_DIRECTORY": args.acme_directory or "", "AEGIS_ACME_EMAIL": args.acme_email or ""})
     inst.validate(dict(cfg))
@@ -3535,7 +3569,11 @@ def cmd_identity_keyring_check(inst: Install, args: argparse.Namespace) -> int:
                 rec = _custody_record(inst, ident)
                 log(
                     "custody record: "
-                    + (f"{rec['status']}, key {rec.get('key', '-')}, by {rec.get('by', '-')}" if rec else "none (no init by this aegisctl)")
+                    + (
+                        f"{rec['status']}, key {rec.get('key', '-')}, by {rec.get('by', '-')}"
+                        if rec
+                        else "none (no init by this aegisctl)"
+                    )
                 )
             except Refused as exc:
                 problems.append(str(exc))
@@ -3749,6 +3787,99 @@ def cmd_identity_recover(inst: Install, args: argparse.Namespace) -> int:
         return result.returncode
 
 
+def cmd_identity_source_policy(inst: Install, args: argparse.Namespace) -> int:
+    """The administrative source policy (ADR-034 D8, DEC-083): show it, or set or clear
+    AEGIS_ADMIN_SOURCE_CIDRS in the installation settings after validating it with the app's rule.
+    The app receives it at its next start (`aegisctl start` recreates it); a release whose app
+    does not read it ignores it."""
+    with inst.locked():
+        cfg = inst.config()
+        if args.set is None and not args.clear:
+            current = cfg.get("AEGIS_ADMIN_SOURCE_CIDRS")
+            log(f"source policy: {current}" if current else "source policy: none (every source may sign in)")
+            return 0
+        inst.refuse_if_open_update()
+        value = None if args.clear else " ".join(parse_admin_source_cidrs(args.set))
+        lines = [
+            line
+            for line in inst.config_file.read_text("utf-8").splitlines()
+            if not line.strip().startswith("AEGIS_ADMIN_SOURCE_CIDRS=")
+        ]
+        if value is not None:
+            lines.append(f"AEGIS_ADMIN_SOURCE_CIDRS={value}")
+        text = "\n".join(lines) + "\n"
+        trial = {k: v for k, v in cfg.items() if k != "AEGIS_ADMIN_SOURCE_CIDRS"}
+        if value is not None:
+            trial["AEGIS_ADMIN_SOURCE_CIDRS"] = value
+        inst.validate(trial)
+        write_atomic(inst.config_file, text.encode())
+        os.chmod(inst.config_file, 0o600)
+        log(
+            (f"source policy set: {value}" if value else "source policy cleared")
+            + "; run `aegisctl start` to apply it (the app is recreated)"
+        )
+        return 0
+
+
+def cmd_identity_setup_token(inst: Install, args: argparse.Namespace) -> int:
+    """A one-time setup token for the first administrator (ADR-034 D1, ADM-001, DEC-083), over
+    the existing enrolment service: terminal only; the token is generated here from the kernel
+    CSPRNG and shown only on this terminal (never logged, written to a file, passed as an argument
+    or given to a container); the running app receives only its SHA-256 on stdin
+    (`python -m identity.enrol issue`), which issues it or replaces the previous token. Refused
+    once enrolment is completed (exit 3), during an open update or key ring maintenance, without a
+    usable key ring or without a running app."""
+    if not _terminal():
+        raise Refused("identity setup-token needs a terminal on stdin and stdout")
+    if not 1 <= args.ttl_hours <= 72:
+        raise Refused("--ttl-hours: 1 to 72")
+    with inst.locked():
+        inst.refuse_if_open_update()
+        ctx, _rel = _selected_identity_release(inst)
+        inst.require_ring(ctx[0])
+        if not inst._containers("app", False):
+            raise Refused("the app is not running; run `aegisctl start` first")
+        token = secrets.token_urlsafe(32)
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        result = inst.compose(
+            *ctx,
+            "exec",
+            "-T",
+            "app",
+            "python",
+            "-m",
+            "identity.enrol",
+            "issue",
+            "--ttl-hours",
+            str(args.ttl_hours),
+            data=(digest + "\n").encode(),
+            capture=True,
+            check=False,
+        )
+        del digest
+        if result.returncode == 3:
+            del token
+            log("setup token refused: setup is already complete (sign in, or use `aegisctl identity recover`)")
+            return 3
+        if result.returncode != 0:
+            del token
+            log(f"setup token not issued (exit {result.returncode}); nothing changed")
+            return 4
+        try:
+            issued = json.loads(result.stdout.decode().strip().splitlines()[-1])
+            expires = str(issued["expires_at"])
+        except (ValueError, KeyError, IndexError, TypeError):
+            expires = "unknown"
+        sys.stdout.write(
+            "\nOne-time setup token (shown only here; any earlier token no longer works):\n\n"
+            f"    {token}\n\nOpen https://{inst.config()['AEGIS_SITE']}/setup and enter it before {expires}.\n\n"
+        )
+        sys.stdout.flush()
+        del token
+        log(f"setup token issued; valid until {expires}")
+        return 0
+
+
 def cmd_identity(inst: Install, args: argparse.Namespace) -> int:
     return IDENTITY_COMMANDS[args.identity_command](inst, args)
 
@@ -3758,6 +3889,8 @@ IDENTITY_COMMANDS = {
     "keyring-check": cmd_identity_keyring_check,
     "keyring-reset": cmd_identity_keyring_reset,
     "recover": cmd_identity_recover,
+    "setup-token": cmd_identity_setup_token,
+    "source-policy": cmd_identity_source_policy,
 }
 
 
@@ -3782,6 +3915,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     p.add_argument("--ipv6-edge", help=f"IPv6 edge subnet (default {EDGE_DEFAULTS['AEGIS_IPV6_EDGE']})")
     p.add_argument("--relay-trusted-cidrs", help="relay mode: the operator proxy's source ranges (D7 limits)")
+    p.add_argument("--admin-source-cidrs", help="identity: networks that may reach sign-in and setup (D8)")
     p = sub.add_parser("relay-credentials", help="generate the operator-proxy client CA and certificate")
     p.add_argument("out")
     p.add_argument("--days", type=int, default=825)
@@ -3813,6 +3947,12 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--check", metavar="REFERENCE")
     q = isub.add_parser("recover", help="host recovery of one account (terminal only)")
     q.add_argument("username")
+    q = isub.add_parser("setup-token", help="one-time setup token for the first administrator (terminal only)")
+    q.add_argument("--ttl-hours", type=int, default=24)
+    q = isub.add_parser("source-policy", help="show, set or clear the administrative source policy (D8)")
+    g = q.add_mutually_exclusive_group()
+    g.add_argument("--set", help="networks (comma or space separated) that may reach sign-in and setup")
+    g.add_argument("--clear", action="store_true", help="no source policy")
     args = parser.parse_args(argv)
     inst = Install(Path(args.home))
     commands = {

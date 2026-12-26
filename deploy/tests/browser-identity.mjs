@@ -104,7 +104,9 @@ try {
   check("same-origin createSession without the token: 403 csrf-failed", same.without[0] === 403 && same.without[1] === "csrf-failed", JSON.stringify(same.without));
   const seen = await sent();
   check("browser sent its own Origin and Sec-Fetch-Site: same-origin, with the csrftoken cookie",
-    seen.length >= 2 && seen.slice(0, 2).every((s) => s.origin === origin && s.site === "same-origin" && s.cookie.includes("csrftoken")), JSON.stringify(seen));
+    // Only this test's two POSTs: a page that checks its own session first (the DEC-083 candidate
+    // shell's GET /api/v1/session on load) is not part of this check.
+    seen.filter((s) => s.method === "POST").length >= 2 && seen.filter((s) => s.method === "POST").slice(0, 2).every((s) => s.origin === origin && s.site === "same-origin" && s.cookie.includes("csrftoken")), JSON.stringify(seen));
   check("the session cookie is never visible to scripts", !same.cookieNames.includes("__Host-aegis_session"));
 
   // Another origin, served by the test itself (never reaches the network), posting cross-site.

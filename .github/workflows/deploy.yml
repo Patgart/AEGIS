@@ -96,9 +96,10 @@ jobs:
           node --version; npm --version
           npm ci
           npm run build
-          # TEST ONLY (DEC-082 item 4): the non-shipped identity UI harness for section 88 U, built
-          # outside dist/ from the same lockfile (no added dependency); never packed into the image.
-          node scripts/build-identity-harness.mjs "$RUNNER_TEMP/identity-harness"
+          # DEC-083: the disposable candidate shell (frontend/src/candidate), built outside dist/
+          # from the same lockfile (no added dependency); packed only into the disposable candidate
+          # image of section 88 (deploy/candidate/build-candidate.sh), never into the product image.
+          node scripts/build-identity-candidate.mjs "$RUNNER_TEMP/identity-candidate"
 
       - name: Stage the browser for the preview checks (test only, F-035)
         # Playwright from deploy/tests/browser/package-lock.json (integrity-checked, no lifecycle
@@ -140,7 +141,7 @@ jobs:
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
             AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 AEGIS_TEST_GROUP="$GROUP" \
             AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
-            AEGIS_TEST_IDENTITY_HARNESS="$RUNNER_TEMP/identity-harness" \
+            AEGIS_TEST_IDENTITY_CANDIDATE_DIST="$RUNNER_TEMP/identity-candidate" \
             AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
             2>&1 | tee "$RUNNER_TEMP/console.txt"
