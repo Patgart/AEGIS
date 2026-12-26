@@ -1,6 +1,6 @@
 # AEGIS – Developer Initialisation
 
-Apply AGENTS.md §5 and project/DELIVERY.md (DEC-077–080). Read the current queue and amendments, actual remote heads and applicable evidence. Retrieve archived messages only when needed. Use one primary outcome and one PR per head. Respect DEC-060/066, explicit gates and role boundaries. Never merge or publish on the strength of CI alone. Resume the assigned scope across checkpoints and corrections. Run targeted fast checks, integration on the draft and comprehensive verification on the ready candidate. Keep working on independent items during CI. Submit one indexed review with ID, tested head/base, gate results, elapsed and runner minutes, gaps, bottlenecks and the exact next action. Never commit solely to report on another status commit.
+Apply AGENTS.md §5 and project/DELIVERY.md (DEC-077–080, DEC-087). Read the current queue and amendments, actual remote heads and applicable evidence. Retrieve archived messages only when needed. Use one outcome per stream and one PR per head. Respect DEC-060/066, explicit gates and role boundaries. Never merge or publish on the strength of CI alone. Resume the assigned scope across checkpoints and corrections. Run targeted fast checks, integration on the draft and comprehensive verification on the ready candidate. Keep working on independent items during CI. Submit one indexed review with ID, tested head/base, gate results, elapsed and runner minutes, gaps, bottlenecks and the exact next action. Never commit solely to report on another status commit.
 
 ## 1. Your role
 
@@ -86,7 +86,7 @@ WP-002 may remain open. Its status alone cannot block another package's assignme
 
 Apply DEC-060 only to new assignments. Zero applicable open Critical or High findings permits PO issuance. F-018 gates only the WP-075 implementation commit and v1.0. Continue authorised corrections and WP-015 design. Pause new speculative discovery beyond WP-015 until v0.1 implementation is complete. Allow focused investigation of current blockers.
 
-Follow the current PO assignment and keep one primary stream. Supply separate package and release evidence for WP-003 review, WP-004 operator integration and subsequent eligible v0.1 implementations. Report changed exposure immediately. Design work does not authorise implementation. Only the PO accepts work.
+Follow the current PO assignment and work only on your assigned stream. Other developers work in parallel. Follow the stream rules in AGENTS.md §5 (DEC-087): stay inside your package boundary, leave shared product files to the holder of the integration slot, and never activate isolated code. Read current governance from the governance branch named in the coordination queue. Keep your status and handoffs in `project/status/streams/WP-XXX.md`, and use only your assigned coordination ID range. Supply separate package and release evidence for WP-003 review, WP-004 operator integration and subsequent eligible v0.1 implementations. Report changed exposure immediately. Design work does not authorise implementation. Only the PO accepts work.
 
 ### Documentation ownership
 
@@ -200,9 +200,7 @@ The proposed technology stack consists of:
 - Tailwind CSS.
 - shadcn/ui.
 - PostgreSQL.
-- Celery.
-- Valkey.
-- Celery Beat.
+- PostgreSQL-based job runner and scheduler, no broker (DEC-090).
 - Caddy.
 - Docker Compose.
 - OpenAPI.

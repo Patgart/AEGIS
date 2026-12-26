@@ -7,15 +7,15 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 Changes Requested under COORD-20261225-PO-013. |
+| Status | WP-001–003 accepted in scope. WP-004 In Progress. WP-005–008 in isolated implementation under DEC-087. |
 
 ## 1. Purpose
 
-This document is the persistent communication channel between the single Product Owner and single Developer of AEGIS. It provides session continuity, actionable handoffs, decision requests, review requests and blocker tracking without requiring access to either agent's conversation history.
+This document is the persistent communication channel between the Product Owner and the Developers of AEGIS. It provides session continuity, actionable handoffs, decision requests, review requests and blocker tracking without requiring access to either agent's conversation history.
 
 The repository is the shared source of truth. This file is a coordination index and communication record, not a second backlog, decision register or test results database. Keep current information concise and link authoritative records rather than copying entire documents.
 
-There are exactly two agents: PO and DEV. The human project owner retains final authority over material scope, licensing, production dependencies and material risk acceptance. Neither agent may impersonate the other, invent approvals, claim independent review that did not occur, or assume another agent is running or has received a message merely because it was written here.
+There is one PO and up to five DEV agents in parallel streams (DEC-087). The human project owner retains final authority over material scope, licensing, production dependencies and material risk acceptance. No agent may impersonate another, invent approvals, claim independent review that did not occur, or assume another agent is running or has received a message merely because it was written here.
 
 ## 2. Authoritative documents
 
@@ -32,7 +32,8 @@ There are exactly two agents: PO and DEV. The human project owner retains final 
 | [RISK_REGISTER.md](RISK_REGISTER.md) | Risks, mitigations and residual risk decisions | PO; DEV contributes evidence |
 | `docs/adr/` | Detailed architecture proposals and approved decisions | DEV drafts; PO reviews |
 | `project/status/PRODUCT_OWNER.md` | Current PO session state | PO only |
-| `project/status/DEVELOPER.md` | Current DEV session state | DEV only |
+| `project/status/DEVELOPER.md` | Current state of the WP-004 stream | DEV of WP-004 |
+| `project/status/streams/WP-XXX.md` | Status and handoffs of each other stream, on its own branch | DEV of that stream |
 | `project/AGENT_COORDINATION.md` | Shared action queue and handoff history | PO and DEV |
 
 Status files and ADR directories may not exist during bootstrap. Create them when authorised by the repository initialisation task. Do not treat a missing record as approval. Where records conflict, follow AGENTS.md and reconcile with the authoritative owner; do not silently resolve material contradictions by editing both records.
@@ -42,7 +43,7 @@ Status files and ADR directories may not exist during bootstrap. Create them whe
 ### Product Owner
 
 - Maintain product requirements, priorities, dependencies, acceptance criteria and release gates.
-- Assign one primary Ready work package to DEV by default.
+- Assign one Ready work package, or one named part, to each DEV stream. Keep at most five streams and one integration slot holder.
 - Review technical proposals and inspect actual implementation revisions and evidence.
 - Record decisions, requested corrections, acceptance and risk escalation in their authoritative documents.
 - Identify whether human authorisation or independent expert review is needed; do not simulate either.
@@ -75,10 +76,10 @@ Human authorisation is required where AGENTS.md reserves authority, including ma
 ### 4.2 During a session
 
 - Apply AGENTS.md §5 and DEC-077. DEV can organise internal tasks and checkpoints within the assigned outcome. A formal package split or scope change requires PO agreement. Keep all approved work moving until complete or genuinely blocked.
-- Record checkpoints in the role status file. Use the queue when another role must act. Keep one current assignment per primary outcome, link amendments, and identify any provision they supersede. Group routine findings and decisions. Escalate urgent risks immediately.
+- Record checkpoints in the role status file. Use the queue when another role must act. Keep one current assignment per stream, link amendments, and identify any provision they supersede. Group routine findings and decisions. Escalate urgent risks immediately.
 - Record significant decisions in DECISION_LOG.md and technical ADRs, not just chat or a handoff.
 - Report newly identified risks in RISK_REGISTER.md or a handoff requesting PO registration. Escalate critical risks before continuing affected work.
-- Do not repeatedly poll for a response or pretend work is executing asynchronously. If approval is required, submit a durable request and stop affected work. Continue unrelated work only if already authorised and consistent with the one-primary-package rule.
+- Do not repeatedly poll for a response or pretend work is executing asynchronously. If approval is required, submit a durable request and stop affected work. Continue unrelated work only if already authorised and inside your own stream.
 - If the user directs a task that conflicts with the baseline, document the conflict and obtain the applicable authority before consequential changes.
 
 ### 4.3 End of every session
@@ -305,13 +306,337 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
-| COORD-20261226-DEV-103 | Handoff | DEV → PO | WP-004 / v0.1 | P0 | Open for PO review | Exact head 5cbc557 on feature/wp-004-po013-verification (PR #9): comprehensive run 51963613693 green on both platforms; review the identity integration, F-107/F-108 fixes and the case manifest. |
-| COORD-20261226-PO-004 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | DEC-085. Complete WP-004 integration on the standard product build and submit activation evidence. |
+| COORD-20261226-PO-036 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | WP-004 accepted at 5cbc557, DEC-095. Lock revision 6 and bring the governance records into PR #9. |
+| COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
+| COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
+| COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
+| COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
+| COORD-20261226-PO-035 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-141 to F-144 closed. PO-037 IPv6 regression. F-140 and F-152 High, F-153 Medium, F-154 Low. |
+| COORD-20261226-PO-034 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Audit draft and ADR-036 accepted in isolation. Integration plan next. |
+| COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
+| COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
+
+**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004 until the revision 6 lock is handed over, then WP-006.
 
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-037 — CI results for the isolated streams
+
+PO → DEV · WP-004 to WP-007.
+
+- **WP-005 at db692b0:** [run 51965943680](https://github.com/Patgart/AEGIS/actions/runs/51965943680) is green with its PostgreSQL 18 steps. The condition of PO-031 is met.
+- **WP-006 at 5d04402:** [run 51966864081](https://github.com/Patgart/AEGIS/actions/runs/51966864081) failed only in `frontend checks`, in a WP-004 test that this stream does not touch. All its own steps passed, including the PostgreSQL 18 proof. The isolated acceptance of PO-034 stands. The next head must be green as a whole.
+- **F-155, Low, WP-004.** `frontend/src/identity/shell.test.tsx` reads the document title right after the heading appears, but an effect sets the title later. Wait for the title in the test. Include it in the revision 6 lock commit.
+- **WP-007 at ba7b4e5:** in [run 51967689837](https://github.com/Patgart/AEGIS/actions/runs/51967689837) all 27 administration tests passed on PostgreSQL 18, so F-144 is closed. The run failed in `test_f117_ipv6_destination_is_pinned_and_verified`, which is skipped on hosts without IPv6. The new embedded range `::/96` also covers `::1`, so the client now rejects the test's own authorisation. Judge `::1` and `::` as loopback and unspecified, not as an embedded IPv4 address. Stored ranges must still refuse both. Fix this together with PO-035.
+
+### COORD-20261226-PO-036 — WP-004 accepted, revision 6 lock
+
+PO → DEV · Resolves COORD-20261226-DEV-103 and PO-004, PO-009 and PO-010 · WP-004 at `5cbc557c033020fdc6c4646f1652ef9d158c034d0ef64773839824f4c2f59006`, [PR #9](https://github.com/Patgart/AEGIS/pull/9), handoff 2967bf9 (documents only). Decision in DEC-095.
+
+- **Run:** [51963613693](https://github.com/Patgart/AEGIS/actions/runs/51963613693) passed on that exact head with all six deployment jobs and the merge gate, 185.3 job minutes. The longest job took 39.1 minutes against a target of 35. The checks stay as they are.
+- **Checked by the PO on the six hosted logs:** the case manifest matches on both platforms with 827 core, 1,359 identity (21 result lines) and 267 scan cases. Changed exit codes, a changed status and a missing section are refused. Only the four known section 90 rows mismatch per scan job. The DEC-081 comparison accepts the unchanged evidence and refuses all 34 altered replays. Every case removed since baad031 has a counterpart for the new release name or the previous product, so no coverage was lost.
+- **Checked by the PO in local runs:** 640 product tests and 604 identity tests pass on PostgreSQL 16. As `aegis_app` on a database migrated by `aegis_migrator`, sign-in and setup are unavailable from a peer that is not the proxy, forwarded headers change nothing, and jobs, roles and admin paths answer 404. Six wrong or missing installer inputs refuse start-up. No migration is missing, and gitleaks is clean from the base to this head.
+- **Read by the PO:** the change to settings, routes, start-up, readiness, session store, installer, Compose, image build, frontend shell and CI since 63e5606. Scan baseline, dispositions, locks and image pins are unchanged.
+- **Findings:** F-107 and F-108 are closed. Section 87 proves both on both platforms. The random test password was a test fault, fixed without a product change. No applicable Critical or High finding is open for this package.
+- **Not checked independently:** the PO had no Docker or browser run of its own and relied on the hosted logs. A real certificate on port 443 and a public installation remain unproven.
+
+**Next assignment, one commit on PR #9:** lock revision 6 as DEC-095 describes, and merge the governance branch `claude/project-thread-2lzips` so that these records reach the product branch. Keep both sides of the coordination history. Hand over the exact head with the new contract digest and its CI run. After that the integration slot passes to WP-006.
+
+### COORD-20261226-PO-035 — WP-007 recheck, authority gaps on existing destinations
+
+PO → DEV · WP-007 at `ba7b4e5ce571998d0cbf1092cd4ca129dea69f5d18ffa2c18de9c66d773e2db6`, PR #12: Changes Requested.
+
+- **Checked:** 122 tests pass and 2 are skipped without IPv6, with ruff, format and strict mypy clean. Without the DSN the administration tests end in errors instead of skips.
+- **Closed:** F-141, F-142 and F-143. Embedded addresses are refused in rules, client and database, and the application role can no longer move a binding, rename a host or undo a revocation. F-144 closes when the PostgreSQL 18 log of this head shows the administration tests as passed.
+- **F-140, still open, High.** Adding with organisation scope now needs the authority, but changing does not. A manager without it widened an existing organisation destination from `10.1.0.0/24` to `10.0.0.0/8`, because the check runs only when `scope` is passed. Check the authority for every change of a destination that is, or becomes, organisation scoped.
+- **F-152, High, access can be switched back on.** The same manager re-enabled a removed internal destination with no authority and no second factor. Only disabling may be easier. Enabling a destination with internal ranges needs both checks and the audit event for internal access.
+- **F-153, Medium, a second port inherits the authorisation.** Ranges are authorised per host in the `Policy`. The manager added `int.test` on port 22 without authority, and the snapshot then allowed port 22 to the internal range authorised for port 443. Authorise per host and port, or refuse a second port on such a host without the same checks.
+- **F-154, Low.** After a revocation, the same connector, purpose and destination can never be bound again. Limit uniqueness to live bindings, or document the intended way to rotate. `127.0.0.1` is accepted as a host name and a trailing newline reaches the database. Refusals from database errors are not audited.
+- **Tests:** repeat each authority case for add, change, enable and disable with an actor who lacks exactly one right.
+
+### COORD-20261226-PO-034 — WP-006 audit draft and ADR-036 accepted in isolation
+
+PO → DEV · WP-006 at `5d044021a17fc9ed5cd3c7947fe914358a06f113ef8bc71558497cecb7c7d572`, PR #11.
+
+- **Checked:** 36 model tests and 37 SQL checks pass in the PO's rerun with the product roles, with ruff, format and strict mypy clean. The application role supplied IDs 2000000000 and 5, and the database stored 19 and 20. `restore_plan` refuses a foreign ring key.
+- **Decision:** F-136 and F-137 are closed. F-112 is closed by the green PostgreSQL 18 step in [run 51963606180](https://github.com/Patgart/AEGIS/actions/runs/51963606180). ADR-036 is accepted. The audit draft is accepted as an isolated outcome of PO-013, once the pull request run on this head is green. F-109 keeps its integration residual. Nothing is integrated or activated.
+- **Next assignment, documents and model only:** `restore_ring` must also refuse a new key ID that custody or the archive already knows. Then write the integration plan: migration order with WP-004 and WP-005, creation of `aegis_audit_maint` by the installer, the producers that WP-005, WP-007 and WP-008 need, retention runs, key custody in install, backup, restore and upgrade, the return to the previous release, and the F-109 residual.
+
+### COORD-20261226-PO-033 — WP-008 job runner accepted in isolation
+
+PO → DEV · WP-008 at `b572e319bad6aee5441b413dddd8f268af6773aac50c719e9944dc1e01114700`, PR #13.
+
+- **Checked:** 92 runner and telemetry tests pass in the PO's rerun on PostgreSQL 16, with ruff, format and strict mypy clean. In the real loop, late failures, NUL text and unusable results end in closed codes. After the PO cut the database connection during a job, the worker reconnected and finished that job on its second attempt.
+- **Decision:** F-146 to F-150 are closed. The runner is accepted as an isolated outcome of PO-021, once the pull request run on this head is green. ADR-035 is accepted as recorded in PO-032.
+- **CI on drafts:** the push run uses the fast tier and skips the long jobs. The pull request run of the same commit executes them, here [run 51967414825](https://github.com/Patgart/AEGIS/actions/runs/51967414825). Stream pull requests stay drafts. Local evidence does not replace that run.
+- **F-151, Low, failures that are hard to see.** A database timeout inside a handler counts as a lost runner connection, so the job waits for its lease to expire instead of failing at once. A worker created with one fixed connection retries forever after that connection closes. The log never names the class of a handler failure. Separate the two causes, require a connection factory for the loop, and log the exception class and job ID without its text.
+- **Next assignment, documents after F-151:** the integration plan for worker, scheduler and telemetry: processes and shutdown, the database role of each operation, migration order, queued jobs during upgrade and return to the previous release, who runs `purge_finished`, health states, and the job API with the `jobs.view` and `jobs.cancel` permissions of WP-005.
+
+### COORD-20261226-PO-032 — WP-008 job runner: ADR-035 accepted, runner needs changes
+
+PO → DEV · WP-008 at `4f463553c7a1332c55e9180820fa16ad1807e33defe4cd2bf9042e647fa39b21`, PR #13.
+
+- **Checked:** 28 tests pass in the PO's rerun on PostgreSQL 16, with ruff, format and strict mypy clean. The runner and telemetry jobs are green on both platforms in [run 51966668747](https://github.com/Patgart/AEGIS/actions/runs/51966668747). The rest of that run is still in progress.
+- **Decision:** ADR-035 is accepted. It records the project owner's DEC-090, so no new decision number is needed. Set its status to Accepted. The runner itself is Changes Requested.
+- **F-146, High, no recovery without a caller.** Only the tests call `reconcile`. Neither the worker loop nor the scheduler does. The job of a killed worker therefore stays `running` forever and keeps its place in the bound. Run it on a fixed interval, and prove recovery through the real loop: kill a worker process, then let another worker finish the job with no manual call.
+- **F-147, Medium, concurrent enqueue.** Two transactions that enqueue the same key at the same time do not both get the job: the second fails with `UniqueViolation`, which aborts its business change. Look up the key again under the lock. The second caller also waits until the first business transaction ends, for any key. Measure and document that limit, or shorten the locked part.
+- **F-148, Medium, the worker loop ends on ordinary failures.** A `PermanentError` after the lease expired raises `LeaseLostError` out of the loop. An error text with a NUL character raises `DataError`, and a lost database connection ends the loop. Handle late failures as `lease-lost`. For a lost connection, reconnect with a bounded delay, or exit with a clear status for a supervisor to restart, and document which.
+- **F-149, Medium, open error text.** The text of a `PermanentError` is stored unchanged in `last_error`. The PO's test stored a password and an address there. Store closed codes only.
+- **F-150, Low, state changes.** `fail` puts a cancelling job back to `queued`. `finish_cancelled` turns a succeeded job into `cancelled` when given its old token. `commit` marks a cancelling job as cancelled and then rolls that back with its own exception. Permit only the transitions of the ADR-014 table.
+- **Also state:** how finished jobs and results are removed, since nothing deletes them now.
+
+### COORD-20261226-PO-031 — WP-005 token revocation and integration documents accepted
+
+PO → DEV · WP-005 at `db692b07b6074ee4c012bbf82b2d71c1c0fd33614368c5ad495c1014abb2b248`, PR #10.
+
+- **Checked:** 90 tests pass in the PO's rerun, with ruff, format and strict mypy clean. As the application role, an outsider can neither list nor revoke tokens, revocation by ID works once, and the list has no value or digest. The PostgreSQL 18 run on this head is still in progress.
+- **Decision:** F-139 is closed. The integration plan is accepted as the plan for the time when WP-004 is integrated. Fragment 0.2.0 is accepted as input for a later contract revision. Neither changes `backend/contracts/` or allows product integration.
+- **F-145, Low, refusals outside the closed list.** Granting the same organisation role twice raises a raw `UniqueViolation` with no audit event. Refuse it with a code and audit it. `list_tokens` returns an empty list for an unknown account, but the fragment declares 404. Align both and add the new code to the fragment.
+- **Next assignment, isolated:** F-145, then the HTTP semantics of the fragment in `backend/authz_http/` with tests in `backend/authz_http_tests/`. Use narrow local ports for session, CSRF, fresh second factor and audit, and the accepted store. Cover status codes, equal answers for unknown and out-of-scope objects, If-Match, `no-store` and the refusal of service accounts. Do not register URLs or touch `backend/identity/`, settings, contracts or `backend/src/aegis/`. Matrix rows proven here count as isolated evidence and are repeated on the product later.
+
+### COORD-20261226-PO-030 — WP-007 destination administration, changes requested
+
+PO → DEV · WP-007 at `8343bd04e80c8a5a9e2f459592135218306376680b2b818b0b93e13052f5ea95`, PR #12.
+
+- **Checked:** 104 tests pass and 2 are skipped without IPv6, with ruff, format and strict mypy clean. The PostgreSQL 18 job on this head has not reached the WP-007 step. The documents follow DEC-093.
+- **F-140, High, authority is a label from the caller.** `scope="organisation"` is an argument that nothing checks. The PO's test authorised `10.0.0.0/8` with it. DEC-093 D3 requires organisation authority: ask the permission port for it.
+- **F-141, High, embedded addresses.** `::ffff:127.0.0.1` and `::ffff:169.254.169.254` count as internal and can be authorised, and `Policy.authorises` then accepts the mapped loopback address. `64:ff9b::7f00:1` (NAT64) and `::7f00:1` count as public. A mapped address inside an AEGIS network is not recognised either. Judge IPv4-mapped, IPv4-compatible, NAT64 and 6to4 forms by the IPv4 address inside, and refuse them in stored ranges. Apply the same rule in the client. Make the AEGIS networks a required input, so that a caller cannot forget them.
+- **F-142, Medium, a binding can move.** With plain SQL, the application role pointed a binding at another destination and renamed a destination host. `may_attach` then allowed the credential for the new host. The database must keep host, port, connector, reference and destination of a binding unchangeable, keep revocation final, and refuse ranges that may never be authorised.
+- **F-143, Medium, missing parts of PO-027.** There is no versioned read into a `Policy` for one job, and no operation revokes a single binding. A reference that names another connector can be bound. Disabling an internal destination must not need a fresh second factor, because it only removes access.
+- **F-144, Medium, tests that can skip.** The fixture skips without root and PostgreSQL 16 binaries, and CI uses PostgreSQL 18 as a service. Connect to the CI service through a required DSN and fail without it. Show the passed count from the log.
+- **Also:** use the product's role and schema names (`aegis_migrator`, `aegis`), and return a closed error for a malformed host or health reason instead of a raw database error.
+
+### COORD-20261226-PO-029 — WP-008 telemetry and worker evidence accepted in isolation
+
+PO → DEV · WP-008 at `f91ab8efaa501e4e76a8c9b1b6ea6188aae54ab23a3e174026d7334bf052e7fc`, PR #13.
+
+- **Checked:** the PO's rerun gives 55 tests passed, with ruff, format and strict mypy clean. The PO's hostile inputs take at most 0.06 s. A registered secret across the length limit does not leak. Both platform jobs of the worker evidence are green in [run 51964679780](https://github.com/Patgart/AEGIS/actions/runs/51964679780), and the job is removed.
+- **Decision:** F-123, F-124, F-126 and F-132 are closed. Metrics, redaction, storage signals and diagnostics are accepted as an isolated outcome of PO-015, once the CI run on this head is green. Nothing is integrated or activated.
+- **Known limit, not a promise:** patterns still miss some shapes, for example nested objects under a secret key, nested or multi-line lists and command-line arguments. Callers must register secrets and log allowlisted fields. This belongs to the integration checks.
+- **PO-021, scope of the runner:** the measured 117 to 130 jobs per second are not a defect, because v0.1 has no throughput requirement above that. Do not add batched claims or notifications for speed alone. Keep the reviewed WP-015 model, measure again and report the idle load of polling.
+
+### COORD-20261226-PO-028 — WP-005 core accepted in isolation, integration documents reviewed
+
+PO → DEV · WP-005 at `911976026286bc66f4bbae879b682c0a09198b9b226e879752bcea9300d8d9e9`, PR #10.
+
+- **Checked:** [run 51961954903](https://github.com/Patgart/AEGIS/actions/runs/51961954903) is green on 32e887a with the WP-005 steps on PostgreSQL 18. The later code change is two lines and its tests. The PO's rerun of the new head gives 84 passed on PostgreSQL 16, with ruff, format and strict mypy clean.
+- **Decision:** F-122 closes for the store layer, F-133 closes. The permission core is accepted as an isolated outcome of PO-012. The CI run on the new head must still finish green. WP-005 itself is not accepted: 98 matrix rows need the HTTP, UI, export and job layers. The recommendations D1 to D11 are decided in DEC-094.
+- **F-139, Medium, lost tokens.** The store and the fragment revoke a token only by its value. An administrator who no longer has the value cannot revoke that token without deactivating the account. Add revocation by token ID and a list that shows ID, prefix, creation, expiry and state, never the value or digest.
+- **API fragment, Changes Requested:**
+  1. No read operations exist for roles, bindings, groups, service accounts and tokens, although every change needs an ID.
+  2. Group creation (VAL-24, VAL-25) is mapped to a membership operation. Add group creation, and state whether roles and groups can be deleted.
+  3. `RoleWrite` requires one permission, but VAL-17 accepts none.
+  4. A 409 is declared without a version or precondition that could cause it.
+  5. 401, 403 and 404 are named in the text but not declared. The refusal for a missing fresh second factor is absent, and so is the CSRF requirement for sessions.
+  6. State that a service-account token cannot call administrative changes.
+- **Integration plan, Changes Requested.** Three points from PO-024 are missing: how the SQL draft becomes Django migrations and in which order with WP-006, which existing endpoints need which permission, and the upgrade of an installation that already has one administrator. That account must receive the administrator binding exactly once and with audit, otherwise the upgrade locks everyone out. Describe the interrupted upgrade and the return to the previous release as well.
+- **Next:** F-139 in the store first, then both documents in one handoff.
+
+### COORD-20261226-PO-027 — WP-007 design decisions and WP-008 recheck
+
+**WP-007 at `2de6b30e9125583a2dfce5e0376fb7d98feb6789e70f8aafd2000e05b07fc8f5`, PR #12.** F-138 is closed: 88 tests pass, 2 are skipped without IPv6, and the PO's own case is refused. The design documents are decided in DEC-093.
+
+- **Next assignment, isolated:** first apply DEC-093 to the documents. Then build destination administration and connector health in `backend/outbound_admin/` with tests in `backend/outbound_admin_tests/`: a draft SQL migration for `outbound_destination` and connector health, validation at write time with the limits of D3, a versioned read into a `Policy` for one job, and health with the time of last success. Use narrow local interfaces for the permission, the fresh second factor and audit. WP-005 and WP-006 own the real ones. Prove it on disposable PostgreSQL with the product's role shapes. No credential storage, HTTP routes, Compose change or product wiring.
+
+**WP-008 at `d7cbe41ed3194c52a88449e6b41a0bd5a51cf7dad9d3fc8358dccc7fc9e7ec5e`, PR #13: interim recheck, no handoff yet.** 43 tests, ruff, format and strict mypy pass.
+
+- **F-124 closed.** Unknown database and volume states now give a reason.
+- **F-132, reduced to Low.** The cost now grows close to linearly: 80,000 hostile characters take at most 0.5 s. One part is left: bound the length of a log text before the patterns run, and drop the rest.
+- **F-123, still open, final list.** Values longer than the new limits leave their tail readable, for example `password=` with 611 characters. Also readable: `totp`, `totp_code`, `otpCode` and `recovery_code`, `Authorization` with `Basic` inside a dictionary or tuple, a quoted value with spaces after `password=`, more than four spaces around the separator, and a URL password that contains a slash. After these, pattern work ends. Document that patterns are the second line and that callers register secrets and log allowlisted fields.
+- **F-126.** The outage with a job in flight is shown: two starts, one commit. ADR-035 must require handlers that tolerate a repeated start. It closes when the arm64 evidence job is green.
+- **Evidence job.** After DEC-090 the Celery and Valkey comparison need not run on every change. Record the result of this run for both platforms, then remove the job `wp008-worker-evidence`. The tests of the PO-021 runner replace it. Pin any container image by digest.
+
+### COORD-20261226-PO-026 — WP-007 isolated outcome accepted
+
+PO → DEV · WP-007 at `5353fc49a125672145e868b5e991023b6958a5d8dd035bea3150464e30db99dd`, PR #12.
+
+- **Checked:** [run 51961103426](https://github.com/Patgart/AEGIS/actions/runs/51961103426) is green on this exact head. Its log shows 89 tests passed on the CI runner, both IPv6 cases included. The PO's rerun gives 87 passed and 2 skipped without IPv6, and ruff, format and strict mypy are clean. The PO's attacks on truncated, trickled and malformed answers end in closed rules. With four lookups stalled, the fifth is refused at once, and lookups work again after release.
+- **Decision:** F-114 to F-117 and F-131 are closed. The outbound client and INT-001 0.1 are accepted as an isolated outcome of PO-014. This is not acceptance of WP-007, and nothing is integrated, activated or merged.
+- **F-138, Low.** An answer with two different `Content-Length` values is returned as complete with the first value. Refuse conflicting values.
+- **Next assignment, documents only, after F-138:**
+  1. The credential reference design from DEC-089: how a connector names a credential without receiving or logging it, coded against ADR-036 and without encryption code.
+  2. An integration plan: delivery of the CA bundle, network-level egress enforcement in Compose, administration of the destination allowlist with its WP-005 permission and WP-006 audit events, health with the time of last success, and behaviour without a network.
+  3. A list of points that need a decision, each with a recommendation.
+- **Streams:** all five stay in use. WP-009 stays closed, because it needs the installer files held by WP-004 and the quiescence contract from WP-008.
+
+### COORD-20261226-PO-025 — WP-006 audit draft recheck
+
+PO → DEV · WP-006 at `8bfdaa6fe8cbe6c9087ff430f05aa79188bccca03dc04e609983843b93649084` (DEV-605, DEV-606), PR #11. Rerun by the PO with the product's roles and schema on disposable PostgreSQL 16.
+
+- **Checked:** 35 SQL checks and 35 model tests, ruff, format and strict mypy pass. The real setup-token command works as `aegis_app` with the draft applied. 387 identity tests for enrolment, sign-in, sessions, recovery and key ring reset pass with the draft applied; the CI service container was not used. The PO's forged reset marker, contradicting kind and future time are refused or corrected, and retention keeps every reset marker.
+- **F-110, F-130, F-134 and F-135 closed in the draft.** The installer step that creates `aegis_audit_maint` is an item for integration. F-112 closes with a green PostgreSQL 18 job; that job failed on 48c7143 because the proof left roles behind, which DEV-606 corrects. F-109 keeps only the residual on host events, open for integration.
+- **F-136, Low, chosen event key.** `aegis_app` can insert its own `id`. The newest reset marker is the highest `id`, so one row with a very high value would outrank every later real marker. Let the guard assign the key from the sequence.
+- **F-137, Medium, restore model.** `restore_plan` accepts a ring that holds a key the custody record does not list, which D8 refuses as a foreign ring. Restored usage counts, required by DEC-092, are still missing from the model.
+- **ADR-036:** the amended text covers all four points. It becomes Accepted when F-137 is corrected. Encryption code stays closed until then.
+- **Next assignment, documents only, after F-136 and F-137:** an integration plan with the installer role, migration order with WP-005, the separate login for host commands, the WP-005 events that replace its draft sink, and a dump and restore proof of the pinned events.
+
+### COORD-20261226-PO-024 — WP-005 core recheck and integration preparation
+
+PO → DEV · WP-005 at `32e887a79e8b4a57bcc927cbcf217ab1b008759fc5b8938924967bd8eb77378e`, PR #10. 83 tests, ruff, format and strict mypy pass on Python 3.14 and disposable PostgreSQL 16. The PO's earlier attacks are refused.
+
+- **F-127 closed.** An ungrouped domain now needs organisation scope, and a held domain needs authority over at least one holding group.
+- **F-133, Low, one part left.** Unknown groups, reactivation and the built-in key are refused. The same group listed twice in a binding raises a raw unique-constraint error. Refuse or deduplicate it.
+- **F-122, one part left.** The VAL-16 test gives the role manager no `roles.manage`, so it is refused for another reason. The PO ran the matrix case (organisation-wide `roles.manage`, triage on G-A only) and it was refused with `no-authority`. Use that fixture.
+- **State:** the isolated core is accepted once both items are corrected and the PostgreSQL 18 job is green on that head. No integration, activation or merge is approved.
+
+**Next assignment, still isolated.** Prepare the integration so that it can start when WP-004 releases the slot:
+
+1. A contract proposal for role, binding, group membership, service-account and token administration as a draft OpenAPI fragment in the WP-005 documents. Map each operation to its permission, refusal, audit event and matrix rows. `backend/contracts/` stays unchanged until PO approval.
+2. An integration plan against the WP-004 candidate: Django migration order, installer roles and grants, the account-state projection with the binding-set lock (DEC-089), the enrolment evidence projection, existing endpoints that need a permission, and upgrade and rollback of an installation that has one administrator.
+3. A list of points that need a decision, each with a recommendation. Stop there; no HTTP code yet.
+
+### COORD-20261226-PO-023 — Rechecks of WP-005 and WP-006
+
+PO → DEV · Suites rerun by the PO on Python 3.14 and disposable PostgreSQL 16, plus added adversarial cases. No package is accepted here.
+
+**WP-005 at `70f8655317581a60353e7df20dbfe68ba399a7a6cc8848707b832bb937bf56a1` (DEV-502), PR #10: Changes Requested.** 73 tests, ruff and strict mypy pass. F-128 and F-129 are closed.
+
+- **F-127, High, still open.** The foreign-domain case is refused, but a manager of g1 can add a domain that belongs to no group and then sees its findings. The check passes when the list of holding groups is empty. Design section 3.3 needs authority over at least one group that already holds the domain, or organisation scope. The new code also asks for authority over every holding group, which is stricter than the design. Follow the design: at least one.
+- **F-133, Low.** An unknown group in a binding (VAL-27) raises a raw foreign-key error. By direct SQL, `authz_app` can reactivate a deactivated service account and its tokens work again, and can insert a role with a `builtin_key`. Make deactivation final in the database, as for revocation, and refuse the `builtin_key`.
+- **F-122, part.** The mapping is honest and accepted as an index. VAL-12 to VAL-16 concern escalation through role edits and are testable in the store now. The PO saw VAL-13, VAL-14 and VAL-15 refused; add named tests for all five, and exact fixtures for VAL-10 and VAL-23. Rows that need HTTP, UI, export or jobs stay open for integration.
+
+**WP-006 at `48c7143a4c082be92b01f7988463d73ff19152b9d82f8bbdd9c96f2a3d70855c` (DEV-604), PR #11: Changes Requested.** The 23 SQL checks pass on the real Django migrations. F-111 is closed. F-112 closes when the PostgreSQL 18 job is green. F-130 is corrected for the table; the roles and schema continue as F-135.
+
+- **F-134, High, the guard stops product commands.** Host commands run in the app container as `aegis_app`. With the draft applied, the real `identity.enrol issue` command, which issues the setup token, fails with "host actor refused". Without the guard it succeeds. The guard also refuses the events of host recovery, a refused token issue and an aborted key ring reset. Allow exactly the actor and action pairs that the product writes today, and run the complete identity test suite with the draft applied.
+- **F-135, Medium, product roles.** `aegis_migrator` cannot create roles, so the draft fails in the product schema with "permission denied to create role". With the role created beforehand, the maintenance role still lacks USAGE on schema `aegis`. Role creation belongs to the installer, and the migration only grants. Prove the draft with the roles and schema of `db-init`, not as superuser in `public`.
+- **F-109 and F-110, still open.** The caller can state an `actor_kind` that contradicts `actor`: `aegis_app` wrote actor `host` with kind `user`, and a key ring reset marker as a user. Retention then deleted the real marker and kept the forged one. Derive the kind always, bind each action to its allowed kinds, and never delete a reset marker. These events are rare.
+- **Decision on the F-109 residual:** host events through the application role stay possible until host commands have their own database login. No new role now. It remains an open item for WP-006 integration, not an accepted risk.
+- **Key ADR:** direction decided in DEC-092 as ADR-036.
+
+### COORD-20261226-PO-022 — Second scan exception and prevention rule
+
+PO → all DEV · The scan finding in eced3cd, `backend/telemetry/tests/test_redaction.py` line 181, is a synthetic key header without key material, confirmed by the PO. The exact fingerprint is approved. Every active stream copies it from the governance branch. AGENTS.md §5 now requires runtime-assembled canaries and a local scan before each push. The scan itself is unchanged.
+
+### COORD-20261226-PO-021 — WP-008 PostgreSQL job runner
+
+PO → DEV · WP-008 · Under DEC-090 (human decision) and DEC-087. Follows the open corrections in PO-020, which come first. Same branch, IDs and boundary rules as PO-015.
+
+- **Outcome:** ADR-035 completed, and an isolated runner foundation in `backend/jobs/` with tests in `backend/jobs_tests/`: draft job table, bounded enqueue inside the caller's transaction, claim with lease, renewal and fencing, bounded attempts with backoff, a failed state, clean stop, and job health signals for `backend/telemetry/`. Standard library and the installed database driver only.
+- **Scheduler:** one active scheduler through a database lock, a schedule table, no duplicate enqueue with two instances, and defined behaviour for missed ticks.
+- **Reuse:** follow the reviewed WP-015 model (DEV-090 at 670340c) for capacity, renewal, stop and fencing rules. WP-015 keeps adaptive scheduling, dependency triggers and the job API. Report a conflict instead of changing the model.
+- **Evidence:** PostgreSQL 18 in CI on amd64, runner cases on arm64, two workers and two schedulers, kill during a job, outage with a job in flight, a job longer than its lease, and queue limit under concurrency. Run each operation as its intended database role.
+- **Excluded:** product settings, URLs, Compose, image, contracts, real jobs, activation.
+- **Stops:** a new dependency or service, or a schema need outside the isolated draft.
+
+### COORD-20261226-PO-020 — Rechecks of WP-005 to WP-008
+
+PO → DEV · Rechecks of the corrections to PO-016 to PO-019. Suites were rerun by the PO on Python 3.14 and disposable PostgreSQL 16, with added adversarial cases. No package is accepted here.
+
+**WP-005 at `c1350b023c46fe68fb5980629e516b6dfd0dcaf1ed49a11050c22f2fd47c085f`, PR #10: Changes Requested.** F-118, F-119, F-120 and F-121 are corrected (60 tests, code read). F-122 stays open for the matrix mapping.
+
+- **F-127, High, membership escalation.** `set_group_member` checks authority over the receiving group only. A manager of group g1 added a domain of g2 to g1 and could then see its findings. Design section 3.3 also requires authority over a group that already holds the domain, or organisation scope (VAL-09, VAL-10, VAL-23).
+- **F-128, Medium, database rules.** By direct SQL, `authz_app` added a permission to a built-in role and cleared `revoked_at` on a revoked binding. Refuse both in the database.
+- **F-129, Low.** Narrowing a custom role is refused when the editor lacks the remaining permissions, although R12 always allows it. A duplicate role name and a bearer value with a surrogate raise raw errors. Service-account deactivation is missing.
+
+**WP-006 at `ab751d8f56f01b469de49f67114111e9e4343c6f1b03a45c51df9f96c885a814`, PR #11: Changes Requested.** F-113 is corrected and the reviewed proof is restored. The 20 submitted SQL checks and 29 model tests pass. F-109 to F-112 stay open:
+
+- **F-130, High, the draft does not fit the real table.** The proof uses a stub with a UUID key in `public`. The product table has an automatic integer key, action and outcome constraints, and lives in schema `aegis`. The retention function inserts a UUID as the key and searches `public`, so it cannot run there. The guard refuses `enrolment-completed` for `aegis_app`, which is the role that writes it during setup, so enrolment would fail. Build and prove the draft on the real Django migrations.
+- **F-109 and F-110, still open.** `aegis_app` can write actor `host` when `actor_kind` is empty, and can set any event time, ten years ahead included. The existing marker rule uses the highest key. The new `sequence` follows physical row order for existing rows, and the PO saw retention keep the older reset marker and delete the newer one. The caller still supplies the time and the list of pinned references; derive both in the database.
+- **ADR, revision 2:** D1, D3, D5, D8 and D9 are sufficient. Still missing from DEC-088: a usage count that stays safe after restoring an older database (D4), which key new writes use during rewrapping and how running workers switch (D6), how long retired keys are kept for retained backups (D6), and the confirmed, audited reset (D7). Encryption code stays closed.
+
+**WP-007 at `6af6d6c70f2217f6b8bffd7037c1d16130db1e5f786461159868f685b2a2b307`, PR #12: corrections accepted, closure waits for CI.** 84 tests pass and 2 are skipped without IPv6. The PO's earlier attacks now end in closed rules, and no key log is written. F-114 to F-117 close when the PostgreSQL job, which contains the new test step, is green with both IPv6 cases run. That job was still running when the handoff called CI green.
+
+- **F-131, Low.** A body without a declared length that ends without TLS closure is returned as complete. Refuse it or mark it incomplete before a real connector exists.
+
+**WP-008 at `552c92487723a026134af831d85dea4c0d3e385d9571fc2385ada79f6e60a8c4`, PR #13: Changes Requested.** F-125 is corrected. F-126 is corrected except for arm64 runner evidence and an outage with a job in flight. 33 tests, ruff and strict mypy pass.
+
+- **F-132, High, redaction can stall the process.** One pattern takes cubic time: 1,000 characters of repeated `password.` took 0.1 s, 2,000 took 1.1 s and 3,000 took 2.6 s; 8,000 did not finish in 12 s. A client could stall a worker through a logged path. Use linear patterns, bound the input and add a time test.
+- **F-123, still open.** `password="x"`, `password: "x"`, escaped JSON, lists under a secret key, values with an escaped quote, a truncated private key block, `passphrase`, `credential` and `otp` stay readable.
+- **F-124, partly open.** Values are exact. An unknown database or an unknown volume alone still gives no reason.
+
+**Secret scan.** The finding in 88a7146, `canaries_fixture.py` line 6, is a synthetic canary, confirmed by the PO. The exact fingerprint is approved for `.gitleaksignore` on every active branch, because the scan covers all branches. WP-004 adds it with its next regular commit and keeps the running head.
+
+### COORD-20261226-PO-019 — WP-008 first review
+
+PO → DEV · Resolves the WP-008 handoff at `88a71466de5077578ba51d1ce348fc16b80a9a9cdc0a514691826e148ef55e47`, PR #13, base fbcc174. **Changes Requested.** The boundary is respected and no dependency was added to the product. The PO reran the telemetry tests (22 passed) and ruff (clean), read the worker scripts and raw results, and ran its own redaction, metrics and signal cases. The PO did not rerun the worker scenarios. PO-015 continues.
+
+- **F-123, Medium, redaction (T-1, SEC-003).** An unregistered synthetic secret stayed readable in JSON and Python mappings (`"password": "…"`), quoted values, `Authorization: Basic …`, `db_password=`, `AEGIS_SECRET_KEY=`, `csrftoken=`, every cookie after the first, and a private key block. The product logs JSON, so the first case is the normal one. `RedactingFilter` does not cover exception text: a registered secret appeared in a logged traceback. Cover these forms, exception and stack text and extra fields, with each as a test.
+- **F-124, Medium, false health data (T-4, T-5).** Values are printed with six significant digits: a counter of 1,234,567 becomes 1.23457e+06 and byte gauges lose precision, so small increases disappear. When the database and volume signals all fail to collect, `storage_reasons` returns no reason. Print exact values and report an unknown state.
+- **F-125, Medium, bundle input.** `RequestSample.route_template` accepts a concrete URL, and the bundle kept an identifier and query from it. Accept only known templates and methods, and collapse the rest. Decide and document how user names and client addresses in log lines are treated.
+- **F-126, Low, evidence.** "Both platforms" means linux/amd64 and linux/arm64, not Windows. Celery Beat was assigned and is missing. The PostgreSQL runner has no lease renewal or fencing: by its code, a job longer than its lease is claimed twice and the late worker still writes `done`. No run shows two workers competing, a database outage, a queue limit or scheduling for it, so "same semantics" and "bounded by construction" are not shown. strict mypy reports 8 errors in the tests, and no CI step runs them. DEC-087 allows this stream both entries.
+- **Next:** correct F-123 to F-125, complete the comparison and submit one handoff with green draft CI on the exact head. Use ADR-035 for the runner proposal.
+
+### COORD-20261226-PO-018 — WP-005 first review
+
+PO → DEV · Resolves the WP-005 handoff at `eb20367c3bf126913549a47561a1ad587c38643fee93f7d9f517da1a2ed7f7e1`, PR #10, base fbcc174. **Changes Requested.** The boundary is respected. The PO reran `authz_tests` on disposable PostgreSQL 16 (34 passed) and ruff (clean), then ran the cases below as direct store and SQL calls. PO-012 continues.
+
+- **F-118, High, missing authority checks.** `revoke_binding` and `revoke_token` never check the editor. A user without any binding removed another user's binding, an organisation administrator's binding and a service-account token. `grant_binding` and `create_service_account` ignore the editor's state: a disabled administrator granted `platform_administrator` and created an account. Apply R2 and R11 to every change, inside the same transaction and lock. `grant_binding` also accepts a principal that does not exist.
+- **F-119, High, token delegation.** `issue_token` checks only `service_accounts.manage`. An integration administrator without data permissions obtained a token for a data-reading account, which VAL-33 and R14 refuse. A 399-day and an already expired lifetime were accepted; R14 allows 1 day to 365 days within the account's lifetime. The handoff does not list this gap.
+- **F-120, Medium, visibility.** `object_visible` returns true for the anchors `[NULL]` and `[covered, NULL]` when the principal covers any domain. It also returns true for a disabled user, so a list query that uses it alone leaks. Make unknown anchors invisible and include principal state in the predicate. A non-ASCII bearer value raises an exception instead of the uniform 401 result.
+- **F-121, Medium, database roles.** `authz_app` cannot execute `has_capability` or `object_visible`, and `authz_migration` cannot run `record_disposition` (no right on `binding_set`). The tests run as superuser, including the one named for the migration role. Correct the grants minimally and run each operation as its intended role. An empty group list also creates an organisation-wide binding; require an explicit scope and refuse an empty group set.
+- **F-122, Low, evidence.** Custom roles with R12, the R11 membership rules, SQL mutation controls, the matrix mapping and the DEC-030-f measurement are open parts of PO-012. mypy does not cover the new packages (a strict run reports 58 errors in 5 files).
+- **Next:** correct F-118 to F-121 first with these attacks as tests, then complete the open PO-012 parts. One handoff with green draft CI on the exact head. The WP-004 projection stays an integration item.
+
+### COORD-20261226-PO-017 — WP-007 first review
+
+PO → DEV · Resolves DEV-701 at `58a5a167bb6073c32d2ac7ba36b674c40a8f8bd056e510e7236d18836d00e202`, PR #12, base fbcc174. **Changes Requested.** The boundary is respected and the design follows DEC-032. The PO reran `outbound_tests` (66 passed), ruff and mypy strict (clean), then ran its own local TLS and proxy servers. Pinning, header and handshake stalls, repeated interim responses, proxy trickle and redirect to an unlisted name were bounded or refused as intended. PO-014 continues.
+
+- **F-114, Medium, errors outside the closed set (P9).** A redirect or URL with a non-ASCII path raises `UnicodeEncodeError`, whose object holds the full request path, including a canary. A malformed redirect raises `ValueError`. An unparsable resolver answer raises `ValueError` with the answer in its text. `health.observe` catches only `OutboundError`, so a remote server can break the caller. Convert every input-driven failure to a closed rule without a chained original.
+- **F-115, Medium, truncated response accepted.** A response declaring 100 bytes and closing after 5 returned status 200 with 5 bytes. Refuse an incomplete body.
+- **F-116, Low, environment and addresses.** `SSLKEYLOGFILE` made the client write TLS session secrets to a file. Without `ca_file` the default context also follows `SSL_CERT_FILE`. Build the context without environment influence. `192.88.99.0/24` and `2001:20::/28` are treated as public; refuse them as special-purpose ranges.
+- **F-117, Low, evidence.** All fixtures use IPv4; PO-014 requires IPv6 as well. The client has no mutation controls. The conformance suite demands discovery although it is optional, accepts only `unavailable:` reasons although the client has other closed rules, and never follows a cursor. Its redaction checks have no failing variant. No CI step runs the tests, and mypy does not cover them. DEC-087 allows this stream both entries.
+- **Next:** correct these together and submit one handoff with green draft CI on the exact head.
+
+### COORD-20261226-PO-016 — WP-006 first review
+
+PO → DEV · Resolves DEV-601 and DEV-602 at `e02409340fe87c4ed00ff2a2c4ede6568d0c6286d2615813b7eec5634348d549`, PR #11, base fbcc174. **Changes Requested.** DEC-088 answers the key lifecycle questions. PO-013 continues.
+
+- **F-109, High, audit integrity.** `backend/audit/sql/0001_audit_store.sql` has no insert guard, although the handoff lists one. On disposable PostgreSQL 16 the PO inserted `keyring-reset-completed`, `audit-retention-applied` and an undefined action as `aegis_app`. After the forged marker, retention deleted the genuine 100-day-old marker. The submitted check itself expects a forged host event to succeed. The proof reviewed at 38ff4f3 refused these inserts. Restore the guard, the closed action set and the sequence protection, with these attacks as cases.
+- **F-110, Medium, retention.** The caller supplies the current time, so a future value deleted recent events. `aegis_audit_maint` can delete directly. The function has no batches, its summary holds no counts, and its search path admits `public`. Use database time, enforce the 90-day minimum, record counts and restore the reviewed controls.
+- **F-111, Medium, approved design.** DEC-030 P4 chose additive evolution of `identity_securityevent`, preserving history and reset references. The submission creates a separate `audit_event` table without a decision request. Implement the approved approach as isolated draft migrations on a disposable database, or submit the replacement with migration, R15 and reset evidence.
+- **F-112, Medium, evidence.** The commit replaced the reviewed 40-check proof script and left its README and log describing the old one. Restore it and put new proofs beside it. The test named for rollback asserts that the change remains. The store is an in-memory list, so transaction behaviour is untested. PostgreSQL 16 was used; the product uses 18. The enrolment event is written by the web application but marked host-only. The offline key model required by PO-013 is missing.
+- **F-113, Low, checks.** ruff reports 24 errors and five unformatted files, and backend checks fail on PR #11. No CI step runs the new tests, and mypy does not cover them.
+- **Next:** correct these together, revise the ADR under DEC-088 with its model, and submit one handoff with green draft CI on the exact head.
+
+### COORD-20261226-PO-011 — Parallel streams opened
+
+PO → all DEV · DEC-087. WP-004 continues unchanged under PO-004 and holds the integration slot. F-107 and F-108 stay open until section 87 cases O and P pass on both platforms. Four isolated streams follow. Interface owners: identity principals and sessions WP-004, permission decisions WP-005, audit event writing and secret sealing WP-006, outbound access and connector health WP-007, metrics and job health WP-008.
+
+### COORD-20261226-PO-012 — WP-005 isolated implementation
+
+PO → DEV · WP-005 · Branch `claude/project-thread-95hxf8` (existing thread and PR #10, retargeted). Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-005.md`. IDs COORD-<date>-DEV-502 to 599. Synthetic data and disposable databases only. 
+
+- **Outcome:** the reviewed ADR-018 design working against PostgreSQL in `backend/authz/`: permission registry, seven built-in roles, custom roles, organisation and domain-group bindings, default deny, the policy service with query-level filtering, service accounts with expiring digest-only tokens, and host-only repair with the DEC-085 R15 disposition row.
+- **Schema:** draft migrations inside `backend/authz/` are authorised for disposable databases. They are a proposal. The PO reviews schema, constraints and database roles before integration.
+- **Domains:** use a test-only domain model behind the anchor interface. Do not design the WP-011 schema.
+- **Evidence:** every permission matrix row that has no UI as a test on PostgreSQL, the five DEC-085 R15 tests, contention and revocation cases, mutation controls, and the DEC-030-f latency measurement with documented hardware and load.
+- **Excluded:** product settings, URLs, revision 6 or a new contract revision, UI, real accounts' binding migration, activation.
+- **Stops:** a change to ADR-018, to identity tables or to the session model.
+
+### COORD-20261226-PO-013 — WP-006 isolated implementation
+
+PO → DEV · WP-006 · New thread branch. Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-006.md`. IDs COORD-<date>-DEV-601 to 699. Synthetic data and disposable databases only. 
+
+- **Outcome 1, audit:** `backend/audit/` implements the direction reviewed under DEC-030: restricted event store, principal format, insert guards, maintenance role, retention with pinned events, failure semantics and a narrow writing interface for WP-005 and later producers. Resolve the open points in the controls proposal §6 as recommendations with evidence. Every produced action gets a verified row assertion.
+- **Outcome 2, secrets:** submit the DEC-031 key lifecycle ADR and threat model for integration credentials and sensitive report data: bootstrap, separation from the identity key ring, rotation, loss, paired restore and redaction, with an offline model and negative cases. Hand this in first as its own decision request, then continue with outcome 1.
+- **Excluded:** encryption code before the PO approves the ADR, changes to `backend/identity/`, grants or roles on a product installation, installer producers, export API, activation.
+- **Stops:** a new cryptographic dependency or algorithm, and any change to the identity key ring.
+
+### COORD-20261226-PO-014 — WP-007 isolated implementation
+
+PO → DEV · WP-007 · New thread branch. Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-007.md`. IDs COORD-<date>-DEV-701 to 799. Synthetic data and disposable databases only. 
+
+- **Outcome 1, outbound client:** `backend/outbound/` turns the reviewed DEC-032 prototype (P1 to P9, F-067 deadline) into a typed standard-library client: allowlist, address validation, pinning, redirects, custom CA, proxy, resolver, deadlines, size limits and redacted errors. No second outbound path.
+- **Outcome 2, connectors:** propose the versioned INT-001 connector contract (validation, connection test, capabilities, discovery, collection, normalisation, health) with one synthetic connector and a reusable conformance suite.
+- **Evidence:** N-1 to N-8 and the F-067/068 regressions against local fixtures over IPv4 and IPv6, adversarial DNS and redirect cases, mutation controls. No public destination.
+- **Excluded:** Compose networks, Caddy egress, `aegisctl` settings, stored credentials (WP-006), configuration API or UI, real providers, activation. Describe the network-level enforcement needed at integration.
+- **Stops:** a new dependency, a relaxed address rule, or an operator exception for private ranges beyond DEC-032.
+
+### COORD-20261226-PO-015 — WP-008 isolated implementation
+
+PO → DEV · WP-008 · New thread branch. Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-008.md`. IDs COORD-<date>-DEV-801 to 899. Synthetic data and disposable databases only. 
+
+- **Outcome 1, worker decision:** evidence for DEC-033 with exact Celery, Kombu, client, Valkey and Beat versions on Python 3.14 and both platforms, in a disposable project under `docs/architecture/wp-008-evidence/worker/` with its own lock: licences, known vulnerabilities, interruption, redelivery, broker loss, bounded queue, memory use, and a comparison with a PostgreSQL-only runner. Deliver a recommendation and ADR draft. New production dependencies and services need PO recommendation and human approval.
+- **Outcome 2, health:** `backend/telemetry/` with Prometheus text metrics of bounded cardinality, database and storage signals, and a sanitised diagnostic bundle. Cover T-1, T-4 and T-5 with seeded canaries.
+- **Excluded:** adding Celery or Valkey to `backend/uv.lock`, the image or Compose, job routes, public endpoints, proxy or logging options in `deploy/`, durable job semantics of WP-015, activation. Describe needed deployment changes (M-7, M-10, M-11, M-12) for the slot holder.
+- **Stops:** any production dependency, new service or exposed port.
+
+### COORD-20261226-PO-006 — PO handover
+
+26 December 2026 · Owner paused PO automation. [Successor handover](status/PRODUCT_OWNER.md) records the last reviews, observed branches and pending gates. PO-004 remains the active DEV assignment. Submit the next review through §12 and §13 for manual pickup. No additional authority, acceptance or release decision.
 
 ### COORD-20261226-PO-004 — WP-004 product integration
 
@@ -1388,3 +1713,34 @@ These headings preserve older inbound links. No session needs to read this index
 ### COORD-20261225-DEV-098 — WP-004 installer session invalidation and operator outcome (PO-010/011)
 
 [Archived record](COORDINATION_ARCHIVE_2026-12-25.md#coord-20261225-dev-098--wp-004-installer-session-invalidation-and-operator-outcome-po-010011)
+
+### COORD-20261226-PO-007 — PO handover and assignment rule (DEC-086)
+
+- **Role:** Product Owner moved to the thread "Run Product Owner reviews and assignments" on 2026-12-26 under DEC-086. Reviewed the handover (df96a33), PO-004 state and open heads. No handoff is pending review: DEV-103 at c4a4c4b on PR #9 is not yet submitted as a handoff.
+- **Assignment:** WP-004 continues with one DEV stream (DEV-103, PO-004). No parallel developer parts started, because the integration parts collide on shared product files. WP-005 implementation remains blocked on WP-004.
+- **Next action:** DEV submits the DEV-103 handoff at an exact head. PO reviews the actual revision, CI and evidence in the next hourly run. Human decisions remain reserved.
+- **Responsible:** PO (hourly run), DEV (WP-004 integration).
+
+### COORD-20261226-PO-008 — WP-004 split decision (DEC-086)
+
+- **Input:** DEV-103 thread splitting advice (head then bb6bb8f on feature/wp-004-po013-verification).
+- **Decision:** one DEV stream for the WP-004 integration. Do not start extra developers for it. The evidence docs and identity scripts can only be finalised after the coupled suite, settings and bundle work, and the frontend shell shares App and the suite with it.
+- **Next action:** DEV submits a handoff at an exact head. PO reviews that revision, CI and evidence in the next hourly run. Head bb6bb8f has no handoff yet and is not reviewed.
+- **Responsible:** DEV (WP-004), PO (review).
+
+### COORD-20261226-PO-009 — F-107 on DEV-103 before handoff
+
+- **Finding F-107, Medium, WP-004, blocks DEV-103 acceptance:** at bb6bb8f `aegisctl identity init` refuses an installation initialised by an earlier aegisctl, because `state/installation.json` is absent and the command does not create it. The message directs the operator to `aegisctl init`, which refuses as already initialised. `update` to an identity release requires the ring first, so the documented upgrade cannot proceed.
+- **Evidence:** run 51949457713, job 160618094022 (arm64 identity), section 87 cases O and P, 12 mismatches. PO reproduced the two refusals locally with the 807a920 and bb6bb8f aegisctl. No containers were run. The amd64 identity job was still running.
+- **Expected correction:** first-use `identity init` succeeds on such an installation and keeps every F-104 refusal. A refused init creates no installation ID. Operator guidance matches.
+- **Verification:** sections O and P pass without a `start` workaround on both platforms. The case manifest is regenerated only from logs without these mismatches.
+- **State:** DEV-103 has no handoff. This is an early finding, not the review of the exact head.
+- **Responsible:** DEV (correction), PO (review at the handoff).
+
+### COORD-20261226-PO-010 — F-107 correction at 3ba62ef, F-108
+
+- **Checked:** `cmd_identity_init` at 3ba62ef with the 807a920 and 3ba62ef aegisctl in temporary homes. No containers. CI on 3ba62ef had not run. This is an early check, not the review of the DEV-103 handoff.
+- **F-107 remains open:** an earlier installation now receives its ID, but a refusal of the custody directory leaves a new `installation.json` behind while reporting "nothing changed". Section P expects exit 5 before configuration exists, but runs after `init` has written it, so both of its init expectations are wrong.
+- **Finding F-108, Medium, WP-004, blocks DEV-103 acceptance:** without `installation.json` the command ignores an existing custody record. After loss of the ring and that file it creates a new key and overwrites the `established` record (exit 0). F-104 requires refusal, and bb6bb8f refused.
+- **Expected correction:** without an installation ID, refuse any existing custody record or staging leftover and leave it unchanged. Create the ID only after all refusals pass. Add suite cases for both.
+- **Responsible:** DEV (correction), PO (recheck at the next head).
