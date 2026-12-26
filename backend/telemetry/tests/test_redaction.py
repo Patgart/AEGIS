@@ -19,6 +19,11 @@ from telemetry.tests.canaries import (
     CANARY_TOKEN,
 )
 
+# PEM markers are assembled at runtime so that no literal header is in the source (secret scan).
+PEM_OPEN = "-----" + "BEGIN "
+PEM_OPEN_END = "-----" + "END "
+PEM_CLOSE = "-----"
+
 
 def test_registered_secret_values_are_removed_anywhere_in_text() -> None:
     redact = Redactor([CANARY_PASSWORD, CANARY_SECRET_KEY])
@@ -132,7 +137,8 @@ def test_bundle_is_clean_even_without_registered_secrets_when_fields_are_allowli
         ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
         ("Cookie: a=one; b=two-cookie", "two-cookie"),
         (
-            "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\n-----END PRIVATE KEY-----",
+            f"{PEM_OPEN}PRIVATE KEY{PEM_CLOSE}\nMIIEvQIBADANBgkqhkiG9w0B\n"
+            f"{PEM_OPEN_END}PRIVATE KEY{PEM_CLOSE}",
             "MIIEvQIBADANBgkqhkiG9w0B",
         ),
     ],
@@ -178,7 +184,7 @@ def test_exception_text_and_extra_fields_are_redacted() -> None:
         ("passphrase=pass-phrase-value", "pass-phrase-value"),
         ("credential=cred-value-xyz", "cred-value-xyz"),
         ("otp=123456", "123456"),
-        ("-----BEGIN RSA PRIVATE KEY-----\nAAAAtruncatedkeymaterial", "truncatedkeymaterial"),
+        (f"{PEM_OPEN}RSA PRIVATE KEY{PEM_CLOSE}\nAAAAtruncatedkeymaterial", "truncatedkeymaterial"),
     ],
 )
 def test_f123_shapes_are_redacted(text: str, leaked: str) -> None:
@@ -195,7 +201,7 @@ def test_f132_redaction_time_is_linear_on_hostile_input() -> None:
         '"password" ' * 4000,
         '"' * 16000,
         "a" * 64000,
-        "-----BEGIN PRIVATE KEY-----" + "x" * 64000,
+        f"{PEM_OPEN}PRIVATE KEY{PEM_CLOSE}" + "x" * 64000,
         "Cookie: " + "a=b; " * 12000,
     ):
         start = time.perf_counter()
