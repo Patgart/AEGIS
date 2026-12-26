@@ -93,7 +93,7 @@ class PolicySnapshot:
 
     revision: int
     allow: dict[str, frozenset[int]]
-    authorised: dict[str, tuple[IPNetwork, ...]]
+    authorised: dict[tuple[str, int], tuple[IPNetwork, ...]]
 
 
 def _is_ip_literal(text: str) -> bool:
@@ -199,16 +199,6 @@ class Admin:
             networks.append(net)
         return networks
 
-    def _enabled_ranges(self, host: str, exclude_id: int) -> list[str]:
-        """The internal ranges of the host's other enabled ports. The policy snapshot authorises
-        a host's ranges on every enabled port, so these ranges reach any new port too."""
-        rows = self.conn.execute(
-            "SELECT authorised_cidrs::text[] FROM outbound_destination"
-            " WHERE host = %s AND enabled AND id <> %s",
-            (host, exclude_id),
-        ).fetchall()
-        return [text for row in rows for text in row[0]]
-
     def _load(self, destination_id: int, *, lock: bool) -> Destination:
         select = (
             "SELECT id, host, port, scope, authorised_cidrs::text[], enabled, version"
@@ -240,7 +230,6 @@ class Admin:
             if not HOST_RE.fullmatch(host) or _is_ip_literal(host) or not 0 < port < 65536:
                 raise _RefusalError("invalid-destination", {"host": host, "port": port})
             self._organisation_scope(actor, scope)
-            self._check_cidrs(actor, host, port, self._enabled_ranges(host, 0), scope, proof)
             networks = self._check_cidrs(actor, host, port, cidrs, scope, proof)
             row = self.conn.execute(
                 "INSERT INTO outbound_destination (host, port, scope, authorised_cidrs, updated_by)"
@@ -288,15 +277,6 @@ class Admin:
                 networks = self._check_cidrs(
                     actor, current.host, current.port, new_cidrs, new_scope, proof
                 )
-                # The host's other enabled ports inherit these ranges too (F-153).
-                self._check_cidrs(
-                    actor,
-                    current.host,
-                    current.port,
-                    self._enabled_ranges(current.host, destination_id),
-                    new_scope,
-                    proof,
-                )
             else:
                 # A disable changes no authorisation, so it needs neither authority nor a factor.
                 networks = old_networks
@@ -318,7 +298,7 @@ class Admin:
                     "enabled": new_enabled,
                 },
             )
-            if networks and networks != old_networks:
+            if networks and (reenable or networks != old_networks):
                 self.audit.write(
                     self.conn,
                     actor,
@@ -372,15 +352,15 @@ class Admin:
         if revision is None:
             raise RuntimeError("policy state row is missing")
         allow: dict[str, set[int]] = {}
-        authorised: dict[str, list[IPNetwork]] = {}
+        authorised: dict[tuple[str, int], list[IPNetwork]] = {}
         for host, port, cidrs in rows:
             allow.setdefault(host, set()).add(int(port))
             for text in cidrs:
-                authorised.setdefault(host, []).append(ipaddress.ip_network(text))
+                authorised.setdefault((host, int(port)), []).append(ipaddress.ip_network(text))
         return PolicySnapshot(
             int(revision[0]),
             {host: frozenset(ports) for host, ports in allow.items()},
-            {host: tuple(nets) for host, nets in authorised.items()},
+            {key: tuple(nets) for key, nets in authorised.items()},
         )
 
     # ---- credential binding (references only; no value ever reaches this module) ---------

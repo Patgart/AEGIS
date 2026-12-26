@@ -27,7 +27,7 @@ def test_an_embedded_range_cannot_be_authorised() -> None:
     with pytest.raises(ValueError, match="embedded"):
         Policy(
             allow=allow("svc.example.test"),
-            authorised={"svc.example.test": (network("::ffff:10.0.0.0/104"),)},
+            authorised={("svc.example.test", 443): (network("::ffff:10.0.0.0/104"),)},
             ca_file="ca.pem",
         )
 
@@ -35,17 +35,17 @@ def test_an_embedded_range_cannot_be_authorised() -> None:
 def test_a_mapped_loopback_is_not_authorised_by_a_plain_range() -> None:
     policy = Policy(
         allow=allow("svc.example.test"),
-        authorised={"svc.example.test": (network("2001:db8::/32"),)},
+        authorised={("svc.example.test", 443): (network("2001:db8::/32"),)},
         ca_file="ca.pem",
     )
-    assert not policy.authorises("svc.example.test", parse_address("::ffff:127.0.0.1"))
+    assert not policy.authorises("svc.example.test", 443, parse_address("::ffff:127.0.0.1"))
 
 
 def test_ipv6_loopback_can_still_be_authorised_for_a_fixture() -> None:
     """::1 sits inside ::/96 but is the IPv6 loopback, not an embedded form (F-117 fixtures)."""
     policy = Policy(
         allow=allow("svc.example.test"),
-        authorised={"svc.example.test": (network("::1/128"),)},
+        authorised={("svc.example.test", 443): (network("::1/128"),)},
         ca_file="ca.pem",
     )
-    assert policy.authorises("svc.example.test", parse_address("::1"))
+    assert policy.authorises("svc.example.test", 443, parse_address("::1"))

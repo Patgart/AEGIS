@@ -39,7 +39,7 @@ def test_mutant_authorisation_for_any_name_is_caught(
 ) -> None:
     pol = Policy(
         allow=allow(f"svc.test:{fx.port}", f"rebind.test:{fx.port}"),
-        authorised={"svc.test": (network(f"{FIXTURE_IP}/32"),)},
+        authorised={("svc.test", fx.port): (network(f"{FIXTURE_IP}/32"),)},
         ca_file=str(fx.ca),
         read_timeout=0.5,
     )
@@ -48,7 +48,7 @@ def test_mutant_authorisation_for_any_name_is_caught(
         fetch(pol, url(fx.port, host="rebind.test"), resolver=resolver)
     assert protected.value.rule == "forbidden-address"
 
-    def any_name(self: Policy, host: str, address: object) -> bool:
+    def any_name(self: Policy, host: str, port: int, address: object) -> bool:
         nets: list[IPNetwork] = [n for ns in self.authorised.values() for n in ns]
         return any(address in net for net in nets)
 

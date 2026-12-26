@@ -26,8 +26,8 @@ def policy(fx: Fixtures, *names: str, **kwargs: object) -> Policy:
     port = fx.port
     entries = [f"{name}:{port}" for name in (names or ("svc.test",))]
     options: dict[str, object] = {"ca_file": str(fx.ca), "read_timeout": 0.5, **kwargs}
-    authorised: dict[str, tuple[IPNetwork, ...]] = {
-        name: (LOOPBACK,) for name in names or ("svc.test",)
+    authorised: dict[tuple[str, int], tuple[IPNetwork, ...]] = {
+        (name, port): (LOOPBACK,) for name in names or ("svc.test",)
     }
     return Policy(
         allow=allow(*entries),
@@ -164,7 +164,7 @@ def test_n3_one_forbidden_answer_refuses_a_mixed_answer(fx: Fixtures) -> None:
 def test_n3_authorisation_applies_only_to_its_own_name(fx: Fixtures) -> None:
     pol = Policy(
         allow=allow(f"svc.test:{fx.port}", f"other.test:{fx.port}"),
-        authorised={"svc.test": (LOOPBACK,)},
+        authorised={("svc.test", fx.port): (LOOPBACK,)},
         ca_file=str(fx.ca),
     )
     resolver = fixed({"svc.test": [FIXTURE_IP], "other.test": [FIXTURE_IP]})
@@ -311,7 +311,7 @@ def test_n6_a_forbidden_proxy_address_needs_an_authorisation() -> None:
 def test_n7_without_the_bundle_no_policy_can_be_built(fx: Fixtures) -> None:
     # F-116: the system and environment trust stores are not used; the bundle is required.
     with pytest.raises(ValueError, match="CA bundle"):
-        Policy(allow=allow(f"svc.test:{fx.port}"), authorised={"svc.test": (LOOPBACK,)})
+        Policy(allow=allow(f"svc.test:{fx.port}"), authorised={("svc.test", fx.port): (LOOPBACK,)})
 
 
 def test_n7_another_authority_is_refused(fx: Fixtures) -> None:
@@ -326,7 +326,7 @@ def test_n7_another_authority_is_refused(fx: Fixtures) -> None:
 def test_n7_a_name_outside_the_certificate_is_refused(fx: Fixtures) -> None:
     pol = Policy(
         allow=allow(f"svc.test:{fx.port}", f"other.test:{fx.port}"),
-        authorised={"other.test": (LOOPBACK,)},
+        authorised={("other.test", fx.port): (LOOPBACK,)},
         ca_file=str(fx.ca),
         read_timeout=0.5,
     )
@@ -344,7 +344,9 @@ def test_n7_a_name_outside_the_certificate_is_refused(fx: Fixtures) -> None:
 def test_n8_closed_port_is_unavailable_at_once(fx: Fixtures) -> None:
     port = closed_port()
     pol = Policy(
-        allow=allow(f"svc.test:{port}"), authorised={"svc.test": (LOOPBACK,)}, ca_file=str(fx.ca)
+        allow=allow(f"svc.test:{port}"),
+        authorised={("svc.test", port): (LOOPBACK,)},
+        ca_file=str(fx.ca),
     )
     started = time.monotonic()
     refused(
@@ -442,7 +444,7 @@ def test_f067_success_inside_the_deadline_is_returned(fx: Fixtures) -> None:
 
 def test_policy_rejects_authorisation_for_an_unlisted_name() -> None:
     with pytest.raises(ValueError):
-        Policy(allow=allow("svc.test"), authorised={"other.test": (LOOPBACK,)})
+        Policy(allow=allow("svc.test"), authorised={("other.test", 443): (LOOPBACK,)})
 
 
 def test_policy_rejects_bad_allowlist_entries_and_timeouts() -> None:
@@ -556,7 +558,7 @@ def ipv6_server(fx: Fixtures) -> int:
 def test_f117_ipv6_destination_is_pinned_and_verified(fx: Fixtures, ipv6_server: int) -> None:
     pol = Policy(
         allow=allow(f"svc.test:{ipv6_server}"),
-        authorised={"svc.test": (network("::1/128"),)},
+        authorised={("svc.test", ipv6_server): (network("::1/128"),)},
         ca_file=str(fx.ca),
         read_timeout=0.5,
     )

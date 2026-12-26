@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import psycopg
 import pytest
 
-from outbound.policy import IPNetwork, network
+from outbound.policy import IPNetwork, Policy, network, parse_address
 from outbound_admin.service import Admin, AdminError
 from outbound_admin_tests.conftest import APP_ROLE, AuditTable, Cluster, Permissions, SecondFactor
 from outbound_tests.fixtures import CANARY  # the canary must never reach any table
@@ -417,7 +417,7 @@ def test_policy_snapshot_carries_the_revision_and_the_authorisations(admin_env: 
         proof="fresh-totp-123",
     )
     snap = admin.policy_snapshot()
-    assert snap.authorised == {"intranet.example.test": (network("10.1.0.0/16"),)}
+    assert snap.authorised == {("intranet.example.test", 443): (network("10.1.0.0/16"),)}
     admin.change_destination("ops", intranet, expected_version=1, enabled=False)
     snap = admin.policy_snapshot()
     assert "intranet.example.test" not in snap.allow
@@ -594,33 +594,65 @@ def test_enable_of_a_removed_internal_destination_needs_authority_and_factor(
         conn.close()
 
 
-def test_a_second_port_on_a_host_with_internal_ranges_needs_the_checks(clean: Cluster) -> None:
-    """F-153: the policy authorises a host's ranges on every enabled port."""
-    _internal_destination(clean)
+def test_a_range_applies_to_its_own_port_only(clean: Cluster) -> None:
+    """F-156: a manager adds port 25 first; the administrator then authorises a range for 443.
+    The range reaches port 443 only, in the snapshot and in the client policy, in either order."""
     manage_only, conn = _actor_admin(clean, {MANAGE})
     try:
-        with pytest.raises(AdminError) as err:
-            manage_only.add_destination("who", "intranet.example.test", 22, scope="organisation")
-        assert err.value.code == "not-permitted"
+        manage_only.add_destination("who", "intranet.example.test", 25)
+        with pytest.raises(AdminError) as org:
+            manage_only.add_destination("who", "intranet.example.test", 443, scope="organisation")
+        assert org.value.code == "not-permitted"
     finally:
         conn.close()
     full, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
     try:
-        with pytest.raises(AdminError) as err:
-            full.add_destination("who", "intranet.example.test", 22, scope="system")
-        assert err.value.code == "internal-needs-organisation-scope"
-        with pytest.raises(AdminError) as factor:
-            full.add_destination("who", "intranet.example.test", 22, scope="organisation")
-        assert factor.value.code == "internal-needs-second-factor"
         full.add_destination(
             "who",
             "intranet.example.test",
-            22,
+            443,
             scope="organisation",
+            cidrs=["10.1.0.0/24"],
             proof="fresh-totp-123",
+        )
+        snap = full.policy_snapshot()
+    finally:
+        conn.close()
+    assert snap.allow == {"intranet.example.test": frozenset({25, 443})}
+    assert snap.authorised == {("intranet.example.test", 443): (network("10.1.0.0/24"),)}
+    policy = Policy(allow=dict(snap.allow), authorised=dict(snap.authorised), ca_file="ca.pem")
+    address = parse_address("10.1.0.5")
+    assert policy.authorises("intranet.example.test", 443, address)
+    assert not policy.authorises("intranet.example.test", 25, address)
+
+
+def test_a_disabled_internal_range_is_absent_from_the_snapshot(clean: Cluster) -> None:
+    dest_id = _internal_destination(clean)
+    full, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        full.change_destination("who", dest_id, expected_version=1, enabled=False)
+        assert full.policy_snapshot().authorised == {}
+    finally:
+        conn.close()
+
+
+def test_reenable_writes_the_internal_authorised_event(clean: Cluster) -> None:
+    """F-160: switching an internal range back on is an authorisation and is audited."""
+    dest_id = _internal_destination(clean)
+    full, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        full.change_destination("who", dest_id, expected_version=1, enabled=False)
+        full.change_destination(
+            "who", dest_id, expected_version=2, enabled=True, proof="fresh-totp-123"
         )
     finally:
         conn.close()
+    with clean.superuser() as db:
+        count = db.execute(
+            "SELECT count(*) FROM outbound_audit_event"
+            " WHERE event = 'destination-internal-authorised'"
+        ).fetchone()
+    assert count == (2,)
 
 
 def test_host_literal_and_trailing_newline_are_refused(admin_env: Env) -> None:

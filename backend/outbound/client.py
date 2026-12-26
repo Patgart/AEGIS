@@ -262,7 +262,7 @@ def check_destination(
     if addresses is None:  # F-114: an unparsable answer is a resolution failure
         raise OutboundError("unavailable:resolution", where)
     for address in addresses:
-        if forbidden(address) and not policy.authorises(host, address):
+        if forbidden(address) and not policy.authorises(host, port, address):
             raise OutboundError("forbidden-address", where)
     target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
     return host, port, addresses[0], target

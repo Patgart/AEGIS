@@ -109,7 +109,7 @@ class Policy:
     """
 
     allow: dict[str, frozenset[int]]
-    authorised: dict[str, tuple[IPNetwork, ...]] = field(default_factory=dict)
+    authorised: dict[tuple[str, int], tuple[IPNetwork, ...]] = field(default_factory=dict)
     proxy_authorised: tuple[IPNetwork, ...] = ()
     ca_file: str | None = None  # required: the explicit bundle is the only trust (F-116)
     proxy: Proxy | None = None
@@ -125,9 +125,9 @@ class Policy:
                 raise ValueError("allowlist entries need a lower-case host and a port")
             if any(not 0 < p < 65536 for p in ports):
                 raise ValueError("allowlist port out of range")
-        for host, networks in self.authorised.items():
-            if host not in self.allow or not networks:
-                raise ValueError("an authorisation names an allowlisted host")
+        for (host, port), networks in self.authorised.items():
+            if port not in self.allow.get(host, frozenset()) or not networks:
+                raise ValueError("an authorisation names an allowlisted host and port")
             for net in networks:
                 if _in_embedded_form(net):
                     raise ValueError("embedded IPv4 forms cannot be authorised")
@@ -143,12 +143,12 @@ class Policy:
         if self.max_redirects < 0 or self.max_body <= 0:
             raise ValueError("limits must be non-negative")
 
-    def authorises(self, host: str, address: IPAddress) -> bool:
+    def authorises(self, host: str, port: int, address: IPAddress) -> bool:
         if isinstance(address, ipaddress.IPv6Address):
             inner = embedded_ipv4(address)
             if inner is not None and forbidden(inner):
                 return False  # F-141: ::ffff:127.0.0.1 is judged by its inner address
-        return any(address in net for net in self.authorised.get(host, ()))
+        return any(address in net for net in self.authorised.get((host, port), ()))
 
 
 def allow(*entries: str) -> dict[str, frozenset[int]]:
