@@ -1,0 +1,467 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""WP-007 outbound client: cases N-1 to N-8 and the F-067 deadline cases (local fixtures)."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterator
+
+import pytest
+
+from outbound.client import OutboundError, Trace, fetch
+from outbound.policy import IPNetwork, Policy, Proxy, allow, forbidden, network, parse_address
+from outbound_tests.fixtures import CANARY, FIXTURE_IP, Fixtures, closed_port
+
+Resolver = Callable[[str, int], list[str]]
+LOOPBACK = network(f"{FIXTURE_IP}/32")
+
+
+@pytest.fixture(scope="module")
+def fx(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Fixtures]:
+    fixtures = Fixtures(tmp_path_factory.mktemp("outbound"))
+    yield fixtures
+    fixtures.close()
+
+
+def fixed(answers: dict[str, list[str]]) -> Resolver:
+    return lambda host, _port: list(answers[host])
+
+
+def policy(fx: Fixtures, *names: str, **kwargs: object) -> Policy:
+    port = fx.port
+    entries = [f"{name}:{port}" for name in (names or ("svc.test",))]
+    options: dict[str, object] = {"ca_file": str(fx.ca), "read_timeout": 0.5, **kwargs}
+    authorised: dict[str, tuple[IPNetwork, ...]] = {
+        name: (LOOPBACK,) for name in names or ("svc.test",)
+    }
+    return Policy(
+        allow=allow(*entries),
+        authorised=authorised,
+        **options,  # type: ignore[arg-type]
+    )
+
+
+def url(port: int, path: str = "/ok", host: str = "svc.test") -> str:
+    return f"https://{host}:{port}{path}"
+
+
+def refused(rule: str, call: Callable[[], object]) -> OutboundError:
+    with pytest.raises(OutboundError) as info:
+        call()
+    assert info.value.rule == rule, info.value
+    return info.value
+
+
+# ---- P3: the address classification ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254",
+        "100.64.0.1", "224.0.0.1", "0.0.0.0", "::1", "fd00:ec2::254", "fe80::1",
+        "fc00::1", "::ffff:10.0.0.1", "::ffff:127.0.0.1", "64:ff9b::a00:1",
+        "2002:0a00:0001::1", "::10.0.0.1", "fec0::1",
+    ],
+)  # fmt: skip
+def test_forbidden_address_forms(address: str) -> None:
+    assert forbidden(parse_address(address))
+
+
+@pytest.mark.parametrize("address", ["8.8.8.8", "2606:4700:4700::1111", "::ffff:8.8.8.8"])
+def test_public_address_forms_are_not_forbidden(address: str) -> None:
+    assert not forbidden(parse_address(address))
+
+
+def test_zone_identifier_does_not_change_the_decision() -> None:
+    assert forbidden(parse_address("fe80::1%eth0"))
+
+
+# ---- N-1: allowed, pinned, verified ------------------------------------------------------
+
+
+def test_n1_allowed_destination_is_pinned_and_verified(fx: Fixtures) -> None:
+    trace = Trace()
+    response = fetch(
+        policy(fx), url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]}), trace=trace
+    )
+    assert response.status == 200
+    assert response.body == b'{"ok": true}'
+    assert trace.dialled == [(FIXTURE_IP, fx.port)]
+    assert trace.resolutions == ["svc.test"]
+
+
+# ---- N-2: refused before resolution ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "https://evil.test/ok",
+        "https://svc.test:8443/ok",
+        "http://svc.test/ok",
+        f"https://user:{CANARY}@svc.test/ok",
+        f"https://evil.test/{CANARY}?token={CANARY}",
+    ],
+)
+def test_n2_refused_before_resolution_without_leaking_path_or_credentials(
+    fx: Fixtures, target: str
+) -> None:
+    calls: list[str] = []
+
+    def resolver(host: str, port: int) -> list[str]:
+        calls.append(host)
+        return [FIXTURE_IP]
+
+    trace = Trace()
+    err = refused(
+        "scheme-not-https"
+        if target.startswith("http:")
+        else ("userinfo-not-allowed" if "@" in target else "not-allowlisted"),
+        lambda: fetch(policy(fx), target, resolver=resolver, trace=trace),
+    )
+    assert calls == [] and trace.resolutions == []
+    assert CANARY not in str(err)
+    assert CANARY not in err.destination
+
+
+# ---- N-3: forbidden answers, whole answer refused ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "127.0.0.1",
+        "10.0.0.5",
+        "169.254.169.254",
+        "fd00:ec2::254",
+        "::ffff:10.0.0.1",
+        "64:ff9b::a00:1",
+        "100.64.0.9",
+        "::1",
+    ],
+)  # fmt: skip
+def test_n3_forbidden_answer_is_refused_and_not_dialled(fx: Fixtures, answer: str) -> None:
+    trace = Trace()
+    refused(
+        "forbidden-address",
+        lambda: fetch(
+            policy(fx), url(fx.port), resolver=fixed({"svc.test": [answer]}), trace=trace
+        ),
+    )
+    assert trace.dialled == []
+
+
+def test_n3_one_forbidden_answer_refuses_a_mixed_answer(fx: Fixtures) -> None:
+    trace = Trace()
+    refused(
+        "forbidden-address",
+        lambda: fetch(
+            policy(fx),
+            url(fx.port),
+            resolver=fixed({"svc.test": [FIXTURE_IP, "10.0.0.1"]}),
+            trace=trace,
+        ),
+    )
+    assert trace.dialled == []
+
+
+def test_n3_authorisation_applies_only_to_its_own_name(fx: Fixtures) -> None:
+    pol = Policy(
+        allow=allow(f"svc.test:{fx.port}", f"other.test:{fx.port}"),
+        authorised={"svc.test": (LOOPBACK,)},
+        ca_file=str(fx.ca),
+    )
+    resolver = fixed({"svc.test": [FIXTURE_IP], "other.test": [FIXTURE_IP]})
+    assert fetch(pol, url(fx.port), resolver=resolver).status == 200
+    refused(
+        "forbidden-address", lambda: fetch(pol, url(fx.port, host="other.test"), resolver=resolver)
+    )
+
+
+# ---- N-4: DNS rebinding --------------------------------------------------------------------
+
+
+def test_n4_rebinding_second_answer_is_never_used(fx: Fixtures) -> None:
+    answers = iter([[FIXTURE_IP], ["127.0.0.1"]])
+    trace = Trace()
+
+    def resolver(host: str, port: int) -> list[str]:
+        return next(answers)
+
+    assert fetch(policy(fx), url(fx.port), resolver=resolver, trace=trace).status == 200
+    refused(
+        "forbidden-address", lambda: fetch(policy(fx), url(fx.port), resolver=resolver, trace=trace)
+    )
+    assert trace.dialled == [(FIXTURE_IP, fx.port)]
+    assert trace.resolutions == ["svc.test", "svc.test"]
+
+
+# ---- N-5: redirects are checked at every hop ----------------------------------------------
+
+
+def test_n5_redirect_to_unlisted_name_is_refused(fx: Fixtures) -> None:
+    refused(
+        "not-allowlisted",
+        lambda: fetch(
+            policy(fx),
+            url(fx.port, f"/redirect?https://evil.test:{fx.port}/ok"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
+
+
+def test_n5_downgrade_to_http_is_refused(fx: Fixtures) -> None:
+    refused(
+        "scheme-not-https",
+        lambda: fetch(
+            policy(fx),
+            url(fx.port, f"/redirect?http://svc.test:{fx.port}/ok"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
+
+
+def test_n5_redirect_to_a_private_address_is_refused_at_the_hop(fx: Fixtures) -> None:
+    pol = policy(fx, "svc.test", "rebind.test")
+    resolver = fixed({"svc.test": [FIXTURE_IP], "rebind.test": ["10.0.0.1"]})
+    trace = Trace()
+    refused(
+        "forbidden-address",
+        lambda: fetch(
+            pol,
+            url(fx.port, f"/redirect?https://rebind.test:{fx.port}/ok"),
+            resolver=resolver,
+            trace=trace,
+        ),
+    )
+    assert trace.dialled == [(FIXTURE_IP, fx.port)]
+
+
+def test_n5_redirect_loop_stops_after_the_hop_limit(fx: Fixtures) -> None:
+    before = len(fx.https.hits)
+    refused(
+        "too-many-redirects",
+        lambda: fetch(
+            policy(fx, max_redirects=3),
+            url(fx.port, "/loop"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
+    assert fx.https.hits[before:].count("/loop") == 4  # one request per hop, then refused
+
+
+def test_n5_redirect_without_location_is_refused(fx: Fixtures) -> None:
+    refused(
+        "redirect-without-location",
+        lambda: fetch(
+            policy(fx), url(fx.port, "/redirect?"), resolver=fixed({"svc.test": [FIXTURE_IP]})
+        ),
+    )
+
+
+# ---- N-6: explicit proxy, CONNECT to the validated address --------------------------------
+
+
+def test_n6_only_the_configured_proxy_is_used_and_it_receives_the_literal(
+    fx: Fixtures, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://10.9.9.9:3128")
+    monkeypatch.setenv("https_proxy", "http://10.9.9.9:3128")
+    fx.require_proxy_auth("relay", "s3cret")
+    seen_before = len(fx.proxy.seen)
+    pol = policy(
+        fx,
+        proxy=Proxy(FIXTURE_IP, fx.proxy.port, "relay", "s3cret"),
+        proxy_authorised=(LOOPBACK,),
+    )
+    trace = Trace()
+    response = fetch(pol, url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]}), trace=trace)
+    assert response.status == 200
+    assert fx.proxy.seen[seen_before:] == [f"{FIXTURE_IP}:{fx.port}"]
+    assert trace.tunnels == [f"{FIXTURE_IP}:{fx.port}"]
+    fx.proxy.required_auth = None
+
+
+def test_n6_wrong_proxy_credentials_are_refused_without_echo(fx: Fixtures) -> None:
+    fx.require_proxy_auth("relay", "s3cret")
+    pol = policy(
+        fx,
+        proxy=Proxy(FIXTURE_IP, fx.proxy.port, "relay", "wrong-password"),
+        proxy_authorised=(LOOPBACK,),
+    )
+    err = refused(
+        "proxy-refused",
+        lambda: fetch(pol, url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]})),
+    )
+    assert "wrong-password" not in str(err) and "relay" not in str(err)
+    fx.proxy.required_auth = None
+
+
+def test_n6_forbidden_destination_is_refused_before_the_proxy_is_contacted(fx: Fixtures) -> None:
+    seen_before = len(fx.proxy.seen)
+    pol = policy(fx, proxy=Proxy(FIXTURE_IP, fx.proxy.port), proxy_authorised=(LOOPBACK,))
+    refused("not-allowlisted", lambda: fetch(pol, url(fx.port, host="evil.test")))
+    assert len(fx.proxy.seen) == seen_before
+
+
+def test_n6_a_forbidden_proxy_address_needs_an_authorisation() -> None:
+    with pytest.raises(ValueError, match="proxy address"):
+        Policy(allow=allow("svc.test"), proxy=Proxy("10.0.0.2", 3128))
+
+
+# ---- N-7: custom CA ----------------------------------------------------------------------
+
+
+def test_n7_without_the_bundle_the_certificate_is_refused(fx: Fixtures) -> None:
+    pol = Policy(
+        allow=allow(f"svc.test:{fx.port}"), authorised={"svc.test": (LOOPBACK,)}, read_timeout=0.5
+    )
+    refused(
+        "tls-verification-failed",
+        lambda: fetch(pol, url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]})),
+    )
+
+
+def test_n7_another_authority_is_refused(fx: Fixtures) -> None:
+    pol = policy(fx)
+    pol = Policy(**{**pol.__dict__, "ca_file": str(fx.rogue)})
+    refused(
+        "tls-verification-failed",
+        lambda: fetch(pol, url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]})),
+    )
+
+
+def test_n7_a_name_outside_the_certificate_is_refused(fx: Fixtures) -> None:
+    pol = Policy(
+        allow=allow(f"svc.test:{fx.port}", f"other.test:{fx.port}"),
+        authorised={"other.test": (LOOPBACK,)},
+        ca_file=str(fx.ca),
+        read_timeout=0.5,
+    )
+    refused(
+        "tls-verification-failed",
+        lambda: fetch(
+            pol, url(fx.port, host="other.test"), resolver=fixed({"other.test": [FIXTURE_IP]})
+        ),
+    )
+
+
+# ---- N-8: failures are bounded, classified and redacted ------------------------------------
+
+
+def test_n8_closed_port_is_unavailable_at_once(fx: Fixtures) -> None:
+    port = closed_port()
+    pol = Policy(
+        allow=allow(f"svc.test:{port}"), authorised={"svc.test": (LOOPBACK,)}, ca_file=str(fx.ca)
+    )
+    started = time.monotonic()
+    refused(
+        "unavailable:connect",
+        lambda: fetch(pol, url(port), resolver=fixed({"svc.test": [FIXTURE_IP]})),
+    )
+    assert time.monotonic() - started < 2
+
+
+def test_n8_resolution_failure_is_unavailable(fx: Fixtures) -> None:
+    def broken(host: str, port: int) -> list[str]:
+        raise OSError("resolver down")
+
+    refused("unavailable:resolution", lambda: fetch(policy(fx), url(fx.port), resolver=broken))
+
+
+def test_n8_silent_server_times_out_once_without_retry(fx: Fixtures) -> None:
+    before = len(fx.https.hits)
+    refused(
+        "unavailable:timeout",
+        lambda: fetch(
+            policy(fx), url(fx.port, "/silent"), resolver=fixed({"svc.test": [FIXTURE_IP]})
+        ),
+    )
+    time.sleep(3.2)  # let the fixture handler finish before counting
+    assert len(fx.https.hits) - before == 0  # the handler never answered inside the timeout
+
+
+def test_n8_oversized_response_is_refused(fx: Fixtures) -> None:
+    refused(
+        "response-too-large",
+        lambda: fetch(
+            policy(fx, read_timeout=5.0),
+            url(fx.port, "/big"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
+
+
+# ---- F-067: one monotonic deadline ----------------------------------------------------------
+
+
+def test_f067_trickled_body_stops_at_the_deadline(fx: Fixtures) -> None:
+    started = time.monotonic()
+    refused(
+        "unavailable:deadline",
+        lambda: fetch(
+            policy(fx, deadline=1.5),
+            url(fx.port, "/trickle"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
+    elapsed = time.monotonic() - started
+    assert 1.4 <= elapsed < 2.6
+
+
+def test_f067_stalled_resolver_is_abandoned_at_the_deadline(fx: Fixtures) -> None:
+    def stalled(host: str, port: int) -> list[str]:
+        time.sleep(3)
+        return [FIXTURE_IP]
+
+    started = time.monotonic()
+    refused(
+        "unavailable:deadline",
+        lambda: fetch(policy(fx, deadline=1.0), url(fx.port), resolver=stalled),
+    )
+    assert time.monotonic() - started < 1.8
+
+
+def test_f067_no_result_after_the_deadline_on_an_injected_clock(fx: Fixtures) -> None:
+    now = [0.0]
+
+    def clock() -> float:
+        return now[0]
+
+    def slow(host: str, port: int) -> list[str]:
+        now[0] += 4.0  # a four-second step on the injected clock
+        return [FIXTURE_IP]
+
+    refused(
+        "unavailable:deadline",
+        lambda: fetch(policy(fx, deadline=1.0), url(fx.port), resolver=slow, clock=clock),
+    )
+
+
+def test_f067_success_inside_the_deadline_is_returned(fx: Fixtures) -> None:
+    response = fetch(
+        policy(fx, deadline=5.0), url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]})
+    )
+    assert response.status == 200
+
+
+# ---- policy validation --------------------------------------------------------------------
+
+
+def test_policy_rejects_authorisation_for_an_unlisted_name() -> None:
+    with pytest.raises(ValueError):
+        Policy(allow=allow("svc.test"), authorised={"other.test": (LOOPBACK,)})
+
+
+def test_policy_rejects_bad_allowlist_entries_and_timeouts() -> None:
+    with pytest.raises(ValueError):
+        Policy(allow={"Svc.test": frozenset({443})})
+    with pytest.raises(ValueError):
+        Policy(allow={"svc.test": frozenset({70000})})
+    with pytest.raises(ValueError):
+        Policy(allow=allow("svc.test"), deadline=0)
+
+
+def test_proxy_repr_never_shows_credentials() -> None:
+    assert "s3cret" not in repr(Proxy("127.0.0.2", 3128, "relay", "s3cret"))

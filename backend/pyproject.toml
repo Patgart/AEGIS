@@ -59,6 +59,8 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 "tests/**" = ["S101", "S603"]
 "schema_tests/**" = ["S101"]
 "identity_tests/**" = ["S101", "S603"]
+# WP-007 outbound tests (COORD-20261226-PO-014): local fixtures on 127.0.0.2.
+"outbound_tests/**" = ["S101", "S104", "S603"]
 # Generated Django migrations (reviewed): Django's class-attribute conventions.
 "identity/migrations/**" = ["RUF012"]
 
