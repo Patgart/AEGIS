@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-098 — A credential value belongs to one binding; two audit actions (2026-12-26)
+
+- **Decision (PO, amends DEC-097 and DEC-096):** a sealed credential value belongs to exactly one binding, not to a reference. The owner in the associated data is `<full reference>#<binding id>`. Revoking a binding deletes its value in the same transaction. A new binding starts without a value, even with the same reference, so the secret must be entered again.
+- **Reason:** connector, destination and header of a binding cannot change. With this rule, a secret can only go where it was entered for. Otherwise an administrator could point an existing secret at another host and read it there (F-176).
+- **Attach path:** the check of connector, host, port, revocation and enabled destination happens in the same statement that reads the value.
+- **Audit actions added:** `credential-value-set` (binding and key ID in the detail, never the value) and `repair-disposition-recorded` (host only). WP-006 owns the list.
+- **Limit:** backups made before a revocation still hold the sealed value. A secret that may be known must be replaced at the provider.
+
 ### DEC-097 — Sealing of integration credentials (2026-12-26)
 
 - **Decision (PO, under DEC-031, DEC-092 and the accepted ADR-036 D3 to D6):** integration credentials are sealed with AES-256-GCM from the `cryptography` package that is already pinned and shipped for the identity key ring (K1, DEC-029). This adds no dependency and no new algorithm. The code is written for isolated work only. Activation needs its integration review.

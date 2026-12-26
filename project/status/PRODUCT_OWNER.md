@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T16:45:46Z |
+| Last updated (UTC) | 2026-12-26T16:51:11Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-006 |
@@ -16,9 +16,9 @@
 | Stream | State | Next action |
 |---|---|---|
 | WP-004 | Accepted at 5cbc557, DEC-095. Revision 6 locked at 46be153, run 51970938907 green, PO-051. | None |
-| WP-005 | Core accepted in isolation at db692b0. HTTP layer at dc4c529 needs changes, PO-050: F-169 and F-170 Medium. | DEV |
-| WP-006 | Integration running, holds the slot. Interim review of 6245a15 in PO-053. | DEV |
-| WP-007 | Client and destination administration accepted in isolation at fff966e on a green run, PO-049. Credential store next. | DEV |
+| WP-005 | Core and HTTP layer accepted in isolation at 3c7b997 on a green run, PO-057. F-175 Low, then integration drafts. | DEV |
+| WP-006 | Integration running, holds the slot. PO-053 and PO-058 list the open points. | DEV |
+| WP-007 | Client and administration accepted in isolation at fff966e. Credential store at c117ced needs changes, PO-056: F-176 High. | DEV |
 | WP-008 | Runner, entry point and plan accepted in isolation at b918587, run green, PO-054. Prepares its migration draft and waits for the slot. | DEV |
 | WP-009 | Opened in isolation, PO-042. Developer of WP-004. | DEV |
 

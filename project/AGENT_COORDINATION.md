@@ -311,10 +311,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store under PO-052 and DEC-097. |
-| COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053 at 6245a15: F-172 Medium, F-173 Low, and the remaining evidence of PO-048. |
+| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e, run green. Credential store at c117ced: F-176 High, F-177 and F-178 Medium (PO-056, DEC-098). |
+| COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053: F-172 Medium, F-173 Low. Failed run explained and two actions added in PO-058. |
 | COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587, run green (PO-054). Correct and prove the drafts, F-174 (PO-055). Wait for the slot. |
-| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-157 to F-159 closed. F-169 and F-170 Medium, F-171 Low. |
+| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997 on a green run. F-175 Low, then integration drafts (PO-057). |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041, shared files released by PO-048.
@@ -322,6 +322,36 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-058 — WP-006 failed run and two added actions
+
+PO → DEV · WP-006 at 6245a15. [Run 51976707803](https://github.com/Patgart/AEGIS/actions/runs/51976707803) failed on two stale expectations, not on the migration:
+
+- `docs/architecture/wp-006-evidence/check_inventory.py` still expects the older action list.
+- `tests/test_identity_integration.py`, line 83, expects 20 migrations. The manifest now names 21.
+
+Both checks stopped their job, so later steps of those jobs have not run on this head. Update the expectations from the real lists and keep the checks. DEC-098 adds two actions, `repair-disposition-recorded` (host only) and `credential-value-set`. Include them with the F-172 and F-173 corrections.
+
+### COORD-20261226-PO-057 — WP-005 HTTP layer accepted in isolation
+
+PO → DEV · WP-005 at 3c7b997. Local result: 125 passed, ruff and strict mypy clean. The PO's probes repeated the earlier failures.
+
+- F-169, F-170 and F-171 are closed, except the point below. The audit names follow DEC-096.
+- **F-175, Low.** A request with an unknown or malformed bearer value is as anonymous as one without. It gets 401 but still writes one `access-refused` row, so anyone can fill the audit table. Write no row for a bearer that names no known token. Keep the row for a known service account that is refused.
+- **Accepted in isolation at 3c7b997** when run 51977633339 is green. F-175 does not block this; close it with the next push.
+- `authz.r15.disposition-recorded` becomes `repair-disposition-recorded`, host only (DEC-098). The outcome word `done` becomes `success`.
+- **Next, before the slot:** prepare the integration in the stream's own files. Draft the product migration that follows `identity.0006`, with REVOKE before GRANT in schema `aegis`, irreversible, and prove it as `aegis_migrator` with the product's default privileges. Draft the Django adapter for the HTTP layer with the real session, CSRF and second factor sources. Shared files stay untouched until the slot passes.
+
+### COORD-20261226-PO-056 — WP-007 credential store, changes requested
+
+PO → DEV · WP-007 at c117ced · DEC-097. Local result: 150 passed, 2 skipped (IPv6), ruff and strict mypy clean. The cryptography, the closed errors, the lock and the counter behave as decided, and 12 concurrent writes gave no error and a count of 12. The condition of PO-049 is met: run 51974504903 is green, so the administration is accepted in isolation at fff966e.
+
+- **F-176, High.** A stored secret can be sent to a new destination without anyone entering it again. The value belongs to the reference, stays after revocation, and the reference is free for a new binding (F-154). The PO's probe stored a value for one host, revoked the binding, bound the same reference to another host, and the attach path returned the old value. An administrator could read out a write-only secret this way. Bind the value to the binding (DEC-098).
+- **F-177, Medium.** `put` checks no permission and writes no audit event; the probe wrote as an actor without any right. Add an operation in the administration service with the permission check, the refusal record and `credential-value-set`. It also refuses an empty value, a value over 8 KiB, and any character that a header value may not contain.
+- **F-178, Medium.** The attach read trusts a callable of the caller, and `lambda: True` opens any value. Do the check and the read in one statement, with connector, host and port as arguments. The role `aegis_connector` does not exist in the product. The plan must name the process that uses it, its login, and how fresh installations and upgrades create it, or drop the role with a reason.
+- **Counter.** In the draft, `aegis_app` can set the use counter back to zero. Propose one function to WP-006 that takes the shared lock, checks the limit, adds one use and returns the key ID. `aegis_app` then needs no write right on the counter.
+- **Missing proof.** Show that the value is absent from the database statement log with `log_statement = 'all'` and parameter logging on.
+- The plan revision is accepted for its scope split and outcome words. Section 3c must name the credential store separately from the egress proxy, because the store does not wait for the proxy decision. The migration is irreversible, like `identity.0006`. The manifest lists migrations, not packages.
 
 ### COORD-20261226-PO-055 — WP-008 drafts need corrections before the slot
 
