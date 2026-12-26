@@ -43,7 +43,7 @@ def test_a_killed_worker_is_recovered_without_a_manual_reconcile(
         check()
         return {"by": "survivor"}
 
-    survivor = Worker(connect(), {"slow": quick}, lease_s=2, reconcile_every_s=0.2)
+    survivor = Worker(connect, {"slow": quick}, lease_s=2, reconcile_every_s=0.2)
     stop = threading.Event()
     thread = threading.Thread(target=survivor.run, args=(stop,), kwargs={"idle_s": 0.05})
     thread.start()

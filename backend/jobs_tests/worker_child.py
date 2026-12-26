@@ -26,7 +26,9 @@ def main() -> None:
     conn = psycopg.connect(
         os.environ["AEGIS_JOBS_TEST_DSN"], autocommit=True, options=f"-c search_path={schema}"
     )
-    Worker(conn, {"slow": _slow}, lease_s=2).run(__import__("threading").Event(), idle_s=0.05)
+    Worker(lambda: conn, {"slow": _slow}, lease_s=2).run(
+        __import__("threading").Event(), idle_s=0.05
+    )
 
 
 if __name__ == "__main__":

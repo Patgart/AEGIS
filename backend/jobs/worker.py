@@ -2,11 +2,15 @@
 """Worker loop (WP-015 model): one claim per free slot, renewal before every step, fenced commit.
 
 The loop runs the reconciler on an interval, so an expired lease is returned without any manual
-call (F-146). It reconnects after a lost database connection and survives handler failures and
-refused commits (F-148). A handler receives its payload and a checkpoint; the checkpoint renews
-the lease and is the stop check, so it must be called before each step of work. A handler must
-tolerate a repeated start: after a lost lease the same job can run again on another worker
-(ADR-035). Errors are stored as closed codes only (F-149).
+call (F-146). It needs a connection factory and reopens the connection after a lost connection
+(F-148, F-151). A handler receives its payload and a checkpoint; the checkpoint renews the lease
+and is the stop check, so it must be called before each step of work. A handler must tolerate a
+repeated start: after a lost lease the same job can run again on another worker (ADR-035).
+
+Failure causes are kept apart (F-151). An exception raised by a handler, including a database
+error inside the handler, fails only that job, with a closed code, and the loop keeps its
+connection. A connection error on the runner's own statements propagates to the loop, which
+reconnects. Only the exception class and the job id are logged, never the text.
 """
 
 from __future__ import annotations
@@ -24,6 +28,7 @@ import psycopg
 from jobs import store
 
 Handler = Callable[[Mapping[str, Any], Callable[[], None]], Mapping[str, Any]]
+ConnectionFactory = Callable[[], psycopg.Connection[Any]]
 log = logging.getLogger("jobs.worker")
 
 
@@ -33,25 +38,23 @@ class PermanentError(Exception):
 
 @dataclass
 class Outcome:
-    status: str  # succeeded, queued, failed, cancelled, lease-lost, idle, reconnecting
+    status: str  # succeeded, queued, failed, cancelled, lease-lost, idle
     detail: dict[str, int] = field(default_factory=dict)
 
 
 class Worker:
     def __init__(
         self,
-        connect: psycopg.Connection[Any] | Callable[[], psycopg.Connection[Any]],
+        connect: ConnectionFactory,
         handlers: Mapping[str, Handler],
         *,
         lease_s: int = 10,
         max_running: int = 2,
         reconcile_every_s: float = 2.0,
     ) -> None:
-        if isinstance(connect, psycopg.Connection):
-            held = connect
-            self._connect: Callable[[], psycopg.Connection[Any]] = lambda: held
-        else:
-            self._connect = connect
+        if not callable(connect):
+            raise TypeError("Worker needs a connection factory, not a connection (F-151)")
+        self._connect = connect
         self._conn: psycopg.Connection[Any] | None = None
         self._handlers = dict(handlers)
         self._lease_s = lease_s
@@ -88,19 +91,31 @@ class Worker:
 
         try:
             checkpoint()
+        except store.StoppedError:
+            return self._safe_finish_cancelled(job)
+        except store.LeaseLostError:
+            return Outcome("lease-lost")
+
+        try:
             result = handler(job.payload, checkpoint)
-            store.commit(self.conn, job.id, job.token, result)
-            return Outcome("succeeded")
         except store.StoppedError:
             return self._safe_finish_cancelled(job)
         except store.LeaseLostError:
             return Outcome("lease-lost")
         except PermanentError:
+            log.warning("job %s failed permanently (%s)", job.id, PermanentError.__name__)
             return self._safe_fail(job, "permanent", permanent=True)
-        except psycopg.OperationalError:
-            raise
-        except Exception:
+        except Exception as exc:  # the handler's own failure, any class (F-151)
+            log.warning("job %s handler raised %s", job.id, type(exc).__name__)
             return self._safe_fail(job, "retryable")
+
+        try:
+            store.commit(self.conn, job.id, job.token, result)
+        except store.StoppedError:
+            return self._safe_finish_cancelled(job)
+        except store.LeaseLostError:
+            return Outcome("lease-lost")
+        return Outcome("succeeded")
 
     def _safe_fail(self, job: store.Claim, code: str, *, permanent: bool = False) -> Outcome:
         try:
@@ -125,7 +140,7 @@ class Worker:
                     self.reconcile_once()
                 outcome = self.run_once()
             except psycopg.OperationalError:
-                log.warning("database connection lost; reconnecting")
+                log.warning("runner connection lost; reconnecting")
                 self._drop_connection()
                 stop.wait(0.5)
                 continue
