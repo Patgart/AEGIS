@@ -311,7 +311,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store. |
+| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store under PO-052 and DEC-097. |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration authorised in the listed shared files. DEC-096 fixes the action list. |
 | COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 on a green run. Prepare migration and service drafts, wait for the slot. |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-157 to F-159 closed. F-169 and F-170 Medium, F-171 Low. |
@@ -322,6 +322,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-052 — Credential sealing approved for isolated work
+
+PO → DEV · Answers the WP-007 question of 16:34Z · Decision in DEC-097. WP-007 may build the encrypted credential store in isolation now. WP-006 keeps the integration slot and does not have to write this code.
+
+- **Deliver:** the sealing library, the credential table, `put` and the host's attach path, on disposable PostgreSQL 18 with keys generated in the test run. No key in the repository, no installer step, no product setting, no real provider.
+- **Prove:** a value moved to another reference, purpose or key ID fails to open. A changed nonce, header or ciphertext fails with one closed error. A missing key fails closed. Concurrent writes and a key switch follow the lock rule of ADR-036. The use counter is written in the same transaction, and a write at the hard limit is refused. A rolled-back write leaves no value. No value or key appears in logs, audit events, errors, results, `repr` or the database statement log. `aegis_app` cannot read a value through the administration service.
 
 ### COORD-20261226-PO-051 — Condition for the revision 6 lock met
 

@@ -207,6 +207,15 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-097 — Sealing of integration credentials (2026-12-26)
+
+- **Decision (PO, under DEC-031, DEC-092 and the accepted ADR-036 D3 to D6):** integration credentials are sealed with AES-256-GCM from the `cryptography` package that is already pinned and shipped for the identity key ring (K1, DEC-029). This adds no dependency and no new algorithm. The code is written for isolated work only. Activation needs its integration review.
+- **Rules:** a 32-byte key from the separate data ring, a random 96-bit nonce per value, and the key ID in the header. The associated data is `aegis/data/<purpose>/v1|<owner>|<key id>`, where the owner is the full credential reference. A key is never chosen by trial. The active key comes from `data_key_state` under the shared lock, and the use counter is written in the same transaction with the limits of ADR-036.
+- **Interface:** `put(reference, value)` replaces a value and never returns one. There is no general `get`. Only the host's attach path may open a value, after `may_attach` has confirmed connector, destination and binding, and it passes the value straight into the fixed request header. Administration can see that a value exists, its age and its key ID.
+- **Place:** one library of its own that imports neither identity code nor connector code, so that report data can use it later. WP-007 writes it, WP-006 reviews it against ADR-036, and the PO accepts it.
+- **Alternatives:** reuse of the identity ring (refused in ADR-036, because a reset of identity would destroy credentials), encryption inside PostgreSQL (keys would reach the server and its logs), or an external key service (not an approved dependency).
+- **Limit:** this protects a stolen database or dump. It does not protect against a compromised application process, which holds the key ring.
+
 ### DEC-095 — WP-004 acceptance, revision 6 lock and integration order (2026-12-26)
 
 - **Status:** decided by the PO at `5cbc557c033020fdc6c4646f1652ef9d158c034d0ef64773839824f4c2f59006`, under DEC-079 and DEC-085. Evidence and limits are in [PO-036](AGENT_COORDINATION.md#coord-20261226-po-036--wp-004-accepted-revision-6-lock).
