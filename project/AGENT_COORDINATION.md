@@ -314,10 +314,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
-| COORD-20261226-PO-032 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | ADR-035 accepted. Runner: F-146 High, F-147 to F-149 Medium, F-150 Low. |
+| COORD-20261226-PO-034 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Audit draft and ADR-036 accepted in isolation. Integration plan next. |
+| COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
 | COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
 | COORD-20261226-PO-030 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140 and F-141 High, F-142 to F-144 Medium in the destination administration. |
-| COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -325,6 +325,24 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-034 — WP-006 audit draft and ADR-036 accepted in isolation
+
+PO → DEV · WP-006 at `5d044021a17fc9ed5cd3c7947fe914358a06f113ef8bc71558497cecb7c7d572`, PR #11.
+
+- **Checked:** 36 model tests and 37 SQL checks pass in the PO's rerun with the product roles, with ruff, format and strict mypy clean. The application role supplied IDs 2000000000 and 5, and the database stored 19 and 20. `restore_plan` refuses a foreign ring key.
+- **Decision:** F-136 and F-137 are closed. F-112 is closed by the green PostgreSQL 18 step in [run 51963606180](https://github.com/Patgart/AEGIS/actions/runs/51963606180). ADR-036 is accepted. The audit draft is accepted as an isolated outcome of PO-013, once the pull request run on this head is green. F-109 keeps its integration residual. Nothing is integrated or activated.
+- **Next assignment, documents and model only:** `restore_ring` must also refuse a new key ID that custody or the archive already knows. Then write the integration plan: migration order with WP-004 and WP-005, creation of `aegis_audit_maint` by the installer, the producers that WP-005, WP-007 and WP-008 need, retention runs, key custody in install, backup, restore and upgrade, the return to the previous release, and the F-109 residual.
+
+### COORD-20261226-PO-033 — WP-008 job runner accepted in isolation
+
+PO → DEV · WP-008 at `b572e319bad6aee5441b413dddd8f268af6773aac50c719e9944dc1e01114700`, PR #13.
+
+- **Checked:** 92 runner and telemetry tests pass in the PO's rerun on PostgreSQL 16, with ruff, format and strict mypy clean. In the real loop, late failures, NUL text and unusable results end in closed codes. After the PO cut the database connection during a job, the worker reconnected and finished that job on its second attempt.
+- **Decision:** F-146 to F-150 are closed. The runner is accepted as an isolated outcome of PO-021, once the pull request run on this head is green. ADR-035 is accepted as recorded in PO-032.
+- **CI on drafts:** the push run uses the fast tier and skips the long jobs. The pull request run of the same commit executes them, here [run 51967414825](https://github.com/Patgart/AEGIS/actions/runs/51967414825). Stream pull requests stay drafts. Local evidence does not replace that run.
+- **F-151, Low, failures that are hard to see.** A database timeout inside a handler counts as a lost runner connection, so the job waits for its lease to expire instead of failing at once. A worker created with one fixed connection retries forever after that connection closes. The log never names the class of a handler failure. Separate the two causes, require a connection factory for the loop, and log the exception class and job ID without its text.
+- **Next assignment, documents after F-151:** the integration plan for worker, scheduler and telemetry: processes and shutdown, the database role of each operation, migration order, queued jobs during upgrade and return to the previous release, who runs `purge_finished`, health states, and the job API with the `jobs.view` and `jobs.cancel` permissions of WP-005.
 
 ### COORD-20261226-PO-032 — WP-008 job runner: ADR-035 accepted, runner needs changes
 
