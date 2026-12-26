@@ -562,6 +562,46 @@ jobs:
       - name: Build and probe
         run: bash docs/architecture/wp-004-evidence/k1-image/run.sh "$RUNNER_TEMP/k1-image"
 
+  wp008-telemetry:
+    # WP-008 telemetry tests (DEC-087 stream step, COORD-20261226-PO-015). Both platforms.
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
+    name: WP-008 telemetry (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv (hash-locked)
+        run: python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Lint and types (telemetry)
+        run: |
+          uv run ruff check telemetry
+          uv run ruff format --check telemetry
+          uv run mypy --strict telemetry/*.py telemetry/tests/*.py
+
+      - name: Tests (telemetry, T-1, T-4, T-5)
+        run: uv run pytest -v telemetry/tests
+
   frontend:
     needs: quality
     if: needs.quality.outputs.tier != 'fast'

@@ -21,6 +21,13 @@ _LABEL = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 _LabelValues = Mapping[str, frozenset[str]]
 
 
+def format_value(value: float) -> str:
+    """Exact sample value: integers without a fraction, other floats in shortest round-trip form."""
+    if float(value).is_integer() and abs(value) < 2**53:
+        return str(int(value))
+    return repr(float(value))
+
+
 def _escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
 
@@ -52,9 +59,9 @@ class _Metric:
                 pairs = ",".join(
                     f'{label}="{_escape(v)}"' for label, v in zip(label_names, values, strict=True)
                 )
-                lines.append(f"{self.name}{{{pairs}}} {value:g}")
+                lines.append(f"{self.name}{{{pairs}}} {format_value(value)}")
             else:
-                lines.append(f"{self.name} {value:g}")
+                lines.append(f"{self.name} {format_value(value)}")
         return lines
 
 

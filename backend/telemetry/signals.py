@@ -63,6 +63,9 @@ def storage_reasons(
 ) -> list[str]:
     """Readiness reason codes. Empty when storage is writable and has room."""
     reasons: list[str] = []
+    if signals.database_read_only is None and signals.volume_free_bytes is None:
+        # Nothing could be read: report an unknown state, never an empty (healthy) list.
+        return ["storage_unknown"]
     if signals.database_read_only:
         reasons.append("database_read_only")
     if signals.volume_free_bytes is not None and signals.volume_free_bytes < min_free_bytes:

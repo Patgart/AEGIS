@@ -4,10 +4,10 @@
 import re
 
 import pytest
-from canaries_fixture import CANARIES
 
 from telemetry.metrics import MAX_SERIES_PER_METRIC, OTHER, Registry
 from telemetry.redact import Redactor
+from telemetry.tests.canaries import CANARIES
 
 SAMPLE = re.compile(
     r'^[a-z_][a-z0-9_]*(\{[a-z_][a-z0-9_]*="[^"]*"(,[a-z_][a-z0-9_]*="[^"]*")*\})? [0-9.e+-]+$'
@@ -83,3 +83,11 @@ def test_no_seeded_canary_reaches_the_scrape_when_redacted() -> None:
     text = redact(reg.render())
     for canary in CANARIES:
         assert canary not in text
+
+
+def test_large_integer_values_are_printed_exactly() -> None:
+    reg = Registry()
+    gauge = reg.gauge("aegis_storage_free_bytes", "Free bytes on the data volume.")
+    gauge.set(1234567)
+    gauge.set(1234567)
+    assert "aegis_storage_free_bytes 1234567\n" in reg.render()

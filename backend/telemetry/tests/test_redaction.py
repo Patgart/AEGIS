@@ -5,7 +5,11 @@ import json
 import logging
 from datetime import UTC, datetime
 
-from canaries_fixture import (
+import pytest
+
+from telemetry.diagnostics import ALLOWED_SETTINGS, RequestSample, build_bundle
+from telemetry.redact import REDACTED, RedactingFilter, Redactor
+from telemetry.tests.canaries import (
     CANARY_BODY,
     CANARY_HEADER,
     CANARY_HOST,
@@ -14,9 +18,6 @@ from canaries_fixture import (
     CANARY_SECRET_KEY,
     CANARY_TOKEN,
 )
-
-from telemetry.diagnostics import ALLOWED_SETTINGS, RequestSample, build_bundle
-from telemetry.redact import REDACTED, RedactingFilter, Redactor
 
 
 def test_registered_secret_values_are_removed_anywhere_in_text() -> None:
@@ -33,8 +34,8 @@ def test_credential_shapes_are_removed_without_registration() -> None:
     )
     assert "hunter2" not in redact("dsn=postgres://u:pw@h/x")
     assert redact("password=abc123 user=ok") == f"password={REDACTED} user=ok"
-    assert redact("Authorization: Bearer abc.def-ghi") == f"Authorization: Bearer {REDACTED}"
-    assert redact("Cookie: session=xyz") == f"Cookie: {REDACTED}"
+    assert redact("Authorization: Bearer abc.def-ghi") == f"Authorization: {REDACTED}"
+    assert redact("Cookie: session=xyz; csrftoken=abc") == f"Cookie: {REDACTED}"
 
 
 def test_logging_filter_rewrites_message_and_drops_args() -> None:
@@ -86,6 +87,7 @@ def test_diagnostic_bundle_contains_no_canary_from_any_input(canaries: tuple[str
         requests=requests,
         log_lines=log_lines,
         redactor=Redactor(canaries),
+        known_routes=frozenset({"/api/v1/session", "/api/v1/assets/{id}"}),
         now=datetime(2026, 12, 26, 14, 0, tzinfo=UTC),
     )
     for canary in canaries:
@@ -114,5 +116,52 @@ def test_bundle_is_clean_even_without_registered_secrets_when_fields_are_allowli
         requests=[],
         log_lines=[],
         redactor=Redactor(),
+        known_routes=frozenset(),
     )
     assert CANARY_SECRET_KEY not in bundle
+
+
+@pytest.mark.parametrize(
+    ("text", "leaked"),
+    [
+        ('{"password": "hunter-json"}', "hunter-json"),
+        ("{'api_key': 'key-single-quoted'}", "key-single-quoted"),
+        ("db_password=dbpass-kv", "dbpass-kv"),
+        ("AEGIS_SECRET_KEY=setting-kv-value", "setting-kv-value"),
+        ("csrftoken=csrf-cookie-value", "csrf-cookie-value"),
+        ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+        ("Cookie: a=one; b=two-cookie", "two-cookie"),
+        (
+            "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\n-----END PRIVATE KEY-----",
+            "MIIEvQIBADANBgkqhkiG9w0B",
+        ),
+    ],
+)
+def test_quoted_header_and_key_shapes_are_redacted(text: str, leaked: str) -> None:
+    out = Redactor()(text)
+    assert leaked not in out
+    assert REDACTED in out or "private key" in out
+
+
+def test_exception_text_and_extra_fields_are_redacted() -> None:
+    lines: list[str] = []
+
+    class Capture(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            lines.append(self.format(record))
+            lines.append(repr(record.__dict__.get("dsn_hint")))
+
+    logger = logging.getLogger("telemetry.test.exc")
+    logger.setLevel(logging.INFO)
+    capture = Capture()
+    capture.addFilter(RedactingFilter(Redactor([CANARY_PASSWORD])))
+    logger.addHandler(capture)
+    try:
+        raise RuntimeError(f"connect failed password={CANARY_PASSWORD}")
+    except RuntimeError:
+        logger.exception("query failed", extra={"dsn_hint": f"postgres://u:{CANARY_PASSWORD}@h/x"})
+    finally:
+        logger.removeHandler(capture)
+    joined = "\n".join(lines)
+    assert joined and CANARY_PASSWORD not in joined
+    assert "Traceback" not in joined or "RuntimeError" in joined

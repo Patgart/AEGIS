@@ -3,6 +3,7 @@
 
 import errno
 import types
+from collections.abc import Callable
 
 import pytest
 
@@ -13,7 +14,7 @@ def _usage(free: int, total: int = 10 * 1024**3) -> types.SimpleNamespace:
     return types.SimpleNamespace(free=free, total=total)
 
 
-def _query(read_only: str = "off", size: int = 1000) -> object:
+def _query(read_only: str = "off", size: int = 1000) -> Callable[[str], object]:
     def run(sql: str) -> object:
         if sql == "SHOW transaction_read_only":
             return read_only
@@ -78,3 +79,14 @@ class SqlstateError(Exception):
 )
 def test_write_failures_map_to_fixed_reason_codes(exc: BaseException, reason: str | None) -> None:
     assert write_failure_reason(exc) == reason
+
+
+def test_no_readable_signal_reports_unknown_not_healthy() -> None:
+    def broken(_sql: str) -> object:
+        raise RuntimeError("down")
+
+    def gone(_p: str) -> object:
+        raise FileNotFoundError("/data")
+
+    signals = collect(broken, "/data", disk_usage=gone)
+    assert storage_reasons(signals) == ["storage_unknown"]

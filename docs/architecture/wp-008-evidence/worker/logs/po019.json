@@ -1,0 +1,64 @@
+{
+  "beat": {
+    "interval_s": 2,
+    "note": "Beat does not backfill missed ticks and has no leader election: two instances enqueue twice.",
+    "one_scheduler_runs_in_15s": 7,
+    "runs_while_no_scheduler_running_10s": 0,
+    "two_schedulers_runs_in_15s": 14
+  },
+  "pg_bounded": {
+    "accepted": 1000,
+    "attempts": 3000,
+    "limit": 1000,
+    "queued_final": 1000,
+    "refused": 2000
+  },
+  "pg_competing": {
+    "completed": true,
+    "done_rows": 300,
+    "jobs": 300,
+    "jobs_without_exactly_one_commit": 0,
+    "max_attempts": 1,
+    "runners": 2,
+    "seconds": 1.11
+  },
+  "pg_lease_matrix": {
+    "no_renew_fence": {
+      "attempts": 5,
+      "committed_done_markers": 0,
+      "fence": true,
+      "fenced_stale_commits": 1,
+      "job_s": 6,
+      "lease_s": 2,
+      "renew": false,
+      "side_effect_starts": 5
+    },
+    "no_renew_no_fence": {
+      "attempts": 2,
+      "committed_done_markers": 2,
+      "fence": false,
+      "fenced_stale_commits": 0,
+      "job_s": 6,
+      "lease_s": 2,
+      "renew": false,
+      "side_effect_starts": 2
+    },
+    "renew_fence": {
+      "attempts": 1,
+      "committed_done_markers": 1,
+      "fence": true,
+      "fenced_stale_commits": 0,
+      "job_s": 6,
+      "lease_s": 2,
+      "renew": true,
+      "side_effect_starts": 1
+    }
+  },
+  "pg_outage": {
+    "enqueue_error_during_outage": "OperationalError",
+    "enqueue_seconds_during_outage": 0.0,
+    "processed_after_restart": true,
+    "processed_before_outage": true,
+    "rows_not_done_at_end": 0
+  }
+}

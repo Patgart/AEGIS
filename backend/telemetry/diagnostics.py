@@ -19,6 +19,7 @@ from telemetry.redact import Redactor
 
 BUNDLE_SCHEMA = "aegis-diagnostics/1"
 ALLOWED_SETTINGS = frozenset({"product_version", "migration_state", "worker_mode"})
+HTTP_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 
 
 @dataclass(frozen=True)
@@ -42,13 +43,18 @@ def build_bundle(
     requests: Sequence[RequestSample],
     log_lines: Sequence[str],
     redactor: Redactor,
+    known_routes: frozenset[str],
     now: datetime | None = None,
 ) -> str:
     stamp = (now or datetime.now(UTC)).replace(microsecond=0).isoformat()
     counts: dict[str, int] = {}
     for sample in requests:
-        key = f"{sample.method} {sample.route_template} {_status_class(sample.status)}"
-        counts[redactor(key)] = counts.get(redactor(key), 0) + 1
+        # Only templates from the caller's route table and standard methods are kept. A concrete
+        # URL, a query string or an unknown method is reported as a fixed placeholder.
+        route = sample.route_template if sample.route_template in known_routes else "unknown_route"
+        method = sample.method if sample.method in HTTP_METHODS else "OTHER"
+        key = redactor(f"{method} {route} {_status_class(sample.status)}")
+        counts[key] = counts.get(key, 0) + 1
     bundle = {
         "schema": BUNDLE_SCHEMA,
         "generated_at": stamp,

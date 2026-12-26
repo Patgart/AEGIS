@@ -1,0 +1,2 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+pg_outage {"processed_before_outage": true, "enqueue_error_during_outage": "OperationalError", "enqueue_seconds_during_outage": 0.0, "processed_after_restart": true, "rows_not_done_at_end": 0}

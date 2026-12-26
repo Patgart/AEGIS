@@ -39,6 +39,12 @@ def _mark(marker_dir: str, name: str, line: str) -> None:
         fh.write(line + "\n")
 
 
+BEAT_MARKER = os.environ.get("WP008_BEAT_MARKER", "/tmp")
+app.conf.beat_schedule = {
+    "tick": {"task": "wp008.noop", "schedule": 2.0, "args": ("beat-tick", BEAT_MARKER)},
+}
+
+
 @app.task(name="wp008.slow", max_retries=0)
 def slow(job_id: str, seconds: float, marker_dir: str) -> str:
     _mark(marker_dir, f"{job_id}.attempts", f"start pid={os.getpid()} t={time.time():.3f}")

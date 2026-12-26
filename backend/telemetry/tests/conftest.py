@@ -2,7 +2,8 @@
 """Pytest fixtures for the WP-008 telemetry tests."""
 
 import pytest
-from canaries_fixture import CANARIES
+
+from telemetry.tests.canaries import CANARIES
 
 
 @pytest.fixture
