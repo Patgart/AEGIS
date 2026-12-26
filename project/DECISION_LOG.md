@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-094 — WP-005 integration decisions (2026-12-26)
+
+- **Status:** decided by the PO on the WP-005 documents at `911976026286bc66f4bbae879b682c0a09198b9b226e879752bcea9300d8d9e9`. The API fragment is not approved yet. No integration or activation follows.
+- **Approved as recommended:** D1 binding-set lock, D2 narrowing to no permission, D3 organisation scope for ungrouped domains, D4 final states in the database, D6 the second factor stays in the WP-004 session layer, D8 the WP-006 audit store in the same transaction, D10 SHA-256 digests, because tokens carry 256 random bits, D11 matrix rows before closure.
+- **D5 amended:** use the `Problem` schema of the product contract with `code`. An identifier outside the editor's scope and an unknown one get the same 404, so that answers do not reveal which groups or accounts exist.
+- **D7 amended:** no additional logins. The product's `aegis_app` and `aegis_migrator` take the parts of `authz_app` and `authz_migration`. The runtime role never owns the tables. The host repair keeps its separate path from ADR-018.
+- **D9 amended:** measure on the CI runner with recorded plans and data size at integration. The reference host for the release claim belongs to WP-010.
+
 ### DEC-093 — Connector credentials and destination administration (2026-12-26)
 
 - **Status:** decided by the PO on the WP-007 design documents at `2de6b30e9125583a2dfce5e0376fb7d98feb6789e70f8aafd2000e05b07fc8f5`. Design direction only. No integration, credential storage or encryption code is approved.

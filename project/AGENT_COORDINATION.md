@@ -310,14 +310,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-016 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | F-109 to F-113 and DEC-088. |
-| COORD-20261226-PO-018 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-118 to F-122 and DEC-089. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
-| COORD-20261226-PO-024 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-127 closed. Two Low items, then the contract proposal and integration plan. |
+| COORD-20261226-PO-028 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | Core accepted in isolation. DEC-094. F-139 Medium, then the API fragment and integration plan. |
 | COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
 | COORD-20261226-PO-027 | Assignment | PO → DEV | WP-007, WP-008 / v0.1 | P0 | Open | DEC-093. WP-007 builds isolated destination administration. WP-008 finishes F-123, F-126 and F-132. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
@@ -327,6 +326,23 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-028 — WP-005 core accepted in isolation, integration documents reviewed
+
+PO → DEV · WP-005 at `911976026286bc66f4bbae879b682c0a09198b9b226e879752bcea9300d8d9e9`, PR #10.
+
+- **Checked:** [run 51961954903](https://github.com/Patgart/AEGIS/actions/runs/51961954903) is green on 32e887a with the WP-005 steps on PostgreSQL 18. The later code change is two lines and its tests. The PO's rerun of the new head gives 84 passed on PostgreSQL 16, with ruff, format and strict mypy clean.
+- **Decision:** F-122 closes for the store layer, F-133 closes. The permission core is accepted as an isolated outcome of PO-012. The CI run on the new head must still finish green. WP-005 itself is not accepted: 98 matrix rows need the HTTP, UI, export and job layers. The recommendations D1 to D11 are decided in DEC-094.
+- **F-139, Medium, lost tokens.** The store and the fragment revoke a token only by its value. An administrator who no longer has the value cannot revoke that token without deactivating the account. Add revocation by token ID and a list that shows ID, prefix, creation, expiry and state, never the value or digest.
+- **API fragment, Changes Requested:**
+  1. No read operations exist for roles, bindings, groups, service accounts and tokens, although every change needs an ID.
+  2. Group creation (VAL-24, VAL-25) is mapped to a membership operation. Add group creation, and state whether roles and groups can be deleted.
+  3. `RoleWrite` requires one permission, but VAL-17 accepts none.
+  4. A 409 is declared without a version or precondition that could cause it.
+  5. 401, 403 and 404 are named in the text but not declared. The refusal for a missing fresh second factor is absent, and so is the CSRF requirement for sessions.
+  6. State that a service-account token cannot call administrative changes.
+- **Integration plan, Changes Requested.** Three points from PO-024 are missing: how the SQL draft becomes Django migrations and in which order with WP-006, which existing endpoints need which permission, and the upgrade of an installation that already has one administrator. That account must receive the administrator binding exactly once and with audit, otherwise the upgrade locks everyone out. Describe the interrupted upgrade and the return to the previous release as well.
+- **Next:** F-139 in the store first, then both documents in one handoff.
 
 ### COORD-20261226-PO-027 — WP-007 design decisions and WP-008 recheck
 
