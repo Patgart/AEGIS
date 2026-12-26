@@ -466,5 +466,5 @@ try {
   await browser.close();
 }
 const failed = results.filter((r) => !r.ok);
-console.log(`${results.length - failed.length}/${results.length} browser identity UI checks passed (${phase})`);
+console.log(`[${phase}] ${results.length - failed.length}/${results.length} identity interface browser checks passed`);
 process.exit(failed.length ? 1 : 0);
