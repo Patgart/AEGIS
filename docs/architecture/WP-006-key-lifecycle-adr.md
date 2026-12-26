@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO decision**, revision 3 (DEV, 2026-12-26, stream WP-006, DEV-601; revision 2 DEV-603; revision 3 answers PO-020 on DEC-088). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
+| Status | **Draft for PO decision**, revision 4 (DEV, 2026-12-26, stream WP-006, DEV-601; revision 2 DEV-603; revision 3 PO-020; revision 4 applies the four amendments of DEC-092, approved in direction as ADR-036 at `48c7143`). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
 | Decision reference | DEC-031 (Encryption key bootstrap, rotation and recovery; WP-006; PO) |
 | Assignment | COORD-20261226-PO-013, outcome 2 (decision request first, then outcome 1) |
 | Base | `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted) |
@@ -98,6 +98,17 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 | D6 retired key retention | Kept while a retained backup references it; removal is separate and audited (above). |
 | D7 confirmed, audited reset | Explicit host command with typed confirmation and audit events (above). |
 | Offline model | `backend/audit/datakeys.py`; the restore and counts rules are not yet in the model and are the next change. |
+
+## 4b. ADR-036 amendments (DEC-092, revision 4)
+
+Approved in direction by the PO as ADR-036 with these four amendments. They supersede the matching text above.
+
+1. **One source for the active key (D3, D6).** The database row `data_key_state` decides which key is active. The `active` file is removed, or kept only as a checked copy that never decides: a mismatch refuses writes and never switches the key.
+2. **Lock (D6).** Every encrypting transaction holds a shared lock on that row until it commits. The switch takes the exclusive lock, so no write made with the old key can commit after `verified`.
+3. **Restore with retired keys (D8).** A dump whose key is only in the retired archive is restorable: the restore first returns the needed archived keys to the ring for decryption only, each checked against the custody record. It then compares the ID sets and creates a new active key. Retired keys are kept for this case (D6).
+4. **Named writers of key events (D6, D7).** `key-rotated` and `data-key-reset` are written by the installer's host role only. The application role may not write them (binding in the draft migration).
+
+Model additions in revision 4 (`backend/audit/datakeys.py`, 35 tests): the switch with a late writer, restore from the retired archive, and an interrupted reset that stays pending until the confirmed command is repeated. Restored usage counts after a restore are not yet modelled; that is the next change.
 
 ## 5. Open questions for the PO
 

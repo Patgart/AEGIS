@@ -119,5 +119,87 @@ class RestoreTests(unittest.TestCase):
         self.assertFalse(restore_decision({"a"}, {"a", "x"}, {"a"}))  # unlisted key in ring
 
 
+class Amendment36Tests(unittest.TestCase):
+    """ADR-036 amendments (DEC-092): active key source, lock, archived restore, reset."""
+
+    def test_database_row_decides_and_file_copy_never_switches(self) -> None:
+        from audit.datakeys import ActiveRow, checked_file_matches
+
+        row = ActiveRow(active="new1")
+        self.assertTrue(checked_file_matches(row, None))
+        self.assertFalse(
+            checked_file_matches(row, "old1")
+        )  # a stale file refuses, it does not switch
+        self.assertEqual(row.active, "new1")
+
+    def test_switch_waits_for_open_writers(self) -> None:
+        from audit.datakeys import ActiveRow
+
+        row = ActiveRow(active="old1")
+        key, _ = row.begin_write()
+        self.assertEqual(key, "old1")
+        with self.assertRaises(RefusedError):
+            row.switch("new1")  # late writer still holds the lock
+        row.end_write()
+        row.switch("new1")
+        self.assertEqual(row.epoch, 1)
+
+    def test_writer_after_switch_uses_new_key(self) -> None:
+        from audit.datakeys import ActiveRow
+
+        row = ActiveRow(active="old1")
+        row.begin_write()
+        row.end_write()
+        row.switch("new1")
+        key, epoch = row.begin_write()
+        self.assertEqual((key, epoch), ("new1", 1))  # no commit can use the old key after verified
+
+    def test_restore_returns_only_custody_listed_archived_keys(self) -> None:
+        from audit.datakeys import restore_plan
+
+        returned, ok = restore_plan({"a", "old"}, {"a"}, {"old"}, {"a", "old"})
+        self.assertEqual((returned, ok), ({"old"}, True))
+        returned, ok = restore_plan({"a", "old"}, {"a"}, {"old"}, {"a"})  # old not in custody
+        self.assertFalse(ok)
+        returned, ok = restore_plan({"a", "gone"}, {"a"}, set(), {"a"})  # needed key nowhere
+        self.assertFalse(ok)
+
+    def test_reset_needs_matching_confirmation_and_no_worker(self) -> None:
+        from audit.datakeys import ResetState, confirmed_reset
+
+        state = ResetState(keys={"a": "active"})
+        with self.assertRaises(RefusedError):
+            confirmed_reset(
+                state, typed_installation="x", installation="i", typed_rows=3, rows=3, in_use=False
+            )
+        with self.assertRaises(RefusedError):
+            confirmed_reset(
+                state, typed_installation="i", installation="i", typed_rows=2, rows=3, in_use=False
+            )
+        with self.assertRaises(RefusedError):
+            confirmed_reset(
+                state, typed_installation="i", installation="i", typed_rows=3, rows=3, in_use=True
+            )
+        self.assertEqual(state.keys, {"a": "active"})
+
+    def test_interrupted_reset_stays_pending_until_repeated(self) -> None:
+        from audit.datakeys import ResetState, confirmed_reset, resume_reset
+
+        state = ResetState(keys={"a": "active"})
+        with self.assertRaises(RuntimeError):
+            confirmed_reset(
+                state,
+                typed_installation="i",
+                installation="i",
+                typed_rows=3,
+                rows=3,
+                in_use=False,
+                interrupt_after_mark=True,
+            )
+        self.assertTrue(state.pending)
+        with self.assertRaises(RefusedError):
+            resume_reset(state)  # no automatic resume
+
+
 if __name__ == "__main__":
     unittest.main()

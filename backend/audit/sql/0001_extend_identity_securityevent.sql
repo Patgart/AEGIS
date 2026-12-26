@@ -1,10 +1,8 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- WP-006 DRAFT migration (DEC-030 P4: additive change to the real identity_securityevent). Isolated:
--- not part of any product migration; proven on a database migrated by the real Django migrations
--- (docs/architecture/wp-006-evidence/audit-sql-proof). For PO review (F-130).
---
--- The table is found by name, so the same file works in public (tests) and in the product schema
--- (aegis, deploy/bundle/db-init). Functions get the table's schema in their fixed search_path.
+-- not part of any product migration. Run by aegis_migrator after the installer has created the roles
+-- (deploy/bundle/db-init creates aegis_migrator and aegis_app; the installer must create
+-- aegis_audit_maint, F-135). Proven in docs/architecture/wp-006-evidence/audit-sql-proof (PO-023).
 DO $mig$
 DECLARE
     s text;
@@ -15,14 +13,16 @@ BEGIN
     IF s IS NULL THEN
         RAISE EXCEPTION 'identity_securityevent is not migrated yet';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aegis_audit_maint') THEN
+        RAISE EXCEPTION 'role aegis_audit_maint must be created by the installer (F-135)';
+    END IF;
 
-    -- Additive: the actor kind. Legacy writers do not set it; the guard derives it from `actor`.
     EXECUTE format('ALTER TABLE %I.identity_securityevent ADD COLUMN IF NOT EXISTS actor_kind text', s);
     EXECUTE format($c$ALTER TABLE %I.identity_securityevent DROP CONSTRAINT IF EXISTS audit_actor_kind_known$c$, s);
     EXECUTE format($c$ALTER TABLE %I.identity_securityevent ADD CONSTRAINT audit_actor_kind_known
         CHECK (actor_kind IS NULL OR actor_kind IN ('user','service_account','host','anonymous','system'))$c$, s);
 
-    -- Action and outcome: the product's constraint plus the WP-006 actions. Outcome uses the product's word.
+    -- Action list: the product's list plus the WP-006 actions. Outcome words are unchanged.
     EXECUTE format($c$ALTER TABLE %I.identity_securityevent DROP CONSTRAINT IF EXISTS identity_event_action_bounded$c$, s);
     EXECUTE format($c$ALTER TABLE %I.identity_securityevent ADD CONSTRAINT identity_event_action_bounded
         CHECK (action IN ('enrolment-token-issued','enrolment-issue-refused','enrolment-completed',
@@ -34,41 +34,61 @@ BEGIN
         'token-issued','token-revoked','identity-availability-changed','key-rotated',
         'audit-retention-applied','audit-exported'))$c$, s);
 
-    -- Application role: append and read only.
-    EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON %I.identity_securityevent FROM aegis_app', s);
+    -- Grants (G3). Product defaults give aegis_app UPDATE and DELETE; they are revoked here.
+    EXECUTE format('REVOKE ALL ON %I.identity_securityevent FROM aegis_app', s);
     EXECUTE format('GRANT SELECT, INSERT ON %I.identity_securityevent TO aegis_app', s);
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aegis_audit_maint') THEN
-        CREATE ROLE aegis_audit_maint NOLOGIN;
-    END IF;
+    EXECUTE format('GRANT USAGE ON SCHEMA %I TO aegis_audit_maint', s);
 
-    -- Guard (F-109). Derives the actor kind for legacy writers. For aegis_app: the time is the database
-    -- clock, host and system actors are refused except the two setup/reset writers the product uses today,
-    -- and the maintenance-only actions are refused.
+    -- Kind of an actor, derived from the actor text. Writers cannot choose it (F-109).
+    EXECUTE format($f$
+        CREATE OR REPLACE FUNCTION %1$I.audit_actor_kind(a text) RETURNS text
+        LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+        SELECT CASE
+            WHEN a = 'anonymous' THEN 'anonymous'
+            WHEN a = 'host' THEN 'host'
+            WHEN a = 'retention' THEN 'system'
+            WHEN a ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN 'user'
+            ELSE NULL END
+        $$$f$, s);
+
+    -- Binding of each action to the kinds that may write it (F-109, F-134). Pairs are the product's
+    -- writers today, plus the WP-006 actions. Host pairs are the product's host-command writers; the
+    -- application role runs them too until a separate writer role exists (open, PO-023 item 4).
+    EXECUTE format($f$
+        CREATE OR REPLACE FUNCTION %1$I.audit_kind_allowed(a text, k text) RETURNS boolean
+        LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+        SELECT CASE
+            WHEN k = 'anonymous' THEN a IN ('sign-in-failed','sign-in-failure-streak',
+                'enrolment-completion-refused','enrolment-completion-failed')
+            WHEN k = 'host' THEN a IN ('enrolment-token-issued','enrolment-issue-refused',
+                'host-recovery-completed','host-recovery-aborted','keyring-reset-completed',
+                'keyring-reset-aborted','key-rotated','identity-availability-changed')
+            WHEN k = 'system' THEN a = 'audit-retention-applied'
+            WHEN k IN ('user','service_account') THEN a IN ('enrolment-completed','sign-in-password-verified',
+                'sign-in-completed','recovery-code-used','totp-enrolled','session-expired','session-revoked',
+                'session-signed-out','role-changed','binding-changed','group-membership-changed',
+                'service-account-changed','token-issued','token-revoked','audit-exported')
+            ELSE false END
+        $$$f$, s);
+
+    -- Guard. The kind is always derived. The pair must be allowed for any role. The application role
+    -- additionally may not write the maintenance and key actions, and its event time is the database clock.
     EXECUTE format($g$
         CREATE OR REPLACE FUNCTION %1$I.audit_event_guard() RETURNS trigger
         LANGUAGE plpgsql SET search_path = pg_catalog, %1$I, pg_temp AS $$
         BEGIN
+            NEW.actor_kind := %1$I.audit_actor_kind(NEW.actor);
             IF NEW.actor_kind IS NULL THEN
-                IF NEW.actor = 'anonymous' THEN NEW.actor_kind := 'anonymous';
-                ELSIF NEW.actor = 'host' THEN NEW.actor_kind := 'host';
-                ELSIF NEW.actor ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
-                    NEW.actor_kind := 'user';
-                ELSE
-                    RAISE EXCEPTION 'audit: unknown actor' USING ERRCODE = 'check_violation';
-                END IF;
+                RAISE EXCEPTION 'audit: unknown actor' USING ERRCODE = 'check_violation';
+            END IF;
+            IF NOT %1$I.audit_kind_allowed(NEW.action, NEW.actor_kind) THEN
+                RAISE EXCEPTION 'audit guard: actor kind %% may not write this action', NEW.actor_kind
+                    USING ERRCODE = 'insufficient_privilege';
             END IF;
             IF current_user = 'aegis_app' THEN
                 NEW.occurred_at := now();
-                IF NEW.action IN ('key-rotated','audit-retention-applied','identity-availability-changed','audit-exported') THEN
+                IF NEW.action IN ('key-rotated','identity-availability-changed','audit-retention-applied','audit-exported') THEN
                     RAISE EXCEPTION 'audit guard: action refused for the application role'
-                        USING ERRCODE = 'insufficient_privilege';
-                END IF;
-                IF NEW.actor_kind = 'system' THEN
-                    RAISE EXCEPTION 'audit guard: system actor refused for the application role'
-                        USING ERRCODE = 'insufficient_privilege';
-                END IF;
-                IF NEW.actor_kind = 'host' AND NEW.action NOT IN ('enrolment-completed','keyring-reset-completed') THEN
-                    RAISE EXCEPTION 'audit guard: host actor refused for this action'
                         USING ERRCODE = 'insufficient_privilege';
                 END IF;
             END IF;
@@ -79,39 +99,33 @@ BEGIN
     EXECUTE format('CREATE TRIGGER audit_event_guard BEFORE INSERT ON %I.identity_securityevent
         FOR EACH ROW EXECUTE FUNCTION %I.audit_event_guard()', s, s);
 
-    -- Retention (F-110). Owned by the migration owner; the maintenance role gets EXECUTE only.
-    -- Derives time and pins in the database: the newest keyring reset is the highest id, not the
-    -- physical order. Refuses nothing from the caller except the open attempt ids.
+    -- Retention. Owned by the migration owner; the maintenance role gets EXECUTE only. Time and pins are
+    -- derived in the database. Reset markers are never deleted (all of them, not only the newest).
     EXECUTE format($r$
         CREATE OR REPLACE FUNCTION %1$I.audit_apply_retention(p_open_refs bigint[] DEFAULT '{}')
         RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, %1$I, pg_temp AS $$
         DECLARE
             v_cutoff timestamptz := now() - interval '90 days';
-            v_reset bigint;
             v_deleted bigint;
             v_pinned bigint;
             v_summary bigint;
         BEGIN
-            SELECT max(id) INTO v_reset FROM %1$I.identity_securityevent
-            WHERE action = 'keyring-reset-completed';
-
             SELECT count(*) INTO v_pinned FROM %1$I.identity_securityevent e
             WHERE e.occurred_at < v_cutoff
-              AND (e.action = 'enrolment-completed' OR e.id = v_reset OR e.id = ANY (p_open_refs));
+              AND (e.action IN ('enrolment-completed','keyring-reset-completed') OR e.id = ANY (p_open_refs));
 
             WITH doomed AS (
                 DELETE FROM %1$I.identity_securityevent e
                 WHERE e.occurred_at < v_cutoff
-                  AND e.action <> 'enrolment-completed'
-                  AND e.id IS DISTINCT FROM v_reset
+                  AND e.action NOT IN ('enrolment-completed','keyring-reset-completed')
                   AND NOT (e.id = ANY (p_open_refs))
                 RETURNING 1
             )
             SELECT count(*) INTO v_deleted FROM doomed;
 
             INSERT INTO %1$I.identity_securityevent
-                (occurred_at, actor, actor_kind, action, outcome, target, request_id)
-            VALUES (now(), 'retention', 'system', 'audit-retention-applied', 'success',
+                (occurred_at, actor, action, outcome, target, request_id)
+            VALUES (now(), 'retention', 'audit-retention-applied', 'success',
                     format('deleted=%%s,pinned=%%s', v_deleted, v_pinned), '')
             RETURNING id INTO v_summary;
 

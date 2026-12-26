@@ -132,3 +132,91 @@ class Journal:
 def restore_decision(dump_ids: set[str], ring_ids: set[str], custody_ids: set[str]) -> bool:
     """Restore proceeds only if the dump's keys are in the ring and the ring matches custody."""
     return dump_ids <= ring_ids and ring_ids == custody_ids
+
+
+# --- ADR-036 amendments (DEC-092, revision 4 of the model) -------------------------------------
+# One source for the active key: the database row decides. The ring file is a checked copy that
+# never decides. Writers hold a shared lock on the row until commit; the switch takes it
+# exclusively.
+
+
+@dataclass
+class ActiveRow:
+    """Model of the one database row `data_key_state` (ADR D6, DEC-092 lock)."""
+
+    active: str
+    epoch: int = 0
+    shared_holders: int = 0
+
+    def begin_write(self) -> tuple[str, int]:
+        """A writing transaction takes the shared lock and reads the active key."""
+        self.shared_holders += 1
+        return self.active, self.epoch
+
+    def end_write(self) -> None:
+        if self.shared_holders <= 0:
+            raise RefusedError("no open writer")
+        self.shared_holders -= 1
+
+    def switch(self, new_key: str) -> None:
+        """The switch takes the exclusive lock: it waits for open writers, then moves the row."""
+        if self.shared_holders:
+            raise RefusedError("switch waits for open writers")
+        self.active = new_key
+        self.epoch += 1
+
+
+def checked_file_matches(row: ActiveRow, file_key: str | None) -> bool:
+    """The ring file never decides; a mismatch is a refusal to write, not a switch."""
+    return file_key is None or file_key == row.active
+
+
+def restore_plan(
+    dump_ids: set[str], ring_ids: set[str], archive_ids: set[str], custody_ids: set[str]
+) -> tuple[set[str], bool]:
+    """Which archived keys to return for decryption only, and whether the restore may proceed.
+
+    A key that the dump needs and the ring lacks is returned from the retired archive only if the
+    custody record lists it. Restore proceeds when every needed key is then available and every
+    custody key is either in the ring or in the archive. A new active key is created afterwards.
+    """
+    missing = dump_ids - ring_ids
+    returned = missing & archive_ids & custody_ids
+    ok = (missing <= returned) and (custody_ids <= (ring_ids | archive_ids))
+    return returned, ok
+
+
+@dataclass
+class ResetState:
+    """Confirmed, audited reset (ADR D7). A reset that is interrupted stays pending."""
+
+    pending: bool = False
+    keys: dict[str, str] = field(default_factory=dict)
+
+
+def confirmed_reset(
+    state: ResetState,
+    *,
+    typed_installation: str,
+    installation: str,
+    typed_rows: int,
+    rows: int,
+    in_use: bool,
+    interrupt_after_mark: bool = False,
+) -> None:
+    if in_use:
+        raise RefusedError("reset refused while a worker uses the ring")
+    if typed_installation != installation or typed_rows != rows:
+        raise RefusedError("reset confirmation does not match")
+    state.pending = True  # recorded before the destructive step
+    if interrupt_after_mark:
+        raise RuntimeError("interrupted")
+    state.keys.clear()
+    state.pending = False
+
+
+def resume_reset(state: ResetState) -> None:
+    """A pending reset is finished only by repeating the confirmed command (no automatic resume)."""
+    if not state.pending:
+        raise RefusedError("no pending reset")
+    raise RefusedError("pending reset: repeat the confirmed command")

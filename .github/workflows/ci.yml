@@ -407,19 +407,12 @@ jobs:
         run: |
           uv run python -I -B -X warn_default_encoding -W error::EncodingWarning ../docs/architecture/wp-006-evidence/check_inventory.py
 
-      - name: WP-006 audit draft SQL proof on the real Django migrations (PostgreSQL 18, disposable)
-        # DEC-030 P4 draft (F-130). Migrates a fresh database with the real migrations, then runs the
-        # draft migration and its proof. The service accepts the local trust connection used above.
+      - name: WP-006 draft audit proof, product-shaped (PostgreSQL 18, disposable, PO-023)
+        # Fresh cluster: db-init-shaped roles and schema aegis (bootstrap.sql), the real migrations as
+        # aegis_migrator, then the draft migration and its checks as aegis_app. Local trust, no secrets.
         run: |
           set -euo pipefail
-          psql "host=127.0.0.1 port=5432 user=postgres dbname=postgres" -X -q -c "CREATE DATABASE wp006_ci"
-          printf '%s' 'ci-only-disposable-password-not-a-secret' > "$RUNNER_TEMP/wp006-db-password"
-          printf '%s' 'ci-only-disposable-secret-key-0123456789abcdefghijklmnopqrstuvwxyz0123' > "$RUNNER_TEMP/wp006-secret-key"
-          export AEGIS_DB_USER=postgres AEGIS_DB_HOST=127.0.0.1 AEGIS_DB_PORT=5432 AEGIS_DB_NAME=wp006_ci
-          export AEGIS_DB_PASSWORD_FILE="$RUNNER_TEMP/wp006-db-password"
-          export AEGIS_SECRET_KEY_FILE="$RUNNER_TEMP/wp006-secret-key"
-          uv run python -B manage.py migrate --noinput
-          ../docs/architecture/wp-006-evidence/audit-sql-proof/run.sh "host=127.0.0.1 port=5432 user=postgres dbname=wp006_ci"
+          PROVE_PYTHON=python uv run --no-sync bash ../docs/architecture/wp-006-evidence/audit-sql-proof/prove.sh 127.0.0.1 5432 wp006_ci
 
       # COORD-20261221-PO-001: WP-004 internal increment I1 (development settings only; the
       # product settings, URLs, manifest and image were unchanged until DEC-085 integrated identity).
