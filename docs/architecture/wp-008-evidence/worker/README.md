@@ -77,3 +77,11 @@ Raw: [logs/po019.json](logs/po019.json), scenario script [po019.py](po019.py), r
 | PostgreSQL stopped during an enqueue, then started | Enqueue refused in under 0.1 s; all rows done after restart | The first runner version exited on connection loss and did not recover. The reconnect loop fixed it |
 
 Not done: Beat scheduling for the PostgreSQL runner (no scheduler built; a single-leader lock with a schedule table would be needed and is not measured), the runner under a database outage with a job in flight, and the same matrix on arm64.
+
+## 6. PO-020 additions (F-126): database outage with a job in flight, and arm64
+
+| Scenario | Result | Meaning |
+|---|---|---|
+| PostgreSQL stopped 1 s after a 6 s job starts, restarted after 8 s (lease 3 s, renewal and fencing on) | Side-effect starts 2, committed completions 1, row attempts 2, reconnects 7, restart to completion 6.0 s | At-least-once execution: the first attempt ran to the end while the database was down, its completion write failed, and the job ran again after the lease expired. Exactly one commit. The first attempt's side effect cannot be undone by the runner, so job handlers must be idempotent |
+
+arm64: this DEV container is amd64 only. The workflow job `wp008-worker-evidence` (ubuntu-24.04 and ubuntu-24.04-arm) runs `run_evidence.py` and `po019.py` against disposable Valkey 8.1 and PostgreSQL 18 containers and uploads `logs/` as artifacts. Its results are the arm64 record; they are not in this file until the run is linked from the PR.

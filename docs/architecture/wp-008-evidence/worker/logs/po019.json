@@ -60,5 +60,18 @@
     "processed_after_restart": true,
     "processed_before_outage": true,
     "rows_not_done_at_end": 0
+  },
+  "pg_outage_inflight": {
+    "committed_done_markers": 1,
+    "completed": true,
+    "job_s": 6,
+    "lease_s": 3,
+    "outage_s": 8,
+    "row_attempts": 2,
+    "row_state": "done",
+    "runner_reconnects": 7,
+    "seconds_restart_to_done": 6.01,
+    "side_effect_starts": 2,
+    "started_before_outage": true
   }
 }

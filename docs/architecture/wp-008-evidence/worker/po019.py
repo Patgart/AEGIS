@@ -207,11 +207,48 @@ def scenario_beat() -> dict[str, Any]:
     }
 
 
+def scenario_pg_outage_inflight() -> dict[str, Any]:
+    """Database stopped while a 6 s job runs (lease 3 s, renewal and fencing on), restarted later."""
+    E._pg_setup()
+    marker = Path(tempfile.mkdtemp(prefix="po019-inflight-"))
+    env = _pg_env(marker, lease=3, renew=True, fence=True)
+    E._pg_enqueue("inflight", "slow", 6)
+    runner = E._spawn(E._pg_runner_cmd(), env, LOGS / "po019-inflight-runner.log")
+    try:
+        started = E._wait(lambda: _lines(marker, "inflight.attempts") >= 1, 60)
+        time.sleep(1)
+        E._run(["docker", "stop", "-t", "1", E.PG_CONTAINER])
+        time.sleep(8)  # longer than the job and the lease: the completion write fails
+        E._run(["docker", "start", E.PG_CONTAINER])
+        E._wait(lambda: E._pg_ping(), 60)
+        t_up = time.time()
+        finished = E._wait(lambda: _lines(marker, "inflight.done") >= 1, 90)
+        t_done = time.time()
+        with E._pg_connect() as c:
+            row = c.execute("SELECT state, attempts FROM wp008_jobs WHERE job_id='inflight'").fetchone()
+    finally:
+        E._kill_group(runner)
+    return {
+        "started_before_outage": started,
+        "lease_s": 3,
+        "job_s": 6,
+        "outage_s": 8,
+        "side_effect_starts": _lines(marker, "inflight.attempts"),
+        "committed_done_markers": _lines(marker, "inflight.done"),
+        "row_state": row[0] if row else None,
+        "row_attempts": row[1] if row else None,
+        "runner_reconnects": _lines(marker, "runner.reconnects"),
+        "seconds_restart_to_done": round(t_done - t_up, 2) if finished else None,
+        "completed": finished,
+    }
+
+
 SCENARIOS = {
     "pg_lease_matrix": scenario_pg_lease_matrix,
     "pg_competing": scenario_pg_competing,
     "pg_bounded": scenario_pg_bounded,
     "pg_outage": scenario_pg_outage,
+    "pg_outage_inflight": scenario_pg_outage_inflight,
     "beat": scenario_beat,
 }
 
