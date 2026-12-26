@@ -235,6 +235,8 @@ def grant_binding(
             refusal = "unknown-principal-kind"
         elif refusal is None and not _principal_exists(cur, kind, principal):
             refusal = "unknown-principal"
+        elif refusal is None and groups and len(set(groups)) != len(groups):
+            refusal = "duplicate-group"
         elif refusal is None and groups and not _groups_exist(cur, groups):
             refusal = "unknown-group"
         elif refusal is None and perms is None:

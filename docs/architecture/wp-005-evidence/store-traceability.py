@@ -47,7 +47,7 @@ MAP = {
     "VAL-13": (FULL, "test_attacks.py::test_val13_admin_cannot_widen_a_service_role_with_a_scoped_non_service_permission", "exact fixture"),
     "VAL-14": (FULL, "test_attacks.py::test_val14_admin_cannot_widen_a_service_role_with_a_global_permission", "exact fixture"),
     "VAL-15": (FULL, "test_attacks.py::test_val15_group_scoped_role_cannot_gain_a_global_permission", "exact fixture"),
-    "VAL-16": (PARTIAL, "test_attacks.py::test_val16_a_group_scoped_editor_cannot_widen_a_role_held_elsewhere", "refused at the roles.manage check (permission-denied), not by group"),
+    "VAL-16": (FULL, "test_attacks.py::test_val16_a_group_scoped_editor_cannot_widen_a_role_held_elsewhere", "exact fixture: organisation roles.manage, triage on G-A only"),
     "VAL-27": (FULL, "test_attacks.py::test_unknown_group_in_a_binding_is_refused_not_a_database_error", ""),
     "VAL-17": (FULL, "test_attacks.py::test_narrowing_to_no_permission_is_accepted_and_grants_nothing", ""),
     "VAL-19": (FULL, "test_attacks.py::test_editor_holding_the_account_permissions_can_issue", "accepted path"),

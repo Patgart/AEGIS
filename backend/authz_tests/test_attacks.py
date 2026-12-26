@@ -789,15 +789,20 @@ def test_val15_group_scoped_role_cannot_gain_a_global_permission(
 def test_val16_a_group_scoped_editor_cannot_widen_a_role_held_elsewhere(
     conn: Any, app: Any, mig: Any
 ) -> None:
-    """VAL-16: RM holds triage on G-A only and no roles.manage at organisation scope, so it
-    cannot widen finding_reader (held on G-B by CUST-B). Refused at the roles.manage check."""
+    """VAL-16 (matrix fixture): RM holds roles.manage at organisation scope and triage on G-A
+    only. It cannot add findings.triage to finding_reader, held on G-B by CUST-B: refused with
+    no-authority, because RM has no organisation-wide triage."""
     admin = _admin(conn)
-    role = store.create_custom_role(
+    reader = store.create_custom_role(
         app, editor=admin, name="finding_reader", permissions=["findings.view"]
     )
     g_a = new_group(conn, "G-A", [uuid.uuid4()])
     g_b = new_group(conn, "G-B", [uuid.uuid4()])
     rm = new_user(conn, "RM")
+    rm_roles = store.create_custom_role(
+        app, editor=admin, name="roles-admin", permissions=["roles.manage"]
+    )
+    store.grant_binding(app, editor=admin, kind="user", principal=rm, role_id=rm_roles, groups=None)
     triage = store.create_custom_role(
         app, editor=admin, name="triage", permissions=["findings.triage"]
     )
@@ -811,11 +816,33 @@ def test_val16_a_group_scoped_editor_cannot_widen_a_role_held_elsewhere(
             store.edit_custom_role,
             app,
             editor=rm,
-            role_id=role,
+            role_id=reader,
             permissions=["findings.view", "findings.triage"],
         )
-        == "permission-denied"
+        == "no-authority"
     )
+
+
+def test_duplicate_group_in_a_binding_is_refused_not_a_database_error(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """F-133: the same group twice is a refusal, and nothing is bound."""
+    admin = _admin(conn)
+    target = new_user(conn, "target")
+    group = new_group(conn, "G", [uuid.uuid4()])
+    assert (
+        _refusal(
+            store.grant_binding,
+            app,
+            editor=admin,
+            kind="user",
+            principal=target,
+            role_id=store.builtin_role_id("security_analyst"),
+            groups=[group, group],
+        )
+        == "duplicate-group"
+    )
+    assert _live_bindings(conn, target) == 0
 
 
 def test_unknown_group_in_a_binding_is_refused_not_a_database_error(
