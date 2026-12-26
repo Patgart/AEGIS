@@ -1391,3 +1391,12 @@ These headings preserve older inbound links. No session needs to read this index
 - **Decision:** one DEV stream for the WP-004 integration. Do not start extra developers for it. The evidence docs and identity scripts can only be finalised after the coupled suite, settings and bundle work, and the frontend shell shares App and the suite with it.
 - **Next action:** DEV submits a handoff at an exact head. PO reviews that revision, CI and evidence in the next hourly run. Head bb6bb8f has no handoff yet and is not reviewed.
 - **Responsible:** DEV (WP-004), PO (review).
+
+### COORD-20261226-PO-009 — F-107 on DEV-103 before handoff
+
+- **Finding F-107, Medium, WP-004, blocks DEV-103 acceptance:** at bb6bb8f `aegisctl identity init` refuses an installation initialised by an earlier aegisctl, because `state/installation.json` is absent and the command does not create it. The message directs the operator to `aegisctl init`, which refuses as already initialised. `update` to an identity release requires the ring first, so the documented upgrade cannot proceed.
+- **Evidence:** run 51949457713, job 160618094022 (arm64 identity), section 87 cases O and P, 12 mismatches. PO reproduced the two refusals locally with the 807a920 and bb6bb8f aegisctl. No containers were run. The amd64 identity job was still running.
+- **Expected correction:** first-use `identity init` succeeds on such an installation and keeps every F-104 refusal. A refused init creates no installation ID. Operator guidance matches.
+- **Verification:** sections O and P pass without a `start` workaround on both platforms. The case manifest is regenerated only from logs without these mismatches.
+- **State:** DEV-103 has no handoff. This is an early finding, not the review of the exact head.
+- **Responsible:** DEV (correction), PO (review at the handoff).
