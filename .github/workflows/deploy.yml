@@ -148,6 +148,8 @@ jobs:
           if [ "${status[0]}" -le 1 ]; then
             sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
             python3 -I -B .github/ci/deploy_groups.py check "$GROUP"
+            # PO-001 (F-100): every expected case and result line of the group, exactly once
+            python3 -I -B .github/ci/deploy_cases.py check "$GROUP" "$RUNNER_TEMP/deploy-logs" "$RUNNER_TEMP/console.txt"
           fi
           case "${status[0]}" in
             0) ;;
