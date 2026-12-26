@@ -2095,12 +2095,14 @@ step ff identity init
 step bash -c "sha256sum '$FH/state/identity-custody.json' > '$WORK/f108.sha'"
 step bash -c "rm -f -- '${FH:?}/state/installation.json' && rm -rf -- '${FH:?}/identity/store/keyring'"
 step "=5" ff identity init
+expect_in_log "identity-custody.json exists without an installation identity \\(ambiguous\\)"
 step bash -c "sha256sum -c '$WORK/f108.sha' && test ! -e '$FH/state/installation.json'"
 # DEC-085 (F-107): an earlier installation whose identity directory is not private is refused, and no identity is created
 FL="$WORK/home-f107"; fl(){ python3 "$WORK/bootstrap/aegisctl" --home "$FL" "$@"; }
-step "$WORK/bootstrap/aegisctl-dev092" --home "$FL" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port 8458 --project "${PROJECT}f107" --ipv4-edge 10.174.110.0/24
+step python3 "$WORK/bootstrap/aegisctl-dev092" --home "$FL" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port 8458 --project "${PROJECT}f107" --ipv4-edge 10.174.110.0/24
 step bash -c "mkdir -p '$FL/identity' && chmod 0777 '$FL/identity'"
 step "=5" fl identity init
+expect_in_log "identity custody directory refused: identity is not 0:0 0700; nothing changed"
 step bash -c "test ! -e '$FL/state/installation.json'"
 P_EDGE=$(docker network inspect "${PP}_edge" --format '{{.Id}}')
 step cp_ release-add "$REL/fedge"

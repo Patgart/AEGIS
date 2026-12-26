@@ -3443,7 +3443,9 @@ def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
             raise Refused("identity key ring maintenance is open")
         if legacy and os.path.lexists(inst.state / CUSTODY_FILE):
             # F-108: a custody record without an installation identity is never first use; nothing changed
-            raise Refused(f"{inst.state / CUSTODY_FILE} exists without an installation identity (ambiguous); nothing changed")
+            raise Refused(
+                f"{inst.state / CUSTODY_FILE} exists without an installation identity (ambiguous); nothing changed"
+            )
         record = None if legacy else _custody_record(inst, ident)
         initialising = record is not None and record["status"] == "initialising"
         if os.path.lexists(inst.ring) and not initialising:
