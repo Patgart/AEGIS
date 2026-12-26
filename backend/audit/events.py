@@ -46,7 +46,6 @@ class Action(enum.StrEnum):
     IDENTITY_AVAILABILITY_CHANGED = "identity-availability-changed"
 
 
-# Success events of these actions are pinned by retention (see retention.py).
 ACTION_WRITE_MODE = {
     Action.ROLE_CHANGED: WriteMode.SAME_TRANSACTION,
     Action.BINDING_CHANGED: WriteMode.SAME_TRANSACTION,

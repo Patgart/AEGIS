@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """In-memory reference of the audit store rules (insert-only, guards, failure semantics).
 
-The PostgreSQL implementation must satisfy the same rules; sql/0001_audit_store.sql
-carries the grants and the guard, and sql-proof is the disposable-database check.
+The PostgreSQL implementation must satisfy the same rules. The draft migration
+sql/0001_extend_identity_securityevent.sql carries the grants and the guard; the
+disposable-database proof is docs/architecture/wp-006-evidence/audit-sql-proof.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -68,7 +70,7 @@ class AuditStore:
         except AuditWriteError:
             return None
 
-    def apply_change(self, event: Event, change):
+    def apply_change[T](self, event: Event, change: Callable[[], T]) -> T:
         """Success of a state change: run change(), then write the event in the same unit.
 
         If the audit write fails, the change is rolled back and AuditWriteError is raised
@@ -90,7 +92,7 @@ class AuditStore:
     def rows(self) -> list[_Row]:
         return list(self._rows)
 
-    def count_by_action(self) -> Counter:
+    def count_by_action(self) -> Counter[Action]:
         return Counter(r.event.action for r in self._rows)
 
     def __len__(self) -> int:

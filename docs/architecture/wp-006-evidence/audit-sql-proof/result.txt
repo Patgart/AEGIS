@@ -1,0 +1,23 @@
+psql:/tmp/aegis/backend/audit/sql/0001_extend_identity_securityevent.sql:51: NOTICE:  trigger "audit_insert_guard" for relation "identity_securityevent" does not exist, skipping
+PASS migration applies to stub table
+PASS app UPDATE refused
+PASS app DELETE refused
+PASS app TRUNCATE refused
+PASS app forged keyring-reset-completed refused (F-109)
+PASS app forged audit-retention-applied refused (F-109)
+PASS app host actor refused (F-109)
+PASS app anonymous with id refused
+PASS app explicit sequence refused
+PASS app user-level INSERT allowed
+PASS app retention refused (no EXECUTE)
+PASS maint direct DELETE refused
+PASS future reference time refused
+PASS retention runs through maintenance EXECUTE
+rows before=6 enrolment=1 resets=1 old_unpinned=0 summary=deleted=2,pinned=2
+PASS enrolment-completed pinned (old row kept)
+PASS newest reset marker kept, older deleted
+PASS unpinned old rows deleted
+PASS counts-only summary written
+PASS refused audit write rolls back the change in a real transaction
+PASS success writes change and audit row together
+SUMMARY pass=20 fail=0

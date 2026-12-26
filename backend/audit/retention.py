@@ -17,7 +17,7 @@ RETENTION_PRINCIPAL = Principal("system", "retention")
 @dataclass(frozen=True)
 class RetentionResult:
     deleted: int
-    deleted_by_action: dict
+    deleted_by_action: dict[str, int]
     kept_pinned: int
     summary_sequence: int
 
@@ -53,7 +53,7 @@ def apply_retention(
 
     Only the maintenance system principal may call this. The summary event records counts
     per action class and is written after the deletion in the same logical run. In SQL the
-    whole run is one SECURITY DEFINER function call (sql/0001_audit_store.sql).
+    whole run is one SECURITY DEFINER function call (sql/0001_extend_identity_securityevent.sql).
     """
     if maintenance is None:
         maintenance = RETENTION_PRINCIPAL
@@ -65,7 +65,7 @@ def apply_retention(
     kept_pinned = sum(
         1 for r in store.rows() if r.event.occurred_at < cutoff and r.sequence in pins
     )
-    deleted_by_action: Counter = Counter()
+    deleted_by_action: Counter[str] = Counter()
     doomed = set()
     for start in range(0, len(eligible), batch_size):
         for row in eligible[start : start + batch_size]:

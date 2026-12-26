@@ -68,6 +68,7 @@ strict = true
 mypy_path = ["src", "."]
 files = [
     "src", "tests", "apidev", "schema_tests", "identity", "identity_tests",
+    "audit", "audit_tests",
 ]
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 

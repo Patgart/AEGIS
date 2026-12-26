@@ -100,6 +100,10 @@ jobs:
       - name: Tests (bootstrap, gate, contract, API v1)
         run: uv run pytest -v
 
+      - name: WP-006 isolated audit and data key model tests
+        # Offline model only (DEV-601..603). The SQL proof needs a disposable PostgreSQL and is not run here.
+        run: uv run python -B -m unittest audit_tests.test_audit audit_tests.test_datakeys
+
       - name: WP-003 DRF/drf-spectacular compatibility probe (disposable, own lock)
         # Django 6.1 + DRF + drf-spectacular with the ADR-014 401 challenge and CSRF origin rules.
         # Disposable evidence kept for the record; the product lock adopted DRF in PO-004.

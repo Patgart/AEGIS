@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO decision** (DEV, 2026-12-26, stream WP-006, DEV-601). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
+| Status | **Draft for PO decision**, revision 2 (DEV, 2026-12-26, stream WP-006, DEV-601, amended DEV-603). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
 | Decision reference | DEC-031 (Encryption key bootstrap, rotation and recovery; WP-006; PO) |
 | Assignment | COORD-20261226-PO-013, outcome 2 (decision request first, then outcome 1) |
 | Base | `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted) |
@@ -32,6 +32,8 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 - Bootstrap happens once, during installation, under installer control (`aegisctl`), not on the first request.
 - The installer generates the key with the operating system CSPRNG, writes it atomically (temporary file, `fsync`, rename), and writes an **operator custody record** under the same rules as WP-009 D12: archive-independent, root 0700, file 0600, including installation ID, key ID, creation time and release binding.
 - Bootstrap refuses to run if the ring already contains a key or the custody record exists (no silent second bootstrap).
+- **Interrupted bootstrap (amended, DEV-603):** bootstrap is two phases. Phase 1 writes a pending marker `data-ring.pending` holding the planned key ID, then writes the key file atomically. Phase 2 writes the custody record atomically and removes the marker. A key file with no custody record, or a marker with no key file, is a pending state: the installer refuses ordinary bootstrap and runs only `aegisctl data-ring verify-pending`, which either completes phase 2 for the file whose ID matches the marker or stops and asks for an explicit `--discard-pending` by the operator. No key bytes are ever overwritten.
+- **Older installation (amended, DEV-603):** a host installed before this ADR has no data ring. Bootstrap there is refused while any row in the data-protected tables exists. On an installation with no such rows, bootstrap is allowed once and recorded with the installation ID in the custody record.
 - The key is never printed, logged or stored in the database.
 
 ### D3 Key identity and active key
@@ -41,7 +43,7 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 
 ### D4 Primitive
 - **No new cryptographic dependency or algorithm is proposed here.** The DEV proposes to reuse the primitive already approved for K1: AES-256-GCM with a 96-bit random nonce, associated data binding purpose, owner and key ID (`aegis/data/<purpose>/v1|<owner>|<key id>`).
-- Nonce collisions: with random 96-bit nonces the number of encryptions per key is bounded by a rotation rule (D6). The bound must be fixed by the PO; the DEV suggests at most 2^32 encryptions per key, far below the NIST recommendation for random nonces.
+- **Nonce bound (amended, DEV-603):** with random 96-bit nonces, NIST SP 800-38D limits one key to 2^32 invocations. The DEV proposes the rotation trigger at 2^30 encryptions per key (soft: the installer reports rotation due) and a hard refusal of new encryptions under that key at 2^32. The count is durable: one row per key ID in `data_key_usage`, incremented in the same transaction as each ciphertext write. A refusal at the hard limit fails closed (`data-key-unavailable`).
 - If the PO prefers a different primitive, that is a stop under COORD-20261226-PO-013 and this ADR must be re-issued.
 
 ### D5 Redaction and logging
@@ -49,9 +51,9 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 - Decryption failures return one generic error class with no ciphertext or key fragment.
 
 ### D6 Rotation
-- Rotation adds a new key as active, then rewraps every row (or re-encrypts at next write, with a background rewrap command) and only then retires the old key by moving it out of the ring into a retired archive.
-- Rotation is a host command that writes one `key-rotated` audit event per run with counts (no per-row events). Rotation is atomic per row and resumable: each row records the key ID it is encrypted under, so an interrupted rotation leaves a mixed but readable state.
-- Retirement refuses while any row still names the old key (checked in the same transaction as the removal of the file record).
+- **Journal (amended, DEV-603):** a transaction cannot cover a key file, so rotation is a durable journal with steps `prepared` (new key ID recorded, file not yet written), `key-written` (file written atomically), `rewrapping` (batches of rows re-encrypted, each batch one database transaction that also records the key ID), `verified` (no row names the old key), `retired` (old file moved to the retired archive). Every step is idempotent; an interrupted run resumes from the journal. Readers always select the key named in each row's header, so a mixed state stays readable.
+- Rotation writes one `key-rotated` audit event at `retired` with counts (no per-row events, WP-006 audit contract).
+- Retirement refuses while any row or usage count still names the old key. The check and the journal transition to `retired` happen under a lock on the journal row, so a concurrent write cannot add a new reference unseen.
 
 ### D7 Loss
 - Loss of the data ring makes all dependent data unreadable. This is by design, not a bug. The system must **fail closed**: integration features report `data-key-unavailable` and do not fall back to plaintext or to another key.
@@ -60,6 +62,7 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 ### D8 Paired restore
 - A database dump and the key material it needs are paired by installation ID and key IDs. A restore refuses when the database references a key ID that is not in the ring, or when the ring contains a key ID that the custody record does not list (stale or foreign ring).
 - Restoring an older database dump onto a newer ring is allowed only if every key ID in the dump is present. Restoring a newer dump onto an older ring is refused.
+- **Comparison by ID (amended, DEV-603):** the decision compares key ID sets, never timestamps or ages. Let D be the key IDs referenced by the restored database, R the IDs in the ring, and C the IDs listed in the custody record for the restored installation. Restore proceeds only if D ⊆ R and R = C. A retired archive may contain IDs outside R; they are not used for the restore decision.
 - A restore never writes a key into the database.
 
 ### D9 Separation from identity
@@ -78,7 +81,7 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 
 ## 4. Acceptance evidence proposed
 
-- Offline model (`backend/audit` and `docs/architecture/wp-006-evidence/keys/`): bootstrap refusal on second run, active-key selection, unknown key ID refusal, associated-data swap refusal, rotation state machine, retirement refusal while referenced, paired-restore matrix, redaction of error text. Negative cases must fail on mutation.
+- Offline model `backend/audit/datakeys.py` with tests in `backend/audit_tests/test_datakeys.py` (no key bytes, no cryptographic primitive): pending bootstrap states, second-bootstrap refusal, older-installation refusal with rows, nonce soft and hard bounds, journal steps and resume, retirement refusal while referenced, restore ID-set matrix, unknown-ID refusal. Negative cases are listed in the threat model T3–T13.
 - Restore exercise on a disposable PostgreSQL, synthetic data only, no real key material in the repository.
 
 ## 5. Open questions for the PO
@@ -88,4 +91,4 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 3. Confirm the off-host copy requirement (D10) is the same mechanism as WP-009 D12, not a new service.
 4. Confirm that data loss on lost ring is the accepted outcome (D7).
 
-Until the PO answers, the DEV implements only the non-cryptographic parts: the audit store (outcome 1) and the offline key-lifecycle state model with no key bytes.
+Until the PO answers, the DEV implements only the non-cryptographic parts: the audit store (outcome 1) and the offline key-lifecycle state model with no key bytes. Amendments in this revision (DEV-603): D2 interrupted and older-installation bootstrap, D4 nonce bounds, D6 journal, D8 ID-set comparison. D1, D3, D5, D7, D9 and D10 are unchanged.
