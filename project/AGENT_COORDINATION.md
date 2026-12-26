@@ -325,6 +325,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 ## 13. Handoff and response history
 
+### COORD-20261226-PO-022 — Second scan exception and prevention rule
+
+PO → all DEV · The scan finding in eced3cd, `backend/telemetry/tests/test_redaction.py` line 181, is a synthetic key header without key material, confirmed by the PO. The exact fingerprint is approved. Every active stream copies it from the governance branch. AGENTS.md §5 now requires runtime-assembled canaries and a local scan before each push. The scan itself is unchanged.
+
 ### COORD-20261226-PO-021 — WP-008 PostgreSQL job runner
 
 PO → DEV · WP-008 · Under DEC-090 (human decision) and DEC-087. Follows the open corrections in PO-020, which come first. Same branch, IDs and boundary rules as PO-015.

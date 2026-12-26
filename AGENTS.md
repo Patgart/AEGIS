@@ -105,6 +105,7 @@ PO controls readiness, acceptance, deferral and cancellation. Evaluate DEC-060 a
 - Governance may be newer than a stream's base. Read it from the governance branch named in the coordination queue and do not copy or merge it into the stream's PR.
 - An interface between two streams has one owner, named in the assignment. The consumer codes against a narrow local interface and reports a mismatch to the owner and the PO. Neither side changes the other's package.
 - Keep stream PRs in draft so that only the slot holder runs the full deployment matrix. The PO reviews in this order: urgent risk, slot holder, then oldest handoff. If more than three handoffs wait for review, the PO opens no new stream.
+- The secret scan covers the history of every branch, so one finding fails all streams. Assemble synthetic credentials and key blocks in tests at runtime from harmless parts. Before each push, run the pinned gitleaks version on your own commits. Only the PO approves an exact fingerprint for `.gitleaksignore`; every active stream then copies it.
 - Parallel work changes no approval. Security, schema, contract, dependency, acceptance, human-reserved and release gates stay as they are.
 
 ### Assignment size and stopping rules (DEC-077)
