@@ -207,3 +207,40 @@ def test_f132_redaction_time_is_linear_on_hostile_input() -> None:
         start = time.perf_counter()
         redact(hostile)
         assert time.perf_counter() - start < 0.5, hostile[:20]
+
+
+@pytest.mark.parametrize(
+    ("text", "leaked"),
+    [
+        ("password=" + "L" * 611 + "tail-secret-end", "tail-secret-end"),
+        ('password= "quoted value with spaces"', "with spaces"),
+        ("password      =      spaced-separator-value", "spaced-separator-value"),
+        ("totp=123456", "123456"),
+        ("totp_code=987654", "987654"),
+        ("otpCode=445566", "445566"),
+        ("recovery_code=recov-code-xyz", "recov-code-xyz"),
+        ("{'Authorization': 'Basic dGVzdDpwYXNz'}", "dGVzdDpwYXNz"),
+        ("('Authorization', 'Basic dGVzdDpwYXNz')", "dGVzdDpwYXNz"),
+        ("postgresql://aegis:pa/ss-slash@db:5432/aegis", "pa/ss-slash"),
+    ],
+)
+def test_po027_remaining_shapes_are_redacted(text: str, leaked: str) -> None:
+    out = Redactor()(text)
+    assert leaked not in out, out
+
+
+def test_text_past_the_bound_is_dropped_before_patterns_run() -> None:
+    from telemetry.redact import MAX_TEXT, TRUNCATED
+
+    text = "x" * (MAX_TEXT + 50) + " password=tail-after-bound"
+    out = Redactor()(text)
+    assert "tail-after-bound" not in out
+    assert out.endswith(TRUNCATED)
+
+
+def test_registered_secret_is_removed_even_past_the_bound() -> None:
+    from telemetry.redact import MAX_TEXT
+
+    secret = "registered-long-value-0001"
+    out = Redactor([secret])("y" * (MAX_TEXT + 10) + secret)
+    assert secret not in out

@@ -17,34 +17,42 @@ import traceback
 from collections.abc import Iterable
 
 REDACTED = "[redacted]"
+MAX_TEXT = 8192  # F-132: text past this length is dropped before any pattern runs
+TRUNCATED = "[truncated]"
 _MIN_SECRET_LENGTH = 4
 _LONG_WORDS = (
     "password", "passwd", "secret", "token", "apikey", "api_key", "api-key", "cookie",
     "session", "dsn", "csrf", "passphrase", "credential", "private_key", "private-key",
+    "authorization", "totp", "otpcode", "otp_code", "recovery", "mfa",
 )  # fmt: skip
 _SHORT_PARTS = frozenset({"otp", "pwd"})
 _KEY = r"[A-Za-z0-9_.\-]{1,128}"
 
 _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----"
-    r".{0,20000}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----",
+    r".*?-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----",
     re.DOTALL,
 )
 _PRIVATE_KEY_OPEN = re.compile(r"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----.*", re.DOTALL)
 _QUOTED_PAIR = re.compile(
     r"""\\?(?P<q>["'])(?P<k>[^"'\\\r\n]{1,128})\\?(?P=q)"""
-    r"""(?P<sep>\s{0,4}:\s{0,4})\\?(?P<vq>["'])(?P<v>(?:\\.|[^"'\\\r\n]){0,512})\\?(?P=vq)"""
+    r"""(?P<sep>\s*:\s*)\\?(?P<vq>["'])(?P<v>(?:\\.|[^"'\\\r\n])*)\\?(?P=vq)"""
+)
+_TUPLE_PAIR = re.compile(
+    r"""(?P<q>["'])(?P<k>[^"'\\\r\n]{1,128})(?P=q)(?P<sep>\s*,\s*)"""
+    r"""(?P<vq>["'])(?P<v>(?:\\.|[^"'\\\r\n])*)(?P=vq)"""
 )
 _LIST_PAIR = re.compile(
-    r"""(?P<q>["']?)(?P<k>[A-Za-z0-9_.\-]{1,128})(?P=q)\s{0,4}:\s{0,4}\[[^\[\]\r\n]{0,512}\]"""
+    r"""(?P<q>["']?)(?P<k>[A-Za-z0-9_.\-]{1,128})(?P=q)\s*:\s*\[[^\[\]\r\n]*\]"""
 )
-_URL_USERINFO = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]{0,31}://)[^/\s@]{1,256}@")
-_AUTHORIZATION = re.compile(r"(?i)\bauthorization\s{0,4}:[^\r\n]{0,2048}")
-_COOKIE = re.compile(r"(?i)\b(?:set-)?cookie\s{0,4}:[^\r\n]{0,4096}")
+_URL_USERINFO = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]{0,31}://)[^\s@]+@")
+_AUTHORIZATION = re.compile(r"(?i)\bauthorization\s*:[^\r\n]*")
+_COOKIE = re.compile(r"(?i)\b(?:set-)?cookie\s*:[^\r\n]*")
 _KEY_VALUE = re.compile(
-    rf"(?P<k>{_KEY})(?P<sep>\s{{0,4}}[=:]\s{{0,4}})(?P<q>[\"']?)(?P<v>[^\s,;&\"'\r\n]{{1,512}})"
+    rf"(?P<k>{_KEY})(?P<sep>\s*[=:]\s*)"
+    rf"(?:(?P<q>[\"'])(?P<qv>[^\"'\r\n]*)(?P=q)|(?P<v>[^\s,;&\"'\r\n]+))"
 )
-_BEARER = re.compile(r"(?i)\bbearer\s{1,4}[A-Za-z0-9._~+/=-]{1,2048}")
+_BEARER = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
 
 
 def is_secret_key(key: str) -> bool:
@@ -62,6 +70,13 @@ def _quoted(match: re.Match[str]) -> str:
         f"{match.group('vq')}{REDACTED}{match.group('vq')}"  # fmt: skip
 
 
+def _tuple(match: re.Match[str]) -> str:
+    if not is_secret_key(match.group("k")):
+        return match.group(0)
+    return f"{match.group('q')}{match.group('k')}{match.group('q')}{match.group('sep')}" \
+        f"{match.group('vq')}{REDACTED}{match.group('vq')}"  # fmt: skip
+
+
 def _list(match: re.Match[str]) -> str:
     if not is_secret_key(match.group("k")):
         return match.group(0)
@@ -69,14 +84,23 @@ def _list(match: re.Match[str]) -> str:
 
 
 def _key_value(match: re.Match[str]) -> str:
-    key, value = match.group("k"), match.group("v")
-    if value.lower() == "bearer" or not is_secret_key(key):
+    key, sep = match.group("k"), match.group("sep")
+    if not is_secret_key(key):
         return match.group(0)
-    return f"{key}{match.group('sep')}{match.group('q')}{REDACTED}"
+    if match.group("qv") is not None:
+        quote = match.group("q")
+        return f"{key}{sep}{quote}{REDACTED}{quote}"
+    if (match.group("v") or "").lower() == "bearer":
+        return match.group(0)
+    return f"{key}{sep}{REDACTED}"
 
 
 class Redactor:
-    """Removes registered secret values and credential shapes from text."""
+    """Removes registered secret values and credential shapes from text.
+
+    Callers register the secrets they hold and log only allowlisted fields. The patterns are a
+    second line of defence and do not promise to find every shape of credential.
+    """
 
     def __init__(self, secrets: Iterable[str] = ()) -> None:
         self._secrets: tuple[str, ...] = ()
@@ -90,9 +114,12 @@ class Redactor:
     def __call__(self, text: str) -> str:
         for secret in self._secrets:
             text = text.replace(secret, REDACTED)
+        if len(text) > MAX_TEXT:
+            text = text[:MAX_TEXT] + TRUNCATED
         text = _PRIVATE_KEY.sub("[redacted private key]", text)
         text = _PRIVATE_KEY_OPEN.sub("[redacted private key]", text)
         text = _QUOTED_PAIR.sub(_quoted, text)
+        text = _TUPLE_PAIR.sub(_tuple, text)
         text = _LIST_PAIR.sub(_list, text)
         text = _URL_USERINFO.sub(lambda m: f"{m.group('scheme')}{REDACTED}@", text)
         text = _AUTHORIZATION.sub(f"Authorization: {REDACTED}", text)

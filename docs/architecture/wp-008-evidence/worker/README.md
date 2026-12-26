@@ -4,7 +4,7 @@
 | Field | Value |
 |---|---|
 | Stream | WP-008, isolated implementation (DEC-087). Not in the product settings, URLs, `backend/uv.lock`, image, Compose or release manifest |
-| Recommendation | See [ADR-draft-worker-runner.md](ADR-draft-worker-runner.md). **Not approved.** New production dependencies and services need PO recommendation and human approval |
+| Recommendation | See [ADR-draft-worker-runner.md](ADR-draft-worker-runner.md). Decided by the owner on 2026-12-26: PostgreSQL only for v0.1 (DEC-090). Celery and Valkey are not used in the product |
 | Date and host | 2026-12-26, DEV cloud container, Linux 6.18 x86_64, Python 3.14.11 (uv 0.13.15 with `uv.lock` in this directory) |
 | Disposable services | `valkey/valkey:8.1-alpine` (server 8.1.13, `appendonly yes`, no RDB) on 127.0.0.1:6390; `postgres:18-alpine` on 127.0.0.1:5439. Synthetic payloads only |
 | Reproduce | `uv run --frozen python run_evidence.py [versions audit redelivery pgredelivery broker bounded throughput pgthroughput]`. Raw output: [logs/results.json](logs/results.json), [logs/run-2.log](logs/run-2.log), worker logs in `logs/` |
@@ -84,4 +84,19 @@ Not done: Beat scheduling for the PostgreSQL runner (no scheduler built; a singl
 |---|---|---|
 | PostgreSQL stopped 1 s after a 6 s job starts, restarted after 8 s (lease 3 s, renewal and fencing on) | Side-effect starts 2, committed completions 1, row attempts 2, reconnects 7, restart to completion 6.0 s | At-least-once execution: the first attempt ran to the end while the database was down, its completion write failed, and the job ran again after the lease expired. Exactly one commit. The first attempt's side effect cannot be undone by the runner, so job handlers must be idempotent |
 
-arm64: this DEV container is amd64 only. The workflow job `wp008-worker-evidence` (ubuntu-24.04 and ubuntu-24.04-arm) runs `run_evidence.py` and `po019.py` against disposable Valkey 8.1 and PostgreSQL 18 containers and uploads `logs/` as artifacts. Its results are the arm64 record; they are not in this file until the run is linked from the PR.
+**Both platforms (CI run [51964679780](https://github.com/Patgart/AEGIS/actions/runs/51964679780), commit d7cbe41).** This DEV container is amd64 only, so the record comes from the disposable CI job `wp008-worker-evidence` on ubuntu-24.04 (x86_64) and ubuntu-24.04-arm (aarch64), with Python 3.14.10 and 3.14.11, Valkey 8.1.13 and PostgreSQL 18. Both platforms agree on every correctness result:
+
+| Result | amd64 | arm64 |
+|---|---|---|
+| Celery redelivery, default sweep / tuned / acks off | 108.4 s / see log / lost | 108.5 s / see log / lost |
+| PostgreSQL runner redelivery (lease 10 s) | 18.0 s | 18.1 s |
+| Valkey outage: publish refused, jobs after restart, duplicates | 0.6 s, all done, 0 | 0.6 s, all done, 0 |
+| Bounded queue (producer check): accepted of 3,000 | 1,000 | 1,000 |
+| Celery throughput, 500 jobs (jobs/s) | 865 | 608 |
+| PostgreSQL runner throughput, 500 jobs (jobs/s) | 117 | 130 |
+| Beat, one scheduler / none / two | 7 / 0 / 14 runs in 15 s | 7 / 0 / 14 |
+| PO-019 lease matrix, competing runners, outage, queue limit | as §5 | as §5, all pass |
+
+The PostgreSQL runner was 4 to 7 times slower than Celery on CI at 500 jobs. Its claim loop polls every 0.05 s when idle, commits each job separately and round-trips for every state change. That cost is a finding for PO-021: the production runner must batch claims and wake on notification, and it must be measured again. The correctness results are not affected.
+
+The CI job is removed after this record (DEC-090 is decided; the runner tests replace it). Reproduce commands use digests: `valkey/valkey@sha256:082126f460d612af52b7266ca1b20e870a2f03487c680fabd1d6c053f6d2d6b1` and `postgres@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5`.
