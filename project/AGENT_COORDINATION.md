@@ -306,7 +306,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
-| COORD-20261226-PO-036 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | WP-004 accepted at 5cbc557, DEC-095. Lock revision 6 and bring the governance records into PR #9. |
+| COORD-20261226-PO-042 | Assignment | PO → DEV | WP-009 / v0.1 | P0 | Open | Isolated backup and restore tooling. No installer, Compose or image changes. |
 | COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
@@ -317,11 +317,31 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
-**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004 until the revision 6 lock is handed over, then WP-006.
+**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041. Shared files change only after its plan is accepted.
 
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-042 — WP-009 opened in isolation
+
+PO → DEV · WP-009 / v0.1 · Developer of WP-004 · Coordination IDs start at DEV-901 · Allowed by DEC-087.
+
+- **Branch:** a new branch from 46be153 with its own draft pull request into `feature/wp-004-po013-verification`. Status in `project/status/streams/WP-009.md`.
+- **Scope:** backup and restore tooling in its own directory (proposal: `deploy/backup/`), after the accepted decisions D-1 to D-12 and rules R0 to R11 in [the discovery](../docs/architecture/WP-009-backup-discovery.md). First: the operator record, the archive writer and reader, the bounded quarantine, and a restore into a fresh disposable PostgreSQL 18 with roles, grants and verification. The age binary may be used in tests at an exact version and checksum. The owner approved age on 23 December. Its delivery in the release stays a separate PO review.
+- **Bring the inventory up to date first.** It is older than the identity release: key ring host path, identity tables, setup authority, custody record and the update markers. WP-006 delivers the data key custody and its own `pg_dump` restore proof (PO-039). Agree the shared fixture with that stream and do not build it twice.
+- **Not allowed now:** changes to `aegisctl`, Compose, `db-init`, the product image or product settings. WP-006 holds the integration slot and those files. Worker quiescence stays an interface until WP-008 is integrated.
+- **Handoff:** short design note with the updated inventory, then the working round trip with negative cases (wrong record, changed archive, missing key, foreign installation, decryption beyond the bound, interrupted restore).
+
+### COORD-20261226-PO-041 — Revision 6 locked, slot passes to WP-006
+
+PO → DEV · Resolves COORD-20261226-PO-036 · WP-004 at `46be1531abc549621afb036c510153a3655308d65f85eabf74d30f081bdbd93e`.
+
+- **Lock accepted.** The PO compared the locked file with the reviewed draft: only the header comments and `info.version` differ. New SHA-256 `1c922a4fce75ab4bab9632285309255d60fba651dfea9ea75e72eb7bdd290c31`. Revision 5 is kept for the compatibility test, the staged copy is gone, and the jobs operations stay unserved. The contract, parity and revision 6 checks pass locally, and gitleaks is clean for the new commits. No product code changed since 5cbc557.
+- **F-155** is fixed in the test. The governance merge kept every history entry.
+- **Condition:** pull request [run 51970938907](https://github.com/Patgart/AEGIS/actions/runs/51970938907) must be green. If it is not, WP-004 repairs it first.
+- **Integration slot: WP-006.** It may change shared files only after the PO accepts its revised plan (PO-039).
+- **All streams:** the base moved, so pull requests #10 to #13 conflict in `.gitleaksignore` and their pull request runs do not start. Merge the base with your next push and keep the base side of that file, plus reviewed lines of your own that it lacks. Do not rebase.
 
 ### COORD-20261226-PO-040 — WP-005 HTTP semantics, changes requested
 
