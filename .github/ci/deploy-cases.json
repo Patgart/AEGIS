@@ -113,14 +113,14 @@
      "bash -c docker image inspect 'python:3.14-slim-trixie@H' >/dev/null 2>&1 || docker pull -q 'python:3"
     ],
     [
-     "8508a8f761c0364e",
-     "=0 ok",
-     "bash -c ls -A 'R/deploy-work/releases/0.1.0.dev0'; [ \"$(ls -A 'R/deploy-work/releases/0.1.0.dev0' | "
-    ],
-    [
      "859f45c50a00088d",
      "=0 ok",
      "docker run --rm --network none --read-only --cap-drop ALL -v R/backend/apidev:/x/apidev:ro -w /x -e "
+    ],
+    [
+     "92c21791996cf8a8",
+     "=0 ok",
+     "bash -c tar -xOf 'R/deploy-work/releases/0.1.0.dev1/bundle.tar' compose.yaml | grep -nE '^ +(image|p"
     ],
     [
      "94784a476037cf69",
@@ -131,11 +131,6 @@
      "9d09ff7f4a02af62",
      "=0 ok",
      "bash R/deploy/tests/build-fixture-releases.sh aegis-app-test:X R/deploy-work/releases R/deploy-work/"
-    ],
-    [
-     "9ecffcee71e1ad20",
-     "=0 ok",
-     "python3 - R/deploy-work/releases/0.1.0.dev0"
     ],
     [
      "ad40305013d9d62c",
@@ -153,6 +148,11 @@
      "python3 -I R/deploy/release/frontend-sbom.py digests R/deploy-work/scratch/context/frontend R/fronte"
     ],
     [
+     "bfa325ebd0ab292b",
+     "=0 ok",
+     "bash -c ls -A 'R/deploy-work/releases/0.1.0.dev1'; [ \"$(ls -A 'R/deploy-work/releases/0.1.0.dev1' | "
+    ],
+    [
      "d22ef45dbbf54e2d",
      "=0 ok",
      "bash -c for r in 'R/deploy-work/releases'/*/release.json; do python3 -c 'import json,sys;m=json.load"
@@ -161,6 +161,11 @@
      "e37855361bba410e",
      "=0 ok",
      "docker run --rm --network none aegis-app-test:X python -c import django,psycopg,gunicorn,sys;print(s"
+    ],
+    [
+     "ea39f82697b75911",
+     "=0 ok",
+     "python3 - R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "efc6dd2dcba038c6",
@@ -176,11 +181,6 @@
      "f1985d6def8aca64",
      "=0 ok",
      "docker image inspect aegis-app-test:X --format id={{.Id}} user={{.Config.User}} size={{.Size}} platf"
-    ],
-    [
-     "f4b40c4fb13c6165",
-     "=0 ok",
-     "bash -c tar -xOf 'R/deploy-work/releases/0.1.0.dev0/bundle.tar' compose.yaml | grep -nE '^ +(image|p"
     ]
    ],
    "results": []
@@ -256,11 +256,6 @@
      "3625c17bcbaf6f0d",
      "=5 ok",
      "traced ctl release-add R/deploy-work/scratch/neg-multi-format"
-    ],
-    [
-     "36e5fa7aa7a10389",
-     "=0 ok",
-     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev0/release.json'"
     ],
     [
      "3aa0f7e6f72f11a5",
@@ -343,6 +338,11 @@
      "python3 R/deploy/tests/craft-release.py R/deploy-work/releases/f1 R/deploy-work/scratch/neg-db-unpin"
     ],
     [
+     "75fb9957da323f13",
+     "=0 ok",
+     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
+    ],
+    [
      "7caf0d3556f0c114",
      "=0 ok",
      "python3 -c import json,sys;m=json.load(open('R/deploy-work/releases/f2/release.json'));l=json.load(o"
@@ -403,6 +403,11 @@
      "bash -c ! ls -d 'R/deploy-work/home'/releases/.add.* 'R/deploy-work/home/releases/f1' 2>/dev/null &&"
     ],
     [
+     "80ab8504a5475304",
+     "=0 ok",
+     "tar -xf R/deploy-work/releases/0.1.0.dev1/bundle.tar -C R/deploy-work/bootstrap aegisctl"
+    ],
+    [
      "82b75bdb9b539f77",
      "=5 ok",
      "traced ctl release-add R/deploy-work/scratch/neg-pull-policy"
@@ -421,6 +426,11 @@
      "86dd09e3eb173190",
      "=0 ok",
      "python3 R/deploy/tests/craft-release.py R/deploy-work/releases/f1 R/deploy-work/scratch/neg-db-other"
+    ],
+    [
+     "88cf2fc46e685425",
+     "=0 ok",
+     "ctl identity init"
     ],
     [
      "8b7dfd0b8b699e25",
@@ -498,11 +508,6 @@
      "traced ctl release-add R/deploy-work/releases/fdbpin"
     ],
     [
-     "b400f88296eaabac",
-     "=0 ok",
-     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
-    ],
-    [
      "b5969b0f53ea6b5c",
      "=0 ok",
      "stat -c %n %U mode=%a R/deploy-work/home/releases R/deploy-work/home/releases/f2/release.json R/depl"
@@ -573,9 +578,9 @@
      "traced ctl release-add R/deploy-work/releases/ffail"
     ],
     [
-     "dafbbc43a4725b02",
+     "e0dcb06ff92fd625",
      "=0 ok",
-     "traced ctl release-add R/deploy-work/releases/0.1.0.dev0"
+     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev1/release.json'"
     ],
     [
      "e2f9ae7049ba5102",
@@ -648,14 +653,14 @@
      "traced ctl release-add R/deploy-work/releases/fpartialfix"
     ],
     [
+     "eda76e1b3ed0bc7d",
+     "=0 ok",
+     "traced ctl release-add R/deploy-work/releases/0.1.0.dev1"
+    ],
+    [
      "f67c8ce10334963e",
      "=0 ok",
      "expect_in_log deployment bundle does not match the signed digest"
-    ],
-    [
-     "fa35b26eeae8b2d1",
-     "=0 ok",
-     "tar -xf R/deploy-work/releases/0.1.0.dev0/bundle.tar -C R/deploy-work/bootstrap aegisctl"
     ],
     [
      "ff5903674161d308",
@@ -743,19 +748,19 @@
      "svc_image db H"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=0 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=5 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=5 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ]
    ],
    "results": []
@@ -1228,6 +1233,16 @@
      "netA a burst --n 1 --expect-allowed 1:1"
     ],
     [
+     "6870f73ec05ff951",
+     "=0 ok",
+     "ca install 0.1.0.dev1"
+    ],
+    [
+     "7006b40362cbc2e1",
+     "=0 ok",
+     "ca identity init"
+    ],
+    [
      "7297d50a903aef5f",
      "=0 ok",
      "ca start"
@@ -1291,11 +1306,6 @@
      "869b18cc13dda017",
      "=0 ok",
      "netA b burst --n 40 --expect-allowed 5:10"
-    ],
-    [
-     "8725f30fa86382e0",
-     "=0 ok",
-     "ca install 0.1.0.dev0"
     ],
     [
      "8bd69b8ba56e9bd7",
@@ -1398,6 +1408,16 @@
      "contrast r1 r1-c 1"
     ],
     [
+     "b35b8777843c01ea",
+     "=0 ok",
+     "status_is 401 /api/v1/session"
+    ],
+    [
+     "b3b42b8b8bf15ba6",
+     "=0 ok",
+     "status_is 404 /api/v1/jobs"
+    ],
+    [
      "b4b80a89d25bbaae",
      "=0 ok",
      "svc_image proxy H Papi"
@@ -1433,6 +1453,11 @@
      "burst_to a1 netA a burst --n 40 --expect-allowed 5:5"
     ],
     [
+     "c2c3236c3f74d4e6",
+     "=0 ok",
+     "ca release-add R/deploy-work/releases/0.1.0.dev1"
+    ],
+    [
      "c2d4052258ce3cbe",
      "=0 ok",
      "burst_to r2 relayA burst --n 40 --expect-allowed 5:10"
@@ -1453,11 +1478,6 @@
      "burst_to r1 relayA burst --n 40 --expect-allowed 5:5"
     ],
     [
-     "c85ab02336fea3d1",
-     "=0 ok",
-     "status_is 404 /api/v1/session"
-    ],
-    [
      "cbf2af9e8aed30ed",
      "=0 ok",
      "DA up -d --no-deps --force-recreate --wait app"
@@ -1471,11 +1491,6 @@
      "d28a673ae8cabb94",
      "=0 ok",
      "docker run -d --name Papi-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL --"
-    ],
-    [
-     "e1d2078926b37d86",
-     "=0 ok",
-     "ca release-add R/deploy-work/releases/0.1.0.dev0"
     ],
     [
      "e4415670588b8a7e",
@@ -1623,16 +1638,6 @@
      "contrast int1-a int1-b 1"
     ],
     [
-     "0eff04e73a7a2d06",
-     "=0 ok",
-     "statusW 404 /api/v1/session"
-    ],
-    [
-     "0eff04e73a7a2d06",
-     "=0 ok",
-     "statusW 404 /api/v1/session"
-    ],
-    [
      "11c234df3bbcd03b",
      "=0 ok",
      "netW b burst --n 12 --expect-allowed 5:10"
@@ -1658,9 +1663,9 @@
      "burst_to int1-a netW a burst --n 40 --expect-allowed 5:5"
     ],
     [
-     "28f4ff61088b1e92",
+     "3081f46403e61dcf",
      "=0 ok",
-     "asbrowser /opt/aegis-test-browser/node/bin/node T/browser-preview.mjs https://aegis.test:8446 127.0."
+     "docker exec Pweb-idc python -I /c/client.py aegis.test 443 /c/ca.pem setup-single --state /state"
     ],
     [
      "34178ce15bdd7c8c",
@@ -1778,9 +1783,19 @@
      "defapp"
     ],
     [
+     "69d1f9b3a52a5b17",
+     "=0 ok",
+     "python3 -I R/deploy/tests/identity-setup-token.py R/deploy-work/scratch/preview-identity/setup-token"
+    ],
+    [
      "6b8474348ecbb6e4",
      "=0 ok",
      "docker run --rm --network none --entrypoint sh aegis-app-test:X -c for t in node npm npx corepack vi"
+    ],
+    [
+     "6c4cc7f30fa60b2d",
+     "=0 ok",
+     "cw release-add R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "6eb21789e7596fb7",
@@ -1791,11 +1806,6 @@
      "706c5776d331143f",
      "=0 ok",
      "scope_check"
-    ],
-    [
-     "71d31db70252bd6f",
-     "=0 ok",
-     "cw install 0.1.0.dev0"
     ],
     [
      "761e9ba7d6352301",
@@ -2003,6 +2013,11 @@
      "contrast relint1-a relint1-b 1"
     ],
     [
+     "a6b51795f6be94ac",
+     "=0 ok",
+     "docker rm -f Pweb-idc"
+    ],
+    [
      "a8c0bc78658ae9f3",
      "=0 ok",
      "bash -c docker inspect 'Pweb-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx "
@@ -2016,6 +2031,16 @@
      "ac83951f254317d8",
      "=0 ok",
      "relayW burst --n 150 --expect-allowed 150:150"
+    ],
+    [
+     "afc4d8e7d05b0684",
+     "=0 ok",
+     "cw identity init"
+    ],
+    [
+     "b45f93a9cc32c21f",
+     "=0 ok",
+     "docker run -d --name Pweb-idc --network Pweb_ingress --read-only --cap-drop ALL --security-opt no-ne"
     ],
     [
      "b5fb524be5b31a05",
@@ -2078,6 +2103,16 @@
      "burst_to relint1-a relayW burst --n 40 --expect-allowed 5:5"
     ],
     [
+     "ce85f3b45a163995",
+     "=0 ok",
+     "statusW 401 /api/v1/session"
+    ],
+    [
+     "ce85f3b45a163995",
+     "=0 ok",
+     "statusW 401 /api/v1/session"
+    ],
+    [
      "cfcbde177e80b004",
      "=0 ok",
      "docker run -d --name Pweb-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL --"
@@ -2113,6 +2148,11 @@
      "burst_to relint2-a relayW burst --n 40 --expect-allowed 5:10"
     ],
     [
+     "deb553bdc2eef364",
+     "=0 ok",
+     "asbrowser /opt/aegis-test-browser/node/bin/node T/browser-preview.mjs https://aegis.test:8446 127.0."
+    ],
+    [
      "e10e4ec3fb59bc88",
      "=0 ok",
      "DW --profile jobs down -v --remove-orphans"
@@ -2141,11 +2181,6 @@
      "f06910c52cab4115",
      "!0 ok",
      "asbrowser docker version"
-    ],
-    [
-     "f10ee2a55727bed8",
-     "=0 ok",
-     "cw release-add R/deploy-work/releases/0.1.0.dev0"
     ],
     [
      "f1633a16bf8f244a",
@@ -2191,6 +2226,11 @@
      "fad25938e30d7ae7",
      "=0 ok",
      "relayW burst --n 40 --expect-allowed 40:40"
+    ],
+    [
+     "fda38e431eeaef1e",
+     "=0 ok",
+     "cw install 0.1.0.dev1"
     ],
     [
      "ff41c3aaa9c55257",
@@ -3043,6 +3083,11 @@
      "xpsql postgres revoke all on database zz_xrestore from public; grant connect on database zz_xrestore"
     ],
     [
+     "2420699289c8bedb",
+     "=0 ok",
+     "gate_raw recovery 0.1.0.dev1 zz_xrestore R/deploy-work/home/evidence/U/record.json X"
+    ],
+    [
      "26a27a0ec127d964",
      "=0 ok",
      "bash -c docker exec 'P-db-1' postgres --version; python3 -c 'import json;r=json.load(open(\"R/deploy-"
@@ -3076,11 +3121,6 @@
      "5dc68c90697ba4a4",
      "=0 ok",
      "xpsql zz_xrestore insert into aegis_ops.recovery (update_id, dump_sha256, record_sha256) values ('U'"
-    ],
-    [
-     "72a1dc73a25e7c79",
-     "=0 ok",
-     "gate_raw recovery 0.1.0.dev0 zz_xrestore R/deploy-work/home/evidence/U/record.json X"
     ],
     [
      "79477049852bbdfd",
@@ -3118,9 +3158,9 @@
      "expect_in_log \"decision\": \"RESTORED_VERIFIED\""
     ],
     [
-     "f170f97eb8f09cbd",
+     "df079086b5b760d2",
      "=0 ok",
-     "DC R/deploy-work/home P 0.1.0.dev0 zz_xrestore run --rm -T --no-deps app python /app/manage.py role_"
+     "DC R/deploy-work/home P 0.1.0.dev1 zz_xrestore run --rm -T --no-deps app python /app/manage.py role_"
     ]
    ],
    "results": []
@@ -3673,6 +3713,11 @@
      "bash -c [ \"$(docker inspect 'P6-app-1' --format '{{(index .NetworkSettings.Networks \"P6_edge\").Netwo"
     ],
     [
+     "12f7f9535110cf58",
+     "=0 ok",
+     "python3 R/deploy-work/bootstrap/aegisctl --home R/deploy-work/home6 identity init"
+    ],
+    [
      "1659d613f38b7eea",
      "=0 ok",
      "A6 release-add R/deploy-work/releases/fnoappedge"
@@ -3870,6 +3915,11 @@
      "compose_pulled db"
     ],
     [
+     "04125a082f3ad12b",
+     "=0 ok",
+     "traced ctc install 0.1.0.dev1"
+    ],
+    [
      "06e339ed19c6f211",
      "~ info",
      "docker rm -f P-operator-proxy P-acme-ca P-holder Papi-operator-proxy Papi-client-a Papi-client-b Pap"
@@ -3893,6 +3943,11 @@
      "0ed3d89b4c4c43dd",
      "=0 ok",
      "https_get R/deploy-work/scratch/server-ca.pem /readyz"
+    ],
+    [
+     "12306eb226a883d8",
+     "=0 ok",
+     "traced ctc release-add R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "1525d15cee402b22",
@@ -3955,11 +4010,6 @@
      "svc_image db H Pclean"
     ],
     [
-     "36e5fa7aa7a10389",
-     "=0 ok",
-     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev0/release.json'"
-    ],
-    [
      "37575f51c9b3a789",
      "~ info",
      "DC R/deploy-work/home6 P6 f1 aegis down -v --remove-orphans"
@@ -4005,19 +4055,14 @@
      "traced ctc start"
     ],
     [
-     "5df18d550ef83387",
-     "=0 ok",
-     "DC R/deploy-work/home-clean Pclean 0.1.0.dev0 aegis --profile jobs down --remove-orphans"
-    ],
-    [
      "6391cdceb13a1d30",
      "=0 ok",
      "bash -c c=$(docker ps -aq --filter 'label=com.docker.compose.project=Pclean' --filter 'label=com.doc"
     ],
     [
-     "76dc49f1eeab10bc",
+     "75fb9957da323f13",
      "=0 ok",
-     "DC R/deploy-work/home-clean Pclean 0.1.0.dev0 aegis --profile jobs down -v --remove-orphans"
+     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
     ],
     [
      "78088297484fbde5",
@@ -4080,19 +4125,14 @@
      "docker image inspect docker.io/library/postgres:18-trixie@H --format {{.Id}} {{.Os}}/{{.Architecture"
     ],
     [
-     "a6a2117c0816b789",
-     "=0 ok",
-     "traced ctc install 0.1.0.dev0"
-    ],
-    [
      "acf39d7d77935505",
      "~ info",
      "net_rm R/deploy-work/home"
     ],
     [
-     "b400f88296eaabac",
+     "b1eeff6e73fdb10e",
      "=0 ok",
-     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
+     "tar -xf R/deploy-work/releases/0.1.0.dev1/bundle.tar -C R/deploy-work/bootstrap-clean aegisctl"
     ],
     [
      "b5c45f056ccef375",
@@ -4105,9 +4145,9 @@
      "net_rm R/deploy-work/home-clean"
     ],
     [
-     "cf8b2b7c2f852438",
+     "ca4f7f928c372827",
      "=0 ok",
-     "tar -xf R/deploy-work/releases/0.1.0.dev0/bundle.tar -C R/deploy-work/bootstrap-clean aegisctl"
+     "DC R/deploy-work/home-clean Pclean 0.1.0.dev1 aegis --profile jobs down --remove-orphans"
     ],
     [
      "d4cf4a55086819d4",
@@ -4120,11 +4160,6 @@
      "image_count 4"
     ],
     [
-     "d9ced6789e40b242",
-     "=0 ok",
-     "traced ctc release-add R/deploy-work/releases/0.1.0.dev0"
-    ],
-    [
      "dbaa0d57a4d6e360",
      "=0 ok",
      "ctc stop --all"
@@ -4135,9 +4170,24 @@
      "net_rm R/deploy-work/home6"
     ],
     [
+     "e013e97b1b92eac7",
+     "=0 ok",
+     "ctc identity init"
+    ],
+    [
+     "e0dcb06ff92fd625",
+     "=0 ok",
+     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev1/release.json'"
+    ],
+    [
      "e1dc5687184822fa",
      "=0 ok",
      "svc_image proxy H Pclean"
+    ],
+    [
+     "e6c3b82733ab1587",
+     "=0 ok",
+     "DC R/deploy-work/home-clean Pclean 0.1.0.dev1 aegis --profile jobs down -v --remove-orphans"
     ],
     [
      "ea33413534d737fe",
@@ -4287,6 +4337,11 @@
   "10-build": {
    "cases": [
     [
+     "00c2c7be86219267",
+     "=0 ok",
+     "bash -c r=$(git -C 'R/previous-product' rev-parse HEAD); echo \"previous product worktree at $r\"; [ \""
+    ],
+    [
      "0260603e7e1cb243",
      "=0 ok",
      "bash -c sha256sum 'R/frontend/package-lock.json' 'R/deploy-work/scratch/context/frontend.cdx.json'; "
@@ -4297,9 +4352,14 @@
      "env AEGIS_TEST_DISPOSABLE=1 bash R/deploy/tests/clean-store-export.sh R/deploy-work/scratch/li-app.t"
     ],
     [
-     "3b82e9202ac4d1ff",
+     "2c4a3cd052bcf4e3",
      "=0 ok",
-     "bash R/deploy/candidate/build-candidate.sh R/identity-candidate R/deploy-work/scratch/candidate-buil"
+     "bash R/deploy/release/build-release.sh aegis-app:previous-X R/deploy-work/releases/0.1.0.dev0 R/depl"
+    ],
+    [
+     "5080f850ce024237",
+     "=0 ok",
+     "env AEGIS_FRONTEND_DIST=R/previous-product/frontend/dist bash R/previous-product/deploy/release/buil"
     ],
     [
      "5088ddc2ab0f658c",
@@ -4332,14 +4392,14 @@
      "bash -c docker image inspect 'python:3.14-slim-trixie@H' >/dev/null 2>&1 || docker pull -q 'python:3"
     ],
     [
-     "8508a8f761c0364e",
-     "=0 ok",
-     "bash -c ls -A 'R/deploy-work/releases/0.1.0.dev0'; [ \"$(ls -A 'R/deploy-work/releases/0.1.0.dev0' | "
-    ],
-    [
      "859f45c50a00088d",
      "=0 ok",
      "docker run --rm --network none --read-only --cap-drop ALL -v R/backend/apidev:/x/apidev:ro -w /x -e "
+    ],
+    [
+     "92c21791996cf8a8",
+     "=0 ok",
+     "bash -c tar -xOf 'R/deploy-work/releases/0.1.0.dev1/bundle.tar' compose.yaml | grep -nE '^ +(image|p"
     ],
     [
      "94784a476037cf69",
@@ -4352,14 +4412,14 @@
      "bash R/deploy/tests/build-fixture-releases.sh aegis-app-test:X R/deploy-work/releases R/deploy-work/"
     ],
     [
-     "9ecffcee71e1ad20",
-     "=0 ok",
-     "python3 - R/deploy-work/releases/0.1.0.dev0"
-    ],
-    [
      "ad40305013d9d62c",
      "=0 ok",
      "bash -c cid=$(docker create --network none 'aegis-app-test:X') && docker export \"$cid\" -o 'R/deploy-"
+    ],
+    [
+     "b16618b8409200ea",
+     "=0 ok",
+     "rm -rf R/deploy-work/scratch/previous-context"
     ],
     [
      "b1883398e6f2eaf8",
@@ -4372,6 +4432,11 @@
      "python3 -I R/deploy/release/frontend-sbom.py digests R/deploy-work/scratch/context/frontend R/fronte"
     ],
     [
+     "bfa325ebd0ab292b",
+     "=0 ok",
+     "bash -c ls -A 'R/deploy-work/releases/0.1.0.dev1'; [ \"$(ls -A 'R/deploy-work/releases/0.1.0.dev1' | "
+    ],
+    [
      "d22ef45dbbf54e2d",
      "=0 ok",
      "bash -c for r in 'R/deploy-work/releases'/*/release.json; do python3 -c 'import json,sys;m=json.load"
@@ -4380,6 +4445,11 @@
      "e37855361bba410e",
      "=0 ok",
      "docker run --rm --network none aegis-app-test:X python -c import django,psycopg,gunicorn,sys;print(s"
+    ],
+    [
+     "ea39f82697b75911",
+     "=0 ok",
+     "python3 - R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "efc6dd2dcba038c6",
@@ -4395,16 +4465,6 @@
      "f1985d6def8aca64",
      "=0 ok",
      "docker image inspect aegis-app-test:X --format id={{.Id}} user={{.Config.User}} size={{.Size}} platf"
-    ],
-    [
-     "f30457b32041e1ee",
-     "=0 ok",
-     "rm -rf R/deploy-work/scratch/candidate-build"
-    ],
-    [
-     "f4b40c4fb13c6165",
-     "=0 ok",
-     "bash -c tar -xOf 'R/deploy-work/releases/0.1.0.dev0/bundle.tar' compose.yaml | grep -nE '^ +(image|p"
     ]
    ],
    "results": []
@@ -4480,11 +4540,6 @@
      "3625c17bcbaf6f0d",
      "=5 ok",
      "traced ctl release-add R/deploy-work/scratch/neg-multi-format"
-    ],
-    [
-     "36e5fa7aa7a10389",
-     "=0 ok",
-     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev0/release.json'"
     ],
     [
      "3aa0f7e6f72f11a5",
@@ -4567,6 +4622,11 @@
      "python3 R/deploy/tests/craft-release.py R/deploy-work/releases/f1 R/deploy-work/scratch/neg-db-unpin"
     ],
     [
+     "75fb9957da323f13",
+     "=0 ok",
+     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
+    ],
+    [
      "7caf0d3556f0c114",
      "=0 ok",
      "python3 -c import json,sys;m=json.load(open('R/deploy-work/releases/f2/release.json'));l=json.load(o"
@@ -4627,6 +4687,11 @@
      "bash -c ! ls -d 'R/deploy-work/home'/releases/.add.* 'R/deploy-work/home/releases/f1' 2>/dev/null &&"
     ],
     [
+     "80ab8504a5475304",
+     "=0 ok",
+     "tar -xf R/deploy-work/releases/0.1.0.dev1/bundle.tar -C R/deploy-work/bootstrap aegisctl"
+    ],
+    [
      "82b75bdb9b539f77",
      "=5 ok",
      "traced ctl release-add R/deploy-work/scratch/neg-pull-policy"
@@ -4645,6 +4710,11 @@
      "86dd09e3eb173190",
      "=0 ok",
      "python3 R/deploy/tests/craft-release.py R/deploy-work/releases/f1 R/deploy-work/scratch/neg-db-other"
+    ],
+    [
+     "88cf2fc46e685425",
+     "=0 ok",
+     "ctl identity init"
     ],
     [
      "8b7dfd0b8b699e25",
@@ -4722,11 +4792,6 @@
      "traced ctl release-add R/deploy-work/releases/fdbpin"
     ],
     [
-     "b400f88296eaabac",
-     "=0 ok",
-     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
-    ],
-    [
      "b5969b0f53ea6b5c",
      "=0 ok",
      "stat -c %n %U mode=%a R/deploy-work/home/releases R/deploy-work/home/releases/f2/release.json R/depl"
@@ -4797,9 +4862,9 @@
      "traced ctl release-add R/deploy-work/releases/ffail"
     ],
     [
-     "dafbbc43a4725b02",
+     "e0dcb06ff92fd625",
      "=0 ok",
-     "traced ctl release-add R/deploy-work/releases/0.1.0.dev0"
+     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev1/release.json'"
     ],
     [
      "e2f9ae7049ba5102",
@@ -4872,14 +4937,14 @@
      "traced ctl release-add R/deploy-work/releases/fpartialfix"
     ],
     [
+     "eda76e1b3ed0bc7d",
+     "=0 ok",
+     "traced ctl release-add R/deploy-work/releases/0.1.0.dev1"
+    ],
+    [
      "f67c8ce10334963e",
      "=0 ok",
      "expect_in_log deployment bundle does not match the signed digest"
-    ],
-    [
-     "fa35b26eeae8b2d1",
-     "=0 ok",
-     "tar -xf R/deploy-work/releases/0.1.0.dev0/bundle.tar -C R/deploy-work/bootstrap aegisctl"
     ],
     [
      "ff5903674161d308",
@@ -4967,19 +5032,19 @@
      "svc_image db H"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=0 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=5 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=5 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ]
    ],
    "results": []
@@ -4995,6 +5060,11 @@
      "015b00726e36707c",
      "=0 ok",
      "rm R/deploy-work/home-edgeo/state/networks.json"
+    ],
+    [
+     "020911a0d10cc30a",
+     "=0 ok",
+     "bash -c mkdir -p 'R/deploy-work/home-f107/identity' && chmod 0777 'R/deploy-work/home-f107/identity'"
     ],
     [
      "031f14cf7d51c368",
@@ -5077,6 +5147,11 @@
      "cq resolve"
     ],
     [
+     "0a1e64b902857edf",
+     "=5 ok",
+     "fl identity init"
+    ],
+    [
      "0a5192aead97037b",
      "=0 ok",
      "docker network create --internal --label com.docker.compose.project=Pedgex --label com.docker.compos"
@@ -5145,6 +5220,11 @@
      "0d70e0b7f3e6cf19",
      "=0 ok",
      "expect_in_log network Pedgeo_edge \\([0-9a-f]{12}\\) from an earlier aegisctl attributed by [1-9][0-9]"
+    ],
+    [
+     "0e18a5f8868a3507",
+     "=0 ok",
+     "bash -c rm -f -- 'R/deploy-work/home-f108/state/installation.json' && rm -rf -- 'R/deploy-work/home-"
     ],
     [
      "0e88d9b396a167ab",
@@ -5270,6 +5350,11 @@
      "2118b911fc766e5e",
      "=0 ok",
      "oget /readyz"
+    ],
+    [
+     "21a16f28fc0e3200",
+     "=0 ok",
+     "co identity init"
     ],
     [
      "21fb907f40022aef",
@@ -5462,11 +5547,6 @@
      "bash -c python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(sorted(d));sys.exit(0 if \"f"
     ],
     [
-     "364c91dc4071f59e",
-     "=0 ok",
-     "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
-    ],
-    [
      "3666d11bbb06dff1",
      "=0 ok",
      "expect_in_log edge network Pedgeq_edge \\(X\\) removed with [0-9]+ verified container\\(s\\) of this ins"
@@ -5577,11 +5657,6 @@
      "expect_in_log differs from the plan: subnets, gateways or ranges differ from the plan; it was not cr"
     ],
     [
-     "489e7df19fb7b192",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 10.174.100.0/24"
-    ],
-    [
      "48f202892c1636cf",
      "=0 ok",
      "ce install f2"
@@ -5650,6 +5725,11 @@
      "5aaaa9630515dae3",
      "=0 ok",
      "bash -c docker inspect 'Pedge-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -E "
+    ],
+    [
+     "5b19a24a52a73bae",
+     "=0 ok",
+     "python3 R/deploy-work/bootstrap/aegisctl-dev092 --home R/deploy-work/home-f107 init --site aegis.tes"
     ],
     [
      "5c3dc4f449471632",
@@ -5762,6 +5842,11 @@
      "docker network rm Pedgeo_edge"
     ],
     [
+     "63acd109436072ce",
+     "=0 ok",
+     "cx identity init"
+    ],
+    [
      "64881a627834fa6b",
      "=0 ok",
      "cp_ release-add R/deploy-work/releases/fedge"
@@ -5770,6 +5855,11 @@
      "64d52fd2e4fda1b5",
      "=0 ok",
      "net_rm R/deploy-work/home-edgep"
+    ],
+    [
+     "65891a36154f26a3",
+     "=0 ok",
+     "ce identity init"
     ],
     [
      "66323bf63166179e",
@@ -5817,6 +5907,16 @@
      "bash -c docker port 'Pedge-app-1' | grep ."
     ],
     [
+     "6be28e47610702aa",
+     "=0 ok",
+     "ff identity init"
+    ],
+    [
+     "6be28e47610702aa",
+     "=5 ok",
+     "ff identity init"
+    ],
+    [
      "6c8899b6c21ad1bf",
      "=5 ok",
      "ce update fbadcaddy"
@@ -5827,14 +5927,14 @@
      "check_whoami R/deploy-work/scratch/whoami-edge-rollback.txt 10.174.98.2"
     ],
     [
+     "6eac02adfe8a1423",
+     "=0 ok",
+     "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
+    ],
+    [
      "6f969739d61355f4",
      "=0 ok",
      "bash -c [ 'absent' = absent ] && ls 'R/deploy-work/home-edgez'/evidence/*/journal.json && echo 'jour"
-    ],
-    [
-     "706241a12ae0458a",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 192.0.2.0/24"
     ],
     [
      "7092c2e3e33bd7c1",
@@ -6022,11 +6122,6 @@
      "expect_in_log Docker network Pedgeo_edge \\(X\\) cannot be attributed to this installation: it carries"
     ],
     [
-     "853476ab1a9dcc99",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 10.174.103.0/24"
-    ],
-    [
      "8893f54f5e303de0",
      "=0 ok",
      "bash -c [ \"$(docker network inspect 'Pedge_edge' --format '{{.Id}}')\" = 'X' ] && [ \"$(docker ps -aq "
@@ -6045,6 +6140,11 @@
      "89e1e20846fce0a9",
      "=0 ok",
      "DE up -d --force-recreate --no-deps proxy"
+    ],
+    [
+     "8a2c85999cee06b0",
+     "=0 ok",
+     "cz identity init"
     ],
     [
      "8bffafc88f39dd01",
@@ -6092,6 +6192,11 @@
      "co start"
     ],
     [
+     "8d9f02f94feff492",
+     "=0 ok",
+     "bash -c test -f 'R/deploy-work/home-edgep/state/installation.json'"
+    ],
+    [
      "8ddd0e535e623a99",
      "=0 ok",
      "bash -c test ! -e 'R/deploy-work/home-edgep/state/journal.json' && [ \"$(python3 -c 'import json,sys;"
@@ -6137,11 +6242,6 @@
      "q_no_command"
     ],
     [
-     "948ea930271e37f8",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 10.174.99.1/24"
-    ],
-    [
      "95333d4b081fe2d9",
      "=0 ok",
      "net_records R/deploy-work/home-edgeq created created created"
@@ -6152,7 +6252,7 @@
      "net_records R/deploy-work/home-edgeq created created created"
     ],
     [
-     "95e22a55b6f6951b",
+     "96e4b8e3b6eedd70",
      "=0 ok",
      "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
     ],
@@ -6185,6 +6285,16 @@
      "9ab833a21d502701",
      "=0 ok",
      "o404"
+    ],
+    [
+     "9eac60fe940089a0",
+     "=0 ok",
+     "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
+    ],
+    [
+     "9ef41412f8c71160",
+     "=0 ok",
+     "bash -c test ! -e 'R/deploy-work/home-f107/state/installation.json'"
     ],
     [
      "a07fc622baf91917",
@@ -6225,11 +6335,6 @@
      "a5c1c85f540b81a1",
      "=0 ok",
      "expect_in_log network Pedgeo_edge \\([0-9a-f]{12}\\) created by aegisctl and recorded for this install"
-    ],
-    [
-     "a7cf8b7c1d57da2a",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 10.174.99.128/25"
     ],
     [
      "a8180e8cabf35a01",
@@ -6277,6 +6382,11 @@
      "docker rm Pedgeq-intruder"
     ],
     [
+     "b2d919c24f5b5fe5",
+     "=0 ok",
+     "bash -c sha256sum -c 'R/deploy-work/f108.sha' && test ! -e 'R/deploy-work/home-f108/state/installati"
+    ],
+    [
      "b3852c5ac7fa3a01",
      "=0 ok",
      "q_untouched"
@@ -6300,6 +6410,11 @@
      "b48984031a6c1216",
      "=0 ok",
      "expect_in_log its Compose labels do not name this project and network"
+    ],
+    [
+     "b58a7bf1cf86c7c7",
+     "=0 ok",
+     "ff init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
      "b9e9c5e5ae501f79",
@@ -6332,6 +6447,16 @@
      "expect_in_log Docker network Pedge_[a-z]+ \\([0-9a-f]{12}\\) cannot be attributed to this installation"
     ],
     [
+     "bd0455752dc2376c",
+     "=0 ok",
+     "cp_ identity init"
+    ],
+    [
+     "bd0455752dc2376c",
+     "=5 ok",
+     "cp_ identity init"
+    ],
+    [
      "bfe446f19e152385",
      "=0 ok",
      "expect_in_log container\\(s\\) outside this installation use it \\(Pedge-intruder\\)"
@@ -6355,11 +6480,6 @@
      "c2b9462313bdd8ff",
      "=0 ok",
      "expect_in_log has no edge plan"
-    ],
-    [
-     "c3ddbf4b0bd86369",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 10.174.99.0/30"
     ],
     [
      "c44950fdd8d91fc1",
@@ -6392,24 +6512,19 @@
      "czf kill:finalize-after-select update fedge"
     ],
     [
-     "cc455cc9e74b023d",
-     "=0 ok",
-     "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
-    ],
-    [
      "cca528d395178320",
      "=0 ok",
      "cq init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
-     "ccff64f0de5f10dd",
-     "=0 ok",
-     "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
-    ],
-    [
      "cd77386837449b61",
      "=0 ok",
      "zsql aegis select app, count(*) from aegis.django_migrations where app like 'fx_%' group by 1 order "
+    ],
+    [
+     "cdbd6aece73c5dc6",
+     "=0 ok",
+     "bash -c [ \"$(curl -sS --noproxy '*' --cacert 'R/deploy-work/scratch/server-ca.pem' --resolve 'aegis."
     ],
     [
      "cdcc715a84adba4e",
@@ -6447,6 +6562,11 @@
      "cz proxy-check"
     ],
     [
+     "d6a6af81a22115f8",
+     "=0 ok",
+     "bash -c test ! -e 'R/deploy-work/home-edgep/state/installation.json'"
+    ],
+    [
      "d8969118c808bf71",
      "=0 ok",
      "cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
@@ -6482,6 +6602,46 @@
      "cpold release-add R/deploy-work/releases/f2pre"
     ],
     [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e35231a7bc6c9aa5",
+     "=0 ok",
+     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE V4"
+    ],
+    [
+     "e4a66cd238111242",
+     "=0 ok",
+     "cq identity init"
+    ],
+    [
      "e4b32c34701cb6dd",
      "=0 ok",
      "eget /items"
@@ -6515,11 +6675,6 @@
      "e9e766c4ebf39b6c",
      "=0 ok",
      "cz release-add R/deploy-work/releases/f1"
-    ],
-    [
-     "ea5c40f75e597269",
-     "=0 ok",
-     "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE 10.1.0.0/24"
     ],
     [
      "eba70d666fe9bef5",
@@ -6570,6 +6725,11 @@
      "edb373db1bc111bd",
      "=0 ok",
      "home_set R/deploy-work/home-edgex AEGIS_IPV4_EDGE fd00:V:V::/64"
+    ],
+    [
+     "edfe0a35ba9fcb58",
+     "=0 ok",
+     "cy identity init"
     ],
     [
      "efe8431a0480dc3e",
@@ -6640,6 +6800,11 @@
      "fc2be0e501c53279",
      "=0 ok",
      "expect_in_log Docker network Pedgeo_edge \\([0-9a-f]{12}\\) cannot be attributed to this installation:"
+    ],
+    [
+     "fd4c05abbad6dd5f",
+     "=0 ok",
+     "bash -c sha256sum 'R/deploy-work/home-f108/state/identity-custody.json' > 'R/deploy-work/f108.sha'"
     ],
     [
      "ff0e7d9a7678713e",
@@ -6772,14 +6937,9 @@
      "row_gone R/deploy-work/home-identi Pidenti X"
     ],
     [
-     "03fcc156100905ec",
+     "03f115c6d54f01ab",
      "=0 ok",
-     "same_value current release candidate candidate"
-    ],
-    [
-     "03fcc156100905ec",
-     "=0 ok",
-     "same_value current release candidate candidate"
+     "test -f R/deploy-work/releases/0.1.0.dev1/release.json"
     ],
     [
      "041a013b73ab1f26",
@@ -6902,11 +7062,6 @@
      "expect_in_log stale or foreign"
     ],
     [
-     "0a73a65327a5b59e",
-     "=0 ok",
-     "docker save -o R/deploy-work/scratch/u-candidate.tar H"
-    ],
-    [
      "0aff78143708557c",
      "=0 ok",
      "ivc sign-in --jar v-s1"
@@ -6935,6 +7090,21 @@
      "0cbc09472590b3ea",
      "=0 ok",
      "same_value a changed record (release) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "0d8596d942b1a2f8",
+     "=0 ok",
+     "cf install 0.1.0.dev1"
+    ],
+    [
+     "0d8596d942b1a2f8",
+     "=5 ok",
+     "cf install 0.1.0.dev1"
+    ],
+    [
+     "0d8596d942b1a2f8",
+     "=5 ok",
+     "cf install 0.1.0.dev1"
     ],
     [
      "0dbacec3ab22184f",
@@ -7007,6 +7177,11 @@
      "idc thr3 throttle-concurrent --user nobody-throttle-3 --n 20 --limit 10"
     ],
     [
+     "13d80ccadd4364d5",
+     "=137 ok",
+     "cgf kill:install-selected install 0.1.0.dev1"
+    ],
+    [
      "1432c35e411474ea",
      "=0 ok",
      "w_step_is R/deploy-work/home-identw recovery-refused refused databases: 1"
@@ -7047,6 +7222,16 @@
      "DI -f R/deploy-work/scratch/identity-badsource.yaml up -d --no-deps --force-recreate --wait --wait-t"
     ],
     [
+     "1738dc057a141e9c",
+     "=0 ok",
+     "same_value current release 0.1.0.dev1 0.1.0.dev1"
+    ],
+    [
+     "1738dc057a141e9c",
+     "=0 ok",
+     "same_value current release 0.1.0.dev1 0.1.0.dev1"
+    ],
+    [
      "173c64ab05e22f8f",
      "=0 ok",
      "uv run --project R/backend --locked python -I R/deploy/tests/identity-parity.py R/deploy-work/scratc"
@@ -7085,11 +7270,6 @@
      "17cf5fe49f41d0e3",
      "=0 ok",
      "izc sign-in --jar z-c"
-    ],
-    [
-     "18dee588e8f1b50c",
-     "=0 ok",
-     "cu update candidate"
     ],
     [
      "19d93f5b38f3f307",
@@ -7227,9 +7407,9 @@
      "cf identity init"
     ],
     [
-     "25bcaecf3cd1003e",
+     "257e191e68d9d5e9",
      "=0 ok",
-     "cf release-add R/deploy-work/releases/candidate"
+     "cg release-add R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "2618c84ca94630db",
@@ -7285,6 +7465,11 @@
      "29c710d866172f77",
      "=5 ok",
      "ci identity source-policy --set ::/0"
+    ],
+    [
+     "2a44fca716a5ca22",
+     "=0 ok",
+     "docker inspect Pidentf-app-1 --format product app: revision={{index .Config.Labels \"org.opencontaine"
     ],
     [
      "2b5a0b245ca7070c",
@@ -7347,11 +7532,6 @@
      "y_paused sessions-before-check y_unbind_recovery recover"
     ],
     [
-     "2d1d26b1c2889213",
-     "=0 ok",
-     "timeout 900 docker run --rm -v R/deploy-work/scratch:/work anchore/grype@H sbom:/work/u-candidate.cd"
-    ],
-    [
      "2d4eb10c3e78f576",
      "=0 ok",
      "idc_start Pidentf tok Pidentf_ingress R/deploy-work/scratch/identity-state-fresh"
@@ -7385,11 +7565,6 @@
      "2ff1fca1315d66cc",
      "=0 ok",
      "not_serving"
-    ],
-    [
-     "30dbe903f08a6084",
-     "=0 ok",
-     "sha256sum R/deploy-logs/u-candidate.cdx.json R/deploy-logs/u-candidate.grype.json"
     ],
     [
      "312ef014271f4b08",
@@ -7567,6 +7742,11 @@
      "same_value writer neither stopped nor restarted (store-mode) X TS running X TS running"
     ],
     [
+     "3b1c9850bbbc0c08",
+     "=0 ok",
+     "docker save -o R/deploy-work/scratch/u-product.tar H"
+    ],
+    [
      "3b391388fe1076a2",
      "=137 ok",
      "czf kill:ring-installed recover"
@@ -7612,11 +7792,6 @@
      "cw update fidlegacy"
     ],
     [
-     "3edda4980c9ec5e4",
-     "=0 ok",
-     "cr release-add R/deploy-work/releases/candidate"
-    ],
-    [
      "3f09ef427f43a8f3",
      "=0 ok",
      "rbrowser find T -mindepth 1 -delete"
@@ -7655,6 +7830,11 @@
      "4070bbb9472d175f",
      "=0 ok",
      "bash -c ls 'R/deploy-work/home-identf/releases'"
+    ],
+    [
+     "409a42a2fe4c5888",
+     "=0 ok",
+     "ci update 0.1.0.dev1"
     ],
     [
      "40a05d8e8e80efda",
@@ -7842,11 +8022,6 @@
      "same_value custody, evidence and state unchanged (identity-owner) retained dir 0 0 0o700 3 -"
     ],
     [
-     "4aa7226833053100",
-     "=0 ok",
-     "python3 -c import json,sys;d=json.load(open(sys.argv[1]));db=d['descriptor']['db'];print(len(d['matc"
-    ],
-    [
      "4aaa4bbd56268f38",
      "=0 ok",
      "expect_in_log REFUSED: the key ring paired with this backup is not intact \\(unexpected entry 'extra'"
@@ -7865,6 +8040,11 @@
      "4b375ddef9a57c92",
      "=0 ok",
      "cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
+    ],
+    [
+     "4c042fb4d567263d",
+     "=137 ok",
+     "cuf kill:migrating update 0.1.0.dev1"
     ],
     [
      "4c1142b03681c12a",
@@ -7987,14 +8167,14 @@
      "same_value current release 0.1.0.dev0 0.1.0.dev0"
     ],
     [
-     "4f5267ac0391c4f3",
-     "=1 ok",
-     "bash -c python3 'R/deploy/security/check-scan.py' 'R/deploy-work/scratch/u-candidate.grype.json' 'R/"
-    ],
-    [
      "4f6b42e838589232",
      "=0 ok",
      "net_rm R/deploy-work/home-identu"
+    ],
+    [
+     "503268d0309f4cf0",
+     "=0 ok",
+     "cu update 0.1.0.dev1"
     ],
     [
      "5056a2ed73734f89",
@@ -8010,11 +8190,6 @@
      "505ccc0633f9fb28",
      "=0 ok",
      "expect_in_log sessions invalidated: registry=0, pending=0, digest=0, legacy=0"
-    ],
-    [
-     "50d24470d4fb8f9f",
-     "=0 ok",
-     "python3 - R/deploy-work/scratch/u-candidate.gate.txt"
     ],
     [
      "520ed97ad3a48c2c",
@@ -8202,9 +8377,9 @@
      "z_tamper extra"
     ],
     [
-     "5fc1d88c7f18703e",
-     "=0 ok",
-     "expect_in_log identity custody: "
+     "5f9b8d5d5996f825",
+     "=137 ok",
+     "cff kill:install-migrated install 0.1.0.dev1"
     ],
     [
      "5fc1d88c7f18703e",
@@ -8237,9 +8412,9 @@
      "expect_in_log identity custody: "
     ],
     [
-     "604281f3391c37ba",
+     "5fc1d88c7f18703e",
      "=0 ok",
-     "docker inspect Pidentf-app-1 --format candidate app: {{index .Config.Labels \"org.aegis.candidate\"}} "
+     "expect_in_log identity custody: "
     ],
     [
      "6176b52731cb2576",
@@ -8290,6 +8465,11 @@
      "635846a6996a907b",
      "=0 ok",
      "docker rm -f Pidentr-idc-host Pidentr-operator-proxy Pidentv-idc-v Pidentw-idc-w Pidenty-idc-y Piden"
+    ],
+    [
+     "636301436203aefe",
+     "=0 ok",
+     "cr update 0.1.0.dev1"
     ],
     [
      "63a084e6fde11fa4",
@@ -8462,11 +8642,6 @@
      "same_value identity state before / after the unavailable matrix with an existing session cookie X X"
     ],
     [
-     "6cf7439f9ad701ab",
-     "=0 ok",
-     "docker run --rm --network none -v R/deploy-work/scratch:/work anchore/syft@H docker-archive:/work/u-"
-    ],
-    [
      "6d5d6757ce395d6d",
      "=0 ok",
      "gbrowser setup"
@@ -8542,11 +8717,6 @@
      "ci init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
-     "718ce49f2afbc421",
-     "=137 ok",
-     "cff kill:install-migrated install candidate"
-    ],
-    [
      "71d31db70252bd6f",
      "=0 ok",
      "cw install 0.1.0.dev0"
@@ -8555,6 +8725,11 @@
      "71f566476d786469",
      "=3 ok",
      "id_issue DI R/deploy-work/scratch/identity-state setup-token-reissue"
+    ],
+    [
+     "736f6526551886ba",
+     "=0 ok",
+     "docker inspect Pidenti-app-1 --format product app: revision={{index .Config.Labels \"org.opencontaine"
     ],
     [
      "73af04a79619ba5a",
@@ -8747,6 +8922,11 @@
      "status_at 8460 /api/v1/setup GET 404"
     ],
     [
+     "7b98421ff5094ce6",
+     "=5 ok",
+     "cg install 0.1.0.dev1"
+    ],
+    [
      "7cf79c1e154d0f04",
      "=0 ok",
      "z_unparent identity-mode"
@@ -8867,6 +9047,11 @@
      "iwc probe --jar w-g --expect 200 --n 2"
     ],
     [
+     "83d02c5266e6b9e3",
+     "=0 ok",
+     "ci release-add R/deploy-work/releases/0.1.0.dev1"
+    ],
+    [
      "8405f690d0064bd9",
      "=0 ok",
      "cw release-add R/deploy-work/releases/fidlegacy"
@@ -8892,9 +9077,9 @@
      "ivc sign-out --jar v-s2"
     ],
     [
-     "860cd9a3f5618faf",
+     "85a196005c28cc28",
      "=0 ok",
-     "cu release-add R/deploy-work/releases/candidate"
+     "sha256sum R/deploy-logs/u-product.cdx.json R/deploy-logs/u-product.grype.json"
     ],
     [
      "864605eee29d3094",
@@ -8905,6 +9090,11 @@
      "869a42512d1caee3",
      "=0 ok",
      "ipsql R/deploy-work/home-identv Pidentv select action || ' ' || outcome || ' ' || count(*) from aegi"
+    ],
+    [
+     "86eefadf3a0808e9",
+     "=0 ok",
+     "timeout 900 docker run --rm -v R/deploy-work/scratch:/work anchore/grype@H sbom:/work/u-product.cdx."
     ],
     [
      "8746da7e7efe9e82",
@@ -8925,11 +9115,6 @@
      "87a50825f46b464a",
      "=0 ok",
      "idc_start Pidenty y Pidenty_ingress R/deploy-work/scratch/identity-state-refusal"
-    ],
-    [
-     "87a59c02236f24ff",
-     "=0 ok",
-     "test -f R/deploy-work/releases/candidate/release.json"
     ],
     [
      "87a6f8e0c78795e9",
@@ -8975,11 +9160,6 @@
      "89d37c2cdbc5e1d9",
      "=0 ok",
      "enrol_open DI"
-    ],
-    [
-     "8a1390e81f28b3df",
-     "=0 ok",
-     "docker inspect Pidenti-app-1 --format candidate app: {{index .Config.Labels \"org.aegis.candidate\"}} "
     ],
     [
      "8a1c103bddea8954",
@@ -9097,11 +9277,6 @@
      "cu release-add R/deploy-work/releases/fidbroken"
     ],
     [
-     "8f64475f26558aa4",
-     "=0 ok",
-     "ci update candidate"
-    ],
-    [
      "8fa34e17fda53653",
      "=0 ok",
      "expect_in_log completing an interrupted initialisation \\(the ring is in place\\)"
@@ -9130,6 +9305,11 @@
      "90bcfb648b3aec49",
      "=0 ok",
      "ybrowser find T -mindepth 1 -delete"
+    ],
+    [
+     "90e919374b9ffa41",
+     "=0 ok",
+     "cu release-add R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "911835089735e1c1",
@@ -9402,6 +9582,11 @@
      "y_paused sessions-before-check y_plant_row update fidentity"
     ],
     [
+     "9e70d73243283422",
+     "=0 ok",
+     "cr release-add R/deploy-work/releases/0.1.0.dev1"
+    ],
+    [
      "9f21bc7ca5fc44e9",
      "=0 ok",
      "canary_scan R/deploy-work/home-identw Pidentw R/deploy-work/scratch/identity-state-installer"
@@ -9440,11 +9625,6 @@
      "a165971e8a53c4cb",
      "=0 ok",
      "idc life probe --jar admin-s3 --expect 401 --n 2"
-    ],
-    [
-     "a1e82bcafbcfcf2f",
-     "=0 ok",
-     "cg release-add R/deploy-work/releases/candidate"
     ],
     [
      "a2110f2e37e9b075",
@@ -9525,6 +9705,11 @@
      "a85a163e98a90846",
      "=0 ok",
      "one_account R/deploy-work/home-identf Pidentf"
+    ],
+    [
+     "a86a4aa433fb4bf3",
+     "=1 ok",
+     "bash -c python3 'R/deploy/security/check-scan.py' 'R/deploy-work/scratch/u-product.grype.json' 'R/de"
     ],
     [
      "a8855a0d851a4767",
@@ -9772,6 +9957,11 @@
      "w_step_is R/deploy-work/home-identw restore-required"
     ],
     [
+     "b4475e537ee8026f",
+     "=0 ok",
+     "python3 -c import json,sys;d=json.load(open(sys.argv[1]));db=d['descriptor']['db'];print(len(d['matc"
+    ],
+    [
      "b48751054558ba4a",
      "=0 ok",
      "z_tamper symlink"
@@ -9845,11 +10035,6 @@
      "b7aa163e0176afa5",
      "=3 ok",
      "cz update fidbroken"
-    ],
-    [
-     "b8124c9711a2a32e",
-     "=5 ok",
-     "cg install candidate"
     ],
     [
      "b93893fa2b7550b1",
@@ -9940,11 +10125,6 @@
      "bfc3db7573cbfe01",
      "=0 ok",
      "expect_in_log STOP_UNVERIFIED: the live key ring \\(keys [0-9a-f]{16}, active [0-9a-f]{16}\\) is not t"
-    ],
-    [
-     "bfe087ba61e3d539",
-     "=0 ok",
-     "cr update candidate"
     ],
     [
      "c0a4a57de3966f76",
@@ -10132,6 +10312,11 @@
      "v_restore"
     ],
     [
+     "d05f84e756971aea",
+     "=0 ok",
+     "python3 - R/deploy-work/scratch/u-product.gate.txt"
+    ],
+    [
      "d0622243848ba8fb",
      "=0 ok",
      "idc rc setup-race"
@@ -10180,6 +10365,11 @@
      "d25082f5ce2637f8",
      "=0 ok",
      "same_value a changed record (db) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "d2ecfb5547a205da",
+     "=0 ok",
+     "docker run --rm --network none -v R/deploy-work/scratch:/work anchore/syft@H docker-archive:/work/u-"
     ],
     [
      "d305aa6d414af6c6",
@@ -10407,11 +10597,6 @@
      "cu identity source-policy --clear"
     ],
     [
-     "e635e9aed4040d52",
-     "=0 ok",
-     "docker image inspect H --format id={{.Id}} platform={{.Os}}/{{.Architecture}} candidate={{index .Con"
-    ],
-    [
      "e64bc472998f5355",
      "=0 ok",
      "iwc setup-single"
@@ -10522,9 +10707,9 @@
      "same_value writer neither stopped nor restarted (identity-mode) X TS running X TS running"
     ],
     [
-     "ea668bda17aa2b22",
+     "ea7853ca739e8b1c",
      "=0 ok",
-     "docker inspect Pidentu-app-1 --format candidate app: {{index .Config.Labels \"org.aegis.candidate\"}} "
+     "docker inspect Pidentu-app-1 --format product app: revision={{index .Config.Labels \"org.opencontaine"
     ],
     [
      "eab23396757c6a7c",
@@ -10612,11 +10797,6 @@
      "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json image foreign"
     ],
     [
-     "ef3793cd04a20fa2",
-     "=137 ok",
-     "cgf kill:install-selected install candidate"
-    ],
-    [
      "ef39bdbd6d22a36c",
      "=0 ok",
      "cu identity init"
@@ -10637,9 +10817,19 @@
      "app_dml_only R/deploy-work/home-identf Pidentf"
     ],
     [
+     "ef8bba9a01541df6",
+     "=0 ok",
+     "docker image inspect H --format id={{.Id}} platform={{.Os}}/{{.Architecture}} revision={{index .Conf"
+    ],
+    [
      "f0027a23522b3e22",
      "=0 ok",
      "expect_in_log REFUSED: the key ring paired with this backup is not intact \\('[0-9a-f]{16}\\.key': not"
+    ],
+    [
+     "f00e242595bb0069",
+     "=0 ok",
+     "cf release-add R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "f03a6526629f9c23",
@@ -10665,21 +10855,6 @@
      "f14b280169628340",
      "=0 ok",
      "cw update fidnext"
-    ],
-    [
-     "f1872fc3e5877b04",
-     "=0 ok",
-     "cf install candidate"
-    ],
-    [
-     "f1872fc3e5877b04",
-     "=5 ok",
-     "cf install candidate"
-    ],
-    [
-     "f1872fc3e5877b04",
-     "=5 ok",
-     "cf install candidate"
     ],
     [
      "f26529934472f08d",
@@ -10787,11 +10962,6 @@
      "log_has Pidenti-app-1 AEGIS_ADMIN_SOURCE_CIDRS"
     ],
     [
-     "fceb49ebad35d627",
-     "=137 ok",
-     "cuf kill:migrating update candidate"
-    ],
-    [
      "fd2aba4cd1a5f06a",
      "=0 ok",
      "expect_in_log REFUSED: the key ring paired with this backup is not intact \\(no key\\); nothing change"
@@ -10810,11 +10980,6 @@
      "fde1afd0523a33a8",
      "=0 ok",
      "z_parent identity-link"
-    ],
-    [
-     "fe222b31adc89261",
-     "=0 ok",
-     "ci release-add R/deploy-work/releases/candidate"
     ],
     [
      "fe44dd55f9040120",
@@ -10909,6 +11074,11 @@
      "docker rm -f P-operator-proxy P-acme-ca P-holder Papi-operator-proxy Papi-client-a Papi-client-b Pap"
     ],
     [
+     "20e0d01f54eaed06",
+     "=0 ok",
+     "D 0.1.0.dev1 aegis --profile jobs down -v --remove-orphans"
+    ],
+    [
      "361d1a6acd6ce2c3",
      "~ info",
      "bash -c for p in Papi Pweb; do docker ps -aq --filter label=com.docker.compose.project=$p | xargs -r"
@@ -10917,11 +11087,6 @@
      "37575f51c9b3a789",
      "~ info",
      "DC R/deploy-work/home6 P6 f1 aegis down -v --remove-orphans"
-    ],
-    [
-     "48334f78115cdf06",
-     "=0 ok",
-     "D 0.1.0.dev0 aegis --profile jobs down -v --remove-orphans"
     ],
     [
      "96a7fc2b078d7807",
@@ -11066,14 +11231,14 @@
      "bash -c docker image inspect 'python:3.14-slim-trixie@H' >/dev/null 2>&1 || docker pull -q 'python:3"
     ],
     [
-     "8508a8f761c0364e",
-     "=0 ok",
-     "bash -c ls -A 'R/deploy-work/releases/0.1.0.dev0'; [ \"$(ls -A 'R/deploy-work/releases/0.1.0.dev0' | "
-    ],
-    [
      "859f45c50a00088d",
      "=0 ok",
      "docker run --rm --network none --read-only --cap-drop ALL -v R/backend/apidev:/x/apidev:ro -w /x -e "
+    ],
+    [
+     "92c21791996cf8a8",
+     "=0 ok",
+     "bash -c tar -xOf 'R/deploy-work/releases/0.1.0.dev1/bundle.tar' compose.yaml | grep -nE '^ +(image|p"
     ],
     [
      "94784a476037cf69",
@@ -11084,11 +11249,6 @@
      "9d09ff7f4a02af62",
      "=0 ok",
      "bash R/deploy/tests/build-fixture-releases.sh aegis-app-test:X R/deploy-work/releases R/deploy-work/"
-    ],
-    [
-     "9ecffcee71e1ad20",
-     "=0 ok",
-     "python3 - R/deploy-work/releases/0.1.0.dev0"
     ],
     [
      "ad40305013d9d62c",
@@ -11106,6 +11266,11 @@
      "python3 -I R/deploy/release/frontend-sbom.py digests R/deploy-work/scratch/context/frontend R/fronte"
     ],
     [
+     "bfa325ebd0ab292b",
+     "=0 ok",
+     "bash -c ls -A 'R/deploy-work/releases/0.1.0.dev1'; [ \"$(ls -A 'R/deploy-work/releases/0.1.0.dev1' | "
+    ],
+    [
      "d22ef45dbbf54e2d",
      "=0 ok",
      "bash -c for r in 'R/deploy-work/releases'/*/release.json; do python3 -c 'import json,sys;m=json.load"
@@ -11114,6 +11279,11 @@
      "e37855361bba410e",
      "=0 ok",
      "docker run --rm --network none aegis-app-test:X python -c import django,psycopg,gunicorn,sys;print(s"
+    ],
+    [
+     "ea39f82697b75911",
+     "=0 ok",
+     "python3 - R/deploy-work/releases/0.1.0.dev1"
     ],
     [
      "efc6dd2dcba038c6",
@@ -11129,11 +11299,6 @@
      "f1985d6def8aca64",
      "=0 ok",
      "docker image inspect aegis-app-test:X --format id={{.Id}} user={{.Config.User}} size={{.Size}} platf"
-    ],
-    [
-     "f4b40c4fb13c6165",
-     "=0 ok",
-     "bash -c tar -xOf 'R/deploy-work/releases/0.1.0.dev0/bundle.tar' compose.yaml | grep -nE '^ +(image|p"
     ]
    ],
    "results": []
@@ -11209,11 +11374,6 @@
      "3625c17bcbaf6f0d",
      "=5 ok",
      "traced ctl release-add R/deploy-work/scratch/neg-multi-format"
-    ],
-    [
-     "36e5fa7aa7a10389",
-     "=0 ok",
-     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev0/release.json'"
     ],
     [
      "3aa0f7e6f72f11a5",
@@ -11296,6 +11456,11 @@
      "python3 R/deploy/tests/craft-release.py R/deploy-work/releases/f1 R/deploy-work/scratch/neg-db-unpin"
     ],
     [
+     "75fb9957da323f13",
+     "=0 ok",
+     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
+    ],
+    [
      "7caf0d3556f0c114",
      "=0 ok",
      "python3 -c import json,sys;m=json.load(open('R/deploy-work/releases/f2/release.json'));l=json.load(o"
@@ -11356,6 +11521,11 @@
      "bash -c ! ls -d 'R/deploy-work/home'/releases/.add.* 'R/deploy-work/home/releases/f1' 2>/dev/null &&"
     ],
     [
+     "80ab8504a5475304",
+     "=0 ok",
+     "tar -xf R/deploy-work/releases/0.1.0.dev1/bundle.tar -C R/deploy-work/bootstrap aegisctl"
+    ],
+    [
      "82b75bdb9b539f77",
      "=5 ok",
      "traced ctl release-add R/deploy-work/scratch/neg-pull-policy"
@@ -11374,6 +11544,11 @@
      "86dd09e3eb173190",
      "=0 ok",
      "python3 R/deploy/tests/craft-release.py R/deploy-work/releases/f1 R/deploy-work/scratch/neg-db-other"
+    ],
+    [
+     "88cf2fc46e685425",
+     "=0 ok",
+     "ctl identity init"
     ],
     [
      "8b7dfd0b8b699e25",
@@ -11451,11 +11626,6 @@
      "traced ctl release-add R/deploy-work/releases/fdbpin"
     ],
     [
-     "b400f88296eaabac",
-     "=0 ok",
-     "ssh-keygen -Y verify -f R/deploy-work/scratch/allowed_signers -I aegis-release -n aegis-release -s R"
-    ],
-    [
      "b5969b0f53ea6b5c",
      "=0 ok",
      "stat -c %n %U mode=%a R/deploy-work/home/releases R/deploy-work/home/releases/f2/release.json R/depl"
@@ -11526,9 +11696,9 @@
      "traced ctl release-add R/deploy-work/releases/ffail"
     ],
     [
-     "dafbbc43a4725b02",
+     "e0dcb06ff92fd625",
      "=0 ok",
-     "traced ctl release-add R/deploy-work/releases/0.1.0.dev0"
+     "python3 -c import hashlib,json,sys;m=json.load(open('R/deploy-work/releases/0.1.0.dev1/release.json'"
     ],
     [
      "e2f9ae7049ba5102",
@@ -11601,14 +11771,14 @@
      "traced ctl release-add R/deploy-work/releases/fpartialfix"
     ],
     [
+     "eda76e1b3ed0bc7d",
+     "=0 ok",
+     "traced ctl release-add R/deploy-work/releases/0.1.0.dev1"
+    ],
+    [
      "f67c8ce10334963e",
      "=0 ok",
      "expect_in_log deployment bundle does not match the signed digest"
-    ],
-    [
-     "fa35b26eeae8b2d1",
-     "=0 ok",
-     "tar -xf R/deploy-work/releases/0.1.0.dev0/bundle.tar -C R/deploy-work/bootstrap aegisctl"
     ],
     [
      "ff5903674161d308",
@@ -11696,19 +11866,19 @@
      "svc_image db H"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=0 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=5 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ],
     [
-     "c22088bfe967d04e",
+     "b30f6dda010a7896",
      "=5 ok",
-     "ctl install 0.1.0.dev0"
+     "ctl install 0.1.0.dev1"
     ]
    ],
    "results": []
@@ -12271,6 +12441,11 @@
      "docker rm -f P-operator-proxy P-acme-ca P-holder Papi-operator-proxy Papi-client-a Papi-client-b Pap"
     ],
     [
+     "20e0d01f54eaed06",
+     "=0 ok",
+     "D 0.1.0.dev1 aegis --profile jobs down -v --remove-orphans"
+    ],
+    [
      "361d1a6acd6ce2c3",
      "~ info",
      "bash -c for p in Papi Pweb; do docker ps -aq --filter label=com.docker.compose.project=$p | xargs -r"
@@ -12279,11 +12454,6 @@
      "37575f51c9b3a789",
      "~ info",
      "DC R/deploy-work/home6 P6 f1 aegis down -v --remove-orphans"
-    ],
-    [
-     "48334f78115cdf06",
-     "=0 ok",
-     "D 0.1.0.dev0 aegis --profile jobs down -v --remove-orphans"
     ],
     [
      "96a7fc2b078d7807",

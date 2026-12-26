@@ -40,7 +40,7 @@ IDENTITY = {
     ("/api/v1/session/totp", "post"),
     ("/api/v1/session/totp/confirm", "post"),
 }
-STAGED = Path(__file__).resolve().parents[1] / "contracts/openapi/staged/aegis-api-v1.rev6.yaml"
+LOCKED = Path(__file__).resolve().parents[1] / "contracts/openapi/aegis-api-v1.yaml"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 
 
@@ -115,8 +115,8 @@ def test_generated_schema_is_valid_openapi_31(generated: dict[str, Any]) -> None
 def test_only_the_authorised_operations_are_served(generated: dict[str, Any]) -> None:
     assert served_operations(generated) == SERVED | IDENTITY
     assert served_operations(spec()) >= SERVED
-    staged = yaml.safe_load(STAGED.read_text(encoding="utf-8"))
-    assert served_operations(staged) >= SERVED | IDENTITY
+    locked = yaml.safe_load(LOCKED.read_text(encoding="utf-8"))
+    assert served_operations(locked) >= SERVED | IDENTITY
 
 
 @pytest.mark.parametrize(("path", "method"), sorted(SERVED))

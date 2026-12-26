@@ -119,7 +119,8 @@ describe("identity route guard", () => {
     shell(open.api, "/findings");
     expect(await screen.findByRole("heading", { name: "Set up AEGIS" })).toBeTruthy();
     expect(window.location.pathname).toBe("/setup");
-    expect(document.title).toBe("Set up AEGIS · AEGIS");
+    // The title is set by an effect after the heading renders, so wait for it (F-155).
+    await waitFor(() => { expect(document.title).toBe("Set up AEGIS · AEGIS"); });
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 
