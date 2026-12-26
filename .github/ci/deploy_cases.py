@@ -2,8 +2,9 @@
 """F-100 (PO-001, DEC-082): positive completion evidence for each deployment group.
 
 A group run passes only if every section log it produced holds exactly the expected cases: the
-same multiset of checked steps (the command, normalised for values that differ per run, with its
-recorded outcome ok / MISMATCH / info) and the same result lines (``14/14 browser identity checks
+same multiset of checked steps (the command, normalised only for values shown to differ per run,
+with its expected exit condition and recorded outcome, ``=0 ok`` / ``=401 ok`` / ``!0 ok`` /
+``~ info`` / ``=0 MISMATCH``) and the same result lines (``14/14 browser identity checks
 passed``, ``proxy peer fixture: PASS (44/44)``). A missing, empty, partial, skipped, duplicated,
 substituted or differently ending case fails, as does a section log of another group. The
 expected cases are committed in ``deploy-cases.json`` and generated from the logs of a reviewed
@@ -28,9 +29,14 @@ STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ")
 GROUP_LOG = re.compile(r"^##\[group\](\d\d-[a-z0-9-]+)\.log$")
 JOB_NAME = re.compile(r"Complete job name: .*\(([a-z0-9.-]+), (core|identity|scan)\)")
 COMMAND = re.compile(r"^--- \[[^\]]+\] \$ (.*)$")
-STATUS = re.compile(r"^--- exit=\S+ expected=\S+ (ok|MISMATCH|info)\b")
+STATUS = re.compile(r"^--- exit=\S+ expected=(\S+) (ok|MISMATCH|info)\b")
 RESULT = re.compile(r"^(?:.*\D)?(\d+)/(\d+) [a-z ]*checks passed$|^.*: PASS \((\d+)/(\d+)\)$")
 # Values that legitimately differ between runs and architectures; anything else is identity.
+# F-100 (PO-002): numbers are never normalised as such. An HTTP status, an exit code, a count, a
+# port or an option value is part of what a step checks (``check 401`` and ``check 200`` are
+# different cases). Two complete grouped runs on both architectures (runs 51890420781 and
+# 51894162518, the DEV-100 runs) agree on every case without a number rule; a value that
+# is shown to vary later gets a rule for its own context here, never a global one.
 NORMALISE = (
     (r"/home/runner/work/_temp|/home/runner/work/AEGIS/AEGIS", "R"),      # runner paths
     (r"/tmp/[A-Za-z0-9_.-]+\.[A-Za-z0-9]{6}", "T"),                       # mktemp names
@@ -40,9 +46,8 @@ NORMALISE = (
     (r"linux/(amd64|arm64)", "PLAT"),
     (r"sha256:[0-9a-f]{64}", "H"),
     (r"fd00:[0-9a-f]{1,4}:[0-9a-f]{1,4}:", "fd00:V:V:"),                  # per-run IPv6 prefix
-    (r"\b[0-9a-f]{6,}\b", "X"),                                          # ids and digests
+    (r"\b(?=[0-9a-f]*[a-f])[0-9a-f]{6,}\b", "X"),                         # ids and digests (with a letter)
     (r"[A-Za-z0-9+/]{43}=", "K"),                                         # pinned key (base64)
-    (r"\b\d+\b", "N"),                                                    # ports, counts, octets
 )
 
 
@@ -86,7 +91,8 @@ def parse_section(lines, projects=()):
         m = STATUS.match(line)
         if m:
             require(command is not None, "an outcome without a step")
-            cases.append((case_id(command, projects), m[1], normalise(command, projects)[:100]))
+            # The expected exit condition is part of the case: "=0 ok" and "=5 ok" differ.
+            cases.append((case_id(command, projects), f"{m[1]} {m[2]}", normalise(command, projects)[:100]))
             command = None
             continue
         m = RESULT.match(line.strip())
