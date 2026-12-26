@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T14:01:45Z |
+| Last updated (UTC) | 2026-12-26T14:10:58Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-004 |
@@ -15,13 +15,13 @@
 
 | Stream | State | Next action |
 |---|---|---|
-| WP-004 | DEV-103 in progress at fbcc174 on PR #9. F-107 and F-108 corrected in isolation, open until CI proves section 87 O and P. | DEV submits the exact head |
+| WP-004 | DEV-103 in progress on PR #9. Section 87 passed on both platforms at fbcc174 (run 51954310338); F-107 and F-108 close with the DEV-103 review. Exact-head run on e1e1458 is running. | DEV submits the exact head |
 | WP-005 | Changes Requested at eb20367, PO-018. F-118 and F-119 High. | DEV |
 | WP-006 | Changes Requested at e024093, PO-016. F-109 High. DEC-088 sets the key lifecycle direction. | DEV |
 | WP-007 | Changes Requested at 58a5a16, PO-017. No High finding. DEC-089 sets the connector direction. | DEV |
-| WP-008 | Isolated implementation assigned, PO-015 | DEV, new thread |
+| WP-008 | Changes Requested at 88a7146, PO-019. No High finding. DEC-090 holds the runner decision open. | DEV |
 
-Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067. Drafts #7 and #8 await integration review. No human decision is pending. WP-008 will need one if it recommends new production dependencies.
+Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067. Drafts #7 and #8 await integration review. No human decision is pending. The background job runner (DEC-090) will need one after the evidence is complete.
 
 ## Snapshot maintenance
 

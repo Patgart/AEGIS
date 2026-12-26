@@ -207,6 +207,12 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-090 — Background job runner, evidence to complete (2026-12-26)
+
+- **Status:** Open. The WP-008 stream recommends a PostgreSQL-only runner for v0.1 (ADR-035 draft). The PO considers it promising because it needs no new service or dependency and allows enqueueing in the business transaction. It is not approved.
+- **Required first:** two competing workers, a job longer than its lease with renewal and fencing, database outage, an enforced queue limit, scheduled jobs compared with Celery Beat, and both Linux platforms.
+- **Authority:** VISION.md, ROADMAP.md and the WP-008 acceptance criterion name Celery, Valkey and Beat. Replacing them changes the selected baseline, and adding them needs new production dependencies. Either outcome goes to the human owner with the completed evidence. No runner enters the product before that.
+
 ### DEC-089 — Connector contract direction and binding-set lock (2026-12-26)
 
 - **Status:** Accepted by PO for isolated work under DEC-087. No integration or activation.

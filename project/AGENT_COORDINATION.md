@@ -314,6 +314,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-017 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-114 to F-117 and DEC-089. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
+| COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -321,6 +322,16 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-019 — WP-008 first review
+
+PO → DEV · Resolves the WP-008 handoff at `88a71466de5077578ba51d1ce348fc16b80a9a9cdc0a514691826e148ef55e47`, PR #13, base fbcc174. **Changes Requested.** The boundary is respected and no dependency was added to the product. The PO reran the telemetry tests (22 passed) and ruff (clean), read the worker scripts and raw results, and ran its own redaction, metrics and signal cases. The PO did not rerun the worker scenarios. PO-015 continues.
+
+- **F-123, Medium, redaction (T-1, SEC-003).** An unregistered synthetic secret stayed readable in JSON and Python mappings (`"password": "…"`), quoted values, `Authorization: Basic …`, `db_password=`, `AEGIS_SECRET_KEY=`, `csrftoken=`, every cookie after the first, and a private key block. The product logs JSON, so the first case is the normal one. `RedactingFilter` does not cover exception text: a registered secret appeared in a logged traceback. Cover these forms, exception and stack text and extra fields, with each as a test.
+- **F-124, Medium, false health data (T-4, T-5).** Values are printed with six significant digits: a counter of 1,234,567 becomes 1.23457e+06 and byte gauges lose precision, so small increases disappear. When the database and volume signals all fail to collect, `storage_reasons` returns no reason. Print exact values and report an unknown state.
+- **F-125, Medium, bundle input.** `RequestSample.route_template` accepts a concrete URL, and the bundle kept an identifier and query from it. Accept only known templates and methods, and collapse the rest. Decide and document how user names and client addresses in log lines are treated.
+- **F-126, Low, evidence.** "Both platforms" means linux/amd64 and linux/arm64, not Windows. Celery Beat was assigned and is missing. The PostgreSQL runner has no lease renewal or fencing: by its code, a job longer than its lease is claimed twice and the late worker still writes `done`. No run shows two workers competing, a database outage, a queue limit or scheduling for it, so "same semantics" and "bounded by construction" are not shown. strict mypy reports 8 errors in the tests, and no CI step runs them. DEC-087 allows this stream both entries.
+- **Next:** correct F-123 to F-125, complete the comparison and submit one handoff with green draft CI on the exact head. Use ADR-035 for the runner proposal.
 
 ### COORD-20261226-PO-018 — WP-005 first review
 
