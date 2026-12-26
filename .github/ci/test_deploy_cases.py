@@ -55,6 +55,10 @@ class Cases(unittest.TestCase):
         self.assertNotEqual(normalise("curl --max-time 5 x:8465"), normalise("curl --max-time 50 x:8465"))
         self.assertNotEqual(normalise("cmp 1234567 7654321"), normalise("cmp 7654321 1234567"))
         self.assertEqual(normalise("key 0a1b2c3d4e5f"), normalise("key ffeedd001122"))
+        # recorded container start times differ per run; the date shape alone is not a number rule
+        self.assertEqual(normalise("same_value w 2026-12-26T08:24:59.702695884Z running"),
+                         normalise("same_value w 2026-12-26T08:31:52.425457086Z running"))
+        self.assertNotEqual(normalise("ttl 2026-12-26"), normalise("ttl 2026-12-27"))
 
     def test_complete_evidence_passes(self):
         check("g", manifest_for(GOOD), GOOD)

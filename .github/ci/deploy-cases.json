@@ -4292,6 +4292,11 @@
      "env AEGIS_TEST_DISPOSABLE=1 bash R/deploy/tests/clean-store-export.sh R/deploy-work/scratch/li-app.t"
     ],
     [
+     "3b82e9202ac4d1ff",
+     "=0 ok",
+     "bash R/deploy/candidate/build-candidate.sh R/identity-candidate R/deploy-work/scratch/candidate-buil"
+    ],
+    [
      "5088ddc2ab0f658c",
      "=0 ok",
      "docker run --rm --network none aegis-app-test:X python -c import importlib.util,sys;sys.exit(1 if im"
@@ -4385,6 +4390,11 @@
      "f1985d6def8aca64",
      "=0 ok",
      "docker image inspect aegis-app-test:X --format id={{.Id}} user={{.Config.User}} size={{.Size}} platf"
+    ],
+    [
+     "f30457b32041e1ee",
+     "=0 ok",
+     "rm -rf R/deploy-work/scratch/candidate-build"
     ],
     [
      "f4b40c4fb13c6165",
@@ -6653,53 +6663,83 @@
     ],
     [
      "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00838dfcebbd0e2f",
-     "=5 ok",
-     "cz start"
-    ],
-    [
-     "00ab6832ea3ec543",
      "=0 ok",
-     "docker inspect Pidenti-app-1 --format fixture app: fixture={{index .Config.Labels \"org.aegis.test-fi"
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
+    ],
+    [
+     "00838dfcebbd0e2f",
+     "=5 ok",
+     "cz start"
     ],
     [
      "01c7adf9e564ba3a",
      "=0 ok",
      "expect_in_log outcome: not changed \\(ring-usable\\)"
-    ],
-    [
-     "01e294b0eda62f43",
-     "=0 ok",
-     "cr update fidentity"
     ],
     [
      "0329a4934c7d3f3b",
@@ -6817,6 +6857,26 @@
      "z_same_key_other_content R/deploy-work/home-identz/evidence/U/keyring/X.key"
     ],
     [
+     "0a01e69ef533c73f",
+     "=0 ok",
+     "expect_in_log stale or foreign"
+    ],
+    [
+     "0a01e69ef533c73f",
+     "=0 ok",
+     "expect_in_log stale or foreign"
+    ],
+    [
+     "0a01e69ef533c73f",
+     "=0 ok",
+     "expect_in_log stale or foreign"
+    ],
+    [
+     "0a01e69ef533c73f",
+     "=0 ok",
+     "expect_in_log stale or foreign"
+    ],
+    [
      "0aff78143708557c",
      "=0 ok",
      "ivc sign-in --jar v-s1"
@@ -6837,9 +6897,54 @@
      "y_evidence_keep"
     ],
     [
+     "0c54038e7833c8f9",
+     "=3 ok",
+     "cu update fidbroken"
+    ],
+    [
+     "0cbc09472590b3ea",
+     "=0 ok",
+     "same_value a changed record (release) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "0dbacec3ab22184f",
+     "=0 ok",
+     "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json db foreign"
+    ],
+    [
+     "0f51d54ebf1fb60b",
+     "=0 ok",
+     "ci identity source-policy --set 172.22.0.10/32"
+    ],
+    [
      "0f749f9779dea171",
      "=0 ok",
      "expect_in_log STOP_UNVERIFIED: session invalidation in .* failed \\(exit 1\\); nothing was selected or"
+    ],
+    [
+     "0fca8d47cad678f3",
+     "=0 ok",
+     "ubrowser denied 127.0.0.1"
+    ],
+    [
+     "0fca8d47cad678f3",
+     "=0 ok",
+     "ubrowser denied 127.0.0.1"
+    ],
+    [
+     "103bacea03f29615",
+     "=0 ok",
+     "u_admission_day"
+    ],
+    [
+     "103bacea03f29615",
+     "=0 ok",
+     "u_admission_day"
+    ],
+    [
+     "103bacea03f29615",
+     "=0 ok",
+     "u_admission_day"
     ],
     [
      "10acb95afe7fe704",
@@ -6880,6 +6985,16 @@
      "14ceba2c4286a2b7",
      "=0 ok",
      "ivc sign-in --jar v-legacy"
+    ],
+    [
+     "153a285c00815d0a",
+     "=0 ok",
+     "ubrowser denied ::1"
+    ],
+    [
+     "153a285c00815d0a",
+     "=0 ok",
+     "ubrowser denied ::1"
     ],
     [
      "153e896d98332cb1",
@@ -6937,6 +7052,16 @@
      "izc sign-in --jar z-c"
     ],
     [
+     "18dee588e8f1b50c",
+     "=0 ok",
+     "cu update candidate"
+    ],
+    [
+     "19d93f5b38f3f307",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (store-link) retained dir 0 0 0o700 3 -"
+    ],
+    [
      "19eb02aa5a3527c4",
      "=0 ok",
      "id_ring R/deploy-work/home-identv"
@@ -6952,9 +7077,9 @@
      "w_step_is R/deploy-work/home-identz restore-required refused databases: 0"
     ],
     [
-     "1a5a11dbb563e32d",
+     "1a4698ddfb695a20",
      "=0 ok",
-     "DI -f R/deploy-work/scratch/identity-source.yaml up -d --no-deps --force-recreate --wait app"
+     "z_maint_bad"
     ],
     [
      "1a783919f60c3bb0",
@@ -7032,6 +7157,16 @@
      "status_at 8460 /api/v1/session/totp/confirm POST 404"
     ],
     [
+     "21af0aff1dce2b98",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (identity-link) X TS running X TS running"
+    ],
+    [
+     "2618c84ca94630db",
+     "=0 ok",
+     "same_value a changed record (image) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
      "279b60bf971efa3e",
      "!0 ok",
      "test -e R/deploy-work/home-identz/identity/store/keyring/X.key"
@@ -7067,6 +7202,16 @@
      "idc_start Pidenti thr1 Pidenti_ingress R/deploy-work/scratch/identity-state"
     ],
     [
+     "2938bc4691f87f40",
+     "=0 ok",
+     "u_token T/setup-token-replaced"
+    ],
+    [
+     "29c710d866172f77",
+     "=5 ok",
+     "ci identity source-policy --set ::/0"
+    ],
+    [
      "2b5a0b245ca7070c",
      "=0 ok",
      "expect_in_log STOP_UNVERIFIED: database .* is not bound to update .*; nothing was invalidated"
@@ -7092,9 +7237,24 @@
      "cr proxy-check"
     ],
     [
+     "2c5091211ec72256",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (store-owner) retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "2c8b8f6ebc10d390",
+     "=0 ok",
+     "z_parent store-mode"
+    ],
+    [
      "2ca1eb6feca8c982",
      "=0 ok",
      "iwc sign-in --jar w-d"
+    ],
+    [
+     "2cbb2176c6a424b8",
+     "=0 ok",
+     "cu identity source-policy --set 192.0.2.1/32"
     ],
     [
      "2cc274a834a6c3eb",
@@ -7157,14 +7317,24 @@
      "w_step_is R/deploy-work/home-identz none"
     ],
     [
+     "322d30e8572e69e2",
+     "=0 ok",
+     "expect_in_log has used identity \\(.*captured identity.*serves identity\\) but has no key ring custody"
+    ],
+    [
      "327aea79b75c0251",
      "=0 ok",
      "izc sign-in --jar z-d"
     ],
     [
-     "335c865d769c880d",
+     "33025059ba671eb2",
      "=0 ok",
-     "id_issue DU R/deploy-work/scratch/identity-state-ui"
+     "u_token T/setup-token"
+    ],
+    [
+     "33c5e41512dcafd8",
+     "=5 ok",
+     "ci identity source-policy --set "
     ],
     [
      "342fd27af6fca25d",
@@ -7190,6 +7360,41 @@
      "357e93cf5d97add3",
      "=0 ok",
      "same_value sign-in-failed event address / operator-appended client 127.0.0.3 127.0.0.3"
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
+    ],
+    [
+     "35c99e5569b84ec7",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: "
     ],
     [
      "35fdf78b98936887",
@@ -7247,9 +7452,24 @@
      "ivc probe --jar v-s2 --expect 401 --n 2"
     ],
     [
+     "3ad701c110b2494f",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (store-mode) X TS running X TS running"
+    ],
+    [
      "3b391388fe1076a2",
      "=137 ok",
      "czf kill:ring-installed recover"
+    ],
+    [
+     "3bad840b08fef323",
+     "=0 ok",
+     "cu identity source-policy --set fd00:V:V:3::/64"
+    ],
+    [
+     "3be1f202b6b79602",
+     "=0 ok",
+     "expect_in_log not this installation.s key ring custody record \\(ambiguous history\\)"
     ],
     [
      "3c48754d65d82da0",
@@ -7277,6 +7497,11 @@
      "cw update fidlegacy"
     ],
     [
+     "3edda4980c9ec5e4",
+     "=0 ok",
+     "cr release-add R/deploy-work/releases/candidate"
+    ],
+    [
      "3f09ef427f43a8f3",
      "=0 ok",
      "rbrowser find T -mindepth 1 -delete"
@@ -7285,6 +7510,16 @@
      "3f232785dda3528f",
      "=0 ok",
      "ivc unavailable --jar v-s1"
+    ],
+    [
+     "3f4bfbf8024af89d",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (identity-mode) retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "3fb284ee9335cd6a",
+     "=0 ok",
+     "ci identity source-policy"
     ],
     [
      "3fde902784dde9b8",
@@ -7302,6 +7537,11 @@
      "docker run -d --name Pidentr-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL"
     ],
     [
+     "40a05d8e8e80efda",
+     "=0 ok",
+     "test ! -e R/deploy-work/scratch/u-token-after"
+    ],
+    [
      "427ba1d916bca749",
      "=0 ok",
      "y_browser y-old sign-in"
@@ -7317,9 +7557,19 @@
      "net_rm R/deploy-work/home-identi"
     ],
     [
+     "45362ad4a4bf7703",
+     "=0 ok",
+     "ci identity source-policy --clear"
+    ],
+    [
      "45d6676233240dfa",
      "=0 ok",
      "irc 127.0.0.2 source --expect allowed --user nobody-relay-a --jar admin-recovered"
+    ],
+    [
+     "45ef362de52ea14a",
+     "=0 ok",
+     "cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
      "46be66d3c673708b",
@@ -7350,6 +7600,11 @@
      "47f7ddf09e0d2b89",
      "=0 ok",
      "ipsql R/deploy-work/home-identr Pidentr select action || ' ' || outcome || ' ' || count(*) from aegi"
+    ],
+    [
+     "47fae0f6d4d80e84",
+     "=5 ok",
+     "ci identity source-policy --set 10.0.0.0/8 nonsense"
     ],
     [
      "483607d9f7c44f58",
@@ -7417,6 +7672,11 @@
      "z_layout"
     ],
     [
+     "491e96a4fb24c59e",
+     "=0 ok",
+     "z_layout"
+    ],
+    [
      "4931586239fb4593",
      "=0 ok",
      "ipsql R/deploy-work/home-identi Pidenti select string_agg(distinct privilege_type, ',' order by priv"
@@ -7435,6 +7695,11 @@
      "4a78961bec8bd074",
      "=0 ok",
      "id_issue DY R/deploy-work/scratch/identity-state-refusal"
+    ],
+    [
+     "4a8f2daa2c5fc764",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (identity-owner) retained dir 0 0 0o700 3 -"
     ],
     [
      "4aaa4bbd56268f38",
@@ -7457,9 +7722,34 @@
      "cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
+     "4c70b86b4f9a9416",
+     "=0 ok",
+     "z_unparent identity-link"
+    ],
+    [
      "4c8486ef1582bdf3",
      "=0 ok",
      "status_at 8460 /api/v1/session GET 404"
+    ],
+    [
+     "4d34bbd4d4b84625",
+     "!0 ok",
+     "test -e R/deploy-work/home-identz/identity/store/keyring"
+    ],
+    [
+     "4d34bbd4d4b84625",
+     "!0 ok",
+     "test -e R/deploy-work/home-identz/identity/store/keyring"
+    ],
+    [
+     "4d34bbd4d4b84625",
+     "!0 ok",
+     "test -e R/deploy-work/home-identz/identity/store/keyring"
+    ],
+    [
+     "4d34bbd4d4b84625",
+     "!0 ok",
+     "test -e R/deploy-work/home-identz/identity/store/keyring"
     ],
     [
      "4d34bbd4d4b84625",
@@ -7495,6 +7785,41 @@
      "4ec45478ff516317",
      "=0 ok",
      "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4ec45478ff516317",
+     "=0 ok",
+     "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4ec45478ff516317",
+     "=0 ok",
+     "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4ec45478ff516317",
+     "=0 ok",
+     "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4ec45478ff516317",
+     "=0 ok",
+     "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4ec45478ff516317",
+     "=0 ok",
+     "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4ec45478ff516317",
+     "=0 ok",
+     "z_store_owner 10001:10001 700"
+    ],
+    [
+     "4f44d46487bee7b8",
+     "=0 ok",
+     "same_value current release 0.1.0.dev0 0.1.0.dev0"
     ],
     [
      "4f44d46487bee7b8",
@@ -7552,6 +7877,11 @@
      "cz update fidentity"
     ],
     [
+     "524756cf7bd6c518",
+     "=0 ok",
+     "expect_in_log was established .* and is missing now; init never re-creates keys after a loss"
+    ],
+    [
      "55be7ddaba60e33a",
      "=0 ok",
      "idc life setup-refusals"
@@ -7587,9 +7917,24 @@
      "w_step_is R/deploy-work/home-identx recovery-refused refused databases: 1"
     ],
     [
+     "59e2682f8f244e0b",
+     "=0 ok",
+     "test -d R/deploy-work/home-identz/identity/store/keyring"
+    ],
+    [
+     "59e539689e7ca17b",
+     "=0 ok",
+     "expect_in_log identity key ring created at "
+    ],
+    [
      "59e6cc6965a4cae3",
      "=0 ok",
      "same_value identity state before / after the live sign-out while unavailable X X"
+    ],
+    [
+     "5b37094883411f00",
+     "=0 ok",
+     "z_unparent store-mode"
     ],
     [
      "5b691c713bbe3992",
@@ -7687,6 +8032,41 @@
      "z_tamper extra"
     ],
     [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
+     "5fc1d88c7f18703e",
+     "=0 ok",
+     "expect_in_log identity custody: "
+    ],
+    [
      "6176b52731cb2576",
      "=0 ok",
      "uid_exclusive"
@@ -7710,6 +8090,16 @@
      "6201fee53f38573b",
      "=0 ok",
      "row_gone R/deploy-work/home-identv Pidentv X"
+    ],
+    [
+     "620e2376554c14de",
+     "=0 ok",
+     "z_unparent store-owner"
+    ],
+    [
+     "6223d5fa520a5e3d",
+     "=0 ok",
+     "expect_in_log source policy: none"
     ],
     [
      "630301e8e4de4d63",
@@ -7802,9 +8192,29 @@
      "cv init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
+     "68c1229868749daf",
+     "=0 ok",
+     "expect_in_log identity custody directory refused: identity is not 0:0 0700"
+    ],
+    [
+     "68f60a881903a7d3",
+     "=0 ok",
+     "z_parent identity-mode"
+    ],
+    [
+     "68f60a881903a7d3",
+     "=0 ok",
+     "z_parent identity-mode"
+    ],
+    [
      "696da56a025b5d7f",
      "=0 ok",
      "cy install 0.1.0.dev0"
+    ],
+    [
+     "6988833df997765f",
+     "=0 ok",
+     "ubrowser allowed 127.0.0.1"
     ],
     [
      "6a1935da0afcc1e8",
@@ -7830,6 +8240,16 @@
      "6bc74f894892d175",
      "!0 ok",
      "test -e R/deploy-work/home-identz/state/identity-maintenance.json"
+    ],
+    [
+     "6bc74f894892d175",
+     "!0 ok",
+     "test -e R/deploy-work/home-identz/state/identity-maintenance.json"
+    ],
+    [
+     "6be75ff424bba852",
+     "=0 ok",
+     "z_unparent store-file"
     ],
     [
      "6c06e605c12aa14f",
@@ -7882,9 +8302,14 @@
      "z_store_owner 0:0 700"
     ],
     [
-     "6eeb5873650b4c32",
+     "6e1258aea0e53cde",
      "=0 ok",
-     "same_value current release fidentity fidentity"
+     "z_store_owner 0:0 700"
+    ],
+    [
+     "6e1258aea0e53cde",
+     "=0 ok",
+     "z_store_owner 0:0 700"
     ],
     [
      "6eeb5873650b4c32",
@@ -7895,6 +8320,16 @@
      "6eeb5873650b4c32",
      "=0 ok",
      "same_value current release fidentity fidentity"
+    ],
+    [
+     "6eeb5873650b4c32",
+     "=0 ok",
+     "same_value current release fidentity fidentity"
+    ],
+    [
+     "6f1dd4b16cd5e900",
+     "=0 ok",
+     "cu identity source-policy --set 192.168.80.0/20"
     ],
     [
      "6fefd3b25f9115ac",
@@ -7967,6 +8402,11 @@
      "z_untamper"
     ],
     [
+     "763376a77f75c14a",
+     "=5 ok",
+     "cu identity setup-token"
+    ],
+    [
      "76b30c95615876f3",
      "=0 ok",
      "cz release-add R/deploy-work/releases/fidbroken"
@@ -8017,6 +8457,11 @@
      "z_uids"
     ],
     [
+     "795102c182c57e9d",
+     "=0 ok",
+     "z_parent store-link"
+    ],
+    [
      "7951d96f5a5cc532",
      "=0 ok",
      "cw recover"
@@ -8032,9 +8477,19 @@
      "izc probe --jar z-d --expect 200 --n 2"
     ],
     [
+     "79a2e5f9cea2b0ba",
+     "=0 ok",
+     "izc probe --jar z-d --expect 200 --n 2"
+    ],
+    [
      "79b932cbd79b969b",
      "=0 ok",
      "ivc probe --jar v-legacy --expect 200 --n 4"
+    ],
+    [
+     "7a38eea2e198515b",
+     "=0 ok",
+     "expect_in_log outcome: key ring reset; accounts to re-enrol: 1; sessions revoked: [0-9]+"
     ],
     [
      "7b373ea29a9cc5f3",
@@ -8082,6 +8537,16 @@
      "status_at 8460 /api/v1/setup GET 404"
     ],
     [
+     "7cf79c1e154d0f04",
+     "=0 ok",
+     "z_unparent identity-mode"
+    ],
+    [
+     "7cf79c1e154d0f04",
+     "=0 ok",
+     "z_unparent identity-mode"
+    ],
+    [
      "7d35c5eb2ad72d56",
      "=0 ok",
      "public_identity_keys 9461 unavailable"
@@ -8112,9 +8577,19 @@
      "v_dump"
     ],
     [
+     "7ef79584e76f62a4",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (store-file) X TS running X TS running"
+    ],
+    [
      "7f3009586a41d90e",
      "=0 ok",
      "expect_in_log STOP_UNVERIFIED: .* lacks the session tables \\['identity_pendingsecondfactor'\\] its ev"
+    ],
+    [
+     "7f47e1926d461899",
+     "=0 ok",
+     "meta_rev5 8467"
     ],
     [
      "7f82e04c29fda362",
@@ -8125,6 +8600,11 @@
      "800bcbe2f6605acb",
      "=0 ok",
      "id_ring R/deploy-work/home-identw"
+    ],
+    [
+     "80186e200ddd013a",
+     "=0 ok",
+     "z_admin_is needs_reenrolment=true devices=0 codes=0"
     ],
     [
      "80186e200ddd013a",
@@ -8157,6 +8637,16 @@
      "public_identity_keys 8467 available"
     ],
     [
+     "826bf067e2cfc8a8",
+     "=0 ok",
+     "public_identity_keys 8467 available"
+    ],
+    [
+     "826bf067e2cfc8a8",
+     "=0 ok",
+     "public_identity_keys 8467 available"
+    ],
+    [
      "839d3447dc5c5180",
      "=0 ok",
      "iwc probe --jar w-g --expect 200 --n 2"
@@ -8165,6 +8655,16 @@
      "8405f690d0064bd9",
      "=0 ok",
      "cw release-add R/deploy-work/releases/fidlegacy"
+    ],
+    [
+     "8443db70b89d6775",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (store-file) retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "8449e9b8d86e1fc6",
+     "=0 ok",
+     "cu identity keyring-check"
     ],
     [
      "852b50c74d5ffee5",
@@ -8177,9 +8677,9 @@
      "ivc sign-out --jar v-s2"
     ],
     [
-     "855f74c7745f00c6",
+     "860cd9a3f5618faf",
      "=0 ok",
-     "cu release-add R/deploy-work/releases/fidentity"
+     "cu release-add R/deploy-work/releases/candidate"
     ],
     [
      "864605eee29d3094",
@@ -8205,6 +8705,11 @@
      "87a50825f46b464a",
      "=0 ok",
      "idc_start Pidenty y Pidenty_ingress R/deploy-work/scratch/identity-state-refusal"
+    ],
+    [
+     "87a59c02236f24ff",
+     "=0 ok",
+     "test -f R/deploy-work/releases/candidate/release.json"
     ],
     [
      "87a6f8e0c78795e9",
@@ -8247,6 +8752,11 @@
      "enrol_open DI"
     ],
     [
+     "8a1390e81f28b3df",
+     "=0 ok",
+     "docker inspect Pidenti-app-1 --format candidate app: {{index .Config.Labels \"org.aegis.candidate\"}} "
+    ],
+    [
      "8a1c103bddea8954",
      "=0 ok",
      "w_step_is R/deploy-work/home-identw none"
@@ -8267,6 +8777,26 @@
      "cz identity init"
     ],
     [
+     "8a2c85999cee06b0",
+     "=5 ok",
+     "cz identity init"
+    ],
+    [
+     "8a2c85999cee06b0",
+     "=5 ok",
+     "cz identity init"
+    ],
+    [
+     "8a2c85999cee06b0",
+     "=5 ok",
+     "cz identity init"
+    ],
+    [
+     "8a93dfb64797cef2",
+     "=0 ok",
+     "bash -c docker inspect 'Pidenti-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '"
+    ],
+    [
      "8ac515512d2cb0e5",
      "=0 ok",
      "DI run --rm -T --no-deps app python /app/manage.py migration_status"
@@ -8282,6 +8812,11 @@
      "cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
+     "8c5491eff239a816",
+     "=0 ok",
+     "same_value writer untouched by a stale record X TS running X TS running"
+    ],
+    [
      "8c7bdfc39b6a6b1e",
      "=0 ok",
      "DZ --profile jobs down -v --remove-orphans"
@@ -8290,6 +8825,11 @@
      "8c874c361f4efa6f",
      "=0 ok",
      "irc 127.0.0.2 login-csrf"
+    ],
+    [
+     "8cce5af9b8b21e9c",
+     "=0 ok",
+     "expect_in_log custody record: established, key [0-9a-f]{16}, by keyring-reset"
     ],
     [
      "8dd21bd059d35309",
@@ -8302,9 +8842,9 @@
      "irc 127.0.0.2 probe --jar admin-recovered --expect 401 --n 2"
     ],
     [
-     "8eabd72138a6cd86",
+     "8e88e6ba5773a7d2",
      "=0 ok",
-     "store_rows registry=0 pending=0 digest=0 legacy=0"
+     "z_parent identity-owner"
     ],
     [
      "8eabd72138a6cd86",
@@ -8315,11 +8855,41 @@
      "8eabd72138a6cd86",
      "=0 ok",
      "store_rows registry=0 pending=0 digest=0 legacy=0"
+    ],
+    [
+     "8eabd72138a6cd86",
+     "=0 ok",
+     "store_rows registry=0 pending=0 digest=0 legacy=0"
+    ],
+    [
+     "8ed22443415ebed8",
+     "=0 ok",
+     "cu release-add R/deploy-work/releases/fidbroken"
+    ],
+    [
+     "8f64475f26558aa4",
+     "=0 ok",
+     "ci update candidate"
+    ],
+    [
+     "8fa34e17fda53653",
+     "=0 ok",
+     "expect_in_log completing an interrupted initialisation \\(the ring is in place\\)"
+    ],
+    [
+     "8fe22f4170eef55a",
+     "=0 ok",
+     "expect_in_log is not this installation.s key ring reset .* \\(stale or foreign\\); nothing changed"
     ],
     [
      "8fff36c35f34a4b3",
      "=0 ok",
      "iwc sign-in --jar w-f"
+    ],
+    [
+     "902a548eef16a211",
+     "=3 ok",
+     "u_token R/deploy-work/scratch/u-token-after"
     ],
     [
      "90bcfb648b3aec49",
@@ -8362,6 +8932,11 @@
      "DI --profile jobs down -v --remove-orphans"
     ],
     [
+     "93a8bfc14234639f",
+     "=0 ok",
+     "same_value a stale maintenance record changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
      "93d348349db9cf86",
      "=0 ok",
      "public_identity_keys 8462 unavailable"
@@ -8390,6 +8965,11 @@
      "95eddfb54dec3f84",
      "=0 ok",
      "idc_start Pidenti thr3 Pidenti_ingress R/deploy-work/scratch/identity-state"
+    ],
+    [
+     "963ee37a41e7ba64",
+     "=0 ok",
+     "z_unparent identity-owner"
     ],
     [
      "970b8b2d7aa2c00b",
@@ -8483,6 +9063,76 @@
     ],
     [
      "9e2324cf9b1a491d",
+     "=0 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
+     "=5 ok",
+     "z_reset"
+    ],
+    [
+     "9e2324cf9b1a491d",
      "=5 ok",
      "z_reset"
     ],
@@ -8502,9 +9152,19 @@
      "z_reset_fault kill:reset-store-opened"
     ],
     [
+     "9f56403a6637e6a8",
+     "=137 ok",
+     "z_reset_fault kill:reset-store-opened"
+    ],
+    [
      "a015df2529c198a8",
      "=0 ok",
      "expect_in_log STOP_UNVERIFIED: legacy update record without a key ring pairing, but identity was app"
+    ],
+    [
+     "a05c9b445cceed1c",
+     "=0 ok",
+     "ci start"
     ],
     [
      "a05c9b445cceed1c",
@@ -8522,14 +9182,29 @@
      "idc life probe --jar admin-s3 --expect 401 --n 2"
     ],
     [
-     "a222b8cdb67418f0",
-     "=0 ok",
-     "cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
-    ],
-    [
      "a349e45a73545ec3",
      "=0 ok",
      "irc 127.0.0.2 unavailable --jar admin-recovered --keep-session"
+    ],
+    [
+     "a374a594db34842a",
+     "=0 ok",
+     "ubrowser allowed ::1"
+    ],
+    [
+     "a374a594db34842a",
+     "=0 ok",
+     "ubrowser allowed ::1"
+    ],
+    [
+     "a44c29ed36bcc541",
+     "=0 ok",
+     "cu status"
+    ],
+    [
+     "a44c29ed36bcc541",
+     "=0 ok",
+     "cu status"
     ],
     [
      "a52df929cafa69ee",
@@ -8577,24 +9252,49 @@
      "w_step_is R/deploy-work/home-identw migrating"
     ],
     [
-     "a73af3a144cec1e1",
-     "=0 ok",
-     "ubrowser denied"
-    ],
-    [
      "a8855a0d851a4767",
      "=0 ok",
      "ivc sign-out --jar admin-s1"
     ],
     [
-     "a910ee185d484934",
-     "=0 ok",
-     "DU -f R/deploy-work/scratch/identity-source-ui.yaml up -d --no-deps --force-recreate --wait app"
-    ],
-    [
      "a9477d95798c77f0",
      "=0 ok",
      "legacy_raw_row v-legacy"
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
+    ],
+    [
+     "a9622a46652a6008",
+     "=0 ok",
+     "expect_in_log identity custody refused: "
     ],
     [
      "a97108ff4943b585",
@@ -8634,6 +9334,26 @@
     [
      "ac20b529f3154b63",
      "=0 ok",
+     "cu start"
+    ],
+    [
+     "ac20b529f3154b63",
+     "=0 ok",
+     "cu start"
+    ],
+    [
+     "ac20b529f3154b63",
+     "=0 ok",
+     "cu start"
+    ],
+    [
+     "ac20b529f3154b63",
+     "=0 ok",
+     "cu start"
+    ],
+    [
+     "ac20b529f3154b63",
+     "=5 ok",
      "cu start"
     ],
     [
@@ -8682,9 +9402,19 @@
      "rbrowser /opt/aegis-test-browser/node/bin/node T/browser-identity.mjs https://aegis.test:9461 127.0."
     ],
     [
+     "af1843deac592e32",
+     "=0 ok",
+     "z_json_set R/deploy-work/home-identz/state/identity-custody.json installation X"
+    ],
+    [
      "b0e1f2a58575917e",
      "=0 ok",
      "expect_in_log REFUSED: release fidlegacy has no session invalidation command \\(identity.sessions\\)"
+    ],
+    [
+     "b0f554fc179cb8e0",
+     "=0 ok",
+     "izc probe --jar z-d --expect 401 --n 2"
     ],
     [
      "b110795792852948",
@@ -8720,6 +9450,16 @@
      "b1d2619329960088",
      "=0 ok",
      "idc_start Pidenti spoof Pidenti_ingress R/deploy-work/scratch/identity-state"
+    ],
+    [
+     "b2b5aa8dea2d56a2",
+     "=0 ok",
+     "same_value a changed record (installation) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "b2d902f486861088",
+     "=0 ok",
+     "cu identity source-policy"
     ],
     [
      "b31bb1b174e24fa1",
@@ -8775,6 +9515,16 @@
      "b66a52cfafa8c155",
      "=0 ok",
      "idc_start Pidenti thr2 Pidenti_ingress R/deploy-work/scratch/identity-state"
+    ],
+    [
+     "b69975a72204c8fd",
+     "=0 ok",
+     "cu recover"
+    ],
+    [
+     "b69975a72204c8fd",
+     "=5 ok",
+     "cu recover"
     ],
     [
      "b79af78dcf552901",
@@ -8872,6 +9622,16 @@
      "expect_in_log STOP_UNVERIFIED: the live key ring \\(keys [0-9a-f]{16}, active [0-9a-f]{16}\\) is not t"
     ],
     [
+     "bfe087ba61e3d539",
+     "=0 ok",
+     "cr update candidate"
+    ],
+    [
+     "c0a4a57de3966f76",
+     "=2 ok",
+     "cu resolve"
+    ],
+    [
      "c1367affc37b1d9d",
      "=0 ok",
      "docker restart Pidenti-app-1"
@@ -8880,6 +9640,11 @@
      "c16c7ee596cd314c",
      "=0 ok",
      "y_show identity_pendingsecondfactor"
+    ],
+    [
+     "c3027893b489793c",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (identity-owner) X TS running X TS running"
     ],
     [
      "c303fc58cc32c99a",
@@ -8912,6 +9677,11 @@
      "expect_in_log session invalidation required \\(restore\\)"
     ],
     [
+     "c45eea3c57956e35",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (identity-link) retained dir 0 0 0o700 3 -"
+    ],
+    [
      "c4b16696a5b35801",
      "=0 ok",
      "iwc probe --jar admin-s1 --expect 401 --n 2"
@@ -8930,6 +9700,11 @@
      "c58b347c76cf9e15",
      "=0 ok",
      "cr init --site aegis.test --proxy-mode relay --tls-mode files --trusted-signers R/deploy-work/scratc"
+    ],
+    [
+     "c5e0ba621e3d420b",
+     "=137 ok",
+     "czf kill:ring-init-renamed identity init"
     ],
     [
      "c7f6a550749bd236",
@@ -8960,6 +9735,11 @@
      "c9b405bf76dee211",
      "=0 ok",
      "wait_healthy Pidenti-app-1"
+    ],
+    [
+     "ca94d8e9ac62341e",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (store-link) X TS running X TS running"
     ],
     [
      "ca9c1689ec3be52d",
@@ -8997,14 +9777,14 @@
      "net_rm R/deploy-work/home-identy"
     ],
     [
+     "cd2674b12b128a3d",
+     "=0 ok",
+     "ubrowser throttle"
+    ],
+    [
      "ce6321bd3207c54b",
      "=0 ok",
      "ipsql R/deploy-work/home-identi Pidenti select tableowner || ' ' || count(*) from pg_tables where sc"
-    ],
-    [
-     "cf89f3bba6dd5eee",
-     "=0 ok",
-     "cu update fidentity"
     ],
     [
      "cfc89244ebe37ee1",
@@ -9015,11 +9795,6 @@
      "d0622243848ba8fb",
      "=0 ok",
      "idc rc setup-race"
-    ],
-    [
-     "d0a9ab43d00218fe",
-     "=0 ok",
-     "ci update fidentity"
     ],
     [
      "d0ba4b7be03c680f",
@@ -9042,6 +9817,11 @@
      "DV -f R/deploy-work/scratch/identity-nopeer.yaml up -d --no-deps --force-recreate --wait app"
     ],
     [
+     "d1881ba50f35654b",
+     "!0 ok",
+     "cu update 0.1.0.dev0"
+    ],
+    [
      "d1b4a644e6a7e55e",
      "=0 ok",
      "idc_start Pidentz z Pidentz_ingress R/deploy-work/scratch/identity-state-custody"
@@ -9050,6 +9830,16 @@
      "d215827b5a3a6f90",
      "=0 ok",
      "cz release-add R/deploy-work/releases/0.1.0.dev0"
+    ],
+    [
+     "d25082f5ce2637f8",
+     "=0 ok",
+     "same_value a changed record (db) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "d305aa6d414af6c6",
+     "=0 ok",
+     "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json installation foreign"
     ],
     [
      "d346cd375bd5ba89",
@@ -9085,6 +9875,11 @@
      "d470da8984d92cca",
      "=0 ok",
      "rbrowser /opt/aegis-test-browser/node/bin/node T/browser-identity.mjs https://aegis.test 127.0.0.1:9"
+    ],
+    [
+     "d4ae8c6b4d348882",
+     "=0 ok",
+     "same_value custody, evidence and state unchanged (store-mode) retained dir 0 0 0o700 3 -"
     ],
     [
      "d5c2bb90069168c0",
@@ -9132,6 +9927,11 @@
      "cz097 recover"
     ],
     [
+     "d89bd0ff91363de6",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (store-owner) X TS running X TS running"
+    ],
+    [
      "d8a6559efc473982",
      "=0 ok",
      "grep -c proxy_set_header Host \\$http_host; R/deploy-work/scratch/operator-fixture-ident/nginx.conf"
@@ -9150,6 +9950,11 @@
      "da07b56e8665e3d5",
      "=0 ok",
      "same_value evidence ring as captured X.key file 0 0 0o400 1 X X.key file 0 0 0o400 1 X"
+    ],
+    [
+     "da45cd3704bd8ac1",
+     "=5 ok",
+     "ci identity source-policy --set 0.0.0.0/0"
     ],
     [
      "daa0b00c662d39a4",
@@ -9172,9 +9977,19 @@
      "expect_in_log needs the identity key ring, which is not usable \\('[0-9a-f]{16}\\.key': has another ha"
     ],
     [
+     "dc4d977dd789fef1",
+     "!0 ok",
+     "grep -q AEGIS_ADMIN_SOURCE_CIDRS R/deploy-work/home-identi/config/aegis.env"
+    ],
+    [
      "ddd08240dcec4e0c",
      "=0 ok",
      "idc_start Pidenti tok Pidenti_ingress R/deploy-work/scratch/identity-state"
+    ],
+    [
+     "dde6d53107ed6afc",
+     "=0 ok",
+     "cz stop"
     ],
     [
      "dde6d53107ed6afc",
@@ -9200,11 +10015,6 @@
      "e10e4ec3fb59bc88",
      "=0 ok",
      "DW --profile jobs down -v --remove-orphans"
-    ],
-    [
-     "e1605728e36efdf4",
-     "=0 ok",
-     "ci release-add R/deploy-work/releases/fidentity"
     ],
     [
      "e2f095ecda777f70",
@@ -9242,6 +10052,11 @@
      "app_dml_only R/deploy-work/home-identi Pidenti"
     ],
     [
+     "e5d528ae2d3bf878",
+     "=0 ok",
+     "cu identity source-policy --clear"
+    ],
+    [
      "e64bc472998f5355",
      "=0 ok",
      "iwc setup-single"
@@ -9255,6 +10070,61 @@
      "e88ad83a042ba45b",
      "=0 ok",
      "w_step_is R/deploy-work/home-identy recovery-refused refused databases: 2"
+    ],
+    [
+     "e989d36467ac16c4",
+     "=137 ok",
+     "czf kill:ring-init-recorded identity init"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "!0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "=0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "=0 ok",
+     "cz identity keyring-check"
+    ],
+    [
+     "ea044be98c135912",
+     "=0 ok",
+     "cz identity keyring-check"
     ],
     [
      "ea044be98c135912",
@@ -9285,6 +10155,16 @@
      "ea569276ad8b07bb",
      "=0 ok",
      "iyc probe --jar y-a --expect 200 --n 2"
+    ],
+    [
+     "ea6504f016585faa",
+     "=0 ok",
+     "same_value writer neither stopped nor restarted (identity-mode) X TS running X TS running"
+    ],
+    [
+     "ea668bda17aa2b22",
+     "=0 ok",
+     "docker inspect Pidentu-app-1 --format candidate app: {{index .Config.Labels \"org.aegis.candidate\"}} "
     ],
     [
      "eab23396757c6a7c",
@@ -9367,6 +10247,11 @@
      "idc_start Pidenti rv Pidenti_ingress R/deploy-work/scratch/identity-state"
     ],
     [
+     "ee81fd9c937f2639",
+     "=0 ok",
+     "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json image foreign"
+    ],
+    [
      "ef39bdbd6d22a36c",
      "=0 ok",
      "cu identity init"
@@ -9387,6 +10272,11 @@
      "expect_in_log REFUSED: the key ring paired with this backup is not intact \\('[0-9a-f]{16}\\.key': not"
     ],
     [
+     "f03a6526629f9c23",
+     "=0 ok",
+     "z_unparent store-link"
+    ],
+    [
      "f0fddce537fa054b",
      "=0 ok",
      "ivc setup-single"
@@ -9395,6 +10285,11 @@
      "f10ee2a55727bed8",
      "=0 ok",
      "cw release-add R/deploy-work/releases/0.1.0.dev0"
+    ],
+    [
+     "f12f4ef47302671e",
+     "!0 ok",
+     "test -e R/deploy-work/home-identz/state/identity-custody.json"
     ],
     [
      "f14b280169628340",
@@ -9407,9 +10302,24 @@
      "idc_start Pidenti srca Pidenti_ingress R/deploy-work/scratch/identity-state"
     ],
     [
+     "f29158873642e42b",
+     "=0 ok",
+     "z_parent store-file"
+    ],
+    [
+     "f2afd0bdb48469f0",
+     "=0 ok",
+     "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json release foreign"
+    ],
+    [
      "f2c800155c14957a",
      "=0 ok",
      "iwc sign-in --jar w-b"
+    ],
+    [
+     "f3ae1c175b90f921",
+     "=5 ok",
+     "ci identity source-policy --set 172.22.0.10/8"
     ],
     [
      "f3cf9ff5a9fe7333",
@@ -9442,6 +10352,11 @@
      "y_browser y-new check 200"
     ],
     [
+     "f7791ff3705c4c8e",
+     "=0 ok",
+     "z_parent store-owner"
+    ],
+    [
      "f78aba6f55499f8c",
      "=0 ok",
      "bash -c u=$(id -u 'aegis-browser'); g=$(id -nG 'aegis-browser'); echo \"aegis-browser uid=$u groups=$"
@@ -9455,11 +10370,6 @@
      "faf13cc9ea094abd",
      "=0 ok",
      "expect_in_log needs the identity key ring, which is not usable \\('[0-9a-f]{16}\\.key': not 10001:1000"
-    ],
-    [
-     "fb2494af8852ea59",
-     "=0 ok",
-     "cr release-add R/deploy-work/releases/fidentity"
     ],
     [
      "fb32703060ea26a4",
@@ -9482,6 +10392,11 @@
      "log_has Pidenti-app-1 AEGIS_ADMIN_SOURCE_CIDRS"
     ],
     [
+     "fceb49ebad35d627",
+     "=137 ok",
+     "cuf kill:migrating update candidate"
+    ],
+    [
      "fd2aba4cd1a5f06a",
      "=0 ok",
      "expect_in_log REFUSED: the key ring paired with this backup is not intact \\(no key\\); nothing change"
@@ -9495,6 +10410,16 @@
      "fd90cf466519e770",
      "=0 ok",
      "irc 127.0.0.2 probe --jar admin-recovered --expect 200 --n 2"
+    ],
+    [
+     "fde1afd0523a33a8",
+     "=0 ok",
+     "z_parent identity-link"
+    ],
+    [
+     "fe222b31adc89261",
+     "=0 ok",
+     "ci release-add R/deploy-work/releases/candidate"
     ],
     [
      "fe44dd55f9040120",
@@ -9556,10 +10481,17 @@
     "5/5 browser session checks passed",
     "9/9 browser session checks passed",
     "9/9 browser session checks passed",
+    "[allowed] 8/8 identity interface browser checks passed",
+    "[allowed] 8/8 identity interface browser checks passed",
+    "[allowed] 8/8 identity interface browser checks passed",
+    "[denied] 7/7 identity interface browser checks passed",
+    "[denied] 7/7 identity interface browser checks passed",
+    "[denied] 7/7 identity interface browser checks passed",
     "[denied] 7/7 identity interface browser checks passed",
     "[recovery] 17/17 identity interface browser checks passed",
-    "[setup] 27/27 identity interface browser checks passed",
-    "[sign-in] 15/15 identity interface browser checks passed"
+    "[setup] 32/32 identity interface browser checks passed",
+    "[sign-in] 18/18 identity interface browser checks passed",
+    "[throttle] 6/6 identity interface browser checks passed"
    ]
   },
   "99-teardown": {

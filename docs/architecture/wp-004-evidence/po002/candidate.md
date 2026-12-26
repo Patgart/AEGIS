@@ -77,3 +77,32 @@ canary scan clean, no mismatch. The exact-head CI matrix is in the handoff accou
 4. Accessibility is a structural check (labels, names, alerts, focus, keyboard), not a full WCAG
    audit; translation readiness is shown by keys and the English catalogue only.
 5. Key ring rotation and off-host key backup are not built (ADR-034 D4, WP-009).
+
+## 5. Handoff record (DEV-101)
+
+**Contract digest.** No contract file changed in this assignment. Revision 6 draft
+[`aegis-api-v1.rev6-draft.yaml`](../contract-rev6/aegis-api-v1.rev6-draft.yaml) SHA-256
+`06dbd41ed444aa7c886b52ef669a79f1c29efc576342c7859796435c85eb5c09` (unchanged since `2f94714`),
+`check-rev6.py`: PASS. The candidate transport's ten operations are that draft's identity
+operations; every response observed in installations I, R and U goes to the parity check (P).
+
+**Measured cost.** Run 51919120620 (`0320e74`): 182.3 job minutes (DEV-100 handoff run: 177.9),
+wall 34.2 min, longest job amd64 identity 33.7 min (DEV-100: 31.7). Per job:
+dev-101.md section 1.
+
+**Acceptance map.**
+
+| Reference | Evidence |
+|---|---|
+| ADM-001 first administrator: clean install, setup race, token replacement, MFA, recovery codes | §88 I (race, expiry, replacement), U2 to U4 (`identity setup-token` terminal-only, replaced token refused in the browser, setup 32 and sign-in 18 checks), U6 (recovery 17) |
+| ADM-002 sessions: revocation, replay, expiry, GET session challenge, CSRF rotation | §88 I and R (revocation, replay, idle and absolute expiry); U setup and sign-in phases (sign-out revokes, replay refused with the AEGIS-Session challenge, rotation and refetch, stale CSRF before the credential check) |
+| ADM-020 operator custody and recovery: key ring, upgrade, interruption, rollback limits | Z1 to Z9 (F-103/F-104, custody.md section 8); U1 (killed at the locked migration, start and recover refused, resolve, completed update); U7 (`update fidbroken` RESTORE_REQUIRED, `recover` with ring pairing, sign-in afterwards, update back to the product refused); I10 |
+| Source policy, IPv4 and IPv6 | I5 (`aegisctl identity source-policy`, refused values), U5 denied and allowed over 127.0.0.1 and [::1]; installer and app rule agreement (`identity-source-policy-test.py`, 25 cases) |
+| Throttling and Retry-After | I admission and throttling; U8 throttle (429, numeric Retry-After, shown in minutes, announced) |
+| Relay and integrated modes | R (relay, with and without operator ranges); I and U (integrated) |
+| Real browser, accessibility, translation readiness, no browser credential persistence | U phases (section 2 table): CSP, route guards, keyboard, labels and alerts, focus, Origin and Sec-Fetch-Site, nothing stored |
+| No external calls, CSP and no-network rule outside the candidate | transport limited to ten same-origin operations, everything else throws; normal build byte-identical; section 90 and both OpenSSL inventories unchanged; canary scan clean |
+| SEC-009, DOD-017 case evidence (F-100) | dev-101.md sections 2 and 3 |
+
+**Not proven here.** Real port 443 and a public certificate; a product release that routes
+identity; WP-005 permissions; key rotation and off-host key backup (section 4).

@@ -45,6 +45,7 @@ NORMALISE = (
     (r"chrome-headless-shell-linux(64|-arm64)", "CHS"),                   # browser build
     (r"linux/(amd64|arm64)", "PLAT"),
     (r"sha256:[0-9a-f]{64}", "H"),
+    (r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z\b", "TS"),             # recorded container start times
     (r"fd00:[0-9a-f]{1,4}:[0-9a-f]{1,4}:", "fd00:V:V:"),                  # per-run IPv6 prefix
     (r"\b(?=[0-9a-f]*[a-f])[0-9a-f]{6,}\b", "X"),                         # ids and digests (with a letter)
     (r"[A-Za-z0-9+/]{43}=", "K"),                                         # pinned key (base64)
