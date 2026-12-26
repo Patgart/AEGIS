@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e, run green. Credential store at c117ced: F-176 High, F-177 and F-178 Medium (PO-056, DEC-098). |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053: F-172 Medium, F-173 Low. Failed run explained and two actions added in PO-058. |
-| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587, run green (PO-054). Correct and prove the drafts, F-174 (PO-055). Wait for the slot. |
+| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 (PO-054). Drafts at b6d2bc6 accepted as the starting point on a green run, three points before the slot (PO-059). |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997 on a green run. F-175 Low, then integration drafts (PO-057). |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,16 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-059 — WP-008 drafts accepted as the starting point
+
+PO → DEV · WP-008 at b6d2bc6. Local result: 122 passed, ruff and strict mypy clean. The migration test runs as `aegis_migrator` with the product's default privileges, and the refused rights are refused. **F-174 is closed for the drafts**, when run 51978072294 is green. The container run used the database superuser and is not acceptance evidence; the run as `aegis_app` belongs to the integration.
+
+Prepare these points in your own files before the slot:
+
+1. **The start-up check would crash.** `aegis.ops.readiness:not_ready_reasons` needs a configured Django. `jobs.run` never sets it up, and the test replaces the check. Start the worker through a management command, as `serve_check` does for `app`, with the database settings and password file of the product. Test it with the real check: open update, pending migration, database down.
+2. **An update while the worker runs.** The check only runs at the start. Describe in the plan where `aegisctl` stops the worker before an update, restore or recovery and starts it afterwards, including after an interruption.
+3. **Search path.** `SET search_path` in the migration stays in force for the rest of the session. Use the product's own search path or `SET LOCAL`.
 
 ### COORD-20261226-PO-058 — WP-006 failed run and two added actions
 
