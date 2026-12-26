@@ -275,10 +275,58 @@ describe("setup view", () => {
     expect(s.calls.some((c) => c.path === "/api/v1/setup/complete")).toBe(false);
   });
 
-  it("returns to the token step when the server refuses the context (409)", async () => {
-    await toAccount({ "POST /api/v1/setup/complete": [problem(409, "setup-unavailable")] });
+  const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+
+  it("returns to the token step on 409 and starts the next context without the old secrets (F-102)", async () => {
+    const s = await toAccount({
+      "POST /api/v1/setup/complete": [
+        problem(409, "setup-unavailable"),
+        { status: 201, body: { session: SESSION, recovery_codes: ["c1-aaaa"] } },
+      ],
+      "POST /api/v1/setup/token": [
+        { status: 200, body: CONTEXT },
+        { status: 200, body: { ...CONTEXT, totp: { secret: "NEWSECRET", uri: "otpauth://totp/b" } } },
+      ],
+    });
     expect((await screen.findByRole("alert")).textContent).toMatch(/^Setup is not available/);
-    expect(screen.getByLabelText("Setup token")).toBeTruthy();
+    expect(valueOf("Setup token")).toBe("");
+    expect(screen.queryByText(/ABCD EFGH/)).toBeNull();
+    await s.user.type(screen.getByLabelText("Setup token"), "token-fedcba9876543210");
+    await s.user.click(screen.getByRole("button", { name: "Verify token" }));
+    await screen.findByText("NEWS ECRE T");
+    expect(valueOf("Password")).toBe("");
+    expect(valueOf("Code from your authenticator app")).toBe("");
+    expect(valueOf("Username")).toBe("admin");
+    await s.user.type(screen.getByLabelText("Password"), "another long password");
+    await s.user.type(screen.getByLabelText("Code from your authenticator app"), "654321");
+    await s.user.click(screen.getByRole("button", { name: "Create administrator" }));
+    await screen.findByText("c1-aaaa");
+    expect(s.calls.at(-1)?.body).toEqual({
+      username: "admin",
+      display_name: "Admin",
+      password: "another long password",
+      totp_code: "654321",
+    });
+  });
+
+  it("closes on 404 during completion and keeps no form values", async () => {
+    await toAccount({ "POST /api/v1/setup/complete": [problem(404, "setup-unavailable")] });
+    expect(await screen.findByText("Setup is already complete. Sign in with an existing account.")).toBeTruthy();
+    expect(document.querySelectorAll("input").length).toBe(0);
+    expect(document.body.textContent).not.toMatch(/ABCD/);
+  });
+
+  it("asks for a new token after local expiry with password and code cleared (F-102)", async () => {
+    const s = await toAccount(
+      { "POST /api/v1/setup/token": [{ status: 200, body: CONTEXT }] },
+      () => Date.parse("2026-12-26T00:10:00Z"),
+    );
+    await screen.findByRole("alert");
+    await s.user.type(screen.getByLabelText("Setup token"), "token-0123456789abcdef");
+    await s.user.click(screen.getByRole("button", { name: "Verify token" }));
+    await screen.findByLabelText("Password");
+    expect(valueOf("Password")).toBe("");
+    expect(valueOf("Code from your authenticator app")).toBe("");
   });
 });
 

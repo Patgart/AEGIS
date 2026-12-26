@@ -121,7 +121,7 @@ export function SignInView({ api, onSignedIn }: { api: IdentityApi; onSignedIn: 
           </button>
           <button
             type="button"
-           
+
             onClick={() => {
               setUseRecovery(!useRecovery);
               setCode("");

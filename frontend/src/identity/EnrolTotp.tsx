@@ -31,7 +31,19 @@ export function EnrolTotp({ api, onDone }: { api: IdentityApi; onDone: () => voi
     }
   }
 
-  if (codes) return <RecoveryCodes codes={codes} onAcknowledged={onDone} />;
+  if (codes) {
+    return (
+      <RecoveryCodes
+        codes={codes}
+        onAcknowledged={() => {
+          // shown once: drop the codes and the enrolment secret before leaving (F-102)
+          setCodes(null);
+          setSecret(null);
+          onDone();
+        }}
+      />
+    );
+  }
   if (!secret) {
     return (
       <>

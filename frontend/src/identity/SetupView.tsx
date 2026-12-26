@@ -14,6 +14,8 @@ import { fieldCodes } from "./problems";
 import { RecoveryCodes } from "./RecoveryCodes";
 import { TotpSecret } from "./TotpSecret";
 
+const EMPTY = { username: "", display_name: "", password: "", totp_code: "" };
+
 type Phase = "checking" | "closed" | "token" | "account" | "codes" | "done";
 
 export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; now?: () => number }) {
@@ -23,7 +25,7 @@ export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; n
   const [error, setError] = useState<unknown>(null);
   const [token, setToken] = useState("");
   const [context, setContext] = useState<SetupContext | null>(null);
-  const [form, setForm] = useState({ username: "", display_name: "", password: "", totp_code: "" });
+  const [form, setForm] = useState(EMPTY);
   const [codes, setCodes] = useState<string[]>([]);
 
   useEffect(() => {
@@ -43,6 +45,14 @@ export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; n
     };
   }, [api]);
 
+  /** Leaving the setup context (refusal, replacement, closure, expiry): drop the TOTP secret with the
+   * context and the password and code typed for it, so a later token never reuses them (F-102). */
+  function leaveContext(closed: boolean) {
+    setContext(null);
+    setToken("");
+    setForm((f) => (closed ? EMPTY : { ...f, password: "", totp_code: "" }));
+  }
+
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError(null);
@@ -52,7 +62,7 @@ export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; n
       setError(caught);
       if (caught instanceof ApiError && caught.code === "setup-unavailable") {
         // Completed elsewhere, token replaced, or the context lapsed: never retry silently.
-        setContext(null);
+        leaveContext(caught.status === 404);
         setPhase(caught.status === 404 ? "closed" : "token");
       }
     } finally {
@@ -77,16 +87,14 @@ export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; n
   function onAccount(event: SyntheticEvent) {
     event.preventDefault();
     if (expired()) {
-      setContext(null);
-      setForm((f) => ({ ...f, password: "", totp_code: "" }));
+      leaveContext(false);
       setError(new ApiError(0, "setup-context-expired"));
       setPhase("token");
       return;
     }
     void run(async () => {
       const done = await api.completeSetup({ ...form, username: form.username.trim() });
-      setForm({ username: "", display_name: "", password: "", totp_code: "" });
-      setContext(null);
+      leaveContext(true);
       setCodes(done.recovery_codes);
       setPhase("codes");
     });
@@ -166,7 +174,15 @@ export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; n
           </button>
         </form>
       )}
-      {phase === "codes" && <RecoveryCodes codes={codes} onAcknowledged={() => { setPhase("done"); }} />}
+      {phase === "codes" && (
+        <RecoveryCodes
+          codes={codes}
+          onAcknowledged={() => {
+            setCodes([]); // shown once: not kept after acknowledgement (F-102)
+            setPhase("done");
+          }}
+        />
+      )}
       {phase === "done" && <p role="status">{t("identity.setup.done")}</p>}
     </section>
   );
