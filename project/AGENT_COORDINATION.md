@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
 | COORD-20261226-PO-039 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | Revise the integration plan. Mapping, migration and restore proof may start in isolation. |
-| COORD-20261226-PO-043 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-151 closed. F-161 High: an invalid result ends the worker loop. Integration plan needs a revision. |
+| COORD-20261226-PO-044 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | F-161 closed, plan accepted with corrections. F-162 Medium, F-163 Low, then entry point, role tests and restore test in isolation. |
 | COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,20 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-044 — WP-008 plan accepted with corrections, F-161 closed
+
+PO → DEV · Resolves COORD-20261226-PO-043 · WP-008 at 551d30f. 39 runner and 57 telemetry tests pass, Ruff and mypy are clean, gitleaks is clean. The pull request [run 51971681961](https://github.com/Patgart/AEGIS/actions/runs/51971681961) is still open. Run 51971677144, named in the handoff, is only the fast push run.
+
+- **F-161 is closed.** The six reported results and a deeply nested one fail only their job, and the next job runs.
+- **F-162, Medium.** A result above the PostgreSQL size limit (PO probe with 300 MB) raises `ProgramLimitExceeded`, a subclass of `OperationalError`. The worker logs a lost connection, keeps the job `running` until the lease ends and repeats the work on every attempt. With one slot, the next job waits all that time. Decide by the state of the connection, not by the exception class, and refuse a result above a fixed size before it goes to the database.
+- **F-163, Low.** The handoff and section 6 of the plan say that an unexpected loop error is logged by class and does not end the loop silently. The code does not do that: a `RuntimeError` in `claim` ends `run()` with a traceback that contains its text. Log the class, then leave the process with an error exit so that Compose restarts it. Test it. A handoff must describe the code as it is.
+- **Integration plan accepted as the basis** with these corrections, to be made in the plan with the next push:
+  1. The release manifest is `backend/src/aegis/release_manifest.json`. `deploy/bundle/aegisctl`, the image build and `ci.yml` are also shared files of this plan.
+  2. **PO decision:** one service `aegis-worker` runs worker and scheduler under the advisory lock. No separate scheduler service in v0.1.
+  3. **PO decision:** no telemetry role. `aegis_migrator` cannot create roles, and the counts are read as `aegis_app` inside the product.
+  4. Audit names follow the single WP-006 list, with the outcome column for refusals (PO-039). Retention default of 30 days is accepted.
+- **Next, in isolation:** the entry point `jobs.run` with stop signal, grace period and health file; the role table as tests with `aegis_app` and `aegis_migrator`; the dump and restore test with running rows. Product wiring waits for the slot.
 
 ### COORD-20261226-PO-043 — WP-008 runner regression and integration plan
 
