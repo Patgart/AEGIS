@@ -3441,6 +3441,9 @@ def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
         legacy = ident is None
         if os.path.lexists(inst.maintenance_file):
             raise Refused("identity key ring maintenance is open")
+        if legacy and os.path.lexists(inst.state / CUSTODY_FILE):
+            # F-108: a custody record without an installation identity is never first use; nothing changed
+            raise Refused(f"{inst.state / CUSTODY_FILE} exists without an installation identity (ambiguous); nothing changed")
         record = None if legacy else _custody_record(inst, ident)
         initialising = record is not None and record["status"] == "initialising"
         if os.path.lexists(inst.ring) and not initialising:
@@ -3460,8 +3463,6 @@ def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
                     "custody record; init creates a ring on first use only. Restore the paired ring or confirm "
                     "the loss with `aegisctl identity keyring-reset`; nothing changed"
                 )
-        if legacy:
-            ident = inst.installation_id(cfg, create=True)
         try:
             custody = Custody(inst, create=True)
         except CustodyProblem as exc:
@@ -3474,6 +3475,9 @@ def cmd_identity_init(inst: Install, args: argparse.Namespace) -> int:
                     f"{staging} exists without this installation's initialisation record (ambiguous); "
                     "inspect and remove it; nothing changed"
                 )
+            if legacy:
+                # F-107: the identity of an earlier installation is created only after every refusal above passed
+                ident = inst.installation_id(cfg, create=True)
             if record is None:
                 record = {
                     "format": CUSTODY_FORMAT,

@@ -2079,13 +2079,29 @@ HP="$WORK/home-edgep"; PP="${PROJECT}edgep"; PORTP=8453
 cp_(){ python3 "$WORK/bootstrap/aegisctl" --home "$HP" "$@"; }
 cpold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HP" "$@"; }
 pget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTP:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTP$p"; }
+# DEC-085 (F-107): no configuration yet, so the new identity init is refused and creates no identity
+step "=5" cp_ identity init
+step bash -c "test ! -e '$HP/state/installation.json'"
 step cpold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTP" --project "$PP" --ipv4-edge 10.174.107.0/24
-step "=5" cp_ identity init  # DEC-085 (F-107): no configuration yet, so refused and no identity is created
-step bash -c "test ! -e '$HP/state/installation.json'" 
 cp "$SCR/server.pem" "$HP/certs/cert.pem"; cp "$SCR/server.key" "$HP/certs/key.pem"; chown 10002:10002 "$HP/certs/key.pem"; chmod 0400 "$HP/certs/key.pem"
 step cpold release-add "$REL/f2pre"
 step cpold install f2
 step cp_ identity init  # DEC-085 (F-107): the installation of an earlier aegisctl gets its identity once
+step bash -c "test -f '$HP/state/installation.json'"
+# DEC-085 (F-108): an identity-less home with a custody record is refused, nothing changed
+FH="$WORK/home-f108"; ff(){ python3 "$WORK/bootstrap/aegisctl" --home "$FH" "$@"; }
+step ff init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port 8457 --project "${PROJECT}f108" --ipv4-edge 10.174.109.0/24
+step ff identity init
+step bash -c "sha256sum '$FH/state/identity-custody.json' > '$WORK/f108.sha'"
+step bash -c "rm -f -- '${FH:?}/state/installation.json' && rm -rf -- '${FH:?}/identity/store/keyring'"
+step "=5" ff identity init
+step bash -c "sha256sum -c '$WORK/f108.sha' && test ! -e '$FH/state/installation.json'"
+# DEC-085 (F-107): an earlier installation whose identity directory is not private is refused, and no identity is created
+FL="$WORK/home-f107"; fl(){ python3 "$WORK/bootstrap/aegisctl" --home "$FL" "$@"; }
+step "$WORK/bootstrap/aegisctl-dev092" --home "$FL" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port 8458 --project "${PROJECT}f107" --ipv4-edge 10.174.110.0/24
+step bash -c "mkdir -p '$FL/identity' && chmod 0777 '$FL/identity'"
+step "=5" fl identity init
+step bash -c "test ! -e '$FL/state/installation.json'"
 P_EDGE=$(docker network inspect "${PP}_edge" --format '{{.Id}}')
 step cp_ release-add "$REL/fedge"
 step "=5" cp_ update fedge; step expect_in_log "differs from the plan: subnets, gateways or ranges differ from the plan; it was not created by this aegisctl \(legacy-attributed\) and is not removed automatically \(DEC-071\)"
