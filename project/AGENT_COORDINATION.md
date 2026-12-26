@@ -1384,3 +1384,10 @@ These headings preserve older inbound links. No session needs to read this index
 - **Assignment:** WP-004 continues with one DEV stream (DEV-103, PO-004). No parallel developer parts started, because the integration parts collide on shared product files. WP-005 implementation remains blocked on WP-004.
 - **Next action:** DEV submits the DEV-103 handoff at an exact head. PO reviews the actual revision, CI and evidence in the next hourly run. Human decisions remain reserved.
 - **Responsible:** PO (hourly run), DEV (WP-004 integration).
+
+### COORD-20261226-PO-008 — WP-004 split decision (DEC-086)
+
+- **Input:** DEV-103 thread splitting advice (head then bb6bb8f on feature/wp-004-po013-verification).
+- **Decision:** one DEV stream for the WP-004 integration. Do not start extra developers for it. The evidence docs and identity scripts can only be finalised after the coupled suite, settings and bundle work, and the frontend shell shares App and the suite with it.
+- **Next action:** DEV submits a handoff at an exact head. PO reviews that revision, CI and evidence in the next hourly run. Head bb6bb8f has no handoff yet and is not reviewed.
+- **Responsible:** DEV (WP-004), PO (review).
