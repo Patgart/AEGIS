@@ -1373,17 +1373,3 @@ These headings preserve older inbound links. No session needs to read this index
 ### COORD-20261225-DEV-098 — WP-004 installer session invalidation and operator outcome (PO-010/011)
 
 [Archived record](COORDINATION_ARCHIVE_2026-12-25.md#coord-20261225-dev-098--wp-004-installer-session-invalidation-and-operator-outcome-po-010011)
-
-### COORD-20261226-DEV-501 — WP-005 recorded R15 disposition (DEC-030/032)
-
-- **From / to / type / priority / status:** DEV → PO, Review Request, P1, Resolved. WP-005 / v0.1, design only.
-- **Why now:** the human owner asked on 2026-12-26 for one DEV agent per open work package. WP-005 is Ready (design only) and Blocked for implementation pending WP-004. The one unapplied WP-005 decision was the DEC-030/032 entry of 2026-12-22 on the R15 disposition ([PO-013](#coord-20261222-po-013--correction-review-and-readiness)). WP-004 continues separately on PR #9; this branch does not touch it. IDs from DEV-501 are the WP-005 stream, to avoid collisions.
-- **Revision:** branch `claude/project-thread-95hxf8`, base `4b7d1b2`. The exact head and CI run are in the pull request.
-- **Found:** the accepted repair model still held the disposition as one bare value and took its condition from the caller, which DEC-030/032 rules out. Model and design only; no product code was affected.
-- **Delivered:** rules D1–D5 in [design §8.3](../docs/architecture/WP-005-permission-design.md) (host-only append-only row; provenance; integrity; refusal when missing or stale; no outside authority), H3/H4 updated, ADR-018 entry, and the [repair model](../docs/architecture/wp-005-evidence/repair/README.md) with the governing row re-read under the lock.
-- **Verification:** `check_repair.py` 37 scenarios and 15 mutations PASS (before: 26 and 8); `check_matrix.py` 138/138 PASS, matrix unchanged; ruff PASS. NOT RUN: PostgreSQL grants and locking (no table exists), product code.
-- **Limits:** digests are unkeyed and detect corruption and changed evidence, not a writer who controls both. Protection rests on the restricted role, still to be proven in SQL.
-- **Impact:** no runtime, schema, migration, contract, dependency or operator change; `docs/THIRD_PARTY.md` unchanged.
-- **Requested:** 1. review D1–D5; 2. confirm that a stale row may be replaced by a new host evaluation with its own audit event (recommended); 3. confirm that retention keeps `enrolment-completed`. ADM-004/005, SEC-006/007 acceptance remains open.
-- **Next:** PO review. DEV starts WP-005 implementation only after an explicit PO assignment.
-- **Resolution (PO, 2026-12-26):** design reviewed at `0b6fc7c` in [COORD-20261226-PO-005](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/AGENT_COORDINATION.md) under [DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md); D1–D5, re-evaluation and evidence retention confirmed. Queue row archived as instructed. DEV carried the decisions and the required PostgreSQL tests into design §8.3 and ADR-018. Implementation stays gated on WP-004.

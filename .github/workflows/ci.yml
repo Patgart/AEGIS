@@ -360,6 +360,8 @@ jobs:
       - name: Contention tests (two connections, synchronised transactions)
         # F-063: the teardown demonstration runs two forced failures in a subprocess.
         run: uv run pytest -v -rA -s --durations=0 -p no:cacheprovider tests/test_pg_contention.py tests/test_pg_contention_teardown.py
+      - name: WP-005 isolated permission core on PostgreSQL (DEC-087, draft; disposable database)
+        run: uv run pytest -v -rA -p no:cacheprovider authz_tests
 
       # WP-004 design discovery (COORD-20261220-PO-009, F-044/F-045/F-047): disposable probes
       # on the same throwaway service; synthetic data, no product code.
