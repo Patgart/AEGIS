@@ -39,6 +39,8 @@ AEGIS rates [F-076](../../project/AGENT_COORDINATION.md#coord-20261223-po-005--o
 
 ## Upgrade and recovery
 
+The [development installer refusal tests](https://github.com/Patgart/AEGIS/blob/4c5dd054659b1c806966749e3002d2dcdeea3c280dd773504f27ee0093f0fa97/docs/administration/updates-and-recovery.md) cover contradictory session rows, missing required tables and incorrect database binding. On exit 4 with STOP_UNVERIFIED, keep writers stopped and preserve the journal, database and evidence. Investigate the mismatch before retrying the recorded operation under §4a of that runbook. Do not remove rows or fabricate tables to force selection. Identity key management remains under review.
+
 1. Confirm that the release supports your current version and platform. Review migration and downtime requirements. Record the current version and resolve any open update journal before proceeding.
 2. Verify an independently restorable backup of the database, configuration, keys and certificates. The installer's pre-update database dump contains sensitive data and does not cover the whole installation. Full backup and fresh-host restore are still under design. AEGIS has selected `age` for backup encryption. The proposed signed bundle would supply a verified host binary. No binary is shipped yet. Installing age separately does not enable recovery. The pre-update dump remains unencrypted.
 3. Verify and register the target release. Use `aegisctl update` during the maintenance window. Check the resulting version, journal and service health before reopening access.
