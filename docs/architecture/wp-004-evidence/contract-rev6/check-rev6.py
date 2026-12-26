@@ -231,7 +231,7 @@ def mutation(name: str, spec: dict, fn, rule) -> None:
 
 
 def main() -> int:
-    rev5 = rules.load_contract(rules.CONTRACT)
+    rev5 = rules.load_contract(BACKEND / "contracts" / "openapi" / "compat" / "aegis-api-v1.rev5.yaml")
     rev6 = rules.load_contract(DRAFT)
     print(
         f"draft {DRAFT.name}: version {rev6['info']['version']}; {sum(1 for _ in rules.operations(rev6))} operations "
