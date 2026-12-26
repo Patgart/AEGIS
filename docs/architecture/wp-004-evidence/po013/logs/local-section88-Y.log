@@ -1,0 +1,79 @@
+# Local run of section 88 installation Y only (harness: suite preamble + identity-integration.sh helpers and Y block), tree 4cfe1b5 + browser-session.mjs CSRF fix, fixtures from DEV-098 (/tmp/fx7, base aegis-fixture-base:f098local). Step lines only.
+### 00-local — started 2026-12-26T00:21:48Z
+[2026-12-26T00:21:48Z] exit=0 expected==0 ok :: openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 2 -subj /CN=AEGIS test synthetic server CA -keyout /tmp/lt/w99/scratch/server-ca.key -out /tmp/lt/w99/scratch/server-ca.pem
+[2026-12-26T00:21:48Z] exit=0 expected==0 ok :: openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=aegis.test -keyout /tmp/lt/w99/scratch/server.key -out /tmp/lt/w99/scratch/server.csr
+[2026-12-26T00:21:48Z] exit=0 expected==0 ok :: openssl x509 -req -in /tmp/lt/w99/scratch/server.csr -CA /tmp/lt/w99/scratch/server-ca.pem -CAkey /tmp/lt/w99/scratch/server-ca.key -CAcreateserial -days 2 -extfile /tmp/lt/w99/scratch/server.ext -out /tmp/lt/w99/scratch/server.pem
+### 88-identity-integration — started 2026-12-26T00:21:48Z
+# WP-004 isolated identity integration (COORD-20261225-PO-004). TEST FIXTURE ONLY: release fidentity = the product image + backend/identity + backend/apidev + fixture settings (test-only URL configuration, identity's digest-keyed session store identity.sessionstore with migration identity.0005 per DEC-075, 20-migration manifest, installer-derived attestation); scratch bundle = the product bundle + installer-rendered client trust and a throwaway key ring mount for the app. The product release, image and bundle stay as they are.
+# (Y1) PO-013 item 3 (F-099): fifth disposable integrated installation; product release, then fidentity. Paused before the session checks, a django_session row is planted in the update's database although the record shows no identity at capture: aegisctl stops (exit 4) before selecting, journal migrating, nothing serves. Row removed, resolve completes without invalidation
+[2026-12-26T00:21:48Z] exit=0 expected==0 ok :: cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers /tmp/lt/w99/scratch/allowed_signers --https-bind 127.0.0.1 --https-port 8465 --project lt88identy --ipv4-edge 10.174.125.0/24
+[2026-12-26T00:21:48Z] exit=0 expected==0 ok :: cy release-add /tmp/fx7/0.1.0.dev0
+[2026-12-26T00:21:50Z] exit=0 expected==0 ok :: cy release-add /tmp/fx7/fidentity
+[2026-12-26T00:21:52Z] exit=0 expected==0 ok :: cy release-add /tmp/fx7/fidnext
+[2026-12-26T00:21:54Z] exit=0 expected==0 ok :: cy release-add /tmp/fx7/fidbroken
+[2026-12-26T00:21:56Z] exit=0 expected==0 ok :: cy install 0.1.0.dev0
+[2026-12-26T00:22:07Z] exit=0 expected==0 ok :: id_ring /tmp/lt/w99/home-identy
+[2026-12-26T00:22:08Z] exit=4 expected==4 ok :: y_paused sessions-before-check y_plant_row update fidentity
+[2026-12-26T00:22:19Z] exit=0 expected==0 ok :: expect_in_log STOP_UNVERIFIED: the record shows no identity at capture, but .* holds session rows; nothing was selected
+[2026-12-26T00:22:19Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy migrating
+[2026-12-26T00:22:19Z] exit=0 expected==0 ok :: same_value current release 0.1.0.dev0 0.1.0.dev0
+[2026-12-26T00:22:19Z] exit=0 expected==0 ok :: w_not_serving lt88identy 8465
+[2026-12-26T00:22:19Z] exit=0 expected==0 ok :: y_clear_row
+[2026-12-26T00:22:19Z] exit=0 expected==0 ok :: cy resolve
+[2026-12-26T00:22:38Z] exit=0 expected==0 ok :: expect_in_log session invalidation: not needed \(identity-free at capture; no session rows now\)
+[2026-12-26T00:22:38Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy none
+[2026-12-26T00:22:38Z] exit=0 expected==0 ok :: same_value current release fidentity fidentity
+[2026-12-26T00:22:38Z] exit=0 expected==0 ok :: public_identity_keys 8465 available
+[2026-12-26T00:22:38Z] exit=0 expected==0 ok :: idc_start lt88identy y lt88identy_ingress /tmp/lt/w99/scratch/identity-state-refusal
+[2026-12-26T00:22:38Z] exit=0 expected==0 ok :: id_issue DY /tmp/lt/w99/scratch/identity-state-refusal
+[2026-12-26T00:22:39Z] exit=0 expected==0 ok :: iyc setup-single
+[2026-12-26T00:22:40Z] exit=0 expected==0 ok :: iyc sign-in --jar y-a
+[2026-12-26T00:22:41Z] exit=0 expected==0 ok :: iyc probe --jar y-a --expect 200 --n 2
+# (Y1b) Real browser (F-035 isolation): the administrator signs in in Chromium; its session works
+[2026-12-26T00:22:41Z] exit=0 expected==0 ok :: y_browser y-old sign-in
+[2026-12-26T00:22:42Z] exit=0 expected==0 ok :: y_browser y-old check 200
+# (Y2) Ordinary update fidentity -> fidnext (same session store). Attempt 1: the update marker of the update's database names another record (wrong database or record): stop (exit 4) before anything is checked further or invalidated, journal migrating, nothing serves. Attempt 2 (resolve): the marker is right again, but identity_pendingsecondfactor, required by the record's identity.0002, is missing: stop (exit 4) although no invalidation is planned (F-099: the table check precedes the no-invalidation return). Evidence unchanged by both refusals. Attempt 3 (resolve) completes; the live session is kept
+[2026-12-26T00:22:42Z] exit=4 expected==4 ok :: y_paused sessions-before-check y_unbind_marker update fidnext
+[2026-12-26T00:22:53Z] exit=0 expected==0 ok :: expect_in_log STOP_UNVERIFIED: database .* is not bound to update .*; nothing was invalidated
+[2026-12-26T00:22:53Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy migrating
+[2026-12-26T00:22:53Z] exit=0 expected==0 ok :: w_not_serving lt88identy 8465
+[2026-12-26T00:22:53Z] exit=0 expected==0 ok :: y_evidence_keep
+[2026-12-26T00:22:53Z] exit=0 expected==0 ok :: y_rebind_marker
+[2026-12-26T00:22:53Z] exit=4 expected==4 ok :: y_paused sessions-before-check y_hide_pending resolve
+[2026-12-26T00:23:04Z] exit=0 expected==0 ok :: expect_in_log STOP_UNVERIFIED: .* lacks the session tables \['identity_pendingsecondfactor'\] its evidence requires; nothing was selected
+[2026-12-26T00:23:04Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy migrating
+[2026-12-26T00:23:04Z] exit=0 expected==0 ok :: w_not_serving lt88identy 8465
+[2026-12-26T00:23:04Z] exit=0 expected==0 ok :: y_evidence_same
+[2026-12-26T00:23:04Z] exit=0 expected==0 ok :: y_show identity_pendingsecondfactor
+[2026-12-26T00:23:04Z] exit=0 expected==0 ok :: cy resolve
+[2026-12-26T00:23:22Z] exit=0 expected==0 ok :: expect_in_log session invalidation: not needed \(ordinary update; the session store is unchanged and sessions are kept\)
+[2026-12-26T00:23:22Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy none
+[2026-12-26T00:23:22Z] exit=0 expected==0 ok :: same_value current release fidnext fidnext
+[2026-12-26T00:23:22Z] exit=0 expected==0 ok :: iyc probe --jar y-a --expect 200 --n 2
+# (Y3) Restore: fidbroken fails (RESTORE_REQUIRED). Recover attempt 1: the restored database's recovery row names another record: refused (exit 4, recovery-refused, the attempt's database kept), nothing serves. Attempt 2: the restored database lacks identity_digestsession, required by the record's identity.0005: refused the same way. Evidence unchanged by both. Attempt 3 restores a fresh database and invalidates every session before cutover: the session from before the update is refused, in the client and in the real browser; fresh sign-ins work
+[2026-12-26T00:23:23Z] exit=3 expected==3 ok :: cy update fidbroken
+[2026-12-26T00:23:35Z] exit=0 expected==0 ok :: y_evidence_keep
+[2026-12-26T00:23:35Z] exit=4 expected==4 ok :: y_paused sessions-before-check y_unbind_recovery recover
+[2026-12-26T00:23:43Z] exit=0 expected==0 ok :: expect_in_log STOP_UNVERIFIED: database .* is not bound to update .*; nothing was invalidated
+[2026-12-26T00:23:43Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy recovery-refused refused databases: 1
+[2026-12-26T00:23:43Z] exit=0 expected==0 ok :: w_not_serving lt88identy 8465
+[2026-12-26T00:23:43Z] exit=4 expected==4 ok :: y_paused sessions-before-check y_hide_digest recover
+[2026-12-26T00:23:50Z] exit=0 expected==0 ok :: expect_in_log STOP_UNVERIFIED: .* lacks the session tables \['identity_digestsession'\] its evidence requires; nothing was selected
+[2026-12-26T00:23:50Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy recovery-refused refused databases: 2
+[2026-12-26T00:23:50Z] exit=0 expected==0 ok :: w_not_serving lt88identy 8465
+[2026-12-26T00:23:50Z] exit=0 expected==0 ok :: y_evidence_same
+[2026-12-26T00:23:50Z] exit=0 expected==0 ok :: cy recover
+[2026-12-26T00:24:08Z] exit=0 expected==0 ok :: expect_in_log session invalidation complete in .* \(restore\); every user signs in again
+[2026-12-26T00:24:08Z] exit=0 expected==0 ok :: w_step_is /tmp/lt/w99/home-identy none
+[2026-12-26T00:24:08Z] exit=0 expected==0 ok :: iyc probe --jar y-a --expect 401 --n 2
+[2026-12-26T00:24:09Z] exit=0 expected==0 ok :: y_browser y-old check 401
+[2026-12-26T00:24:10Z] exit=0 expected==0 ok :: y_browser y-new sign-in
+[2026-12-26T00:24:10Z] exit=0 expected==0 ok :: y_browser y-new check 200
+[2026-12-26T00:24:11Z] exit=0 expected==0 ok :: ybrowser find /tmp/aegis-browser-session.l8UmLl -mindepth 1 -delete
+[2026-12-26T00:24:11Z] exit=0 expected==0 ok :: rmdir /tmp/aegis-browser-session.l8UmLl
+[2026-12-26T00:24:11Z] exit=0 expected==0 ok :: iyc sign-in --jar y-b
+[2026-12-26T00:24:11Z] exit=0 expected==0 ok :: iyc probe --jar y-b --expect 200 --n 2
+[2026-12-26T00:24:12Z] exit=0 expected==0 ok :: docker rm -f lt88identy-idc-y
+[2026-12-26T00:24:12Z] exit=0 expected==0 ok :: DY --profile jobs down -v --remove-orphans
+[2026-12-26T00:24:14Z] exit=0 expected==0 ok :: net_rm /tmp/lt/w99/home-identy
+MISMATCHES:

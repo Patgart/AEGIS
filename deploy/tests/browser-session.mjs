@@ -99,14 +99,21 @@ try {
     check("site document loads over HTTPS", first?.status() === 200);
     const got = await page.evaluate(async ({ username, password, code }) => {
       const json = async (r) => { try { return await r.json(); } catch { return {}; } };
-      const csrf = await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
-      const token = (await json(csrf)).csrf_token;
+      // createSession rotates the CSRF token with the session (views.py rotate_token): the
+      // second factor needs a fresh token from getAuthCsrf, as a real client does.
+      const fresh = async () => {
+        const r = await fetch("/api/v1/auth/csrf", { credentials: "same-origin" });
+        return [r.status, (await json(r)).csrf_token];
+      };
+      let [csrfStatus, token] = await fresh();
+      const csrf = { status: csrfStatus };
       const post = (path, body) => fetch(path, {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-CSRFToken": token }, body: JSON.stringify(body),
       });
       const pw = await post("/api/v1/session", { username, password });
       const pwBody = await json(pw);
+      [, token] = await fresh();
       const sf = await post("/api/v1/session/second_factor", { totp_code: code });
       const sfBody = await json(sf);
       const session = await fetch("/api/v1/session", { credentials: "same-origin" });

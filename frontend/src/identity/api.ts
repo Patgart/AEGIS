@@ -5,7 +5,8 @@
 // The shell makes no network requests (WP-003 design, lint rule no-restricted-globals): this
 // client has no default transport and is given one only by tests. Wiring a real transport is the
 // production step that waits for the PO (PO-013 item 4).
-// Unsafe requests send the CSRF token of getAuthCsrf (or of the current session) in X-CSRFToken
+// Unsafe requests send the CSRF token of getAuthCsrf (or of the current session) in X-CSRFToken;
+// verifySetupToken and createSession rotate it, so the next unsafe request fetches a new one,
 // with same-origin credentials. Error bodies are RFC 9457 problems; only the stable `code`, the
 // field codes and Retry-After are used, never the server's free text.
 
@@ -84,6 +85,11 @@ export class IdentityApi {
     return this.csrf;
   }
 
+  /** A pre-auth step rotated the session and its CSRF token: fetch a new one before the next. */
+  private rotated(): void {
+    this.csrf = null;
+  }
+
   private adopt(session: Session | undefined): void {
     if (session) this.csrf = session.csrf_token; // a signed-in session rotates the token
   }
@@ -99,8 +105,10 @@ export class IdentityApi {
     }
   }
 
-  verifySetupToken(token: string): Promise<SetupContext> {
-    return this.request("POST", "/api/v1/setup/token", { token });
+  async verifySetupToken(token: string): Promise<SetupContext> {
+    const context = await this.request<SetupContext>("POST", "/api/v1/setup/token", { token });
+    this.rotated();
+    return context;
   }
 
   async completeSetup(form: {
@@ -115,7 +123,9 @@ export class IdentityApi {
   }
 
   async createSession(username: string, password: string): Promise<SignInStep> {
-    return this.request("POST", "/api/v1/session", { username, password });
+    const step = await this.request<SignInStep>("POST", "/api/v1/session", { username, password });
+    this.rotated();
+    return step;
   }
 
   async secondFactor(body: { totp_code: string } | { recovery_code: string }): Promise<SignInStep> {

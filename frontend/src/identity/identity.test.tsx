@@ -60,9 +60,12 @@ function wrap(node: ReactNode) {
 }
 
 describe("identity API client", () => {
-  it("sends the CSRF token on unsafe requests and adopts the rotated one after sign-in", async () => {
+  it("sends the CSRF token, fetches a new one after the rotating password step, adopts the session's", async () => {
     const { api, calls } = fakeServer({
-      ...CSRF,
+      "GET /api/v1/auth/csrf": [
+        { status: 200, body: { csrf_token: "csrf-1" } },
+        { status: 200, body: { csrf_token: "csrf-1b" } },
+      ],
       "POST /api/v1/session": [{ status: 200, body: { next: "second_factor", expires_at: "x" } }],
       "POST /api/v1/session/second_factor": [{ status: 200, body: { next: "done", session: SESSION } }],
       "DELETE /api/v1/session": [{ status: 204 }],
@@ -73,7 +76,8 @@ describe("identity API client", () => {
     expect(calls.map((c) => `${c.method} ${c.path} ${c.headers["X-CSRFToken"] ?? "-"}`)).toEqual([
       "GET /api/v1/auth/csrf -",
       "POST /api/v1/session csrf-1",
-      "POST /api/v1/session/second_factor csrf-1",
+      "GET /api/v1/auth/csrf -",
+      "POST /api/v1/session/second_factor csrf-1b",
       "DELETE /api/v1/session csrf-2",
     ]);
   });
