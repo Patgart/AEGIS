@@ -259,15 +259,16 @@ def test_runtime_role_cannot_edit_or_delete_audit_or_change_schema(
 
 
 def test_no_table_holds_a_value_column(clean: Cluster) -> None:
+    """Only the sealed table holds ciphertext (DEC-097); no table holds a plain value."""
     with clean.superuser() as db:
-        names = {
-            r[0]
-            for r in db.execute(
-                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'aegis'"
-                " AND table_name LIKE 'outbound_%'"
-            ).fetchall()
-        }
-    assert not names & {"value", "secret", "token", "password", "ciphertext"}
+        columns = db.execute(
+            "SELECT table_name, column_name FROM information_schema.columns"
+            " WHERE table_schema = 'aegis' AND table_name LIKE 'outbound_%'"
+        ).fetchall()
+    plain = {name for _, name in columns if name in {"value", "secret", "token", "password"}}
+    assert not plain
+    sealed = {table for table, name in columns if name == "ciphertext"}
+    assert sealed == {"outbound_credential_value"}
     assert APP_ROLE == "aegis_app"  # the runtime role is the one under test
 
 

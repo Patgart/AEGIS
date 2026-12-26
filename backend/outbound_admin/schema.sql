@@ -146,3 +146,20 @@ GRANT SELECT ON outbound_policy_state TO aegis_app;
 GRANT SELECT, INSERT ON outbound_audit_event TO aegis_app;
 GRANT USAGE ON SEQUENCE outbound_destination_id_seq, outbound_credential_binding_id_seq,
     outbound_audit_event_id_seq TO aegis_app;
+
+-- Sealed integration credential values (DEC-097, PO-052). AES-256-GCM; the nonce, the key ID and
+-- the ciphertext are stored, never the value. The runtime role writes values and reads metadata
+-- only; the attach path role reads values and nothing else.
+CREATE TABLE outbound_credential_value (
+    reference text PRIMARY KEY CHECK (reference ~ '^cred:[a-z0-9-]{1,64}/[a-z0-9-]{1,32}$'),
+    key_id text NOT NULL CHECK (key_id ~ '^[0-9a-f]{16}$'),
+    nonce bytea NOT NULL CHECK (octet_length(nonce) = 12),
+    ciphertext bytea NOT NULL CHECK (octet_length(ciphertext) >= 16),
+    written_at timestamptz NOT NULL DEFAULT now(),
+    written_by text NOT NULL
+);
+
+GRANT USAGE ON SCHEMA aegis TO aegis_connector;
+GRANT INSERT, UPDATE ON outbound_credential_value TO aegis_app;
+GRANT SELECT (reference, key_id, written_at, written_by) ON outbound_credential_value TO aegis_app;
+GRANT SELECT ON outbound_credential_value TO aegis_connector;

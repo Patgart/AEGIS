@@ -21,12 +21,14 @@ from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
 from outbound_admin.service import Admin
+from outbound_seal.seal import KEY_BYTES, key_id_for
 
 DSN_ENV = "AEGIS_OUTBOUND_ADMIN_TEST_DSN"
 TEST_DATABASE = "aegis_outbound_admin_test"
 SCHEMA_NAME = "aegis"
 MIGRATOR = "aegis_migrator"
 APP_ROLE = "aegis_app"
+CONNECTOR_ROLE = "aegis_connector"
 SCHEMA_SQL = Path(__file__).resolve().parent.parent / "outbound_admin" / "schema.sql"
 _SEARCH_PATH = f"-c search_path={SCHEMA_NAME}"
 
@@ -66,6 +68,13 @@ def _connect(dsn: str) -> psycopg.Connection:
 @dataclass
 class Cluster:
     dsn: str
+    keys: dict[str, bytes] = field(default_factory=dict)  # key ID -> key, generated per run
+    active_key: str = ""
+
+    def connector(self) -> psycopg.Connection:
+        conn = _connect(self.dsn)
+        conn.execute(f"SET ROLE {CONNECTOR_ROLE}")
+        return conn
 
     def superuser(self) -> psycopg.Connection:
         return _connect(self.dsn)
@@ -85,7 +94,7 @@ def cluster() -> Iterator[Cluster]:
     with psycopg.connect(server, autocommit=True) as db:
         db.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
         db.execute(f"CREATE DATABASE {TEST_DATABASE}")
-        for role in (MIGRATOR, APP_ROLE):  # cluster-wide: created once, reused
+        for role in (MIGRATOR, APP_ROLE, CONNECTOR_ROLE):  # cluster-wide: created once, reused
             if db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone() is None:
                 db.execute(f"CREATE ROLE {role} NOLOGIN")
     test_dsn = make_conninfo(dsn, dbname=TEST_DATABASE)
@@ -94,8 +103,33 @@ def cluster() -> Iterator[Cluster]:
     with _connect(test_dsn) as db:
         db.execute(f"SET ROLE {MIGRATOR}")  # the migration role owns the schema and its tables
         db.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+    keys = {key_id_for(k): k for k in (os.urandom(KEY_BYTES), os.urandom(KEY_BYTES))}
+    active = next(iter(keys))
+    with _connect(test_dsn) as db:
+        db.execute(f"SET ROLE {MIGRATOR}")
+        # Stand-ins for the data ring's state (WP-006 owns the real tables; ADR-036 D6).
+        db.execute(
+            "CREATE TABLE data_key_state (id integer PRIMARY KEY CHECK (id = 1),"
+            " active text NOT NULL, epoch bigint NOT NULL DEFAULT 1)"
+        )
+        db.execute(
+            "CREATE TABLE data_key_usage (key_id text PRIMARY KEY,"
+            " uses bigint NOT NULL DEFAULT 0 CHECK (uses >= 0))"
+        )
+        db.execute("INSERT INTO data_key_state (id, active) VALUES (1, %s)", (active,))
+        for key_id in keys:
+            db.execute("INSERT INTO data_key_usage (key_id) VALUES (%s)", (key_id,))
+        # The shared-lock read is a function owned by the migration role (ADR-036 lock rule).
+        db.execute(
+            "CREATE FUNCTION data_key_active_shared() RETURNS text LANGUAGE sql"
+            " SECURITY DEFINER SET search_path = aegis, pg_temp AS"
+            " $$ SELECT active FROM data_key_state WHERE id = 1 FOR SHARE $$"
+        )
+        db.execute("REVOKE ALL ON FUNCTION data_key_active_shared() FROM PUBLIC")
+        db.execute(f"GRANT EXECUTE ON FUNCTION data_key_active_shared() TO {APP_ROLE}")
+        db.execute(f"GRANT SELECT, UPDATE ON data_key_usage TO {APP_ROLE}")
     try:
-        yield Cluster(test_dsn)
+        yield Cluster(test_dsn, keys=keys, active_key=active)
     finally:
         with psycopg.connect(server, autocommit=True) as db:
             db.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
@@ -105,10 +139,13 @@ def cluster() -> Iterator[Cluster]:
 def clean(cluster: Cluster) -> Iterator[Cluster]:
     with cluster.superuser() as db:
         db.execute(
-            "TRUNCATE outbound_audit_event, outbound_credential_binding, "
-            "outbound_destination, outbound_health RESTART IDENTITY CASCADE"
+            "TRUNCATE outbound_audit_event, outbound_credential_value, "
+            "outbound_credential_binding, outbound_destination, outbound_health "
+            "RESTART IDENTITY CASCADE"
         )
         db.execute("UPDATE outbound_policy_state SET revision = 1 WHERE id = 1")
+        db.execute("UPDATE data_key_state SET active = %s WHERE id = 1", (cluster.active_key,))
+        db.execute("UPDATE data_key_usage SET uses = 0")
     yield cluster
 
 
