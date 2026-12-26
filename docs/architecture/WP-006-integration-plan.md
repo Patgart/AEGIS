@@ -26,6 +26,10 @@ In: the identity migration `identity.0006_audit_extend`, the no-login maintenanc
 | `backend/src/aegis/ops/management/commands/role_check.py` | Probes for `aegis_audit_maint` (no login, no table privilege, EXECUTE on retention only) | WP-004 ops |
 | `backend/identity/tests` that delete or change events (`test_keyring_reset.py`, `test_recovery_outcomes.py`) | Run as a role that may do it; grants unchanged | WP-004 identity owner |
 
+| `deploy/tests/fixtures/app/aegis_fixture/manifests/*.json` (13 files) | `identity.0006_audit_extend` added after `identity.0005` in `migrations` and `expand_safe`; nothing else | Deploy suite fixtures that follow from identity.0006 (PO-058) |
+
+Counts and expectations change only where the real run shows them. No check is removed or loosened. The evidence must include a real upgrade from the product before identity.0006, not only between fixture releases.
+
 From `46be153` (not yet reviewed by WP-006): the revision 6 lock changed `backend/contracts/` and identity tests. WP-006 does not change contracts or `uv.lock`.
 
 Not touched: `backend/src/aegis/settings.py`, contracts, `uv.lock`, frontend, WP-005/WP-007/WP-008 code.
