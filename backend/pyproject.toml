@@ -59,6 +59,9 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 "tests/**" = ["S101", "S603"]
 "schema_tests/**" = ["S101"]
 "identity_tests/**" = ["S101", "S603"]
+# WP-007 outbound tests (COORD-20261226-PO-014): local fixtures on 127.0.0.2.
+"outbound_tests/**" = ["S101", "S104", "S603"]
+"outbound_admin_tests/**" = ["S101", "S603", "S607"]
 # Generated Django migrations (reviewed): Django's class-attribute conventions.
 "identity/migrations/**" = ["RUF012"]
 
@@ -68,6 +71,8 @@ strict = true
 mypy_path = ["src", "."]
 files = [
     "src", "tests", "apidev", "schema_tests", "identity", "identity_tests",
+    # WP-007 outbound client and connector contract (COORD-20261226-PO-014, DEC-087).
+    "outbound", "outbound_tests", "outbound_admin", "outbound_admin_tests", "outbound_seal",
 ]
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 

@@ -506,6 +506,16 @@ jobs:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
         run: uv run --no-sync python -X warn_default_encoding -W error::EncodingWarning -I -B ../docs/architecture/wp-007-evidence/client/check_outbound.py
 
+      # COORD-20261226-PO-014 (DEC-087): WP-007 outbound client, F-117 mutation controls and
+      # INT-001 conformance on local fixtures (IPv6 cases run here, where ::1 is bound).
+      - name: WP-007 outbound client and connector conformance tests
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
+          # PO-030 F-144: the administration proof runs on this job's PostgreSQL 18 service
+          # (throwaway, trust authentication, synthetic data). The tests fail without it.
+          AEGIS_OUTBOUND_ADMIN_TEST_DSN: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+        run: uv run --no-sync pytest -v -rA -p no:cacheprovider outbound_tests outbound_admin_tests -o addopts=""
+
       - name: WP-008 synthetic failure probe (inventory evidence)
         env:
           UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/identity-k1
