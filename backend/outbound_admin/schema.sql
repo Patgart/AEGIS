@@ -69,7 +69,7 @@ CREATE TABLE outbound_audit_event (
         'destination-added', 'destination-changed', 'destination-removed',
         'destination-refused', 'destination-internal-authorised',
         'credential-bound', 'credential-revoked', 'credential-refused',
-        'credential-job-summary'
+        'credential-job-summary', 'credential-value-set'
     )),
     detail jsonb NOT NULL DEFAULT '{}'::jsonb
 );
@@ -147,11 +147,15 @@ GRANT SELECT, INSERT ON outbound_audit_event TO aegis_app;
 GRANT USAGE ON SEQUENCE outbound_destination_id_seq, outbound_credential_binding_id_seq,
     outbound_audit_event_id_seq TO aegis_app;
 
--- Sealed integration credential values (DEC-097, PO-052). AES-256-GCM; the nonce, the key ID and
--- the ciphertext are stored, never the value. The runtime role writes values and reads metadata
--- only; the attach path role reads values and nothing else.
+-- Sealed integration credential values (DEC-097, PO-052; DEC-098, F-176). One value per binding:
+-- the associated data owner is "<full reference>#<binding id>", so a value opens only under the
+-- binding that sealed it. Revocation deletes the value in the same transaction (trigger below).
+-- The nonce, key ID and ciphertext are stored, never the value. aegis_app writes values and reads
+-- metadata only. No attach role exists in v0.1: it is named in the plan when the first connector
+-- is integrated (F-178).
 CREATE TABLE outbound_credential_value (
-    reference text PRIMARY KEY CHECK (reference ~ '^cred:[a-z0-9-]{1,64}/[a-z0-9-]{1,32}$'),
+    binding_id bigint PRIMARY KEY REFERENCES outbound_credential_binding (id),
+    reference text NOT NULL CHECK (reference ~ '^cred:[a-z0-9-]{1,64}/[a-z0-9-]{1,32}$'),
     key_id text NOT NULL CHECK (key_id ~ '^[0-9a-f]{16}$'),
     nonce bytea NOT NULL CHECK (octet_length(nonce) = 12),
     ciphertext bytea NOT NULL CHECK (octet_length(ciphertext) >= 16),
@@ -159,7 +163,20 @@ CREATE TABLE outbound_credential_value (
     written_by text NOT NULL
 );
 
-GRANT USAGE ON SCHEMA aegis TO aegis_connector;
-GRANT INSERT, UPDATE ON outbound_credential_value TO aegis_app;
-GRANT SELECT (reference, key_id, written_at, written_by) ON outbound_credential_value TO aegis_app;
-GRANT SELECT ON outbound_credential_value TO aegis_connector;
+CREATE FUNCTION outbound_drop_value_on_revoke() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = aegis, pg_temp AS $$
+BEGIN
+    DELETE FROM outbound_credential_value WHERE binding_id = NEW.id;
+    RETURN NEW;
+END
+$$;
+REVOKE ALL ON FUNCTION outbound_drop_value_on_revoke() FROM PUBLIC;
+CREATE TRIGGER outbound_credential_binding_drop_value
+    AFTER UPDATE OF revoked ON outbound_credential_binding
+    FOR EACH ROW WHEN (NEW.revoked) EXECUTE FUNCTION outbound_drop_value_on_revoke();
+
+GRANT INSERT ON outbound_credential_value TO aegis_app;
+GRANT UPDATE (key_id, nonce, ciphertext, written_at, written_by) ON outbound_credential_value
+    TO aegis_app;
+GRANT SELECT (binding_id, reference, key_id, written_at, written_by) ON outbound_credential_value
+    TO aegis_app;

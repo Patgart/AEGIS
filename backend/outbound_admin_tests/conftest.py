@@ -28,7 +28,6 @@ TEST_DATABASE = "aegis_outbound_admin_test"
 SCHEMA_NAME = "aegis"
 MIGRATOR = "aegis_migrator"
 APP_ROLE = "aegis_app"
-CONNECTOR_ROLE = "aegis_connector"
 SCHEMA_SQL = Path(__file__).resolve().parent.parent / "outbound_admin" / "schema.sql"
 _SEARCH_PATH = f"-c search_path={SCHEMA_NAME}"
 
@@ -71,11 +70,6 @@ class Cluster:
     keys: dict[str, bytes] = field(default_factory=dict)  # key ID -> key, generated per run
     active_key: str = ""
 
-    def connector(self) -> psycopg.Connection:
-        conn = _connect(self.dsn)
-        conn.execute(f"SET ROLE {CONNECTOR_ROLE}")
-        return conn
-
     def superuser(self) -> psycopg.Connection:
         return _connect(self.dsn)
 
@@ -94,7 +88,7 @@ def cluster() -> Iterator[Cluster]:
     with psycopg.connect(server, autocommit=True) as db:
         db.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
         db.execute(f"CREATE DATABASE {TEST_DATABASE}")
-        for role in (MIGRATOR, APP_ROLE, CONNECTOR_ROLE):  # cluster-wide: created once, reused
+        for role in (MIGRATOR, APP_ROLE):  # cluster-wide: created once, reused
             if db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone() is None:
                 db.execute(f"CREATE ROLE {role} NOLOGIN")
     test_dsn = make_conninfo(dsn, dbname=TEST_DATABASE)
@@ -119,15 +113,23 @@ def cluster() -> Iterator[Cluster]:
         db.execute("INSERT INTO data_key_state (id, active) VALUES (1, %s)", (active,))
         for key_id in keys:
             db.execute("INSERT INTO data_key_usage (key_id) VALUES (%s)", (key_id,))
-        # The shared-lock read is a function owned by the migration role (ADR-036 lock rule).
+        # One function owned by the migration role (DEC-098): shared lock on the state row until
+        # commit, limit check, one use counted, active key ID returned. The runtime role has
+        # EXECUTE only, so it cannot reset the counter.
         db.execute(
-            "CREATE FUNCTION data_key_active_shared() RETURNS text LANGUAGE sql"
-            " SECURITY DEFINER SET search_path = aegis, pg_temp AS"
-            " $$ SELECT active FROM data_key_state WHERE id = 1 FOR SHARE $$"
+            "CREATE FUNCTION data_key_count_use() RETURNS text LANGUAGE plpgsql"
+            " SECURITY DEFINER SET search_path = aegis, pg_temp AS $$"
+            " DECLARE k text;"
+            " BEGIN"
+            "   SELECT active INTO k FROM data_key_state WHERE id = 1 FOR SHARE;"
+            "   UPDATE data_key_usage SET uses = uses + 1"
+            "    WHERE key_id = k AND uses < 4294967296 RETURNING key_id INTO k;"
+            "   IF k IS NULL THEN RAISE EXCEPTION 'data-key-unavailable'; END IF;"
+            "   RETURN k;"
+            " END $$"
         )
-        db.execute("REVOKE ALL ON FUNCTION data_key_active_shared() FROM PUBLIC")
-        db.execute(f"GRANT EXECUTE ON FUNCTION data_key_active_shared() TO {APP_ROLE}")
-        db.execute(f"GRANT SELECT, UPDATE ON data_key_usage TO {APP_ROLE}")
+        db.execute("REVOKE ALL ON FUNCTION data_key_count_use() FROM PUBLIC")
+        db.execute(f"GRANT EXECUTE ON FUNCTION data_key_count_use() TO {APP_ROLE}")
     try:
         yield Cluster(test_dsn, keys=keys, active_key=active)
     finally:

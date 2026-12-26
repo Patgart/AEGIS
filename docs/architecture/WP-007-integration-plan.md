@@ -205,3 +205,14 @@ proxy. The second waits for that decision, or for the first real connector.
   key library, `backend/audit/datakeys.py`, ADR-036), and any HTTP route that exposes administration.
   The credential store is a separate isolated step, agreed with the WP-006 stream before code is written.
 
+
+## 3d. PO-056 corrections (DEC-098, F-176 to F-178)
+
+- **Value per binding (F-176).** A value belongs to one binding. Its associated-data owner is `<full reference>#<binding id>`. Revoking a binding deletes its value in the same transaction (trigger `outbound_credential_binding_drop_value`, definer owned by the migration role). A new binding for the same reference starts empty and needs its own `put`.
+- **Write path (F-177).** `put_credential_value(actor, binding_id, value)` on the administration service: permission `connector.credentials.manage`, refusal audited as `credential-refused`, success audited as `credential-value-set` (detail: binding id and reference, never the value). Refused: empty value, more than 8192 bytes, bytes a header value may not carry (control characters, CR, LF, NUL, tab, leading or trailing space), no binding that is live, no usable key.
+- **Attach read (F-178).** One statement joins the value with its binding and destination and checks connector, host, port, not revoked and enabled. No callable is passed in. The attach role is dropped for v0.1: `aegis_connector` is not created on fresh install or upgrade, because no connector process exists before the first connector is integrated. That integration names the role, its login and its grants in its own plan.
+- **Counter.** `data_key_count_use()` (owned by the migration role) takes the shared lock on the state row until commit, checks the hard limit, counts one use and returns the key ID. The runtime role has EXECUTE only and no write on the usage table.
+- **Owned by WP-006 (not built here).** `data_key_state` and `data_key_usage` are WP-006's tables. The tests use stand-ins with the same names.
+- **Not yet proven.** The statement-log proof (`log_statement = 'all'`, parameter logging) is not in this pass and is listed as open in the status file.
+- **Migration.** The value table is a new migration after `backend/identity/migrations/0005_digest_session_store.py`. It is irreversible once applied. The release manifest lists migrations, not packages.
+- **Scope.** The credential store does not wait for the egress proxy decision (DEC-093). The proxy and real providers stay owner-pending.

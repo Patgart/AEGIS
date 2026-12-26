@@ -12,7 +12,13 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 NONCE_BYTES = 12
 KEY_BYTES = 32
-Code = Literal["data-key-unavailable", "value-not-openable", "not-bound", "not-attachable"]
+Code = Literal[
+    "data-key-unavailable",
+    "value-not-openable",
+    "not-bound",
+    "not-attachable",
+    "invalid-value",
+]
 
 
 class SealError(Exception):

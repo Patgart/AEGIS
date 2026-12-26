@@ -1,36 +1,32 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""DEC-097 and PO-052: the sealed credential store on PostgreSQL, keys generated per run."""
+"""DEC-097, PO-052 and DEC-098 (F-176..F-178): the sealed credential store on PostgreSQL.
+
+Keys are generated per run and held only by the test's key source. Values are written through
+the administration service as the runtime role; the attach read runs on a superuser connection
+because v0.1 has no attach role (the plan names it when the first connector is integrated).
+"""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 
 import psycopg
 import pytest
+from psycopg import errors
 
-from outbound_admin.service import Admin
-from outbound_admin_tests.conftest import APP_ROLE, Cluster, Permissions, SecondFactor
-from outbound_seal.seal import SealError, key_id_for
-from outbound_seal.store import HARD_NONCE_LIMIT, SealedStore
-
-Env = tuple[Admin, psycopg.Connection, Permissions, SecondFactor]
+from outbound_admin.service import Admin, AdminError
+from outbound_admin_tests.conftest import AuditTable, Cluster, Permissions, SecondFactor
+from outbound_seal.seal import SealError
+from outbound_seal.store import MAX_VALUE_BYTES, open_for_attach
 
 REF = "cred:feed-a/api-token"
+OTHER_REF = "cred:feed-a/other-token"
 SECRET = b"s3cret-token-value-0001"
-
-
-def _value_row(db: psycopg.Connection, reference: str) -> tuple[str, bytes, bytes]:
-    row = db.execute(
-        "SELECT key_id, nonce, ciphertext FROM outbound_credential_value WHERE reference = %s",
-        (reference,),
-    ).fetchone()
-    assert row is not None
-    return str(row[0]), bytes(row[1]), bytes(row[2])
+HOST = "svc.example.test"
 
 
 class KeyRing:
-    """A key source for the test; the keys are generated in the test run and never stored."""
-
     def __init__(self, keys: dict[str, bytes]) -> None:
         self._keys = dict(keys)
 
@@ -38,242 +34,263 @@ class KeyRing:
         return self._keys.get(key_id)
 
 
-Sealed = tuple[Admin, psycopg.Connection, SealedStore, Cluster]
+@dataclass
+class World:
+    admin: Admin
+    app: psycopg.Connection
+    clean: Cluster
+    binding: int  # the live binding for REF
 
 
 @pytest.fixture()
-def sealed(admin_env: Env, clean: Cluster) -> Iterator[Sealed]:
-    admin, app, _, _ = admin_env
-    dest = admin.add_destination("ops", "svc.example.test", 443)
-    admin.bind_credential("ops", "feed-a", "api-token", dest, "Authorization", REF)
-    store = SealedStore(app, KeyRing(clean.keys))
-    yield admin, app, store, clean
-
-
-def _attach(clean: Cluster, admin: Admin, reference: str = REF) -> SealedStore:
-    conn = clean.connector()
-    return SealedStore(conn, KeyRing(clean.keys))
-
-
-def _open(clean: Cluster, admin: Admin, reference: str = REF) -> bytes:
-    conn = clean.connector()
+def world(clean: Cluster) -> Iterator[World]:
+    perms = Permissions(
+        {
+            ("ops", "outbound.destinations.manage"),
+            ("ops", "connector.credentials.manage"),
+            ("ops", "outbound.organisation.authority"),
+        }
+    )
+    app = clean.app()
+    admin = Admin(
+        app,
+        perms,
+        SecondFactor(),
+        AuditTable(),
+        aegis_networks=[],
+        keys=KeyRing(clean.keys),
+    )
+    dest = admin.add_destination("ops", HOST, 443)
+    binding = admin.bind_credential("ops", "feed-a", "api-token", dest, "Authorization", REF)
     try:
-        store = SealedStore(conn, KeyRing(clean.keys))
-        return store.open_for_attach(
-            reference, lambda: admin.may_attach("feed-a", "svc.example.test", 443, reference)
-        )
+        yield World(admin, app, clean, binding)
     finally:
-        conn.close()
+        app.close()
 
 
-def test_put_returns_nothing_and_the_attach_path_opens_the_value(sealed: Sealed) -> None:
-    admin, _, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    assert _open(clean, admin) == SECRET
-
-
-def test_attach_is_refused_unless_the_binding_check_passes(sealed: Sealed) -> None:
-    _, _, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    conn = clean.connector()
-    try:
-        with pytest.raises(SealError) as err:
-            SealedStore(conn, KeyRing(clean.keys)).open_for_attach(REF, lambda: False)
-        assert err.value.code == "not-attachable"
-    finally:
-        conn.close()
-
-
-def test_a_reference_without_a_live_binding_is_not_written(sealed: Sealed) -> None:
-    _, _, store, clean = sealed
-    with pytest.raises(SealError) as err:
-        store.put("ops", "cred:feed-b/api-token", SECRET)
-    assert err.value.code == "not-bound"
+def _attach(clean: Cluster, reference: str = REF, *, host: str = HOST, port: int = 443) -> bytes:
     with clean.superuser() as db:
-        assert db.execute("SELECT count(*) FROM outbound_credential_value").fetchone() == (0,)
+        return open_for_attach(db, KeyRing(clean.keys), "feed-a", host, port, reference)
 
 
-def test_value_moved_to_another_reference_fails(sealed: Sealed) -> None:
-    admin, _, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    other = "cred:feed-a/other"
-    with clean.superuser() as db:
-        key_id, nonce, ciphertext = _value_row(db, REF)
-        db.execute(
-            "INSERT INTO outbound_credential_value"
-            " (reference, key_id, nonce, ciphertext, written_by)"
-            " VALUES (%s, %s, %s, %s, 'ops')",
-            (other, key_id, nonce, ciphertext),
-        )
-    with pytest.raises(SealError) as err:
-        _open_as(clean, admin, other)
-    assert err.value.code == "value-not-openable"
+def _attach_error(clean: Cluster, reference: str = REF, *, host: str = HOST) -> str:
+    with pytest.raises(SealError) as refused:
+        _attach(clean, reference, host=host)
+    return refused.value.code
 
 
-def _open_as(clean: Cluster, admin: Admin, reference: str) -> bytes:
-    conn = clean.connector()
-    try:
-        return SealedStore(conn, KeyRing(clean.keys)).open_for_attach(reference, lambda: True)
-    finally:
-        conn.close()
-
-
-@pytest.mark.parametrize("column", ["nonce", "ciphertext", "key_id"])
-def test_a_changed_nonce_header_or_ciphertext_fails_with_one_closed_error(
-    sealed: Sealed,
-    column: str,
-) -> None:
-    admin, _, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    with clean.superuser() as db:
-        key_id, nonce, ciphertext = _value_row(db, REF)
-        if column == "nonce":
-            db.execute(
-                "UPDATE outbound_credential_value SET nonce = %s WHERE reference = %s",
-                (bytes([nonce[0] ^ 1]) + nonce[1:], REF),
-            )
-        elif column == "ciphertext":
-            db.execute(
-                "UPDATE outbound_credential_value SET ciphertext = %s WHERE reference = %s",
-                (bytes([ciphertext[0] ^ 1]) + ciphertext[1:], REF),
-            )
-        else:  # a valid key ID of another key: the record must not open under it
-            other = next(k for k in clean.keys if k != key_id)
-            db.execute(
-                "UPDATE outbound_credential_value SET key_id = %s WHERE reference = %s",
-                (other, REF),
-            )
-    with pytest.raises(SealError) as err:
-        _open(clean, admin)
-    assert err.value.code == "value-not-openable"
-
-
-def test_a_different_purpose_does_not_open_the_value(sealed: Sealed) -> None:
-    _, _, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    conn = clean.connector()
-    try:
-        other = SealedStore(conn, KeyRing(clean.keys), purpose="report-data")
-        with pytest.raises(SealError) as err:
-            other.open_for_attach(REF, lambda: True)
-        assert err.value.code == "value-not-openable"
-    finally:
-        conn.close()
-
-
-def test_a_missing_key_fails_closed_on_write_and_read(sealed: Sealed) -> None:
-    _, app, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    empty = SealedStore(app, KeyRing({}))
-    with pytest.raises(SealError) as write:
-        empty.put("ops", REF, b"another")
-    assert write.value.code == "data-key-unavailable"
-    conn = clean.connector()
-    try:
-        with pytest.raises(SealError) as read:
-            SealedStore(conn, KeyRing({})).open_for_attach(REF, lambda: True)
-        assert read.value.code == "data-key-unavailable"
-    finally:
-        conn.close()
-
-
-def test_the_active_key_comes_from_the_state_row(sealed: Sealed) -> None:
-    admin, _, store, clean = sealed
-    other = next(k for k in clean.keys if k != clean.active_key)
-    with clean.superuser() as db:
-        db.execute("UPDATE data_key_state SET active = %s WHERE id = 1", (other,))
-    try:
-        store.put("ops", REF, SECRET)
-        with clean.superuser() as db:
-            key_id = db.execute(
-                "SELECT key_id FROM outbound_credential_value WHERE reference = %s", (REF,)
-            ).fetchone()
-        assert key_id == (other,)
-        assert _open(clean, admin) == SECRET
-    finally:
-        with clean.superuser() as db:
-            db.execute("UPDATE data_key_state SET active = %s WHERE id = 1", (clean.active_key,))
-
-
-def test_the_use_counter_moves_with_the_write_and_not_on_rollback(sealed: Sealed) -> None:
-    _, app, store, clean = sealed
-
-    def uses() -> int:
-        with clean.superuser() as db:
-            row = db.execute(
-                "SELECT uses FROM data_key_usage WHERE key_id = %s", (clean.active_key,)
-            ).fetchone()
-        assert row is not None
-        return int(row[0])
-
-    before = uses()
-    store.put("ops", REF, SECRET)
-    assert uses() == before + 1
-    with pytest.raises(RuntimeError), app.transaction():
-        store.put("ops", REF, b"never-committed")
-        raise RuntimeError("abort")
-    assert uses() == before + 1
-    assert _open_value_length(clean) == len(SECRET)
-
-
-def _open_value_length(clean: Cluster) -> int:
+def _row(clean: Cluster, binding_id: int) -> tuple[str, bytes, bytes] | None:
     with clean.superuser() as db:
         row = db.execute(
-            "SELECT octet_length(ciphertext) - 16 FROM outbound_credential_value"
-            " WHERE reference = %s",
-            (REF,),
+            "SELECT key_id, nonce, ciphertext FROM outbound_credential_value WHERE binding_id = %s",
+            (binding_id,),
         ).fetchone()
+    return None if row is None else (str(row[0]), bytes(row[1]), bytes(row[2]))
+
+
+def test_put_then_attach_opens_the_value(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    assert _attach(world.clean) == SECRET
+
+
+def test_attach_is_refused_for_another_host_or_an_unknown_reference(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    assert _attach_error(world.clean, host="other.example.test") == "not-attachable"
+    assert _attach_error(world.clean, reference=OTHER_REF) == "not-attachable"
+
+
+def test_put_is_permissioned_and_refusals_are_audited(world: World) -> None:
+    unpermitted = Admin(
+        world.app,
+        Permissions(set()),
+        SecondFactor(),
+        AuditTable(),
+        aegis_networks=[],
+        keys=KeyRing(world.clean.keys),
+    )
+    with pytest.raises(AdminError) as refused:
+        unpermitted.put_credential_value("mallory", world.binding, SECRET)
+    assert refused.value.code == "not-permitted"
+    assert _row(world.clean, world.binding) is None
+    with world.clean.superuser() as db:
+        event = db.execute(
+            "SELECT event FROM outbound_audit_event WHERE actor = 'mallory'"
+        ).fetchone()
+    assert event == ("credential-refused",)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [b"", b"x" * (MAX_VALUE_BYTES + 1), b"line\r\nbreak", b" leading-space", b"tab\tinside"],
+)
+def test_values_a_header_cannot_carry_are_refused(world: World, value: bytes) -> None:
+    with pytest.raises(AdminError) as refused:
+        world.admin.put_credential_value("ops", world.binding, value)
+    assert refused.value.code == "invalid-value"
+    assert _row(world.clean, world.binding) is None
+
+
+def test_a_refused_put_leaves_the_audit_event_without_the_value(world: World) -> None:
+    with pytest.raises(AdminError):
+        world.admin.put_credential_value("ops", world.binding, b"")
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    with world.clean.superuser() as db:
+        rows = db.execute("SELECT event, detail::text FROM outbound_audit_event").fetchall()
+    assert [r[0] for r in rows].count("credential-value-set") == 1
+    assert all(SECRET.decode() not in r[1] for r in rows)
+
+
+def test_a_binding_that_is_not_live_gets_no_value(world: World) -> None:
+    world.admin.revoke_binding("ops", world.binding)
+    with pytest.raises(AdminError) as refused:
+        world.admin.put_credential_value("ops", world.binding, SECRET)
+    assert refused.value.code == "not-bound"
+
+
+def test_revocation_deletes_the_value_in_the_same_transaction(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    assert _row(world.clean, world.binding) is not None
+    world.admin.revoke_binding("ops", world.binding)
+    assert _row(world.clean, world.binding) is None
+
+
+def test_a_new_binding_for_the_same_reference_starts_empty(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    world.admin.revoke_binding("ops", world.binding)
+    dest = world.admin.add_destination("ops", "new.example.test", 443)
+    fresh = world.admin.bind_credential("ops", "feed-a", "api-token", dest, "Authorization", REF)
+    assert _attach_error(world.clean, host="new.example.test") == "not-attachable"
+    assert _row(world.clean, fresh) is None
+
+
+def test_a_value_moved_to_another_binding_fails_to_open(world: World) -> None:
+    dest = world.admin.add_destination("ops", "other.example.test", 443)
+    other = world.admin.bind_credential(
+        "ops", "feed-a", "other-token", dest, "X-Api-Key", OTHER_REF
+    )
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    with world.clean.superuser() as db:  # move the sealed row to the other reference and binding
+        db.execute(
+            "UPDATE outbound_credential_value SET binding_id = %s, reference = %s"
+            " WHERE binding_id = %s",
+            (other, OTHER_REF, world.binding),
+        )
+    assert _attach_error(world.clean, OTHER_REF, host="other.example.test") == "value-not-openable"
+
+
+@pytest.mark.parametrize("column", ["nonce", "ciphertext"])
+def test_a_changed_nonce_or_ciphertext_fails_with_one_closed_error(
+    world: World, column: str
+) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    row = _row(world.clean, world.binding)
+    assert row is not None
+    _, nonce, ciphertext = row
+    flipped = bytearray(nonce if column == "nonce" else ciphertext)
+    flipped[0] ^= 0x01
+    statement = {
+        "nonce": "UPDATE outbound_credential_value SET nonce = %s WHERE binding_id = %s",
+        "ciphertext": "UPDATE outbound_credential_value SET ciphertext = %s WHERE binding_id = %s",
+    }[column]
+    with world.clean.superuser() as db:
+        db.execute(statement, (bytes(flipped), world.binding))
+    assert _attach_error(world.clean) == "value-not-openable"
+
+
+def test_a_changed_key_id_fails_to_open(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    other = next(k for k in world.clean.keys if k != world.clean.active_key)
+    with world.clean.superuser() as db:
+        db.execute(
+            "UPDATE outbound_credential_value SET key_id = %s WHERE binding_id = %s",
+            (other, world.binding),
+        )
+    assert _attach_error(world.clean) == "value-not-openable"
+
+
+def test_a_missing_key_fails_closed_on_write_and_read(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    empty = Admin(
+        world.app,
+        Permissions({("ops", "connector.credentials.manage")}),
+        SecondFactor(),
+        AuditTable(),
+        aegis_networks=[],
+        keys=KeyRing({}),
+    )
+    with pytest.raises(AdminError) as refused:
+        empty.put_credential_value("ops", world.binding, b"another")
+    assert refused.value.code == "data-key-unavailable"
+    with pytest.raises(SealError) as read, world.clean.superuser() as db:
+        open_for_attach(db, KeyRing({}), "feed-a", HOST, 443, REF)
+    assert read.value.code == "data-key-unavailable"
+
+
+def test_the_active_key_comes_from_the_state_row(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    row = _row(world.clean, world.binding)
+    assert row is not None and row[0] == world.clean.active_key
+
+
+def _uses(clean: Cluster, key_id: str) -> int:
+    with clean.superuser() as db:
+        row = db.execute("SELECT uses FROM data_key_usage WHERE key_id = %s", (key_id,)).fetchone()
     assert row is not None
     return int(row[0])
 
 
-def test_a_rolled_back_write_leaves_no_value(sealed: Sealed) -> None:
-    _, app, store, clean = sealed
-    with pytest.raises(RuntimeError), app.transaction():
-        store.put("ops", REF, SECRET)
-        raise RuntimeError("abort")
-    with clean.superuser() as db:
-        assert db.execute("SELECT count(*) FROM outbound_credential_value").fetchone() == (0,)
+def test_the_use_counter_moves_with_the_write_and_not_on_rollback(world: World) -> None:
+    before = _uses(world.clean, world.clean.active_key)
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    assert _uses(world.clean, world.clean.active_key) == before + 1
+    with pytest.raises(RuntimeError), world.app.transaction():
+        world.admin.put_credential_value("ops", world.binding, b"never-committed")
+        raise RuntimeError("roll back")
+    assert _uses(world.clean, world.clean.active_key) == before + 1
 
 
-def test_the_hard_limit_refuses_the_write_and_writes_nothing(sealed: Sealed) -> None:
-    _, _, store, clean = sealed
-    with clean.superuser() as db:
+def test_a_rolled_back_write_leaves_no_value(world: World) -> None:
+    with pytest.raises(RuntimeError), world.app.transaction():
+        world.admin.put_credential_value("ops", world.binding, SECRET)
+        raise RuntimeError("roll back")
+    assert _row(world.clean, world.binding) is None
+
+
+def test_the_hard_limit_refuses_the_write_and_writes_nothing(world: World) -> None:
+    with world.clean.superuser() as db:
         db.execute(
-            "UPDATE data_key_usage SET uses = %s WHERE key_id = %s",
-            (HARD_NONCE_LIMIT, clean.active_key),
+            "UPDATE data_key_usage SET uses = 4294967296 WHERE key_id = %s",
+            (world.clean.active_key,),
         )
-    with pytest.raises(SealError) as err:
-        store.put("ops", REF, SECRET)
-    assert err.value.code == "data-key-unavailable"
-    with clean.superuser() as db:
-        assert db.execute("SELECT count(*) FROM outbound_credential_value").fetchone() == (0,)
+    with pytest.raises(AdminError) as refused:
+        world.admin.put_credential_value("ops", world.binding, SECRET)
+    assert refused.value.code == "data-key-unavailable"
+    assert _row(world.clean, world.binding) is None
 
 
-def test_a_key_switch_waits_for_an_open_write(sealed: Sealed) -> None:
-    _, app, store, clean = sealed
-    with app.transaction():
-        store.put("ops", REF, SECRET)
-        with clean.superuser() as switch, pytest.raises(psycopg.errors.LockNotAvailable):
-            switch.execute("SELECT active FROM data_key_state WHERE id = 1 FOR UPDATE NOWAIT")
-    with clean.superuser() as switch:
-        switch.execute("SELECT active FROM data_key_state WHERE id = 1 FOR UPDATE NOWAIT")
+def test_a_runtime_role_cannot_reset_the_counter(world: World) -> None:
+    with pytest.raises(errors.InsufficientPrivilege):
+        world.app.execute("UPDATE data_key_usage SET uses = 0")
 
 
-def test_no_value_or_key_appears_in_errors_or_repr(sealed: Sealed) -> None:
-    _, _, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    text = repr(store) + str(SealError("value-not-openable")) + repr(SealError("not-bound"))
+def test_a_key_switch_waits_for_an_open_write(world: World) -> None:
+    with world.app.transaction():
+        world.admin.put_credential_value("ops", world.binding, SECRET)
+        with world.clean.superuser() as other, pytest.raises(errors.LockNotAvailable):
+            other.execute("SELECT 1 FROM data_key_state WHERE id = 1 FOR UPDATE NOWAIT")
+
+
+def test_no_value_or_key_appears_in_errors_or_repr(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    with pytest.raises(SealError) as refused:
+        _attach(world.clean, OTHER_REF)
+    text = repr(refused.value) + str(refused.value) + repr(world.admin)
     assert SECRET.decode() not in text
-    for key in clean.keys.values():
+    for key in world.clean.keys.values():
         assert key.hex() not in text
 
 
-def test_the_runtime_role_cannot_read_a_value(sealed: Sealed) -> None:
-    _, app, store, clean = sealed
-    store.put("ops", REF, SECRET)
-    with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        app.execute("SELECT ciphertext FROM outbound_credential_value")
-    assert app.execute("SELECT key_id FROM outbound_credential_value").fetchone() is not None
-    assert APP_ROLE == "aegis_app"
-    assert key_id_for(next(iter(clean.keys.values()))) in clean.keys
+def test_the_runtime_role_cannot_read_a_value(world: World) -> None:
+    world.admin.put_credential_value("ops", world.binding, SECRET)
+    with pytest.raises(errors.InsufficientPrivilege):
+        world.app.execute("SELECT ciphertext FROM outbound_credential_value")

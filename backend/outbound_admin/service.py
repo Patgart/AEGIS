@@ -22,6 +22,8 @@ from outbound.client import RULE_NAMES
 from outbound.policy import IPNetwork
 from outbound_admin.ports import Audit, Permissions, SecondFactor
 from outbound_admin.rules import Verdict, classify_network
+from outbound_seal.seal import KeySource, SealError
+from outbound_seal.store import write_value
 
 T = TypeVar("T")
 Code = Literal[
@@ -42,6 +44,11 @@ Code = Literal[
     "invalid-status",
     "invalid-reason",
     "database-refused",
+    "invalid-value",
+    "data-key-unavailable",
+    "not-bound",
+    "not-attachable",
+    "value-not-openable",
 ]
 MANAGE_DESTINATIONS = "outbound.destinations.manage"
 MANAGE_CREDENTIALS = "connector.credentials.manage"
@@ -118,8 +125,10 @@ class Admin:
         second_factor: SecondFactor,
         audit: Audit,
         aegis_networks: Iterable[IPNetwork],
+        keys: KeySource | None = None,
     ) -> None:
         self.conn = conn
+        self._keys = keys  # the data ring's key source; the service holds no key of its own
         self.permissions = permissions
         self.second_factor = second_factor
         self.audit = audit
@@ -417,6 +426,31 @@ class Admin:
             return binding_id
 
         return self._guarded(actor, run)
+
+    def put_credential_value(self, actor: str, binding_id: int, value: bytes) -> None:
+        """Seals a value for a live binding (DEC-098). Permission, refusal and the
+        credential-value-set event share the transaction; no value reaches an audit record."""
+
+        def run() -> None:
+            self._permit(actor, MANAGE_CREDENTIALS)
+            if self._keys is None:
+                raise _RefusalError(
+                    "data-key-unavailable", {"binding_id": binding_id}, credential=True
+                )
+            try:
+                reference = write_value(self.conn, self._keys, actor, binding_id, value)
+            except SealError as refused:
+                raise _RefusalError(
+                    refused.code, {"binding_id": binding_id}, credential=True
+                ) from None
+            self.audit.write(
+                self.conn,
+                actor,
+                "credential-value-set",
+                {"binding_id": binding_id, "reference": reference},
+            )
+
+        self._guarded(actor, run)
 
     def revoke_binding(self, actor: str, binding_id: int) -> None:
         """Revocation is final: the database refuses a binding that becomes live again."""
