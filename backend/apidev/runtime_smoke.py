@@ -143,7 +143,10 @@ def check_django() -> None:
     frontend = getattr(settings, "AEGIS_FRONTEND_DIR", None)
     loaded_shell = set(shell) <= set(sys.modules)
     check(loaded_shell == bool(frontend), f"shell loaded={loaded_shell}, frontend dir {frontend}")
-    unregistered = ("aegis.api.boundary", "aegis.api.pagination")
+    # DEC-085: the identity session operations are protected, so the boundary is registered
+    # with them; pagination (the job list) stays unregistered until jobs are activated.
+    check("aegis.api.boundary" in sys.modules, "the protected-operation boundary is loaded")
+    unregistered = ("aegis.api.pagination",)
     check(not set(unregistered) & set(sys.modules), f"{unregistered} are not loaded")
     for module in (*unregistered, *shell):
         importlib.import_module(module)
@@ -160,6 +163,10 @@ def check_gunicorn() -> None:
             [str(SRC) if SRC else os.environ.get("PYTHONPATH", ""), str(BACKEND)]
         ),
         "AEGIS_API_META_RATE": f"{META_RATE}/min",
+        # DEC-085: what aegisctl renders for an integrated installation; the product refuses to
+        # start without a proxy mode (ADR-034 D7). Without peers identity reports unavailable.
+        "AEGIS_PROXY_MODE": "integrated",
+        "AEGIS_CLIENT_TRUST": "none",
     }
     # Fixed arguments and the current interpreter's gunicorn; no external input.
     log = tempfile.TemporaryFile(mode="w+")  # noqa: SIM115 - closed below
@@ -222,16 +229,28 @@ def exercise(port: int) -> None:
     check(status == 301 and headers["Location"].startswith("https://"), "plain HTTP redirects")
 
     check_problem(port, "/api/v1/meta?format=json", 400, "unknown-parameter")
-    for path in ("/api/v1/session", "/api/v1/jobs", "/api/v1/schema", "/api/schema/"):
+    # DEC-085: getCurrentSession is served (401 with the AEGIS-Session challenge); jobs are not.
+    check_problem(port, "/api/v1/session", 401, "unauthenticated")
+    check(
+        get(port, "/api/v1/session")[1].get("WWW-Authenticate") == 'AEGIS-Session realm="aegis"',
+        "the 401 carries the AEGIS-Session challenge",
+    )
+    for path in ("/api/v1/jobs", "/api/v1/schema", "/api/schema/"):
         check_problem(port, path, 404, "not-found")
     check_problem(port, "/api/v1/meta", 405, "method-not-allowed", method="POST")
 
-    for path, expected, code in (
-        ("/livez", {"status": "alive"}, 200),
-        ("/readyz", {"status": "not-ready", "reasons": ["no database configured"]}, 503),
-    ):
-        status, headers, body = get(port, path, https=False)
-        check(status == code and json.loads(body) == expected, f"{path} over plain HTTP: {code}")
+    status, headers, body = get(port, "/livez", https=False)
+    check(status == 200 and json.loads(body) == {"status": "alive"}, "/livez over plain HTTP: 200")
+    # DEC-085: readiness adds the identity member; without proxy peers identity is unavailable.
+    status, headers, body = get(port, "/readyz", https=False)
+    ready = json.loads(body)
+    check(
+        status == 503
+        and {k: ready[k] for k in ("status", "reasons")}
+        == {"status": "not-ready", "reasons": ["no database configured"]}
+        and ready["identity"]["state"] == "unavailable",
+        f"/readyz over plain HTTP: 503, identity {ready.get('identity')}",
+    )
 
     client = "198.51.100.7"  # a fresh client address: its own throttle bucket
     statuses = [get(port, "/api/v1/meta", client=client)[0] for _ in range(META_RATE)]

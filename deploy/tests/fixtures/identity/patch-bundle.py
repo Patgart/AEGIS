@@ -6,8 +6,11 @@ usable as the bundle of the identity fixture releases (``fidentity`` and its var
 Until DEC-085 this script added the installer-rendered client trust, the relay ranges and the
 read-only key ring mount to the app service. Since DEC-085 the product bundle carries exactly
 these (with the administrative source policy), so the fixture bundle is the product bundle
-unchanged; the script only verifies that each line is present exactly once in the app service (the proxy service
-receives the same client trust and relay ranges).
+unchanged except for one line: the script verifies that each line below is present exactly once
+in the app service (the proxy service receives the same client trust and relay ranges) and removes
+the app's ``AEGIS_ADMIN_SOURCE_CIDRS``. The fixture profiles (``apidev.identity_settings``, also at
+the legacy revision of ``fidlegacy``) keep the I3b rule that an empty source policy is invalid, and
+their bundle never passed the variable; the product settings read an empty rendering as no policy.
 
 Usage: patch-bundle.py <bundle-dir>
 """
@@ -33,6 +36,11 @@ def main() -> int:
         if app is None or app.group(1).count(line) != 1:
             print(f"product bundle lacks the identity line in the app service: {line.strip()}", file=sys.stderr)
             return 1
+    source = "      AEGIS_ADMIN_SOURCE_CIDRS: ${AEGIS_ADMIN_SOURCE_CIDRS:-}\n"
+    if app.group(1).count(source) != 1:
+        print("product bundle lacks the source policy line in the app service", file=sys.stderr)
+        return 1
+    path.write_text(text.replace(source, "", 1), "utf-8")
     return 0
 
 

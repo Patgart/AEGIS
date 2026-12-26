@@ -105,8 +105,9 @@ legacy_client_trust "$PRE_BUNDLE/compose.yaml"
 bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OUT/f2pre" "$KEY" "$@" --bundle "$PRE_BUNDLE" --no-edge
 # PO-004 (WP-004 isolated identity integration): fidentity is the product image plus the existing
 # identity and apidev packages and a fixture settings module (fixtures/identity), shipped with a
-# scratch bundle whose app also receives the installer-rendered client trust and a test key ring
-# mount (fixtures/identity/patch-bundle.py). Test-only: the product image and bundle are unchanged.
+# scratch copy of the product bundle (since DEC-085 it carries the client trust and the key ring
+# mount) without the app's source policy line, which the fixture profiles never received
+# (fixtures/identity/patch-bundle.py). Test-only: the product image and bundle are unchanged.
 ID_CTX=$(mktemp -d); ID_BUNDLE=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE" "$ID_CTX" "$ID_BUNDLE"' EXIT
 cp -a "$HERE/fixtures/identity/." "$ID_CTX/"; rm -f "$ID_CTX/patch-bundle.py"
 cp -a "$HERE/../../backend/identity" "$HERE/../../backend/apidev" "$ID_CTX/"
