@@ -38,6 +38,14 @@ class RefusedError(Exception):
         self.reason = reason
 
 
+NAME_MAX = 80
+
+
+def _name_ok(name: object) -> bool:
+    """F-157: a name is text of 1 to 80 characters with no NUL (PostgreSQL text cannot hold NUL)."""
+    return isinstance(name, str) and 1 <= len(name) <= NAME_MAX and "\x00" not in name
+
+
 def _refuse(reason: str) -> NoReturn:
     raise RefusedError(reason)
 
@@ -389,6 +397,8 @@ def create_custom_role(
     with conn.transaction(), conn.cursor() as cur:
         _lock_binding_set(cur)
         refusal = _editor_refusal(cur, editor) or _roles_refusal(cur, editor, permissions)
+        if refusal is None and not _name_ok(name):
+            refusal = "name-invalid"
         if refusal is None:
             cur.execute("SELECT 1 FROM authz.role WHERE name = %s", (name,))
             if cur.fetchone() is not None:
@@ -606,6 +616,12 @@ def create_service_account(
         refusal = _editor_refusal(cur, editor)
         if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
             refusal = "permission-denied"
+        if refusal is None and not _name_ok(name):
+            refusal = "name-invalid"
+        if refusal is None:
+            cur.execute("SELECT 1 FROM authz.service_account WHERE name = %s", (name,))
+            if cur.fetchone() is not None:
+                refusal = "duplicate-service-account-name"
         if refusal is None:
             cur.execute(
                 "SELECT now(), %s::timestamptz - now() <= interval '365 days'"
@@ -681,13 +697,15 @@ def deactivate_service_account(
         _refuse(refusal)
 
 
-def issue_token(
+def issue_token_record(
     conn: Any, *, editor: uuid.UUID, service_account: uuid.UUID, expires_at: datetime
-) -> str:
+) -> tuple[uuid.UUID, str]:
+    """Issues a token and returns its ID and the plaintext value (shown once)."""
     """R14: an organisation holder of service_accounts.manage who holds, with its own bindings,
     every permission of every binding of the account; lifetime 1 to 365 days and within the
     account's remaining life. Returns the plaintext once; stores only the digest."""
     refusal: str | None = None
+    token_id = uuid.uuid4()
     token = ""
     with conn.transaction(), conn.cursor() as cur:
         _lock_binding_set(cur)
@@ -720,7 +738,7 @@ def issue_token(
                 "INSERT INTO authz.service_account_token"
                 " (id, service_account_id, token_digest, prefix, expires_at)"
                 " VALUES (%s, %s, %s, %s, %s)",
-                (uuid.uuid4(), service_account, digest_of(token), token[:12], expires_at),
+                (token_id, service_account, digest_of(token), token[:12], expires_at),
             )
             DraftAuditSink().write(
                 cur,
@@ -739,7 +757,15 @@ def issue_token(
             )
     if refusal is not None:
         _refuse(refusal)
-    return token
+    return token_id, token
+
+
+def issue_token(
+    conn: Any, *, editor: uuid.UUID, service_account: uuid.UUID, expires_at: datetime
+) -> str:
+    return issue_token_record(
+        conn, editor=editor, service_account=service_account, expires_at=expires_at
+    )[1]
 
 
 def _token_authority(cur: Any, editor: uuid.UUID, service_account: uuid.UUID) -> str | None:

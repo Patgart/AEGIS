@@ -26,6 +26,9 @@ paths:
       x-permission: roles.manage (organisation scope)
       x-audit: none (reads of configuration are metered)
       x-matrix: [ROLE-01]
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: after, in: query, required: false, description: the nextAfter of the previous page, schema: {type: string}}
       responses:
         '200': {description: roles, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}
         '401': {$ref: '#/components/responses/Unauthenticated'}
@@ -76,7 +79,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/RoleReplace'}
       responses:
-        '200': {description: changed, content: {application/json: {schema: {$ref: '#/components/schemas/Role'}}}}
+        '204': {description: changed; the new version is read with getRole}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Refused'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -90,6 +93,7 @@ paths:
       x-matrix: [CHG-05]
       parameters:
         - {name: principalId, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: principalKind, in: query, required: false, schema: {type: string, enum: [user, service_account], default: user}}
       responses:
         '200': {description: bindings, content: {application/json: {schema: {$ref: '#/components/schemas/BindingList'}}}}
         '401': {$ref: '#/components/responses/Unauthenticated'}
@@ -133,6 +137,9 @@ paths:
       summary: List groups the editor can see
       x-permission: domains.view within the group; organisation scope lists all
       x-matrix: [VAL-24]
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: after, in: query, required: false, description: the nextAfter of the previous page, schema: {type: string}}
       responses:
         '200': {description: groups, content: {application/json: {schema: {$ref: '#/components/schemas/GroupList'}}}}
         '401': {$ref: '#/components/responses/Unauthenticated'}
@@ -193,6 +200,9 @@ paths:
       summary: List service accounts (no secrets)
       x-permission: service_accounts.manage (organisation scope)
       x-matrix: [ADM-005]
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: after, in: query, required: false, description: the nextAfter of the previous page, schema: {type: string}}
       responses:
         '200': {description: accounts, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceAccountList'}}}}
         '401': {$ref: '#/components/responses/Unauthenticated'}

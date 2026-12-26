@@ -25,7 +25,7 @@ CREATE TABLE authz.role_permission (
 
 CREATE TABLE authz.domain_group (
     id uuid PRIMARY KEY,
-    name text NOT NULL UNIQUE
+    name text NOT NULL UNIQUE CHECK (char_length(name) BETWEEN 1 AND 80)
 );
 
 -- domain_id: WP-011 owns the domain table; no foreign key is drafted here.
@@ -61,7 +61,7 @@ INSERT INTO authz.binding_set (id, version) VALUES (1, 0);
 
 CREATE TABLE authz.service_account (
     id uuid PRIMARY KEY,
-    name text NOT NULL UNIQUE,
+    name text NOT NULL UNIQUE CHECK (char_length(name) BETWEEN 1 AND 80),
     issuer_id uuid NOT NULL,
     expires_at timestamptz NOT NULL,
     is_active boolean NOT NULL DEFAULT true,
