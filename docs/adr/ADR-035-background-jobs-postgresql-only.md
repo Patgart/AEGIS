@@ -48,8 +48,11 @@ From [the worker evidence](../architecture/wp-008-evidence/worker/README.md), bo
 - Throughput on CI is 117 to 130 jobs per second for the PostgreSQL runner against 608 to 865 for
   Celery. The owner's decision records that v0.1 has no throughput requirement above the measured
   117 jobs per second. The runner polls for claims with one claim per free slot; batching and
-  notifications are not added for speed alone. The idle polling load is measured in the runner
-  evidence and sets the polling interval.
+  notifications are not added for speed alone.
+- Idle polling load, one idle runner on PostgreSQL 18 for 30 s per setting, transactions per
+  second from `pg_stat_database`: 19.3 at a 0.05 s poll, 4.9 at 0.2 s, 1.1 at 1.0 s. The default
+  is 0.2 s: about 5 transactions per second when idle, and at most 0.2 s of added start latency.
+  The probe ran on amd64 only; the CI job runs the same tests on both platforms.
 
 ## Consequences
 
