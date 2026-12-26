@@ -385,12 +385,18 @@ def test_custom_role_creation_needs_roles_manage_and_the_permissions(
 
 
 def test_membership_change_needs_authority_over_that_group(conn: Any, app: Any, mig: Any) -> None:
+    """A manager of g cannot add an ungrouped domain (PO-023: organisation scope needed);
+    organisation scope can; an outsider cannot remove."""
     admin = _admin(conn)
     d1, d2 = uuid.uuid4(), uuid.uuid4()
     group = new_group(conn, "g", [d1])
     manager = new_user(conn, "manager")
     grant(app, manager, "domain_manager", groups=[group], editor=admin)
-    store.set_group_member(app, editor=manager, group=group, domain=d2, present=True)
+    assert (
+        _refusal(store.set_group_member, app, editor=manager, group=group, domain=d2, present=True)
+        == "no-authority-over-holder"
+    )
+    store.set_group_member(app, editor=admin, group=group, domain=d2, present=True)
     assert _visible(app, manager, "domains.manage", []) is False
     outsider = new_user(conn, "outsider")
     assert (
@@ -644,3 +650,208 @@ def test_a_service_account_cannot_issue_a_token(conn: Any, app: Any, mig: Any) -
         _refusal(store.issue_token, app, editor=sa, service_account=other, expires_at=in_future(10))
         == "editor-inactive"
     )
+
+
+# --- PO-023: exact fixtures for VAL-10, VAL-12 to VAL-16 and VAL-23; F-133 ---------------------
+
+
+def test_val10_domain_manager_cannot_push_a_domain_into_a_foreign_group(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-10: DM-A (authority over G-A) adds D-A1 (held by G-A) to G-B: refused."""
+    admin = _admin(conn)
+    d_a1 = uuid.uuid4()
+    g_a = new_group(conn, "G-A", [d_a1])
+    g_b = new_group(conn, "G-B", [uuid.uuid4()])
+    dm_a = new_user(conn, "DM-A")
+    grant(app, dm_a, "domain_manager", groups=[g_a], editor=admin)
+    assert (
+        _refusal(store.set_group_member, app, editor=dm_a, group=g_b, domain=d_a1, present=True)
+        == "no-authority"
+    )
+
+
+def test_val23_domain_manager_cannot_add_a_domain_to_an_empty_group(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-23: DM-A adds D-A1 to the empty G-C: refused (no authority over G-C)."""
+    admin = _admin(conn)
+    d_a1 = uuid.uuid4()
+    g_a = new_group(conn, "G-A", [d_a1])
+    g_c = new_group(conn, "G-C", [])
+    dm_a = new_user(conn, "DM-A")
+    grant(app, dm_a, "domain_manager", groups=[g_a], editor=admin)
+    assert (
+        _refusal(store.set_group_member, app, editor=dm_a, group=g_c, domain=d_a1, present=True)
+        == "no-authority"
+    )
+
+
+def test_val12_integration_admin_cannot_bind_a_role_it_does_not_hold_to_a_service_account(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-12 (F-059 b): INT lacks findings.view, so it cannot bind a finding reader on the
+    empty G-C to a service account."""
+    admin = _admin(conn)
+    sa = store.create_service_account(app, editor=admin, name="SA-A", expires_at=in_future(300))
+    g_c = new_group(conn, "G-C", [])
+    intg = new_user(conn, "INT")
+    grant(app, intg, "integration_administrator", editor=admin)
+    reader = store.create_custom_role(
+        app, editor=admin, name="finding_reader", permissions=["findings.view"]
+    )
+    assert (
+        _refusal(
+            store.grant_binding,
+            app,
+            editor=intg,
+            kind="service_account",
+            principal=sa,
+            role_id=reader,
+            groups=[g_c],
+        )
+        == "no-authority"
+    )
+
+
+def _sa_reader(conn: Any, app: Any, admin: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
+    role = store.create_custom_role(
+        app, editor=admin, name="sa_reader", permissions=["findings.view"]
+    )
+    sa = store.create_service_account(app, editor=admin, name="SA-A", expires_at=in_future(300))
+    store.grant_binding(
+        app, editor=admin, kind="service_account", principal=sa, role_id=role, groups=None
+    )
+    return role, sa
+
+
+def test_val13_admin_cannot_widen_a_service_role_with_a_scoped_non_service_permission(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-13 (F-059 a): sa_reader is bound to SA-A; adding domains.manage is refused."""
+    admin = _admin(conn)
+    role, _sa = _sa_reader(conn, app, admin)
+    assert (
+        _refusal(
+            store.edit_custom_role,
+            app,
+            editor=admin,
+            role_id=role,
+            permissions=["findings.view", "domains.manage"],
+        )
+        == "service-account-permission"
+    )
+
+
+def test_val14_admin_cannot_widen_a_service_role_with_a_global_permission(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-14: sa_reader += users.manage (global) is refused for the service holder."""
+    admin = _admin(conn)
+    role, _sa = _sa_reader(conn, app, admin)
+    assert (
+        _refusal(
+            store.edit_custom_role,
+            app,
+            editor=admin,
+            role_id=role,
+            permissions=["findings.view", "users.manage"],
+        )
+        == "service-account-permission"
+    )
+
+
+def test_val15_group_scoped_role_cannot_gain_a_global_permission(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-15: finding_reader held on groups cannot gain audit.view (global)."""
+    admin = _admin(conn)
+    role = store.create_custom_role(
+        app, editor=admin, name="finding_reader", permissions=["findings.view"]
+    )
+    group = new_group(conn, "G-A", [uuid.uuid4()])
+    holder = new_user(conn, "holder")
+    store.grant_binding(
+        app, editor=admin, kind="user", principal=holder, role_id=role, groups=[group]
+    )
+    assert (
+        _refusal(
+            store.edit_custom_role,
+            app,
+            editor=admin,
+            role_id=role,
+            permissions=["findings.view", "audit.view"],
+        )
+        == "global-needs-organisation"
+    )
+
+
+def test_val16_a_group_scoped_editor_cannot_widen_a_role_held_elsewhere(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-16: RM holds triage on G-A only and no roles.manage at organisation scope, so it
+    cannot widen finding_reader (held on G-B by CUST-B). Refused at the roles.manage check."""
+    admin = _admin(conn)
+    role = store.create_custom_role(
+        app, editor=admin, name="finding_reader", permissions=["findings.view"]
+    )
+    g_a = new_group(conn, "G-A", [uuid.uuid4()])
+    g_b = new_group(conn, "G-B", [uuid.uuid4()])
+    rm = new_user(conn, "RM")
+    triage = store.create_custom_role(
+        app, editor=admin, name="triage", permissions=["findings.triage"]
+    )
+    store.grant_binding(app, editor=admin, kind="user", principal=rm, role_id=triage, groups=[g_a])
+    cust_b = new_user(conn, "CUST-B")
+    store.grant_binding(
+        app, editor=admin, kind="user", principal=cust_b, role_id=triage, groups=[g_b]
+    )
+    assert (
+        _refusal(
+            store.edit_custom_role,
+            app,
+            editor=rm,
+            role_id=role,
+            permissions=["findings.view", "findings.triage"],
+        )
+        == "permission-denied"
+    )
+
+
+def test_unknown_group_in_a_binding_is_refused_not_a_database_error(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """VAL-27 / F-133: refused as a store refusal, with nothing bound."""
+    admin = _admin(conn)
+    target = new_user(conn, "target")
+    assert (
+        _refusal(
+            store.grant_binding,
+            app,
+            editor=admin,
+            kind="user",
+            principal=target,
+            role_id=store.builtin_role_id("security_analyst"),
+            groups=[uuid.uuid4()],
+        )
+        == "unknown-group"
+    )
+    assert _live_bindings(conn, target) == 0
+
+
+def test_a_deactivated_service_account_cannot_be_reactivated_by_sql(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    admin = _admin(conn)
+    sa = store.create_service_account(app, editor=admin, name="svc", expires_at=in_future(300))
+    store.deactivate_service_account(app, editor=admin, service_account=sa)
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app.execute("UPDATE authz.service_account SET is_active = true WHERE id = %s", (sa,))
+
+
+def test_application_role_cannot_insert_a_builtin_role_key(app: Any) -> None:
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app.execute(
+            "INSERT INTO authz.role (id, name, builtin_key) VALUES"
+            " (gen_random_uuid(), 'forged', 'platform_administrator')"
+        )

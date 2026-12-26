@@ -92,6 +92,10 @@ def conn(dsn: str) -> Iterator[Any]:
             " authz.audit_draft, authz.test_object, authz.test_event, authz.test_account,"
             " authz.r15_disposition"
         )
+        # Custom roles are per test; built-in roles stay (names are unique per database).
+        c.execute("DELETE FROM authz.role_permission WHERE role_id IN"
+                  " (SELECT id FROM authz.role WHERE builtin_key IS NULL)")
+        c.execute("DELETE FROM authz.role WHERE builtin_key IS NULL")
         c.execute("UPDATE authz.binding_set SET version = 0 WHERE id = 1")
         c.execute(
             "UPDATE authz.test_enrolment SET state = 'none', token_version = 0,"

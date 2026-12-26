@@ -252,3 +252,36 @@ FOR EACH ROW EXECUTE FUNCTION authz.revocation_is_final();
 CREATE TRIGGER token_revocation_final
 BEFORE UPDATE ON authz.service_account_token
 FOR EACH ROW EXECUTE FUNCTION authz.revocation_is_final();
+
+-- PO-023 F-133: a deactivated service account stays deactivated; a built-in role key is set by
+-- the installer only, never by the application or migration roles.
+CREATE FUNCTION authz.deactivation_is_final() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.is_active = false AND NEW.is_active = true THEN
+        RAISE EXCEPTION 'a deactivated service account stays deactivated'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER service_account_deactivation_final
+BEFORE UPDATE ON authz.service_account
+FOR EACH ROW EXECUTE FUNCTION authz.deactivation_is_final();
+
+CREATE FUNCTION authz.refuse_builtin_key_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_user IN ('authz_app', 'authz_migration') AND NEW.builtin_key IS NOT NULL
+       AND (TG_OP = 'INSERT' OR NEW.builtin_key IS DISTINCT FROM OLD.builtin_key) THEN
+        RAISE EXCEPTION 'built-in roles are created by the installer only'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER role_builtin_key_installer_only
+BEFORE INSERT OR UPDATE ON authz.role
+FOR EACH ROW EXECUTE FUNCTION authz.refuse_builtin_key_change();

@@ -176,6 +176,11 @@ def _editor_has_authority(
     return set(groups) <= {row[0] for row in cur.fetchall()}
 
 
+def _groups_exist(cur: Any, groups: list[uuid.UUID]) -> bool:
+    cur.execute("SELECT count(*) FROM authz.domain_group WHERE id = ANY(%s)", (groups,))
+    return int(cur.fetchone()[0]) == len(set(groups))
+
+
 def _binding_groups(cur: Any, binding_id: uuid.UUID) -> list[uuid.UUID]:
     cur.execute("SELECT group_id FROM authz.binding_group WHERE binding_id = %s", (binding_id,))
     return [row[0] for row in cur.fetchall()]
@@ -230,6 +235,8 @@ def grant_binding(
             refusal = "unknown-principal-kind"
         elif refusal is None and not _principal_exists(cur, kind, principal):
             refusal = "unknown-principal"
+        elif refusal is None and groups and not _groups_exist(cur, groups):
+            refusal = "unknown-group"
         elif refusal is None and perms is None:
             refusal = "unknown-role"
         elif refusal is None and not perms:
@@ -527,8 +534,10 @@ def set_group_member(
                     (domain, group),
                 )
                 holders = [row[0] for row in cur.fetchall()]
-                if any(
-                    not _editor_has_authority(cur, editor, "domains.manage", [h]) for h in holders
+                # An ungrouped domain needs organisation scope; a held one needs authority over
+                # at least one holding group (design 3.3, PO-023).
+                if not holders or not any(
+                    _editor_has_authority(cur, editor, "domains.manage", [h]) for h in holders
                 ):
                     refusal = "no-authority-over-holder"
         if refusal is None:
