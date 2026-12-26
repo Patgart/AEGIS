@@ -54,3 +54,5 @@ cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architectu
 # reviewed draft (SHA-256 recorded beside it); line 375 is the draft's synthetic example password
 # ("synthetic-passphrase-0000"), already ignored for the draft above. Not a secret.
 1d5bfc164cbc7b1384ce9ec9991fabc08c1067b1c1ff39001778bd504185e3c4:backend/contracts/openapi/staged/aegis-api-v1.rev6.yaml:generic-api-key:375
+# False positive reviewed by PO (COORD-20261226-PO-020): synthetic test canary of the WP-008 redaction tests. Not a credential.
+88a71466de5077578ba51d1ce348fc16b80a9a9cdc0a514691826e148ef55e47:backend/telemetry/tests/canaries_fixture.py:generic-api-key:6

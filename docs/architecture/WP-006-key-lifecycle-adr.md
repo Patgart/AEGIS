@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO decision**, revision 2 (DEV, 2026-12-26, stream WP-006, DEV-601, amended DEV-603). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
+| Status | **Draft for PO decision**, revision 3 (DEV, 2026-12-26, stream WP-006, DEV-601; revision 2 DEV-603; revision 3 answers PO-020 on DEC-088). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
 | Decision reference | DEC-031 (Encryption key bootstrap, rotation and recovery; WP-006; PO) |
 | Assignment | COORD-20261226-PO-013, outcome 2 (decision request first, then outcome 1) |
 | Base | `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted) |
@@ -44,6 +44,7 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 ### D4 Primitive
 - **No new cryptographic dependency or algorithm is proposed here.** The DEV proposes to reuse the primitive already approved for K1: AES-256-GCM with a 96-bit random nonce, associated data binding purpose, owner and key ID (`aegis/data/<purpose>/v1|<owner>|<key id>`).
 - **Nonce bound (amended, DEV-603):** with random 96-bit nonces, NIST SP 800-38D limits one key to 2^32 invocations. The DEV proposes the rotation trigger at 2^30 encryptions per key (soft: the installer reports rotation due) and a hard refusal of new encryptions under that key at 2^32. The count is durable: one row per key ID in `data_key_usage`, incremented in the same transaction as each ciphertext write. A refusal at the hard limit fails closed (`data-key-unavailable`).
+- **Restore (amended, revision 3):** the counts live in the database, so a restore of an older dump rolls them back and cannot be trusted. After any restore the installer treats every usage count of the restored installation as unknown, retires the key that was active at dump time and creates a new active key before the first write. The restored counts are never used as the bound.
 - If the PO prefers a different primitive, that is a stop under COORD-20261226-PO-013 and this ADR must be re-issued.
 
 ### D5 Redaction and logging
@@ -52,7 +53,10 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 
 ### D6 Rotation
 - **Journal (amended, DEV-603):** a transaction cannot cover a key file, so rotation is a durable journal with steps `prepared` (new key ID recorded, file not yet written), `key-written` (file written atomically), `rewrapping` (batches of rows re-encrypted, each batch one database transaction that also records the key ID), `verified` (no row names the old key), `retired` (old file moved to the retired archive). Every step is idempotent; an interrupted run resumes from the journal. Readers always select the key named in each row's header, so a mixed state stays readable.
+- **Which key new writes use (amended, revision 3):** the active key ID is one row in the database (`data_key_state`, one row per installation). Each write transaction reads it and uses that key; a running worker never caches it beyond its transaction. The row changes to the new key at the start of `rewrapping`, so new writes and rewrapped rows agree from then on. The old key stays readable until `retired`, so a worker still holding the old ID can finish its transaction.
+- **Retired keys and backups (amended, revision 3):** a retired key is kept, in the retired archive, for as long as any retained backup of this installation references its key ID (the WP-009 backup manifest lists the key IDs). Removing it is a separate audited step after the last such backup expires. Until then the retired key is never deleted, only archived.
 - Rotation writes one `key-rotated` audit event at `retired` with counts (no per-row events, WP-006 audit contract).
+- **Confirmed, audited reset (D7, amended revision 3):** a reset that makes data-protected rows unreadable is never automatic. It is an explicit host command that requires the operator to type the installation ID and the number of affected rows, refuses while the ring is in use by a running worker, and writes `data-key-reset` before and after with counts and key IDs only. Without a confirmed reset and no off-host copy, the data is lost (D7 unchanged).
 - Retirement refuses while any row or usage count still names the old key. The check and the journal transition to `retired` happen under a lock on the journal row, so a concurrent write cannot add a new reference unseen.
 
 ### D7 Loss
@@ -83,6 +87,17 @@ The DEV proposes the following. Each point is a separate choice the PO may accep
 
 - Offline model `backend/audit/datakeys.py` with tests in `backend/audit_tests/test_datakeys.py` (no key bytes, no cryptographic primitive): pending bootstrap states, second-bootstrap refusal, older-installation refusal with rows, nonce soft and hard bounds, journal steps and resume, retirement refusal while referenced, restore ID-set matrix, unknown-ID refusal. Negative cases are listed in the threat model T3–T13.
 - Restore exercise on a disposable PostgreSQL, synthetic data only, no real key material in the repository.
+
+## 4a. Revision 3 summary (answers COORD-20261226-PO-020)
+
+| Item | Revision 3 position |
+|---|---|
+| D1, D3, D5, D8, D9 | Sufficient per PO; unchanged. |
+| D4 usage count after restore | Counts unknown after restore; retire and create a new key before the first write (above). |
+| D6 which key new writes use, worker switch | `data_key_state` row, read per transaction; switches at `rewrapping` (above). |
+| D6 retired key retention | Kept while a retained backup references it; removal is separate and audited (above). |
+| D7 confirmed, audited reset | Explicit host command with typed confirmation and audit events (above). |
+| Offline model | `backend/audit/datakeys.py`; the restore and counts rules are not yet in the model and are the next change. |
 
 ## 5. Open questions for the PO
 

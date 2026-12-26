@@ -1,23 +1,25 @@
-psql:/tmp/aegis/backend/audit/sql/0001_extend_identity_securityevent.sql:51: NOTICE:  trigger "audit_insert_guard" for relation "identity_securityevent" does not exist, skipping
-PASS migration applies to stub table
+PASS migration applies to the real table
+PASS migration re-applies (idempotent)
+PASS action constraint lists WP-006 actions
 PASS app UPDATE refused
 PASS app DELETE refused
 PASS app TRUNCATE refused
-PASS app forged keyring-reset-completed refused (F-109)
-PASS app forged audit-retention-applied refused (F-109)
-PASS app host actor refused (F-109)
-PASS app anonymous with id refused
-PASS app explicit sequence refused
-PASS app user-level INSERT allowed
+PASS app audit-retention-applied refused
+PASS app system actor refused
+PASS app host actor for role-changed refused (F-109, actor NULL kind)
+PASS app unknown actor text refused
+PASS app user-level insert accepted (kind derived)
+PASS derived actor_kind is user
+PASS app cannot choose the event time (database clock)
 PASS app retention refused (no EXECUTE)
 PASS maint direct DELETE refused
-PASS future reference time refused
+PASS refused audit write rolls back the change (real transaction)
+PASS success commits change and audit row together
 PASS retention runs through maintenance EXECUTE
-rows before=6 enrolment=1 resets=1 old_unpinned=0 summary=deleted=2,pinned=2
-PASS enrolment-completed pinned (old row kept)
-PASS newest reset marker kept, older deleted
+enrolment=1 resets=1 newest_reset_id=4 open_kept=1 old_unpinned=0 summary=deleted=1,pinned=3
+PASS enrolment-completed pinned
+PASS newest reset (highest id) kept, older removed
+PASS open attempt reference pinned
 PASS unpinned old rows deleted
 PASS counts-only summary written
-PASS refused audit write rolls back the change in a real transaction
-PASS success writes change and audit row together
-SUMMARY pass=20 fail=0
+SUMMARY pass=23 fail=0

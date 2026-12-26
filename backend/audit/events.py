@@ -19,7 +19,7 @@ _MAX_CLIENT_ADDRESS = 45
 class Outcome(enum.StrEnum):
     SUCCESS = "success"
     REFUSED = "refused"
-    FAILURE = "failure"
+    FAILURE = "failed"  # the product column word (identity_event_outcome_bounded)
 
 
 class WriteMode(enum.StrEnum):
