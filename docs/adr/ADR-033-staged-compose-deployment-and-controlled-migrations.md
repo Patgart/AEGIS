@@ -109,6 +109,17 @@ step, record field, marker or attestation format and no outcome code changes.
   decision. Only identity has such constraints; the product release ships no migrations, so no product
   installation is affected (seen locally in section 88 I10 with a product image built before the
   correction; in CI every image is built from the same revision).
+- **F-099 correction (PO-013 item 3, DEC-079 item 2).** The check that every session table required by
+  the evidence exists (the record's applied migrations, plus the target's for a completed update) now
+  runs before the "not needed" return, so an ordinary update that keeps sessions is also refused when
+  such a table is missing; previously only outcomes that invalidate were checked. A new fault point
+  `sessions-before-check` (after quiescence, before the binding check) lets the suite make the evidence
+  wrong in the database about to be selected. Real-PostgreSQL cases in suite section 88 Y: contradictory
+  session rows (identity-free capture), an update marker and a recovery row that name another record,
+  missing `identity_pendingsecondfactor` on an ordinary update and missing `identity_digestsession` on a
+  restore; each stops with exit 4 before selection with the journal and earlier evidence unchanged and
+  nothing serving, and the retry finishes. A real browser's session from before the restore is refused
+  after it. No journal step, record field, marker, attestation or exit code changes.
 
 ## Rollback / reversal
 

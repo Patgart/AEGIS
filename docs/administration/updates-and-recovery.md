@@ -113,8 +113,8 @@ The failed database is not dropped. Drop it manually once you no longer need it 
 
 ## 4a. Sign-in sessions after an update or a recovery (DEC-075 P-2/P-3, DEC-076)
 
-Status: implemented for PO review in COORD-20261225-DEV-098; exercised only with the test-only
-identity fixture releases (suite section 88 W and X). The product release has no identity yet, so
+Status: implemented for PO review in COORD-20261225-DEV-098, corrected under PO-013 (F-099);
+exercised only with the test-only identity fixture releases (suite section 88 W, X and Y). The product release has no identity yet, so
 for it this step always reports "not needed".
 
 A restored database contains the sign-in sessions that were valid when the backup was taken, and
@@ -131,7 +131,7 @@ at capture (`state.applied`, bound by the record digest) and the selected releas
 | Situation | Evidence | Action |
 |---|---|---|
 | Installation without identity (no `identity.*` or `sessions.*` migration at capture) | record | Not needed; if session rows exist anyway, stop (exit 4): contradictory evidence. |
-| Ordinary update of an identity release (`identity.0005` already applied at capture) | record | Not needed; sessions are kept. |
+| Ordinary update of an identity release (`identity.0005` already applied at capture) | record + target manifest | Not needed; sessions are kept. Every session table the evidence requires must still exist (F-099), otherwise stop (exit 4). |
 | Store transition: identity at capture without `identity.0005`, target manifest has it | record + target manifest | Invalidate with the **target** release, after its migrations completed. |
 | Identity release at capture, target without `identity.0005` | record + target manifest | Not needed; sessions kept (no store change). |
 | Recovery (`aegisctl recover`) of a backup with identity | record | Invalidate in the **restored** database with the **previous** release, after the recovery gate. |
@@ -140,7 +140,8 @@ at capture (`state.applied`, bound by the record digest) and the selected releas
 **How it runs.** With every writer stopped (the same quiescence check as section 5) and the
 database container of the selected release running: (1) the database must be the update's own:
 its open marker (update) or its recovery attestation (recover) carries this update ID and record
-digest; (2) the session tables that the evidence requires must exist; (3) the selected release's
+digest; (2) no session rows where the record shows no identity, and every session table that the
+evidence requires exists (also when no invalidation is planned, F-099); (3) the selected release's
 image must contain the invalidation command (`identity.sessions`); (4) `python -m identity.sessions
 invalidate` runs as a one-off container of that release: one transaction, exclusive locks on the
 four session tables, at most 5 seconds of lock wait; (5) afterwards every session table must be
@@ -151,7 +152,7 @@ empty. Output: `sessions invalidated: registry=N, pending=N, digest=N, legacy=N`
 | Failure | Update path (`update`, `resolve`) | Recovery path (`recover`) | What to do |
 |---|---|---|---|
 | Database not bound to this update | exit 4 `STOP_UNVERIFIED`, journal unchanged (`migrating`) | exit 4, journal `recovery-refused`, attempt database kept | Investigate; do not select by hand. |
-| Required session table missing, or session rows where the record shows no identity | as above | as above | Investigate (contradictory evidence). |
+| Required session table missing (also on an ordinary update that keeps sessions), or session rows where the record shows no identity | as above; message `lacks the session tables [...] its evidence requires` or `holds session rows` | as above | Investigate (contradictory evidence). The journal and every earlier evidence file are kept; after the cause is removed, `aegisctl resolve` (update) or `aegisctl recover` (recovery, a fresh restore) retries. |
 | Selected release has no invalidation command | exit 4 `REFUSED`, journal unchanged | exit 4 `REFUSED`, `recovery-refused` | See "Unsupported rollback" below. |
 | Lock wait exceeded (another transaction holds a session table), command failure | exit 4 `STOP_UNVERIFIED`; the command reports `nothing was changed, retry` | exit 4, `recovery-refused` | End the competing work (`pg_stat_activity`), then `aegisctl resolve` (update) or `aegisctl recover` (recovery). |
 | Rows remain after the command | exit 4 `STOP_UNVERIFIED` | exit 4, `recovery-refused` | Investigate. |
