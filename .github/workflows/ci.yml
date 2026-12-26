@@ -48,6 +48,8 @@ jobs:
         run: python3 -I -B .github/ci/delivery.py plan
       - run: python3 -I -B .github/ci/test_delivery.py
       - run: python3 -I -B .github/ci/test_development_scan.py
+      - run: python3 -I -B .github/ci/test_deploy_groups.py
+      - run: python3 -I -B .github/ci/deploy_groups.py static
       - run: python3 -I -B .github/ci/delivery.py verify
 
   backend:

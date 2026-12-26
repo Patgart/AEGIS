@@ -22,6 +22,13 @@
 #                                     deploy/tests/browser/stage-browser.sh (pinned Chromium, Node.js,
 #                                     Playwright); with AEGIS_TEST_BROWSER_USER=<unprivileged account>.
 #                                     Unset: browser checks NOT RUN (recorded as info)
+#   AEGIS_TEST_GROUP=all|core|identity|scan  F-100 (PO-013): run one independent group of a full run
+#                                     (default all = every section). Every group runs 00, 10, 15, 20
+#                                     (environment, build, release verification, main installation) and
+#                                     99 (teardown); core adds 25-86 and 95, identity adds 87 and 88,
+#                                     scan adds 90. Each group is a complete run on its own disposable
+#                                     host; the union of the three groups is the full run (requires
+#                                     AEGIS_TEST_STOP_AFTER=99). deploy.yml runs the three in parallel.
 # Runtime images (DEC-057): every release is app-only (aegis-release/1); PostgreSQL, Caddy and
 # BusyBox are the official Docker Hub images pinned by digest in deploy/bundle/compose.yaml, and
 # aegisctl pulls them. Section 95 removes every image and repeats the installation on a clean host.
@@ -59,6 +66,9 @@ CADDY_IMAGE=$PROXY_REF   # test fixtures (Caddyfile adaptation, local ACME CA) u
 DIST=${AEGIS_TEST_FRONTEND_DIST:-}; [ -n "$DIST" ] && [ -f "$DIST/index.html" ] || refuse "AEGIS_TEST_FRONTEND_DIST must name the frontend build (frontend/dist)"
 DIST=$(cd "$DIST" && pwd -P)
 STOP_AFTER=${AEGIS_TEST_STOP_AFTER:-99}; case "$STOP_AFTER" in 35|37|38|99) ;; *) refuse "AEGIS_TEST_STOP_AFTER must be 35, 37, 38 or 99" ;; esac
+GROUP=${AEGIS_TEST_GROUP:-all}; case "$GROUP" in all|core|identity|scan) ;; *) refuse "AEGIS_TEST_GROUP must be all, core, identity or scan" ;; esac
+[ "$GROUP" = all ] || [ "$STOP_AFTER" = 99 ] || refuse "AEGIS_TEST_GROUP=$GROUP needs AEGIS_TEST_STOP_AFTER=99"
+in_group(){ [ "$GROUP" = all ] || [ "$GROUP" = "$1" ]; }  # in_group <group>: the next sections belong to it
 H="$WORK/home"; REL="$WORK/releases"; SCR="$WORK/scratch"; PORT=8443; OPORT=9443; PORT6=8444
 APP_TAG="aegis-app-test:$RUN_ID"; OPERATOR="$PROJECT-operator-proxy"; ACMECA="$PROJECT-acme-ca"
 mkdir -p "$SCR"
@@ -359,7 +369,7 @@ step docker compose version
 step openssl version
 step ssh -V
 step python3 --version
-note "Psycopg variant: $VARIANT; stop after section: $STOP_AFTER"
+note "Psycopg variant: $VARIANT; stop after section: $STOP_AFTER; section group: $GROUP"
 note "Product runtime pins: db $DB_REF proxy $PROXY_REF proxy-init $PI_REF"
 for i in "$NGINX_IMAGE" "$CADDY_IMAGE" "$SYFT_IMAGE" "$GRYPE_IMAGE"; do
   step bash -c "docker image inspect '$i' >/dev/null 2>&1 && echo 'present locally' || docker pull -q '$i'"
@@ -543,6 +553,28 @@ step storage_seed
 step storage_record "$SCR/storage-official.txt"
 step storage_verify
 
+# browser_prepare: verify the staged browser and its account (F-035) and set BSTATE (run, unconfigured,
+# uid-in-use), EXE, BROOT and BUSER. Section 38 calls it; the identity group calls it in section 88.
+browser_prepare(){
+  BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}; BSTATE=unconfigured
+  if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
+    EXE=$(sed -n 's/^executable //p' "$BROOT/manifest.txt")
+    step cat "$BROOT/manifest.txt"
+    step bash -c "s=\$(sha256sum < '$EXE' | cut -d' ' -f1); echo \"executable sha256 \$s\"; [ \"\$s\" = \"\$(sed -n 's/^executable_sha256 //p' '$BROOT/manifest.txt')\" ] && echo 'unchanged since staging'"
+    step bash -c "u=\$(id -u '$BUSER'); g=\$(id -nG '$BUSER'); echo \"$BUSER uid=\$u groups=\$g\"; [ \"\$u\" != 0 ] && ! echo \" \$g \" | grep -q ' docker '"
+    step bash -c "find '$BROOT' ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -print | head -5 | grep . && exit 1; echo 'staged browser root-owned, not group/world-writable'"
+    note "The browser account's UID is exclusive on this host: no process (host or container, e.g. PostgreSQL's UID 999)"
+    note "runs under it before anything starts as that account, so it cannot signal or share identity with a fixture process"
+    uid_exclusive(){ local u; u=$(id -u "$BUSER"); echo "$BUSER uid=$u"; ps -e -o uid=,pid=,comm= | awk -v u="$u" '$1 == u' | grep . && return 1
+      echo "no process runs as uid $u"; }
+    step uid_exclusive
+    if uid_exclusive >/dev/null 2>&1; then BSTATE=run; else
+      BSTATE=uid-in-use; note "NOT RUN: the browser account's UID is in use by another process; browser checks and handoff skipped"; fi
+    unset -f uid_exclusive
+  fi
+}
+
+if in_group core; then  # F-100: sections 25-38 (group core)
 section 25-upgrade
 note "Upgrades: stop writers, capture the bound record and verified backup, migrate first, cut over"
 CAPTURE_DB=$(db_container); note "database container before the update (the backup is captured under it): $CAPTURE_DB"
@@ -1009,22 +1041,7 @@ step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{printl
 note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
 note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
 note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
-BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}; BSTATE=unconfigured
-if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
-  EXE=$(sed -n 's/^executable //p' "$BROOT/manifest.txt")
-  step cat "$BROOT/manifest.txt"
-  step bash -c "s=\$(sha256sum < '$EXE' | cut -d' ' -f1); echo \"executable sha256 \$s\"; [ \"\$s\" = \"\$(sed -n 's/^executable_sha256 //p' '$BROOT/manifest.txt')\" ] && echo 'unchanged since staging'"
-  step bash -c "u=\$(id -u '$BUSER'); g=\$(id -nG '$BUSER'); echo \"$BUSER uid=\$u groups=\$g\"; [ \"\$u\" != 0 ] && ! echo \" \$g \" | grep -q ' docker '"
-  step bash -c "find '$BROOT' ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -print | head -5 | grep . && exit 1; echo 'staged browser root-owned, not group/world-writable'"
-  note "The browser account's UID is exclusive on this host: no process (host or container, e.g. PostgreSQL's UID 999)"
-  note "runs under it before anything starts as that account, so it cannot signal or share identity with a fixture process"
-  uid_exclusive(){ local u; u=$(id -u "$BUSER"); echo "$BUSER uid=$u"; ps -e -o uid=,pid=,comm= | awk -v u="$u" '$1 == u' | grep . && return 1
-    echo "no process runs as uid $u"; }
-  step uid_exclusive
-  if uid_exclusive >/dev/null 2>&1; then BSTATE=run; else
-    BSTATE=uid-in-use; note "NOT RUN: the browser account's UID is in use by another process; browser checks and handoff skipped"; fi
-  unset -f uid_exclusive
-fi
+browser_prepare
 if [ "$BSTATE" = run ]; then
   BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots"; chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
   asbrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
@@ -1163,7 +1180,10 @@ step docker ps -aq --filter "label=com.docker.compose.project=$PW"
 unset -f cw curW DW envover defapp app_workers appenv hostW relayW netW statusW set_mode tree_of scope_check
 fi  # STOP_AFTER >= 38
 
+fi  # in_group core (25-38)
+
 if [ "$STOP_AFTER" -gt 38 ]; then
+if in_group core; then  # F-100: sections 40-86 (group core)
 section 40-serialization-and-interruption
 note "A slow update is interrupted (aegisctl killed while the migration job runs)"
 ctl update fslow > "$SCR/fslow.out" 2>&1 & UPD=$!
@@ -1658,6 +1678,9 @@ PEER_V6=""; [ "${AEGIS_TEST_IPV6:-1}" = 1 ] && PEER_V6="--ipv6"
 step python3 -I -B "$REPO/backend/identity_tests/proxy_peer.py" --app-image "$APP_TAG" --caddy "$CADDY_IMAGE" --db "$DB_REF" --client "$NGINX_IMAGE" $PEER_V6
 step expect_in_log "PO-021 proxy peer fixture: PASS"
 
+fi  # in_group core (40-86)
+
+if in_group identity; then  # F-100: sections 87-88 (group identity)
 section 87-edge-integration
 note "WP-004 O1 proxy integration (COORD-20261224-PO-006, ADR-034 D7): the installer plans the edge network from the signed bundle's aegis_edge.py (= backend/identity/edge.py), verifies the effective Compose and adapted Caddy configuration before every start, update and install, and the live addresses after it. Its own installation (integrated mode) from a release that predates the integration; no identity route, application trust or migration is added."
 HE="$WORK/home-edge"; PE="${PROJECT}edge"; PORTE=8447; HX="$WORK/home-edgex"; PX="${PROJECT}edgex"; PORTX=8448
@@ -2125,12 +2148,16 @@ step DE down -v --remove-orphans
 step net_rm "$HE"
 
 section 88-identity-integration
+# The identity group does not run section 38, so it verifies the staged browser here (F-035).
+if [ "$GROUP" = identity ]; then browser_prepare; fi
 # WP-004 isolated identity integration (COORD-20261225-PO-004): the test-only release fidentity in two
 # disposable installations (integrated, relay); see deploy/tests/identity-integration.sh.
 # shellcheck source=deploy/tests/identity-integration.sh
 . "$HERE/identity-integration.sh"
 
-if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
+fi  # in_group identity (87-88)
+
+if [ "${AEGIS_TEST_SCAN:-1}" = 1 ] && in_group scan; then  # F-100: section 90 (group scan)
 section 90-sbom-and-scan
 note "Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox"
 PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
@@ -2427,6 +2454,7 @@ step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.js
 step expect_in_log "scope mismatch:"
 fi
 
+if in_group core; then  # F-100: section 95 (group core)
 section 95-clean-host-official-images
 # DEC-057 / F-021 on a clean host: every container and every image is removed; the product release
 # is added and installed from scratch, so aegisctl loads the signed app image and Compose pulls each
@@ -2522,6 +2550,7 @@ step DC "$HC" "$PROJECTC" "$PRODUCT" aegis --profile jobs down -v --remove-orpha
 step net_rm "$HC"
 unset -f ctc image_count clean_state pin_digests same_state
 
+fi  # in_group core (95)
 fi  # STOP_AFTER
 
 section 99-teardown

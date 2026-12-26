@@ -36,11 +36,16 @@ env:
 
 jobs:
   deployment:
-    name: deployment suite (${{ matrix.runner }})
+    name: deployment suite (${{ matrix.runner }}, ${{ matrix.group }})
+    # F-100 (PO-013): the full run is split into three independent groups per architecture, each on
+    # its own fresh runner with its own build, keys, CAs and fixtures (AEGIS_TEST_GROUP in
+    # run-deployment-tests.sh). Their union is every section of the full run; the reusable workflow's
+    # result (the "deployment" need of the gate) succeeds only if all six jobs succeed.
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        group: [core, identity, scan]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -122,13 +127,15 @@ jobs:
 
       - name: Run deployment suite
         # Root is needed because aegisctl gives secret files their consumers' UIDs.
+        env:
+          GROUP: ${{ matrix.group }}
         run: |
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # Capture both statuses. Only the exact DEC-081 development evidence can
           # satisfy integration after a completed suite reports release failures.
           set +e
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
-            AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 \
+            AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 AEGIS_TEST_GROUP="$GROUP" \
             AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
             AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
@@ -136,6 +143,12 @@ jobs:
           status=("${PIPESTATUS[@]}")
           set -e
           test "${status[1]}" = 0
+          # F-100: a completed run of this group lists exactly its sections (no skipped or missing
+          # section passes); a suite that stopped early (status > 1) fails below in any case.
+          if [ "${status[0]}" -le 1 ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
+            python3 -I -B .github/ci/deploy_groups.py check "$GROUP"
+          fi
           case "${status[0]}" in
             0) ;;
             1)
@@ -160,7 +173,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: deploy-logs-${{ matrix.runner }}
+          name: deploy-logs-${{ matrix.runner }}-${{ matrix.group }}
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/deploy-logs/
