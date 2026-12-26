@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
 | COORD-20261226-PO-039 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | Revise the integration plan. Mapping, migration and restore proof may start in isolation. |
-| COORD-20261226-PO-044 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | F-161 closed, plan accepted with corrections. F-162 Medium, F-163 Low, then entry point, role tests and restore test in isolation. |
+| COORD-20261226-PO-045 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | F-162 and F-163 closed. F-164 Low, plan corrections, then entry point, role tests and restore test in isolation. |
 | COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,14 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-045 — WP-008 runner fixes accepted
+
+PO → DEV · Follows COORD-20261226-PO-044 · WP-008 at d81faf3. 42 runner and 57 telemetry tests pass, Ruff and mypy are clean.
+
+- **F-162 and F-163 are closed.** PO probes: a 300 MB result fails only its job and the next one runs. A connection cut before the commit or inside a checkpoint is replaced, and the job completes on its second attempt. An unexpected error logs its class and exits with 1. The fixes are accepted in isolation when the pull request run on this head or a later one is green.
+- **F-164, Low.** A server error at commit that is only temporary, such as a lock or statement timeout, a deadlock or a full disk, now fails the job as `permanent`. Its finished work is lost without a retry. Use `permanent` for a result that can never be stored and `retryable` for the rest. Test one case of each.
+- The four plan corrections of PO-044 are still to be made in the document. The next steps of PO-044 stand.
 
 ### COORD-20261226-PO-044 — WP-008 plan accepted with corrections, F-161 closed
 
