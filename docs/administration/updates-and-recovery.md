@@ -172,6 +172,71 @@ then run the command it names (`aegisctl resolve` or `aegisctl recover`). 3. Aft
 or authenticator), use host recovery (`python -m identity.recover <user>` in the app container on
 a terminal; the `aegisctl identity recover` wrapper is not implemented yet).
 
+## 4b. Identity key ring custody (DEC-082; test releases only)
+
+Status: implemented and verified in isolation for releases whose signed bundle mounts the
+identity key ring (today only the test fixtures; the product release has no identity). Design,
+trust boundaries and evidence: [custody.md](../architecture/wp-004-evidence/po001/custody.md).
+
+**Layout.** `AEGIS_HOME/identity/` (root 0700) holds `store/` (root 0700) with the live ring
+`store/keyring/` (UID 10001, 0700, one 32-byte `<id>.key` per key, 0600) and `retained/` (root
+0700). Only the app service sees the live ring, read-only. Update evidence keeps a root-only copy
+in `evidence/<update-id>/keyring/`. Do not change owners or modes by hand: every start refuses a
+ring that is not exactly as described, naming the condition.
+
+**Create the ring once, explicitly.** On a new installation, before installing or updating to a
+release with identity: `aegisctl identity init`. It never replaces a ring. If it was interrupted,
+run it again: it completes its own staged ring or names what to inspect.
+
+**Check without changing anything.** `aegisctl identity keyring-check` (exit 0 usable, 3 not
+usable) reports the layout, the live ring's key ids, retained material by name, every paired
+evidence ring and whether the live database can use the live ring.
+
+**Updates.** With identity applied, the update pairs the live ring with its backup (record field
+`keyring`, evidence copy). An update refuses to start when the ring is not usable.
+
+**Recovery and the ring.**
+
+- `aegisctl recover` verifies the evidence ring against the record before anything changes;
+  damaged evidence stops it (exit 4). Restore the evidence directory from your own copy; never
+  edit it.
+- If the live ring is not the ring paired with the backup (lost, replaced, damaged), recover stops
+  (exit 4) and names both key sets. Decide:
+  - the live ring was damaged or replaced by mistake and the backup's ring is the right one: run
+    `aegisctl recover --restore-keyring`. The live ring is moved to
+    `identity/retained/superseded-<update-id>` (kept), the paired ring is restored from a verified
+    copy, and the restored database must open every sealed secret with it before it is selected.
+    Credentials revoked after the backup was taken come back with that backup (sessions do not:
+    every session is invalidated). Review the security events afterwards;
+  - otherwise investigate first: `aegisctl` never restores a ring by key id and never resets on its
+    own.
+- An interrupted `recover` (also during the ring restore) is finished by `aegisctl resolve`
+  (back to `restore-required`) and `aegisctl recover` again; the ring restore continues where it
+  stopped.
+- A record written before DEC-082 with identity applied has no paired ring: recover stops (exit 4).
+  Such records exist only on test installations; do not try to pair a ring by hand.
+
+**Confirmed loss: offline reset.** Only when no copy of the ring that opens the database exists
+(no matching evidence ring, no backup): on the host terminal run `aegisctl identity keyring-reset`.
+It stops the app and proxy, runs the ADR-034 D9 reset on that terminal (type the installation id
+it shows), and starts the services again. Every TOTP secret, recovery code and session is revoked;
+then re-enrol each account with `aegisctl identity recover <username>` (terminal only). A usable
+ring is never reset. If the reset is interrupted or ends with "run the command again", every
+service stays stopped and every start is refused until `aegisctl identity keyring-reset` (with the
+reference or `--declare-lost` it printed, if any) completes. Rolling back a reset is not possible:
+the old ring is retired, and an older backup restores the older credentials only together with its
+own paired ring.
+
+**Retained material and disposal.** `store/.keyring.retired-*`, `store/.keyring.lost-*.xid`,
+`retained/superseded-*` and every `evidence/*/keyring` stay until you remove them. Before removing
+one, confirm with `keyring-check` that no backup or evidence you still keep needs that ring (a dump
+can only be used with the ring paired with it). Remove offline (services stopped) as root; nothing
+is removed automatically.
+
+**Conflicting operations.** All of these commands take the installation lock: a second command
+refuses while one runs. `keyring-reset` refuses during an open update; `init`, `start`, `update`
+and `recover` refuse while a reset is open.
+
 ## 5. Interrupted updates (`aegisctl resolve`)
 
 If `aegisctl` was interrupted, the journal remains and every mutating command except `resolve`
@@ -238,6 +303,6 @@ start-up check refuses to serve, and the readiness endpoint reports `maintenance
 ## 6. Evidence retention
 
 `AEGIS_HOME/evidence/<update-id>/` keeps `record.json`, `record.sha256`, `backup.dump`,
-`gate-update-<n>.json` and `gate-recovery-<database>.json` (the gate decisions, when a gate ran) and the final journal. They contain the full database contents.
+`gate-update-<n>.json` and `gate-recovery-<database>.json` (the gate decisions, when a gate ran), the final journal and, with identity, `keyring/` (the paired key ring, section 4b). They contain the full database contents.
 Keep them as long as you might need to recover to that point, and protect them like the
 database itself; `aegisctl` never deletes them.

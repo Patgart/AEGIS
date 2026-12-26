@@ -120,6 +120,18 @@ step, record field, marker or attestation format and no outcome code changes.
   restore; each stops with exit 4 before selection with the journal and earlier evidence unchanged and
   nothing serving, and the retry finishes. A real browser's session from before the restore is refused
   after it. No journal step, record field, marker, attestation or exit code changes.
+- **Identity key ring pairing (DEC-082, COORD-20261226-PO-001 item 4; isolated).** The record keeps
+  format `aegis-update-record/1` (every existing gate reads it) and gains a field `keyring` that
+  `aegisctl` alone interprets: `aegis-keyring-pairing/1` with the active selector, the complete key set
+  and content digests (identity applied at capture) or `present: false`; the ring is copied to
+  `evidence/<update>/keyring/`. `recover` verifies that copy before anything changes, stops when the
+  live ring differs unless `--restore-keyring` is given (journal step `ring-restoring`, resumable by
+  `resolve` and `recover`), and before cutover proves with `identity.keyring_check` that the restored
+  database opens every sealed secret with the ring (a refusal is `recovery-refused`, exit 4). Legacy
+  records without the field are accepted only when their applied migrations show no identity.
+  `identity init`, `keyring-check`, `keyring-reset` and `recover <username>` are new host commands;
+  every app container of a release that mounts the ring requires the ring intact. Details:
+  [custody.md](../architecture/wp-004-evidence/po001/custody.md); runbook section 4b.
 
 ## Rollback / reversal
 
