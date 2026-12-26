@@ -131,6 +131,11 @@ LEGACY_CTX=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE
 git -C "$HERE/../.." cat-file -e "$LEGACY_REV" 2>/dev/null || git -C "$HERE/../.." fetch -q --no-tags --depth 1 origin "$LEGACY_REV"
 git -C "$HERE/../.." archive "$LEGACY_REV" deploy/tests/fixtures/identity backend/identity backend/apidev backend/src/aegis | tar -x -C "$LEGACY_CTX"
 mv "$LEGACY_CTX/backend/identity" "$LEGACY_CTX/backend/apidev" "$LEGACY_CTX/backend/src/aegis" "$LEGACY_CTX/deploy/tests/fixtures/identity/aegis_identity_fixture" "$LEGACY_CTX/"
+# The operations package (aegis.ops: locked migration, gates, table fingerprints) is the product's
+# deployment machinery, not part of the legacy identity profile: it stays the product's own, so the
+# legacy release's capture and recovery gate use the same rules (F-098) as every other release.
+rm -rf "${LEGACY_CTX:?}/aegis/ops"; cp -r "$HERE/../../backend/src/aegis/ops" "$LEGACY_CTX/aegis/ops"
+find "$LEGACY_CTX/aegis/ops" -name __pycache__ -prune -exec rm -rf {} +
 cp "$LEGACY_CTX/deploy/tests/fixtures/identity/Dockerfile" "$LEGACY_CTX/deploy/tests/fixtures/identity/identity-serve" "$LEGACY_CTX/"
 python3 -I - "$LEGACY_CTX" <<'PY'
 import json, pathlib, sys
@@ -149,7 +154,7 @@ text = text.replace('image.version="fidentity"', 'image.version="fidlegacy"')
 # aegis.settings itself; the legacy identity profile adds identity on top of the product settings
 # of its own revision. A COPY would merge into the product's directories (leaving 0005 and newer
 # modules behind), so both are removed first and the legacy release carries that revision's aegis
-# and identity packages exactly (the whole application at LEGACY_REV).
+# (except aegis.ops, above) and identity packages.
 anchor = "COPY --chown=root:root identity/ /app/src/identity/\n"
 assert text.count(anchor) == 1
 legacy = ("USER root\nRUN rm -rf /app/src/identity /app/src/aegis\nUSER 10001:10001\n"

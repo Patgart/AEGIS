@@ -142,6 +142,10 @@ describe("identity route guard", () => {
     expect(window.location.pathname).toBe("/");
     expect(screen.getByRole("region", { name: "Your session" })).toBeTruthy();
     expect(screen.getByRole("navigation")).toBeTruthy();
+    // The session bar sits in the shell's header: the skip link stays the first focus stop.
+    const focusable = [...document.querySelectorAll<HTMLElement>("a[href], button, input")];
+    expect(focusable[0]?.textContent).toBe("Skip to main content");
+    expect(screen.getByRole("banner").contains(screen.getByRole("region", { name: "Your session" }))).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeTruthy();
     const del = sent.find((s) => s.init.method === "DELETE");

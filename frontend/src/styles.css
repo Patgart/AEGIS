@@ -291,6 +291,6 @@ legend {
   justify-content: flex-end;
   align-items: center;
   gap: 1rem;
+  margin-left: auto;
   padding: 0.25rem 1rem;
-  border-bottom: 1px solid currentColor;
 }

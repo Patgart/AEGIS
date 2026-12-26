@@ -256,8 +256,8 @@ shell_and_meta(){ local out
   echo "$out" | grep -iE '^(HTTP/|content-type|content-security-policy)'
   grep -qi "^content-security-policy: default-src 'none'" <<< "$out" && grep -q '<div id="root">' <<< "$out" || return 1
   https_get "$SCR/server-ca.pem" /api/v1/meta || return 1
-  [ "$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORT/api/v1/session")" = 404 ] \
-    && echo "PASS shell and metadata served; /api/v1/session 404"; }
+  [ "$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORT/api/v1/jobs")" = 404 ] \
+    && echo "PASS shell and metadata served; protected /api/v1/jobs 404"; }
 manage_rt(){ local rel=$1 db=$2; shift 2; D "$rel" "$db" run --rm -T --no-deps app python /app/manage.py "$@"; }
 gate_raw(){ # gate_raw <mode> <release-image> <db> <record-file> <digest>: the selected artifacts are the recorded ones
   local sel; sel=$(python3 -c 'import json,sys
@@ -735,7 +735,8 @@ step docker inspect "$PA-app-1" --format 'default image: {{.Config.Image}} env {
 note "Default image (no overlay): the public metadata route is served; protected operations and fixture routes are not"
 status_is(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTA$2"); echo "GET $2: HTTP $got (want $1)"; [ "$got" = "$1" ]; }
 step status_is 200 /api/v1/meta
-step status_is 404 /api/v1/session
+step status_is 401 /api/v1/session   # DEC-085: identity's getCurrentSession, no session
+step status_is 404 /api/v1/jobs
 step status_is 404 /__preview__/ident
 step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/readyz"
 
@@ -1064,7 +1065,8 @@ step svc_image app "$(docker image inspect "$APP_TAG" --format '{{.Id}}')" "$PW"
 step inspect_containers "$PW"
 step statusW 200 /
 step statusW 200 /api/v1/meta
-for p in /api/v1/session /api/v1/jobs /__preview__/ident /__test__/boundary/session; do step statusW 404 "$p"; done
+step statusW 401 /api/v1/session   # DEC-085: identity's getCurrentSession, no session
+for p in /api/v1/jobs /__preview__/ident /__test__/boundary/session; do step statusW 404 "$p"; done
 step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$FRONT"
 note "SQLite applicability (SEC-009) on the EXACT product app image (svc_image above binds the container to the image id"
 note "of this build): after serving the shell, metadata and 404 problems, no gunicorn process has libsqlite3 mapped"
@@ -1086,7 +1088,27 @@ note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_pr
 note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
 browser_prepare
 if [ "$BSTATE" = run ]; then
-  BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots"; chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
+  BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots" "$BRUN/sign-in"
+  note "DEC-085: the product shows the shell only with a session. A synthetic first administrator is created as an operator"
+  note "would: the setup token from aegisctl identity setup-token on a terminal, then the setup operations over HTTPS from a"
+  note "client container on the ingress network (identity-client.py setup-single); the browser signs in with that account"
+  PWS="$SCR/preview-identity"; mkdir -p "$PWS"; chown 10001:10001 "$PWS"; chmod 0700 "$PWS"
+  step python3 -I "$HERE/identity-setup-token.py" "$PWS/setup-token" -- python3 "$WORK/bootstrap/aegisctl" --home "$HW" identity setup-token --ttl-hours 2
+  chown 10001:10001 "$PWS/setup-token"
+  step docker run -d --name "$PW-idc" --network "${PW}_ingress" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    --user 10001:10001 -v "$PWS:/state" -v "$HERE/identity-client.py:/c/client.py:ro" -v "$SCR/server-ca.pem:/c/ca.pem:ro" \
+    --entrypoint sleep "$APP_TAG" infinity
+  step docker exec "$PW-idc" python -I /c/client.py aegis.test 443 /c/ca.pem setup-single --state /state
+  step docker rm -f "$PW-idc"
+  python3 -I - "$PWS/secrets.json" "$BRUN/sign-in/account.json" <<'PY'
+import json, os, sys
+admin = json.load(open(sys.argv[1], encoding="utf-8"))["admin"]
+fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    json.dump({"username": "admin-synthetic", "password": admin["password"], "secret": admin["secret"], "last_step": admin["last_step"]}, fh)
+PY
+  cp "$REPO/frontend/src/i18n/locales/en.json" "$BRUN/sign-in/en.json"
+  chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
   asbrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
       --reset-env env HOME="$BRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
   note "The browser account cannot read the suite's work or log directories, write the staged browser, or use Docker"
@@ -1094,7 +1116,7 @@ if [ "$BSTATE" = run ]; then
   step '!0' asbrowser ls "$LOGS"
   step '!0' asbrowser touch "$BROOT/x"
   step '!0' asbrowser docker version
-  step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE"
+  step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE" "$BRUN/sign-in"
   note "No process of the browser account is left before the handoff: Chrome's helpers may take a moment to exit"
   note "after the script returns, so wait up to 15 s; anything still running then is a mismatch (and is left alone)"
   no_browser_procs(){ local i; for i in $(seq 30); do pgrep -u "$BUSER" >/dev/null || { echo "no process of $BUSER after ${i} check(s)"; return 0; }; sleep 0.5; done
@@ -1214,7 +1236,7 @@ step appenv
 step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'AEGIS_PROXY_MODE=integrated'"
 step svc_image app "$(docker image inspect "$APP_TAG" --format '{{.Id}}')" "$PW"
 for p in / /settings /appearance-init.js /api/v1/meta; do step statusW 200 "$p"; done
-for p in /api/v1/session /api/v1/jobs; do step statusW 404 "$p"; done
+step statusW 401 /api/v1/session; step statusW 404 /api/v1/jobs
 step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTW:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTW/readyz"
 step docker rm -f "$PW-client-a" "$PW-client-b" "$PW-client-c"
 step DW --profile jobs down -v --remove-orphans
@@ -1813,7 +1835,7 @@ step '!0' bash -c "docker port '$PE-app-1' | grep ."
 eget /whoami "${SPOOF[@]}" > "$SCR/whoami-edge.txt" 2>&1
 step check_whoami "$SCR/whoami-edge.txt" 10.174.98.2
 step eget /api/v1/meta
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTE:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTE/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTE:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTE/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 
 note "E: N2 forged headers: a probe in the app's place records what Caddy forwards"
 step probe_n2 "$PE" 10.174.98.2
@@ -1942,7 +1964,7 @@ step bash -c "[ \"\$1\" = \"\$2\" ] && echo 'same release, database, marker, mig
 step cz proxy-check; step expect_in_log '"live_problems": \[\]'
 step zget /readyz
 step zget /items
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTZ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTZ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTZ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTZ/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 step cz stop --all
 
 note "O (F-091 / DEC-071, COORD-20261224-PO-013 items 2-3): installation-owned networks on a real engine. An installation made by the DEV-092 aegisctl (807a920: Compose-managed networks, format 1 records) with a bundle of that time (fmanaged = f2) is taken over by this aegisctl: legacy networks are attributed for use only, the update to the current bundle and the rollback to the old bundle run on the same three network IDs. Then: competing creation between the intent and aegisctl's own creation, interrupted creation (confirmed by its intent, or dropped when the name is taken over), copied labels and intent, missing state, duplicate names and a copied state are refused without recording, adopting or removing anything foreign; the service and protected 404 survive"
@@ -1954,7 +1976,7 @@ co(){ python3 "$WORK/bootstrap/aegisctl" --home "$HO" "$@"; }
 cof(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$HO" "$@"; }
 cold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HO" "$@"; }
 oget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTO$p"; }
-o404(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTO/api/v1/session"); echo "protected path: HTTP $got"; [ "$got" = 404 ]; }
+o404(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTO/api/v1/jobs"); echo "protected path: HTTP $got"; [ "$got" = 404 ]; }
 oids(){ docker network inspect "${PO}_backend" "${PO}_edge" "${PO}_ingress" --format '{{.Id}}' | tr '\n' ' '; }
 ojson(){ python3 -c 'import json,sys
 d = json.load(open(sys.argv[1]))
@@ -2075,7 +2097,7 @@ step cp_ update fedge; step expect_in_log "edge network ${PP}_edge \([0-9a-f]{12
 step net_records "$HP" legacy-attributed created legacy-attributed
 step cp_ proxy-check; step expect_in_log '"live_problems": \[\]'
 step pget /readyz
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTP:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTP/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTP:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTP/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 step cp_ stop --all
 step DC "$HP" "$PP" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HP/state/current.json")" --profile jobs down -v --remove-orphans
 step net_rm "$HP"
@@ -2140,7 +2162,7 @@ step bash -c "test ! -e '$HQ/state/journal.json' && [ \"\$(docker network inspec
 step net_records "$HQ" created created created
 step cq proxy-check; step expect_in_log '"live_problems": \[\]'
 step qget /readyz
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTQ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTQ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTQ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTQ/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 step cq stop --all
 step DC "$HQ" "$PQ" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HQ/state/current.json")" --profile jobs down -v --remove-orphans
 step net_rm "$HQ"

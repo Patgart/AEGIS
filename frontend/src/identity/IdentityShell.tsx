@@ -107,19 +107,15 @@ export function IdentityShell({ api }: { api: IdentityApi }) {
     );
   }
   return (
-    <>
-      <div role="region" aria-label={t("session.sessionLabel")} className="session-bar">
-        <span data-session="principal">{t("session.signedInAs", { name: state.session.principal.display_name })}</span>
-        <button
-          type="button"
-          onClick={() =>
-            void api.signOut().then(refresh, refresh)
-          }
-        >
-          {t("session.signOut")}
-        </button>
-      </div>
-      <App />
-    </>
+    <App
+      sessionArea={
+        <div role="region" aria-label={t("session.sessionLabel")} className="session-bar">
+          <span data-session="principal">{t("session.signedInAs", { name: state.session.principal.display_name })}</span>
+          <button type="button" onClick={() => void api.signOut().then(refresh, refresh)}>
+            {t("session.signOut")}
+          </button>
+        </div>
+      }
+    />
   );
 }
