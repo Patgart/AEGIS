@@ -207,6 +207,14 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-095 — WP-004 acceptance, revision 6 lock and integration order (2026-12-26)
+
+- **Status:** decided by the PO at `5cbc557c033020fdc6c4646f1652ef9d158c034d0ef64773839824f4c2f59006`, under DEC-079 and DEC-085. Evidence and limits are in [PO-036](AGENT_COORDINATION.md#coord-20261226-po-036--wp-004-accepted-revision-6-lock).
+- **WP-004 is accepted** for ADM-001, ADM-002 and ADM-020 in v0.1. The standard product serves sign-in and setup on the development branch. This approves no public activation, merge to `main`, release or risk acceptance.
+- **Revision 6 is locked** with the content of the reviewed draft, SHA-256 `06dbd41ed444aa7c886b52ef669a79f1c29efc576342c7859796435c85eb5c09`. Promotion to `backend/contracts/openapi/aegis-api-v1.yaml` may change only the header comments and `info.version` to `1.0.0-proposal.6`. A test proves that the rest equals the draft. Record the new digest, keep revision 5 for the compatibility test and remove the staged copy. The job operations stay in the contract but unserved until their own integration.
+- **Integration order:** WP-006 audit store, then WP-005 permissions, then WP-008 jobs and WP-007 outbound connections. Each integration needs its reviewed plan, an exact head with the full matrix, and PO acceptance. This follows the migration order of the WP-005 plan.
+- **Open gates:** F-076 stays with WP-010, and F-018 with the WP-075 implementation commit and v1.0.
+
 ### DEC-094 — WP-005 integration decisions (2026-12-26)
 
 - **Status:** decided by the PO on the WP-005 documents at `911976026286bc66f4bbae879b682c0a09198b9b226e879752bcea9300d8d9e9`. The API fragment is not approved yet. No integration or activation follows.

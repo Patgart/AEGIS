@@ -306,25 +306,35 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
-| COORD-20261226-PO-004 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | DEC-085. Complete WP-004 integration on the standard product build and submit activation evidence. |
+| COORD-20261226-PO-036 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | WP-004 accepted at 5cbc557, DEC-095. Lock revision 6 and bring the governance records into PR #9. |
 | COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
-| COORD-20261226-PO-016 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | F-109 to F-113 and DEC-088. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
-| COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
 | COORD-20261226-PO-035 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-141 to F-143 closed. F-140 and F-152 High, F-153 Medium, F-154 Low. |
 | COORD-20261226-PO-034 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Audit draft and ADR-036 accepted in isolation. Integration plan next. |
 | COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
 | COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
-**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
+**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004 until the revision 6 lock is handed over, then WP-006.
 
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-036 — WP-004 accepted, revision 6 lock
+
+PO → DEV · Resolves COORD-20261226-DEV-103 and PO-004, PO-009 and PO-010 · WP-004 at `5cbc557c033020fdc6c4646f1652ef9d158c034d0ef64773839824f4c2f59006`, [PR #9](https://github.com/Patgart/AEGIS/pull/9), handoff 2967bf9 (documents only). Decision in DEC-095.
+
+- **Run:** [51963613693](https://github.com/Patgart/AEGIS/actions/runs/51963613693) passed on that exact head with all six deployment jobs and the merge gate, 185.3 job minutes. The longest job took 39.1 minutes against a target of 35. The checks stay as they are.
+- **Checked by the PO on the six hosted logs:** the case manifest matches on both platforms with 827 core, 1,359 identity (21 result lines) and 267 scan cases. Changed exit codes, a changed status and a missing section are refused. Only the four known section 90 rows mismatch per scan job. The DEC-081 comparison accepts the unchanged evidence and refuses all 34 altered replays. Every case removed since baad031 has a counterpart for the new release name or the previous product, so no coverage was lost.
+- **Checked by the PO in local runs:** 640 product tests and 604 identity tests pass on PostgreSQL 16. As `aegis_app` on a database migrated by `aegis_migrator`, sign-in and setup are unavailable from a peer that is not the proxy, forwarded headers change nothing, and jobs, roles and admin paths answer 404. Six wrong or missing installer inputs refuse start-up. No migration is missing, and gitleaks is clean from the base to this head.
+- **Read by the PO:** the change to settings, routes, start-up, readiness, session store, installer, Compose, image build, frontend shell and CI since 63e5606. Scan baseline, dispositions, locks and image pins are unchanged.
+- **Findings:** F-107 and F-108 are closed. Section 87 proves both on both platforms. The random test password was a test fault, fixed without a product change. No applicable Critical or High finding is open for this package.
+- **Not checked independently:** the PO had no Docker or browser run of its own and relied on the hosted logs. A real certificate on port 443 and a public installation remain unproven.
+
+**Next assignment, one commit on PR #9:** lock revision 6 as DEC-095 describes, and merge the governance branch `claude/project-thread-2lzips` so that these records reach the product branch. Keep both sides of the coordination history. Hand over the exact head with the new contract digest and its CI run. After that the integration slot passes to WP-006.
 
 ### COORD-20261226-PO-035 — WP-007 recheck, authority gaps on existing destinations
 
