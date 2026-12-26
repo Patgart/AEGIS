@@ -10,7 +10,9 @@ from datetime import datetime
 
 from .principal import Principal
 
-_SUBJECT_RE = re.compile(r"^(account|service-account|role|group|token|key|installation|identity|host):[A-Za-z0-9._:-]{1,80}$")
+_SUBJECT_RE = re.compile(
+    r"^(account|service-account|role|group|token|key|installation|identity|host):[A-Za-z0-9._:-]{1,80}$"
+)
 _MAX_CLIENT_ADDRESS = 45
 
 
@@ -33,8 +35,9 @@ class Action(enum.StrEnum):
     BINDING_CHANGED = "binding-changed"
     GROUP_MEMBERSHIP_CHANGED = "group-membership-changed"
     SERVICE_ACCOUNT_CHANGED = "service-account-changed"
-    TOKEN_ISSUED = "token-issued"
-    TOKEN_REVOKED = "token-revoked"
+    # Token lifecycle events: the action name only, never token material.
+    TOKEN_ISSUED = "token-issued"  # noqa: S105
+    TOKEN_REVOKED = "token-revoked"  # noqa: S105
     KEY_ROTATED = "key-rotated"
     AUDIT_RETENTION_APPLIED = "audit-retention-applied"
     AUDIT_EXPORTED = "audit-exported"

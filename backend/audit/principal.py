@@ -10,7 +10,9 @@ from dataclasses import dataclass
 KINDS = ("user", "service_account", "host", "anonymous", "system")
 UID_UNKNOWN = "uid:unknown"
 _UID_RE = re.compile(r"^uid:(0|[1-9][0-9]{0,9})$")
-_INSTALLATION_RE = re.compile(r"^installer:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+_INSTALLATION_RE = re.compile(
+    r"^installer:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+)
 UNSET_LOGINUID = 4294967295
 
 
@@ -33,7 +35,7 @@ class Principal:
         if self.kind in ("user", "service_account"):
             try:
                 uuid.UUID(self.actor_id)
-            except (ValueError, TypeError, AttributeError):
+            except ValueError, TypeError, AttributeError:
                 raise PrincipalError("account principal needs a UUID") from None
             return
         if self.kind == "host":

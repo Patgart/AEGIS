@@ -11,6 +11,8 @@ from .events import Action, Event, Outcome
 from .principal import Principal
 from .store import AuditStore, retention_cutoff
 
+RETENTION_PRINCIPAL = Principal("system", "retention")
+
 
 @dataclass(frozen=True)
 class RetentionResult:
@@ -45,7 +47,7 @@ def apply_retention(
     *,
     batch_size: int = 1000,
     open_refs: frozenset[int] = frozenset(),
-    maintenance: Principal = Principal("system", "retention"),
+    maintenance: Principal | None = None,
 ) -> RetentionResult:
     """Delete eligible rows in bounded batches and write one counts-only summary.
 
@@ -53,19 +55,23 @@ def apply_retention(
     per action class and is written after the deletion in the same logical run. In SQL the
     whole run is one SECURITY DEFINER function call (sql/0001_audit_store.sql).
     """
+    if maintenance is None:
+        maintenance = RETENTION_PRINCIPAL
     if maintenance.kind != "system" or maintenance.actor_id != "retention":
         raise PermissionError("retention requires the maintenance principal")
     cutoff = retention_cutoff(now)
     pins = pinned_sequences(store, open_refs)
     eligible = [r for r in store.rows() if r.event.occurred_at < cutoff and r.sequence not in pins]
-    kept_pinned = sum(1 for r in store.rows() if r.event.occurred_at < cutoff and r.sequence in pins)
+    kept_pinned = sum(
+        1 for r in store.rows() if r.event.occurred_at < cutoff and r.sequence in pins
+    )
     deleted_by_action: Counter = Counter()
     doomed = set()
     for start in range(0, len(eligible), batch_size):
         for row in eligible[start : start + batch_size]:
             doomed.add(row.sequence)
             deleted_by_action[row.event.action.value] += 1
-    store._rows = [r for r in store._rows if r.sequence not in doomed]  # noqa: SLF001 (store owns its rows)
+    store._rows = [r for r in store._rows if r.sequence not in doomed]
     summary = Event(
         occurred_at=now,
         principal=maintenance,

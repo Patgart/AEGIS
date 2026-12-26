@@ -1,21 +1,26 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""WP-006 isolated audit model tests (DEV-601). Run from backend/: python3 -I -B -m unittest audit_tests."""
+"""WP-006 isolated audit model tests (DEV-601).
+
+Run from backend/: python3 -B -m unittest audit_tests.test_audit
+"""
 
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from audit.events import Action, Event, Outcome, WriteMode, write_mode
 from audit.principal import Principal, PrincipalError, uid_from_loginuid
 from audit.retention import apply_retention, pinned_sequences
 from audit.store import AuditStore, AuditWriteError, GuardError, sign_in_failed
 
-NOW = datetime(2026, 12, 26, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 USER = "00000000-0000-4000-8000-000000000001"
 MAINT = Principal("system", "retention")
 
 
 def ev(action, principal, when=NOW, outcome=Outcome.SUCCESS, subject=""):
-    return Event(occurred_at=when, principal=principal, action=action, outcome=outcome, subject=subject)
+    return Event(
+        occurred_at=when, principal=principal, action=action, outcome=outcome, subject=subject
+    )
 
 
 class PrincipalTests(unittest.TestCase):
@@ -56,7 +61,13 @@ class PrincipalTests(unittest.TestCase):
 class EventTests(unittest.TestCase):
     def test_naive_time_refused(self):
         with self.assertRaises(ValueError):
-            Event(datetime(2026, 1, 1), Principal("system", "retention"), Action.AUDIT_RETENTION_APPLIED, Outcome.SUCCESS, "")
+            Event(
+                datetime(2026, 1, 1),
+                Principal("system", "retention"),
+                Action.AUDIT_RETENTION_APPLIED,
+                Outcome.SUCCESS,
+                "",
+            )
 
     def test_subject_is_bounded_and_secret_free(self):
         with self.assertRaises(ValueError):
@@ -66,7 +77,12 @@ class EventTests(unittest.TestCase):
 
     def test_failed_sign_in_must_be_anonymous(self):
         with self.assertRaises(ValueError):
-            ev(Action.SIGN_IN_FAILED, Principal("user", USER), outcome=Outcome.FAILURE, subject="account:" + USER)
+            ev(
+                Action.SIGN_IN_FAILED,
+                Principal("user", USER),
+                outcome=Outcome.FAILURE,
+                subject="account:" + USER,
+            )
         store = AuditStore()
         self.assertIsNotNone(sign_in_failed(store, NOW, "192.0.2.10"))
         self.assertEqual(store.rows()[0].event.principal.kind, "anonymous")
@@ -100,19 +116,29 @@ class StoreTests(unittest.TestCase):
 
         store.fail_next_write = True
         with self.assertRaises(AuditWriteError):
-            store.apply_change(ev(Action.ROLE_CHANGED, Principal("user", USER), subject="role:admin"), change)
+            store.apply_change(
+                ev(Action.ROLE_CHANGED, Principal("user", USER), subject="role:admin"), change
+            )
         self.assertEqual(state["role"], "admin")  # the change ran ...
-        self.assertEqual(len(store), 0)  # ... but the store is unchanged: caller must revert its own state
-        result = store.apply_change(ev(Action.ROLE_CHANGED, Principal("user", USER), subject="role:admin"), change)
+        self.assertEqual(
+            len(store), 0
+        )  # ... but the store is unchanged: caller must revert its own state
+        result = store.apply_change(
+            ev(Action.ROLE_CHANGED, Principal("user", USER), subject="role:admin"), change
+        )
         self.assertEqual(result, "done")
         self.assertEqual(len(store), 1)
 
     def test_refusal_is_best_effort(self):
         store = AuditStore()
         store.fail_next_write = True
-        self.assertIsNone(store.record(ev(Action.ROLE_CHANGED, Principal("user", USER), outcome=Outcome.REFUSED)))
+        self.assertIsNone(
+            store.record(ev(Action.ROLE_CHANGED, Principal("user", USER), outcome=Outcome.REFUSED))
+        )
         self.assertEqual(len(store), 0)
-        self.assertIsNotNone(store.record(ev(Action.ROLE_CHANGED, Principal("user", USER), outcome=Outcome.REFUSED)))
+        self.assertIsNotNone(
+            store.record(ev(Action.ROLE_CHANGED, Principal("user", USER), outcome=Outcome.REFUSED))
+        )
 
 
 class RetentionTests(unittest.TestCase):
@@ -121,9 +147,19 @@ class RetentionTests(unittest.TestCase):
         old = NOW - timedelta(days=200)
         self.store.append(ev(Action.ROLE_CHANGED, Principal("user", USER), when=old))
         self.store.append(ev(Action.ENROLMENT_COMPLETED, Principal("host", "uid:1000"), when=old))
-        self.store.append(ev(Action.KEYRING_RESET_COMPLETED, Principal("host", "uid:1000"), when=old))
-        self.store.append(ev(Action.KEYRING_RESET_COMPLETED, Principal("host", "uid:1000"), when=NOW - timedelta(days=150)))
-        self.store.append(ev(Action.TOKEN_ISSUED, Principal("user", USER), when=NOW - timedelta(days=10)))
+        self.store.append(
+            ev(Action.KEYRING_RESET_COMPLETED, Principal("host", "uid:1000"), when=old)
+        )
+        self.store.append(
+            ev(
+                Action.KEYRING_RESET_COMPLETED,
+                Principal("host", "uid:1000"),
+                when=NOW - timedelta(days=150),
+            )
+        )
+        self.store.append(
+            ev(Action.TOKEN_ISSUED, Principal("user", USER), when=NOW - timedelta(days=10))
+        )
 
     def test_only_maintenance_may_run(self):
         with self.assertRaises(PermissionError):
@@ -137,10 +173,14 @@ class RetentionTests(unittest.TestCase):
         self.assertEqual(kinds.count(Action.KEYRING_RESET_COMPLETED), 1)
         self.assertEqual(kinds.count(Action.TOKEN_ISSUED), 1)
         self.assertEqual(kinds[-1], Action.AUDIT_RETENTION_APPLIED)
-        self.assertEqual(result.deleted_by_action, {"role-changed": 1, "keyring-reset-completed": 1})
+        self.assertEqual(
+            result.deleted_by_action, {"role-changed": 1, "keyring-reset-completed": 1}
+        )
 
     def test_open_attempt_reference_is_pinned(self):
-        old_token = [r.sequence for r in self.store.rows() if r.event.action is Action.ROLE_CHANGED][0]
+        old_token = next(
+            r.sequence for r in self.store.rows() if r.event.action is Action.ROLE_CHANGED
+        )
         self.assertIn(old_token, pinned_sequences(self.store, frozenset({old_token})))
         result = apply_retention(self.store, NOW, open_refs=frozenset({old_token}))
         self.assertEqual(result.deleted, 1)  # only the older reset marker

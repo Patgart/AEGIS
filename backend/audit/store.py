@@ -81,7 +81,7 @@ class AuditStore:
         result = change()
         try:
             self.append(event)
-        except (AuditWriteError, GuardError):
+        except AuditWriteError, GuardError:
             self._rows, self._next = snapshot
             raise
         return result
@@ -97,7 +97,9 @@ class AuditStore:
         return len(self._rows)
 
 
-def sign_in_failed(store: AuditStore, when: datetime, address: str | None, request_id: str = "") -> int | None:
+def sign_in_failed(
+    store: AuditStore, when: datetime, address: str | None, request_id: str = ""
+) -> int | None:
     """Failed sign-in: anonymous actor, account never named as actor (P3)."""
     event = Event(
         occurred_at=when,
