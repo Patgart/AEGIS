@@ -98,6 +98,7 @@ try {
     const step = await freshStep(creds.last_step);
     const code = hotp(base32(creds.secret), step);
     const context = await browser.newContext();
+    context.on("requestfailed", (r) => console.log(`request failed: ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText ?? "?"}`));
     const page = await context.newPage();
     const first = await page.goto(`${origin}/`);
     check("site document loads over HTTPS", first?.status() === 200);
@@ -142,6 +143,7 @@ try {
   } else {
     const want = Number(arg);
     const context = await browser.newContext({ storageState: stateFile });
+    context.on("requestfailed", (r) => console.log(`request failed: ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText ?? "?"}`));
     const page = await context.newPage();
     const first = await page.goto(`${origin}/`);
     check("site document loads over HTTPS", first?.status() === 200);

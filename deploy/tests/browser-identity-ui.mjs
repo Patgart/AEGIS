@@ -152,6 +152,12 @@ async function newContext(storageState) {
       return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
     });
   }
+  // Network-level failures (no HTTP answer) are logged with Chromium's reason; they never count as
+  // an exchange (settle() records answers only).
+  context.on("requestfailed", (r) => {
+    const url = new URL(r.url());
+    if (url.origin === origin) console.log(`[${phase}] request failed: ${r.method()} ${url.pathname} ${r.failure()?.errorText ?? "?"}`);
+  });
   context.on("request", (r) => {
     const url = new URL(r.url());
     if (url.origin !== origin || !url.pathname.startsWith("/api/v1/")) return;
@@ -168,8 +174,9 @@ async function settle(caseName) {
   // Every /api/v1 exchange of this phase: the observation for identity-parity.py, the CSRF trail.
   const out = [];
   for (const t of traffic.splice(0)) {
-    const response = await t.request.response();
-    if (!response) continue;
+    // A request without an answer (failed, or none within 30 s) is not an exchange.
+    const response = await Promise.race([t.request.response().catch(() => null), new Promise((r) => setTimeout(() => r(null), 30000))]);
+    if (!response) { console.log(`[${phase}] ${caseName}: ${t.method} ${t.path} without an answer`); continue; }
     const sent = await t.headers;
     const headersArray = await response.headersArray();
     const headers = {};
@@ -585,10 +592,18 @@ try {
     for (let i = 1; i <= 40 && !throttled; i++) {
       await page.getByLabel(E.signIn.username).fill("ui-throttle-probe");
       await page.getByLabel(E.signIn.password).fill(`synthetic-wrong-${randomBytes(9).toString("hex")}`);
-      await Promise.all([
-        page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/session" && r.request().method() === "POST", { timeout: 60000 }),
-        page.getByRole("button", { name: E.signIn.continue }).click(),
-      ]);
+      const answered = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/session" && r.request().method() === "POST", { timeout: 30000 })
+        .then(() => true, () => false);
+      await page.getByRole("button", { name: E.signIn.continue }).click();
+      if (!(await answered)) {
+        // No HTTP answer (seen on arm64 right after the installation restarted; the reason is logged
+        // by the requestfailed handler): reload and try again; only answers count as attempts.
+        console.log(`[throttle] attempt ${i}: no answer within 30 s; reloading the page`);
+        await settle(`throttle-${i}-unanswered`);
+        await page.reload();
+        await page.getByLabel(E.signIn.username).waitFor({ timeout: 30000 });
+        continue;
+      }
       await page.getByRole("alert").waitFor({ timeout: 20000 });
       const ex = await settle(`throttle-${i}`);
       throttled = ex.find((o) => o.status === 429) ?? null;
