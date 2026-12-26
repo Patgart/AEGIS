@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// TEST ONLY (DEC-082 item 4): the isolated identity UI (frontend/src/identity) in a real browser,
+// against a disposable installation of the test-only release fidentity (section 88 U).
+// Usage: node browser-identity-ui.mjs <phase> <https-origin> <connect-ip> <server-spki-sha256-base64> <chrome> <run-dir>
+// Phases, in order: setup, sign-in, denied (the suite has applied a source policy that excludes the
+// browser), recovery.
+//
+// The non-shipped harness (frontend/src/identity/harness, built by
+// frontend/scripts/build-identity-harness.mjs into <run-dir>/harness) is served by this test at
+// <origin>/harness/ through Playwright's request routing, so the page has the installation's own
+// origin and every /api/v1 request goes over HTTPS to the real installation (same origin, the
+// browser's own Origin, Sec-Fetch-Site, cookies and CSRF handling). The page gets its transport
+// from an init script (globalThis.__aegisTransport = the browser's fetch): the product shell keeps
+// its no-network lint rule and has no transport of its own.
+//
+// Same isolation as browser-identity.mjs (F-035): unprivileged account, no capabilities, no Docker
+// socket, Chromium sandbox on, the synthetic server key pinned by its SPKI hash.
+//
+// Secrets: the setup token is read from <run-dir>/setup-token (0600, synthetic, removed by the
+// suite after setup); the password is generated here; the TOTP secrets and recovery codes are read
+// from the page as a user would. They are kept only in <run-dir>/ui-state.json (0600) and written,
+// for the suite's canary scan, to <run-dir>/ui-secrets.json; the observed responses go to
+// <run-dir>/ui-observations.jsonl (0600) for identity-parity.py. Nothing secret is printed: the
+// log holds check names, statuses and problem codes only.
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { connect } from "node:net";
+import path from "node:path";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+let playwright;
+try { playwright = require("playwright-core"); } catch { playwright = require("playwright"); }
+const { chromium } = playwright;
+
+const [phase, origin, connectIp, spki, executable, runDir] = process.argv.slice(2);
+if (!["setup", "sign-in", "denied", "recovery"].includes(phase) || !origin || !connectIp || !spki || !executable || !runDir) {
+  throw new Error("usage: browser-identity-ui.mjs <setup|sign-in|denied|recovery> <origin> <ip> <spki> <chrome> <run-dir>");
+}
+const site = new URL(origin).hostname;
+const harnessDir = path.join(runDir, "harness");
+const statePath = path.join(runDir, "ui-state.json");
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push({ name, ok: Boolean(ok) });
+  console.log(`${ok ? "PASS" : "FAIL"} [${phase}] ${name}${detail && !ok ? ` (${detail})` : ""}`);
+};
+const writePrivate = (file, text) => writeFileSync(file, text, { mode: 0o600 });
+const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : { username: "ui-admin", display: "UI Harness Administrator", canaries: [] };
+const saveState = () => {
+  writePrivate(statePath, JSON.stringify(state));
+  // The canary scan's format (section 88 canary_scan): every secret this browser used or saw.
+  writePrivate(path.join(runDir, "ui-secrets.json"), JSON.stringify({
+    admin: { password: state.password ?? "", secret: state.secret ?? "" },
+    canaries: state.canaries,
+  }));
+};
+const canary = (kind, value) => { if (value && !state.canaries.some((c) => c.value === value)) state.canaries.push({ kind, value }); };
+
+// --- TOTP (RFC 6238), the authenticator a user would run: never reuses a step ---------------------
+const b32 = (s) => {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of s.replace(/=+$/, "")) bits += alphabet.indexOf(c).toString(2).padStart(5, "0");
+  return Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+};
+const hotp = (secret, counter) => {
+  const buf = Buffer.alloc(8); buf.writeBigUInt64BE(BigInt(counter));
+  const d = createHmac("sha1", b32(secret)).update(buf).digest();
+  const o = d[d.length - 1] & 0x0f;
+  return String((d.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+};
+const stepNow = () => Math.floor(Date.now() / 30000);
+async function totp(which) {
+  const lastKey = `${which}Last`;
+  for (;;) {
+    const now = stepNow();
+    const last = state[lastKey];
+    const step = last == null ? now - 1 : Math.max(now - 1, last + 1);
+    if (step <= now + 1) { state[lastKey] = step; saveState(); return hotp(state[which], step); }
+    await new Promise((r) => setTimeout(r, 30000 - (Date.now() % 30000) + 200));
+  }
+}
+
+// --- isolation (F-035) -----------------------------------------------------------------------------
+const status = (pid) => Object.fromEntries(
+  readFileSync(`/proc/${pid}/status`, "utf8").split("\n").filter(Boolean).map((l) => l.split(/:\s*/, 2)));
+const self = status("self");
+check("runner is not root", process.getuid() !== 0 && process.getgid() !== 0);
+check("runner has no capabilities and no_new_privs", /^0+$/.test(self.CapEff) && /^0+$/.test(self.CapBnd) && self.NoNewPrivs === "1");
+const docker = await new Promise((resolve) => {
+  const s = connect("/var/run/docker.sock");
+  s.on("connect", () => { s.destroy(); resolve("connected"); });
+  s.on("error", (e) => resolve(e.code));
+});
+check("runner cannot reach the Docker daemon socket", docker === "EACCES" || docker === "ENOENT", docker);
+
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/proxy/i.test(k)));
+const browser = await chromium.launch({
+  env, executablePath: executable, chromiumSandbox: true,
+  args: [`--host-resolver-rules=MAP ${site} ${connectIp}`, `--ignore-certificate-errors-spki-list=${spki}`],
+});
+console.log(`browser ${browser.version()}`);
+
+// --- one browser context = one user agent profile ---------------------------------------------------
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json" };
+const RECORDED = ["content-type", "cache-control", "www-authenticate", "retry-after", "x-request-id", "location"];
+let seq = 0;
+let latest = null; // the CSRF token of the current browser profile (reset with each new profile)
+const traffic = [];
+function parseCookie(line) {
+  const [pair, ...attrs] = line.split(";").map((s) => s.trim());
+  const eq = pair.indexOf("=");
+  const name = pair.slice(0, eq); const value = pair.slice(eq + 1);
+  const out = { name, value, path: false, domain: false, "max-age": false, expires: false, samesite: false, secure: false, httponly: false };
+  for (const a of attrs) {
+    const [k, ...v] = a.split("="); const key = k.toLowerCase();
+    if (key === "secure" || key === "httponly") out[key] = true;
+    else if (key in out) out[key] = v.join("=");
+  }
+  out.deleted = value === "" || value === '""' || out["max-age"] === "0";
+  return out;
+}
+async function newContext(storageState) {
+  if (!storageState) latest = null;
+  const context = await browser.newContext(storageState ? { storageState } : {});
+  await context.addInitScript(() => {
+    // The harness transport: the browser's own fetch, same origin, with its cookies.
+    globalThis.__aegisTransport = (input, init) => fetch(input, init);
+  });
+  await context.route(`${origin}/harness/**`, async (route) => {
+    const rel = new URL(route.request().url()).pathname.replace(/^\/harness\/?/, "") || "index.html";
+    const file = path.join(harnessDir, path.normalize(rel));
+    if (!file.startsWith(harnessDir + path.sep) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+  });
+  context.on("request", (r) => {
+    const url = new URL(r.url());
+    if (url.origin !== origin || !url.pathname.startsWith("/api/v1/")) return;
+    const entry = { seq: ++seq, method: r.method(), path: url.pathname, request: r };
+    entry.headers = r.allHeaders();
+    traffic.push(entry);
+  });
+  return context;
+}
+async function settle(caseName) {
+  // Every /api/v1 exchange of this phase: the observation for identity-parity.py, the CSRF trail.
+  const out = [];
+  for (const t of traffic.splice(0)) {
+    const response = await t.request.response();
+    if (!response) continue;
+    const sent = await t.headers;
+    const headersArray = await response.headersArray();
+    const headers = {};
+    for (const h of RECORDED) { const v = await response.headerValue(h); if (v !== null) headers[h] = v; }
+    const cookies = headersArray.filter((h) => h.name.toLowerCase() === "set-cookie").flatMap((h) => h.value.split("\n")).map(parseCookie);
+    let body = null;
+    const text = await response.text().catch(() => "");
+    if (text) { try { body = JSON.parse(text); } catch { body = { "<non-json>": text.slice(0, 200) }; } }
+    const obs = {
+      scenario: "ui", case: `${phase}/${caseName}/${t.seq}`, client: "browser", method: t.method, path: t.path,
+      status: response.status(), headers, cookies, body, elapsed_ms: 0, local: null,
+      sent: { origin: sent.origin ?? null, "sec-fetch-site": sent["sec-fetch-site"] ?? null, csrf: Boolean(sent["x-csrftoken"]) },
+    };
+    appendFileSync(path.join(runDir, "ui-observations.jsonl"), `${JSON.stringify(obs)}\n`, { mode: 0o600 });
+    for (const c of cookies) if (c.name === "__Host-aegis_session" && !c.deleted) canary("session-key", c.value);
+    const csrfSent = sent["x-csrftoken"] ?? null;
+    const current = csrfSent !== null && csrfSent === latest;
+    const issued = tokenOf(obs);
+    if (issued && obs.status < 300) latest = issued;
+    out.push({ ...obs, csrfSent, current });
+  }
+  return out;
+}
+const tokenOf = (o) => o.body?.csrf_token ?? o.body?.session?.csrf_token ?? null;
+const sha = (v) => createHash("sha256").update(v).digest("hex").slice(0, 12);
+/** CSRF trail: every unsafe request carried the token of the latest token-bearing answer before it. */
+/** CSRF trail: every unsafe request carried the token of the latest token-bearing answer before it
+ * (marked per exchange by settle(), in request order, across the whole browser profile). */
+function csrfTrail(exchanges, label) {
+  const used = exchanges.filter((o) => o.method !== "GET" && o.method !== "HEAD")
+    .map((o) => ({ op: `${o.method} ${o.path}`, token: o.csrfSent ? sha(o.csrfSent) : null, current: o.current }));
+  console.log(`[${phase}] ${label} CSRF trail: ${used.map((u) => `${u.op} ${u.current ? "current" : "STALE"}`).join(", ")}`);
+  return { ok: used.every((u) => u.current), used };
+}
+const sequence = (exchanges) => exchanges.map((o) => `${o.method} ${o.path} ${o.status}${o.body?.code ? ` ${o.body.code}` : ""}`);
+
+// --- accessibility checks on the rendered view --------------------------------------------------------
+async function a11y(page, label) {
+  const r = await page.evaluate(() => {
+    const visible = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+    const inputs = [...document.querySelectorAll("input")].filter(visible);
+    const unlabelled = inputs.filter((i) => i.labels.length === 0 && !i.getAttribute("aria-label")).length;
+    const buttons = [...document.querySelectorAll("button")].filter(visible);
+    const unnamed = buttons.filter((b) => !(b.textContent ?? "").trim() && !b.getAttribute("aria-label")).length;
+    const invalid = inputs.filter((i) => i.getAttribute("aria-invalid") === "true");
+    const described = invalid.every((i) => (i.getAttribute("aria-describedby") ?? "").split(" ").some((id) => (document.getElementById(id)?.textContent ?? "").trim()));
+    return { lang: document.documentElement.lang, h1: document.querySelectorAll("h1").length, inputs: inputs.length, unlabelled, buttons: buttons.length, unnamed, invalid: invalid.length, described };
+  });
+  check(`${label}: accessible (lang en, one h1, ${r.inputs} labelled input(s), ${r.buttons} named button(s), invalid fields described)`,
+    r.lang === "en" && r.h1 === 1 && r.unlabelled === 0 && r.unnamed === 0 && r.described, JSON.stringify(r));
+}
+async function alertShown(page, text, label) {
+  const alert = page.getByRole("alert");
+  await alert.waitFor({ timeout: 20000 });
+  const got = (await alert.textContent())?.trim();
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute("role") === "alert");
+  check(`${label}: alert "${text}" announced and focused`, got === text && focused, `${got} focused=${focused}`);
+}
+async function noSecretsInDom(page, label, values) {
+  const html = await page.evaluate(() => document.documentElement.outerHTML);
+  const left = values.filter((v) => v && html.includes(v)).length;
+  check(`${label}: no secret left in the page (${values.filter(Boolean).length} values checked)`, left === 0, `${left} found`);
+}
+async function sessionIs(page, want, label) {
+  await page.getByRole("button", { name: "Harness: session" }).click();
+  await page.getByRole("button", { name: "Check session" }).click();
+  const box = page.locator('[data-harness="session-state"]');
+  await page.waitForFunction(() => !/^unknown$/.test(document.querySelector('[data-harness="session-state"]')?.textContent ?? ""));
+  const got = (await box.textContent())?.trim();
+  check(`${label}: session view shows "${want}"`, got === want, got);
+}
+async function revoked(context, page, label) {
+  // Revocation: the cookie as it was before sign-out, in a fresh browser profile, is refused.
+  const before = await context.storageState();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.locator('[data-harness="session-state"]', { hasText: "signed out by request" }).waitFor();
+  const out = (await settle(`${label}-sign-out`)).filter((o) => o.method === "DELETE");
+  check(`${label}: deleteSession 204 clears the session cookie`, out.length === 1 && out[0].status === 204
+    && out[0].cookies.some((c) => c.name === "__Host-aegis_session" && c.deleted), JSON.stringify(sequence(out)));
+  const replay = await newContext(before);
+  const p2 = await replay.newPage();
+  await p2.goto(`${origin}/harness/#session`);
+  await sessionIs(p2, "signed out", `${label}: replayed pre-sign-out cookie`);
+  const ex = (await settle(`${label}-replay`)).filter((o) => o.path === "/api/v1/session" && o.method === "GET");
+  check(`${label}: the revoked session cookie gets 401 with the AEGIS-Session challenge`,
+    ex.length >= 1 && ex.every((o) => o.status === 401 && o.headers["www-authenticate"] === 'AEGIS-Session realm="aegis"'), JSON.stringify(sequence(ex)));
+  await replay.close();
+}
+const E = JSON.parse(readFileSync(path.join(harnessDir, "en.json"), "utf8")).identity;
+
+try {
+  if (phase === "setup") {
+    const token = readFileSync(path.join(runDir, "setup-token"), "utf8").trim();
+    const context = await newContext();
+    const page = await context.newPage();
+    const doc = await page.goto(`${origin}/harness/#setup`);
+    check("harness page served at the installation's origin", doc?.status() === 200 && new URL(page.url()).origin === origin);
+    await page.getByLabel(E.setup.token).waitFor();
+    check("harness is the test build (banner present)", (await page.locator('[data-harness="banner"]').count()) === 1);
+    await a11y(page, "setup token step");
+    // A wrong token: refused with the stable setup-unavailable code, shown as translated text.
+    await page.getByLabel(E.setup.token).fill(`synthetic-wrong-${randomBytes(12).toString("hex")}`);
+    await page.getByRole("button", { name: E.setup.verifyToken }).click();
+    await alertShown(page, E.error.setupUnavailable, "wrong setup token");
+    let ex = await settle("wrong-token");
+    console.log(`[setup] wrong token: ${JSON.stringify(sequence(ex))}`);
+    check("wrong token refused by the server (setup-unavailable)", ex.some((o) => o.path === "/api/v1/setup/token" && o.body?.code === "setup-unavailable"));
+    await page.reload();
+    await page.getByLabel(E.setup.token).fill(token);
+    await page.getByLabel(E.setup.token).press("Enter"); // keyboard submission
+    await page.getByLabel(E.setup.username).waitFor();
+    state.secret = ((await page.getByLabel(E.totp.secretAria).textContent()) ?? "").replace(/\s+/g, "");
+    const uri = await page.getByRole("link", { name: E.totp.openApp }).getAttribute("href");
+    check("TOTP secret shown for manual entry (base32) with an otpauth link (no QR code)", /^[A-Z2-7]{16,}$/.test(state.secret) && /^otpauth:\/\/totp\//.test(uri ?? "") && (await page.locator("img, canvas, svg").count()) === 0);
+    canary("totp-secret", state.secret);
+    canary("setup-token", token);
+    state.password = `ui-${randomBytes(18).toString("base64url")}`;
+    canary("password", state.password);
+    saveState();
+    await a11y(page, "setup form");
+    const fill = async (password, code) => {
+      await page.getByLabel(E.setup.username).fill(state.username);
+      await page.getByLabel(E.setup.displayName).fill(state.display);
+      await page.getByLabel(E.setup.password).fill(password);
+      await page.getByLabel(E.setup.totpCode).fill(code);
+      await page.getByRole("button", { name: E.setup.complete }).click();
+    };
+    // A common password (with a valid code: the code is checked first, and setup records no step):
+    // the field error from the server's password validators, linked to the field.
+    await fill("password1234", hotp(state.secret, stepNow()));
+    await alertShown(page, E.error.validation, "common password");
+    await page.getByText(E.field.passwordTooCommon).waitFor();
+    await a11y(page, "setup form with field errors");
+    ex = await settle("weak-password");
+    console.log(`[setup] common password: ${JSON.stringify(sequence(ex))}`);
+    // A wrong code with a valid password.
+    await fill(state.password, hotp(state.secret, stepNow() + 20));
+    await page.getByText(E.field.totpInvalid).waitFor();
+    check("wrong TOTP code shown as a field error", true);
+    ex = [...ex, ...(await settle("wrong-code"))];
+    await fill(state.password, await totp("secret"));
+    await page.getByRole("heading", { name: E.recovery.heading }).waitFor({ timeout: 20000 });
+    const codes = await page.locator("ol li code").allTextContents();
+    state.codes = codes.map((c) => c.trim());
+    for (const c of state.codes) canary("recovery-code", c);
+    saveState();
+    check(`setup completed: ${state.codes.length} recovery codes shown once`, state.codes.length === 10);
+    const cont = page.getByRole("button", { name: E.recovery.continue });
+    check("Continue stays disabled until the codes are acknowledged", await cont.isDisabled());
+    await page.getByLabel(E.recovery.stored).focus();
+    await page.keyboard.press("Space");
+    await cont.click();
+    await page.getByRole("status").filter({ hasText: E.setup.done }).waitFor();
+    check("setup done message announced (role status)", true);
+    await noSecretsInDom(page, "after acknowledgement", [state.secret, uri, token, state.password, ...state.codes]);
+    ex = [...ex, ...(await settle("complete"))];
+    const trail = csrfTrail(ex, "setup");
+    check("every unsafe setup request carried the current CSRF token", trail.ok);
+    const unsafe = ex.filter((o) => o.method !== "GET" && o.method !== "HEAD");
+    const iToken = unsafe.findLastIndex((o) => o.path === "/api/v1/setup/token" && o.status === 200);
+    const verified = unsafe[iToken];
+    const completed = unsafe.slice(iToken + 1).find((o) => o.path === "/api/v1/setup/complete");
+    check("verifySetupToken rotated the CSRF token: completeSetup used a new one",
+      verified?.csrfSent && completed?.csrfSent && verified.csrfSent !== completed.csrfSent);
+    check("the UI fetched getAuthCsrf again after the rotation", ex.findLastIndex((o) => o.path === "/api/v1/auth/csrf") > ex.findLastIndex((o) => o.path === "/api/v1/setup/token" && o.status === 200));
+    // Sec-Fetch-Site is added below the interception layer this test uses to serve the harness, so
+    // it is not visible here (section 88 I6b proves it without interception); Origin is.
+    const cross = ex.filter((o) => o.method !== "GET" && o.sent.origin !== origin);
+    check("all unsafe identity requests carried the browser's own same-origin Origin", cross.length === 0,
+      JSON.stringify(cross.map((o) => [o.method, o.path, o.sent.origin, o.sent["sec-fetch-site"]])));
+    const session = ex.find((o) => o.path === "/api/v1/setup/complete" && o.status === 201);
+    const cookie = session?.cookies.find((c) => c.name === "__Host-aegis_session");
+    check("completeSetup set the __Host- session cookie (Secure, HttpOnly, SameSite=Lax, Path=/)", cookie && cookie.secure && cookie.httponly && /lax/i.test(cookie.samesite) && cookie.path === "/" && !cookie.domain);
+    check("the session cookie is not readable by page scripts", !(await page.evaluate(() => document.cookie)).includes("__Host-aegis_session"));
+    await sessionIs(page, `signed in: ${state.display}`, "after setup");
+    await revoked(context, page, "setup session");
+    await context.close();
+  }
+
+  if (phase === "sign-in") {
+    const context = await newContext();
+    const page = await context.newPage();
+    await page.goto(`${origin}/harness/#sign-in`);
+    await page.getByLabel(E.signIn.username).waitFor();
+    await a11y(page, "sign-in password step");
+    // A stale CSRF token (rewritten on the wire by this test): the server's csrf-failed, shown as text.
+    let stale = true;
+    await page.route(`${origin}/api/v1/session`, async (route) => {
+      if (stale && route.request().method() === "POST") {
+        stale = false;
+        return route.continue({ headers: { ...(await route.request().allHeaders()), "x-csrftoken": randomBytes(16).toString("hex") } });
+      }
+      return route.continue();
+    });
+    await page.getByLabel(E.signIn.username).fill(state.username);
+    await page.getByLabel(E.signIn.password).fill(state.password);
+    await page.getByRole("button", { name: E.signIn.continue }).click();
+    await alertShown(page, E.error.csrfFailed, "stale CSRF token");
+    let ex = await settle("stale-csrf");
+    check("stale token refused before the credential check (403 csrf-failed)", ex.some((o) => o.path === "/api/v1/session" && o.status === 403 && o.body?.code === "csrf-failed"), JSON.stringify(sequence(ex)));
+    await page.unroute(`${origin}/api/v1/session`);
+    // Keyboard only: type and submit with Enter.
+    await page.getByLabel(E.signIn.password).fill(state.password);
+    await page.getByLabel(E.signIn.password).press("Enter");
+    await page.getByLabel(E.signIn.totpCode).waitFor();
+    await a11y(page, "sign-in second factor step");
+    await page.getByLabel(E.signIn.totpCode).fill(await totp("secret"));
+    await page.getByLabel(E.signIn.totpCode).press("Enter");
+    await page.getByRole("heading", { name: "Session (harness)" }).waitFor({ timeout: 20000 });
+    await sessionIs(page, `signed in: ${state.display}`, "after sign-in");
+    ex = await settle("sign-in");
+    console.log(`[sign-in] ${JSON.stringify(sequence(ex))}`);
+    const trail = csrfTrail(ex, "sign-in");
+    check("every unsafe sign-in request carried the current CSRF token", trail.ok);
+    const create = trail.used.find((u) => u.op === "POST /api/v1/session");
+    const second = trail.used.find((u) => u.op === "POST /api/v1/session/second_factor");
+    check("createSession rotated the CSRF token: secondFactor used a new one", create && second && create.token !== second.token);
+    const iCreate = ex.findIndex((o) => o.path === "/api/v1/session" && o.method === "POST");
+    const iSecond = ex.findIndex((o) => o.path === "/api/v1/session/second_factor");
+    check("the UI fetched getAuthCsrf between createSession and secondFactor", ex.slice(iCreate + 1, iSecond).some((o) => o.path === "/api/v1/auth/csrf" && o.status === 200));
+    await revoked(context, page, "signed-in session");
+    await noSecretsInDom(page, "after sign-out", [state.secret, state.password, ...state.codes]);
+    await context.close();
+  }
+
+  if (phase === "denied") {
+    const context = await newContext();
+    const page = await context.newPage();
+    await page.goto(`${origin}/harness/#sign-in`);
+    await page.getByLabel(E.signIn.username).fill(state.username);
+    await page.getByLabel(E.signIn.password).fill(state.password);
+    await page.getByRole("button", { name: E.signIn.continue }).click();
+    await alertShown(page, E.error.sourceNotAllowed, "source not allowed");
+    const ex = await settle("denied");
+    console.log(`[denied] ${JSON.stringify(sequence(ex))}`);
+    check("the installation refused the browser's address (403 source-not-allowed)", ex.some((o) => o.status === 403 && o.body?.code === "source-not-allowed"));
+    check("no session cookie was set", ex.every((o) => !o.cookies.some((c) => c.name === "__Host-aegis_session" && !c.deleted)));
+    await a11y(page, "source refusal");
+    await context.close();
+  }
+
+  if (phase === "recovery") {
+    const context = await newContext();
+    const page = await context.newPage();
+    await page.goto(`${origin}/harness/#sign-in`);
+    await page.getByLabel(E.signIn.username).fill(state.username);
+    await page.getByLabel(E.signIn.password).fill(state.password);
+    await page.getByRole("button", { name: E.signIn.continue }).click();
+    await page.getByRole("button", { name: E.signIn.useRecovery }).click();
+    await page.getByLabel(E.signIn.recoveryCode).fill(state.codes[0]);
+    await page.getByRole("button", { name: E.signIn.signIn, exact: true }).click();
+    await page.getByRole("heading", { name: E.signIn.reenrolHeading }).waitFor({ timeout: 20000 });
+    check("a recovery code leads to TOTP re-enrolment (next: enrol_totp)", true);
+    await a11y(page, "re-enrolment");
+    await page.getByRole("button", { name: E.enrol.start }).click();
+    await page.getByLabel(E.totp.secretAria).waitFor();
+    state.oldSecret = state.secret; state.oldSecretLast = state.secretLast;
+    state.secret = ((await page.getByLabel(E.totp.secretAria).textContent()) ?? "").replace(/\s+/g, "");
+    state.secretLast = null;
+    canary("totp-secret", state.secret);
+    saveState();
+    check("a new TOTP secret, different from the replaced one", /^[A-Z2-7]{16,}$/.test(state.secret) && state.secret !== state.oldSecret);
+    await page.getByLabel(E.enrol.code).fill(await totp("secret"));
+    await page.getByRole("button", { name: E.enrol.confirm }).click();
+    await page.getByRole("heading", { name: E.recovery.heading }).waitFor({ timeout: 20000 });
+    const used = state.codes[0];
+    state.oldCodes = state.codes;
+    state.codes = (await page.locator("ol li code").allTextContents()).map((c) => c.trim());
+    for (const c of state.codes) canary("recovery-code", c);
+    saveState();
+    check(`re-enrolment confirmed: ${state.codes.length} new recovery codes`, state.codes.length === 10 && !state.codes.includes(used));
+    await page.getByLabel(E.recovery.stored).check();
+    await page.getByRole("button", { name: E.recovery.continue }).click();
+    await page.getByRole("heading", { name: "Session (harness)" }).waitFor();
+    await noSecretsInDom(page, "after re-enrolment", [state.secret, state.oldSecret, state.password, ...state.codes, ...state.oldCodes]);
+    let ex = await settle("recovery");
+    console.log(`[recovery] ${JSON.stringify(sequence(ex))}`);
+    check("every unsafe recovery request carried the current CSRF token", csrfTrail(ex, "recovery").ok);
+    await sessionIs(page, `signed in: ${state.display}`, "after re-enrolment");
+    await revoked(context, page, "re-enrolled session");
+    await context.close();
+
+    // The replaced authenticator no longer signs in; the new one does.
+    const c2 = await newContext();
+    const p2 = await c2.newPage();
+    await p2.goto(`${origin}/harness/#sign-in`);
+    await p2.getByLabel(E.signIn.username).fill(state.username);
+    await p2.getByLabel(E.signIn.password).fill(state.password);
+    await p2.getByRole("button", { name: E.signIn.continue }).click();
+    await p2.getByLabel(E.signIn.totpCode).fill(await totp("oldSecret"));
+    await p2.getByRole("button", { name: E.signIn.signIn, exact: true }).click();
+    await alertShown(p2, E.error.invalidCredentials, "code of the replaced authenticator");
+    check("after the refusal the UI starts again from the password", await p2.getByLabel(E.signIn.password).isVisible());
+    ex = await settle("old-authenticator");
+    check("server refused the replaced authenticator (401 invalid-credentials)", ex.some((o) => o.path === "/api/v1/session/second_factor" && o.status === 401 && o.body?.code === "invalid-credentials"), JSON.stringify(sequence(ex)));
+    await p2.getByLabel(E.signIn.username).fill(state.username);
+    await p2.getByLabel(E.signIn.password).fill(state.password);
+    await p2.getByRole("button", { name: E.signIn.continue }).click();
+    await p2.getByLabel(E.signIn.totpCode).fill(await totp("secret"));
+    await p2.getByRole("button", { name: E.signIn.signIn, exact: true }).click();
+    await p2.getByRole("heading", { name: "Session (harness)" }).waitFor({ timeout: 20000 });
+    await sessionIs(p2, `signed in: ${state.display}`, "new authenticator");
+    await settle("new-authenticator");
+    await c2.close();
+  }
+} catch (error) {
+  // First line and the locator waited for (labels only, never a typed value).
+  const lines = String(error).split("\n");
+  console.log(`[${phase}] exchanges before the error: ${JSON.stringify(sequence(await settle("error").catch(() => [])))}`);
+  check(`unexpected error: ${lines[0]} ${lines.find((l) => /waiting for/.test(l))?.trim() ?? ""}`, false);
+} finally {
+  saveState();
+  await browser.close();
+}
+const failed = results.filter((r) => !r.ok);
+console.log(`${results.length - failed.length}/${results.length} browser identity UI checks passed (${phase})`);
+process.exit(failed.length ? 1 : 0);

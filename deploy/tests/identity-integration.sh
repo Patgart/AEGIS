@@ -1126,8 +1126,60 @@ step izc probe --jar z-d --expect 200 --n 2
 step canary_scan "$IZH" "$IZP" "$IZS"
 rm -f "${SCR:?}/aegisctl-dev097" "${SCR:?}/z-lost.key"; rm -rf "${SCR:?}/z-base"
 
+# --- DEC-082 item 4: the isolated identity UI in a real browser (installation U) ---------------------
+IUH="$WORK/home-identu"; IUP="${PROJECT}identu"; IUPORT=8467; IUS="$SCR/identity-state-ui"
+cu(){ python3 "$WORK/bootstrap/aegisctl" --home "$IUH" "$@"; }
+DU(){ DC "$IUH" "$IUP" "$(cur_of "$IUH" release)" "$(cur_of "$IUH" db)" "$@"; }
+note "(U) DEC-082 item 4: seventh disposable integrated installation (fidentity, its own account budget). The non-shipped UI harness (frontend/src/identity/harness, built by frontend/scripts/build-identity-harness.mjs) in a real browser, same origin: setup with the host token, sign-in, CSRF rotation, source denial, recovery-code sign-in with TOTP re-enrolment, revocation; error and accessibility checks; every observed response goes to the parity check (P)"
+UHARN=${AEGIS_TEST_IDENTITY_HARNESS:-}
+if [ "${BSTATE:-unconfigured}" = run ] && [ -n "$UHARN" ] && [ -f "$UHARN/index.html" ] && [ -f "$UHARN/en.json" ]; then
+  mkdir -p "$IUS"; chown 10001:10001 "$IUS"; chmod 0700 "$IUS"
+  step cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IUPORT" --project "$IUP" --ipv4-edge 10.174.127.0/24
+  cp "$SCR/server.pem" "$IUH/certs/cert.pem"; cp "$SCR/server.key" "$IUH/certs/key.pem"; chown 10002:10002 "$IUH/certs/key.pem"; chmod 0400 "$IUH/certs/key.pem"
+  for r in "$PRODUCT" fidentity; do step cu release-add "$REL/$r"; done
+  step cu install "$PRODUCT"
+  step cu identity init
+  step cu update fidentity
+  step public_identity_keys "$IUPORT" available
+  step id_issue DU "$IUS"
+  UBRUN=$(mktemp -d /tmp/aegis-browser-ui.XXXXXX); cp "$HERE/browser-identity-ui.mjs" "$UBRUN/"; cp -R "$UHARN" "$UBRUN/harness"
+  install -m 0600 "$IUS/setup-token" "$UBRUN/setup-token"
+  chown -R "$BUSER:" "$UBRUN"; chmod 0700 "$UBRUN"
+  USPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+  ubrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
+      --reset-env env HOME="$UBRUN" NODE_PATH="$BROOT/node_modules" "$BROOT/node/bin/node" "$UBRUN/browser-identity-ui.mjs" "$1" \
+      "https://aegis.test:$IUPORT" 127.0.0.1 "$USPKI" "$EXE" "$UBRUN"; }
+  note "(U1) Setup in the browser: wrong token, common password, wrong code (each a translated, announced error), then the first administrator; recovery codes shown once; no secret left in the page; CSRF rotation after verifySetupToken; sign-out revokes the cookie"
+  step ubrowser setup
+  rm -f "${UBRUN:?}/setup-token"
+  note "(U2) Sign-in in the browser: a stale CSRF token (rewritten on the wire) gives csrf-failed; keyboard-only password and code; createSession rotates the token and the UI fetches a new one; sign-out revokes the cookie"
+  step ubrowser sign-in
+  note "(U3) Source denial: a test overlay restricts the identity operations to 192.0.2.1/32 (TEST-NET-1, not the browser); the UI shows the source refusal; aegisctl start restores the release's configuration"
+  id_overlay "$SCR/identity-source-ui.yaml" "AEGIS_ADMIN_SOURCE_CIDRS=192.0.2.1/32" >/dev/null
+  step DU -f "$SCR/identity-source-ui.yaml" up -d --no-deps --force-recreate --wait app
+  step public_identity_keys "$IUPORT" available
+  step ubrowser denied
+  step cu start
+  step public_identity_keys "$IUPORT" available
+  note "(U4) Recovery in the browser: a recovery code signs in to TOTP re-enrolment only, a new secret (manual entry, no QR code) and new codes, the replaced authenticator is refused, the new one signs in; sign-out revokes the cookie"
+  step ubrowser recovery
+  install -m 0600 "$UBRUN/ui-observations.jsonl" "$IUS/observations.jsonl"
+  install -m 0600 "$UBRUN/ui-secrets.json" "$IUS/secrets.json"
+  step bash -c "for i in \$(seq 30); do pgrep -u '$BUSER' >/dev/null || { echo \"no process of $BUSER after \$i check(s)\"; exit 0; }; sleep 0.5; done; pgrep -u '$BUSER' -l; exit 1"
+  step canary_scan "$IUH" "$IUP" "$IUS"
+  step find "$UBRUN" -mindepth 1 -delete
+  step rmdir "$UBRUN"
+  unset -f ubrowser
+  step DU --profile jobs down -v --remove-orphans
+  step net_rm "$IUH"
+else
+  note "NOT RUN: the browser runtime of section 38 (AEGIS_TEST_BROWSER_ROOT/USER) or the built harness (AEGIS_TEST_IDENTITY_HARNESS) is not available in this run"
+  step '~' false
+  mkdir -p "$IUS"; : > "$IUS/observations.jsonl"
+fi
+
 note "(P) Parity of every observed response with the revision 6 draft, operation and AC matrix (identity-parity.py)"
-cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" "$IYS/observations.jsonl" "$IZS/observations.jsonl" > "$SCR/identity-observations.jsonl"
+cat "$IDS/observations.jsonl" "$IRS/observations.jsonl" "$IVS/observations.jsonl" "$IWS/observations.jsonl" "$IYS/observations.jsonl" "$IZS/observations.jsonl" "$IUS/observations.jsonl" > "$SCR/identity-observations.jsonl"
 step uv run --project "$REPO/backend" --locked python -I "$HERE/identity-parity.py" \
   "$SCR/identity-observations.jsonl" "$REPO/docs/architecture/wp-004-evidence/contract-rev6/aegis-api-v1.rev6-draft.yaml" "$LOGS/88-identity-matrix.md"
 step docker rm -f "$IRP-idc-host" "$IRP-operator-proxy" "$IVP-idc-v" "$IWP-idc-w" "$IYP-idc-y" "$IZP-idc-z"
@@ -1140,4 +1192,4 @@ step DX --profile jobs down -v --remove-orphans
 step DY --profile jobs down -v --remove-orphans
 step DZ --profile jobs down -v --remove-orphans
 step net_rm "$IDH"; step net_rm "$IRH"; step net_rm "$IVH"; step net_rm "$IWH"; step net_rm "$IXH"; step net_rm "$IYH"; step net_rm "$IZH"
-rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$IYS" "$IZS" "$SCR/identity-observations.jsonl"
+rm -rf "$IDS" "$IRS" "$IVS" "$IWS" "$IYS" "$IZS" "$IUS" "$SCR/identity-observations.jsonl"

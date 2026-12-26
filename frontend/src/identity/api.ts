@@ -6,7 +6,8 @@
 // client has no default transport and is given one only by tests. Wiring a real transport is the
 // production step that waits for the PO (PO-013 item 4).
 // Unsafe requests send the CSRF token of getAuthCsrf (or of the current session) in X-CSRFToken;
-// verifySetupToken and createSession rotate it, so the next unsafe request fetches a new one,
+// verifySetupToken, createSession, a recovery-code secondFactor and confirmTotpEnrolment rotate it
+// without returning the new one, so the next unsafe request fetches it again,
 // with same-origin credentials. Error bodies are RFC 9457 problems; only the stable `code`, the
 // field codes and Retry-After are used, never the server's free text.
 
@@ -130,7 +131,11 @@ export class IdentityApi {
 
   async secondFactor(body: { totp_code: string } | { recovery_code: string }): Promise<SignInStep> {
     const step = await this.request<SignInStep>("POST", "/api/v1/session/second_factor", body);
-    this.adopt(step.session);
+    // Both outcomes start a session and rotate the token: `done` returns it; `enrol_totp` (a
+    // recovery code, restricted session) returns none, so fetch it again (found by the real-browser
+    // harness, DEC-082 item 4).
+    if (step.session) this.adopt(step.session);
+    else this.rotated();
     return step;
   }
 
@@ -138,8 +143,10 @@ export class IdentityApi {
     return this.request("POST", "/api/v1/session/totp");
   }
 
-  confirmTotpEnrolment(totp_code: string): Promise<{ recovery_codes: string[] }> {
-    return this.request("POST", "/api/v1/session/totp/confirm", { totp_code });
+  async confirmTotpEnrolment(totp_code: string): Promise<{ recovery_codes: string[] }> {
+    const done = await this.request<{ recovery_codes: string[] }>("POST", "/api/v1/session/totp/confirm", { totp_code });
+    this.rotated(); // the session is rotated (a restricted one becomes authenticated) with its token
+    return done;
   }
 
   async currentSession(): Promise<Session | null> {

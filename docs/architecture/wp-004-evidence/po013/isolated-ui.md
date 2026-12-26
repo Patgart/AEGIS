@@ -58,3 +58,10 @@ the fidentity fixture), not by this interface.
 
 1. Whether the product route and transport are wired with WP-004 activation or a later package.
 2. A QR code for the TOTP URI needs a dependency (or a vetted in-repo encoder); not added.
+
+## Real-browser verification (DEC-082 item 4, DEV-100)
+
+The interface now runs end to end in a real browser against the `fidentity` fixture through a
+non-shipped harness (section 88 U); two defects it found are fixed (field codes in the draft's
+hyphenated form, CSRF refetch after a recovery code and after re-enrolment). See
+[po001/ui-harness.md](../po001/ui-harness.md).

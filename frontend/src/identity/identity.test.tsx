@@ -82,12 +82,44 @@ describe("identity API client", () => {
     ]);
   });
 
+  it("fetches a new CSRF token after a recovery-code step and after re-enrolment (both rotate it)", async () => {
+    const { api, calls } = fakeServer({
+      "GET /api/v1/auth/csrf": [
+        { status: 200, body: { csrf_token: "csrf-1" } },
+        { status: 200, body: { csrf_token: "csrf-1b" } },
+        { status: 200, body: { csrf_token: "csrf-r" } },
+        { status: 200, body: { csrf_token: "csrf-a" } },
+      ],
+      "POST /api/v1/session": [{ status: 200, body: { next: "second_factor", expires_at: "x" } }],
+      "POST /api/v1/session/second_factor": [{ status: 200, body: { next: "enrol_totp" } }],
+      "POST /api/v1/session/totp": [{ status: 200, body: { secret: "S", uri: "otpauth://totp/x" } }],
+      "POST /api/v1/session/totp/confirm": [{ status: 200, body: { recovery_codes: ["c"] } }],
+      "DELETE /api/v1/session": [{ status: 204 }],
+    });
+    await api.createSession("admin", "pw");
+    await api.secondFactor({ recovery_code: "r" });
+    await api.startTotpEnrolment();
+    await api.confirmTotpEnrolment("123456");
+    await api.signOut();
+    expect(calls.map((c) => `${c.method} ${c.path} ${c.headers["X-CSRFToken"] ?? "-"}`)).toEqual([
+      "GET /api/v1/auth/csrf -",
+      "POST /api/v1/session csrf-1",
+      "GET /api/v1/auth/csrf -",
+      "POST /api/v1/session/second_factor csrf-1b",
+      "GET /api/v1/auth/csrf -",
+      "POST /api/v1/session/totp csrf-r",
+      "POST /api/v1/session/totp/confirm csrf-r",
+      "GET /api/v1/auth/csrf -",
+      "DELETE /api/v1/session csrf-a",
+    ]);
+  });
+
   it("reads the stable code, field codes and Retry-After, never the free text", async () => {
     const { api } = fakeServer({
       ...CSRF,
       "POST /api/v1/session": [{ ...problem(429, "too-many-attempts"), headers: { "Retry-After": "120" } }],
       "POST /api/v1/setup/complete": [
-        problem(400, "validation-error", { errors: [{ pointer: "#/password", code: "password_too_common", detail: "x" }] }),
+        problem(400, "validation-error", { errors: [{ pointer: "#/password", code: "password-too-common", detail: "x" }] }),
       ],
     });
     const limited = await api.createSession("a", "b").catch((e: unknown) => e);
@@ -96,7 +128,7 @@ describe("identity API client", () => {
       .completeSetup({ username: "a", display_name: "A", password: "p", totp_code: "1" })
       .catch((e: unknown) => e);
     expect(invalid).toBeInstanceOf(ApiError);
-    expect((invalid as ApiError).fields).toEqual({ password: ["password_too_common"] });
+    expect((invalid as ApiError).fields).toEqual({ password: ["password-too-common"] });
     expect((invalid as ApiError).message).not.toContain("SERVER");
   });
 
@@ -250,7 +282,7 @@ describe("setup view", () => {
       "POST /api/v1/setup/complete": [
         problem(400, "validation-error", {
           errors: [
-            { pointer: "#/password", code: "password_too_common", detail: "x" },
+            { pointer: "#/password", code: "password-too-common", detail: "x" },
             { pointer: "#/totp_code", code: "totp-code-invalid", detail: "x" },
           ],
         }),
