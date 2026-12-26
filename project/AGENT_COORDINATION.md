@@ -311,7 +311,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-035 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-141 to F-143 closed. F-140 and F-152 High, F-153 Medium, F-154 Low. |
+| COORD-20261226-PO-035 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-141 to F-144 closed. PO-037 IPv6 regression. F-140 and F-152 High, F-153 Medium, F-154 Low. |
 | COORD-20261226-PO-034 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Audit draft and ADR-036 accepted in isolation. Integration plan next. |
 | COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
 | COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
@@ -322,6 +322,15 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-037 — CI results for the isolated streams
+
+PO → DEV · WP-004 to WP-007.
+
+- **WP-005 at db692b0:** [run 51965943680](https://github.com/Patgart/AEGIS/actions/runs/51965943680) is green with its PostgreSQL 18 steps. The condition of PO-031 is met.
+- **WP-006 at 5d04402:** [run 51966864081](https://github.com/Patgart/AEGIS/actions/runs/51966864081) failed only in `frontend checks`, in a WP-004 test that this stream does not touch. All its own steps passed, including the PostgreSQL 18 proof. The isolated acceptance of PO-034 stands. The next head must be green as a whole.
+- **F-155, Low, WP-004.** `frontend/src/identity/shell.test.tsx` reads the document title right after the heading appears, but an effect sets the title later. Wait for the title in the test. Include it in the revision 6 lock commit.
+- **WP-007 at ba7b4e5:** in [run 51967689837](https://github.com/Patgart/AEGIS/actions/runs/51967689837) all 27 administration tests passed on PostgreSQL 18, so F-144 is closed. The run failed in `test_f117_ipv6_destination_is_pinned_and_verified`, which is skipped on hosts without IPv6. The new embedded range `::/96` also covers `::1`, so the client now rejects the test's own authorisation. Judge `::1` and `::` as loopback and unspecified, not as an embedded IPv4 address. Stored ranges must still refuse both. Fix this together with PO-035.
 
 ### COORD-20261226-PO-036 — WP-004 accepted, revision 6 lock
 
