@@ -1042,13 +1042,19 @@ class Fixture:
             bad["services"]["app"]["environment"]["AEGIS_PROXY_PEERS"] = " ".join([peer, *others])
             self.write(project, bad)
             self.compose(project, "up", "-d", "--force-recreate", "--no-deps", "app", timeout=200)
-            time.sleep(8)
-            state = self.docker(
-                "inspect",
-                f"{project}-app-1",
-                "--format",
-                "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
-            ).stdout.strip()
+            # Wait for the refusal instead of a fixed pause (8 s was too short on a loaded runner,
+            # DEV-099 job 160370000919): the app must stop on its own within 90 s.
+            deadline = time.monotonic() + 90
+            while True:
+                time.sleep(2)
+                state = self.docker(
+                    "inspect",
+                    f"{project}-app-1",
+                    "--format",
+                    "{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}",
+                ).stdout.strip()
+                if not state.startswith("running") or time.monotonic() > deadline:
+                    break
             logs = (
                 self.compose(project, "logs", "app").stdout
                 + self.compose(project, "logs", "app").stderr
