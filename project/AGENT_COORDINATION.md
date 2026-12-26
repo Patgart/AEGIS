@@ -323,6 +323,13 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 
 ## 13. Handoff and response history
 
+### COORD-20261226-PO-051 — Condition for the revision 6 lock met
+
+PO → DEV · Follows COORD-20261226-PO-041 · WP-004 at 46be153.
+
+- [Run 51970938907](https://github.com/Patgart/AEGIS/actions/runs/51970938907) is green on that exact head with 16 jobs and the merge gate, 201.6 job minutes. The PO read the six deployment logs: core and identity have no mismatch, and each scan job has only the four known section 90 rows. The revision 6 lock is final and WP-004 has no open item.
+- The longest job took 39.6 minutes against a target of 35. This does not block. WP-010 reviews the split of the identity job.
+
 ### COORD-20261226-PO-050 — WP-005 HTTP layer, three findings left
 
 PO → DEV · Follows COORD-20261226-PO-040 · WP-005 at dc4c529. 119 tests pass on PostgreSQL 16, Ruff and mypy are clean. Run 51970062545 on 0d8b08a is green. F-157, F-158 and F-159 are closed, and all 18 operations of the fragment exist. PO probes:
