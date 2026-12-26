@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: E501 - the SQL body is a string literal, reviewed as SQL
-# WP-006 identity.0006 (DEC-096, PO-048, PO-053): the one audit action list, detail and actor_kind
-# columns, and the database guard of identity_securityevent. Additive: the check only widens, so the
-# previous release keeps writing. The model operations keep Django's state equal to the database.
+# WP-006 identity.0006 (DEC-096, DEC-098, PO-048, PO-053): the one audit action list, detail and
+# actor_kind columns, and the database guard of identity_securityevent. Additive: the check only widens,
+# so the previous release keeps writing. The model operations keep Django's state equal to the database.
 # Irreversible (PO-053 F-173): the guard and trigger have no reverse; restore uses the dump.
 
 from django.db import migrations, models
 
 AUDIT_SQL = r"""
+
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- WP-006 (identity.0006, DEC-096, PO-053): guard, grants, kind binding, detail keys, retention.
 -- The action check, the detail and actor_kind columns are Django operations in this migration, so
@@ -60,7 +61,7 @@ BEGIN
             WHEN k = 'host' THEN a IN ('enrolment-token-issued','enrolment-issue-refused',
                 'host-recovery-completed','host-recovery-aborted','keyring-reset-completed',
                 'keyring-reset-aborted','key-rotated','identity-availability-changed',
-                'identity-unavailable','administrator-repaired')
+                'identity-unavailable','administrator-repaired','repair-disposition-recorded')
             WHEN k = 'retention' THEN a = 'audit-retention-applied'
             WHEN k = 'worker' THEN a IN ('credential-job-summary','job-cancelled')
             WHEN k = 'scheduler' THEN a = 'schedule-changed'
@@ -71,7 +72,7 @@ BEGIN
                 'service-account-deactivated','token-issued','token-revoked','destination-added',
                 'destination-changed','destination-removed','destination-internal-authorised',
                 'credential-bound','credential-revoked','schedule-changed','audit-exported',
-                'job-cancelled','access-refused')
+                'job-cancelled','access-refused','credential-value-set')
             ELSE false END
         $$$f$, s);
 
@@ -98,6 +99,8 @@ BEGIN
             WHEN a = 'access-refused' THEN ARRAY['reason']
             WHEN a = 'audit-retention-applied' THEN ARRAY['deleted','pinned']
             WHEN a = 'audit-exported' THEN ARRAY['export_id','rows']
+            WHEN a = 'repair-disposition-recorded' THEN ARRAY['disposition']
+            WHEN a = 'credential-value-set' THEN ARRAY['credential','connector']
             ELSE ARRAY[]::text[] END
         $$$f$, s);
 
@@ -265,6 +268,8 @@ class Migration(migrations.Migration):
                     ("audit-exported", "Audit Exported"),
                     ("identity-availability-changed", "Identity Availability Changed"),
                     ("domain-group-created", "Domain Group Created"),
+                    ("repair-disposition-recorded", "Repair Disposition Recorded"),
+                    ("credential-value-set", "Credential Value Set"),
                 ],
                 max_length=64,
             ),
@@ -320,6 +325,8 @@ class Migration(migrations.Migration):
                             "audit-exported",
                             "identity-availability-changed",
                             "domain-group-created",
+                            "repair-disposition-recorded",
+                            "credential-value-set",
                         ),
                     )
                 ),

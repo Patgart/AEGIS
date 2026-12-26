@@ -85,6 +85,11 @@ accepted "access-refused with outcome refused accepted" "INSERT INTO aegis.ident
 refused "detail key not allowed for the action refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000c','role-changed','','success','',jsonb_build_object('password','x'));"
 accepted "domain-group-created by account accepted" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000d','domain-group-created','','success','',jsonb_build_object('group','g1'));"
 
+# DEC-098: repair disposition (host only) and credential value set (user, value never recorded)
+accepted "app repair-disposition-recorded by host (DEC-098)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'host','repair-disposition-recorded','','success','',jsonb_build_object('disposition','accepted'));"
+refused "app repair-disposition-recorded by account refused (host only)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'00000000-0000-4000-8000-00000000000e','repair-disposition-recorded','','success','');"
+accepted "credential-value-set by account (DEC-098)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000f','credential-value-set','','success','',jsonb_build_object('credential','c1','connector','k1'));"
+
 # Maintenance role and retention (F-110, F-112)
 refused "app retention refused (no EXECUTE)" "SELECT aegis.audit_apply_retention();"
 A -c "SET ROLE aegis_audit_maint; DELETE FROM aegis.identity_securityevent;" >/dev/null 2>&1 && bad "maint direct DELETE refused" || ok "maint direct DELETE refused"

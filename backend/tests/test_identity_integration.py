@@ -80,13 +80,14 @@ def test_product_manifest_names_exactly_the_shipped_identity_migrations() -> Non
     manifest = state.release_manifest()
     on_disk = state.artifact_migrations()
     assert sorted(on_disk) == manifest["migrations"]
-    assert len(manifest["migrations"]) == 20
-    assert manifest["migrations"][-6:-1] == [
+    assert len(manifest["migrations"]) == 21
+    assert manifest["migrations"][-7:-1] == [
         "identity.0001_initial",
         "identity.0002_sessions_mfa_admission",
         "identity.0003_host_recovery_events",
         "identity.0004_keyring_reset_events",
         "identity.0005_digest_session_store",
+        "identity.0006_audit_extend",
     ]
     assert manifest["expand_safe"] == manifest["migrations"]
     assert manifest["non_atomic"] == []

@@ -187,6 +187,8 @@ class EventAction(models.TextChoices):
     AUDIT_EXPORTED = "audit-exported"
     IDENTITY_AVAILABILITY_CHANGED = "identity-availability-changed"
     DOMAIN_GROUP_CREATED = "domain-group-created"
+    REPAIR_DISPOSITION_RECORDED = "repair-disposition-recorded"  # DEC-098, host only
+    CREDENTIAL_VALUE_SET = "credential-value-set"  # DEC-098, write-only value; never the value
 
 
 class EventOutcome(models.TextChoices):

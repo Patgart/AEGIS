@@ -37,6 +37,8 @@ class Action(enum.StrEnum):
     SESSION_SIGNED_OUT = "session-signed-out"
     ROLE_CREATED = "role-created"
     DOMAIN_GROUP_CREATED = "domain-group-created"
+    REPAIR_DISPOSITION_RECORDED = "repair-disposition-recorded"
+    CREDENTIAL_VALUE_SET = "credential-value-set"
     ROLE_CHANGED = "role-changed"
     BINDING_ADDED = "binding-added"
     BINDING_REMOVED = "binding-removed"
