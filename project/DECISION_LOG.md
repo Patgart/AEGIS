@@ -207,6 +207,15 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-099 — One API form and one permission catalogue (2026-12-26)
+
+- **Decision (PO, applies ADR-014 and the locked contract revision 6 to all v0.1 streams; amends DEC-094 D5):** every new operation follows the existing contract. Fields, paths and query parameters are snake_case. Collections answer `{data, page}` with signed cursors. Problems use `urn:aegis:problem:<code>` as type and `application/problem+json`. A missing session is 401 `unauthenticated`.
+- **Status codes:** malformed or unknown input is 400 with `errors[]`. A well-formed change that a rule refuses is 422 with its reason code. A version conflict is 412 `version-changed`, and a missing `If-Match` is 428. An unknown object and one outside the scope get the same 404. An object in the wrong state is 409.
+- **Permissions:** the WP-005 catalogue is the only source of names, written in `x-aegis-permission`. A stream that needs a new one asks the PO.
+- **Existing operations stay as they are.** A stream implements an operation of the locked contract as written and does not define a second one.
+- **Revision 7:** the PO merges the fragments of WP-005, WP-007 and WP-008 into one additive revision. Until then no fragment is served.
+- **Reason:** the interface and later clients need one form. Changing it after the first release would break clients and need a new API version.
+
 ### DEC-098 — A credential value belongs to one binding; two audit actions (2026-12-26)
 
 - **Decision (PO, amends DEC-097 and DEC-096):** a sealed credential value belongs to exactly one binding, not to a reference. The owner in the associated data is `<full reference>#<binding id>`. Revoking a binding deletes its value in the same transaction. A new binding starts without a value, even with the same reference, so the secret must be entered again.

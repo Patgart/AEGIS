@@ -311,10 +311,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e. Credential store accepted in isolation at 40ba6cb on a green run; F-179 Low, then migration and API drafts (PO-060). |
+| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration and credential store accepted in isolation at 40ba6cb, run green. Migration and API drafts next, names and form per F-180 and DEC-099 (PO-063). |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053: F-172 Medium, F-173 Low. Failed run explained and two actions added in PO-058. |
-| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner, entry point and drafts ready for the slot at 41dbc80. Remaining isolated work: health API proposal, diagnostic bundle, T-6 and T-7 (PO-061). |
-| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997, run green, F-175 closed (PO-062). Integration drafts next (PO-057), slot after WP-006. |
+| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner, entry point and drafts accepted in isolation at 41dbc80. PO-063: serve the locked job operations (F-182), names and form (F-180, DEC-099), schedules, T-6 and T-7. |
+| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997 for its security behaviour. API form to correct in the adapter, F-181 Medium (PO-063, DEC-099). Integration drafts (PO-057), slot after WP-006. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041, shared files released by PO-048.
@@ -322,6 +322,16 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-063 — One API form and one permission catalogue for all streams
+
+PO → DEV · WP-005 at a89b4b2, WP-007 at fed96e3, WP-008 at ce0df94. Correction by the PO: I accepted the WP-005 fragment and HTTP layer without comparing their form with ADR-014 and the locked contract revision 6. The security behaviour stays accepted. The form does not fit, and WP-007 and WP-008 were asked to copy it. DEC-099 sets the rule.
+
+- **F-180, Medium. Permission names.** The WP-005 catalogue is the only source. WP-008 uses `system.health.view`, `jobs.view` and `jobs.cancel`. WP-007 uses `integrations.manage` for `outbound.destinations.manage` and `credentials.manage` for `connector.credentials.manage`. The authority for internal ranges is an organisation-wide `integrations.manage` binding with a fresh second factor, not a name of its own.
+- **F-181, Medium. API form.** WP-005 answers in camelCase with `items` and `nextAfter`, uses `about:blank` as problem type, 401 `not-authenticated`, 422 for malformed input and 409 for a version conflict. The contract requires a different form for each of these. Correct it in the Django adapter and the fragment, with the existing helpers in `backend/src/aegis/api/` (`problems.py`, `pagination.py`, `query.py`). Reading them is allowed; changing them is not. The store and its tests need no change.
+- **F-182, Medium. Jobs.** `listJobs`, `getJob` and `cancelJob` are already in the locked contract, with other paths, a UUID as job ID, progress, an idempotency key and 202 for every accepted cancellation. The runner has a number as ID and none of these. Remove the job operations from the WP-008 fragment and make the runner able to serve the contract: a public UUID per job, progress, creation and update filters, and the idempotency record. Build and test it in isolation against the contract file.
+- **WP-008, rest of the proposal:** the bundle contract is accepted. Add a schedule list (name, interval, next due time, last outcome; no change operation in v0.1). `nullable` does not exist in OpenAPI 3.1. Build the isolated parts of T-6 and T-7 now: the certificate expiry check in `telemetry/`, tested with certificates made at run time, and the cap on log lines per second in the worker, tested with a flood. The Compose and Caddy parts wait for the slot.
+- **WP-007:** run 51980698312 is green, so the credential store is accepted in isolation at 40ba6cb (PO-060).
 
 ### COORD-20261226-PO-062 — Condition for WP-005 met, F-175 closed
 
