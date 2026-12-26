@@ -137,15 +137,19 @@ outcome `refused`. The two refusal names of this package therefore disappear at 
 
 | WP-007 name in this package | Action at integration (`identity_securityevent`) | Outcome | Write mode (WP-006, section 5) |
 |---|---|---|---|
-| `destination-added` | `destination-added` | `succeeded` | Same transaction as the change |
-| `destination-changed` | `destination-changed` | `succeeded` | Same transaction |
-| `destination-removed` | `destination-removed` | `succeeded` | Same transaction |
-| `destination-internal-authorised` | `destination-internal-authorised` | `succeeded` | Same transaction |
+| `destination-added` | `destination-added` | `success` | Same transaction as the change |
+| `destination-changed` | `destination-changed` | `success` | Same transaction |
+| `destination-removed` | `destination-removed` | `success` | Same transaction |
+| `destination-internal-authorised` | `destination-internal-authorised` | `success` | Same transaction |
 | `destination-refused` | the attempted action (`destination-added` or `destination-changed`) | `refused` | Best effort, own savepoint |
-| `credential-bound` | `credential-bound` | `succeeded` | Same transaction |
-| `credential-revoked` | `credential-revoked` | `succeeded` | Same transaction |
+| `credential-bound` | `credential-bound` | `success` | Same transaction |
+| `credential-revoked` | `credential-revoked` | `success` | Same transaction |
 | `credential-refused` | the attempted action (`credential-bound` or `credential-revoked`) | `refused` | Best effort, own savepoint |
-| `credential-job-summary` | `credential-job-summary` | `succeeded` | One per job and credential, with counts (D10) |
+| `credential-job-summary` | `credential-job-summary` | `success` | One per job and credential, with counts (D10) |
+
+Outcome words are `success`, `refused` and `failed`. `refused` is a request this package rejected
+or the database rejected on a constraint. `failed` is an unexpected error that is not a refusal; this
+package records none, and an unexpected error reaches the caller as a closed code only.
 
 The counts and references of an event go into a bounded `detail` column of `identity_securityevent`
 (no value, no secret, no free text). The separate `outbound_audit_event` table is not integrated; it
@@ -165,3 +169,39 @@ is the stand-in of section 3 and disappears with this package's integration.
 Integration order: after WP-006 has the action names in `identity_securityevent` (DEC-096), and after
 WP-005 supplies the real `Permissions` and `SecondFactor` ports. No product wiring, route, Compose or
 credential storage is part of this stream.
+
+## 3c. Scope of v0.1 and exact files (PO-049, COORD-20261226-PO-049)
+
+Two groups are separated here. The first can be integrated without the owner's decision on the egress
+proxy. The second waits for that decision, or for the first real connector.
+
+**Needed for v0.1, without the egress proxy (DEC-093 D1, D2, D3, D5 to D10):**
+
+- Destination administration and the policy read: `backend/outbound_admin/` (`service.py`, `rules.py`,
+  `ports.py`), its schema as one reversible migration, and the snapshot that a job turns into a `Policy`.
+- The client and the connector contract: `backend/outbound/` (`policy.py`, `client.py`, `health.py`,
+  `contract.py`, `conformance.py`, `synthetic.py`) with INT-001 0.1 for isolated connectors.
+- Connector health with the time of last success (`outbound_health`, NFR-019).
+- Credential binding metadata and revocation (references only; no value is stored by this package).
+- The conformance tests: `backend/outbound_tests/`, `backend/outbound_admin_tests/`.
+
+**Exact files for that group:**
+
+| Change | Exact file | Note |
+|---|---|---|
+| Migration | `backend/outbound_admin/schema.sql`, to become one reversible migration in the identity migration sequence after `backend/identity/migrations/0005_digest_session_store.py`; number and directory assigned by the owner of the sequence | Column grants, triggers, revision (PO-030, PO-035) |
+| Release manifest | `backend/src/aegis/release_manifest.json` | Lists the four WP-007 packages; no secret or endpoint in it |
+| Settings | `backend/src/aegis/settings.py` | The CA bundle path and the `Policy` limits (timeouts, redirects, body size); no host allowlist in settings (DEC-093 D3) |
+| aegisctl | `deploy/bundle/aegisctl` | Destination and binding administration commands only; they call `Admin`, never SQL |
+| Gate | `.github/workflows/ci.yml`, the WP-007 step in the `backend-postgres` job | Already present; the DSN is set |
+
+**Waits for the owner's decision (DEC-093 D4 and the first real connector):**
+
+- The egress proxy and any CONNECT service. D4 is not approved; only the comparison of options A to D
+  exists (`WP-007-decisions.md`). Without it, `Policy.proxy` stays `None`.
+- Network-level egress enforcement (Compose and Caddy). Out of scope here; it belongs to the
+  integration-slot holder with the owner's decision.
+- Any real provider, any stored credential value (the encrypted credential store on the WP-006 data
+  key library, `backend/audit/datakeys.py`, ADR-036), and any HTTP route that exposes administration.
+  The credential store is a separate isolated step, agreed with the WP-006 stream before code is written.
+
