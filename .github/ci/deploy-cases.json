@@ -2178,6 +2178,11 @@
      "contrast int1-a int1-spoof 1"
     ],
     [
+     "f9ec7228edf4779e",
+     "=0 ok",
+     "f105_running Pweb-app-1"
+    ],
+    [
      "fa5bdd9b8f577544",
      "=0 ok",
      "contrast relint2-a relint2-b 2"
@@ -6767,6 +6772,16 @@
      "row_gone R/deploy-work/home-identi Pidenti X"
     ],
     [
+     "03fcc156100905ec",
+     "=0 ok",
+     "same_value current release candidate candidate"
+    ],
+    [
+     "03fcc156100905ec",
+     "=0 ok",
+     "same_value current release candidate candidate"
+    ],
+    [
      "041a013b73ab1f26",
      "=0 ok",
      "idc life probe --jar admin-s3 --expect 200 --n 4"
@@ -6817,6 +6832,11 @@
      "iwc sign-in --jar w-h"
     ],
     [
+     "069b9f2c9fdfe8df",
+     "=0 ok",
+     "docker run --rm --network none -v R/deploy-work/scratch:/work anchore/syft@H docker-archive:/work/u-"
+    ],
+    [
      "069de6679ad7386e",
      "=0 ok",
      "app_edge_env Pidenti"
@@ -6840,6 +6860,11 @@
      "07c763cfe0f7a476",
      "=0 ok",
      "readyz_reason 8462"
+    ],
+    [
+     "0820afb369bfc204",
+     "=0 ok",
+     "find T -mindepth 1 -delete"
     ],
     [
      "0820afb369bfc204",
@@ -6877,6 +6902,11 @@
      "expect_in_log stale or foreign"
     ],
     [
+     "0a73a65327a5b59e",
+     "=0 ok",
+     "docker save -o R/deploy-work/scratch/u-candidate.tar H"
+    ],
+    [
      "0aff78143708557c",
      "=0 ok",
      "ivc sign-in --jar v-s1"
@@ -6910,6 +6940,11 @@
      "0dbacec3ab22184f",
      "=0 ok",
      "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json db foreign"
+    ],
+    [
+     "0dd21f1d6aa7b34d",
+     "=0 ok",
+     "applied_20 R/deploy-work/home-identg Pidentg"
     ],
     [
      "0f51d54ebf1fb60b",
@@ -7127,6 +7162,16 @@
      "idc spoof spoof --user nobody-spoof"
     ],
     [
+     "1dce6f9ee54a3536",
+     "=0 ok",
+     "no_project_containers Pidentf"
+    ],
+    [
+     "1dce6f9ee54a3536",
+     "=0 ok",
+     "no_project_containers Pidentf"
+    ],
+    [
      "1e4df00b00be9a91",
      "=0 ok",
      "izc setup-single"
@@ -7152,6 +7197,11 @@
      "bash -c for i in $(seq 30); do pgrep -u 'aegis-browser' >/dev/null || { echo \"no process of aegis-br"
     ],
     [
+     "210a4018cc52f2d5",
+     "=0 ok",
+     "bash -c for i in $(seq 30); do pgrep -u 'aegis-browser' >/dev/null || { echo \"no process of aegis-br"
+    ],
+    [
      "21836f19ace0f3a2",
      "=0 ok",
      "status_at 8460 /api/v1/session/totp/confirm POST 404"
@@ -7162,9 +7212,34 @@
      "same_value writer neither stopped nor restarted (identity-link) X TS running X TS running"
     ],
     [
+     "22c0908b819cc08b",
+     "=0 ok",
+     "cg identity init"
+    ],
+    [
+     "23d089bd33d414df",
+     "=0 ok",
+     "cf identity init"
+    ],
+    [
+     "23d089bd33d414df",
+     "=5 ok",
+     "cf identity init"
+    ],
+    [
+     "25bcaecf3cd1003e",
+     "=0 ok",
+     "cf release-add R/deploy-work/releases/candidate"
+    ],
+    [
      "2618c84ca94630db",
      "=0 ok",
      "same_value a changed record (image) changes nothing retained dir 0 0 0o700 3 -"
+    ],
+    [
+     "278dc34f250a1bed",
+     "=137 ok",
+     "cff kill:ring-init-staged identity init"
     ],
     [
      "279b60bf971efa3e",
@@ -7227,6 +7302,11 @@
      "idc_start Pidenti life Pidenti_ingress R/deploy-work/scratch/identity-state"
     ],
     [
+     "2bdfc908acd433fa",
+     "=0 ok",
+     "fdc life probe --jar admin-s1-signed-out --expect 401 --n 6"
+    ],
+    [
      "2bf3f6da61a7b568",
      "=0 ok",
      "iwc probe --jar w-d --expect 401 --n 2"
@@ -7267,6 +7347,16 @@
      "y_paused sessions-before-check y_unbind_recovery recover"
     ],
     [
+     "2d1d26b1c2889213",
+     "=0 ok",
+     "timeout 900 docker run --rm -v R/deploy-work/scratch:/work anchore/grype@H sbom:/work/u-candidate.cd"
+    ],
+    [
+     "2d4eb10c3e78f576",
+     "=0 ok",
+     "idc_start Pidentf tok Pidentf_ingress R/deploy-work/scratch/identity-state-fresh"
+    ],
+    [
      "2e250cb57df0f176",
      "=0 ok",
      "ivc sign-in --jar v-s3"
@@ -7275,6 +7365,11 @@
      "2e2ae258f8ceb99e",
      "=0 ok",
      "z_host_recover"
+    ],
+    [
+     "2f25291e6d5b72c3",
+     "=0 ok",
+     "fdc life lifecycle"
     ],
     [
      "2f31c8708f47f1d7",
@@ -7290,6 +7385,11 @@
      "2ff1fca1315d66cc",
      "=0 ok",
      "not_serving"
+    ],
+    [
+     "30dbe903f08a6084",
+     "=0 ok",
+     "sha256sum R/deploy-logs/u-candidate.cdx.json R/deploy-logs/u-candidate.grype.json"
     ],
     [
      "312ef014271f4b08",
@@ -7332,9 +7432,19 @@
      "u_token T/setup-token"
     ],
     [
+     "339e5fd03b1c65ad",
+     "=5 ok",
+     "cf start"
+    ],
+    [
      "33c5e41512dcafd8",
      "=5 ok",
      "ci identity source-policy --set "
+    ],
+    [
+     "33e979683f820046",
+     "=0 ok",
+     "public_identity_keys 8468 available"
     ],
     [
      "342fd27af6fca25d",
@@ -7492,6 +7602,11 @@
      "cy release-add R/deploy-work/releases/fidentity"
     ],
     [
+     "3e923fdf9b27a8ac",
+     "=0 ok",
+     "enrol_open DF"
+    ],
+    [
      "3eb2d0b2c663edc5",
      "=0 ok",
      "cw update fidlegacy"
@@ -7537,6 +7652,11 @@
      "docker run -d --name Pidentr-operator-proxy --network host --user 101:101 --read-only --cap-drop ALL"
     ],
     [
+     "4070bbb9472d175f",
+     "=0 ok",
+     "bash -c ls 'R/deploy-work/home-identf/releases'"
+    ],
+    [
      "40a05d8e8e80efda",
      "=0 ok",
      "test ! -e R/deploy-work/scratch/u-token-after"
@@ -7567,6 +7687,11 @@
      "irc 127.0.0.2 source --expect allowed --user nobody-relay-a --jar admin-recovered"
     ],
     [
+     "45e907eb67289692",
+     "=0 ok",
+     "f_token R/deploy-work/scratch/identity-state-fresh/setup-token"
+    ],
+    [
      "45ef362de52ea14a",
      "=0 ok",
      "cu init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
@@ -7585,6 +7710,16 @@
      "476279caf253fb7c",
      "=0 ok",
      "DR -f R/deploy-work/scratch/identity-source-relay.yaml up -d --no-deps --force-recreate --wait app"
+    ],
+    [
+     "47746b2092712fdb",
+     "=3 ok",
+     "f_token R/deploy-work/scratch/f-token-after"
+    ],
+    [
+     "4779bd344daf1ddf",
+     "=0 ok",
+     "docker rm -f Pidentf-idc-life Pidentf-idc-rv Pidentf-idc-rc Pidentf-idc-tok"
     ],
     [
      "479f8276a6c66c81",
@@ -7615,6 +7750,11 @@
      "48483fa14d76bf38",
      "=0 ok",
      "peer_counter Pidenti"
+    ],
+    [
+     "4861b64da723df0b",
+     "=0 ok",
+     "rmdir T"
     ],
     [
      "4861b64da723df0b",
@@ -7702,6 +7842,11 @@
      "same_value custody, evidence and state unchanged (identity-owner) retained dir 0 0 0o700 3 -"
     ],
     [
+     "4aa7226833053100",
+     "=0 ok",
+     "python3 -c import json,sys;d=json.load(open(sys.argv[1]));db=d['descriptor']['db'];print(len(d['matc"
+    ],
+    [
      "4aaa4bbd56268f38",
      "=0 ok",
      "expect_in_log REFUSED: the key ring paired with this backup is not intact \\(unexpected entry 'extra'"
@@ -7720,6 +7865,11 @@
      "4b375ddef9a57c92",
      "=0 ok",
      "cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
+    ],
+    [
+     "4c1142b03681c12a",
+     "=0 ok",
+     "idc_start Pidentf rv Pidentf_ingress R/deploy-work/scratch/identity-state-fresh"
     ],
     [
      "4c70b86b4f9a9416",
@@ -7765,6 +7915,11 @@
      "4d34bbd4d4b84625",
      "!0 ok",
      "test -e R/deploy-work/home-identz/identity/store/keyring"
+    ],
+    [
+     "4d53e453d70ca821",
+     "=0 ok",
+     "cf init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
      "4d86a0166292a98e",
@@ -7832,6 +7987,11 @@
      "same_value current release 0.1.0.dev0 0.1.0.dev0"
     ],
     [
+     "4f5267ac0391c4f3",
+     "=1 ok",
+     "bash -c python3 'R/deploy/security/check-scan.py' 'R/deploy-work/scratch/u-candidate.grype.json' 'R/"
+    ],
+    [
      "4f6b42e838589232",
      "=0 ok",
      "net_rm R/deploy-work/home-identu"
@@ -7850,6 +8010,11 @@
      "505ccc0633f9fb28",
      "=0 ok",
      "expect_in_log sessions invalidated: registry=0, pending=0, digest=0, legacy=0"
+    ],
+    [
+     "50d24470d4fb8f9f",
+     "=0 ok",
+     "python3 - R/deploy-work/scratch/u-candidate.gate.txt"
     ],
     [
      "520ed97ad3a48c2c",
@@ -7900,6 +8065,11 @@
      "56621b88d2fc740d",
      "=0 ok",
      "w_not_serving Pidentx 8464"
+    ],
+    [
+     "571a599f3211f48b",
+     "=0 ok",
+     "fdc life setup-refusals"
     ],
     [
      "5870af2680a332b4",
@@ -8067,6 +8237,11 @@
      "expect_in_log identity custody: "
     ],
     [
+     "604281f3391c37ba",
+     "=0 ok",
+     "docker inspect Pidentf-app-1 --format candidate app: {{index .Config.Labels \"org.aegis.candidate\"}} "
+    ],
+    [
      "6176b52731cb2576",
      "=0 ok",
      "uid_exclusive"
@@ -8100,6 +8275,11 @@
      "6223d5fa520a5e3d",
      "=0 ok",
      "expect_in_log source policy: none"
+    ],
+    [
+     "62df64f0688f8354",
+     "=0 ok",
+     "test ! -e R/deploy-work/scratch/f-token-after"
     ],
     [
      "630301e8e4de4d63",
@@ -8282,6 +8462,16 @@
      "same_value identity state before / after the unavailable matrix with an existing session cookie X X"
     ],
     [
+     "6cf7439f9ad701ab",
+     "=0 ok",
+     "docker run --rm --network none -v R/deploy-work/scratch:/work anchore/syft@H docker-archive:/work/u-"
+    ],
+    [
+     "6d5d6757ce395d6d",
+     "=0 ok",
+     "gbrowser setup"
+    ],
+    [
      "6d7bb766a29b2d1c",
      "=0 ok",
      "y_evidence_same"
@@ -8352,6 +8542,11 @@
      "ci init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
     ],
     [
+     "718ce49f2afbc421",
+     "=137 ok",
+     "cff kill:install-migrated install candidate"
+    ],
+    [
      "71d31db70252bd6f",
      "=0 ok",
      "cw install 0.1.0.dev0"
@@ -8370,6 +8565,11 @@
      "73d081d6042de3df",
      "=0 ok",
      "idc_start Pidentw w Pidentw_ingress R/deploy-work/scratch/identity-state-installer"
+    ],
+    [
+     "74a51c528e89963d",
+     "=0 ok",
+     "fdc tok token-check --token-file setup-token-replaced --expect superseded"
     ],
     [
      "75141eae70e70c3a",
@@ -8490,6 +8690,16 @@
      "7a38eea2e198515b",
      "=0 ok",
      "expect_in_log outcome: key ring reset; accounts to re-enrol: 1; sessions revoked: [0-9]+"
+    ],
+    [
+     "7a48de2c4f80da7c",
+     "=0 ok",
+     "test ! -e R/deploy-work/home-identf/state/current.json"
+    ],
+    [
+     "7a48de2c4f80da7c",
+     "=0 ok",
+     "test ! -e R/deploy-work/home-identf/state/current.json"
     ],
     [
      "7b373ea29a9cc5f3",
@@ -8617,6 +8827,11 @@
      "expect_in_log outcome: key ring reset; accounts to re-enrol: 1; sessions revoked: [1-9]"
     ],
     [
+     "80976f12fe49e44e",
+     "=0 ok",
+     "idc_start Pidentf rc Pidentf_ingress R/deploy-work/scratch/identity-state-fresh"
+    ],
+    [
      "81656f53fc9e0f8e",
      "=0 ok",
      "idbrowser find T -mindepth 1 -delete"
@@ -8702,6 +8917,11 @@
      "irc 127.0.0.5 source --expect denied --user nobody-relay-b --jar admin-recovered"
     ],
     [
+     "879ad2e964cf6e5c",
+     "=0 ok",
+     "DF --profile jobs down -v --remove-orphans"
+    ],
+    [
      "87a50825f46b464a",
      "=0 ok",
      "idc_start Pidenty y Pidenty_ingress R/deploy-work/scratch/identity-state-refusal"
@@ -8735,6 +8955,11 @@
      "8908b735988047e1",
      "=0 ok",
      "cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
+    ],
+    [
+     "896f82524936a07e",
+     "=0 ok",
+     "public_identity_keys 8469 available"
     ],
     [
      "897ed33122f872c8",
@@ -8805,6 +9030,11 @@
      "8bbed162a0b2ca3b",
      "=0 ok",
      "ivc sign-in --jar v-s2"
+    ],
+    [
+     "8c1a915aecbae0e8",
+     "=0 ok",
+     "cf status"
     ],
     [
      "8c3a5016f03ee235",
@@ -8887,6 +9117,11 @@
      "iwc sign-in --jar w-f"
     ],
     [
+     "900bdf7781c55833",
+     "=0 ok",
+     "status_at 8468 /api/v1/session GET 401"
+    ],
+    [
      "902a548eef16a211",
      "=3 ok",
      "u_token R/deploy-work/scratch/u-token-after"
@@ -8957,6 +9192,11 @@
      "cz update fidnext"
     ],
     [
+     "94f5f36eb1c06269",
+     "=0 ok",
+     "f105_running Pidentu-app-1"
+    ],
+    [
      "955b471c0276343f",
      "=0 ok",
      "hold_lock"
@@ -8972,9 +9212,19 @@
      "z_unparent identity-owner"
     ],
     [
+     "965c1a7ab51f9fc1",
+     "=0 ok",
+     "canary_scan R/deploy-work/home-identf Pidentf R/deploy-work/scratch/identity-state-fresh"
+    ],
+    [
      "970b8b2d7aa2c00b",
      "=0 ok",
      "id_issue DW R/deploy-work/scratch/identity-state-installer"
+    ],
+    [
+     "9761b00c62bc9ea1",
+     "=0 ok",
+     "fdc life after-setup"
     ],
     [
      "97ddf7d3e0fa8ff5",
@@ -9022,6 +9272,11 @@
      "readyz_reason 9461"
     ],
     [
+     "9b118ebbdbbddf86",
+     "=0 ok",
+     "ipsql R/deploy-work/home-identf Pidentf select 'accounts=' || count(*) from aegis.identity_account"
+    ],
+    [
      "9b909a5acbc7afcd",
      "=0 ok",
      "w_admission_day"
@@ -9030,6 +9285,11 @@
      "9bd670966606b098",
      "=0 ok",
      "w_step_is R/deploy-work/home-identy recovery-refused refused databases: 1"
+    ],
+    [
+     "9be1796a3c128391",
+     "=0 ok",
+     "idc_start Pidentf life Pidentf_ingress R/deploy-work/scratch/identity-state-fresh"
     ],
     [
      "9ccb93282f5add4c",
@@ -9182,6 +9442,16 @@
      "idc life probe --jar admin-s3 --expect 401 --n 2"
     ],
     [
+     "a1e82bcafbcfcf2f",
+     "=0 ok",
+     "cg release-add R/deploy-work/releases/candidate"
+    ],
+    [
+     "a2110f2e37e9b075",
+     "=0 ok",
+     "DG --profile jobs down -v --remove-orphans"
+    ],
+    [
      "a349e45a73545ec3",
      "=0 ok",
      "irc 127.0.0.2 unavailable --jar admin-recovered --keep-session"
@@ -9250,6 +9520,11 @@
      "a726c47391a205f7",
      "=0 ok",
      "w_step_is R/deploy-work/home-identw migrating"
+    ],
+    [
+     "a85a163e98a90846",
+     "=0 ok",
+     "one_account R/deploy-work/home-identf Pidentf"
     ],
     [
      "a8855a0d851a4767",
@@ -9392,9 +9667,19 @@
      "ident_set R/deploy-work/home-identr AEGIS_RELAY_TRUSTED_CIDRS -"
     ],
     [
+     "adaedecec78e2873",
+     "=0 ok",
+     "net_rm R/deploy-work/home-identg"
+    ],
+    [
      "adb40cf923487cc1",
      "=0 ok",
      "id_issue DR R/deploy-work/scratch/identity-state-relay"
+    ],
+    [
+     "ae7ca9cfe2bf8364",
+     "=0 ok",
+     "gbrowser sign-in"
     ],
     [
      "aed8d658cea85a73",
@@ -9405,6 +9690,11 @@
      "af1843deac592e32",
      "=0 ok",
      "z_json_set R/deploy-work/home-identz/state/identity-custody.json installation X"
+    ],
+    [
+     "afb0cd11d6acaf59",
+     "=0 ok",
+     "g_token T/setup-token"
     ],
     [
      "b0e1f2a58575917e",
@@ -9467,6 +9757,11 @@
      "cw release-add R/deploy-work/releases/fidbroken"
     ],
     [
+     "b33b72f851e100cb",
+     "=0 ok",
+     "ipsql R/deploy-work/home-identf Pidentf select 'enrolment=' || state || ' completed-events=' || (sel"
+    ],
+    [
      "b33cf8f24cc4d5a1",
      "=0 ok",
      "status_at 8460 /api/v1/session GET 401"
@@ -9527,6 +9822,21 @@
      "cu recover"
     ],
     [
+     "b6acd5283a67ad1f",
+     "=0 ok",
+     "applied_20 R/deploy-work/home-identf Pidentf"
+    ],
+    [
+     "b6b518de408510be",
+     "=0 ok",
+     "canary_scan R/deploy-work/home-identg Pidentg R/deploy-work/scratch/identity-state-fresh-ui"
+    ],
+    [
+     "b7308c830b3f4d02",
+     "=0 ok",
+     "docker save -o R/deploy-work/scratch/u-base.tar python:3.14-slim-trixie@H"
+    ],
+    [
      "b79af78dcf552901",
      "=0 ok",
      "cw release-add R/deploy-work/releases/fidentity"
@@ -9535,6 +9845,11 @@
      "b7aa163e0176afa5",
      "=3 ok",
      "cz update fidbroken"
+    ],
+    [
+     "b8124c9711a2a32e",
+     "=5 ok",
+     "cg install candidate"
     ],
     [
      "b93893fa2b7550b1",
@@ -9585,6 +9900,11 @@
      "bcc977f4ddb489c8",
      "=137 ok",
      "czf kill:ring-init-staged identity init"
+    ],
+    [
+     "bd2e04f92d8d36d7",
+     "=0 ok",
+     "net_rm R/deploy-work/home-identf"
     ],
     [
      "bd34b14b2391a44c",
@@ -9752,6 +10072,11 @@
      "w_step_is R/deploy-work/home-identx recovery-refused refused databases: 2"
     ],
     [
+     "cb6ca6d4f4ee353b",
+     "=0 ok",
+     "status_at 8468 /api/v1/jobs GET 404"
+    ],
+    [
      "cba977e8f8e14a6f",
      "=5 ok",
      "cz identity keyring-reset"
@@ -9762,14 +10087,29 @@
      "cwf kill:sessions-invalidated recover"
     ],
     [
+     "cc2baa25f9d88f2a",
+     "=5 ok",
+     "cf identity setup-token"
+    ],
+    [
      "cc66f2f1a31e11ce",
      "=0 ok",
      "idc_start Pidenti srcb Pidenti_ingress R/deploy-work/scratch/identity-state"
     ],
     [
+     "cc7ef49527edad0d",
+     "=0 ok",
+     "cg init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers R/deploy-work/s"
+    ],
+    [
      "cca4f74021597593",
      "=0 ok",
      "expect_in_log session invalidation required \\(transition\\)"
+    ],
+    [
+     "ccc09940f011a4e8",
+     "=0 ok",
+     "g_token T/setup-token-replaced"
     ],
     [
      "ccd13d66148651bb",
@@ -9825,6 +10165,11 @@
      "d1b4a644e6a7e55e",
      "=0 ok",
      "idc_start Pidentz z Pidentz_ingress R/deploy-work/scratch/identity-state-custody"
+    ],
+    [
+     "d1d1d27a4915806b",
+     "=0 ok",
+     "fdc life preauth --expect-setup open"
     ],
     [
      "d215827b5a3a6f90",
@@ -9977,6 +10322,11 @@
      "expect_in_log needs the identity key ring, which is not usable \\('[0-9a-f]{16}\\.key': has another ha"
     ],
     [
+     "dbc9a1b426ea2a8f",
+     "=0 ok",
+     "fdc rc setup-race"
+    ],
+    [
      "dc4d977dd789fef1",
      "!0 ok",
      "grep -q AEGIS_ADMIN_SOURCE_CIDRS R/deploy-work/home-identi/config/aegis.env"
@@ -10057,9 +10407,19 @@
      "cu identity source-policy --clear"
     ],
     [
+     "e635e9aed4040d52",
+     "=0 ok",
+     "docker image inspect H --format id={{.Id}} platform={{.Os}}/{{.Architecture}} candidate={{index .Con"
+    ],
+    [
      "e64bc472998f5355",
      "=0 ok",
      "iwc setup-single"
+    ],
+    [
+     "e7fccf0fd5fe1b00",
+     "=0 ok",
+     "docker pull -q python:3.14-slim-trixie@H"
     ],
     [
      "e851c5346cef4565",
@@ -10252,6 +10612,11 @@
      "z_json_set R/deploy-work/home-identz/state/identity-maintenance.json image foreign"
     ],
     [
+     "ef3793cd04a20fa2",
+     "=137 ok",
+     "cgf kill:install-selected install candidate"
+    ],
+    [
      "ef39bdbd6d22a36c",
      "=0 ok",
      "cu identity init"
@@ -10265,6 +10630,11 @@
      "ef508182a207c881",
      "=0 ok",
      "public_identity_keys 9461 available"
+    ],
+    [
+     "ef6a5ece92ee8cfe",
+     "=0 ok",
+     "app_dml_only R/deploy-work/home-identf Pidentf"
     ],
     [
      "f0027a23522b3e22",
@@ -10295,6 +10665,21 @@
      "f14b280169628340",
      "=0 ok",
      "cw update fidnext"
+    ],
+    [
+     "f1872fc3e5877b04",
+     "=0 ok",
+     "cf install candidate"
+    ],
+    [
+     "f1872fc3e5877b04",
+     "=5 ok",
+     "cf install candidate"
+    ],
+    [
+     "f1872fc3e5877b04",
+     "=5 ok",
+     "cf install candidate"
     ],
     [
      "f26529934472f08d",
@@ -10365,6 +10750,16 @@
      "f9111dce4d29355b",
      "=0 ok",
      "expect_in_log sessions not invalidated: [A-Za-z]+; nothing was changed, retry"
+    ],
+    [
+     "f9265fcc1d0b5a5e",
+     "=0 ok",
+     "cg start"
+    ],
+    [
+     "faceed6e79df3e07",
+     "=0 ok",
+     "fdc rv setup-contexts --n 16"
     ],
     [
      "faf13cc9ea094abd",
@@ -10452,6 +10847,11 @@
      "store_rows registry=1 pending=0 digest=1 legacy=0"
     ],
     [
+     "fe8fc91737e6a4b1",
+     "=0 ok",
+     "cf identity keyring-check"
+    ],
+    [
      "fed10491ab417962",
      "=0 ok",
      "w_step_is R/deploy-work/home-identy none"
@@ -10470,6 +10870,11 @@
      "ff96ef281bce651e",
      "=0 ok",
      "ipsql R/deploy-work/home-identi Pidenti select state || ' token_version=' || token_version || ' dige"
+    ],
+    [
+     "ffb48b7395958849",
+     "=0 ok",
+     "f_token R/deploy-work/scratch/identity-state-fresh/setup-token-replaced"
     ]
    ],
    "results": [
@@ -10490,6 +10895,8 @@
     "[denied] 7/7 identity interface browser checks passed",
     "[recovery] 17/17 identity interface browser checks passed",
     "[setup] 32/32 identity interface browser checks passed",
+    "[setup] 32/32 identity interface browser checks passed",
+    "[sign-in] 18/18 identity interface browser checks passed",
     "[sign-in] 18/18 identity interface browser checks passed",
     "[throttle] 6/6 identity interface browser checks passed"
    ]
@@ -11499,6 +11906,11 @@
      "python3 R/deploy/security/check-scan.py R/deploy-work/scratch/app-image.grype.json R/deploy-work/scr"
     ],
     [
+     "6b5e8221e85bcddc",
+     "=0 ok",
+     "bash -c docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint python 'aegis-app-"
+    ],
+    [
      "6c35ed371a092fca",
      "=0 ok",
      "sha256sum R/deploy-logs/app-image.cdx.json R/deploy-logs/app-image.grype.json"
@@ -11572,11 +11984,6 @@
      "8b0bf28abfff0c5d",
      "=0 ok",
      "docker save -o R/deploy-work/scratch/image-proxy.tar docker.io/library/caddy:2@H"
-    ],
-    [
-     "8ba857b67a592441",
-     "=0 ok",
-     "python3 R/deploy/tests/finding-map.py R/deploy/security/vulnerability-dispositions.json PLAT CVE-202"
     ],
     [
      "8e3f808ee8d7fa1d",
@@ -11847,6 +12254,11 @@
      "fb1e58933b837cf2",
      "=0 ok",
      "cat R/deploy-logs/app-image.syft.txt"
+    ],
+    [
+     "fc4b41a5dd02d4ee",
+     "=0 ok",
+     "python3 R/deploy/tests/finding-map.py R/deploy/security/vulnerability-dispositions.json PLAT CVE-202"
     ]
    ],
    "results": []
