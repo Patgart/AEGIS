@@ -430,21 +430,25 @@ def edit_custom_role(
     role_id: uuid.UUID,
     permissions: list[str],
     audit: AuditSink | None = None,
+    expected_version: int | None = None,
 ) -> None:
     """R12: added permissions need the editor's organisation authority; every existing binding
-    of the role is revalidated in the same transaction. Any failure changes nothing."""
+    of the role is revalidated in the same transaction. Any failure changes nothing.
+    ``expected_version`` is the precondition of the API (If-Match): a different version refuses."""
     audit = audit or DraftAuditSink()
     refusal: str | None = None
     with conn.transaction(), conn.cursor() as cur:
         _lock_binding_set(cur)
         refusal = _editor_refusal(cur, editor)
         if refusal is None:
-            cur.execute("SELECT builtin_key FROM authz.role WHERE id = %s", (role_id,))
+            cur.execute("SELECT builtin_key, version FROM authz.role WHERE id = %s", (role_id,))
             row = cur.fetchone()
             if row is None:
                 refusal = "unknown-role"
             elif row[0] is not None:
                 refusal = "builtin-immutable"
+            elif expected_version is not None and row[1] != expected_version:
+                refusal = "version-changed"
         new = set(permissions)
         if refusal is None:
             cur.execute(
@@ -796,6 +800,98 @@ def revoke_token(conn: Any, *, editor: uuid.UUID, token: str) -> None:
                 actor=str(editor),
                 subject="",
                 detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
+
+
+def list_tokens(
+    conn: Any, *, editor: uuid.UUID, service_account: uuid.UUID, audit: AuditSink | None = None
+) -> list[dict[str, Any]]:
+    """F-139: a token's ID, prefix, creation, expiry and state (active, revoked or expired). Never
+    the value or the digest. Needs organisation service_accounts.manage; the read is audited."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    rows: list[dict[str, Any]] = []
+    with conn.transaction(), conn.cursor() as cur:
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
+            refusal = "permission-denied"
+        if refusal is None:
+            cur.execute(
+                "SELECT id, prefix, created_at, expires_at, revoked_at, expires_at <= now()"
+                " FROM authz.service_account_token WHERE service_account_id = %s"
+                " ORDER BY created_at, id",
+                (service_account,),
+            )
+            for tid, prefix, created, expires, revoked, expired in cur.fetchall():
+                state = "revoked" if revoked is not None else ("expired" if expired else "active")
+                rows.append(
+                    {
+                        "id": tid,
+                        "prefix": prefix,
+                        "created_at": created,
+                        "expires_at": expires,
+                        "state": state,
+                    }
+                )
+            audit.write(
+                cur,
+                action="service_account.tokens.listed",
+                actor=str(editor),
+                subject=str(service_account),
+                detail=f"{len(rows)} tokens",
+            )
+        else:
+            audit.write(
+                cur,
+                action="service_account.tokens.refused",
+                actor=str(editor),
+                subject=str(service_account),
+                detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
+    return rows
+
+
+def revoke_token_by_id(
+    conn: Any, *, editor: uuid.UUID, token_id: uuid.UUID, audit: AuditSink | None = None
+) -> None:
+    """F-139: revoke by ID, for an administrator who no longer has the value. Same authority as
+    revocation by value; takes effect at the next request. A revoked token stays revoked."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
+            refusal = "permission-denied"
+        sa = None
+        if refusal is None:
+            cur.execute(
+                "UPDATE authz.service_account_token SET revoked_at = now()"
+                " WHERE id = %s AND revoked_at IS NULL RETURNING service_account_id, prefix",
+                (token_id,),
+            )
+            sa = cur.fetchone()
+            if sa is None:
+                refusal = "unknown-token"
+        if refusal is None and sa is not None:
+            audit.write(
+                cur,
+                action="service_account.token.revoked",
+                actor=str(editor),
+                subject=str(sa[0]),
+                detail=f"by-id {sa[1]}",
+            )
+        else:
+            audit.write(
+                cur,
+                action="service_account.token.refused",
+                actor=str(editor),
+                subject=str(token_id),
+                detail=refusal or "refused",
             )
     if refusal is not None:
         _refuse(refusal)

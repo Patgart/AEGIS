@@ -882,3 +882,100 @@ def test_application_role_cannot_insert_a_builtin_role_key(app: Any) -> None:
             "INSERT INTO authz.role (id, name, builtin_key) VALUES"
             " (gen_random_uuid(), 'forged', 'platform_administrator')"
         )
+
+
+# --- PO-028: F-139, revocation and listing by token ID --------------------------------------
+
+
+def test_lost_token_value_is_revoked_by_id_from_the_list(conn: Any, app: Any, mig: Any) -> None:
+    """F-139: the administrator no longer has the value; the list shows the ID, and revocation
+    by ID ends the token at the next request. The value is never listed."""
+    admin = _admin(conn)
+    sa = store.create_service_account(app, editor=admin, name="svc", expires_at=in_future(300))
+    token = store.issue_token(app, editor=admin, service_account=sa, expires_at=in_future(30))
+    listed = store.list_tokens(app, editor=admin, service_account=sa)
+    assert len(listed) == 1 and listed[0]["state"] == "active"
+    assert listed[0]["prefix"] == token[:12]
+    assert token not in repr(listed)
+    store.revoke_token_by_id(app, editor=admin, token_id=listed[0]["id"])
+    assert store.authenticate_token(app, token) is None
+    assert store.list_tokens(app, editor=admin, service_account=sa)[0]["state"] == "revoked"
+
+
+def test_listing_and_revoking_by_id_need_the_manage_permission(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    admin = _admin(conn)
+    sa = store.create_service_account(app, editor=admin, name="svc", expires_at=in_future(300))
+    store.issue_token(app, editor=admin, service_account=sa, expires_at=in_future(30))
+    nobody = new_user(conn, "nobody")
+    assert (
+        _refusal(store.list_tokens, app, editor=nobody, service_account=sa) == "permission-denied"
+    )
+    assert _refusal(store.revoke_token_by_id, app, editor=nobody, token_id=uuid.uuid4()) == (
+        "permission-denied"
+    )
+
+
+def test_unknown_token_id_is_refused(conn: Any, app: Any, mig: Any) -> None:
+    admin = _admin(conn)
+    assert _refusal(store.revoke_token_by_id, app, editor=admin, token_id=uuid.uuid4()) == (
+        "unknown-token"
+    )
+
+
+def test_a_service_account_cannot_list_or_revoke_tokens(conn: Any, app: Any, mig: Any) -> None:
+    """No administrative change with a service-account token: the editor must be an active user."""
+    admin = _admin(conn)
+    sa = store.create_service_account(app, editor=admin, name="svc", expires_at=in_future(300))
+    other = store.create_service_account(app, editor=admin, name="other", expires_at=in_future(300))
+    store.issue_token(app, editor=admin, service_account=other, expires_at=in_future(30))
+    assert _refusal(store.list_tokens, app, editor=sa, service_account=other) == "editor-inactive"
+    token_id = conn.execute("SELECT id FROM authz.service_account_token LIMIT 1").fetchone()[0]
+    assert (
+        _refusal(store.revoke_token_by_id, app, editor=sa, token_id=token_id) == "editor-inactive"
+    )
+
+
+def test_role_edit_with_a_stale_version_is_refused(conn: Any, app: Any, mig: Any) -> None:
+    """The API's If-Match precondition: a role changed since it was read is refused."""
+    admin = _admin(conn)
+    role = store.create_custom_role(
+        app, editor=admin, name="versioned", permissions=["reports.view"]
+    )
+    store.edit_custom_role(
+        app, editor=admin, role_id=role, permissions=["reports.view"], expected_version=1
+    )
+    assert (
+        _refusal(
+            store.edit_custom_role,
+            app,
+            editor=admin,
+            role_id=role,
+            permissions=["reports.view"],
+            expected_version=1,
+        )
+        == "version-changed"
+    )
+
+
+def test_one_active_organisation_binding_per_account_and_role(
+    conn: Any, app: Any, mig: Any
+) -> None:
+    """PO-028 upgrade: the first administrator is bound exactly once, whatever is repeated."""
+    admin = _admin(conn)
+    target = new_user(conn, "first-admin")
+    store.grant_binding(
+        app,
+        editor=admin,
+        kind="user",
+        principal=target,
+        role_id=store.builtin_role_id(store.ADMIN_ROLE),
+        groups=None,
+    )
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        conn.execute(
+            "INSERT INTO authz.binding (id, principal_kind, principal_id, role_id,"
+            " scope_kind) VALUES (gen_random_uuid(), 'user', %s, %s, 'organisation')",
+            (target, store.builtin_role_id(store.ADMIN_ROLE)),
+        )

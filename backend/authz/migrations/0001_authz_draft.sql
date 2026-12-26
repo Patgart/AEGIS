@@ -285,3 +285,9 @@ $$;
 CREATE TRIGGER role_builtin_key_installer_only
 BEFORE INSERT OR UPDATE ON authz.role
 FOR EACH ROW EXECUTE FUNCTION authz.refuse_builtin_key_change();
+
+-- PO-028 (upgrade): one active organisation administrator binding per account and role. The
+-- installation's first administrator is bound at most once, even if the upgrade is repeated.
+CREATE UNIQUE INDEX binding_one_active_organisation_grant
+ON authz.binding (principal_kind, principal_id, role_id)
+WHERE revoked_at IS NULL AND scope_kind = 'organisation';

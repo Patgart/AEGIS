@@ -1,64 +1,107 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# DRAFT fragment for WP-005 administration (COORD-20261226-PO-024). Not part of the contract:
-# backend/contracts/ stays unchanged until the PO approves. Every operation below is a planned
-# endpoint; none is implemented. Each refusal reason is the store's reason class (no personal
-# data). Each operation names its permission, its audit event and the matrix rows it covers.
+# DRAFT fragment 0.2.0 for WP-005 administration (COORD-20261226-PO-028). Not part of the contract:
+# backend/contracts/ stays unchanged until the PO approves. No operation below is implemented.
+#
+# Conventions (apply to every operation unless it says otherwise):
+#   - Errors use the product Problem schema with `code` (DEC-094 D5). Declared: 401 not
+#     authenticated, 403 refused, 404 not-found (same answer for an identifier outside the editor's
+#     scope and for an unknown one), 409 version-changed, 422 refused change.
+#   - Session callers send the CSRF token on every unsafe method (POST, PUT, DELETE): 403 csrf-failed.
+#   - Administrative changes need a second factor no older than 15 minutes: 403 second-factor-stale.
+#   - A service-account bearer token never reaches an administrative change: 403
+#     service-account-not-permitted (the store also refuses it as editor-inactive).
+#   - Reads need the permission named in x-permission; an out-of-scope object is 404, not 403.
+#   - Roles and groups cannot be deleted in this release. Bindings are revoked, never deleted.
 openapi: 3.1.0
 info:
   title: AEGIS WP-005 administration (draft fragment)
-  version: 0.1.0-draft
-  description: >-
-    Roles, bindings, domain-group membership, service accounts and tokens. Authentication is the
-    WP-004 session or a service-account bearer token (aegis_sa_ prefix). Refusals: 401 not
-    authenticated, 403 permission-denied, 404 not-found (out of scope or missing), 409 for a
-    concurrent change, 422 for a refused change (reason in the problem body).
+  version: 0.2.0-draft
 servers:
   - url: /api/v1
 paths:
   /admin/roles:
+    get:
+      operationId: listRoles
+      summary: List roles (built-in and custom)
+      x-permission: roles.manage (organisation scope)
+      x-audit: none (reads of configuration are metered)
+      x-matrix: [ROLE-01]
+      responses:
+        '200': {description: roles, content: {application/json: {schema: {$ref: '#/components/schemas/RoleList'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
     post:
       operationId: createCustomRole
-      summary: Create a custom role (R12)
-      x-permission: "roles.manage (organisation scope)"
-      x-authority: "editor holds each permission at organisation scope"
-      x-refusals: [permission-denied, no-authority, unknown-permission, duplicate-role-name, editor-inactive]
-      x-audit: "authz.role.created | authz.role.refused"
-      x-matrix: [ROLE-01, VAL-07, VAL-08]
+      summary: Create a custom role (R12); at least one permission
+      x-permission: roles.manage (organisation scope); each permission at organisation scope
+      x-refusals: [permission-denied, no-authority, unknown-permission, duplicate-role-name, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: authz.role.created | authz.role.refused
+      x-matrix: [VAL-07, VAL-08]
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/RoleWrite'}
+            schema: {$ref: '#/components/schemas/RoleCreate'}
       responses:
         '201': {description: created, content: {application/json: {schema: {$ref: '#/components/schemas/Role'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/roles/{roleId}:
+    get:
+      operationId: getRole
+      summary: Read one role and its version
+      x-permission: roles.manage (organisation scope); out of scope or unknown is 404
+      x-matrix: [ROLE-01]
+      parameters: [{$ref: '#/components/parameters/RoleId'}]
+      responses:
+        '200': {description: role, content: {application/json: {schema: {$ref: '#/components/schemas/Role'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
     put:
       operationId: editCustomRole
-      summary: Replace a custom role's permissions (R12, atomic revalidation)
-      x-permission: "roles.manage (organisation scope); additions need the permission at organisation scope"
-      x-authority: "narrowing needs roles.manage only; additions need organisation authority for each added permission"
-      x-refusals: [permission-denied, no-authority, builtin-immutable, unknown-role, unknown-permission, global-needs-organisation, service-account-permission, editor-inactive]
-      x-audit: "authz.role.changed | authz.role.refused"
+      summary: Replace a custom role's permissions (R12, atomic revalidation); may be empty
+      description: Send If-Match with the version read by getRole. A different version is 409 version-changed; a missing If-Match is 428.
+      x-permission: roles.manage (organisation scope); additions need the permission at organisation scope; narrowing needs roles.manage only
+      x-refusals: [permission-denied, no-authority, builtin-immutable, version-changed, unknown-role, unknown-permission, global-needs-organisation, service-account-not-permitted, editor-inactive, csrf-failed, second-factor-stale]
+      x-audit: authz.role.changed | authz.role.refused
       x-matrix: [CHG-01, CHG-02, CHG-03, VAL-06, VAL-13, VAL-14, VAL-15, VAL-16, VAL-17, VAL-18]
-      parameters: [{$ref: '#/components/parameters/RoleId'}]
+      parameters:
+        - {$ref: '#/components/parameters/RoleId'}
+        - {$ref: '#/components/parameters/IfMatch'}
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/RoleWrite'}
+            schema: {$ref: '#/components/schemas/RoleReplace'}
       responses:
         '200': {description: changed, content: {application/json: {schema: {$ref: '#/components/schemas/Role'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Concurrent'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/bindings:
+    get:
+      operationId: listBindings
+      summary: List bindings of one principal (principalId query required)
+      x-permission: roles.manage (organisation scope)
+      x-matrix: [CHG-05]
+      parameters:
+        - {name: principalId, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: bindings, content: {application/json: {schema: {$ref: '#/components/schemas/BindingList'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
     post:
       operationId: grantBinding
       summary: Bind a role to a user or a service account (organisation or group scope)
-      x-permission: "each permission of the role, at the scope granted (editor authority, R11)"
-      x-refusals: [empty-group-set, duplicate-group, unknown-group, unknown-principal, unknown-role, empty-role, global-needs-organisation, service-account-permission, no-authority, editor-inactive]
-      x-audit: "authz.binding.added | authz.binding.refused"
-      x-matrix: [CHG-04, CHG-05, DENY-04, DENY-05, VAL-01, VAL-02, VAL-03, VAL-04, VAL-05, VAL-12, VAL-19, VAL-20, VAL-21, VAL-22, VAL-26, VAL-27, VAL-28]
+      x-permission: each permission of the role, at the scope granted (R11)
+      x-refusals: [empty-group-set, duplicate-group, unknown-group, unknown-principal, unknown-role, empty-role, global-needs-organisation, service-account-permission, no-authority, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: authz.binding.added | authz.binding.refused
+      x-matrix: [CHG-04, DENY-04, DENY-05, VAL-01, VAL-02, VAL-03, VAL-04, VAL-05, VAL-12, VAL-19, VAL-20, VAL-21, VAL-22, VAL-26, VAL-27, VAL-28]
       requestBody:
         required: true
         content:
@@ -66,82 +109,146 @@ paths:
             schema: {$ref: '#/components/schemas/BindingWrite'}
       responses:
         '201': {description: bound, content: {application/json: {schema: {$ref: '#/components/schemas/Binding'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/bindings/{bindingId}:
     delete:
       operationId: revokeBinding
-      summary: "Revoke a binding (H7: the last usable administrator stays)"
-      x-permission: "each permission of the revoked role at the binding's scope"
-      x-refusals: [no-authority, unknown-binding, last-administrator, editor-inactive]
-      x-audit: "authz.binding.removed | authz.binding.refused"
+      summary: "Revoke a binding (H7: the last usable administrator stays; revocation is final)"
+      x-permission: each permission of the revoked role at the binding's scope
+      x-refusals: [no-authority, unknown-binding, last-administrator, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: authz.binding.removed | authz.binding.refused
       x-matrix: [CHG-06, CHG-07, VAL-20, VAL-21]
       parameters: [{$ref: '#/components/parameters/BindingId'}]
       responses:
         '204': {description: revoked}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Refused'}
+  /admin/domain-groups:
+    get:
+      operationId: listDomainGroups
+      summary: List groups the editor can see
+      x-permission: domains.view within the group; organisation scope lists all
+      x-matrix: [VAL-24]
+      responses:
+        '200': {description: groups, content: {application/json: {schema: {$ref: '#/components/schemas/GroupList'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+    post:
+      operationId: createDomainGroup
+      summary: Create a group (organisation scope only)
+      x-permission: domains.manage (organisation scope); a group-scoped manager is refused (VAL-25)
+      x-refusals: [permission-denied, duplicate-group-name, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: authz.group.created | authz.group.refused
+      x-matrix: [VAL-24, VAL-25]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GroupCreate'}
+      responses:
+        '201': {description: created, content: {application/json: {schema: {$ref: '#/components/schemas/Group'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/domain-groups/{groupId}/members/{domainId}:
     put:
       operationId: addDomainToGroup
       summary: Add a domain to a group (F-127 rule)
-      x-permission: "domains.manage at the group, and organisation scope when no group holds the domain, otherwise authority over at least one holding group"
-      x-refusals: [unknown-group, no-authority, no-authority-over-holder, editor-inactive]
-      x-audit: "authz.membership.changed | authz.membership.refused"
-      x-matrix: [VAL-09, VAL-10, VAL-11, VAL-23, VAL-24, VAL-25]
+      x-permission: domains.manage at the group; for a domain some group already holds, authority over at least one holding group; for an ungrouped domain, organisation scope
+      x-refusals: [unknown-group, no-authority, no-authority-over-holder, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: authz.membership.changed | authz.membership.refused
+      x-matrix: [VAL-09, VAL-10, VAL-11, VAL-23]
       parameters:
         - {$ref: '#/components/parameters/GroupId'}
         - {$ref: '#/components/parameters/DomainId'}
       responses:
         '204': {description: added}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/Refused'}
     delete:
       operationId: removeDomainFromGroup
-      summary: Remove a domain from a group (authority over that group)
-      x-permission: "domains.manage at the group"
-      x-refusals: [unknown-group, no-authority, editor-inactive]
-      x-audit: "authz.membership.changed | authz.membership.refused"
+      summary: Remove a domain from a group
+      x-permission: domains.manage at the group
+      x-refusals: [unknown-group, no-authority, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: authz.membership.changed | authz.membership.refused
       x-matrix: [CHG-08]
       parameters:
         - {$ref: '#/components/parameters/GroupId'}
         - {$ref: '#/components/parameters/DomainId'}
       responses:
         '204': {description: removed}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/service-accounts:
+    get:
+      operationId: listServiceAccounts
+      summary: List service accounts (no secrets)
+      x-permission: service_accounts.manage (organisation scope)
+      x-matrix: [ADM-005]
+      responses:
+        '200': {description: accounts, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceAccountList'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
     post:
       operationId: createServiceAccount
       summary: Create a service account (lifetime at most 365 days)
-      x-permission: "service_accounts.manage (organisation scope)"
-      x-refusals: [permission-denied, lifetime-out-of-range, editor-inactive]
-      x-audit: "service_account.created | service_account.refused"
-      x-matrix: [VAL-40, ADM-005]
+      x-permission: service_accounts.manage (organisation scope)
+      x-refusals: [permission-denied, lifetime-out-of-range, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: service_account.created | service_account.refused
+      x-matrix: [ADM-005]
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/ServiceAccountWrite'}
       responses:
-        '201': {description: created}
+        '201': {description: created, content: {application/json: {schema: {$ref: '#/components/schemas/ServiceAccount'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/service-accounts/{serviceAccountId}:
     delete:
       operationId: deactivateServiceAccount
       summary: Deactivate a service account (final; its tokens stop at the next request)
-      x-permission: "service_accounts.manage (organisation scope)"
-      x-refusals: [permission-denied, unknown-service-account, editor-inactive]
-      x-audit: "service_account.deactivated | service_account.refused"
+      x-permission: service_accounts.manage (organisation scope)
+      x-refusals: [permission-denied, unknown-service-account, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: service_account.deactivated | service_account.refused
       x-matrix: [AUTH-06, VAL-37]
       parameters: [{$ref: '#/components/parameters/ServiceAccountId'}]
       responses:
         '204': {description: deactivated}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/service-accounts/{serviceAccountId}/tokens:
+    get:
+      operationId: listTokens
+      summary: "List a service account's tokens: ID, prefix, creation, expiry, state. Never the value."
+      x-permission: service_accounts.manage (organisation scope)
+      x-audit: service_account.tokens.listed | service_account.tokens.refused
+      x-matrix: [ADM-005]
+      parameters: [{$ref: '#/components/parameters/ServiceAccountId'}]
+      responses:
+        '200': {description: tokens, content: {application/json: {schema: {$ref: '#/components/schemas/TokenList'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
     post:
       operationId: issueToken
       summary: Issue a token (plaintext returned once; only a digest is stored)
-      x-permission: "service_accounts.manage (organisation scope) and every permission of every binding of the account, held by the editor (R14)"
-      x-refusals: [permission-denied, editor-lacks-authority, lifetime-out-of-range, lifetime-exceeds-account, unknown-service-account, editor-inactive]
-      x-audit: "service_account.token.issued | service_account.token.refused (prefix only)"
-      x-matrix: [VAL-32, VAL-33, VAL-34, VAL-35, VAL-36, VAL-37, VAL-38, VAL-39, ADM-005]
+      x-permission: service_accounts.manage (organisation scope) and every permission of every binding of the account, held by the editor (R14)
+      x-refusals: [permission-denied, editor-lacks-authority, lifetime-out-of-range, lifetime-exceeds-account, unknown-service-account, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: service_account.token.issued | service_account.token.refused (prefix only)
+      x-matrix: [VAL-32, VAL-33, VAL-34, VAL-35, VAL-36, VAL-37, VAL-38, VAL-39]
       parameters: [{$ref: '#/components/parameters/ServiceAccountId'}]
       requestBody:
         required: true
@@ -150,18 +257,36 @@ paths:
             schema: {$ref: '#/components/schemas/TokenWrite'}
       responses:
         '201':
-          description: issued; response carries Cache-Control no-store
+          description: issued; Cache-Control no-store
           content:
             application/json:
               schema: {$ref: '#/components/schemas/IssuedToken'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/Refused'}
+  /admin/tokens/{tokenId}:
+    delete:
+      operationId: revokeTokenById
+      summary: "Revoke a token by its ID (F-139: for an administrator who no longer has the value)"
+      x-permission: service_accounts.manage (organisation scope)
+      x-refusals: [permission-denied, unknown-token, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: service_account.token.revoked | service_account.token.refused (prefix only)
+      x-matrix: [AUTH-04, AUTH-07]
+      parameters: [{$ref: '#/components/parameters/TokenId'}]
+      responses:
+        '204': {description: revoked}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/Refused'}
   /admin/tokens/revoke:
     post:
-      operationId: revokeToken
+      operationId: revokeTokenByValue
       summary: Revoke a token by its value (takes effect at the next request)
-      x-permission: "service_accounts.manage (organisation scope)"
-      x-refusals: [permission-denied, unknown-token, editor-inactive]
-      x-audit: "service_account.token.revoked | service_account.token.refused (prefix only)"
+      x-permission: service_accounts.manage (organisation scope)
+      x-refusals: [permission-denied, unknown-token, editor-inactive, csrf-failed, second-factor-stale, service-account-not-permitted]
+      x-audit: service_account.token.revoked | service_account.token.refused (prefix only)
       x-matrix: [AUTH-04, AUTH-07]
       requestBody:
         required: true
@@ -170,6 +295,8 @@ paths:
             schema: {$ref: '#/components/schemas/TokenRevoke'}
       responses:
         '204': {description: revoked}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
         '422': {$ref: '#/components/responses/Refused'}
 components:
   parameters:
@@ -178,39 +305,62 @@ components:
     GroupId: {name: groupId, in: path, required: true, schema: {type: string, format: uuid}}
     DomainId: {name: domainId, in: path, required: true, schema: {type: string, format: uuid}}
     ServiceAccountId: {name: serviceAccountId, in: path, required: true, schema: {type: string, format: uuid}}
+    TokenId: {name: tokenId, in: path, required: true, schema: {type: string, format: uuid}}
+    IfMatch: {name: If-Match, in: header, required: true, description: "the role version read by getRole, as a quoted integer", schema: {type: string}}
   responses:
+    Unauthenticated:
+      description: not authenticated (no session, inactive or restricted principal, revoked, expired or unknown token)
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
     Refused:
-      description: refused; nothing changed; the reason is a class, never personal or secret data
+      description: refused; nothing changed; `code` is a refusal class, never personal or secret data
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: not found, out of scope or unknown alike (no existence signal)
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
     Concurrent:
-      description: the binding set changed under the caller; retry after re-reading
+      description: version-changed; re-read with getRole and retry
       content:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
   schemas:
     Problem:
+      description: the product Problem schema (aegis-api-v1) with `code`
       type: object
-      required: [type, title, status, reason]
+      required: [type, title, status, code]
       properties:
         type: {type: string}
         title: {type: string}
         status: {type: integer}
-        reason: {type: string}
-    RoleWrite:
+        code: {type: string}
+    RoleCreate:
       type: object
       required: [name, permissions]
       properties:
         name: {type: string, minLength: 1, maxLength: 80}
         permissions: {type: array, minItems: 1, items: {type: string}}
+    RoleReplace:
+      type: object
+      required: [permissions]
+      properties:
+        permissions: {type: array, minItems: 0, description: an empty list is accepted (VAL-17), items: {type: string}}
     Role:
       type: object
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
+        builtin: {type: boolean}
         permissions: {type: array, items: {type: string}}
         version: {type: integer}
+    RoleList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Role'}}
     BindingWrite:
       type: object
       required: [principalKind, principalId, roleId]
@@ -220,7 +370,7 @@ components:
         roleId: {type: string, format: uuid}
         groupIds:
           type: array
-          description: omitted for organisation scope; an empty list is refused (empty-group-set)
+          description: omitted for organisation scope; an empty list is refused (empty-group-set); a repeated group is refused (duplicate-group)
           items: {type: string, format: uuid}
     Binding:
       type: object
@@ -230,12 +380,43 @@ components:
         principalId: {type: string, format: uuid}
         roleId: {type: string, format: uuid}
         scope: {type: string, enum: [organisation, groups]}
+        revoked: {type: boolean}
+    BindingList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Binding'}}
+    GroupCreate:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+    Group:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        domainCount: {type: integer}
+    GroupList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/Group'}}
     ServiceAccountWrite:
       type: object
       required: [name, expiresAt]
       properties:
         name: {type: string}
         expiresAt: {type: string, format: date-time}
+    ServiceAccount:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        expiresAt: {type: string, format: date-time}
+        active: {type: boolean}
+    ServiceAccountList:
+      type: object
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ServiceAccount'}}
     TokenWrite:
       type: object
       required: [expiresAt]
@@ -246,11 +427,26 @@ components:
           description: between 1 and 365 days from now, and not after the account's expiry
     IssuedToken:
       type: object
-      required: [token, prefix, expiresAt]
+      required: [id, token, prefix, expiresAt]
       properties:
+        id: {type: string, format: uuid}
         token: {type: string, description: shown once; aegis_sa_ prefix}
         prefix: {type: string}
         expiresAt: {type: string, format: date-time}
+    TokenList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            description: never the value or the digest
+            properties:
+              id: {type: string, format: uuid}
+              prefix: {type: string}
+              createdAt: {type: string, format: date-time}
+              expiresAt: {type: string, format: date-time}
+              state: {type: string, enum: [active, revoked, expired]}
     TokenRevoke:
       type: object
       required: [token]
