@@ -59,6 +59,35 @@ role (a `SET LOCAL ROLE` check in the style of `role_check.py`).
   (this is the proof WP-009 needs). If a service is still running after the grace period it is
   killed; its job then returns through the reconciler.
 
+### 3a. Start-up check and start path (PO-059)
+
+- `aegis-worker` starts only through the Django management command `serve_worker` (draft:
+  `docs/architecture/wp-008-drafts/serve_worker.py`), beside `serve_check`. The command runs
+  `aegis.ops.readiness.not_ready_reasons` in configured Django before any job is claimed: an open
+  update, a pending migration, a migration mismatch, or a database that is down each refuse the
+  start with the reason, and the process exits with status 1.
+- The database address comes from the product settings and the password from
+  `/run/secrets/db_app_password`. The draft passes the DSN to the loop through the environment; at
+  integration it should call the loop directly, so the password does not sit in the environment.
+- Integration tests, in configured Django (not in the isolated `jobs` package): an open update
+  refuses, a pending migration refuses, a stopped database refuses, and a clean state starts and
+  processes a queued job.
+
+### 3b. Stop and start around maintenance (PO-059)
+
+- Before an update, a restore or a recovery, `aegisctl` stops `aegis-worker` (SIGTERM, then the grace
+  period) and waits for exit. It then checks quiescence: no `running` row has a live lease. Only
+  then does it continue.
+- The open update marker keeps the worker down if `aegisctl` is interrupted. The restart policy
+  (`restart: unless-stopped`) brings the worker back, but the start-up check refuses while the update
+  is open, so the worker idles in a restart loop and claims no job, until the update closes or
+  `aegisctl recover` resolves the marker.
+- When the update, restore or recovery completes, `aegisctl` starts `aegis-worker` again, after the
+  check passes. Rows left `running` by a worker killed in maintenance are returned by the new
+  worker's reconciler once their leases end (section 4).
+- If `aegisctl` is interrupted before it stops the worker, no marker is open yet and the worker keeps
+  running. The update journal then decides the next step, as for the web service.
+
 ## 4. Upgrade and restore through aegisctl
 
 - Upgrade uses the existing `aegisctl` update path, which is serialized and writes a journal before

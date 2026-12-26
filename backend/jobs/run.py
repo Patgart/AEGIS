@@ -12,6 +12,8 @@ exits with status 2.
 
 Environment: AEGIS_JOBS_DSN names the database for the `aegis_app` role.
 Handlers come from `--handlers module:attribute`, a mapping of kind to handler, set by the product.
+The start-up check is a Python callable passed by the product's management command (PO-059), since
+it needs configured Django; the standalone entry point runs without one.
 """
 
 from __future__ import annotations
@@ -112,12 +114,6 @@ def loop(
         step.close()
 
 
-def _load_check(spec: str) -> Callable[[], list[str]]:
-    module_name, _, attribute = spec.partition(":")
-    check: Callable[[], list[str]] = getattr(importlib.import_module(module_name), attribute)
-    return check
-
-
 def _load_handlers(spec: str | None) -> dict[str, Handler]:
     if not spec:
         return {}  # the isolated runner registers none; the product passes its mapping
@@ -126,14 +122,17 @@ def _load_handlers(spec: str | None) -> dict[str, Handler]:
     return dict(handlers)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    startup_check: Callable[[], list[str]] | None = None,
+) -> int:
+    """Run the entry point. The product's management command passes its start-up check (PO-059):
+    the same rules as the web service (ADR-033), evaluated in configured Django."""
     parser = argparse.ArgumentParser(prog="python -m jobs.run")
     parser.add_argument("--grace", type=float, default=30.0, help="seconds to finish after a stop")
     parser.add_argument("--health-file", type=Path, default=None)
     parser.add_argument("--handlers", default=None, help="module:attribute of the kind mapping")
-    parser.add_argument(
-        "--startup-check", default=None, help="module:attribute returning a list of refusal reasons"
-    )
     parser.add_argument("--lease", type=int, default=30)
     parser.add_argument("--queue-bound", type=int, default=1000)
     args = parser.parse_args(argv)
@@ -142,8 +141,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         log.error("AEGIS_JOBS_DSN is not set")
         return 1
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    if args.startup_check:  # the web service's check, the same rules (ADR-033, PO-055)
-        reasons = _load_check(args.startup_check)()
+    if startup_check is not None:
+        reasons = startup_check()
         if reasons:
             log.error("refusing to run: %s", "; ".join(reasons))
             return 1

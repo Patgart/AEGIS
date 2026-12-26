@@ -4,7 +4,7 @@
 -- creates the objects and must fail if they already exist. The grants are explicit: the default
 -- privileges of aegis_migrator would give aegis_app all four rights, so they are revoked first and
 -- then granted per table. There is no reverse: the migration is irreversible (drops would lose jobs).
-SET search_path TO aegis;
+SET LOCAL search_path TO aegis;  -- session-local: the migration transaction ends with it (PO-059)
 -- SPDX-License-Identifier: AGPL-3.0-only
 
 CREATE TABLE jobs (

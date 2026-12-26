@@ -56,8 +56,13 @@ def test_the_entry_point_refuses_to_run_when_the_start_up_check_refuses(
     """PO-055: the worker has the web service's start-up check: an open update or pending migration
     stops it before any work."""
     monkeypatch.setenv("AEGIS_JOBS_DSN", "host=127.0.0.1 port=1")
-    monkeypatch.setattr(run, "_load_check", lambda spec: lambda: ["pending migrations: ['0001']"])
-    assert run.main(["--startup-check", "x:y", "--health-file", str(tmp_path / "h")]) == 1
+    assert (
+        run.main(
+            ["--health-file", str(tmp_path / "h")],
+            startup_check=lambda: ["pending migrations: ['0001']"],
+        )
+        == 1
+    )
     assert not (tmp_path / "h").exists()
 
 

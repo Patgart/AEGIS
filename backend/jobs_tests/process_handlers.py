@@ -34,8 +34,3 @@ HANDLERS: dict[str, Any] = {
     "slow": _slow,
     "stuck": _stuck,
 }
-
-
-def no_refusals() -> list[str]:
-    """A start-up check that finds nothing to refuse (the process-level proof uses it)."""
-    return []

@@ -78,7 +78,8 @@ def test_the_migration_grants_exactly_the_runner_rights_and_the_runner_works(
     dsn_db, mig, app = product_db
     with psycopg.connect(dsn_db, autocommit=True) as conn:
         conn.execute(f"SET ROLE {mig}")
-        conn.execute(MIGRATION_SQL.read_text())
+        with conn.transaction():  # as Django runs a migration: SET LOCAL lasts this transaction
+            conn.execute(MIGRATION_SQL.read_text())
         conn.execute("RESET ROLE")
         assert _rights(conn, app, "jobs") == {"SELECT", "INSERT", "UPDATE", "DELETE"}
         assert _rights(conn, app, "job_results") == {"SELECT", "INSERT", "DELETE"}
