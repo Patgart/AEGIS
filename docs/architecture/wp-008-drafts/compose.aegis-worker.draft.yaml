@@ -1,0 +1,32 @@
+# DRAFT service fragment for deploy/bundle/compose.yaml (WP-008 PO-047, PO-044). NOT merged: the
+# file is shared with WP-002/WP-004 and is changed only at the slot. Merge under the existing
+# `*hardening` and `*app-env` anchors, as the `app` service does.
+#
+# One service runs the worker and the scheduler (PO-044). The process exits with status 2 when a
+# stop does not finish inside the grace period, so the stop_grace_period must be longer than
+# --grace by a margin.
+  aegis-worker:
+    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+    pull_policy: never
+    <<: *hardening
+    restart: unless-stopped
+    stop_grace_period: 40s          # --grace 30 plus a margin for the exit
+    command: ["python", "-m", "jobs.run", "--grace", "30", "--health-file", "/tmp/aegis-worker/health", "--handlers", "${AEGIS_JOBS_HANDLERS:?set by the product}", "--lease", "60", "--queue-bound", "1000"]
+    environment:
+      <<: *app-env
+      AEGIS_DB_USER: aegis_app
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password
+      # The DSN is assembled at start from the values above; the password is read from the file,
+      # never placed in the environment (integration decides the exact helper).
+    secrets: [db_app_password]
+    tmpfs: [/tmp]
+    networks: [backend]              # internal database network only; no edge, no published port
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      # The loop touches the health file on every pass and checkpoint; a file older than 60 s is a
+      # stuck loop. Limits are set at integration (memory and CPU are not chosen here).
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/aegis-worker/health') < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
