@@ -76,7 +76,9 @@ async function totp(which) {
   for (;;) {
     const now = stepNow();
     const last = state[lastKey];
-    const step = last == null ? now - 1 : Math.max(now - 1, last + 1);
+    // Near the end of a step start from the current one (the server accepts its own step -1 to +1).
+    const low = (Date.now() % 30000) < 25000 ? now - 1 : now;
+    const step = last == null ? low : Math.max(low, last + 1);
     if (step <= now + 1) { state[lastKey] = step; saveState(); return hotp(state[which], step); }
     await new Promise((r) => setTimeout(r, 30000 - (Date.now() % 30000) + 200));
   }
