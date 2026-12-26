@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T15:23:16Z |
+| Last updated (UTC) | 2026-12-26T15:25:33Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-004 |
@@ -18,7 +18,7 @@
 | WP-004 | DEV-103 in progress on PR #9. Section 87 passed on both platforms at fbcc174 (run 51954310338); F-107 and F-108 close with the DEV-103 review. Exact-head run on e1e1458 is running. | DEV submits the exact head |
 | WP-005 | Core, integration plan and API fragment accepted in isolation at db692b0, PO-031. F-145 Low, then isolated HTTP semantics. | DEV |
 | WP-006 | Audit draft and ADR-036 accepted in isolation at 5d04402, PO-034. Integration plan next. | DEV |
-| WP-007 | Isolated client accepted. Destination administration at 8343bd0 needs changes, PO-030: F-140 and F-141 High. | DEV |
+| WP-007 | Isolated client accepted. Destination administration at ba7b4e5 needs changes, PO-035: F-140 and F-152 High. | DEV |
 | WP-008 | Telemetry and job runner accepted in isolation at b572e31, PO-033. F-151 Low, then the integration plan. | DEV |
 
 Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067. Drafts #7 and #8 await integration review. No human decision is pending. The owner decided the background job runner on 26 December (DEC-090).

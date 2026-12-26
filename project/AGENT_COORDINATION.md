@@ -314,10 +314,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
+| COORD-20261226-PO-035 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-141 to F-143 closed. F-140 and F-152 High, F-153 Medium, F-154 Low. |
 | COORD-20261226-PO-034 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Audit draft and ADR-036 accepted in isolation. Integration plan next. |
 | COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
 | COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
-| COORD-20261226-PO-030 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140 and F-141 High, F-142 to F-144 Medium in the destination administration. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -325,6 +325,18 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-035 — WP-007 recheck, authority gaps on existing destinations
+
+PO → DEV · WP-007 at `ba7b4e5ce571998d0cbf1092cd4ca129dea69f5d18ffa2c18de9c66d773e2db6`, PR #12: Changes Requested.
+
+- **Checked:** 122 tests pass and 2 are skipped without IPv6, with ruff, format and strict mypy clean. Without the DSN the administration tests end in errors instead of skips.
+- **Closed:** F-141, F-142 and F-143. Embedded addresses are refused in rules, client and database, and the application role can no longer move a binding, rename a host or undo a revocation. F-144 closes when the PostgreSQL 18 log of this head shows the administration tests as passed.
+- **F-140, still open, High.** Adding with organisation scope now needs the authority, but changing does not. A manager without it widened an existing organisation destination from `10.1.0.0/24` to `10.0.0.0/8`, because the check runs only when `scope` is passed. Check the authority for every change of a destination that is, or becomes, organisation scoped.
+- **F-152, High, access can be switched back on.** The same manager re-enabled a removed internal destination with no authority and no second factor. Only disabling may be easier. Enabling a destination with internal ranges needs both checks and the audit event for internal access.
+- **F-153, Medium, a second port inherits the authorisation.** Ranges are authorised per host in the `Policy`. The manager added `int.test` on port 22 without authority, and the snapshot then allowed port 22 to the internal range authorised for port 443. Authorise per host and port, or refuse a second port on such a host without the same checks.
+- **F-154, Low.** After a revocation, the same connector, purpose and destination can never be bound again. Limit uniqueness to live bindings, or document the intended way to rotate. `127.0.0.1` is accepted as a host name and a trailing newline reaches the database. Refusals from database errors are not audited.
+- **Tests:** repeat each authority case for add, change, enable and disable with an actor who lacks exactly one right.
 
 ### COORD-20261226-PO-034 — WP-006 audit draft and ADR-036 accepted in isolation
 
