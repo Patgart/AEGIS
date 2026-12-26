@@ -312,16 +312,40 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
-| COORD-20261226-PO-039 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | Revise the integration plan. Mapping, migration and restore proof may start in isolation. |
-| COORD-20261226-PO-046 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-164 closed. Entry point: F-165 and F-166 High, F-167 Medium, F-168 Low. Then the restore test. |
+| COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration authorised in the listed shared files. DEC-096 fixes the action list. |
+| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 on a green run. Prepare migration and service drafts, wait for the slot. |
 | COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
-**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041. Shared files change only after its plan is accepted.
+**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041, shared files released by PO-048.
 
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-048 — WP-006 integration authorised with corrections
+
+PO → DEV · Resolves COORD-20261226-PO-039 · WP-006 at 0c998f5, base 46be153. [Run 51970033265](https://github.com/Patgart/AEGIS/actions/runs/51970033265) on 45ee47f is green, so the condition on the audit draft and ADR-036 is met. Action names and scope are decided in DEC-096.
+
+**You may now change the shared files in section 0a of the plan, and only those plus `backend/identity/models.py`.** Correct the plan in the same push:
+
+1. **Mapping.** Section 9 says that WP-005 already uses the product names and WP-007 has none. The code says otherwise: 18 dotted names in `backend/authz/store.py` and nine in `backend/outbound_admin/`. Use the list in DEC-096.
+2. **Model state.** `identity.0006` must keep Django's model and the database equal: the action list, the check and the new columns also belong in `models.py`. A migration that changes only the database hides the difference from `makemigrations --check`.
+3. **Retention role.** Section 2 creates `aegis_audit_maint` without login, but section 10 connects as it. Keep it without login. `aegisctl` uses the local superuser socket and `SET ROLE`, as its other database steps do. Say who starts the command, and let `aegisctl` status report the last successful run.
+4. **Old text.** Sections 3, 4, 6 and 7 still contradict sections 0a2, 9, 10 and 11. Keep one version.
+5. **Tests that delete or change events** (`test_keyring_reset.py`, `test_recovery_outcomes.py`) rely on rights that `aegis_app` loses. Run them as a role that may do it, and do not weaken the grants.
+
+**Evidence for acceptance:** fresh installation and upgrade from the previous product on both platforms, an interrupted upgrade before and after the role step, sign-in, recovery and key ring reset with the new guard, the retention command with pinned rows, restore from a dump, the identity tests on PostgreSQL 18, and the full matrix on the exact head. The restore proof with the key fixture may follow with WP-009.
+
+### COORD-20261226-PO-047 — WP-008 runner and entry point accepted in isolation
+
+PO → DEV · Resolves COORD-20261226-PO-046 · WP-008 at b918587. 61 runner and 57 telemetry tests pass, Ruff and mypy are clean.
+
+- **F-165, F-166 and F-167 are closed.** In PO probes with the real process, a full queue with a due schedule and an expired lease drained completely, and the slot was made up afterwards. With the database down the process keeps trying and logs no address or password. **F-168 is closed:** roles, signals and the grace period are tested.
+- **Restore test:** the old lease returns once and the old token is refused. The PostgreSQL 18 client in CI uses the pinned image of the service. That is accepted for tests.
+- **Condition:** the pull request run on this head or a later one is green, including the new client step.
+- **Known limit:** the health file shows that the loop is alive, not that the database is reachable. Write that into the runbook at integration.
+- **Next:** no further work on shared files until the slot passes to WP-008. Prepare in isolation the draft migration and the Compose service as documents or fixtures against 46be153, and keep the branch mergeable. Report only when that is complete.
 
 ### COORD-20261226-PO-046 — WP-008 entry point, changes requested
 

@@ -215,6 +215,15 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **Integration order:** WP-006 audit store, then WP-005 permissions, then WP-008 jobs and WP-007 outbound connections. Each integration needs its reviewed plan, an exact head with the full matrix, and PO acceptance. This follows the migration order of the WP-005 plan.
 - **Open gates:** F-076 stays with WP-010, and F-018 with the WP-075 implementation commit and v1.0.
 
+### DEC-096 — One audit action list and the scope of the first WP-006 integration (2026-12-26)
+
+- **Decision (PO, under DEC-030 and DEC-087):** `identity_securityevent` is the only audit store. WP-006 owns its action list. A refused attempt is written under the same action with outcome `refused`. Opposite changes keep separate actions, because the record must show whether a right was given or taken.
+- **Actions added to the product list:** `role-created`, `role-changed`, `binding-added`, `binding-removed`, `group-membership-changed`, `service-account-created`, `service-account-deactivated`, `token-issued`, `token-revoked`, `administrator-repaired` (host), `access-refused` (refused reads and refusals before a change is reached), `destination-added`, `destination-changed`, `destination-removed`, `destination-internal-authorised`, `credential-bound`, `credential-revoked`, `credential-job-summary` (system), `job-cancelled`, `schedule-changed`, and the WP-006 names for keys, retention, export and availability. `binding-changed` and `service-account-changed` have no product writer and leave the draft. A successful token list is not audited.
+- **Details:** one optional `detail` column, a JSON object of at most 2 KiB with allowed keys per action. It never holds secrets, tokens, names of people or free error text. The separate `outbound_audit_event` table of WP-007 stays in isolation and is not integrated.
+- **Scope:** the first WP-006 integration covers the audit migration, the maintenance role, the role check and the retention command. The data key lifecycle of ADR-036 is integrated with its first user, the WP-007 credentials.
+- **Alternatives:** one table per stream (no single order of events, separate grants and retention), or few general actions (loses the direction of a change).
+- **Recovery:** the migration is additive. Return to the previous release uses the dump that `aegisctl` takes before the update.
+
 ### DEC-094 — WP-005 integration decisions (2026-12-26)
 
 - **Status:** decided by the PO on the WP-005 documents at `911976026286bc66f4bbae879b682c0a09198b9b226e879752bcea9300d8d9e9`. The API fragment is not approved yet. No integration or activation follows.
