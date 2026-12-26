@@ -61,6 +61,10 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 "identity_tests/**" = ["S101", "S603"]
 # WP-008 telemetry (COORD-20261226-PO-015): its own tests and seeded canaries only.
 "telemetry/tests/**" = ["S101", "S105", "S603"]
+# WP-008 PO-021 runner (isolated): SQL statements are kept whole inside Python strings.
+"jobs/store.py" = ["E501"]
+"jobs/schema.sql" = []
+"jobs_tests/**" = ["S101", "S105", "S311", "S603", "E501"]
 # Generated Django migrations (reviewed): Django's class-attribute conventions.
 "identity/migrations/**" = ["RUF012"]
 

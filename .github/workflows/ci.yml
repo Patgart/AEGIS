@@ -602,6 +602,59 @@ jobs:
       - name: Tests (telemetry, T-1, T-4, T-5)
         run: uv run pytest -v telemetry/tests
 
+  wp008-jobs:
+    # WP-008 PO-021 runner (DEC-090): job table, leases, fencing, scheduler on PostgreSQL 18.
+    # Same official image and digest as backend-postgres and the deployment baseline.
+    needs: quality
+    if: needs.quality.outputs.tier != 'fast'
+    name: WP-008 job runner (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: docker.io/library/postgres:18-trixie@sha256:768da55bc59463b98ff61568830df30af8bd092a37cd58b96de65ce3ceb8b2a1
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    env:
+      AEGIS_JOBS_TEST_DSN: host=127.0.0.1 port=5432 user=postgres dbname=postgres
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: backend/.python-version
+
+      - name: Install uv (hash-locked)
+        run: python -m pip install --require-hashes --no-deps -r ../.github/ci-tools/requirements.txt
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Lint and types (jobs)
+        run: |
+          uv run ruff check jobs jobs_tests
+          uv run ruff format --check jobs jobs_tests
+          uv run mypy --strict jobs/*.py
+
+      - name: Runner tests (PostgreSQL, leases, fencing, scheduler, worker)
+        run: uv run pytest -v jobs_tests
+
   frontend:
     needs: quality
     if: needs.quality.outputs.tier != 'fast'
