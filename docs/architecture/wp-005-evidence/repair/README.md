@@ -6,8 +6,8 @@ action. The proposal is [WP-005 design §8.2](../../WP-005-permission-design.md)
 
 | File | Purpose |
 |---|---|
-| `repair.py` | The rules as a reference model, with eight mutation switches (`AEGIS_REPAIR_MUTATION`) |
-| `check_repair.py` | 26 synthetic scenarios plus the mutation loop. The starting bindings come from the real R15 rule (`../r15/r15.py`) on synthetic rows |
+| `repair.py` | The rules as a reference model, with 15 mutation switches (`AEGIS_REPAIR_MUTATION`) |
+| `check_repair.py` | 37 synthetic scenarios plus the mutation loop. The starting bindings come from the real R15 rule (`../r15/r15.py`) on synthetic rows |
 
 The checker runs on the standard library only, with no database and with encoding warnings
 treated as errors:
@@ -18,7 +18,32 @@ python3 -X warn_default_encoding -W error::EncodingWarning -I -B check_repair.py
 
 ## What it shows ([check-repair.txt](logs/check-repair.txt))
 
-All 26 scenarios pass, and all 8 mutations are caught.
+All 37 scenarios pass, and all 15 mutations are caught.
+
+**Recorded R15 disposition (DEC-030/032 of 2026-12-22, DEV-501).** The model used to hold the
+disposition as one bare value, and the preparation took the condition from its caller. It now
+follows the PO decision: a protected, versioned row in the same database, linked to the
+evidence and the installation (rules D1–D5 in [design §8.3](../../WP-005-permission-design.md)).
+
+| Case, at prepare and at commit | Refusal |
+|---|---|
+| No row | `no-r15-disposition` (prepare only) |
+| Row edited without its digest; condition the evidence does not give | `r15-disposition-invalid` |
+| Row of another installation | `r15-disposition-foreign` |
+| Row of an older rule version; evidence changed since the row | `r15-disposition-stale` |
+| Row superseded between prepare and commit | `r15-disposition-changed` (commit only) |
+
+Each refusal leaves bindings and version unchanged. Also shown:
+
+- The application role cannot record a row, and recording never binds anybody, even when the
+  evidence is `proven`.
+- After a stale refusal, a new host evaluation appends a row, keeps the old one, and the repair
+  then names the governing row in its event (`evidence=missing#2`).
+- A restored database repairs with its own row. A newer row kept outside the restore is stale.
+- Lifting a restriction does not make a row stale.
+- Seven new mutations, each caught (number of failing scenarios): any role writes (1), oldest
+  row governs (3), installation not compared (1), no integrity check (2), changed evidence not
+  noticed (3), rule version not compared (1), row not re-read under the lock (6).
 
 **F-066 (COORD-20261222-PO-012, DEC-030).** The commit used to check only H1 and the binding
 version, so a target disabled after the preparation was still bound. It now revalidates the
@@ -74,3 +99,7 @@ Earlier results, still valid:
   no binding table exists yet.
 - The event actions `administrator-repaired` and `administrator-repair-refused` would be a
   schema change and are not requested.
+- The disposition table does not exist. Role restrictions (D1) and the row lock are modelled as
+  a role name and a second read, not proven against PostgreSQL grants.
+- The digests are unkeyed SHA-256. They detect corruption, partial edits and changed evidence.
+  Someone who can write both the evidence and the row can make them agree.
