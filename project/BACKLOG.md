@@ -312,7 +312,7 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 - **Acceptance criteria:**
   - [ ] ADM-013 — T: component failure reporting.
   - [ ] ADM-014 — T: secret redaction and metric scrape.
-  - [ ] Validate Celery/Valkey compatibility, worker interruption, readiness and sanitised diagnostics.
+  - [ ] Validate the PostgreSQL job runner (DEC-090), worker interruption, readiness and sanitised diagnostics.
   - [ ] Applicable security, regression, documentation and operational checks pass; evidence is linked to the tested revision.
 - **Required approvals / ADRs:** PO readiness approval; applicable ROADMAP section 5 decisions and AGENTS.md approval gates; record exact ADR references before starting.
 - **Implementation reference:** Pending.

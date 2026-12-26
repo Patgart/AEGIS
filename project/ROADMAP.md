@@ -56,7 +56,7 @@ The numbered slices below are sequencing guidance, not a second backlog or appro
 **Implementation sequence**
 
 1. WP-001 repository and architecture discovery. Review dependency/licence compatibility, initial trust boundaries and draft ADRs. Establish approved repository conventions, CI, lockfiles and secret scanning after readiness approval.
-2. Docker Compose, shared application image, PostgreSQL, Valkey/Celery, controlled migrations, integrated/external HTTPS proxy, private service networks and persistent storage.
+2. Docker Compose, shared application image, PostgreSQL, PostgreSQL-based job runner (DEC-090), controlled migrations, integrated/external HTTPS proxy, private service networks and persistent storage.
 3. Django/DRF and React/TypeScript foundation; versioned API, design system, internationalisation, light/dark/system appearance.
 4. Secure first-start enrolment, local users, TOTP, emergency administrator, sessions, granular RBAC and scoped service accounts. Establish object-scope permission contract before asset APIs.
 5. Organisation settings, audit events, encrypted credentials and key lifecycle, proxy/CA/resolver configuration, outbound controls and restricted-network operation.
@@ -289,7 +289,7 @@ The following index reproduces the initial milestone assignments in REQUIREMENTS
 | Exact AGPL variant (DEC-026) | Human approval recorded. Verify project licence metadata before WP-001 acceptance | Human owner selected AGPL-3.0-only on 2026-12-14 |
 | Stack versions, compatibility, AGPL dependency review and repository/CI conventions (DEC-027) | WP-001 implementation readiness for the affected scope | DEV evidence and PO-approved decision/ADRs |
 | Data schema, API/auth contracts, encryption key lifecycle, backup consistency | Relevant v0.1 work | ADR, migration/restore and permission tests |
-| Celery/Valkey compatibility, durable job design | v0.1 job foundation | Integration and interruption tests |
+| PostgreSQL job runner (DEC-090), durable job design | v0.1 job foundation | Integration and interruption tests |
 | Egress, resolver and proxy policy (DEC-032) | WP-007 in v0.1. Extend for WP-014 in v0.2 and before later consumers | ADR and controlled validation fixtures |
 | Asset identity, DNS view semantics, policy precedence and fingerprinting | v0.2 affected work | ADRs and negative fixtures |
 | Initial scoring formula, evidence thresholds and representative workload | v0.2 scoring/benchmarks | Versioned scoring spec and benchmark plan |

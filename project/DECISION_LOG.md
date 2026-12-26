@@ -213,11 +213,13 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **Trust:** the outbound client requires an explicit CA bundle. This narrows DEC-032 P6, which allowed the system default. At integration the host passes the bundle of the image, or the operator's own bundle.
 - **INT-001:** version 0.1 as corrected in WP-007 is the approved contract for isolated connectors. Real connectors still need the resolver pool, the credential reference design and egress enforcement from DEC-089.
 
-### DEC-090 — Background job runner, evidence to complete (2026-12-26)
+### DEC-090 — PostgreSQL-only background jobs for v0.1 (2026-12-26)
 
-- **Status:** Open. The WP-008 stream recommends a PostgreSQL-only runner for v0.1 (ADR-035 draft). The PO considers it promising because it needs no new service or dependency and allows enqueueing in the business transaction. It is not approved.
-- **Required first:** two competing workers, a job longer than its lease with renewal and fencing, database outage, an enforced queue limit, scheduled jobs compared with Celery Beat, and both Linux platforms.
-- **Authority:** VISION.md, ROADMAP.md and the WP-008 acceptance criterion name Celery, Valkey and Beat. Replacing them changes the selected baseline, and adding them needs new production dependencies. Either outcome goes to the human owner with the completed evidence. No runner enters the product before that.
+- **Status:** Accepted by the human project owner, Patrick Zander, on 2026-12-26 at 14:24:55 UTC, by choosing "PostgreSQL only" on the decision card "Choose what runs AEGIS background jobs in v0.1".
+- **Decision:** AEGIS runs background jobs and schedules on PostgreSQL with its own runner. No broker service, Celery, Kombu, Valkey or Celery Beat is added. This replaces the Celery/Valkey/Beat baseline in AGENTS.md, VISION.md, REQUIREMENTS.md, ROADMAP.md, the acceptance criteria and the backlog. Older discovery records keep their wording as history.
+- **Basis:** the WP-008 evidence at 552c924. Killed jobs were recovered by both options at similar speed. With lease renewal and fencing, a job longer than its lease ran and committed once. An enforced queue limit held.
+- **Known gaps told to the owner:** the scheduler is not built, and the runner evidence on ARM is open. ADR-035 records the design and closes these gaps before integration.
+- **Unchanged:** PO review of schema, database roles and design, the integration slot, and every human-reserved decision. Reopen this decision if measured load exceeds what PostgreSQL supports within the resource targets.
 
 ### DEC-089 — Connector contract direction and binding-set lock (2026-12-26)
 

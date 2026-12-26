@@ -315,6 +315,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-017 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-114 to F-117 and DEC-089. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
+| COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -323,6 +324,17 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-021 — WP-008 PostgreSQL job runner
+
+PO → DEV · WP-008 · Under DEC-090 (human decision) and DEC-087. Follows the open corrections in PO-020, which come first. Same branch, IDs and boundary rules as PO-015.
+
+- **Outcome:** ADR-035 completed, and an isolated runner foundation in `backend/jobs/` with tests in `backend/jobs_tests/`: draft job table, bounded enqueue inside the caller's transaction, claim with lease, renewal and fencing, bounded attempts with backoff, a failed state, clean stop, and job health signals for `backend/telemetry/`. Standard library and the installed database driver only.
+- **Scheduler:** one active scheduler through a database lock, a schedule table, no duplicate enqueue with two instances, and defined behaviour for missed ticks.
+- **Reuse:** follow the reviewed WP-015 model (DEV-090 at 670340c) for capacity, renewal, stop and fencing rules. WP-015 keeps adaptive scheduling, dependency triggers and the job API. Report a conflict instead of changing the model.
+- **Evidence:** PostgreSQL 18 in CI on amd64, runner cases on arm64, two workers and two schedulers, kill during a job, outage with a job in flight, a job longer than its lease, and queue limit under concurrency. Run each operation as its intended database role.
+- **Excluded:** product settings, URLs, Compose, image, contracts, real jobs, activation.
+- **Stops:** a new dependency or service, or a schema need outside the isolated draft.
 
 ### COORD-20261226-PO-020 — Rechecks of WP-005 to WP-008
 

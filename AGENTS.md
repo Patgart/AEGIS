@@ -202,7 +202,7 @@ Record approvals explicitly with the decision, revision, date and approving role
 
 ## 7. Architecture and product guardrails
 
-The selected baseline in `project/VISION.md` is a modular monolith: Python/Django, Django REST Framework, React/TypeScript/Vite, PostgreSQL, Celery/Valkey, Celery Beat, Caddy and Docker Compose. Verify supported versions, interoperability and licence compatibility before pinning dependencies. This is a baseline to validate, not evidence that the components are installed or working.
+The selected baseline in `project/VISION.md` is a modular monolith: Python/Django, Django REST Framework, React/TypeScript/Vite, PostgreSQL (also for background jobs, DEC-090), Caddy and Docker Compose. Verify supported versions, interoperability and licence compatibility before pinning dependencies. This is a baseline to validate, not evidence that the components are installed or working.
 
 - Default to one organisation, multiple domains and domain groups; design toward a validated 1,000-domain workload.
 - Keep the core off production email and DNS traffic paths. No SMTP gateway, DNS resolver/filter, authoritative DNS server, arbitrary executable custom checks, AI features or automatic infrastructure remediation.

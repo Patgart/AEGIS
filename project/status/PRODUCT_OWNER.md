@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T14:23:11Z |
+| Last updated (UTC) | 2026-12-26T14:25:22Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-004 |
@@ -19,9 +19,9 @@
 | WP-005 | Changes Requested at c1350b0, PO-020. F-127 High. | DEV |
 | WP-006 | Changes Requested at ab751d8, PO-020. F-109 and F-130 High. Key ADR needs D4, D6, D7. | DEV |
 | WP-007 | Corrections accepted at 6af6d6c, PO-020. Closure waits for the PostgreSQL CI job. | DEV |
-| WP-008 | Changes Requested at 552c924, PO-020. F-132 High. Runner decision DEC-090 goes to the human owner. | DEV |
+| WP-008 | Changes Requested at 552c924, PO-020. F-132 High. DEC-090 decided: PostgreSQL only. Runner assigned in PO-021. | DEV |
 
-Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067. Drafts #7 and #8 await integration review. No human decision is pending. The background job runner (DEC-090) will need one after the evidence is complete.
+Accepted: WP-001 at 75b44e1 (main f604d95), WP-002 and WP-003 at 8b031cd under DEC-066/067. Drafts #7 and #8 await integration review. No human decision is pending. The owner decided the background job runner on 26 December (DEC-090).
 
 ## Snapshot maintenance
 

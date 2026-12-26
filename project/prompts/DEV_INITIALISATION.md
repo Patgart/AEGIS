@@ -200,9 +200,7 @@ The proposed technology stack consists of:
 - Tailwind CSS.
 - shadcn/ui.
 - PostgreSQL.
-- Celery.
-- Valkey.
-- Celery Beat.
+- PostgreSQL-based job runner and scheduler, no broker (DEC-090).
 - Caddy.
 - Docker Compose.
 - OpenAPI.

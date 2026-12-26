@@ -121,7 +121,7 @@ The selected engineering baseline is a modular monolith with independently scala
 | Backend | Python, Django, Django REST Framework |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui |
 | Persistence | PostgreSQL, protected persistent file storage |
-| Background jobs | Celery, Valkey, Celery Beat |
+| Background jobs | PostgreSQL-based job runner and scheduler, no broker (DEC-090) |
 | Reverse proxy | Caddy, replaceable by an existing reverse proxy |
 | Protocol processing | dnspython, cryptography, HTTPX, hardened XML parsing |
 | Reporting | WeasyPrint, deterministic reporting |
@@ -250,7 +250,7 @@ Recommended repository placement for this document: `project/VISION.md`. Keep it
 
 ## 15. Remaining engineering decisions
 
-Requirements discovery is complete. Before implementing affected components, the DEV must propose and the PO must approve supported dependency versions and licence compatibility; detailed schema and constraints; Celery/Valkey compatibility; authentication/session design; encryption key lifecycle; policy precedence; check and finding identity; scoring weights/caps/coverage; representative benchmark workloads; provider transport and permission models; intelligence and compliance content redistribution rights; backup consistency; MTA-STS publication protocol; and release signing trust model.
+Requirements discovery is complete. Before implementing affected components, the DEV must propose and the PO must approve supported dependency versions and licence compatibility; detailed schema and constraints; background job runner design (DEC-090); authentication/session design; encryption key lifecycle; policy precedence; check and finding identity; scoring weights/caps/coverage; representative benchmark workloads; provider transport and permission models; intelligence and compliance content redistribution rights; backup consistency; MTA-STS publication protocol; and release signing trust model.
 
 The proposed stack, sizing, retention defaults, recovery objectives and roadmap sequencing remain engineering baselines to validate. No implementation, deployment or benchmark is implied by this document. The PO must maintain a risk register covering scope growth, single-developer capacity, storage growth, inaccurate findings, untrusted ingestion, SSRF, credential exposure, access-control leakage, provider restrictions, privacy, misleading scores/compliance, MTA-STS availability, recovery, supply chain and offline limitations.
 

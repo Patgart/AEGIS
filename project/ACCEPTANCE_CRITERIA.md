@@ -33,7 +33,7 @@ T = automated/reproducible test; I = inspection; D = end-to-end demonstration; B
 | Layer | Required environment / evidence |
 |---|---|
 | Unit | Deterministic fixtures; frozen clock, fixed random seed where relevant; no external network |
-| Integration | Disposable PostgreSQL, Valkey and workers using pinned versions; controlled DNS/HTTP/SMTP/IMAP fixtures; migrations from clean state |
+| Integration | Disposable PostgreSQL and workers using pinned versions; controlled DNS/HTTP/SMTP/IMAP fixtures; migrations from clean state |
 | API/UI | Real backend and browser against disposable stack; role and object isolation matrix; both themes; error and empty states |
 | Deployment | Clean Linux host or VM; pinned image digests, Compose version, resource limits, networking and storage recorded |
 | Provider | Dedicated authorised test tenant/zone/mailbox, scoped credentials, documented supported API version; capture redacted evidence |
