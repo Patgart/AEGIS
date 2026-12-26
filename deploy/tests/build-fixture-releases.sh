@@ -145,12 +145,16 @@ dockerfile = ctx / "Dockerfile"
 text = dockerfile.read_text()
 assert text.count('org.opencontainers.image.version="fidentity"') == 1
 text = text.replace('image.version="fidentity"', 'image.version="fidlegacy"')
-# DEC-085: the product image now installs identity in aegis.settings itself; the legacy identity
-# profile adds identity on top of the product settings of its own revision, so the legacy
-# release carries that revision's aegis package too (the whole application at LEGACY_REV).
+# DEC-085: the product image now ships identity (with identity.0005) and installs it in
+# aegis.settings itself; the legacy identity profile adds identity on top of the product settings
+# of its own revision. A COPY would merge into the product's directories (leaving 0005 and newer
+# modules behind), so both are removed first and the legacy release carries that revision's aegis
+# and identity packages exactly (the whole application at LEGACY_REV).
 anchor = "COPY --chown=root:root identity/ /app/src/identity/\n"
 assert text.count(anchor) == 1
-dockerfile.write_text(text.replace(anchor, "COPY --chown=root:root aegis/ /app/src/aegis/\n" + anchor))
+legacy = ("USER root\nRUN rm -rf /app/src/identity /app/src/aegis\nUSER 10001:10001\n"
+          "COPY --chown=root:root aegis/ /app/src/aegis/\n")
+dockerfile.write_text(text.replace(anchor, legacy + anchor))
 print("fidlegacy: 19 migrations, raw-key database sessions (aegis and identity at the legacy revision)")
 PY
 docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" -t "aegis-fixture:fidlegacy-${BASE_ID:7:12}" "$LEGACY_CTX" >/dev/null
