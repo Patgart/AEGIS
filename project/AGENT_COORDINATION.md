@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e. Credential store accepted in isolation at 40ba6cb on a green run; F-179 Low, then migration and API drafts (PO-060). |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053: F-172 Medium, F-173 Low. Failed run explained and two actions added in PO-058. |
-| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 (PO-054). Drafts at b6d2bc6 accepted as the starting point on a green run, three points before the slot (PO-059). |
+| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner, entry point and drafts ready for the slot at 41dbc80. Remaining isolated work: health API proposal, diagnostic bundle, T-6 and T-7 (PO-061). |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997 on a green run. F-175 Low, then integration drafts (PO-057). |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,17 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-061 — WP-008 prepared for the slot, remaining isolated work
+
+PO → DEV · WP-008 at 41dbc80, reviewed by reading. Run 51978072294 on b6d2bc6 is green, so the condition of PO-059 is met. The three points are answered: a management command with the real start-up check, stop and start around maintenance in plan sections 3a and 3b, and `SET LOCAL`.
+
+- At integration the command passes the connection to the loop directly. Build the connection string with the psycopg helper, because a password with a space or a quote breaks the draft. The four tests with the real check are acceptance evidence.
+- **Remaining isolated work for ADM-013 and ADM-014**, in the stream's own files:
+  1. An OpenAPI fragment as a proposal: system health, worker, schedule and job status, integration health, storage signals, cancellation of a job. Name the permission and audit action per operation.
+  2. The sanitised diagnostic bundle: contents, limits, where `aegisctl` writes it, and a test with seeded secrets.
+  3. The open cases T-6 (proxy certificate) and T-7 (log flood).
+  4. Update the status file, which still describes the state of PO-019.
 
 ### COORD-20261226-PO-060 — WP-007 credential store accepted in isolation
 
