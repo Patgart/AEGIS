@@ -4,7 +4,7 @@
 // one completeSetup call; the recovery codes are shown once. The token context expires at
 // context_expires_at; after that the form asks for a new token instead of submitting.
 // Not routed in the product: revision 5 stays public until the PO locks revision 6.
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { type ReactNode, useEffect, useState, type SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ApiError, type IdentityApi, type SetupContext } from "./api";
@@ -18,7 +18,16 @@ const EMPTY = { username: "", display_name: "", password: "", totp_code: "" };
 
 type Phase = "checking" | "closed" | "token" | "account" | "codes" | "done";
 
-export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; now?: () => number }) {
+export function SetupView({
+  api,
+  now = () => Date.now(),
+  doneAction = null,
+}: {
+  api: IdentityApi;
+  now?: () => number;
+  /** Shown after setup is complete (the candidate shell's way on; DEC-083). */
+  doneAction?: ReactNode;
+}) {
   const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>("checking");
   const [busy, setBusy] = useState(false);
@@ -183,7 +192,12 @@ export function SetupView({ api, now = () => Date.now() }: { api: IdentityApi; n
           }}
         />
       )}
-      {phase === "done" && <p role="status">{t("identity.setup.done")}</p>}
+      {phase === "done" && (
+        <>
+          <p role="status">{t("identity.setup.done")}</p>
+          {doneAction}
+        </>
+      )}
     </section>
   );
 }

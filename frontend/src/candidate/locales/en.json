@@ -1,0 +1,13 @@
+{
+  "candidate": {
+    "checking": "Checking your session\u2026",
+    "unavailable": "AEGIS cannot check your session right now. Try again in a moment.",
+    "retry": "Try again",
+    "signedInAs": "Signed in as {{name}}",
+    "signOut": "Sign out",
+    "sessionLabel": "Your session",
+    "continue": "Continue to AEGIS",
+    "setupLink": "First start: set up AEGIS",
+    "signInLink": "Sign in instead"
+  }
+}

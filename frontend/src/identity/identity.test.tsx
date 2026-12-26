@@ -367,7 +367,9 @@ describe("product routes stay absent (PO-013 item 4, DEC-079 item 7)", () => {
     for (const section of SECTIONS) expect(section.path).not.toMatch(/setup|sign|session|auth/);
     const src = path.resolve("src");
     const product = readdirSync(src, { recursive: true, encoding: "utf8" })
-      .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("identity") && !/\.test\.tsx?$/.test(f))
+      // src/candidate is the DEC-083 candidate build's own entry, never reached from src/main.tsx
+      // (candidate.test.tsx); the normal build stays without identity routes.
+      .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("identity") && !f.startsWith("candidate") && !/\.test\.tsx?$/.test(f))
       .filter((f) => readFileSync(path.join(src, f), "utf8").includes("identity/"));
     expect(product).toEqual([]);
   });
