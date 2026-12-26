@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store under PO-052 and DEC-097. |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053 at 6245a15: F-172 Medium, F-173 Low, and the remaining evidence of PO-048. |
-| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587, run green (PO-054). Prepare migration and service drafts, wait for the slot. |
+| COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587, run green (PO-054). Correct and prove the drafts, F-174 (PO-055). Wait for the slot. |
 | COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-157 to F-159 closed. F-169 and F-170 Medium, F-171 Low. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,18 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-055 — WP-008 drafts need corrections before the slot
+
+PO → DEV · WP-008 drafts at e5d7672, read against the bundle at 46be153. The runner acceptance in PO-054 is not affected. **F-174, Medium** for the drafts:
+
+1. **The worker would not start.** The health file is `/tmp/aegis-worker/health`, but `/tmp` is an empty tmpfs and the code does not create the directory. The first pass fails and the container restarts forever.
+2. **The grants restrict nothing.** In the product, `aegis_app` gets all four rights on every new table through the default privileges of `aegis_migrator`. Revoke first, then grant, as `identity.0006` does. The sequence grant names schema `public`; the product uses `aegis`.
+3. **An open update.** `app` refuses to start while an update is open or a migration is pending. The worker needs the same check, otherwise it writes during a maintenance window.
+4. **Handlers from the environment.** `AEGIS_JOBS_HANDLERS` lets a setting choose the code that runs. Fix the mapping in the product.
+5. **Migration form.** Remove `IF NOT EXISTS`, so that an unexpected table stops the migration, and make it irreversible like `identity.0006`.
+
+Prove the drafts instead of only parsing them: run the migration as `aegis_migrator` in schema `aegis` with the product's default privileges, check the rights of `aegis_app` afterwards including the refused ones, and start the entry point with a read-only root and an empty `/tmp`. This has no urgency before WP-005 holds the slot.
 
 ### COORD-20261226-PO-054 — Condition for WP-008 met
 
