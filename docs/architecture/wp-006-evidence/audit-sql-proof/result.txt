@@ -1,3 +1,5 @@
+NOTICE:  database "wp006final" does not exist, skipping
+psql:/tmp/aegis/docs/architecture/wp-006-evidence/audit-sql-proof/bootstrap.sql:19: NOTICE:  schema "aegis" does not exist, skipping
 PASS draft migration applies as aegis_migrator
 PASS draft migration re-applies (idempotent)
 PASS product-shaped history seeded
