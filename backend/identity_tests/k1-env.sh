@@ -4,7 +4,7 @@
 #
 # Since COORD-20261222-PO-014 the product lock (backend/uv.lock) and image contain the
 # human-approved K1 wheels (cryptography 51.0.1, cffi 2.1.1, pycparser 3.12; DR-19), and
-# tests/test_identity_isolation.py proves that every hash the lock admits for them is one of
+# tests/test_identity_integration.py proves that every hash the lock admits for them is one of
 # the approved hashes in identity_tests/k1-requirements.txt. This script still builds the
 # identity test environment from the locked project dependencies and then installs the pinned
 # K1 requirements with --require-hashes --no-build (a no-op when the lock already installed the

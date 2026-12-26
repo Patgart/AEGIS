@@ -54,6 +54,9 @@ def probe(extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
         "AEGIS_SECRET_KEY": SECRET,
         "AEGIS_ALLOWED_HOSTS": "aegis.example.test",
         "PYTHONPATH": os.pathsep.join([str(BACKEND / "src"), str(BACKEND)]),
+        # DEC-085: what the installer always renders for the app (identity's inputs).
+        "AEGIS_PROXY_MODE": "integrated",
+        "AEGIS_CLIENT_TRUST": "none",
         **extra,
     }
     return subprocess.run(
@@ -76,21 +79,35 @@ def result(extra: dict[str, str]) -> dict[str, Any]:
 
 def test_packaged_shell_meta_and_health(tmp_path: Path) -> None:
     out = result({"AEGIS_FRONTEND_DIR": str(write_bundle(tmp_path / "frontend"))})
-    assert out["limiter"] is True  # absent AEGIS_PROXY_MODE = integrated
+    assert out["limiter"] is True  # integrated
     for path in ("/", "/settings"):
         status, ctype, csp = out[path]
         assert (status, ctype) == (200, "text/html; charset=utf-8")
         assert csp and "default-src 'none'" in csp
     assert out["/appearance-init.js"][0] == 200
     assert out["/api/v1/meta"][:2] == [200, "application/json"]
-    for path in ("/api/v1/session", "/api/v1/jobs", "/api/v1/nope", "/assets/missing.js"):
+    # DEC-085: identity's getCurrentSession is served (401 without a session); jobs are not.
+    assert out["/api/v1/session"][:2] == [401, "application/problem+json"]
+    for path in ("/api/v1/jobs", "/api/v1/nope", "/assets/missing.js"):
         assert out[path][:2] == [404, "application/problem+json"], path
     assert out["/livez"] == 200
 
 
-def test_without_frontend_dir_only_health_and_meta_are_served() -> None:
+def test_without_frontend_dir_only_health_meta_and_identity_are_served() -> None:
     out = result({})
-    assert out["routes"] == ["api/v1/meta", "livez", "readyz"]
+    assert out["routes"] == [
+        "api/v1/auth/csrf",
+        "api/v1/meta",
+        "api/v1/session",
+        "api/v1/session/second_factor",
+        "api/v1/session/totp",
+        "api/v1/session/totp/confirm",
+        "api/v1/setup",
+        "api/v1/setup/complete",
+        "api/v1/setup/token",
+        "livez",
+        "readyz",
+    ]
     assert out["/"][0] == 404
     assert out["/api/v1/meta"][0] == 200
 

@@ -38,6 +38,11 @@ class SessionStore(DbSessionStore):
 
         return DigestSession
 
+    @property
+    def _digest_model(self) -> Any:
+        # ``self.model`` is typed as Django's AbstractBaseSession, which has no ``key_sha256``.
+        return self.model
+
     def _validate_session_key(self, key: Any) -> bool:
         # Django accepts any key of 8 characters or more; here only its own generator's shape.
         return isinstance(key, str) and KEY_SHAPE.fullmatch(key) is not None
@@ -46,7 +51,7 @@ class SessionStore(DbSessionStore):
         if self.session_key is None:  # absent or malformed cookie (rejected by the validator)
             return None
         try:
-            return self.model.objects.get(
+            return self._digest_model.objects.get(
                 key_sha256=key_digest(self.session_key), expire_date__gt=timezone.now()
             )
         except (self.model.DoesNotExist, SuspiciousOperation) as e:
@@ -58,12 +63,12 @@ class SessionStore(DbSessionStore):
     def exists(self, session_key: str) -> bool:
         if not self._validate_session_key(session_key):
             return False
-        return bool(self.model.objects.filter(key_sha256=key_digest(session_key)).exists())
+        return bool(self._digest_model.objects.filter(key_sha256=key_digest(session_key)).exists())
 
     def create_model_instance(self, data: dict[str, Any]) -> Any:
         # as Django's own create_model_instance; the private helper is missing from the stubs
         key = self._get_or_create_session_key()  # type: ignore[attr-defined]
-        return self.model(
+        return self._digest_model(
             key_sha256=key_digest(key),
             session_data=self.encode(data),
             expire_date=self.get_expiry_date(),
@@ -76,7 +81,7 @@ class SessionStore(DbSessionStore):
             session_key = self.session_key
         if not self._validate_session_key(session_key):
             return
-        self.model.objects.filter(key_sha256=key_digest(session_key)).delete()
+        self._digest_model.objects.filter(key_sha256=key_digest(session_key)).delete()
 
     async def _aget_session_from_db(self) -> Any:  # pragma: no cover
         raise NotImplementedError("identity sessions are synchronous")

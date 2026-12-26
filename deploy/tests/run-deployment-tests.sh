@@ -18,11 +18,12 @@
 #                                     the packaged frontend and default routes (default 99)
 #   AEGIS_TEST_FRONTEND_DIST=<dir>    REQUIRED: the frontend build (frontend/dist) that 10-build packs
 #                                     into the app image (deploy/release/build-image.sh)
-#   AEGIS_TEST_IDENTITY_CANDIDATE_DIST=<dir>  DEC-083: the candidate shell
-#                                     (frontend/scripts/build-identity-candidate.mjs output); groups
-#                                     all and identity build the disposable candidate release from it
-#                                     (deploy/candidate/build-candidate.sh); section 88 installs it.
-#                                     Unset: section 88 fails at its first candidate step (never a pass)
+#   AEGIS_TEST_PREVIOUS_PRODUCT=<dir>  DEC-085: a worktree of the accepted pre-integration product
+#                                     (4b7d1b2, the base of PR #9) with its frontend built (npm ci &&
+#                                     npm run build); groups all and identity build its image with
+#                                     its own build-image.sh and sign it with its own bundle as the
+#                                     previous release that section 88 upgrades from.
+#                                     Unset: section 88 fails at its first upgrade step (never a pass)
 #   AEGIS_TEST_BROWSER_ROOT=<dir>     section 38 browser checks: the runtime staged by
 #                                     deploy/tests/browser/stage-browser.sh (pinned Chromium, Node.js,
 #                                     Playwright); with AEGIS_TEST_BROWSER_USER=<unprivileged account>.
@@ -427,18 +428,24 @@ step ssh-keygen -q -t ed25519 -N '' -C untrusted -f "$SCR/untrusted-key"
 echo "aegis-release $(cut -d' ' -f1,2 "$SCR/release-key.pub")" > "$SCR/allowed_signers"
 DEVFLAG=(); [ "$VARIANT" = system ] || DEVFLAG=(--development)
 step bash "$HERE/build-fixture-releases.sh" "$APP_TAG" "$REL" "$SCR/release-key" "${DEVFLAG[@]}"
+PREVIOUS_REV=4b7d1b2605aec89f248357aeae621a0216899d62c4d6302970cfe52cad73c43e
 if { [ "$GROUP" = all ] || [ "$GROUP" = identity ]; } && [ "$STOP_AFTER" = 99 ]; then
-  note "DEC-083: the isolated full-build candidate (deploy/candidate/build-candidate.sh): the product image build (build-image.sh, $VARIANT) with the candidate shell as its frontend, the reviewed identity chain on top, a patched scratch bundle, signed with the run's key; disposable, never distributed"
-  CAND_UI=${AEGIS_TEST_IDENTITY_CANDIDATE_DIST:-}
-  if [ -n "$CAND_UI" ]; then
-    step bash "$REPO/deploy/candidate/build-candidate.sh" "$CAND_UI" "$SCR/candidate-build" "$REL/candidate" "$SCR/release-key" "$VARIANT" "${DEVFLAG[@]}"
-    step rm -rf "${SCR:?}/candidate-build"
+  note "DEC-085: the pre-integration product (accepted tree $PREVIOUS_REV, no identity) built by its own build-image.sh ($VARIANT) with its own frontend build, signed with its own bundle: the previous release of the section 88 upgrades"
+  PREV_SRC=${AEGIS_TEST_PREVIOUS_PRODUCT:-}
+  if [ -n "$PREV_SRC" ] && [ -f "$PREV_SRC/frontend/dist/index.html" ]; then
+    step bash -c "r=\$(git -C '$PREV_SRC' rev-parse HEAD); echo \"previous product worktree at \$r\"; [ \"\$r\" = '$PREVIOUS_REV' ] && [ -z \"\$(git -C '$PREV_SRC' status --porcelain --untracked-files=no)\" ]"
+    step env AEGIS_FRONTEND_DIST="$PREV_SRC/frontend/dist" bash "$PREV_SRC/deploy/release/build-image.sh" "$SCR/previous-context" "aegis-app:previous-$RUN_ID" "$VARIANT"
+    PREVIOUS=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' "$PREV_SRC/backend/src/aegis/release_manifest.json")
+    step bash "$REPO/deploy/release/build-release.sh" "aegis-app:previous-$RUN_ID" "$REL/$PREVIOUS" "$SCR/release-key" "${DEVFLAG[@]}" --bundle "$PREV_SRC/deploy/bundle"
+    echo "$PREVIOUS" > "$REL/PREVIOUS_RELEASE"
+    step rm -rf "${SCR:?}/previous-context"
   else
-    note "NOT BUILT: AEGIS_TEST_IDENTITY_CANDIDATE_DIST is unset; section 88 fails at its first candidate step"
+    note "NOT BUILT: AEGIS_TEST_PREVIOUS_PRODUCT does not name the built pre-integration worktree; section 88 fails at its first upgrade step"
   fi
 fi
 PRODUCT=$(cat "$REL/PRODUCT_RELEASE" 2>/dev/null || echo missing)
-note "Product release: $PRODUCT"
+PREVIOUS=$(cat "$REL/PREVIOUS_RELEASE" 2>/dev/null || echo missing)
+note "Product release: $PRODUCT; previous (pre-integration) release: $PREVIOUS"
 note "DEC-057: the product release is app-only: exactly the signed manifest, its signature, the AEGIS app image and the bundle"
 step bash -c "ls -A '$REL/$PRODUCT'; [ \"\$(ls -A '$REL/$PRODUCT' | tr '\n' ' ')\" = 'bundle.tar image.tar release.json release.json.sig ' ]"
 step python3 - "$REL/$PRODUCT" <<'PY'
@@ -474,6 +481,7 @@ step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap" aegisctl
 note "Initialise: integrated proxy with an operator-supplied certificate (synthetic CA)"
 step ctl init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECT"
+step ctl identity init  # DEC-085: the product mounts the identity key ring
 step bash -c "grep -c '^AEGIS_IPV4_EDGE=' '$H/config/aegis.env' || echo 'default edge subnet (no setting written)'"
 step stat -c '%n uid=%u mode=%a' "$H/secrets/aegis_secret_key" "$H/secrets/db_bootstrap_password" "$H/secrets/db_migrator_password" "$H/secrets/db_app_password" "$H/secrets/db_migrator_verifier" "$H/secrets/db_app_verifier" "$H/state" "$H/evidence" "$H/config/aegis.env"
 note "Refused: a release signed by an untrusted key"
@@ -718,6 +726,7 @@ FIXRATE=5; FIXALLOWED="$FIXRATE:$((2 * FIXRATE))"   # two workers, worker-local 
 
 note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
 step ca init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTA" --project "$PA" --ipv4-edge 10.174.94.0/24
+step ca identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HA/certs/cert.pem"; cp "$SCR/server.key" "$HA/certs/key.pem"; chown 10002:10002 "$HA/certs/key.pem"; chmod 0400 "$HA/certs/key.pem"
 step ca release-add "$REL/$PRODUCT"
 step ca install "$PRODUCT"
@@ -1043,6 +1052,7 @@ SPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -
 
 note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
 step cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTW" --project "$PW" --ipv4-edge 10.174.95.0/24
+step cw identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HW/certs/cert.pem"; cp "$SCR/server.key" "$HW/certs/key.pem"; chown 10002:10002 "$HW/certs/key.pem"; chmod 0400 "$HW/certs/key.pem"
 step cw release-add "$REL/$PRODUCT"
 step cw install "$PRODUCT"
@@ -1664,6 +1674,7 @@ section 85-ipv6
 note "A second, dual-stack installation: IPv6 subnets on all networks, HTTPS published on ::1"
 H6="$WORK/home6"
 step python3 "$WORK/bootstrap/aegisctl" --home "$H6" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT6" --ipv6 --https-bind6 ::1 --project "$PROJECT6" --ipv4-edge 10.174.96.0/24
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" identity init  # DEC-085
 cp "$SCR/server.pem" "$H6/certs/cert.pem"; cp "$SCR/server.key" "$H6/certs/key.pem"; chown 10002:10002 "$H6/certs/key.pem"; chmod 0400 "$H6/certs/key.pem"
 sed -i "s/^AEGIS_IPV6=1/AEGIS_IPV6=1\nAEGIS_IPV6_BACKEND=fd00:ae91:${RUN_ID:0:4}:1::\/64\nAEGIS_IPV6_EDGE=fd00:ae91:${RUN_ID:0:4}:2::\/64\nAEGIS_IPV6_INGRESS=fd00:ae91:${RUN_ID:0:4}:3::\/64/" "$H6/config/aegis.env"
 step python3 "$WORK/bootstrap/aegisctl" --home "$H6" release-add "$REL/f1"
@@ -1754,6 +1765,7 @@ sys.exit(0 if ok else 1)
 PY
   rc=$?; docker rm -f "$proj-n2probe" >/dev/null; docker start "$proj-app-1" >/dev/null; return $rc; }
 step ce init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTE" --project "$PE" --ipv4-edge 10.174.98.0/24
+step ce identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HE/certs/cert.pem"; cp "$SCR/server.key" "$HE/certs/key.pem"; chown 10002:10002 "$HE/certs/key.pem"; chmod 0400 "$HE/certs/key.pem"
 for r in f2pre fedge fbadcaddy fbadedge fnoappedge ffail; do step ce release-add "$REL/$r"; done
 step bash -c "tar -tf '$REL/f2pre/bundle.tar' | grep -c aegis_edge.py; tar -tf '$REL/fedge/bundle.tar' | grep -x aegis_edge.py"
@@ -1861,6 +1873,7 @@ note "L (F-091): a third installation with the same Compose project name (anothe
 HY="$WORK/home-edgey"; PORTY=8449
 cy(){ python3 "$WORK/bootstrap/aegisctl" --home "$HY" "$@"; }
 step cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTY" --project "$PE" --ipv4-edge 10.174.102.0/24
+step cy identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HY/certs/cert.pem"; cp "$SCR/server.key" "$HY/certs/key.pem"; chown 10002:10002 "$HY/certs/key.pem"; chmod 0400 "$HY/certs/key.pem"
 step cy release-add "$REL/fedge"
 SNAP_L=$(docker network ls -q --no-trunc --filter "name=${PE}_" | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')
@@ -1891,6 +1904,7 @@ zstate(){ echo "release=$(zjson current release) db=$(zjson current db)"
   echo "databases=$(zsql postgres "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate")"
   echo "evidence=$(cd "$HZ/evidence" && find . -type f ! -name journal.json | sort | tr '\n' ' ')"; }   # the closed journal is archived there
 step cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTZ" --project "$PZ" --ipv4-edge 10.174.104.0/24
+step cz identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HZ/certs/cert.pem"; cp "$SCR/server.key" "$HZ/certs/key.pem"; chown 10002:10002 "$HZ/certs/key.pem"; chmod 0400 "$HZ/certs/key.pem"
 for r in f1 fedge fnoappedge; do step cz release-add "$REL/$r"; done
 step cz install f1
@@ -1948,6 +1962,7 @@ for k in sys.argv[2].split("."):
     d = d.get(k) if isinstance(d, dict) else None
 print(d)' "$HO/state/networks.json" "$1"; }
 step cold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTO" --project "$PO" --ipv4-edge 10.174.106.0/24
+step co identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HO/certs/cert.pem"; cp "$SCR/server.key" "$HO/certs/key.pem"; chown 10002:10002 "$HO/certs/key.pem"; chmod 0400 "$HO/certs/key.pem"
 step cold release-add "$REL/fmanaged"
 step cold install f2
@@ -2042,6 +2057,7 @@ cp_(){ python3 "$WORK/bootstrap/aegisctl" --home "$HP" "$@"; }
 cpold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HP" "$@"; }
 pget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTP:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTP$p"; }
 step cpold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTP" --project "$PP" --ipv4-edge 10.174.107.0/24
+step cp_ identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HP/certs/cert.pem"; cp "$SCR/server.key" "$HP/certs/key.pem"; chown 10002:10002 "$HP/certs/key.pem"; chmod 0400 "$HP/certs/key.pem"
 step cpold release-add "$REL/f2pre"
 step cpold install f2
@@ -2091,6 +2107,7 @@ q_no_command(){ local id; id=$(cut -d' ' -f1 "$SCR/q-before")
   echo "state-changing docker calls:"; grep -E '^(stop|rm|kill|restart|network (rm|disconnect|connect)) ' "$SCR/docker-calls.log" | sed 's/^/  docker /'
   ! grep -E '^(stop|rm|kill|restart|network (rm|disconnect|connect)) ' "$SCR/docker-calls.log" | grep -qE "${id:0:12}|$PQ-intruder" && echo 'no call named the newcomer'; }
 step cq init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTQ" --project "$PQ" --ipv4-edge 10.174.108.0/24
+step cq identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HQ/certs/cert.pem"; cp "$SCR/server.key" "$HQ/certs/key.pem"; chown 10002:10002 "$HQ/certs/key.pem"; chmod 0400 "$HQ/certs/key.pem"
 step cq release-add "$REL/f2pre"
 step cq install f2
@@ -2131,6 +2148,7 @@ unset -f cq qget qjson q_paused q_join_running q_join_stopped q_snap q_untouched
 
 note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
 step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
+step cx identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HX/certs/cert.pem"; cp "$SCR/server.key" "$HX/certs/key.pem"; chown 10002:10002 "$HX/certs/key.pem"; chmod 0400 "$HX/certs/key.pem"
 step cx release-add "$REL/fedge"
 step "=5" cx install fedge; step expect_in_log "AEGIS_IPV4_EDGE|edge IPv4 subnet collides with a network in use"
@@ -2535,6 +2553,7 @@ mkdir -p "$WORK/bootstrap-clean"
 step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release.json'));d=hashlib.sha256(open('$REL/$PRODUCT/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)"
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap-clean" aegisctl
 step ctc init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECTC" --ipv4-edge 10.174.97.0/24
+step ctc identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HC/certs/cert.pem"; cp "$SCR/server.key" "$HC/certs/key.pem"; chown 10002:10002 "$HC/certs/key.pem"; chmod 0400 "$HC/certs/key.pem"
 note "release-add on the clean host: loads the signed app image; Compose pulls the three official pins by digest"
 step traced ctc release-add "$REL/$PRODUCT"

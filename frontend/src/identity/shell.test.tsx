@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// DEC-083 candidate build: the restricted same-origin transport and the identity route guard.
+// WP-004 (DEC-085): the restricted same-origin transport and the identity route guard of the
+// product shell (first reviewed as the DEC-083 candidate).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -9,16 +10,16 @@ import { I18nextProvider } from "react-i18next";
 import { describe, expect, it } from "vitest";
 
 import { createI18n, DEFAULT_LANGUAGE, NAMESPACE } from "../i18n";
-import { IdentityApi } from "../identity/api";
+import { IdentityApi } from "./api";
 import { Router } from "../navigation/router";
-import { CandidateShell } from "./CandidateShell";
-import candidateEn from "./locales/en.json";
+import { IdentityShell } from "./IdentityShell";
+import en from "../i18n/locales/en.json";
 import { IDENTITY_OPERATIONS, isPermitted, sameOriginTransport, TransportRefused } from "./transport";
 
 type Reply = { status: number; body?: unknown };
 type Sent = { input: string; init: RequestInit };
 
-/** A scripted fetch behind the real candidate transport: (method path) -> replies. */
+/** A scripted fetch behind the real transport: (method path) -> replies. */
 function server(script: Record<string, Reply[]>) {
   const sent: Sent[] = [];
   const fetcher = (input: string, init: RequestInit) => {
@@ -44,9 +45,7 @@ const SESSION = {
 const UNAUTH = { status: 401, body: { code: "unauthenticated", status: 401 } };
 
 function i18n(lang = DEFAULT_LANGUAGE, extra = {}) {
-  const instance = createI18n(lang, extra);
-  instance.addResourceBundle(DEFAULT_LANGUAGE, NAMESPACE, candidateEn, true, false);
-  return instance;
+  return createI18n(lang, extra);
 }
 
 function shell(api: IdentityApi, at: string, instance = i18n()) {
@@ -54,13 +53,13 @@ function shell(api: IdentityApi, at: string, instance = i18n()) {
   return render(
     <I18nextProvider i18n={instance}>
       <Router>
-        <CandidateShell api={api} />
+        <IdentityShell api={api} />
       </Router>
     </I18nextProvider>,
   );
 }
 
-describe("candidate transport", () => {
+describe("identity transport", () => {
   it("sends only the reviewed identity operations, same origin, without cache or redirects", async () => {
     const { sent } = server({ "GET /api/v1/session": [UNAUTH] });
     const transport = sameOriginTransport((input, init) => {
@@ -96,19 +95,25 @@ describe("candidate transport", () => {
     expect(isPermitted("GET", "/api/v1/session")).toBe(true);
   });
 
-  it("is the only network code of the candidate and stores nothing in the browser", () => {
-    const dir = path.resolve("src/candidate");
-    for (const name of readdirSync(dir).filter((n) => /\.tsx?$/.test(n) && !n.includes(".test."))) {
-      const text = readFileSync(path.join(dir, name), "utf8");
-      expect(text, name).not.toMatch(/localStorage|sessionStorage|indexedDB|serviceWorker|document\.cookie|XMLHttpRequest|WebSocket|EventSource/);
-      if (name !== "transport.ts") expect(text, name).not.toMatch(/\bfetch\(/);
+  it("is the only network code of the shell and identity stores nothing in the browser", () => {
+    // Shipped sources only (no tests, no test harness). The appearance preference (WP-003) is the
+    // shell's only use of Web Storage; identity keeps no credential or state in the browser.
+    const files = readdirSync(path.resolve("src"), { recursive: true, encoding: "utf8" }).filter(
+      (n) => /\.tsx?$/.test(n) && !/\.test\.|(^|\/)test\/|harness\//.test(n),
+    );
+    expect(files.length).toBeGreaterThan(20);
+    for (const name of files) {
+      const text = readFileSync(path.resolve("src", name), "utf8");
+      expect(text, name).not.toMatch(/indexedDB|serviceWorker|document\.cookie|XMLHttpRequest|WebSocket|EventSource/);
+      if (!name.startsWith("appearance")) expect(text, name).not.toMatch(/localStorage|sessionStorage/);
+      if (name !== path.join("identity", "transport.ts")) expect(text, name).not.toMatch(/\bfetch\(/);
     }
-    // The normal build's entry never reaches the candidate.
-    expect(readFileSync(path.resolve("src/main.tsx"), "utf8")).not.toMatch(/candidate|transport/);
+    // The entry uses exactly this transport.
+    expect(readFileSync(path.resolve("src/main.tsx"), "utf8")).toMatch(/sameOriginTransport\(\)/);
   });
 });
 
-describe("candidate route guard", () => {
+describe("identity route guard", () => {
   it("leads a signed-out browser to setup while setup is open, otherwise to sign-in", async () => {
     const open = server({ "GET /api/v1/session": [UNAUTH], "GET /api/v1/setup": [{ status: 200, body: { state: "open" } }] });
     shell(open.api, "/findings");
@@ -151,11 +156,11 @@ describe("candidate route guard", () => {
     await waitFor(() => { expect(screen.getByText("Signed in as Admin Synthetic")).toBeTruthy(); });
   });
 
-  it("is translation-ready: every candidate text comes from the resources", async () => {
+  it("is translation-ready: every session text comes from the resources", async () => {
     const pseudo = Object.fromEntries(
-      Object.entries(candidateEn.candidate).map(([k, v]) => [k, `[!! ${v} !!]`]),
+      Object.entries(en.session).map(([k, v]) => [k, `[!! ${v} !!]`]),
     );
-    const instance = i18n("xx", { xx: { [NAMESPACE]: { candidate: pseudo } } });
+    const instance = i18n("xx", { xx: { [NAMESPACE]: { session: pseudo } } });
     const { api } = server({ "GET /api/v1/session": [{ status: 200, body: SESSION }] });
     shell(api, "/", instance);
     expect(await screen.findByText("[!! Signed in as Admin Synthetic !!]")).toBeTruthy();

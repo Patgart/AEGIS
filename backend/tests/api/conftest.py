@@ -12,12 +12,19 @@ from django.core.cache import cache
 from django.test import Client
 
 HOST = "aegis.example.test"
+SESSION_MIDDLEWARE = "django.contrib.sessions.middleware.SessionMiddleware"
 
 
 @pytest.fixture(autouse=True)
 def api_settings(settings: Any) -> Iterator[Any]:
     settings.ROOT_URLCONF = "tests.api.urls"
     settings.ALLOWED_HOSTS = [HOST]
+    # The synthetic boundary world (``boundary_fixtures``) resolves its own fixed session values
+    # from the session cookie. Since DEC-085 the product settings also run identity's session
+    # middleware, which treats such a value as an unknown session and expires the cookie; the
+    # boundary tests exercise ADR-014's order of checks, not identity's sessions, so they run
+    # without it (identity's sessions are tested in identity_tests and section 88).
+    settings.MIDDLEWARE = [m for m in settings.MIDDLEWARE if m != SESSION_MIDDLEWARE]
     cache.clear()  # throttle history
     yield settings
     cache.clear()

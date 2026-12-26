@@ -96,10 +96,21 @@ jobs:
           node --version; npm --version
           npm ci
           npm run build
-          # DEC-083: the disposable candidate shell (frontend/src/candidate), built outside dist/
-          # from the same lockfile (no added dependency); packed only into the disposable candidate
-          # image of section 88 (deploy/candidate/build-candidate.sh), never into the product image.
-          node scripts/build-identity-candidate.mjs "$RUNNER_TEMP/identity-candidate"
+
+      - name: Check out and build the pre-integration product (identity group, DEC-085 upgrades)
+        # Section 88 upgrades the accepted pre-integration product (4b7d1b2, the base of PR #9) to the
+        # standard product. Its tree is checked out by full SHA into a separate worktree and its
+        # frontend built from its own lockfile; the suite builds its image with its own build script.
+        if: matrix.group == 'identity'
+        env:
+          npm_config_update_notifier: "false"
+          PREVIOUS_REV: 4b7d1b2605aec89f248357aeae621a0216899d62c4d6302970cfe52cad73c43e
+        run: |
+          git cat-file -e "$PREVIOUS_REV" 2>/dev/null || git fetch -q --no-tags --depth 1 origin "$PREVIOUS_REV"
+          git worktree add --detach "$RUNNER_TEMP/previous-product" "$PREVIOUS_REV"
+          cd "$RUNNER_TEMP/previous-product/frontend"
+          npm ci
+          npm run build
 
       - name: Stage the browser for the preview checks (test only, F-035)
         # Playwright from deploy/tests/browser/package-lock.json (integrity-checked, no lifecycle
@@ -135,13 +146,14 @@ jobs:
           GROUP: ${{ matrix.group }}
         run: |
           sudo git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          [ "$GROUP" != identity ] || sudo git config --global --add safe.directory "$RUNNER_TEMP/previous-product"
           # Capture both statuses. Only the exact DEC-081 development evidence can
           # satisfy integration after a completed suite reports release failures.
           set +e
           sudo env "PATH=$PATH" AEGIS_TEST_DISPOSABLE=1 AEGIS_TEST_PSYCOPG=system \
             AEGIS_TEST_IPV6=1 AEGIS_TEST_SCAN=1 AEGIS_TEST_GROUP="$GROUP" \
             AEGIS_TEST_FRONTEND_DIST="$GITHUB_WORKSPACE/frontend/dist" \
-            AEGIS_TEST_IDENTITY_CANDIDATE_DIST="$RUNNER_TEMP/identity-candidate" \
+            AEGIS_TEST_PREVIOUS_PRODUCT="$RUNNER_TEMP/previous-product" \
             AEGIS_TEST_BROWSER_ROOT=/opt/aegis-test-browser AEGIS_TEST_BROWSER_USER=aegis-browser \
             bash deploy/tests/run-deployment-tests.sh "$RUNNER_TEMP/deploy-work" "$RUNNER_TEMP/deploy-logs" \
             2>&1 | tee "$RUNNER_TEMP/console.txt"

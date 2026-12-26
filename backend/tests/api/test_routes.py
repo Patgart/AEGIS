@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Served set and preserved WP-002 behaviour (COORD-20261217-PO-004).
 
-Exactly ``getApiMeta`` is added, only in the development/CI URL configuration; gated
-operations and schema URLs are unavailable; health endpoints and HTTPS handling are as in
-WP-002, apart from the added ``X-Request-ID``.
+``getApiMeta`` and, since DEC-085, the reviewed identity operations of the staged revision 6
+contract are served; jobs and schema URLs are unavailable; health endpoints and HTTPS handling
+are as in WP-002, apart from the added ``X-Request-ID`` and readiness's ``identity`` member.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from tests.api.conftest import HOST, https_client
 
 GATED_OR_SCHEMA = (
-    ("get", "/api/v1/session"),
     ("get", "/api/v1/jobs"),
     ("get", "/api/v1/jobs/0f8fad5b-d9cb-469f-a165-70867728950e"),
     ("post", "/api/v1/jobs/0f8fad5b-d9cb-469f-a165-70867728950e/cancel"),
@@ -46,15 +45,31 @@ def routes(urlconf: str) -> set[str]:
     return walk(get_resolver(urlconf).url_patterns, "")
 
 
-def test_production_urls_register_health_and_meta_only() -> None:
-    # COORD-20261219-PO-002: the public metadata route is part of the default
-    # route configuration; protected operations stay unregistered. Shell routes
+SERVED = {
+    "livez",
+    "readyz",
+    "api/v1/meta",
+    # DEC-085: identity (staged revision 6)
+    "api/v1/auth/csrf",
+    "api/v1/setup",
+    "api/v1/setup/token",
+    "api/v1/setup/complete",
+    "api/v1/session",
+    "api/v1/session/second_factor",
+    "api/v1/session/totp",
+    "api/v1/session/totp/confirm",
+}
+
+
+def test_production_urls_register_health_meta_and_identity_only() -> None:
+    # COORD-20261219-PO-002: the public metadata route is part of the default route
+    # configuration; DEC-085 adds identity's operations; jobs stay unregistered. Shell routes
     # appear only when AEGIS_FRONTEND_DIR is set (tests/web/test_product_wiring.py).
-    assert routes("aegis.urls") == {"livez", "readyz", "api/v1/meta"}
+    assert routes("aegis.urls") == SERVED
 
 
-def test_apidev_adds_exactly_the_meta_operation() -> None:
-    assert routes("apidev.urls") == {"livez", "readyz", "api/v1/meta"}
+def test_apidev_serves_exactly_the_production_set() -> None:
+    assert routes("apidev.urls") == SERVED
 
 
 @pytest.mark.parametrize(("method", "path"), GATED_OR_SCHEMA)
@@ -80,7 +95,13 @@ def test_health_endpoints_are_preserved(settings: object, urlconf: str) -> None:
     assert (live.status_code, live.json()) == (200, {"status": "alive"})
     ready = plain.get("/readyz")
     assert ready.status_code == 503
-    assert ready.json() == {"status": "not-ready", "reasons": ["no database configured"]}
+    body = ready.json()
+    assert {k: body[k] for k in ("status", "reasons")} == {
+        "status": "not-ready",
+        "reasons": ["no database configured"],
+    }
+    # DEC-085: identity's readiness member (no proxy peer configured here: unavailable)
+    assert body["identity"]["state"] == "unavailable"
     assert live["Content-Type"] == ready["Content-Type"] == "application/json"
     assert len(live["X-Request-ID"]) == 32
 

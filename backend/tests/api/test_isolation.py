@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[2]
-SHIPPED = BACKEND / "src" / "aegis"  # the image copies exactly this tree (deploy/image)
+SHIPPED = BACKEND / "src" / "aegis"  # the image copies this tree (deploy/image)
+IDENTITY = BACKEND / "identity"  # and, since DEC-085, this one
 SCHEMA_OR_DEV = {
     "drf_spectacular",
     "apidev",
@@ -35,17 +36,29 @@ def imported_roots(source: Path) -> set[str]:
 
 
 def test_shipped_source_imports_no_schema_or_dev_module() -> None:
-    sources = list(SHIPPED.rglob("*.py"))
+    sources = [*SHIPPED.rglob("*.py"), *IDENTITY.rglob("*.py")]
     assert len(sources) > 20
     for source in sources:
         assert not imported_roots(source) & SCHEMA_OR_DEV, source
 
 
-def test_production_settings_have_no_generator_sessions_or_auth() -> None:
-    from django.conf import settings
+def test_production_settings_have_no_generator_and_only_identity_sessions() -> None:
+    """DEC-085: identity's apps and its session middleware are the only additions; no schema
+    generator, no authentication class, no other middleware."""
+    # The module itself: the boundary tests' fixture (tests/api/conftest.py) removes the session
+    # middleware from the live settings.
+    import aegis.settings as settings
 
-    assert settings.INSTALLED_APPS == ["aegis.ops"]
-    assert not any("Session" in m or "Authentication" in m for m in settings.MIDDLEWARE)
+    assert settings.INSTALLED_APPS == [
+        "aegis.ops",
+        "django.contrib.contenttypes",
+        "django.contrib.auth",
+        "django.contrib.sessions",
+        "identity",
+    ]
+    assert [m for m in settings.MIDDLEWARE if "Session" in m or "Authentication" in m] == [
+        "django.contrib.sessions.middleware.SessionMiddleware"
+    ]
     assert settings.MIDDLEWARE[0] == "aegis.api.request_id.RequestIdMiddleware"
     assert "DEFAULT_SCHEMA_CLASS" not in settings.REST_FRAMEWORK
     assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == []

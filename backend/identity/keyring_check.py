@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv:
         _say("usage: python -m identity.keyring_check")
         return 1
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "apidev.identity_settings")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "aegis.settings")
     import django
     from django.apps import apps
 

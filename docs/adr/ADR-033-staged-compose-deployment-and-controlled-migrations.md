@@ -152,6 +152,19 @@ step, record field, marker or attestation format and no outcome code changes.
   migration is run again (migrations are idempotent), one interrupted after the selection is
   completed by `start`. Proven in suite section 88 installations F and G (fresh, no prior product
   install); runbook 4c.
+- **DEC-085 standard product integration (COORD-20261226-PO-004, DEV-103; for PO review, not
+  activated).** The product release itself now carries identity: `build-image.sh` ships
+  `backend/identity` at `/app/src/identity`, `aegis.settings` installs it, and the product manifest
+  (`0.1.0.dev1`) lists the 20 expand-safe identity, account and session migrations. The product
+  bundle passes `AEGIS_CLIENT_TRUST`, `AEGIS_RELAY_TRUSTED_CIDRS`, `AEGIS_ADMIN_SOURCE_CIDRS` (all
+  rendered by `aegisctl`) and mounts the key ring read-only, so the ring rules above apply to every
+  product install and update; the DEC-083 candidate build (`deploy/candidate/`) and its bundle
+  patch are removed. Section 88 upgrades the accepted pre-integration product (`0.1.0.dev0`, built
+  from `4b7d1b2` with its own build script and bundle) to the product in I, R and U and installs the
+  product fresh in F and G; the core sections run `aegisctl identity init` after every `init`. No
+  journal step, record field, marker, outcome or exit code changes. Operator step: runbook 4c
+  ("Updating to the first product release with identity"). Evidence:
+  [dec085/README.md](../architecture/wp-004-evidence/dec085/README.md).
 
 ## Rollback / reversal
 

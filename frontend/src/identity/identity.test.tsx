@@ -362,19 +362,20 @@ describe("setup view", () => {
   });
 });
 
-describe("product routes stay absent (PO-013 item 4, DEC-079 item 7)", () => {
-  it("routes no identity path and no section imports the identity UI", () => {
+describe("identity routes live only in the identity shell (DEC-085)", () => {
+  it("adds no navigation section, and only the entry imports the identity UI", () => {
     for (const section of SECTIONS) expect(section.path).not.toMatch(/setup|sign|session|auth/);
     const src = path.resolve("src");
     const product = readdirSync(src, { recursive: true, encoding: "utf8" })
-      // src/candidate is the DEC-083 candidate build's own entry, never reached from src/main.tsx
-      // (candidate.test.tsx); the normal build stays without identity routes.
-      .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("identity") && !f.startsWith("candidate") && !/\.test\.tsx?$/.test(f))
+      .filter((f) => /\.tsx?$/.test(f) && !f.startsWith("identity") && !/\.test\.tsx?$/.test(f))
       .filter((f) => readFileSync(path.join(src, f), "utf8").includes("identity/"));
-    expect(product).toEqual([]);
+    // src/main.tsx renders IdentityShell (shell.test.tsx: its route guard); no section does.
+    expect(product).toEqual(["main.tsx"]);
   });
 
-  it.each(["/setup", "/sign-in", "/login"])("shows the not-found page at %s", (route) => {
+  // The signed-in application (App) itself has no identity page: /setup and /sign-in are
+  // the IdentityShell's, shown only while signed out.
+  it.each(["/setup", "/sign-in", "/login"])("App alone shows the not-found page at %s", (route) => {
     renderApp(route);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Page not found");
   });

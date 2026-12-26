@@ -114,8 +114,9 @@ The failed database is not dropped. Drop it manually once you no longer need it 
 ## 4a. Sign-in sessions after an update or a recovery (DEC-075 P-2/P-3, DEC-076)
 
 Status: implemented for PO review in COORD-20261225-DEV-098, corrected under PO-013 (F-099);
-exercised only with the test-only identity fixture releases (suite section 88 W, X and Y). The product release has no identity yet, so
-for it this step always reports "not needed".
+exercised with the test-only identity fixture releases (suite section 88 W, X and Y) and, since DEC-085 (DEV-103), with the
+standard product release, which carries identity through `identity.0005` (section 88 I, R, U, F and G). For the
+pre-integration product release (no identity) this step always reports "not needed".
 
 A restored database contains the sign-in sessions that were valid when the backup was taken, and
 the change to the digest-keyed session store (identity migration `identity.0005`) leaves sessions in
@@ -172,10 +173,11 @@ then run the command it names (`aegisctl resolve` or `aegisctl recover`). 3. Aft
 or authenticator), use host recovery (`python -m identity.recover <user>` in the app container on
 a terminal; the `aegisctl identity recover` wrapper is not implemented yet).
 
-## 4b. Identity key ring custody (DEC-082; test releases only)
+## 4b. Identity key ring custody (DEC-082; the product since DEC-085)
 
-Status: implemented and verified in isolation for releases whose signed bundle mounts the
-identity key ring (today only the test fixtures; the product release has no identity). Design,
+Status: implemented and verified for releases whose signed bundle mounts the identity key ring:
+since DEC-085 (DEV-103) the standard product release (`0.1.0.dev1` and later) and the test
+fixtures. Not activated publicly. Design,
 trust boundaries and evidence: [custody.md](../architecture/wp-004-evidence/po001/custody.md).
 
 **Layout.** `AEGIS_HOME/identity/` (root 0700) holds `store/` (root 0700) with the live ring
@@ -252,13 +254,24 @@ is removed automatically.
 refuses while one runs. `keyring-reset` refuses during an open update; `init`, `start`, `update`
 and `recover` refuse while a reset is open.
 
-## 4c. First administrator and sign-in source policy (DEC-083; disposable candidate only)
+## 4c. First administrator and sign-in source policy (DEC-083; the product since DEC-085)
 
-Status: implemented and verified only for the disposable DEC-083 candidate release (suite section
-88: upgrade in installations I, R and U, fresh installation in F and G). The product release has
-no identity; these commands refuse there because no identity release is selected. Nothing here is
-activated publicly. Evidence: [candidate.md](../architecture/wp-004-evidence/po002/candidate.md),
+Status: implemented and verified for the standard product release since DEC-085 (DEV-103; suite
+section 88: upgrade from the pre-integration product in installations I, R and U, fresh
+installation in F and G). Before DEC-085 the same steps were verified on the disposable DEC-083
+candidate. On a release without identity these commands refuse because no identity release is
+selected. Nothing here is activated publicly. Evidence:
+[dec085/README.md](../architecture/wp-004-evidence/dec085/README.md),
 [fresh-install.md](../architecture/wp-004-evidence/po003/fresh-install.md).
+
+**Updating to the first product release with identity (`0.1.0.dev1`, DEC-085).** The release
+mounts the key ring, so run `aegisctl identity init` once before `aegisctl update 0.1.0.dev1`;
+without it the update refuses before stopping anything (exit 5) and the installation keeps
+serving the previous release. The update applies the 20 identity, account and session migrations
+(all expand-safe). Afterwards setup is open with no token: create the first administrator as
+below. Going back to `0.1.0.dev0` is refused by the migration gate (section 3); it needs the
+pre-update backup. A new installation of `0.1.0.dev1` follows the fresh-installation order
+below.
 
 **Fresh installation with an identity release (F-106).** Tested order on an empty host
 directory, with no earlier product install:

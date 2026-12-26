@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import { SECTIONS } from "../navigation/routes";
 import { renderApp } from "../test/renderApp";
 import { createI18n, syncDocumentLanguage } from ".";
-import candidateEn from "../candidate/locales/en.json";
 import en from "./locales/en.json";
 
 type Tree = { [key: string]: string | Tree };
@@ -68,11 +67,9 @@ describe("translation resources", () => {
       }
     }
     for (const section of SECTIONS) used.add(section.labelKey);
-    // The DEC-083 candidate build adds its own resource (src/candidate/locales/en.json).
-    const candidate = flatten(candidateEn);
     for (const key of used) {
       const plural = english.has(`${key}_one`) && english.has(`${key}_other`);
-      expect(english.has(key) || candidate.has(key) || plural, key).toBe(true);
+      expect(english.has(key) || plural, key).toBe(true);
     }
   });
 

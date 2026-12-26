@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from drf_spectacular.generators import SchemaGenerator
 from openapi_spec_validator import validate
 
@@ -23,6 +24,23 @@ from tests.api.contract import spec
 
 SHAPE_KEYS = ("type", "format", "pattern", "enum", "minimum", "maximum", "const")
 SERVED = {("/api/v1/meta", "get")}
+# DEC-085: identity's operations of the staged revision 6 are served too. Their views carry no
+# schema declarations (drf-spectacular is a development tool and never imported by shipped
+# code), so the generator only lists them; their contract parity is checked at runtime against
+# the staged revision 6 (deploy/tests/identity-parity.py, section 88) and by the identity tests.
+IDENTITY = {
+    ("/api/v1/auth/csrf", "get"),
+    ("/api/v1/setup", "get"),
+    ("/api/v1/setup/token", "post"),
+    ("/api/v1/setup/complete", "post"),
+    ("/api/v1/session", "get"),
+    ("/api/v1/session", "post"),
+    ("/api/v1/session", "delete"),
+    ("/api/v1/session/second_factor", "post"),
+    ("/api/v1/session/totp", "post"),
+    ("/api/v1/session/totp/confirm", "post"),
+}
+STAGED = Path(__file__).resolve().parents[1] / "contracts/openapi/staged/aegis-api-v1.rev6.yaml"
 HTTP_METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 
 
@@ -95,8 +113,10 @@ def test_generated_schema_is_valid_openapi_31(generated: dict[str, Any]) -> None
 
 
 def test_only_the_authorised_operations_are_served(generated: dict[str, Any]) -> None:
-    assert served_operations(generated) == SERVED
+    assert served_operations(generated) == SERVED | IDENTITY
     assert served_operations(spec()) >= SERVED
+    staged = yaml.safe_load(STAGED.read_text(encoding="utf-8"))
+    assert served_operations(staged) >= SERVED | IDENTITY
 
 
 @pytest.mark.parametrize(("path", "method"), sorted(SERVED))

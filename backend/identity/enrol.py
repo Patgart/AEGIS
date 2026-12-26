@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("state", help="print the enrolment state")
     args = parser.parse_args(argv)
 
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "apidev.identity_settings")
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "aegis.settings")
     import django
     from django.apps import apps
 

@@ -128,5 +128,16 @@
       "totpInvalid": "The code is not correct. Wait for a new code and try again.",
       "invalid": "This value is not valid."
     }
+  },
+  "session": {
+    "checking": "Checking your session…",
+    "unavailable": "AEGIS cannot check your session right now. Try again in a moment.",
+    "retry": "Try again",
+    "signedInAs": "Signed in as {{name}}",
+    "signOut": "Sign out",
+    "sessionLabel": "Your session",
+    "continue": "Continue to AEGIS",
+    "setupLink": "First start: set up AEGIS",
+    "signInLink": "Sign in instead"
   }
 }

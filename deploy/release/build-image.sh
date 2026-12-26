@@ -35,6 +35,7 @@ python3 -I "$REPO/deploy/release/frontend-sbom.py" generate "$CTX/frontend" "$RE
 python3 -I "$REPO/deploy/release/frontend-sbom.py" digests "$CTX/frontend" "$REPO/frontend/package-lock.json"
 cp "$REPO/backend/manage.py" "$CTX/"
 cp -r "$REPO/backend/src/aegis" "$CTX/src/aegis"
+cp -r "$REPO/backend/identity" "$CTX/src/identity"   # WP-004 (DEC-085): identity is part of the product
 find "$CTX/src" -name '__pycache__' -prune -exec rm -rf {} +
 cp "$REPO/deploy/image/Dockerfile" "$REPO/deploy/image/aegis-serve" "$REPO/backend/THIRD-PARTY-NOTICES.txt" \
    "$REPO/deploy/release/k1-inventory.py" "$CTX/"

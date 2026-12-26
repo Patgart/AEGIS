@@ -53,6 +53,7 @@ COPY --from=build /opt/venv /opt/venv
 # files, Dockerfile) stay in the build stage and context; the deployment tests check this.
 COPY --chown=root:root manage.py /app/manage.py
 COPY --chown=root:root src/aegis/ /app/src/aegis/
+COPY --chown=root:root src/identity/ /app/src/identity/
 COPY --chown=root:root --chmod=0555 aegis-serve /app/bin/aegis-serve
 # Licence texts of the runtime closure (backend/THIRD-PARTY-NOTICES.txt, checked against the
 # installed distributions by the deployment suite; F-031).

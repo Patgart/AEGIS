@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// DEC-083 (WP-004 isolated full-build candidate): the one reviewed exception to the shell's
-// no-network rule (DEC-058, lint rule no-restricted-globals). It exists only in the candidate
-// build (scripts/build-identity-candidate.mjs), never in the normal build (npm run build).
+// WP-004 (DEC-085; reviewed as the DEC-083 candidate): the one reviewed exception to the shell's
+// no-network rule (DEC-058, lint rule no-restricted-globals), part of the normal build since
+// DEC-085.
 //
 // Limits: same origin only (relative paths, mode same-origin, redirects refused), exactly the
 // reviewed identity operations of the revision 6 draft under /api/v1 (IDENTITY_OPERATIONS), the
@@ -10,7 +10,7 @@
 // (connect-src 'self') stays as it is. Any other request is refused before it is made.
 import type { Transport } from "../identity/api";
 
-/** Method and path of every operation the candidate may call (identity client, api.ts). */
+/** Method and path of every operation the shell may call (identity client, api.ts). */
 export const IDENTITY_OPERATIONS: readonly (readonly [string, string])[] = [
   ["GET", "/api/v1/auth/csrf"],
   ["GET", "/api/v1/setup"],
@@ -40,7 +40,7 @@ type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 /** The browser's fetch, restricted as above. `fetcher` is injected by tests only. */
 export function sameOriginTransport(fetcher?: Fetch): Transport {
-  // eslint-disable-next-line no-restricted-globals -- the reviewed DEC-083 exception (see above)
+  // eslint-disable-next-line no-restricted-globals -- the reviewed DEC-083/DEC-085 exception (see above)
   const send: Fetch = fetcher ?? ((input, init) => fetch(input, init));
   return (input, init) => {
     const method = (init.method ?? "GET").toUpperCase();

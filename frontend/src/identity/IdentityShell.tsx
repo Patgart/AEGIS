@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// DEC-083 (WP-004 isolated full-build candidate): the application shell behind the identity
-// routes. Signed out, only /setup (while setup is open) and /sign-in are shown; every other path
+// WP-004 (DEC-085; first built as the DEC-083 candidate): the application shell behind the
+// identity routes. Signed out, only /setup (while setup is open) and /sign-in are shown; every other path
 // leads there. Signed in, the unchanged shell (App) is shown with the session bar. The server
 // decides everything (session, setup state); the client keeps no credential of its own.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { App } from "../App";
-import { ApiError, type IdentityApi, type Session } from "../identity/api";
-import { SetupView } from "../identity/SetupView";
-import { SignInView } from "../identity/SignInView";
+import { ApiError, type IdentityApi, type Session } from "./api";
+import { SetupView } from "./SetupView";
+import { SignInView } from "./SignInView";
 import { useRouter } from "../navigation/routerContext";
 
 export const SETUP_PATH = "/setup";
@@ -36,7 +36,7 @@ async function checkSession(api: IdentityApi): Promise<State> {
   }
 }
 
-export function CandidateShell({ api }: { api: IdentityApi }) {
+export function IdentityShell({ api }: { api: IdentityApi }) {
   const { t } = useTranslation();
   const { path, navigate } = useRouter();
   const [state, setState] = useState<State>({ kind: "checking" });
@@ -74,16 +74,16 @@ export function CandidateShell({ api }: { api: IdentityApi }) {
   if (state.kind === "checking") {
     return (
       <main id="main" className="identity-page">
-        <p role="status">{t("candidate.checking")}</p>
+        <p role="status">{t("session.checking")}</p>
       </main>
     );
   }
   if (state.kind === "unavailable") {
     return (
       <main id="main" className="identity-page">
-        <p role="alert">{t("candidate.unavailable")}</p>
+        <p role="alert">{t("session.unavailable")}</p>
         <button type="button" onClick={refresh}>
-          {t("candidate.retry")}
+          {t("session.retry")}
         </button>
       </main>
     );
@@ -96,7 +96,7 @@ export function CandidateShell({ api }: { api: IdentityApi }) {
             api={api}
             doneAction={
               <button type="button" onClick={refresh}>
-                {t("candidate.continue")}
+                {t("session.continue")}
               </button>
             }
           />
@@ -108,15 +108,15 @@ export function CandidateShell({ api }: { api: IdentityApi }) {
   }
   return (
     <>
-      <div role="region" aria-label={t("candidate.sessionLabel")} className="session-bar">
-        <span data-session="principal">{t("candidate.signedInAs", { name: state.session.principal.display_name })}</span>
+      <div role="region" aria-label={t("session.sessionLabel")} className="session-bar">
+        <span data-session="principal">{t("session.signedInAs", { name: state.session.principal.display_name })}</span>
         <button
           type="button"
           onClick={() =>
             void api.signOut().then(refresh, refresh)
           }
         >
-          {t("candidate.signOut")}
+          {t("session.signOut")}
         </button>
       </div>
       <App />
