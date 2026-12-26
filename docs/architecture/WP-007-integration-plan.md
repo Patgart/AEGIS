@@ -128,3 +128,38 @@ by the network. The integration design:
 - **Proof:** the administration tests need `AEGIS_OUTBOUND_ADMIN_TEST_DSN` and fail without it. They
   run on the CI PostgreSQL 18 service (trust authentication, throwaway, synthetic data) in schema
   `aegis`, owned by role `aegis_migrator`, with the runtime role `aegis_app` reached by `SET ROLE`.
+
+## 3b. Event mapping and shared files (PO-038, COORD-20261226-PO-038)
+
+**Event mapping.** The WP-006 proposal (`WP-006-audit-controls-proposal.md`, section 1) lists 19 actions
+on `identity_securityevent`, and none is an outbound action. The nine events of `outbound_audit_event`
+therefore have no WP-006 action today. The mapping below proposes one WP-006 action per event; adding
+them is an additive change for WP-006 (ADM-019), not a change of this package. Until WP-006 accepts
+them, the events stay in `outbound_audit_event` (the stand-in of section 3).
+
+| WP-007 event | Proposed WP-006 action | Write mode in WP-006 (section 5) |
+|---|---|---|
+| `destination-added` | `outbound.destination.added` | Success: same transaction as the change |
+| `destination-changed` | `outbound.destination.changed` | Success: same transaction |
+| `destination-removed` | `outbound.destination.removed` | Success: same transaction |
+| `destination-internal-authorised` | `outbound.destination.internal-authorised` | Success: same transaction |
+| `destination-refused` | `outbound.destination.refused` | Refusal: best effort, own transaction |
+| `credential-bound` | `connector.credential.bound` | Success: same transaction |
+| `credential-revoked` | `connector.credential.revoked` | Success: same transaction |
+| `credential-refused` | `connector.credential.refused` | Refusal: best effort, own transaction |
+| `credential-job-summary` | `connector.credential.job-summary` | One per job and credential, with counts (D10) |
+
+**Shared files.** The files this package changes that other streams also touch, and where:
+
+- `.github/workflows/ci.yml`: the "WP-007 outbound client and connector conformance tests" step in the
+  `backend-postgres` job, with `AEGIS_OUTBOUND_ADMIN_TEST_DSN` (PO-030). Other streams edit the same job.
+- `backend/pyproject.toml`: `[tool.mypy] files` and `[tool.ruff.lint.per-file-ignores]` for the four
+  WP-007 packages.
+- `.gitleaksignore`: the reviewed PO-020 and PO-022 lines (governance branch).
+- `project/status/streams/WP-007.md`: this stream's status only.
+- `backend/outbound/`, `backend/outbound_tests/`, `backend/outbound_admin/`, `backend/outbound_admin_tests/`
+  and `docs/architecture/WP-007-*.md` belong to this stream alone.
+
+Integration order: after WP-006 accepts the action names (the events move to `identity_securityevent`
+and `outbound_audit_event` is retired), and after WP-005 supplies the real `Permissions` and
+`SecondFactor` ports. No product wiring, route, Compose or credential storage is part of this stream.
