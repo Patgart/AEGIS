@@ -313,7 +313,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
 | COORD-20261226-PO-039 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | Revise the integration plan. Mapping, migration and restore proof may start in isolation. |
-| COORD-20261226-PO-045 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | F-162 and F-163 closed. F-164 Low, plan corrections, then entry point, role tests and restore test in isolation. |
+| COORD-20261226-PO-046 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-164 closed. Entry point: F-165 and F-166 High, F-167 Medium, F-168 Low. Then the restore test. |
 | COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -322,6 +322,17 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-046 — WP-008 entry point, changes requested
+
+PO → DEV · Follows COORD-20261226-PO-045 · WP-008 at 147e909. 52 runner and 57 telemetry tests pass, Ruff and mypy are clean. F-164 is closed and the plan corrections are in the document. The new entry point `jobs/run.py` has its own loop beside `Worker.run`, and it lost behaviour that was already accepted. PO probes:
+
+- **F-165, High.** The loop never runs the reconciler. A job with an expired lease stayed `running` after 5 seconds of loop time with a lease of 1 second. After a killed worker its job would never return. This is F-146 again.
+- **F-166, High.** A full queue with one due schedule stops all work. The scheduler pass runs first, raises `QueueFullError` and ends the process before any job is claimed. Each restart ends the same way, so the queue never drains. A full queue must skip that slot, count it and go on to the jobs.
+- **F-167, Medium.** A cut database connection ends the process instead of being replaced, against F-148 and section 1 of the plan. The scheduler's lock connection needs the same treatment. The health file is written only between jobs: during a job with regular checkpoints its age grew to 3.8 seconds in 3.8 seconds, so a health check would report a healthy long job as stuck. Update it at each checkpoint too.
+- **F-168, Low.** The role tests do not cover purge, cancel, renewal, failure and the refused rows, and the first test only shows that a claimed job is not claimed twice. Use the grants proposed for the migration, from one file, and test `aegis_migrator` as well. There is no test of the stop signal, the grace period or exit status 2.
+
+Use one loop for the class and the entry point, with the scheduler pass as a step of `Worker.run`, and run the recovery tests through `python -m jobs.run` as a process. For the integration: the database password comes from the same secret file as in the web service, not from a DSN in the environment.
 
 ### COORD-20261226-PO-045 — WP-008 runner fixes accepted
 
