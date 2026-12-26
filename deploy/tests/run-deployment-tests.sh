@@ -132,6 +132,18 @@ import sqlite3  # positive control: the same check sees the library once it is l
 with open("/proc/self/maps") as fh: assert "libsqlite3" in fh.read() and sqlite3.sqlite_version
 print("control: libsqlite3 visible in this process after import sqlite3")
 print("PASS: SQLite library not loaded by the running app")'; }
+# F-105 (DEC-084): applicability probes of the SQLite FTS5 and Kerberos KDB High matches inside a container of an exact
+# image (deploy/security/applicability-probe.py, positive controls included). The versions probed are the disposition
+# rows' own (vulnerability-dispositions.json), so a version change breaks the proof and the disposition together.
+F105_PROBE="$REPO/deploy/security/applicability-probe.py"
+f105_versions(){ python3 -c 'import json,sys
+rows=[d for d in json.load(open(sys.argv[1]))["dispositions"] if d["id"]==sys.argv[2]]
+print(" ".join(sorted({(d["package"]+"="+d["version"]) if sys.argv[3]=="pkg" else d["version"] for d in rows})))' "$REPO/deploy/security/vulnerability-dispositions.json" "$@"; }
+# f105_running <container>: both probes in the running app (after it has served requests)
+f105_running(){ docker inspect "$1" --format 'container {{.Name}} image {{.Image}}'
+  docker exec -i "$1" python -I -B - sqlite "$(f105_versions CVE-2026-159452 ver)" < "$F105_PROBE" || return 1
+  # shellcheck disable=SC2046  # one argument per package=version
+  docker exec -i "$1" python -I -B - kdb $(f105_versions CVE-2026-144715 pkg) < "$F105_PROBE"; }
 # Metadata throttle evidence helpers (sections 37 and 38; F-042, F-043)
 # gunicorn_workers <container> <n>: exactly one gunicorn master and <n> workers (its children) run in the container
 gunicorn_workers(){ docker top "$1" -o pid,ppid,args | python3 -c '
@@ -1047,6 +1059,12 @@ step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.p
 note "SQLite applicability (SEC-009) on the EXACT product app image (svc_image above binds the container to the image id"
 note "of this build): after serving the shell, metadata and 404 problems, no gunicorn process has libsqlite3 mapped"
 step sqlite_maps "$PW-app-1"
+if [ "$VARIANT" = system ]; then
+  note "F-105 (DEC-084): SQLite FTS5 (CVE-2026-159452) and Kerberos KDB (CVE-2026-144715) applicability in the running EXACT product image: no gunicorn process maps libsqlite3 or holds an SQLite file; the krb5 client packages carry no KDB, KDC or kadmin code; positive controls"
+  step f105_running "$PW-app-1"
+else
+  note "NOT RUN (binary variant): the F-105 probes need the Debian libpq5 closure of the system variant"; step '~' false
+fi
 note "F-076: OpenSSL objects mapped by every gunicorn process of the EXACT product app image, and the database link: the"
 note "server runs without TLS and no app connection uses TLS, so libpq performs no certificate validation (settings set no"
 note "sslmode; the container has no PGSSL* variable)"
@@ -2428,13 +2446,20 @@ for m in hits:
 print(len(hits), "raw match points for the two Module::Load CVEs")
 PY
 step bash -c "python3 '$REPO/deploy/security/check-scan.py' '$SCR/app-image.grype.json' '$DISP' '$APP_ARTIFACT' '$PLATFORM' '$VARIANT' '$SCR/base-image.cdx.json' | grep -E 'CVE-2026-15112[89]|^fixable'"
+if [ "$VARIANT" = system ]; then
+  note "F-105 (DEC-084): Kerberos KDB applicability (CVE-2026-144715) in this scanned app image, read-only and without network; the SQLite probe needs the running app (sections 38 and 88)"
+  # shellcheck disable=SC2046
+  step bash -c "docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint python '$APP_TAG' -I -B - kdb $(f105_versions CVE-2026-144715 pkg) < '$F105_PROBE'"
+else
+  note "NOT RUN (binary variant): the F-105 KDB probe needs the Debian libpq5 closure of the system variant"; step '~' false
+fi
 note "Runtime images: the official pins exactly as deployed (DEC-057); scanned and gated per architecture"
 scan_image image-db "$DB_REF" "$DB_REF"
 scan_image image-proxy "$PROXY_REF" "$PROXY_REF"
 scan_image image-proxy-init "$PI_REF" "$PI_REF"
-note "F-038: per-finding mapping of the two Perl Module::Load, the SQLite CLI and the two SQLite FTS5 findings in every report"
+note "F-038: per-finding mapping of the two Perl Module::Load, the SQLite CLI, the three SQLite FTS5 and the Kerberos KDB (F-105) findings in every report"
 note "of this run (runtime applicability: Perl and SQLite CLI checks above, the running app's library maps in section 35)"
-step python3 "$HERE/finding-map.py" "$DISP" "$PLATFORM" CVE-2026-151128,CVE-2026-151129,CVE-2026-119586,CVE-2026-154739,CVE-2026-154740 \
+step python3 "$HERE/finding-map.py" "$DISP" "$PLATFORM" CVE-2026-151128,CVE-2026-151129,CVE-2026-119586,CVE-2026-154739,CVE-2026-154740,CVE-2026-159452,CVE-2026-144715 \
      "app-image=$APP_ARTIFACT=$SCR/app-image.grype.json" "app-candidate=$APP_ARTIFACT=$SCR/app-candidate.grype.json" \
      "image-db=$DB_REF=$SCR/image-db.grype.json" "image-proxy=$PROXY_REF=$SCR/image-proxy.grype.json" "image-proxy-init=$PI_REF=$SCR/image-proxy-init.grype.json"
 note "Scope enforcement: a disposition for another package version, artifact or platform does not pass"

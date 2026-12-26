@@ -90,19 +90,21 @@ operations; every response observed in installations I, R and U goes to the pari
 wall 34.2 min, longest job amd64 identity 33.7 min (DEV-100: 31.7). Per job:
 dev-101.md section 1.
 
-**Acceptance map.**
+**Acceptance map** (corrected in DEV-102 for PO-003 F-106: ADM-020 is the source restriction and
+login rate limit requirement, and ADM-001 now rests on fresh installations; the DEV-101 version
+listed custody under ADM-020).
 
-| Reference | Evidence |
+| Reference (REQUIREMENTS.md) | Evidence |
 |---|---|
-| ADM-001 first administrator: clean install, setup race, token replacement, MFA, recovery codes | §88 I (race, expiry, replacement), U2 to U4 (`identity setup-token` terminal-only, replaced token refused in the browser, setup 32 and sign-in 18 checks), U6 (recovery 17) |
-| ADM-002 sessions: revocation, replay, expiry, GET session challenge, CSRF rotation | §88 I and R (revocation, replay, idle and absolute expiry); U setup and sign-in phases (sign-out revokes, replay refused with the AEGIS-Session challenge, rotation and refetch, stale CSRF before the credential check) |
-| ADM-020 operator custody and recovery: key ring, upgrade, interruption, rollback limits | Z1 to Z9 (F-103/F-104, custody.md section 8); U1 (killed at the locked migration, start and recover refused, resolve, completed update); U7 (`update fidbroken` RESTORE_REQUIRED, `recover` with ring pairing, sign-in afterwards, update back to the product refused); I10 |
-| Source policy, IPv4 and IPv6 | I5 (`aegisctl identity source-policy`, refused values), U5 denied and allowed over 127.0.0.1 and [::1]; installer and app rule agreement (`identity-source-policy-test.py`, 25 cases) |
-| Throttling and Retry-After | I admission and throttling; U8 throttle (429, numeric Retry-After, shown in minutes, announced) |
-| Relay and integrated modes | R (relay, with and without operator ranges); I and U (integrated) |
-| Real browser, accessibility, translation readiness, no browser credential persistence | U phases (section 2 table): CSP, route guards, keyboard, labels and alerts, focus, Origin and Sec-Fetch-Site, nothing stored |
-| No external calls, CSP and no-network rule outside the candidate | transport limited to ten same-origin operations, everything else throws; normal build byte-identical; section 90 and both OpenSSL inventories unchanged; canary scan clean |
-| SEC-009, DOD-017 case evidence (F-100) | dev-101.md sections 2 and 3 |
+| ADM-001 secure first-start enrolment, automatic service initialisation, browser setup wizard; T: clean install and enrolment race | Fresh installations without a prior product install ([fresh-install.md](../po003/fresh-install.md)): F (custody bootstrap required before install, interrupted ring init and install with retry, setup token replacement, 16 concurrent completions with exactly one administrator), G (interrupted install with `aegisctl start`, browser enrolment: setup 32 and sign-in 18 checks). Upgrade path: I (race, expiry, replacement), U2 to U4 |
+| ADM-002 local accounts, TOTP MFA, session policies, emergency local administrator; T: login, MFA, revocation, recovery | F6 and I4 (rotation, TOTP re-enrolment, revocation, replay, sign-out, signed-out cookie 401); R (idle and absolute expiry); U and G sign-in (stale CSRF, keyboard-only, AEGIS-Session challenge after sign-out); U6 (recovery code, re-enrolment); `aegisctl identity recover` (I, runbook 4c) |
+| ADM-020 restrict administrative access by source IP, rate-limit login attempts; T: trusted proxy and spoofed header cases | I5 (`aegisctl identity source-policy`, refused values, 403 before admission), U5 (denied and allowed over 127.0.0.1 and [::1]), installer and app rule agreement (25 cases); I and U8 throttling (429 with numeric Retry-After); R (relay trusted ranges, relay client address), spoofed forwarding headers (I spoof), integrated client address |
+| Custody and recovery (DEC-082, ADR-034 D4/D9, SEC-002/003, DOD-010) | Z1 to Z9 (F-103/F-104, custody.md section 8); F1 (install refused without a ring, interrupted init resumed); U1 (killed at the locked migration, start and recover refused, resolve, completed update); U7 (`update fidbroken` RESTORE_REQUIRED, `recover` with ring pairing, sign-in afterwards, update back to the product refused); I10 |
+| Relay and integrated modes | R (relay, with and without operator ranges); I, U, F and G (integrated) |
+| Real browser, accessibility, translation readiness, no browser credential persistence | U and G phases (section 2 table): CSP, route guards, keyboard, labels and alerts, focus, Origin and Sec-Fetch-Site, nothing stored |
+| No external calls, CSP and no-network rule outside the candidate | transport limited to ten same-origin operations, everything else throws; normal build byte-identical; section 90 and both OpenSSL inventories unchanged; canary scans clean |
+| SEC-009 scan evidence (F-105) | [scan-review.md](../po003/scan-review.md): applicability probes in sections 38, 88 U and 90, the exact candidate image scanned in section 88 U9 |
+| SEC-009, DOD-017 case evidence (F-100) | dev-101.md sections 2 and 3; dev-102.md |
 
 **Not proven here.** Real port 443 and a public certificate; a product release that routes
 identity; WP-005 permissions; key rotation and off-host key backup (section 4).

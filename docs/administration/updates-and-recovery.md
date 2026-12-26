@@ -255,11 +255,30 @@ and `recover` refuse while a reset is open.
 ## 4c. First administrator and sign-in source policy (DEC-083; disposable candidate only)
 
 Status: implemented and verified only for the disposable DEC-083 candidate release (suite section
-88, installations I, R and U). The product release has no identity; these commands refuse there
-because no identity release is selected. Nothing here is activated publicly. Evidence:
-[candidate.md](../architecture/wp-004-evidence/po002/candidate.md).
+88: upgrade in installations I, R and U, fresh installation in F and G). The product release has
+no identity; these commands refuse there because no identity release is selected. Nothing here is
+activated publicly. Evidence: [candidate.md](../architecture/wp-004-evidence/po002/candidate.md),
+[fresh-install.md](../architecture/wp-004-evidence/po003/fresh-install.md).
 
-**First administrator.** After `aegisctl update <identity release>` setup is open with no token.
+**Fresh installation with an identity release (F-106).** Tested order on an empty host
+directory, with no earlier product install:
+
+1. `aegisctl init ...` and the certificate source, as for any installation (sections 1 and 2).
+2. `aegisctl release-add <identity release>`.
+3. `aegisctl identity init` (key ring custody, first use, section 4b). Without it
+   `aegisctl install` refuses (exit 5) before it creates a network, starts the database, runs a
+   migration or selects the release: nothing exists afterwards and init can still run. If init is
+   interrupted, run it again: it resumes its own record (`aegisctl identity keyring-check` then
+   verifies the ring); a second init after success refuses.
+4. `aegisctl install <identity release>`. If it is interrupted after the migrations and before the
+   release is selected, nothing is selected and `aegisctl start` refuses (not installed): run
+   `aegisctl install` again (the migrations are idempotent). If it is interrupted after the
+   release is selected, `aegisctl install` refuses (already installed): run `aegisctl start`.
+5. The first administrator, below. Setup is open with no token and no account; without a
+   session every identity read is `401` and protected routes are absent (`404`).
+
+**First administrator.** After `aegisctl install` or `aegisctl update` to an identity release,
+setup is open with no token.
 
 1. On the host, as root, in a terminal: `aegisctl identity setup-token [--ttl-hours 1..72]`
    (default 24). The token is generated on the host and shown only on that terminal; the app

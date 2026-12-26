@@ -2498,10 +2498,17 @@ def cmd_install(inst: Install, args: argparse.Namespace) -> int:
         rel = inst.release(args.release)
         ctx = (args.release, rel["image"]["local_id"], "aegis")
         inst.edge_effective(ctx, "install preflight")  # PO-006: refused before anything starts
+        # F-106 (DEC-084): a release that serves identity needs the key ring before anything runs.
+        # Checked here, not only when the app starts: otherwise the migration would run and the
+        # identity release would be selected first, and `identity init` (first use only, F-104)
+        # would then refuse an installation that has selected an identity release.
+        inst.require_ring(args.release)
         inst.wait_db(ctx)
         log("database ready; running the locked migration job")
         inst.compose(*ctx, "--profile", "jobs", "run", "--rm", "-T", "migrate")
+        fault("install-migrated")  # crash tests: an interrupted install is run again (migrations are idempotent)
         inst.set_current(args.release, "aegis")
+        fault("install-selected")  # crash tests: selected but not started; `aegisctl start` completes it
         inst.start_services(ctx)
         log(f"installed release {args.release}")
     return 0

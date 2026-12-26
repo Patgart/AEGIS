@@ -144,6 +144,14 @@ step, record field, marker or attestation format and no outcome code changes.
   an open update; the configuration key `AEGIS_ADMIN_SOURCE_CIDRS` is validated on every load. No
   journal step, record field, marker, outcome or exit code changes; the product release and bundle
   are unchanged. Details: [candidate.md](../architecture/wp-004-evidence/po002/candidate.md).
+- **F-106 fresh identity install (COORD-20261226-PO-003, DEC-084, DEV-102).** `install` of a release
+  that needs the key ring now runs the ring check (`require_ring`, as every start) before it creates
+  a network, starts the database, migrates or selects; before, a missing ring was found only at
+  start, after the migration and selection, and `identity init` (first use only) then refused.
+  Crash-test points `install-migrated` and `install-selected`: an install interrupted after the
+  migration is run again (migrations are idempotent), one interrupted after the selection is
+  completed by `start`. Proven in suite section 88 installations F and G (fresh, no prior product
+  install); runbook 4c.
 
 ## Rollback / reversal
 
