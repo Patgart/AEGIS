@@ -186,6 +186,7 @@ class EventAction(models.TextChoices):
     AUDIT_RETENTION_APPLIED = "audit-retention-applied"
     AUDIT_EXPORTED = "audit-exported"
     IDENTITY_AVAILABILITY_CHANGED = "identity-availability-changed"
+    DOMAIN_GROUP_CREATED = "domain-group-created"
 
 
 class EventOutcome(models.TextChoices):
@@ -214,6 +215,8 @@ class SecurityEvent(models.Model):
     # WP-006 (DEC-096): optional JSON object, at most 2 KiB, no secrets or free text (size and type
     # are checked by the database in identity.0006; per-action keys are an open item).
     detail = models.JSONField(null=True, blank=True)
+    # Kind of the actor, derived by the database (identity.0006); a writer cannot choose it.
+    actor_kind = models.CharField(max_length=16, null=True, blank=True)  # noqa: DJ001 - NULL only for rows written before identity.0006
 
     class Meta:
         indexes: ClassVar[list[Any]] = [

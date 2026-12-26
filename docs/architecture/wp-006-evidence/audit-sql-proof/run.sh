@@ -71,9 +71,19 @@ hi="$(A -Atc "SELECT count(*) FROM aegis.identity_securityevent WHERE actor='000
 # DEC-096: the one action list, the detail bound and the host-only refusal
 accepted "app role-created by account (DEC-096)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-000000000009','role-created','role:x','success','',('{\"role\":\"x\"}')::jsonb);"
 accepted "app access-refused by anonymous (DEC-096)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'anonymous','access-refused','','refused','');"
-refused "app administrator-repaired refused (host-only, DEC-096)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'host','administrator-repaired','','success','');"
+accepted "app administrator-repaired accepted for host (PO-053, WP-005 repair path)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'host','administrator-repaired','','success','');"
 refused "detail over 2 KiB refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000a','role-changed','','success','',jsonb_build_object('x', repeat('a', 3000)));"
 refused "detail that is not an object refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000b','role-changed','','success','','[1]'::jsonb);"
+
+# PO-053: worker, scheduler, retention actors; access-refused outcome; detail keys; domain group
+accepted "app worker credential-job-summary (PO-053)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'worker','credential-job-summary','','success','',jsonb_build_object('succeeded',1,'failed',0));"
+accepted "app scheduler schedule-changed (PO-053)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'scheduler','schedule-changed','','success','');"
+refused "app worker enrolment-completed refused (kind binding)" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'worker','enrolment-completed','','success','');"
+refused "app retention actor refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'retention','audit-retention-applied','','success','');"
+refused "access-refused with outcome success refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'anonymous','access-refused','','success','');"
+accepted "access-refused with outcome refused accepted" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id) VALUES (now(),'anonymous','access-refused','','refused','');"
+refused "detail key not allowed for the action refused" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000c','role-changed','','success','',jsonb_build_object('password','x'));"
+accepted "domain-group-created by account accepted" "INSERT INTO aegis.identity_securityevent (occurred_at, actor, action, target, outcome, request_id, detail) VALUES (now(),'00000000-0000-4000-8000-00000000000d','domain-group-created','','success','',jsonb_build_object('group','g1'));"
 
 # Maintenance role and retention (F-110, F-112)
 refused "app retention refused (no EXECUTE)" "SELECT aegis.audit_apply_retention();"

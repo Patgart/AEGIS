@@ -1,6 +1,6 @@
 # WP-006 integration plan (revision 2, PO-048 and DEC-096)
 
-Status: DEV plan for the first integration. Authorised by COORD-20261226-PO-048 and DEC-096 (governance 4763435). This revision replaces the earlier plan text in full; no older section applies. Base: WP-004 `46be153` (revision 6 lock). Earlier shared-file review was made against `5cbc557`; the 46be153 diff in shared files is listed in section 3 and must be reviewed by the PO at integration.
+Status: DEV plan for the first integration (revision 2 after PO-053: F-172 actors worker, scheduler and retention; F-173 items). Authorised by COORD-20261226-PO-048 and DEC-096 (governance 4763435). This revision replaces the earlier plan text in full; no older section applies. Base: WP-004 `46be153` (revision 6 lock). Earlier shared-file review was made against `5cbc557`; the 46be153 diff in shared files is listed in section 3 and must be reviewed by the PO at integration.
 
 ## 1. Scope of the first integration (DEC-096)
 
@@ -40,7 +40,7 @@ Not touched: `backend/src/aegis/settings.py`, contracts, `uv.lock`, frontend, WP
 ## 5. Upgrade and fresh install
 
 - Fresh install: `db-init` creates `aegis_audit_maint` (section 3).
-- Upgrade from the previous product: `aegisctl` creates the role when missing, inside the same locked update step that runs `migrate_locked`, and records the step in the update marker. Not yet built: this is an open item of the aegisctl change.
+- Upgrade from the previous product: `aegisctl update` calls `ensure_audit_role` (idempotent CREATE ROLE aegis_audit_maint NOLOGIN when missing) inside the locked update, before the migrate job. `aegisctl install` does the same before its migrate job. Not yet run against a real installation (deploy suite, section 10).
 
 ## 6. Return to 0.1.0.dev0
 
@@ -54,14 +54,14 @@ That release has no identity tables. The return path is the existing restore: th
 
 ## 8. Retention (aegisctl) and mapping
 
-- `aegisctl audit retention` runs `audit_apply_retention(p_open_refs)` as `aegis_audit_maint`, reached by `SET ROLE` over the local superuser socket (the same way aegisctl runs its other database steps). `aegis_audit_maint` has no login. The command is started by the operator or the installer's scheduled host job (the owner of the timer is the installer). `aegisctl status` reports the last successful run from the audit summary row.
+- `aegisctl audit retention` runs `audit_apply_retention(ARRAY[]::bigint[])` after `SET ROLE aegis_audit_maint` over the local superuser socket (`aegis_bootstrap`, as the other database steps). `aegis_audit_maint` has no login. It refuses during an open update and while the database is down. The operator starts it; no timer is installed. Open: `aegisctl status` does not yet report the last run, and open references are not yet read from the product (the pinned markers and the open-reset rule of the function still apply).
 - The retention function keeps `enrolment-completed` and every `keyring-reset-completed` row, keeps open references, and writes one `audit-retention-applied` row.
 
 Mapping of the names of other streams: WP-005 (18 dotted names in `backend/authz/store.py`) and WP-007 (9 in `backend/outbound_admin/`) each map to a DEC-096 name at their integration; the mapping table is part of their integration evidence. This plan does not map them, because it has not read their names into a table yet.
 
 ## 9. Open items
 
-- Allowed `detail` keys per action (DEC-096 says allowed keys are per action; the database checks type and size only).
+- Allowed `detail` keys per action: implemented in identity.0006 (audit_detail_keys); the key lists are a proposal for the PO to confirm at review.
 - aegisctl upgrade step and retention subcommand: not built in this revision.
 - F-109 residual, option (b), open for the WP-010 gate: the application role can still write host-kind events through the binding. The proof checks that it cannot write `key-rotated`, `audit-retention-applied`, `audit-exported`, `identity-availability-changed` or `administrator-repaired`. Option (a), a separate host writer role, stays a candidate.
 - pg_dump restore fixture and proof (section 7): not built yet.
@@ -73,8 +73,9 @@ Mapping of the names of other streams: WP-005 (18 dotted names in `backend/authz
 |---|---|
 | Fresh install and upgrade from the previous product, both platforms | Not run. Needs CI and the aegisctl upgrade step. |
 | Interrupted upgrade before and after the role step | Not run. Needs the aegisctl step. |
-| Sign-in, recovery, key ring reset with the new guard | Identity suite: see section 11. |
-| Retention command with pinned rows | Function proven in SQL (run.sh); command not built. |
+| Sign-in, recovery, key ring reset with the new guard | Identity suite on the migrated database, PostgreSQL 16 local: 599 passed, 11 environmental failures (container variable, pty). |
+| Retention command with pinned rows | Function proven in SQL (run.sh, 50 checks); the aegisctl command is written, not run. |
 | Restore from a dump | Not run. Fixture not built (section 7). |
+| Role check of the audit rows | Matrix rows added (read, append, update, maintenance role, retention); the command runs in the deploy suite, not run here. |
 | Identity tests on PostgreSQL 18 | CI job runs it; local PostgreSQL 16 run in section 11. |
 | Full matrix on the exact head | CI at the pushed head. |

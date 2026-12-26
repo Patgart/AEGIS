@@ -1,56 +1,56 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # ruff: noqa: E501 - the SQL body is a string literal, reviewed as SQL
-# WP-006 identity.0006 (DEC-096, PO-048): the one audit action list, the detail column, and the
-# database guard of identity_securityevent. Additive: the check only widens, so the previous release
-# keeps writing. The model operations keep Django's state equal to the database (PO-048 item 2).
-# The SQL is idempotent and fails closed when aegis_audit_maint is missing (F-135).
+# WP-006 identity.0006 (DEC-096, PO-048, PO-053): the one audit action list, detail and actor_kind
+# columns, and the database guard of identity_securityevent. Additive: the check only widens, so the
+# previous release keeps writing. The model operations keep Django's state equal to the database.
+# Irreversible (PO-053 F-173): the guard and trigger have no reverse; restore uses the dump.
 
 from django.db import migrations, models
 
 AUDIT_SQL = r"""
 -- SPDX-License-Identifier: AGPL-3.0-only
--- WP-006 (identity.0006, DEC-096): guard, grants, kind binding, detail bound, retention. The action
--- check and the detail column are in the Django model and migration operations (models stay equal).
--- Run by aegis_migrator. Requires the installer-created role aegis_audit_maint (F-135, no login).
--- Proven in docs/architecture/wp-006-evidence/audit-sql-proof.
+-- WP-006 (identity.0006, DEC-096, PO-053): guard, grants, kind binding, detail keys, retention.
+-- The action check, the detail and actor_kind columns are Django operations in this migration, so
+-- the model and the database stay equal. Irreversible by design (PO-053 F-173): no reverse SQL.
+-- Requires the installer-created role aegis_audit_maint (F-135; NOLOGIN, PO-048).
 DO $mig$
 DECLARE
     s text;
 BEGIN
     SELECT n.nspname INTO s
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE c.relname = 'identity_securityevent' AND c.relkind = 'r';
+    WHERE c.oid = to_regclass('identity_securityevent');
     IF s IS NULL THEN
-        RAISE EXCEPTION 'identity_securityevent is not migrated yet';
+        RAISE EXCEPTION 'identity_securityevent is not visible in the current schema';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aegis_audit_maint') THEN
         RAISE EXCEPTION 'role aegis_audit_maint must be created by the installer (F-135)';
     END IF;
 
-    EXECUTE format('ALTER TABLE %I.identity_securityevent ADD COLUMN IF NOT EXISTS actor_kind text', s);
     EXECUTE format($c$ALTER TABLE %I.identity_securityevent DROP CONSTRAINT IF EXISTS audit_actor_kind_known$c$, s);
     EXECUTE format($c$ALTER TABLE %I.identity_securityevent ADD CONSTRAINT audit_actor_kind_known
-        CHECK (actor_kind IS NULL OR actor_kind IN ('user','service_account','host','anonymous','system'))$c$, s);
+        CHECK (actor_kind IS NULL OR actor_kind IN ('user','host','anonymous','retention','worker','scheduler'))$c$, s);
 
-    -- Grants (G3). Product defaults give aegis_app UPDATE and DELETE; they are revoked here.
+    -- Grants: the application role appends and reads. UPDATE and DELETE are revoked (product defaults).
     EXECUTE format('REVOKE ALL ON %I.identity_securityevent FROM aegis_app', s);
     EXECUTE format('GRANT SELECT, INSERT ON %I.identity_securityevent TO aegis_app', s);
     EXECUTE format('GRANT USAGE ON SCHEMA %I TO aegis_audit_maint', s);
 
-    -- Kind of an actor, derived from the actor text. Writers cannot choose it (F-109).
+    -- Kind of an actor, derived from the actor text. Writers cannot choose it (F-109, F-172).
     EXECUTE format($f$
         CREATE OR REPLACE FUNCTION %1$I.audit_actor_kind(a text) RETURNS text
         LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
         SELECT CASE
             WHEN a = 'anonymous' THEN 'anonymous'
             WHEN a = 'host' THEN 'host'
-            WHEN a = 'retention' THEN 'system'
+            WHEN a = 'retention' THEN 'retention'
+            WHEN a = 'worker' THEN 'worker'
+            WHEN a = 'scheduler' THEN 'scheduler'
             WHEN a ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN 'user'
             ELSE NULL END
         $$$f$, s);
 
-    -- Binding of each action to the kinds that may write it (DEC-096, F-109, F-134). One list:
-    -- the product's actions plus the WP-005, WP-007 and WP-006 names of DEC-096.
+    -- Binding of each action to the kinds that may write it (DEC-096). Refusals are outcome rows.
     EXECUTE format($f$
         CREATE OR REPLACE FUNCTION %1$I.audit_kind_allowed(a text, k text) RETURNS boolean
         LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
@@ -61,24 +61,49 @@ BEGIN
                 'host-recovery-completed','host-recovery-aborted','keyring-reset-completed',
                 'keyring-reset-aborted','key-rotated','identity-availability-changed',
                 'identity-unavailable','administrator-repaired')
-            WHEN k = 'system' THEN a IN ('audit-retention-applied','credential-job-summary','job-cancelled')
-            WHEN k IN ('user','service_account') THEN a IN ('enrolment-completed','sign-in-password-verified',
+            WHEN k = 'retention' THEN a = 'audit-retention-applied'
+            WHEN k = 'worker' THEN a IN ('credential-job-summary','job-cancelled')
+            WHEN k = 'scheduler' THEN a = 'schedule-changed'
+            WHEN k = 'user' THEN a IN ('enrolment-completed','sign-in-password-verified',
                 'sign-in-completed','recovery-code-used','totp-enrolled','session-signed-out','session-expired',
                 'session-revoked','role-created','role-changed','binding-added','binding-removed',
-                'group-membership-changed','service-account-created','service-account-deactivated',
-                'token-issued','token-revoked','destination-added','destination-changed','destination-removed',
-                'destination-internal-authorised','credential-bound','credential-revoked','schedule-changed',
-                'audit-exported','job-cancelled','access-refused')
+                'group-membership-changed','domain-group-created','service-account-created',
+                'service-account-deactivated','token-issued','token-revoked','destination-added',
+                'destination-changed','destination-removed','destination-internal-authorised',
+                'credential-bound','credential-revoked','schedule-changed','audit-exported',
+                'job-cancelled','access-refused')
             ELSE false END
         $$$f$, s);
 
-    -- Detail (DEC-096): a JSON object of at most 2 KiB. Allowed keys per action: open item.
-    EXECUTE format('ALTER TABLE %I.identity_securityevent DROP CONSTRAINT IF EXISTS identity_event_detail_bounded', s);
-    EXECUTE format($c$ALTER TABLE %I.identity_securityevent ADD CONSTRAINT identity_event_detail_bounded
-        CHECK (detail IS NULL OR (jsonb_typeof(detail) = 'object' AND octet_length(detail::text) <= 2048))$c$, s);
+    -- Allowed detail keys per action (PO-053: belongs to this integration). No key outside the list.
+    -- Actions not listed carry no detail at all. Values are identifiers, counts or closed codes.
+    EXECUTE format($f$
+        CREATE OR REPLACE FUNCTION %1$I.audit_detail_keys(a text) RETURNS text[]
+        LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
+        SELECT CASE
+            WHEN a IN ('role-created','role-changed','administrator-repaired') THEN ARRAY['role']
+            WHEN a IN ('binding-added','binding-removed') THEN ARRAY['binding','role']
+            WHEN a = 'group-membership-changed' THEN ARRAY['group','change']
+            WHEN a = 'domain-group-created' THEN ARRAY['group']
+            WHEN a IN ('service-account-created','service-account-deactivated') THEN ARRAY['service_account']
+            WHEN a IN ('token-issued','token-revoked') THEN ARRAY['token']
+            WHEN a IN ('destination-added','destination-changed','destination-removed') THEN ARRAY['destination']
+            WHEN a = 'destination-internal-authorised' THEN ARRAY['destination','scope']
+            WHEN a IN ('credential-bound','credential-revoked') THEN ARRAY['credential','connector']
+            WHEN a = 'credential-job-summary' THEN ARRAY['credential','connector','succeeded','failed','unavailable']
+            WHEN a = 'job-cancelled' THEN ARRAY['job']
+            WHEN a = 'schedule-changed' THEN ARRAY['schedule']
+            WHEN a IN ('key-rotated','keyring-reset-completed','keyring-reset-aborted') THEN ARRAY['key_id']
+            WHEN a = 'identity-availability-changed' THEN ARRAY['state']
+            WHEN a = 'access-refused' THEN ARRAY['reason']
+            WHEN a = 'audit-retention-applied' THEN ARRAY['deleted','pinned']
+            WHEN a = 'audit-exported' THEN ARRAY['export_id','rows']
+            ELSE ARRAY[]::text[] END
+        $$$f$, s);
 
-    -- Guard. The kind is always derived. The pair must be allowed for any role. The application role
-    -- additionally may not write the maintenance and key actions, and its event time is the database clock.
+    -- Guard. Kind derived; pair must be bound; access-refused is a refusal; detail is a bounded object
+    -- with allowed keys only. The application role may not write the maintenance, key and retention
+    -- actions, nor the retention actor; its event time is the database clock.
     EXECUTE format($g$
         CREATE OR REPLACE FUNCTION %1$I.audit_event_guard() RETURNS trigger
         LANGUAGE plpgsql SET search_path = pg_catalog, %1$I, pg_temp AS $$
@@ -91,15 +116,34 @@ BEGIN
                 RAISE EXCEPTION 'audit guard: actor kind %% may not write this action', NEW.actor_kind
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
+            IF NEW.action = 'access-refused' AND NEW.outcome <> 'refused' THEN
+                RAISE EXCEPTION 'audit guard: access-refused has outcome refused only'
+                    USING ERRCODE = 'check_violation';
+            END IF;
+            IF NEW.detail IS NOT NULL THEN
+                IF jsonb_typeof(NEW.detail) <> 'object' OR octet_length(NEW.detail::text) > 2048 THEN
+                    RAISE EXCEPTION 'audit guard: detail must be an object of at most 2 KiB'
+                        USING ERRCODE = 'check_violation';
+                END IF;
+                IF EXISTS (SELECT 1 FROM jsonb_object_keys(NEW.detail) AS k
+                           WHERE k <> ALL (%1$I.audit_detail_keys(NEW.action))) THEN
+                    RAISE EXCEPTION 'audit guard: detail key not allowed for this action'
+                        USING ERRCODE = 'check_violation';
+                END IF;
+            END IF;
             IF current_user = 'aegis_app' THEN
                 NEW.occurred_at := now();
-                -- F-136: the application role cannot choose the id. A supplied value could outrank later
-                -- markers (the newest reset marker is the highest id), so the id comes from the sequence.
+                -- F-136: the application role cannot choose the id (a client value could outrank later markers).
                 NEW.id := nextval(pg_get_serial_sequence(format('%%I.%%I', TG_TABLE_SCHEMA, TG_TABLE_NAME), 'id')::regclass);
-                IF NEW.action IN ('key-rotated','identity-availability-changed','audit-retention-applied','audit-exported','administrator-repaired') THEN
+                IF NEW.action IN ('key-rotated','identity-availability-changed','audit-retention-applied','audit-exported') THEN
                     RAISE EXCEPTION 'audit guard: action refused for the application role'
                         USING ERRCODE = 'insufficient_privilege';
                 END IF;
+                IF NEW.actor_kind = 'retention' THEN
+                    RAISE EXCEPTION 'audit guard: retention actor refused for the application role'
+                        USING ERRCODE = 'insufficient_privilege';
+                END IF;
+                -- F-109 residual: host actions, administrator-repaired included (PO-053), stay writable here.
             END IF;
             RETURN NEW;
         END
@@ -133,9 +177,10 @@ BEGIN
             SELECT count(*) INTO v_deleted FROM doomed;
 
             INSERT INTO %1$I.identity_securityevent
-                (occurred_at, actor, action, outcome, target, request_id)
+                (occurred_at, actor, action, outcome, target, request_id, detail)
             VALUES (now(), 'retention', 'audit-retention-applied', 'success',
-                    format('deleted=%%s,pinned=%%s', v_deleted, v_pinned), '')
+                    format('deleted=%%s,pinned=%%s', v_deleted, v_pinned), '',
+                    jsonb_build_object('deleted', v_deleted, 'pinned', v_pinned))
             RETURNING id INTO v_summary;
 
             RETURN v_summary;
@@ -157,6 +202,11 @@ class Migration(migrations.Migration):
         migrations.RemoveConstraint(
             model_name="securityevent",
             name="identity_event_action_bounded",
+        ),
+        migrations.AddField(
+            model_name="securityevent",
+            name="actor_kind",
+            field=models.CharField(blank=True, max_length=16, null=True),
         ),
         migrations.AddField(
             model_name="securityevent",
@@ -214,6 +264,7 @@ class Migration(migrations.Migration):
                     ("audit-retention-applied", "Audit Retention Applied"),
                     ("audit-exported", "Audit Exported"),
                     ("identity-availability-changed", "Identity Availability Changed"),
+                    ("domain-group-created", "Domain Group Created"),
                 ],
                 max_length=64,
             ),
@@ -268,11 +319,12 @@ class Migration(migrations.Migration):
                             "audit-retention-applied",
                             "audit-exported",
                             "identity-availability-changed",
+                            "domain-group-created",
                         ),
                     )
                 ),
                 name="identity_event_action_bounded",
             ),
         ),
-        migrations.RunSQL(AUDIT_SQL, reverse_sql=migrations.RunSQL.noop),
+        migrations.RunSQL(AUDIT_SQL),
     ]
