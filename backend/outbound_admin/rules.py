@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from enum import StrEnum
 
-from outbound.policy import IPNetwork, network
+from outbound.policy import EMBEDDED_PREFIXES, IPNetwork, network
 
 
 class Verdict(StrEnum):
@@ -44,6 +44,9 @@ def classify_network(candidate: IPNetwork, aegis_networks: Iterable[IPNetwork]) 
     """Classifies an authorisation range. A range that overlaps any never-authorisable range
     (or any AEGIS network) is NEVER, even if it also covers private space."""
     if any(candidate.overlaps(net) for net in (*_NEVER, *aegis_networks)):
+        return Verdict.NEVER
+    # F-141: a range in an embedded IPv4 form is refused, whatever its inner address.
+    if any(candidate.overlaps(form) for form in EMBEDDED_PREFIXES):
         return Verdict.NEVER
     if candidate.is_private or any(_within(candidate, net) for net in _INTERNAL):
         return Verdict.INTERNAL

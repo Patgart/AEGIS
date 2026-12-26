@@ -104,3 +104,13 @@ events are written by the same host path that holds the permission check.
 - Credential types other than a static token: OAuth refresh flows need their own design and
   decision.
 - Provider-specific placement or signing schemes.
+
+## 9. PO-030 amendments (COORD-20261226-PO-030)
+
+- A reference names one connector: the table requires `reference` to start with `cred:<connector_id>/`,
+  and the application refuses any other binding (`invalid-reference`).
+- A binding's connector, purpose, destination, header and reference cannot change; the runtime role has
+  no privilege to change them, and a trigger refuses it for every role.
+- Revocation is final. `revoked` cannot return to false (trigger). A revoked binding is never attached
+  (`may_attach` is false). The revocation is audited as `credential-revoked` with the reference only.
+- No value column exists; the test `test_no_table_holds_a_value_column` still holds.

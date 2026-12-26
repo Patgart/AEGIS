@@ -32,3 +32,15 @@ connector. D10 approved with an amendment. Nothing else is decided by this docum
 
 Recommendation: no decision now. Keep D until the first real connector is proposed, then choose
 between A and B with a tested configuration. No enforcement component reads the database directly.
+
+## PO-030 (Changes Requested at 8343bd0, COORD-20261226-PO-030)
+
+Applied in the isolated administration package; no product wiring.
+
+- F-140 (High): organisation scope needs `outbound.organisation.authority` from the permission port.
+- F-141 (High): embedded IPv4 forms are judged by the inner address and refused as ranges; AEGIS networks are a required argument.
+- F-142 (Medium): column-level grants, fixed binding identity, final revocation, never ranges refused in the database.
+- F-143 (Medium): versioned policy snapshot with a revision; revocation method; disabling needs no second factor.
+- F-144 (Medium): DSN required (no skip); CI PostgreSQL 18 service; schema `aegis`; roles `aegis_migrator` and `aegis_app`; closed error codes.
+
+Decisions D1 to D10 and D4 are unchanged by this review.

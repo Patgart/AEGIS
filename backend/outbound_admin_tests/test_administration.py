@@ -54,7 +54,12 @@ def test_aegis_own_network_can_never_be_authorised(clean: Cluster) -> None:
     try:
         admin = Admin(
             conn,
-            Permissions({("ops", "outbound.destinations.manage")}),
+            Permissions(
+                {
+                    ("ops", "outbound.destinations.manage"),
+                    ("ops", "outbound.organisation.authority"),
+                }
+            ),
             SecondFactor(),
             _audit(),
             aegis_networks=[_net("10.20.0.0/16")],
@@ -221,8 +226,12 @@ def test_health_refuses_an_open_reason_and_an_unknown_status(admin_env: Env) -> 
     with pytest.raises(AdminError) as status:
         admin.record_health("feed-a", "broken", "", T0)
     assert status.value.code == "invalid-status"
-    with pytest.raises(psycopg.errors.CheckViolation):
+    with pytest.raises(AdminError) as reason:
         admin.record_health("feed-a", "unavailable", f"https://svc.example.test/{CANARY}", T0)
+    assert reason.value.code == "invalid-reason"
+    with pytest.raises(AdminError) as connector:
+        admin.record_health("Feed_A", "available", "", T0)
+    assert connector.value.code == "invalid-connector"
 
 
 def test_one_job_summary_event_with_counts(admin_env: Env, clean: Cluster) -> None:
@@ -254,12 +263,205 @@ def test_no_table_holds_a_value_column(clean: Cluster) -> None:
         names = {
             r[0]
             for r in db.execute(
-                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public'"
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = 'aegis'"
                 " AND table_name LIKE 'outbound_%'"
             ).fetchall()
         }
     assert not names & {"value", "secret", "token", "password", "ciphertext"}
     assert APP_ROLE == "aegis_app"  # the runtime role is the one under test
+
+
+EMBEDDED_RANGES = (
+    "::ffff:127.0.0.1/128",
+    "::ffff:169.254.169.254/128",
+    "::ffff:10.0.0.0/104",
+    "64:ff9b::7f00:1/128",
+    "::7f00:1/128",
+    "2002:7f00:1::/48",
+)
+
+
+def test_embedded_ipv4_forms_are_never_authorisable(admin_env: Env) -> None:
+    """F-141: a mapped, translated or 6to4 form is judged by its inner address, and the
+    ranges in those forms are refused whatever the inner address is."""
+    admin, _, _, _ = admin_env
+    for cidr in EMBEDDED_RANGES:
+        with pytest.raises(AdminError) as err:
+            admin.add_destination(
+                "ops",
+                "svc.example.test",
+                443,
+                scope="organisation",
+                cidrs=[cidr],
+                proof="fresh-totp-123",
+            )
+        assert err.value.code == "never-authorisable", cidr
+
+
+def test_organisation_scope_needs_its_own_authority(clean: Cluster) -> None:
+    """F-140: the scope argument alone authorises nothing; the permission port must grant it."""
+    conn = clean.app()
+    try:
+        admin = Admin(
+            conn,
+            Permissions({("ops", "outbound.destinations.manage")}),
+            SecondFactor(),
+            AuditTable(),
+            aegis_networks=[],
+        )
+        with pytest.raises(AdminError) as err:
+            admin.add_destination(
+                "ops",
+                "svc.example.test",
+                443,
+                scope="organisation",
+                cidrs=["10.1.0.0/16"],
+                proof="fresh-totp-123",
+            )
+        assert err.value.code == "not-permitted"
+        assert ("destination-refused", "ops") in _audit_events(clean)
+        with clean.superuser() as db:
+            assert db.execute("SELECT count(*) FROM outbound_destination").fetchone() == (0,)
+    finally:
+        conn.close()
+
+
+def test_database_refuses_an_embedded_range_even_for_the_runtime_role(
+    admin_env: Env,
+) -> None:
+    admin, conn, _, _ = admin_env
+    dest_id = admin.add_destination("ops", "svc.example.test", 443)
+    with pytest.raises(psycopg.errors.CheckViolation):
+        conn.execute(
+            "UPDATE outbound_destination SET authorised_cidrs = '{::ffff:127.0.0.1/128}'::cidr[]"
+            " WHERE id = %s",
+            (dest_id,),
+        )
+    assert admin.destination(dest_id).cidrs == ()
+
+
+def test_runtime_role_cannot_move_a_binding_or_rename_a_host(admin_env: Env) -> None:
+    admin, conn, _, _ = admin_env
+    dest_id = admin.add_destination("ops", "svc.example.test", 443)
+    other_id = admin.add_destination("ops", "other.example.test", 443)
+    binding = admin.bind_credential(
+        "ops", "feed-a", "api-token", dest_id, "Authorization", "cred:feed-a/api-token"
+    )
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute(
+            "UPDATE outbound_credential_binding SET destination_id = %s WHERE id = %s",
+            (other_id, binding),
+        )
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute(
+            "UPDATE outbound_destination SET host = 'renamed.example.test' WHERE id = %s",
+            (dest_id,),
+        )
+    assert admin.may_attach("feed-a", "svc.example.test", 443, "cred:feed-a/api-token")
+
+
+def test_revocation_is_final(admin_env: Env, clean: Cluster) -> None:
+    admin, _, _, _ = admin_env
+    dest_id = admin.add_destination("ops", "svc.example.test", 443)
+    binding = admin.bind_credential(
+        "ops", "feed-a", "api-token", dest_id, "Authorization", "cred:feed-a/api-token"
+    )
+    admin.revoke_binding("ops", binding)
+    assert not admin.may_attach("feed-a", "svc.example.test", 443, "cred:feed-a/api-token")
+    with pytest.raises(AdminError) as again:
+        admin.revoke_binding("ops", binding)
+    assert again.value.code == "already-revoked"
+    with clean.superuser() as db, pytest.raises(psycopg.errors.CheckViolation):
+        db.execute(
+            "UPDATE outbound_credential_binding SET revoked = false WHERE id = %s", (binding,)
+        )
+    assert ("credential-revoked", "ops") in _audit_events(clean)
+
+
+def test_revoke_without_permission_is_refused_and_audited(admin_env: Env, clean: Cluster) -> None:
+    admin, _, _, _ = admin_env
+    dest_id = admin.add_destination("ops", "svc.example.test", 443)
+    binding = admin.bind_credential(
+        "ops", "feed-a", "api-token", dest_id, "Authorization", "cred:feed-a/api-token"
+    )
+    with pytest.raises(AdminError) as err:
+        admin.revoke_binding("reader", binding)
+    assert err.value.code == "not-permitted"
+    assert ("credential-refused", "reader") in _audit_events(clean)
+
+
+def test_a_reference_names_one_connector_only(admin_env: Env) -> None:
+    admin, _, _, _ = admin_env
+    dest_id = admin.add_destination("ops", "svc.example.test", 443)
+    with pytest.raises(AdminError) as err:
+        admin.bind_credential(
+            "ops", "feed-b", "api-token", dest_id, "Authorization", "cred:feed-a/api-token"
+        )
+    assert err.value.code == "invalid-reference"
+
+
+def test_policy_snapshot_carries_the_revision_and_the_authorisations(admin_env: Env) -> None:
+    admin, _, _, _ = admin_env
+    before = admin.policy_snapshot().revision
+    admin.add_destination("ops", "svc.example.test", 443)
+    snap = admin.policy_snapshot()
+    assert snap.revision == before + 1
+    assert snap.allow == {"svc.example.test": frozenset({443})}
+    assert snap.authorised == {}
+    intranet = admin.add_destination(
+        "ops",
+        "intranet.example.test",
+        443,
+        scope="organisation",
+        cidrs=["10.1.0.0/16"],
+        proof="fresh-totp-123",
+    )
+    snap = admin.policy_snapshot()
+    assert snap.authorised == {"intranet.example.test": (network("10.1.0.0/16"),)}
+    admin.change_destination("ops", intranet, expected_version=1, enabled=False)
+    snap = admin.policy_snapshot()
+    assert "intranet.example.test" not in snap.allow
+    assert snap.revision == before + 3
+
+
+def test_disabling_an_internal_destination_needs_no_second_factor(admin_env: Env) -> None:
+    admin, _, _, _ = admin_env
+    dest_id = admin.add_destination(
+        "ops",
+        "intranet.example.test",
+        443,
+        scope="organisation",
+        cidrs=["10.1.0.0/16"],
+        proof="fresh-totp-123",
+    )
+    admin.change_destination("ops", dest_id, expected_version=1, enabled=False)
+    assert admin.destination(dest_id).enabled is False
+    with pytest.raises(AdminError) as factor:
+        admin.change_destination("ops", dest_id, expected_version=2, cidrs=["10.2.0.0/16"])
+    assert factor.value.code == "internal-needs-second-factor"
+
+
+def test_malformed_input_and_clashes_map_to_closed_codes(admin_env: Env) -> None:
+    admin, _, _, _ = admin_env
+    with pytest.raises(AdminError) as host:
+        admin.add_destination("ops", "bad host!", 443)
+    assert host.value.code == "invalid-destination"
+    with pytest.raises(AdminError) as port:
+        admin.add_destination("ops", "svc.example.test", 0)
+    assert port.value.code == "invalid-destination"
+    admin.add_destination("ops", "svc.example.test", 443)
+    with pytest.raises(AdminError) as clash:
+        admin.add_destination("ops", "svc.example.test", 443)
+    assert clash.value.code == "already-exists"
+
+
+def test_aegis_networks_are_a_required_argument(clean: Cluster) -> None:
+    conn = clean.app()
+    try:
+        with pytest.raises(TypeError):
+            Admin(conn, Permissions(), SecondFactor(), AuditTable())  # type: ignore[call-arg]
+    finally:
+        conn.close()
 
 
 def _audit() -> AuditTable:

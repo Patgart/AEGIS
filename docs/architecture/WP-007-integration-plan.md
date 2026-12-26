@@ -101,3 +101,30 @@ by the network. The integration design:
 
 - Real providers, OAuth flows, provider-specific signing.
 - Any change to `backend/src/aegis/` made by this stream. Integration is the slot holder's work.
+
+## 3a. PO-030 corrections to allowlist administration (COORD-20261226-PO-030)
+
+- **Organisation authority (F-140):** `scope = organisation` is an authority granted by the
+  permission port (`outbound.organisation.authority`), checked on add and change. The scope argument
+  alone authorises nothing. Internal ranges still need a fresh second factor and their own audit event.
+- **Embedded IPv4 forms (F-141):** ranges in `::ffff:0:0/96`, `64:ff9b::/96`, `64:ff9b:1::/48`,
+  `::/96`, `2002::/16` and `2001::/32` are refused as authorisations. The client judges an address in
+  those forms by its inner IPv4 address (`Policy.authorises`, `forbidden`). The AEGIS networks are a
+  required argument of `Admin`; the database does not know them, so the application refuses them.
+- **Database backstop (F-142):** a trigger refuses never-authorisable and embedded ranges in
+  `authorised_cidrs`. The runtime role has column-level grants only: host and port cannot change; a
+  binding's connector, purpose, destination, header and reference are fixed; revocation is final.
+  A reference must start with `cred:<connector_id>/`.
+- **Versioned policy read (F-143):** `Admin.policy_snapshot()` reads the enabled destinations in one
+  REPEATABLE READ snapshot with a revision (`outbound_policy_state`, bumped by trigger on every
+  destination change). A job builds its `Policy` from one snapshot and records the revision.
+- **Revocation (F-143):** `Admin.revoke_binding` (permission `connector.credentials.manage`) sets
+  `revoked`, audited as `credential-revoked`. A second revocation is refused (`already-revoked`).
+- **Disable needs no second factor (F-143):** a change that names neither cidrs nor scope changes no
+  authorisation and needs no second factor. Changing cidrs or scope is checked in full.
+- **Closed errors (F-144):** database errors become closed codes (`database-refused`, `not-permitted`,
+  `already-exists`, `already-bound`); a malformed host, connector or health reason is refused before
+  it reaches the database (`invalid-destination`, `invalid-connector`, `invalid-reason`).
+- **Proof:** the administration tests need `AEGIS_OUTBOUND_ADMIN_TEST_DSN` and fail without it. They
+  run on the CI PostgreSQL 18 service (trust authentication, throwaway, synthetic data) in schema
+  `aegis`, owned by role `aegis_migrator`, with the runtime role `aegis_app` reached by `SET ROLE`.

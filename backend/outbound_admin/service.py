@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Destination administration, credential binding and connector health (DEC-093).
+"""Destination administration, credential binding and connector health (DEC-093, PO-030).
 
 Every mutation runs in one transaction with its audit event. A refusal is audited in its
 own transaction, so the record survives the rollback, and then the caller gets a closed code.
+A database error is mapped to a closed code as well; no raw driver error leaves this module.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from typing import Literal, TypeVar
 import psycopg
 from psycopg import errors
 
+from outbound.client import RULE_NAMES
 from outbound.policy import IPNetwork
 from outbound_admin.ports import Audit, Permissions, SecondFactor
 from outbound_admin.rules import Verdict, classify_network
@@ -25,23 +27,30 @@ T = TypeVar("T")
 Code = Literal[
     "not-permitted",
     "invalid-destination",
+    "invalid-connector",
     "never-authorisable",
     "not-authorisable",
     "internal-needs-organisation-scope",
     "internal-needs-second-factor",
     "stale-version",
     "not-found",
+    "already-exists",
     "already-bound",
+    "already-revoked",
     "header-not-allowed",
     "invalid-reference",
     "invalid-status",
+    "invalid-reason",
+    "database-refused",
 ]
 MANAGE_DESTINATIONS = "outbound.destinations.manage"
 MANAGE_CREDENTIALS = "connector.credentials.manage"
+ORGANISATION_AUTHORITY = "outbound.organisation.authority"
 ALLOWED_HEADERS: frozenset[str] = frozenset({"Authorization", "X-Api-Key"})
 HOST_RE = re.compile(r"^[a-z0-9.-]{1,253}$")
 REFERENCE_RE = re.compile(r"^cred:[a-z0-9-]{1,64}/[a-z0-9-]{1,32}$")
 CONNECTOR_RE = re.compile(r"^[a-z0-9-]{1,64}$")
+PURPOSE_RE = re.compile(r"^[a-z0-9-]{1,32}$")
 STATUSES: frozenset[str] = frozenset({"unknown", "available", "unavailable"})
 
 
@@ -52,10 +61,11 @@ class AdminError(Exception):
 
 
 class _RefusalError(Exception):
-    def __init__(self, code: Code, detail: dict[str, object]) -> None:
+    def __init__(self, code: Code, detail: dict[str, object], *, credential: bool = False) -> None:
         super().__init__(code)
         self.code = code
         self.detail = detail
+        self.credential = credential
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,15 @@ class Health:
     last_success: datetime | None
 
 
+@dataclass(frozen=True)
+class PolicySnapshot:
+    """The enabled destinations at one revision (F-143). Callers build a Policy from it."""
+
+    revision: int
+    allow: dict[str, frozenset[int]]
+    authorised: dict[str, tuple[IPNetwork, ...]]
+
+
 def _one(row: tuple[int, ...] | None) -> int:
     if row is None:
         raise RuntimeError("insert returned no row")
@@ -90,13 +109,13 @@ class Admin:
         permissions: Permissions,
         second_factor: SecondFactor,
         audit: Audit,
-        aegis_networks: Iterable[IPNetwork] = (),
+        aegis_networks: Iterable[IPNetwork],
     ) -> None:
         self.conn = conn
         self.permissions = permissions
         self.second_factor = second_factor
         self.audit = audit
-        self.aegis_networks = tuple(aegis_networks)
+        self.aegis_networks = tuple(aegis_networks)  # required: AEGIS's own ranges (F-141)
 
     # ---- helpers -------------------------------------------------------------------------
 
@@ -109,18 +128,32 @@ class Admin:
                 self.audit.write(
                     self.conn,
                     actor,
-                    "credential-refused"
-                    if "reference" in refused.detail
-                    else "destination-refused",
+                    "credential-refused" if refused.credential else "destination-refused",
                     {"code": refused.code, **refused.detail},
                 )
             raise AdminError(refused.code) from None
-        except errors.UniqueViolation:
-            raise AdminError("already-bound") from None
+        except errors.UniqueViolation as clash:
+            if clash.diag.table_name == "outbound_credential_binding":
+                raise AdminError("already-bound") from None
+            raise AdminError("already-exists") from None
+        except errors.InsufficientPrivilege:
+            raise AdminError("not-permitted") from None
+        except errors.CheckViolation:
+            raise AdminError("database-refused") from None
 
     def _permit(self, actor: str, permission: str) -> None:
         if not self.permissions.allowed(actor, permission):
-            raise _RefusalError("not-permitted", {"permission": permission})
+            raise _RefusalError(
+                "not-permitted",
+                {"permission": permission},
+                credential=permission == MANAGE_CREDENTIALS,
+            )
+
+    def _organisation_scope(self, actor: str, scope: str) -> None:
+        """Organisation scope is an authority of its own, granted by the permission port,
+        not a label the caller may set (F-140)."""
+        if scope == "organisation" and not self.permissions.allowed(actor, ORGANISATION_AUTHORITY):
+            raise _RefusalError("not-permitted", {"permission": ORGANISATION_AUTHORITY})
 
     def _check_cidrs(
         self, actor: str, host: str, port: int, cidrs: Iterable[str], scope: str, proof: str | None
@@ -148,12 +181,13 @@ class Admin:
             networks.append(net)
         return networks
 
-    def _row(self, destination_id: int) -> Destination:
-        row = self.conn.execute(
+    def _load(self, destination_id: int, *, lock: bool) -> Destination:
+        select = (
             "SELECT id, host, port, scope, authorised_cidrs::text[], enabled, version"
-            " FROM outbound_destination WHERE id = %s FOR UPDATE",
-            (destination_id,),
-        ).fetchone()
+            " FROM outbound_destination WHERE id = %s"
+        )
+        query = select + " FOR UPDATE" if lock else select
+        row = self.conn.execute(query, (destination_id,)).fetchone()
         if row is None:
             raise _RefusalError("not-found", {"destination_id": destination_id})
         return Destination(row[0], row[1], row[2], row[3], tuple(row[4]), row[5], row[6])
@@ -177,6 +211,7 @@ class Admin:
             self._permit(actor, MANAGE_DESTINATIONS)
             if not HOST_RE.match(host) or not 0 < port < 65536:
                 raise _RefusalError("invalid-destination", {"host": host, "port": port})
+            self._organisation_scope(actor, scope)
             networks = self._check_cidrs(actor, host, port, cidrs, scope, proof)
             row = self.conn.execute(
                 "INSERT INTO outbound_destination (host, port, scope, authorised_cidrs, updated_by)"
@@ -211,14 +246,26 @@ class Admin:
     ) -> int:
         def run() -> int:
             self._permit(actor, MANAGE_DESTINATIONS)
-            current = self._row(destination_id)
+            current = self._load(destination_id, lock=True)
             if current.version != expected_version:
                 raise _RefusalError("stale-version", {"destination_id": destination_id})
-            new_scope = scope or current.scope
-            new_cidrs = list(cidrs) if cidrs is not None else list(current.cidrs)
-            networks = self._check_cidrs(
-                actor, current.host, current.port, new_cidrs, new_scope, proof
-            )
+            old_networks = [ipaddress.ip_network(c) for c in current.cidrs]
+            if scope is not None:
+                self._organisation_scope(actor, scope)
+            if cidrs is None and scope is None:
+                # A disable or an enable changes no authorisation, so it needs no second factor.
+                networks = old_networks
+            else:
+                new_cidrs = list(cidrs) if cidrs is not None else list(current.cidrs)
+                networks = self._check_cidrs(
+                    actor,
+                    current.host,
+                    current.port,
+                    new_cidrs,
+                    scope if scope is not None else current.scope,
+                    proof,
+                )
+            new_scope = scope if scope is not None else current.scope
             new_enabled = current.enabled if enabled is None else enabled
             self.conn.execute(
                 "UPDATE outbound_destination SET authorised_cidrs = %s::cidr[], enabled = %s,"
@@ -237,7 +284,7 @@ class Admin:
                     "enabled": new_enabled,
                 },
             )
-            if networks and networks != [ipaddress.ip_network(c) for c in current.cidrs]:
+            if networks and networks != old_networks:
                 self.audit.write(
                     self.conn,
                     actor,
@@ -253,7 +300,7 @@ class Admin:
 
         def run() -> None:
             self._permit(actor, MANAGE_DESTINATIONS)
-            current = self._row(destination_id)
+            current = self._load(destination_id, lock=True)
             if current.version != expected_version:
                 raise _RefusalError("stale-version", {"destination_id": destination_id})
             self.conn.execute(
@@ -271,17 +318,36 @@ class Admin:
         self._guarded(actor, run)
 
     def destination(self, destination_id: int) -> Destination:
-        return self._row_plain(destination_id)
+        try:
+            return self._load(destination_id, lock=False)
+        except _RefusalError:
+            raise AdminError("not-found") from None
 
-    def _row_plain(self, destination_id: int) -> Destination:
-        row = self.conn.execute(
-            "SELECT id, host, port, scope, authorised_cidrs::text[], enabled, version"
-            " FROM outbound_destination WHERE id = %s",
-            (destination_id,),
-        ).fetchone()
-        if row is None:
-            raise AdminError("not-found")
-        return Destination(row[0], row[1], row[2], row[3], tuple(row[4]), row[5], row[6])
+    def policy_snapshot(self) -> PolicySnapshot:
+        """Reads the enabled destinations in one REPEATABLE READ snapshot, with the revision
+        that the trigger bumped for the last change (F-143)."""
+        with self.conn.transaction():
+            self.conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            revision = self.conn.execute(
+                "SELECT revision FROM outbound_policy_state WHERE id = 1"
+            ).fetchone()
+            rows = self.conn.execute(
+                "SELECT host, port, authorised_cidrs::text[] FROM outbound_destination"
+                " WHERE enabled ORDER BY id"
+            ).fetchall()
+        if revision is None:
+            raise RuntimeError("policy state row is missing")
+        allow: dict[str, set[int]] = {}
+        authorised: dict[str, list[IPNetwork]] = {}
+        for host, port, cidrs in rows:
+            allow.setdefault(host, set()).add(int(port))
+            for text in cidrs:
+                authorised.setdefault(host, []).append(ipaddress.ip_network(text))
+        return PolicySnapshot(
+            int(revision[0]),
+            {host: frozenset(ports) for host, ports in allow.items()},
+            {host: tuple(nets) for host, nets in authorised.items()},
+        )
 
     # ---- credential binding (references only; no value ever reaches this module) ---------
 
@@ -296,18 +362,25 @@ class Admin:
     ) -> int:
         def run() -> int:
             self._permit(actor, MANAGE_CREDENTIALS)
-            if not CONNECTOR_RE.match(connector_id) or not re.match(r"^[a-z0-9-]{1,32}$", purpose):
+            if not CONNECTOR_RE.match(connector_id) or not PURPOSE_RE.match(purpose):
                 raise _RefusalError(
-                    "invalid-reference", {"connector_id": connector_id, "reference": reference}
+                    "invalid-reference",
+                    {"connector_id": connector_id, "reference": reference},
+                    credential=True,
                 )
             if header_name not in ALLOWED_HEADERS:
-                raise _RefusalError("header-not-allowed", {"reference": reference})
-            if not REFERENCE_RE.match(reference):
-                raise _RefusalError("invalid-reference", {"reference": reference})
-            dest = self._row(destination_id)
+                raise _RefusalError("header-not-allowed", {"reference": reference}, credential=True)
+            if not REFERENCE_RE.match(reference) or not reference.startswith(
+                f"cred:{connector_id}/"
+            ):
+                # A reference names one connector only (F-143).
+                raise _RefusalError("invalid-reference", {"reference": reference}, credential=True)
+            dest = self._load(destination_id, lock=True)
             if not dest.enabled:
                 raise _RefusalError(
-                    "not-found", {"destination_id": destination_id, "reference": reference}
+                    "not-found",
+                    {"destination_id": destination_id, "reference": reference},
+                    credential=True,
                 )
             row = self.conn.execute(
                 "INSERT INTO outbound_credential_binding"
@@ -330,6 +403,37 @@ class Admin:
             return binding_id
 
         return self._guarded(actor, run)
+
+    def revoke_binding(self, actor: str, binding_id: int) -> None:
+        """Revocation is final: the database refuses a binding that becomes live again."""
+
+        def run() -> None:
+            self._permit(actor, MANAGE_CREDENTIALS)
+            row = self.conn.execute(
+                "SELECT connector_id, reference, revoked FROM outbound_credential_binding"
+                " WHERE id = %s FOR UPDATE",
+                (binding_id,),
+            ).fetchone()
+            if row is None:
+                raise _RefusalError("not-found", {"binding_id": binding_id}, credential=True)
+            if row[2]:
+                raise _RefusalError(
+                    "already-revoked",
+                    {"binding_id": binding_id, "reference": row[1]},
+                    credential=True,
+                )
+            self.conn.execute(
+                "UPDATE outbound_credential_binding SET revoked = true WHERE id = %s",
+                (binding_id,),
+            )
+            self.audit.write(
+                self.conn,
+                actor,
+                "credential-revoked",
+                {"binding_id": binding_id, "connector_id": row[0], "reference": row[1]},
+            )
+
+        self._guarded(actor, run)
 
     def may_attach(self, connector_id: str, host: str, port: int, reference: str) -> bool:
         """The host's check before it attaches a credential: same connector, same destination,
@@ -368,20 +472,30 @@ class Admin:
 
     def record_health(self, connector_id: str, status: str, reason: str, now: datetime) -> Health:
         """Keeps the last success. A success clears the reason; a failure keeps the success time."""
-        if not CONNECTOR_RE.match(connector_id) or status not in STATUSES:
+        if not CONNECTOR_RE.match(connector_id):
+            raise AdminError("invalid-connector")
+        if status not in STATUSES:
             raise AdminError("invalid-status")
+        if reason and reason not in RULE_NAMES:
+            raise AdminError("invalid-reason")
         if status == "available":
             reason = ""
-        row = self.conn.execute(
-            "INSERT INTO outbound_health (connector_id, status, reason, last_success, last_attempt)"
-            " VALUES (%s, %s, %s, CASE WHEN %s = 'available' THEN %s END, %s)"
-            " ON CONFLICT (connector_id) DO UPDATE SET status = EXCLUDED.status,"
-            " reason = EXCLUDED.reason, last_attempt = EXCLUDED.last_attempt,"
-            " last_success = CASE WHEN EXCLUDED.status = 'available'"
-            " THEN EXCLUDED.last_attempt ELSE outbound_health.last_success END"
-            " RETURNING connector_id, status, reason, last_success",
-            (connector_id, status, reason, status, now, now),
-        ).fetchone()
+        try:
+            row = self.conn.execute(
+                "INSERT INTO outbound_health"
+                " (connector_id, status, reason, last_success, last_attempt)"
+                " VALUES (%s, %s, %s, CASE WHEN %s = 'available' THEN %s END, %s)"
+                " ON CONFLICT (connector_id) DO UPDATE SET status = EXCLUDED.status,"
+                " reason = EXCLUDED.reason, last_attempt = EXCLUDED.last_attempt,"
+                " last_success = CASE WHEN EXCLUDED.status = 'available'"
+                " THEN EXCLUDED.last_attempt ELSE outbound_health.last_success END"
+                " RETURNING connector_id, status, reason, last_success",
+                (connector_id, status, reason, status, now, now),
+            ).fetchone()
+        except errors.CheckViolation:
+            raise AdminError("database-refused") from None
+        except errors.InsufficientPrivilege:
+            raise AdminError("not-permitted") from None
         if row is None:
             raise RuntimeError("upsert returned no row")
         return Health(row[0], row[1], row[2], row[3])

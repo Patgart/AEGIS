@@ -25,6 +25,16 @@ _SPECIAL: Final = (
     ipaddress.ip_network("192.88.99.0/24"),
     ipaddress.ip_network("2001:20::/28"),
 )
+# Address forms that carry an IPv4 address (PO-030 F-141). A range in these forms is refused
+# as an authorisation; an address in them is judged by the inner IPv4 address.
+EMBEDDED_PREFIXES: Final = (
+    ipaddress.ip_network("::ffff:0:0/96"),  # IPv4-mapped
+    ipaddress.ip_network("64:ff9b::/96"),  # NAT64 well-known prefix
+    ipaddress.ip_network("64:ff9b:1::/48"),  # NAT64 local-use prefix
+    ipaddress.ip_network("::/96"),  # IPv4-compatible (deprecated)
+    ipaddress.ip_network("2002::/16"),  # 6to4
+    ipaddress.ip_network("2001::/32"),  # Teredo
+)
 DEFAULT_MAX_REDIRECTS: Final = 5
 DEFAULT_MAX_BODY: Final = 1 << 20
 
@@ -109,6 +119,9 @@ class Policy:
         for host, networks in self.authorised.items():
             if host not in self.allow or not networks:
                 raise ValueError("an authorisation names an allowlisted host")
+            for net in networks:
+                if any(net.overlaps(form) for form in EMBEDDED_PREFIXES):
+                    raise ValueError("embedded IPv4 forms cannot be authorised")
         if self.proxy is not None:
             address = parse_address(self.proxy.address)
             if forbidden(address) and not any(address in net for net in self.proxy_authorised):
@@ -122,6 +135,10 @@ class Policy:
             raise ValueError("limits must be non-negative")
 
     def authorises(self, host: str, address: IPAddress) -> bool:
+        if isinstance(address, ipaddress.IPv6Address):
+            inner = embedded_ipv4(address)
+            if inner is not None and forbidden(inner):
+                return False  # F-141: ::ffff:127.0.0.1 is judged by its inner address
         return any(address in net for net in self.authorised.get(host, ()))
 
 

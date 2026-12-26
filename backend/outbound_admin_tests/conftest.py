@@ -1,32 +1,34 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""A disposable PostgreSQL cluster for the destination administration proof (DEC-093).
+"""The destination administration proof on a PostgreSQL server named by a required DSN (DEC-093).
 
-The cluster is started and removed per test module. It needs the PostgreSQL server binaries
-and root (to run them as the postgres user). Without them the module is skipped, and the
-proof runs in the CI job that provides PostgreSQL.
+``AEGIS_OUTBOUND_ADMIN_TEST_DSN`` names a server the test may create a database on, as a
+superuser (CI provides the PostgreSQL 18 service). Without it the tests fail; they never skip.
+Each run creates the database ``aegis_outbound_admin_test``, schema ``aegis`` owned by the
+migration role ``aegis_migrator``, and applies ``schema.sql`` as that owner. The runtime role
+``aegis_app`` is reached with ``SET ROLE``, so every check runs under its privileges.
 """
 
 from __future__ import annotations
 
 import os
-import shutil
-import socket
-import subprocess
-import tempfile
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
 from outbound_admin.service import Admin
 
-BIN = Path(os.environ.get("AEGIS_PG_BIN", "/usr/lib/postgresql/16/bin"))
-SCHEMA = Path(__file__).resolve().parent.parent / "outbound_admin" / "schema.sql"
-MIGRATION_ROLE = "aegis_migration"
+DSN_ENV = "AEGIS_OUTBOUND_ADMIN_TEST_DSN"
+TEST_DATABASE = "aegis_outbound_admin_test"
+SCHEMA_NAME = "aegis"
+MIGRATOR = "aegis_migrator"
 APP_ROLE = "aegis_app"
+SCHEMA_SQL = Path(__file__).resolve().parent.parent / "outbound_admin" / "schema.sql"
+_SEARCH_PATH = f"-c search_path={SCHEMA_NAME}"
 
 
 @dataclass
@@ -57,84 +59,46 @@ class AuditTable:
         )
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
-def _as_postgres(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["runuser", "-u", "postgres", "--", *args], capture_output=True, text=True, check=False
-    )
+def _connect(dsn: str) -> psycopg.Connection:
+    return psycopg.connect(dsn, autocommit=True, options=_SEARCH_PATH)
 
 
 @dataclass
 class Cluster:
-    port: int
-    data: Path
+    dsn: str
 
-    def superuser(self, dbname: str = "aegis") -> psycopg.Connection:
-        return psycopg.connect(
-            host="127.0.0.1", port=self.port, user="postgres", dbname=dbname, autocommit=True
-        )
+    def superuser(self) -> psycopg.Connection:
+        return _connect(self.dsn)
 
-    def app(self, dbname: str = "aegis") -> psycopg.Connection:
-        return psycopg.connect(
-            host="127.0.0.1", port=self.port, user=APP_ROLE, dbname=dbname, autocommit=True
-        )
+    def app(self) -> psycopg.Connection:
+        conn = _connect(self.dsn)
+        conn.execute(f"SET ROLE {APP_ROLE}")
+        return conn
 
 
 @pytest.fixture(scope="module")
 def cluster() -> Iterator[Cluster]:
-    if os.geteuid() != 0 or not (BIN / "pg_ctl").exists():
-        pytest.skip("needs root and the PostgreSQL 16 binaries; CI provides PostgreSQL")
-    base = Path(tempfile.mkdtemp(prefix="aegis-outbound-admin-"))
-    data = base / "data"
-    shutil.chown(base, user="postgres")
-    port = _free_port()
-    _as_postgres(
-        str(BIN / "initdb"),
-        "-D",
-        str(data),
-        "--auth=trust",
-        "-U",
-        "postgres",
-        "-E",
-        "UTF8",
-        "--locale=C",
-    )
-    started = _as_postgres(
-        str(BIN / "pg_ctl"),
-        "-D",
-        str(data),
-        "-o",
-        f"-p {port} -k {base} -c listen_addresses=127.0.0.1",
-        "-l",
-        str(base / "server.log"),
-        "-w",
-        "start",
-    )
-    if started.returncode != 0:
-        shutil.rmtree(base, ignore_errors=True)
-        pytest.skip(f"could not start a disposable cluster: {started.stderr[-300:]}")
-    handle = Cluster(port, data)
+    dsn = os.environ.get(DSN_ENV, "").strip()
+    if not dsn:
+        pytest.fail(f"{DSN_ENV} is required: a PostgreSQL server for the administration proof")
+    server = make_conninfo(dsn, dbname="postgres")
+    with psycopg.connect(server, autocommit=True) as db:
+        db.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
+        db.execute(f"CREATE DATABASE {TEST_DATABASE}")
+        for role in (MIGRATOR, APP_ROLE):  # cluster-wide: created once, reused
+            if db.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone() is None:
+                db.execute(f"CREATE ROLE {role} NOLOGIN")
+    test_dsn = make_conninfo(dsn, dbname=TEST_DATABASE)
+    with psycopg.connect(test_dsn, autocommit=True) as db:
+        db.execute(f"CREATE SCHEMA {SCHEMA_NAME} AUTHORIZATION {MIGRATOR}")
+    with _connect(test_dsn) as db:
+        db.execute(f"SET ROLE {MIGRATOR}")  # the migration role owns the schema and its tables
+        db.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
     try:
-        with handle.superuser("postgres") as admin:
-            admin.execute(f"CREATE ROLE {MIGRATION_ROLE} NOLOGIN")
-            admin.execute(f"CREATE ROLE {APP_ROLE} LOGIN")
-            admin.execute("CREATE DATABASE aegis")
-        with psycopg.connect(
-            host="127.0.0.1", port=port, user="postgres", dbname="aegis", autocommit=True
-        ) as db:
-            db.execute(f"GRANT CREATE ON SCHEMA public TO {MIGRATION_ROLE}")
-            db.execute(f"SET ROLE {MIGRATION_ROLE}")  # the migration role owns the tables
-            db.execute("GRANT USAGE ON SCHEMA public TO " + APP_ROLE)
-            db.execute(SCHEMA.read_text(encoding="utf-8"))
-        yield handle
+        yield Cluster(test_dsn)
     finally:
-        _as_postgres(str(BIN / "pg_ctl"), "-D", str(data), "-m", "immediate", "-w", "stop")
-        shutil.rmtree(base, ignore_errors=True)
+        with psycopg.connect(server, autocommit=True) as db:
+            db.execute(f"DROP DATABASE IF EXISTS {TEST_DATABASE} WITH (FORCE)")
 
 
 @pytest.fixture()
@@ -144,6 +108,7 @@ def clean(cluster: Cluster) -> Iterator[Cluster]:
             "TRUNCATE outbound_audit_event, outbound_credential_binding, "
             "outbound_destination, outbound_health RESTART IDENTITY CASCADE"
         )
+        db.execute("UPDATE outbound_policy_state SET revision = 1 WHERE id = 1")
     yield cluster
 
 
@@ -152,7 +117,11 @@ def admin_env(
     clean: Cluster,
 ) -> Iterator[tuple[Admin, psycopg.Connection, Permissions, SecondFactor]]:
     perms = Permissions(
-        {("ops", "outbound.destinations.manage"), ("ops", "connector.credentials.manage")}
+        {
+            ("ops", "outbound.destinations.manage"),
+            ("ops", "connector.credentials.manage"),
+            ("ops", "outbound.organisation.authority"),
+        }
     )
     second = SecondFactor()
     conn = clean.app()
