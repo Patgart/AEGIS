@@ -79,3 +79,20 @@ correction; FAIL against the `d94cbe8` tree and against the old launcher.
    endpoint, or both), and whether metrics are served on a separate local port.
 4. Job runner choice and its WP-007 dependency (Celery/Valkey per the backlog acceptance
    criterion), which needs PO approval for the dependency.
+
+## 5. Implementation status (DEV-801 to DEV-899, isolated stream)
+
+Isolated implementation of the health foundation, not activated. Code in `backend/telemetry/`
+(standard library only; no product setting, URL, image or manifest change):
+
+| Item | Code | Evidence |
+|---|---|---|
+| T-1 seeded canaries | `telemetry/redact.py`, `telemetry/diagnostics.py`, `telemetry/tests/test_redaction.py` | 22 tests in `backend/telemetry/tests` pass, including the bundle canary test |
+| T-4 scrape format and bounded cardinality | `telemetry/metrics.py`, `telemetry/tests/test_metrics.py` | Label values allowlisted, unknown values collapse to `other`, 128-series cap per metric |
+| T-5 database or volume read-only or full | `telemetry/signals.py`, `telemetry/tests/test_storage.py` | Reason codes `database_read_only`, `storage_low`, `database_full`; read-only collection |
+| M-2, M-3, M-8 (metrics, bundle, storage) | as above | Library only. No endpoint, route or CLI is wired (excluded from this stream) |
+| M-1 and T-2, T-3 (job runner, broker) | `docs/architecture/wp-008-evidence/worker/` | Recommendation in `ADR-draft-worker-runner.md`; not approved |
+
+Still open: T-6 and T-7 (proxy certificate and log flood), the wiring of these modules into the
+product and `aegisctl`, and the CI step for `backend/telemetry/tests` (the PO or the slot holder
+adds it with the integration).
