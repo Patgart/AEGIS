@@ -39,3 +39,13 @@ def test_a_mapped_loopback_is_not_authorised_by_a_plain_range() -> None:
         ca_file="ca.pem",
     )
     assert not policy.authorises("svc.example.test", parse_address("::ffff:127.0.0.1"))
+
+
+def test_ipv6_loopback_can_still_be_authorised_for_a_fixture() -> None:
+    """::1 sits inside ::/96 but is the IPv6 loopback, not an embedded form (F-117 fixtures)."""
+    policy = Policy(
+        allow=allow("svc.example.test"),
+        authorised={"svc.example.test": (network("::1/128"),)},
+        ca_file="ca.pem",
+    )
+    assert policy.authorises("svc.example.test", parse_address("::1"))

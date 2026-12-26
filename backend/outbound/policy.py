@@ -35,6 +35,7 @@ EMBEDDED_PREFIXES: Final = (
     ipaddress.ip_network("2002::/16"),  # 6to4
     ipaddress.ip_network("2001::/32"),  # Teredo
 )
+_UNSPECIFIED_AND_LOOPBACK: Final = ipaddress.ip_network("::/127")
 DEFAULT_MAX_REDIRECTS: Final = 5
 DEFAULT_MAX_BODY: Final = 1 << 20
 
@@ -55,6 +56,14 @@ def embedded_ipv4(addr: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
     if addr in _NAT64 or (addr in _V4_COMPATIBLE and int(addr) > 1):
         return ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
     return None
+
+
+def _in_embedded_form(net: IPNetwork) -> bool:
+    """True when a range reaches into an embedded IPv4 form. The IPv6 unspecified and loopback
+    addresses (::/127) sit inside ::/96 but are not embedded forms, so they are not refused."""
+    if net.version == 6 and net.subnet_of(_UNSPECIFIED_AND_LOOPBACK):  # type: ignore[arg-type]
+        return False
+    return any(net.overlaps(form) for form in EMBEDDED_PREFIXES)
 
 
 def forbidden(address: IPAddress) -> bool:
@@ -120,7 +129,7 @@ class Policy:
             if host not in self.allow or not networks:
                 raise ValueError("an authorisation names an allowlisted host")
             for net in networks:
-                if any(net.overlaps(form) for form in EMBEDDED_PREFIXES):
+                if _in_embedded_form(net):
                     raise ValueError("embedded IPv4 forms cannot be authorised")
         if self.proxy is not None:
             address = parse_address(self.proxy.address)
