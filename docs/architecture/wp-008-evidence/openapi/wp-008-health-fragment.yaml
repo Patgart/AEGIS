@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# DRAFT fragment 0.1.0 for WP-008 health, worker, jobs and cancellation (ADM-013, ADM-014).
+# Proposal only. Not part of backend/contracts/, not served, not implemented. The PO approves it
+# before any slot holder merges it into the locked contract (contract rev. 6 is frozen until then).
+#
+# Conventions (as in the WP-005 administration fragment, DEC-094 D5):
+#   - Errors use the product Problem schema with `code`. Declared: 401 not-authenticated,
+#     403 permission-denied, 404 not-found, 409 job-finished, 422 refused change.
+#   - Unsafe methods (POST) send the CSRF token for session callers: 403 csrf-failed.
+#   - Health reads return only fixed reason codes and counts. No job payload, no request data,
+#     no settings value and no secret reaches a response (SEC-003, T-1).
+#   - Permissions are placeholders named here so the PO can align them with WP-005 role names.
+#     `health.read` and `jobs.read` are read-only; `jobs.manage` is the only permission that
+#     changes state in this fragment.
+#   - Integration health is NOT defined here. It is referenced from WP-007 (`OutboundHealth`,
+#     owned by WP-007 outbound_health) and never copied.
+openapi: 3.1.0
+info:
+  title: AEGIS WP-008 operational health (draft fragment)
+  version: 0.1.0-draft
+servers:
+  - url: /api/v1
+paths:
+  /admin/health:
+    get:
+      operationId: getSystemHealth
+      summary: Liveness, readiness reasons, app version and migration state
+      x-permission: health.read (organisation scope)
+      x-audit: "access-refused on refusal only"
+      x-matrix: [HLT-01]
+      responses:
+        '200': {description: health, content: {application/json: {schema: {$ref: '#/components/schemas/SystemHealth'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+  /admin/worker:
+    get:
+      operationId: getWorkerStatus
+      summary: Worker heartbeat age, mode, running and queued counts, last reconcile, scheduler state
+      x-permission: jobs.read (organisation scope)
+      x-audit: "access-refused on refusal only"
+      x-matrix: [HLT-02]
+      responses:
+        '200': {description: worker status, content: {application/json: {schema: {$ref: '#/components/schemas/WorkerStatus'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+  /admin/jobs:
+    get:
+      operationId: listJobs
+      summary: List background jobs by state (paged; no payload)
+      x-permission: jobs.read (organisation scope)
+      x-audit: "access-refused on refusal only"
+      x-matrix: [HLT-03]
+      parameters:
+        - {name: state, in: query, required: false, schema: {type: string, enum: [queued, running, cancelling, succeeded, failed, cancelled]}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: after, in: query, required: false, description: the nextAfter of the previous page, schema: {type: string}}
+      responses:
+        '200': {description: jobs, content: {application/json: {schema: {$ref: '#/components/schemas/JobList'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+  /admin/jobs/{jobId}:
+    get:
+      operationId: getJob
+      summary: One job's state, attempts, error code and result summary (no payload)
+      x-permission: jobs.read (organisation scope); unknown or out of scope is 404
+      x-audit: "access-refused on refusal only"
+      x-matrix: [HLT-03]
+      parameters: [{name: jobId, in: path, required: true, schema: {type: integer, minimum: 1}}]
+      responses:
+        '200': {description: job, content: {application/json: {schema: {$ref: '#/components/schemas/Job'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/Refused'}
+  /admin/jobs/{jobId}/cancellation:
+    post:
+      operationId: cancelJob
+      summary: Cancel a job (ADR-014). Queued becomes cancelled; running becomes cancelling and stops at its next renewal
+      x-permission: jobs.manage (organisation scope)
+      x-refusals: [permission-denied, no-authority, csrf-failed, editor-inactive, service-account-not-permitted]
+      x-audit: "job-cancelled (DEC-096); refusal: outcome refused"
+      x-matrix: [HLT-04]
+      parameters: [{name: jobId, in: path, required: true, schema: {type: integer, minimum: 1}}]
+      responses:
+        '202': {description: cancellation requested (running job), content: {application/json: {schema: {$ref: '#/components/schemas/Job'}}}}
+        '200': {description: already cancelled with this request, content: {application/json: {schema: {$ref: '#/components/schemas/Job'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+        '404': {$ref: '#/components/responses/Refused'}
+        '409': {description: job already finished (succeeded or failed), content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+  /admin/storage:
+    get:
+      operationId: getStorageSignals
+      summary: Database read-only or full, free space band and database size bucket (no paths, no volume names)
+      x-permission: health.read (organisation scope)
+      x-audit: "access-refused on refusal only"
+      x-matrix: [HLT-05]
+      responses:
+        '200': {description: storage signals, content: {application/json: {schema: {$ref: '#/components/schemas/StorageSignals'}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+  /admin/integrations/health:
+    get:
+      operationId: listIntegrationHealth
+      summary: Health of each outbound integration. Shape and data owned by WP-007
+      x-permission: health.read (organisation scope)
+      x-audit: "access-refused on refusal only"
+      x-matrix: [HLT-06]
+      x-owner: WP-007 (outbound_health). Referenced, not copied; no connectors exist yet
+      responses:
+        '200': {description: integration health, content: {application/json: {schema: {type: array, items: {$ref: 'wp-007#/components/schemas/OutboundHealth'}}}}}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Refused'}
+components:
+  parameters: {}
+  responses:
+    Unauthenticated:
+      description: not authenticated
+      content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+    Refused:
+      description: refused
+      content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
+  schemas:
+    Problem:
+      type: object
+      required: [code]
+      properties:
+        code: {type: string}
+        detail: {type: string, maxLength: 200}
+    SystemHealth:
+      type: object
+      required: [status, version, migration_state, readiness_reasons]
+      properties:
+        status: {type: string, enum: [ok, not_ready]}
+        version: {type: string}
+        migration_state: {type: string, enum: [current, pending, mismatch, unknown]}
+        readiness_reasons:
+          type: array
+          maxItems: 8
+          items: {type: string, enum: [update_open, migration_pending, migration_mismatch, database_unavailable]}
+    WorkerStatus:
+      type: object
+      required: [mode, heartbeat_age_s, running, queued, cancelling, scheduler]
+      properties:
+        mode: {type: string, enum: [running, stopping, stale, absent]}
+        heartbeat_age_s: {type: integer, minimum: 0, nullable: true}
+        running: {type: integer, minimum: 0}
+        queued: {type: integer, minimum: 0}
+        cancelling: {type: integer, minimum: 0}
+        scheduler: {type: string, enum: [leading, standby, unknown]}
+        last_reconcile_s: {type: integer, minimum: 0, nullable: true}
+    JobList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/Job'}}
+        nextAfter: {type: string, nullable: true}
+    Job:
+      type: object
+      required: [id, kind, state, attempts, max_attempts]
+      properties:
+        id: {type: integer}
+        kind: {type: string, maxLength: 64, description: registered handler name only}
+        state: {type: string, enum: [queued, running, cancelling, succeeded, failed, cancelled]}
+        attempts: {type: integer, minimum: 0}
+        max_attempts: {type: integer, minimum: 1}
+        error_code: {type: string, nullable: true, enum: [retryable, permanent, unknown-kind, lease-expired]}
+        updated_at: {type: string, format: date-time}
+    StorageSignals:
+      type: object
+      required: [database_read_only, storage_state]
+      properties:
+        database_read_only: {type: boolean}
+        storage_state: {type: string, enum: [ok, storage_low, database_full, unknown]}
+        database_size_bucket: {type: string, enum: [lt_1gib, lt_10gib, lt_100gib, ge_100gib, unknown]}

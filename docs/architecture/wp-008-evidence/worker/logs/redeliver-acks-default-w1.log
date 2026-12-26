@@ -1,0 +1,24 @@
+/home/user/aegis/docs/architecture/wp-008-evidence/worker/.venv/lib/python3.14/site-packages/celery/platforms.py:893: SecurityWarning: You're running the worker with superuser privileges: this is
+absolutely not recommended!
+
+Please specify a different user using the --uid option.
+
+User information: uid=0 euid=0 gid=0 egid=0
+
+  _warn_or_raise_security_error(egid, euid, gid, uid,
+ 
+ -------------- celery@vm v5.7.0 (collider)
+--- ***** ----- 
+-- ******* ---- Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39 2026-12-26 14:02:51
+- *** --- * --- 
+- ** ---------- [config]
+- ** ---------- .> app:         wp008:0x7fa77bf242f0
+- ** ---------- .> transport:   redis://:**@127.0.0.1:6390/0
+- ** ---------- .> results:     disabled://
+- *** --- * --- .> concurrency: 1 (prefork)
+-- ******* ---- .> task events: OFF (enable -E to monitor tasks in this worker)
+--- ***** ----- 
+ -------------- [queues]
+                .> wp008            exchange=wp008(direct) key=wp008
+                
+

@@ -1,0 +1,22 @@
+Exception in thread Thread-1 (_renew):
+Traceback (most recent call last):
+  File "/root/.local/share/uv/python/cpython-3.14.11-linux-x86_64-gnu/lib/python3.14/threading.py", line 1083, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/root/.local/share/uv/python/cpython-3.14.11-linux-x86_64-gnu/lib/python3.14/threading.py", line 1025, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/aegis/docs/architecture/wp-008-evidence/worker/pg_runner.py", line 44, in _renew
+    conn.execute(
+    ~~~~~~~~~~~~^
+        f"UPDATE wp008_jobs SET lease_until = now() + interval '{LEASE} seconds' "
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        "WHERE id = %s AND attempts = %s AND state = 'running'",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        (row_id, attempt),
+        ^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "/home/user/aegis/docs/architecture/wp-008-evidence/worker/.venv/lib/python3.14/site-packages/psycopg/connection.py", line 316, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.AdminShutdown: terminating connection due to administrator command

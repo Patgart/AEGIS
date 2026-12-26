@@ -1,0 +1,11 @@
+celery beat v5.7.0 (collider) is starting.
+__    -    ... __   -        _
+LocalTime -> 2026-12-26 14:15:29
+Configuration ->
+    . broker -> redis://:**@127.0.0.1:6390/0
+    . loader -> celery.loaders.app.AppLoader
+    . scheduler -> celery.beat.PersistentScheduler
+    . db -> /tmp/po019-sched-g0nfd10m/b3.db
+    . logfile -> [stderr]@%WARNING
+    . maxinterval -> 5.00 minutes (300s)
+

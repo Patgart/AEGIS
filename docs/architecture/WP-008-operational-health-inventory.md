@@ -79,3 +79,52 @@ correction; FAIL against the `d94cbe8` tree and against the old launcher.
    endpoint, or both), and whether metrics are served on a separate local port.
 4. Job runner choice and its WP-007 dependency (Celery/Valkey per the backlog acceptance
    criterion), which needs PO approval for the dependency.
+
+## 5. Implementation status (DEV-801 to DEV-899, isolated stream)
+
+Isolated implementation of the health foundation, not activated. Code in `backend/telemetry/`
+(standard library only; no product setting, URL, image or manifest change):
+
+| Item | Code | Evidence |
+|---|---|---|
+| T-1 seeded canaries | `telemetry/redact.py`, `telemetry/diagnostics.py`, `telemetry/tests/test_redaction.py` | 22 tests in `backend/telemetry/tests` pass, including the bundle canary test |
+| T-4 scrape format and bounded cardinality | `telemetry/metrics.py`, `telemetry/tests/test_metrics.py` | Label values allowlisted, unknown values collapse to `other`, 128-series cap per metric |
+| T-5 database or volume read-only or full | `telemetry/signals.py`, `telemetry/tests/test_storage.py` | Reason codes `database_read_only`, `storage_low`, `database_full`; read-only collection |
+| M-2, M-3, M-8 (metrics, bundle, storage) | as above | Library only. No endpoint, route or CLI is wired (excluded from this stream) |
+| M-1 and T-2, T-3 (job runner, broker) | `docs/architecture/wp-008-evidence/worker/` | Recommendation in `ADR-draft-worker-runner.md`; not approved |
+
+### 5a. Proposed health API and diagnostic bundle (ADM-013, ADM-014; proposal, not implemented)
+
+- **API fragment:** `docs/architecture/wp-008-evidence/openapi/wp-008-health-fragment.yaml` (0.1.0-draft).
+  Operations: system health, worker status, job list and job read, job cancellation (`jobs.manage`,
+  audit `job-cancelled`, 409 `job-finished`), storage signals and integration health. Integration
+  health is a reference to WP-007 `OutboundHealth`, not a copy. Permission names are placeholders
+  for the PO to align with WP-005.
+- **Diagnostic bundle (`aegis-diagnostics/1`):** built from an allowlist only. Contents: schema
+  and generation time; three settings (`product_version`, `migration_state`, `worker_mode`);
+  readiness reason codes; integer and boolean storage signals; the metrics text, redacted; request
+  counts per route template, method and status class (no concrete URL, query or header); the last
+  200 log lines, redacted. Every string passes the Redactor (T-1). Limits: 200 log lines, metrics
+  text bounded by the Redactor bound, no request bodies, no environment.
+- **Where it is written:** a proposed `aegisctl diagnostics bundle --out <file>` writes one file
+  with mode 0600, refuses an existing path, makes no network call and never reads the database
+  password file. Not wired here (excluded from this stream). The test that seeds canaries at run
+  time is `telemetry/tests/test_redaction.py::test_diagnostic_bundle_contains_no_canary_from_any_input`.
+
+### 5b. Open cases T-6 and T-7 (proposals; not started in code)
+
+- **T-6 proxy certificate expiry or ACME failure.** The proxy has no health check (M-7). Proposal:
+  a read-only probe of the certificate file expiry, with `warning` under 14 days and `unhealthy`
+  after expiry, plus a reason code `proxy_certificate_failed` when the proxy logs an ACME failure.
+  Test: a fixture certificate expiring in 10 days gives `warning`; an expired one gives `unhealthy`;
+  a fixture log line gives the reason. Constraint: the pinned Caddy contacts OCSP for file
+  certificates unless `ocsp_stapling off` is set, so the fixture needs the internal network only.
+  Owner: slot holder for `deploy/` (Compose and Caddy), with the probe in `telemetry/`.
+- **T-7 log flood.** No log bound exists in the Compose file (SEC-008). Proposal: a `json-file`
+  logging driver with `max-size` and `max-file` on every service, and an application-side cap on
+  log lines per second in the worker. Test: write 100 MiB of lines to one container and assert the
+  retained bytes stay at or below `max-size` times `max-file`. Owner: slot holder for `deploy/`.
+
+Still open: T-6 and T-7 implementation, the wiring of these modules into the product and
+`aegisctl`, and the CI step for `backend/telemetry/tests` (the PO or the slot holder adds it with
+the integration).

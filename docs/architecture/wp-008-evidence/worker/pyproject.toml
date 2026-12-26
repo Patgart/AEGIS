@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# WP-008 worker compatibility evidence (COORD-20261226-PO-015, DEC-033 input). Disposable
+# project with its own lock. It is not part of backend/pyproject.toml or the product image.
+[project]
+name = "aegis-wp008-worker-evidence"
+version = "0.0.0"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "celery[redis]",
+    "redis",
+    "valkey",
+    "psutil",
+    # Evidence only: the PostgreSQL-only comparison runner (never a product dependency).
+    "psycopg[binary]",
+]
+
+[tool.uv]
+package = false
+required-version = "==0.13.15"

@@ -1,0 +1,35 @@
+# DRAFT service fragment for deploy/bundle/compose.yaml (WP-008 PO-047, PO-044). NOT merged: the
+# file is shared with WP-002/WP-004 and is changed only at the slot. Merge under the existing
+# `*hardening` and `*app-env` anchors, as the `app` service does.
+#
+# One service runs the worker and the scheduler (PO-044). The process exits with status 2 when a
+# stop does not finish inside the grace period, so the stop_grace_period must be longer than
+# --grace by a margin.
+  aegis-worker:
+    image: ${AEGIS_APP_IMAGE:?set by aegisctl}
+    pull_policy: never
+    <<: *hardening
+    restart: unless-stopped
+    stop_grace_period: 40s          # --grace 30 plus a margin for the exit
+    # Handlers and the start-up check are literal module paths in the command, never an environment
+    # setting (PO-055). The modules are product code, named here and created at integration.
+    command: ["python", "-m", "jobs.run", "--grace", "30", "--health-file", "/tmp/aegis-worker/health", "--handlers", "aegis.jobs.handlers:HANDLERS", "--startup-check", "aegis.ops.readiness:not_ready_reasons", "--lease", "60", "--queue-bound", "1000"]
+    read_only: true                  # root filesystem read-only; /tmp is the only writable place
+    environment:
+      <<: *app-env
+      AEGIS_DB_USER: aegis_app
+      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password
+      # The DSN is assembled at start from the values above; the password is read from the file,
+      # never placed in the environment (integration decides the exact helper).
+    secrets: [db_app_password]
+    tmpfs: [/tmp]                    # empty at start: the entry point creates /tmp/aegis-worker (F-174)
+    networks: [backend]              # internal database network only; no edge, no published port
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      # The loop touches the health file on every pass and checkpoint; a file older than 60 s is a
+      # stuck loop. Limits are set at integration (memory and CPU are not chosen here).
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/aegis-worker/health') < 60 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3

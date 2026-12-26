@@ -1,0 +1,6 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+pg_lease_matrix {"no_renew_no_fence": {"renew": false, "fence": false, "lease_s": 2, "job_s": 6, "attempts": 2, "side_effect_starts": 2, "committed_done_markers": 2, "fenced_stale_commits": 0}, "no_renew_fence": {"renew": false, "fence": true, "lease_s": 2, "job_s": 6, "attempts": 5, "side_effect_starts": 5, "commi
+pg_competing {"jobs": 300, "runners": 2, "completed": true, "jobs_without_exactly_one_commit": 0, "done_rows": 300, "max_attempts": 1, "seconds": 1.11}
+pg_bounded {"limit": 1000, "attempts": 3000, "accepted": 1000, "refused": 2000, "queued_final": 1000}
+pg_outage {"processed_before_outage": true, "enqueue_error_during_outage": "OperationalError", "enqueue_seconds_during_outage": 0.0, "processed_after_restart": false, "rows_not_done_at_end": 5}
+beat {"interval_s": 2, "one_scheduler_runs_in_15s": 7, "runs_while_no_scheduler_running_10s": 0, "two_schedulers_runs_in_15s": 14, "note": "Beat does not backfill missed ticks and has no leader election: two instances enqueue twice."}
