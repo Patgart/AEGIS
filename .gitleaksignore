@@ -50,3 +50,14 @@ cd8664d52c094bbaf23acae6d8e1739c13ea0fdc565e5b2717b162446b801ff7:docs/architectu
 80d88b70442e712d245c1f8295717ac10b3bcd36e8d4dc7835afb2fdf2849768:deploy/tests/identity-client.py:generic-api-key:412
 80d88b70442e712d245c1f8295717ac10b3bcd36e8d4dc7835afb2fdf2849768:deploy/tests/identity-client.py:generic-api-key:759
 81f1e2ca9c14f419448f2840de1e5f505ca0dd47b2f48a555a4183359cea6065:deploy/tests/identity-client.py:generic-api-key:1055
+# False positive reviewed by DEV (COORD-20261226-DEV-103): the staged revision 6 contract is a byte copy of the
+# reviewed draft (SHA-256 recorded beside it); line 375 is the draft's synthetic example password
+# ("synthetic-passphrase-0000"), already ignored for the draft above. Not a secret.
+1d5bfc164cbc7b1384ce9ec9991fabc08c1067b1c1ff39001778bd504185e3c4:backend/contracts/openapi/staged/aegis-api-v1.rev6.yaml:generic-api-key:375
+# False positive reviewed by PO (COORD-20261226-PO-020): synthetic test canary of the WP-008 redaction tests. Not a credential.
+88a71466de5077578ba51d1ce348fc16b80a9a9cdc0a514691826e148ef55e47:backend/telemetry/tests/canaries_fixture.py:generic-api-key:6
+# False positive reviewed by PO (COORD-20261226-PO-022): synthetic truncated key header of the WP-008 redaction tests. No key material.
+eced3cdacfd87c47d0e6d51ecd4c8d73faf46d99b4e684975821dc32c0d05a6a:backend/telemetry/tests/test_redaction.py:private-key:181
+# WP-004 revision 6 lock (COORD-20261226-PO-036, DEC-095): the reviewed synthetic example password in
+# the locked contract, the same example as the draft line above (SHA-256 recorded beside the contract).
+2466b42ea4cf2a4e01fd3bc38fceee4f0f6f24834087128c35ecfabced9ec4c4:backend/contracts/openapi/aegis-api-v1.yaml:generic-api-key:367

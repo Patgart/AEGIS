@@ -48,6 +48,7 @@ import hmac
 import http.client
 import json
 import os
+import secrets
 import socket
 import ssl
 import struct
@@ -107,7 +108,11 @@ class Authenticator:
     def code(self) -> str:
         while True:
             now = step_now()
-            step = now - 1 if self.last is None else max(now - 1, self.last + 1)
+            # The server accepts its own step -1 to +1. A code of step now-1 sent in the last
+            # seconds of the step can reach a server already in now+1 (seen on arm64 CI, W setup
+            # at hh:mm:59.98): near the boundary start from the current step instead.
+            low = now - 1 if time.time() % 30 < 25 else now
+            step = low if self.last is None else max(low, self.last + 1)
             if step <= now + 1:
                 self.last = step
                 return hotp(b32(self.secret), step)
@@ -576,7 +581,7 @@ def setup_contexts(ctx: Context, args: argparse.Namespace) -> None:
 
 def setup_race(ctx: Context, args: argparse.Namespace) -> None:
     contexts: dict[str, str] = ctx.secrets()["contexts"]
-    password = "synthetic-race-" + base64.b32encode(os.urandom(10)).decode().lower()
+    password = "race-" + secrets.token_urlsafe(24)  # no word of the admin attributes: the similarity rule never fires
     ctx.canary(password, "password")
     clients = {i: Client(ctx, f"race{i}", load_jar(ctx, f"ctx{i}")) for i in contexts}
     for i, c in clients.items():
@@ -633,7 +638,7 @@ def setup_single(ctx: Context, args: argparse.Namespace) -> None:
         return
     secret = got["body"]["totp"]["secret"]
     ctx.canary(secret, "totp-secret")
-    password = "synthetic-relay-" + base64.b32encode(os.urandom(10)).decode().lower()
+    password = "relay-" + secrets.token_urlsafe(24)  # no word of the admin attributes: the similarity rule never fires
     ctx.canary(password, "password")
     auth = Authenticator(secret)
     done = c.send(

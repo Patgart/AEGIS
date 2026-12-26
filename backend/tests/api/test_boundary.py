@@ -410,8 +410,9 @@ def test_listing_cursor_problems(world: fx.World, second_request: str, code: str
 
 # --- protected URLs stay unavailable by default ---------------------------------------------------
 
+# DEC-085: ``/api/v1/session`` is identity's getCurrentSession/createSession/deleteSession
+# (staged revision 6) and is served; the jobs operations stay unavailable.
 PROTECTED = [
-    ("get", "/api/v1/session"),
     ("get", "/api/v1/jobs"),
     ("get", f"/api/v1/jobs/{UNKNOWN_JOB}"),
     ("post", f"/api/v1/jobs/{UNKNOWN_JOB}/cancel"),
@@ -436,9 +437,11 @@ BACKEND = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize("settings_module", ["aegis.settings", "apidev.settings"])
-def test_default_settings_load_no_boundary_or_paging_component(settings_module: str) -> None:
+def test_default_settings_load_no_paging_component(settings_module: str) -> None:
     """In a fresh interpreter with the default (or development) settings, serving the
-    health and meta endpoints imports neither shipped component, and no setting names them."""
+    health and meta endpoints and identity's session operation does not import the paging
+    component, and no setting names the boundary or paging. Since DEC-085 the boundary module
+    is loaded: identity's views build on it (ADR-014 order of checks)."""
     code = (
         "import os, sys, django;"
         "os.environ.setdefault('AEGIS_SECRET_KEY', 'synthetic-' + 'k9Xq' * 20);"
@@ -450,7 +453,7 @@ def test_default_settings_load_no_boundary_or_paging_component(settings_module: 
         "c = Client(HTTP_HOST='aegis.example.test', HTTP_X_FORWARDED_PROTO='https');"
         "paths = ('/api/v1/meta', '/api/v1/session', '/api/v1/jobs');"
         "codes = [c.get(p).status_code for p in paths];"
-        "mods = ('aegis.api.boundary', 'aegis.api.pagination');"
+        "mods = ('aegis.api.pagination',);"
         "loaded = sorted(m for m in sys.modules if m in mods);"
         "rf = repr(settings.REST_FRAMEWORK);"
         "named = 'boundary' in rf or 'pagination' in rf;"
@@ -469,8 +472,9 @@ def test_default_settings_load_no_boundary_or_paging_component(settings_module: 
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    # Both URL configurations serve getApiMeta since the candidate integration (PO-002).
-    assert result.stdout.strip().startswith("[200, 404, 404]")
+    # Both URL configurations serve getApiMeta since the candidate integration (PO-002) and
+    # identity's getCurrentSession since DEC-085 (401 without a session); jobs stay 404.
+    assert result.stdout.strip().startswith("[200, 401, 404]")
 
 
 # --- F-033: header-only token source and JSON-only bodies (COORD-20261217-PO-010) ----------

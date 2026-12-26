@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Readiness of the internal identity profile (I3b, ADR-034 D7/D8).
+"""Readiness with identity (I3b, ADR-034 D7/D8; the product's ``/readyz`` since DEC-085).
 
 The product readiness answer (``aegis.ops.views.readyz``: status and reasons) plus an
 ``identity`` member: ``available`` or ``unavailable`` with the reason (relay mode without the
@@ -30,4 +30,9 @@ def identity_readyz(request: HttpRequest) -> JsonResponse:
     product = readyz(request)
     body = json.loads(product.content)
     body["identity"] = boundary.current().readiness(internal=_loopback(request))
-    return JsonResponse(body, status=product.status_code)
+    response = JsonResponse(body, status=product.status_code)
+    # Keep the product's suppression of Django's per-probe 503 line (F-064): the readiness
+    # change event stays the only readiness diagnostic.
+    if getattr(product, "_has_been_logged", False):
+        response._has_been_logged = True  # type: ignore[attr-defined]
+    return response

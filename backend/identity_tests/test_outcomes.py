@@ -167,9 +167,10 @@ def test_revision_6_draft_limits_equal_the_service_policy() -> None:
     sign_in = s["CreateSessionRequest"]["properties"]
     assert sign_in["username"]["maxLength"] == enrolment.USERNAME_MAX_LENGTH
     assert sign_in["password"]["maxLength"] == enrolment.PASSWORD_MAX_LENGTH
+    validators: list[dict[str, Any]] = settings.AUTH_PASSWORD_VALIDATORS
     minimum = next(
         v["OPTIONS"]["min_length"]
-        for v in settings.AUTH_PASSWORD_VALIDATORS
+        for v in validators
         if v["NAME"].endswith("MinimumLengthValidator")
     )
     assert minimum == enrolment.PASSWORD_MIN_LENGTH

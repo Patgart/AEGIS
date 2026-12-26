@@ -10,7 +10,7 @@
 # baseline (aegis.ops only, no django_migrations table); ownership and privileges; enrolment
 # row "open" with no token after fresh install and upgrade (AC-61); issue as aegis_app;
 # dump and restore with the same applied set, privileges and enrolment state; planned
-# release-manifest reconciliation (the shipped manifest stays unchanged). I2 (DEV-045): the
+# release-manifest reconciliation (DEC-085, DEV-103: the shipped manifest now equals the plan). I2 (DEV-045): the
 # plan has 17 migrations (identity.0002 adds the session, second-factor and admission tables);
 # upgrade from the accepted I1 state (identity.0001 applied, a token issued) to I2 keeps the
 # enrolment row and events; the I2 admission statements run as aegis_app. I3a (DEV-047): the plan
@@ -29,6 +29,9 @@
 # rows (the table is dropped: every session is signed out, never converted) and re-applied empty;
 # its ownership, privileges and digest check constraint as aegis_app; the refused downgrades
 # above now reverse 0005 first (it holds no history) and stop where they stopped before.
+# DEC-085 (DEV-103): identity is part of the standard product, so the product settings now ship
+# the 20 migrations; the baseline of the upgrade case is the previous release's app set
+# (aegis.ops only, release 0.1.0.dev0), written as a throwaway settings module below.
 # Synthetic, disposable databases only. Usage (from backend/): migrations-pg.sh <pg container>
 # Required: K1_ENV (the separate hash-locked K1 environment of identity_tests/k1-env.sh).
 # Optional: PG_PORT (default 55433), PLAN_OUT (planned manifest JSON output path).
@@ -39,14 +42,24 @@ PORT=${PG_PORT:-55433}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 printf 'probe-only' > "$work/pw"  # throwaway password of the throwaway roles below
-export PYTHONPATH=src:. AEGIS_DB_HOST=127.0.0.1 AEGIS_DB_PORT=$PORT AEGIS_DB_PASSWORD_FILE=$work/pw
+export PYTHONPATH=src:.:$work AEGIS_DB_HOST=127.0.0.1 AEGIS_DB_PORT=$PORT AEGIS_DB_PASSWORD_FILE=$work/pw
 export AEGIS_SECRET_KEY=${AEGIS_SECRET_KEY:-$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')}
 psql_su(){ docker exec -i "$PG" psql -v ON_ERROR_STOP=1 -qAtX -U postgres "$@"; }
 # dj <settings> <db> <principal> django-admin args...
 dj(){ local s=$1 db=$2 who=$3; shift 3; DJANGO_SETTINGS_MODULE=$s AEGIS_DB_NAME=$db AEGIS_DB_USER=$who uv run -q --locked django-admin "$@"; }
 py(){ local s=$1 db=$2 who=$3; shift 3; DJANGO_SETTINGS_MODULE=$s AEGIS_DB_NAME=$db AEGIS_DB_USER=$who uv run -q --locked python "$@"; }
 I=apidev.identity_settings
-B=apidev.settings
+P=apidev.settings
+B=dev0_baseline_settings
+cat > "$work/$B.py" <<'PY'
+# The app set of the previous release (0.1.0.dev0): aegis.ops only, no identity, no sessions.
+from apidev.settings import *  # noqa: F403
+
+INSTALLED_APPS = ["aegis.ops"]
+MIDDLEWARE = [m for m in MIDDLEWARE if "session" not in m.lower() and "identity" not in m.lower()]  # noqa: F405
+ROOT_URLCONF = "dev0_baseline_urls"  # no identity views: only migrate runs with these settings
+PY
+printf 'urlpatterns: list = []\n' > "$work/dev0_baseline_urls.py"
 fails=0
 check(){ if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: got [$2] want [$3]"; fails=$((fails + 1)); fi; }
 enrolment_row(){ psql_su -d "$1" -c "SELECT state || ':' || token_version || ':' || coalesce(token_sha256, '-') || ':' || coalesce(expires_at::text, '-') FROM aegis.identity_enrolmentstate"; }
@@ -75,7 +88,7 @@ dj $I i1_fresh aegis_migrator showmigrations --plan -v 2 | tee "$work/plan.txt"
 echo "== makemigrations --check (committed migrations match the models)"
 if dj $I i1_fresh aegis_migrator makemigrations --check --dry-run; then echo "PASS no missing migration"; else echo "FAIL missing migration"; fails=$((fails + 1)); fi
 
-echo "== planned release manifest (artifact_migrations with the I1 apps; NOT applied to the shipped manifest)"
+echo "== release manifest (artifact_migrations with the identity apps = the shipped manifest, DEC-085)"
 py $I i1_fresh aegis_migrator -c '
 import json, sys, django
 django.setup()
@@ -91,15 +104,16 @@ print(json.dumps({
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("\n".join(f"  {k} {v}" for k, v in d["planned_migrations"].items()))' "$work/planned-manifest.json"
 check "planned manifest names = plan" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "$(grep -c '^\[' "$work/plan.txt")"
 check "planned manifest count" "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["planned_migrations"]))' "$work/planned-manifest.json")" "20"
-check "shipped manifest unchanged (no migrations)" "$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1]))["shipped_manifest"]; print(s["migrations"], s["expand_safe"], s["non_atomic"])' "$work/planned-manifest.json")" "[] [] []"
-check "product settings: no migrations shipped" "$(py $B i1_fresh aegis_migrator -c 'import django; django.setup(); from aegis.ops import state; print(len(state.artifact_migrations()))')" "0"
+check "shipped manifest = plan (DEC-085)" "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); s=d["shipped_manifest"]; p=d["planned_manifest_entries"]; print(s["migrations"] == p["migrations"], s["expand_safe"] == p["expand_safe"], s["non_atomic"])' "$work/planned-manifest.json")" "True True []"
+check "product settings: migrations shipped" "$(py $P i1_fresh aegis_migrator -c 'import django; django.setup(); from aegis.ops import state; print(len(state.artifact_migrations()))')" "20"
+check "baseline settings: no migrations" "$(py $B i1_fresh aegis_migrator -c 'import django; django.setup(); from aegis.ops import state; print(len(state.artifact_migrations()))')" "0"
 
 echo "== fresh install"
 dj $I i1_fresh aegis_migrator migrate --noinput | tail -3
 check "fresh: unapplied" "$(dj $I i1_fresh aegis_migrator showmigrations --plan | grep -c '^\[ \]' || true)" "0"
 check "fresh: enrolment open, no token" "$(enrolment_row i1_fresh)" "open:0:-:-"
 
-echo "== upgrade from the baseline (product settings: aegis.ops only, as today)"
+echo "== upgrade from the baseline (previous release app set: aegis.ops only)"
 dj $B i1_upgrade aegis_migrator migrate --noinput | tail -2
 check "baseline: no django_migrations table" "$(psql_su -d i1_upgrade -c "SELECT coalesce(to_regclass('aegis.django_migrations')::text, 'absent')")" "absent"
 for target in "identity 0001" auth sessions; do dj $I i1_upgrade aegis_migrator migrate $target --noinput | tail -1; done

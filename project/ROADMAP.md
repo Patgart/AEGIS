@@ -8,7 +8,7 @@
 | Implementation | Developer (DEV) |
 | Location | `project/ROADMAP.md` |
 | Governing documents | [VISION.md](VISION.md), [REQUIREMENTS.md](REQUIREMENTS.md), [AGENTS.md](../AGENTS.md) |
-| Release model | Incremental, gate-driven; one PO and one DEV |
+| Release model | Incremental, gate-driven; one PO and up to five parallel DEV streams |
 
 ## 1. Purpose and delivery principles
 
@@ -17,7 +17,7 @@ This roadmap defines the sequence, dependencies and release gates for the approv
 AEGIS delivers enterprise-grade email and DNS security with homelab-grade deployment simplicity. The first usable product must balance DNS monitoring and email authentication analytics. Advanced features extend the same platform rather than introducing unnecessary services.
 
 - Under DEC-080 continuously integrate accepted work through reviewed main candidates. Record scope actually on main. The three verification levels do not replace the exact milestone candidate, release evidence or publication authority.
-- One primary implementation package at a time by default. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
+- Up to five parallel streams under DEC-087. Integration and acceptance follow package dependencies. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
 - P0: foundational or release-blocking; P1: planned capability; P2: lower sequencing priority, not permission to omit a confirmed requirement.
 - No calendar dates or effort commitments until DEV estimates approved work packages against actual capacity. Progress is measured by accepted evidence, not elapsed time or generated code.
 - All milestones are planned. Initial delivery assignments are cumulative; later stages extend earlier capabilities without removing their acceptance obligations.
@@ -43,7 +43,7 @@ flowchart LR
   A[v0.1 Foundation] --> B[v0.2 MVP] --> C[v0.3 Email] --> D[v0.4 DNS and exposure] --> E[v0.5 Intelligence] --> F[v0.6 Integrations] --> G[v0.7 Operations] --> H[v0.8 Validation] --> I[v1.0 Stable]
 ```
 
-The default sequence is deliberate for a single Developer. PO may pull forward a bounded prerequisite (e.g. OIDC for an enterprise pilot) with documented impact and without bypassing prior security gates.
+The default sequence sets integration and acceptance order. PO may start isolated work earlier under DEC-087 and may pull forward a bounded prerequisite (e.g. OIDC for an enterprise pilot) with documented impact and without bypassing prior security gates.
 
 ## 3. Milestone delivery plans
 
@@ -56,7 +56,7 @@ The numbered slices below are sequencing guidance, not a second backlog or appro
 **Implementation sequence**
 
 1. WP-001 repository and architecture discovery. Review dependency/licence compatibility, initial trust boundaries and draft ADRs. Establish approved repository conventions, CI, lockfiles and secret scanning after readiness approval.
-2. Docker Compose, shared application image, PostgreSQL, Valkey/Celery, controlled migrations, integrated/external HTTPS proxy, private service networks and persistent storage.
+2. Docker Compose, shared application image, PostgreSQL, PostgreSQL-based job runner (DEC-090), controlled migrations, integrated/external HTTPS proxy, private service networks and persistent storage.
 3. Django/DRF and React/TypeScript foundation; versioned API, design system, internationalisation, light/dark/system appearance.
 4. Secure first-start enrolment, local users, TOTP, emergency administrator, sessions, granular RBAC and scoped service accounts. Establish object-scope permission contract before asset APIs.
 5. Organisation settings, audit events, encrypted credentials and key lifecycle, proxy/CA/resolver configuration, outbound controls and restricted-network operation.
@@ -289,7 +289,7 @@ The following index reproduces the initial milestone assignments in REQUIREMENTS
 | Exact AGPL variant (DEC-026) | Human approval recorded. Verify project licence metadata before WP-001 acceptance | Human owner selected AGPL-3.0-only on 2026-12-14 |
 | Stack versions, compatibility, AGPL dependency review and repository/CI conventions (DEC-027) | WP-001 implementation readiness for the affected scope | DEV evidence and PO-approved decision/ADRs |
 | Data schema, API/auth contracts, encryption key lifecycle, backup consistency | Relevant v0.1 work | ADR, migration/restore and permission tests |
-| Celery/Valkey compatibility, durable job design | v0.1 job foundation | Integration and interruption tests |
+| PostgreSQL job runner (DEC-090), durable job design | v0.1 job foundation | Integration and interruption tests |
 | Egress, resolver and proxy policy (DEC-032) | WP-007 in v0.1. Extend for WP-014 in v0.2 and before later consumers | ADR and controlled validation fixtures |
 | Asset identity, DNS view semantics, policy precedence and fingerprinting | v0.2 affected work | ADRs and negative fixtures |
 | Initial scoring formula, evidence thresholds and representative workload | v0.2 scoring/benchmarks | Versioned scoring spec and benchmark plan |
@@ -336,7 +336,12 @@ Changes to milestone assignments require the affected requirement IDs, rationale
 
 - Active milestone: v0.1 — implementation in progress.
 - WP-001 accepted at `75b44e1dd4909383e632628015a6671b434c363b124d6e1e48bd24ba56675f04`. WP-003 shell/API and WP-002 deployment functionality independently accepted at `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c9293d69304a5d309a99ae4` under DEC-066/067.
-- 25 December 2026 under [PO-012](AGENT_COORDINATION.md#coord-20261225-po-012--installer-and-ci-review). DEV-098 Changes Requested. PO-013 combines installer refusal tests, verification cost reduction and isolated setup. No product activation. Establish a clean integration candidate before main integration. Keep WP-010 and WP-075 obligations separate.
+- 26 December 2026 · DEC-095 · [PO-036](AGENT_COORDINATION.md#coord-20261226-po-036--wp-004-accepted-revision-6-lock). WP-004 accepted at 5cbc557. Revision 6 lock approved. Integration order: WP-006, WP-005, WP-008, WP-007. No release approval.
+- Earlier on 26 December 2026 · DEC-085 · [PO-004](AGENT_COORDINATION.md#coord-20261226-po-004--wp-004-product-integration). WP-004 In Progress. F-105/106 closed at baad031. Standard product integration assigned. Activation and revision 6 lock await actual product verification. WP-005 R15 design reviewed, implementation awaits WP-004.
+- Earlier on 26 December 2026 · DEC-084 · [PO-003](AGENT_COORDINATION.md#coord-20261226-po-003--wp-004-scan-review-and-installation-proof). WP-004 Changes Requested at 6d5ec22. F-100/103/104 closed in scope. F-105 High scan evidence and F-106 Medium clean installation proof remain open. Revision 6 lock, product activation and WP-005 remain gated.
+- Earlier on 26 December 2026 · DEC-083 · [PO-002](AGENT_COORDINATION.md#coord-20261226-po-002--wp-004-custody-corrections-and-integrated-candidate). WP-004 Changes Requested at f7cc9d5. F-101/102 closed in isolation. F-103 High, F-104 and F-100 Medium open. DEV corrects custody and case verification before proving the disposable integrated candidate. Revision 6 lock, product activation and WP-005 remain gated.
+- Earlier on 26 December 2026 · DEC-082 · [PO-001](AGENT_COORDINATION.md#coord-20261226-po-001--wp-004-recovery-custody-and-verification). WP-004 Changes Requested. DEV-099 installer F-099 closed in isolation. F-100–102 remain Medium. DEV combines CI, fixture and setup corrections with isolated key custody, recovery and browser integration. No production activation, revision 6 lock or WP-005 implementation.
+- Earlier on 25 December 2026 under [PO-012](AGENT_COORDINATION.md#coord-20261225-po-012--installer-and-ci-review). DEV-098 Changes Requested. PO-013 combines installer refusal tests, verification cost reduction and isolated setup. No product activation. Establish a clean integration candidate before main integration. Keep WP-010 and WP-075 obligations separate.
 - 25 December 2026 under [PO-009](AGENT_COORDINATION.md#coord-20261225-po-009--isolated-session-acceptance). WP-004 isolated session storage accepted, F-097 closed. Next prove installer-managed invalidation before identity activation. WP-004–010 remain open for v0.1. No release approval.
 - 25 December 2026 under [PO-007](AGENT_COORDINATION.md#coord-20261225-po-007--session-proof-review). DEC-075 approves WP-004 isolated session adoption. F-097 and integrated invalidation remain open. No product activation. WP-001–003 accepted in scope. v0.1 still requires operator access, remaining foundation packages and WP-010 candidate evidence.
 - 25 December 2026 under [PO-005](AGENT_COORDINATION.md#coord-20261225-po-005--isolated-identity-review). WP-004 fixture evidence reviewed. Changes Requested on session storage and draft parity. No product route, contract lock or new issuance. WP-010 retains backup, recovery and image checks. WP-075 survey refreshed without a passing candidate.

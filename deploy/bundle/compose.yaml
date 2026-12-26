@@ -3,7 +3,8 @@
 # project name, the bundle and home paths, the verified image ID and the configuration:
 #   db          PostgreSQL 18 (ADR-005), backend network only
 #   migrate     one-shot locked migration job (aegis_migrator), run by aegisctl
-#   app         gunicorn (aegis_app); refuses to start during an open update
+#   app         gunicorn (aegis_app); refuses to start during an open update; identity (WP-004)
+#               with the installer-managed key ring mounted read-only (`aegisctl identity init`)
 #   proxy-init  one-shot: gives the non-root proxy its volumes (CAP_CHOWN only, no network)
 #   proxy       Caddy 2, the only path to the app (integrated or relay mode), at the fixed edge
 #               address that aegisctl plans (ADR-034 D7, COORD-20261224-PO-006)
@@ -83,12 +84,22 @@ services:
       AEGIS_DB_USER: aegis_app
       AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password
       # D7 (PO-006): Caddy's exact edge address per family and the edge subnets, rendered by
-      # aegisctl from the same validated plan as the network and the proxy address below. The
-      # product app does not act on them yet (no identity route is registered).
+      # aegisctl from the same validated plan as the network and the proxy address below;
+      # identity verifies the peer of every request against them (DEC-085).
       AEGIS_PROXY_PEERS: ${AEGIS_PROXY_PEERS:?set by aegisctl}
       AEGIS_PROXY_EDGE_SUBNETS: ${AEGIS_PROXY_EDGE_SUBNETS:?set by aegisctl}
+      # WP-004 identity (DEC-085, ADR-034 D7/D8, DEC-082): the client trust and relay ranges
+      # aegisctl gives Caddy (the app derives the client-address attestation from them), the
+      # administrative source policy aegisctl validated (empty: none) and the installer-managed
+      # key ring, mounted read-only below; aegisctl refuses any other identity mount.
+      AEGIS_CLIENT_TRUST: ${AEGIS_CLIENT_TRUST:?set by aegisctl}
+      AEGIS_RELAY_TRUSTED_CIDRS: ${AEGIS_RELAY_TRUSTED_CIDRS:-}
+      AEGIS_ADMIN_SOURCE_CIDRS: ${AEGIS_ADMIN_SOURCE_CIDRS:-}
+      AEGIS_IDENTITY_KEYRING_DIR: /run/aegis-identity-keyring
     secrets: [aegis_secret_key, db_app_password]
     tmpfs: [/tmp]
+    volumes:
+      - ${AEGIS_HOME:?set by aegisctl}/identity/store/keyring:/run/aegis-identity-keyring:ro
     networks: [backend, edge]
     depends_on:
       db: {condition: service_healthy}

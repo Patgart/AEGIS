@@ -20,6 +20,22 @@ HERE=$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 # fdbpin and back is a real change of the database image between two official digests.
 FDBPIN_DB_REF=${AEGIS_TEST_FDBPIN_DB_REF:-docker.io/library/postgres:18-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328}
 mkdir -p "$OUT"
+# DEC-085: every fixture image is the product image, which carries identity; its app refuses to
+# start in integrated mode without the client trust the installer renders (ADR-034 D7). The
+# bundle files from before the integration (fmanaged, f2pre) never passed it to the app, so their
+# scratch copies get exactly that one line (the integrated value unless the installer renders
+# another); the committed fixture files stay as released.
+legacy_client_trust(){
+  python3 -I - "$1" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+anchor = "      AEGIS_DB_PASSWORD_FILE: /run/secrets/db_app_password\n"
+assert text.count(anchor) == 1, "app anchor"
+text = text.replace(anchor, anchor + "      AEGIS_CLIENT_TRUST: ${AEGIS_CLIENT_TRUST:-none}\n")
+open(path, "w", encoding="utf-8").write(text)
+PY
+}
 BASE_ID=$(docker image inspect "$BASE" --format '{{.Id}}')
 REL=$(docker run --rm --network none -e AEGIS_SECRET_KEY="$(head -c 48 /dev/urandom | base64 | tr -d '\n/+=')" "$BASE_ID" \
   python -c 'import json;print(json.load(open("/app/src/aegis/release_manifest.json"))["release"])')
@@ -79,16 +95,19 @@ bash "$HERE/../release/build-release.sh" "aegis-fixture:fnoappedge-${BASE_ID:7:1
 rm -rf "${BAD_BUNDLE:?}"/* && cp -a "$HERE/../bundle/." "$BAD_BUNDLE/"
 cp "$HERE/fixtures/managed-net-bundle/compose.yaml" "$HERE/fixtures/managed-net-bundle/compose.ipv6.yaml" "$BAD_BUNDLE/"
 grep -q '^    external: true$' "$BAD_BUNDLE/compose.yaml" && exit 1
+legacy_client_trust "$BAD_BUNDLE/compose.yaml"
 bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OUT/fmanaged" "$KEY" "$@" --bundle "$BAD_BUNDLE"
 cp -a "$HERE/../bundle/." "$PRE_BUNDLE/"
 cp "$HERE/fixtures/pre-edge-bundle/compose.yaml" "$HERE/fixtures/pre-edge-bundle/compose.ipv6.yaml" "$PRE_BUNDLE/"
 cp "$HERE/fixtures/pre-edge-bundle/caddy/Caddyfile" "$PRE_BUNDLE/caddy/Caddyfile"
 rm -f "$PRE_BUNDLE"/caddy/trust-*.caddy
+legacy_client_trust "$PRE_BUNDLE/compose.yaml"
 bash "$HERE/../release/build-release.sh" "aegis-fixture:f2-${BASE_ID:7:12}" "$OUT/f2pre" "$KEY" "$@" --bundle "$PRE_BUNDLE" --no-edge
 # PO-004 (WP-004 isolated identity integration): fidentity is the product image plus the existing
 # identity and apidev packages and a fixture settings module (fixtures/identity), shipped with a
-# scratch bundle whose app also receives the installer-rendered client trust and a test key ring
-# mount (fixtures/identity/patch-bundle.py). Test-only: the product image and bundle are unchanged.
+# scratch copy of the product bundle (since DEC-085 it carries the client trust and the key ring
+# mount) without the app's source policy line, which the fixture profiles never received
+# (fixtures/identity/patch-bundle.py). Test-only: the product image and bundle are unchanged.
 ID_CTX=$(mktemp -d); ID_BUNDLE=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE" "$ID_CTX" "$ID_BUNDLE"' EXIT
 cp -a "$HERE/fixtures/identity/." "$ID_CTX/"; rm -f "$ID_CTX/patch-bundle.py"
 cp -a "$HERE/../../backend/identity" "$HERE/../../backend/apidev" "$ID_CTX/"
@@ -110,8 +129,13 @@ done
 LEGACY_REV=79dcdcef996dd93f43a57bd43657351d2af31d2da7cc68911659bd7cab4d194f
 LEGACY_CTX=$(mktemp -d); trap 'rm -rf "$DBPIN_BUNDLE" "$BAD_BUNDLE" "$PRE_BUNDLE" "$ID_CTX" "$ID_BUNDLE" "$LEGACY_CTX"' EXIT
 git -C "$HERE/../.." cat-file -e "$LEGACY_REV" 2>/dev/null || git -C "$HERE/../.." fetch -q --no-tags --depth 1 origin "$LEGACY_REV"
-git -C "$HERE/../.." archive "$LEGACY_REV" deploy/tests/fixtures/identity backend/identity backend/apidev | tar -x -C "$LEGACY_CTX"
-mv "$LEGACY_CTX/backend/identity" "$LEGACY_CTX/backend/apidev" "$LEGACY_CTX/deploy/tests/fixtures/identity/aegis_identity_fixture" "$LEGACY_CTX/"
+git -C "$HERE/../.." archive "$LEGACY_REV" deploy/tests/fixtures/identity backend/identity backend/apidev backend/src/aegis | tar -x -C "$LEGACY_CTX"
+mv "$LEGACY_CTX/backend/identity" "$LEGACY_CTX/backend/apidev" "$LEGACY_CTX/backend/src/aegis" "$LEGACY_CTX/deploy/tests/fixtures/identity/aegis_identity_fixture" "$LEGACY_CTX/"
+# The operations package (aegis.ops: locked migration, gates, table fingerprints) is the product's
+# deployment machinery, not part of the legacy identity profile: it stays the product's own, so the
+# legacy release's capture and recovery gate use the same rules (F-098) as every other release.
+rm -rf "${LEGACY_CTX:?}/aegis/ops"; cp -r "$HERE/../../backend/src/aegis/ops" "$LEGACY_CTX/aegis/ops"
+find "$LEGACY_CTX/aegis/ops" -name __pycache__ -prune -exec rm -rf {} +
 cp "$LEGACY_CTX/deploy/tests/fixtures/identity/Dockerfile" "$LEGACY_CTX/deploy/tests/fixtures/identity/identity-serve" "$LEGACY_CTX/"
 python3 -I - "$LEGACY_CTX" <<'PY'
 import json, pathlib, sys
@@ -125,8 +149,18 @@ man.write_text(json.dumps(data, indent=1) + "\n")
 dockerfile = ctx / "Dockerfile"
 text = dockerfile.read_text()
 assert text.count('org.opencontainers.image.version="fidentity"') == 1
-dockerfile.write_text(text.replace('image.version="fidentity"', 'image.version="fidlegacy"'))
-print("fidlegacy: 19 migrations, raw-key database sessions (identity at the legacy revision)")
+text = text.replace('image.version="fidentity"', 'image.version="fidlegacy"')
+# DEC-085: the product image now ships identity (with identity.0005) and installs it in
+# aegis.settings itself; the legacy identity profile adds identity on top of the product settings
+# of its own revision. A COPY would merge into the product's directories (leaving 0005 and newer
+# modules behind), so both are removed first and the legacy release carries that revision's aegis
+# (except aegis.ops, above) and identity packages.
+anchor = "COPY --chown=root:root identity/ /app/src/identity/\n"
+assert text.count(anchor) == 1
+legacy = ("USER root\nRUN rm -rf /app/src/identity /app/src/aegis\nUSER 10001:10001\n"
+          "COPY --chown=root:root aegis/ /app/src/aegis/\n")
+dockerfile.write_text(text.replace(anchor, legacy + anchor))
+print("fidlegacy: 19 migrations, raw-key database sessions (aegis and identity at the legacy revision)")
 PY
 docker build -q --network none --build-arg "BASE_IMAGE=$BASE_TAG" -t "aegis-fixture:fidlegacy-${BASE_ID:7:12}" "$LEGACY_CTX" >/dev/null
 bash "$HERE/../release/build-release.sh" "aegis-fixture:fidlegacy-${BASE_ID:7:12}" "$OUT/fidlegacy" "$KEY" "$@" --bundle "$ID_BUNDLE"

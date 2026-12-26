@@ -233,6 +233,14 @@ legend {
   margin-bottom: 0.5rem;
 }
 
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  max-width: 28rem;
+}
+
 .choice {
   display: flex;
   gap: 0.5rem;
@@ -269,4 +277,20 @@ legend {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* WP-004 (DEC-085): the signed-out identity pages and the session bar. */
+.identity-page {
+  max-width: 36rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+
+.session-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 1rem;
+  margin-left: auto;
+  padding: 0.25rem 1rem;
 }

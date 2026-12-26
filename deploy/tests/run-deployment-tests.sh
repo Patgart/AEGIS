@@ -18,10 +18,23 @@
 #                                     the packaged frontend and default routes (default 99)
 #   AEGIS_TEST_FRONTEND_DIST=<dir>    REQUIRED: the frontend build (frontend/dist) that 10-build packs
 #                                     into the app image (deploy/release/build-image.sh)
+#   AEGIS_TEST_PREVIOUS_PRODUCT=<dir>  DEC-085: a worktree of the accepted pre-integration product
+#                                     (4b7d1b2, the base of PR #9) with its frontend built (npm ci &&
+#                                     npm run build); groups all and identity build its image with
+#                                     its own build-image.sh and sign it with its own bundle as the
+#                                     previous release that section 88 upgrades from.
+#                                     Unset: section 88 fails at its first upgrade step (never a pass)
 #   AEGIS_TEST_BROWSER_ROOT=<dir>     section 38 browser checks: the runtime staged by
 #                                     deploy/tests/browser/stage-browser.sh (pinned Chromium, Node.js,
 #                                     Playwright); with AEGIS_TEST_BROWSER_USER=<unprivileged account>.
 #                                     Unset: browser checks NOT RUN (recorded as info)
+#   AEGIS_TEST_GROUP=all|core|identity|scan  F-100 (PO-013): run one independent group of a full run
+#                                     (default all = every section). Every group runs 00, 10, 15, 20
+#                                     (environment, build, release verification, main installation) and
+#                                     99 (teardown); core adds 25-86 and 95, identity adds 87 and 88,
+#                                     scan adds 90. Each group is a complete run on its own disposable
+#                                     host; the union of the three groups is the full run (requires
+#                                     AEGIS_TEST_STOP_AFTER=99). deploy.yml runs the three in parallel.
 # Runtime images (DEC-057): every release is app-only (aegis-release/1); PostgreSQL, Caddy and
 # BusyBox are the official Docker Hub images pinned by digest in deploy/bundle/compose.yaml, and
 # aegisctl pulls them. Section 95 removes every image and repeats the installation on a clean host.
@@ -59,6 +72,9 @@ CADDY_IMAGE=$PROXY_REF   # test fixtures (Caddyfile adaptation, local ACME CA) u
 DIST=${AEGIS_TEST_FRONTEND_DIST:-}; [ -n "$DIST" ] && [ -f "$DIST/index.html" ] || refuse "AEGIS_TEST_FRONTEND_DIST must name the frontend build (frontend/dist)"
 DIST=$(cd "$DIST" && pwd -P)
 STOP_AFTER=${AEGIS_TEST_STOP_AFTER:-99}; case "$STOP_AFTER" in 35|37|38|99) ;; *) refuse "AEGIS_TEST_STOP_AFTER must be 35, 37, 38 or 99" ;; esac
+GROUP=${AEGIS_TEST_GROUP:-all}; case "$GROUP" in all|core|identity|scan) ;; *) refuse "AEGIS_TEST_GROUP must be all, core, identity or scan" ;; esac
+[ "$GROUP" = all ] || [ "$STOP_AFTER" = 99 ] || refuse "AEGIS_TEST_GROUP=$GROUP needs AEGIS_TEST_STOP_AFTER=99"
+in_group(){ [ "$GROUP" = all ] || [ "$GROUP" = "$1" ]; }  # in_group <group>: the next sections belong to it
 H="$WORK/home"; REL="$WORK/releases"; SCR="$WORK/scratch"; PORT=8443; OPORT=9443; PORT6=8444
 APP_TAG="aegis-app-test:$RUN_ID"; OPERATOR="$PROJECT-operator-proxy"; ACMECA="$PROJECT-acme-ca"
 mkdir -p "$SCR"
@@ -117,6 +133,18 @@ import sqlite3  # positive control: the same check sees the library once it is l
 with open("/proc/self/maps") as fh: assert "libsqlite3" in fh.read() and sqlite3.sqlite_version
 print("control: libsqlite3 visible in this process after import sqlite3")
 print("PASS: SQLite library not loaded by the running app")'; }
+# F-105 (DEC-084): applicability probes of the SQLite FTS5 and Kerberos KDB High matches inside a container of an exact
+# image (deploy/security/applicability-probe.py, positive controls included). The versions probed are the disposition
+# rows' own (vulnerability-dispositions.json), so a version change breaks the proof and the disposition together.
+F105_PROBE="$REPO/deploy/security/applicability-probe.py"
+f105_versions(){ python3 -c 'import json,sys
+rows=[d for d in json.load(open(sys.argv[1]))["dispositions"] if d["id"]==sys.argv[2]]
+print(" ".join(sorted({(d["package"]+"="+d["version"]) if sys.argv[3]=="pkg" else d["version"] for d in rows})))' "$REPO/deploy/security/vulnerability-dispositions.json" "$@"; }
+# f105_running <container>: both probes in the running app (after it has served requests)
+f105_running(){ docker inspect "$1" --format 'container {{.Name}} image {{.Image}}'
+  docker exec -i "$1" python -I -B - sqlite "$(f105_versions CVE-2026-159452 ver)" < "$F105_PROBE" || return 1
+  # shellcheck disable=SC2046  # one argument per package=version
+  docker exec -i "$1" python -I -B - kdb $(f105_versions CVE-2026-144715 pkg) < "$F105_PROBE"; }
 # Metadata throttle evidence helpers (sections 37 and 38; F-042, F-043)
 # gunicorn_workers <container> <n>: exactly one gunicorn master and <n> workers (its children) run in the container
 gunicorn_workers(){ docker top "$1" -o pid,ppid,args | python3 -c '
@@ -228,8 +256,8 @@ shell_and_meta(){ local out
   echo "$out" | grep -iE '^(HTTP/|content-type|content-security-policy)'
   grep -qi "^content-security-policy: default-src 'none'" <<< "$out" && grep -q '<div id="root">' <<< "$out" || return 1
   https_get "$SCR/server-ca.pem" /api/v1/meta || return 1
-  [ "$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORT/api/v1/session")" = 404 ] \
-    && echo "PASS shell and metadata served; /api/v1/session 404"; }
+  [ "$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORT:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORT/api/v1/jobs")" = 404 ] \
+    && echo "PASS shell and metadata served; protected /api/v1/jobs 404"; }
 manage_rt(){ local rel=$1 db=$2; shift 2; D "$rel" "$db" run --rm -T --no-deps app python /app/manage.py "$@"; }
 gate_raw(){ # gate_raw <mode> <release-image> <db> <record-file> <digest>: the selected artifacts are the recorded ones
   local sel; sel=$(python3 -c 'import json,sys
@@ -359,7 +387,7 @@ step docker compose version
 step openssl version
 step ssh -V
 step python3 --version
-note "Psycopg variant: $VARIANT; stop after section: $STOP_AFTER"
+note "Psycopg variant: $VARIANT; stop after section: $STOP_AFTER; section group: $GROUP"
 note "Product runtime pins: db $DB_REF proxy $PROXY_REF proxy-init $PI_REF"
 for i in "$NGINX_IMAGE" "$CADDY_IMAGE" "$SYFT_IMAGE" "$GRYPE_IMAGE"; do
   step bash -c "docker image inspect '$i' >/dev/null 2>&1 && echo 'present locally' || docker pull -q '$i'"
@@ -400,8 +428,24 @@ step ssh-keygen -q -t ed25519 -N '' -C untrusted -f "$SCR/untrusted-key"
 echo "aegis-release $(cut -d' ' -f1,2 "$SCR/release-key.pub")" > "$SCR/allowed_signers"
 DEVFLAG=(); [ "$VARIANT" = system ] || DEVFLAG=(--development)
 step bash "$HERE/build-fixture-releases.sh" "$APP_TAG" "$REL" "$SCR/release-key" "${DEVFLAG[@]}"
+PREVIOUS_REV=4b7d1b2605aec89f248357aeae621a0216899d62c4d6302970cfe52cad73c43e
+if { [ "$GROUP" = all ] || [ "$GROUP" = identity ]; } && [ "$STOP_AFTER" = 99 ]; then
+  note "DEC-085: the pre-integration product (accepted tree $PREVIOUS_REV, no identity) built by its own build-image.sh ($VARIANT) with its own frontend build, signed with its own bundle: the previous release of the section 88 upgrades"
+  PREV_SRC=${AEGIS_TEST_PREVIOUS_PRODUCT:-}
+  if [ -n "$PREV_SRC" ] && [ -f "$PREV_SRC/frontend/dist/index.html" ]; then
+    step bash -c "r=\$(git -C '$PREV_SRC' rev-parse HEAD); echo \"previous product worktree at \$r\"; [ \"\$r\" = '$PREVIOUS_REV' ] && [ -z \"\$(git -C '$PREV_SRC' status --porcelain --untracked-files=no)\" ]"
+    step env AEGIS_FRONTEND_DIST="$PREV_SRC/frontend/dist" bash "$PREV_SRC/deploy/release/build-image.sh" "$SCR/previous-context" "aegis-app:previous-$RUN_ID" "$VARIANT"
+    PREVIOUS=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["release"])' "$PREV_SRC/backend/src/aegis/release_manifest.json")
+    step bash "$REPO/deploy/release/build-release.sh" "aegis-app:previous-$RUN_ID" "$REL/$PREVIOUS" "$SCR/release-key" "${DEVFLAG[@]}" --bundle "$PREV_SRC/deploy/bundle"
+    echo "$PREVIOUS" > "$REL/PREVIOUS_RELEASE"
+    step rm -rf "${SCR:?}/previous-context"
+  else
+    note "NOT BUILT: AEGIS_TEST_PREVIOUS_PRODUCT does not name the built pre-integration worktree; section 88 fails at its first upgrade step"
+  fi
+fi
 PRODUCT=$(cat "$REL/PRODUCT_RELEASE" 2>/dev/null || echo missing)
-note "Product release: $PRODUCT"
+PREVIOUS=$(cat "$REL/PREVIOUS_RELEASE" 2>/dev/null || echo missing)
+note "Product release: $PRODUCT; previous (pre-integration) release: $PREVIOUS"
 note "DEC-057: the product release is app-only: exactly the signed manifest, its signature, the AEGIS app image and the bundle"
 step bash -c "ls -A '$REL/$PRODUCT'; [ \"\$(ls -A '$REL/$PRODUCT' | tr '\n' ' ')\" = 'bundle.tar image.tar release.json release.json.sig ' ]"
 step python3 - "$REL/$PRODUCT" <<'PY'
@@ -437,6 +481,7 @@ step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap" aegisctl
 note "Initialise: integrated proxy with an operator-supplied certificate (synthetic CA)"
 step ctl init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECT"
+step ctl identity init  # DEC-085: the product mounts the identity key ring
 step bash -c "grep -c '^AEGIS_IPV4_EDGE=' '$H/config/aegis.env' || echo 'default edge subnet (no setting written)'"
 step stat -c '%n uid=%u mode=%a' "$H/secrets/aegis_secret_key" "$H/secrets/db_bootstrap_password" "$H/secrets/db_migrator_password" "$H/secrets/db_app_password" "$H/secrets/db_migrator_verifier" "$H/secrets/db_app_verifier" "$H/state" "$H/evidence" "$H/config/aegis.env"
 note "Refused: a release signed by an untrusted key"
@@ -543,6 +588,28 @@ step storage_seed
 step storage_record "$SCR/storage-official.txt"
 step storage_verify
 
+# browser_prepare: verify the staged browser and its account (F-035) and set BSTATE (run, unconfigured,
+# uid-in-use), EXE, BROOT and BUSER. Section 38 calls it; the identity group calls it in section 88.
+browser_prepare(){
+  BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}; BSTATE=unconfigured
+  if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
+    EXE=$(sed -n 's/^executable //p' "$BROOT/manifest.txt")
+    step cat "$BROOT/manifest.txt"
+    step bash -c "s=\$(sha256sum < '$EXE' | cut -d' ' -f1); echo \"executable sha256 \$s\"; [ \"\$s\" = \"\$(sed -n 's/^executable_sha256 //p' '$BROOT/manifest.txt')\" ] && echo 'unchanged since staging'"
+    step bash -c "u=\$(id -u '$BUSER'); g=\$(id -nG '$BUSER'); echo \"$BUSER uid=\$u groups=\$g\"; [ \"\$u\" != 0 ] && ! echo \" \$g \" | grep -q ' docker '"
+    step bash -c "find '$BROOT' ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -print | head -5 | grep . && exit 1; echo 'staged browser root-owned, not group/world-writable'"
+    note "The browser account's UID is exclusive on this host: no process (host or container, e.g. PostgreSQL's UID 999)"
+    note "runs under it before anything starts as that account, so it cannot signal or share identity with a fixture process"
+    uid_exclusive(){ local u; u=$(id -u "$BUSER"); echo "$BUSER uid=$u"; ps -e -o uid=,pid=,comm= | awk -v u="$u" '$1 == u' | grep . && return 1
+      echo "no process runs as uid $u"; }
+    step uid_exclusive
+    if uid_exclusive >/dev/null 2>&1; then BSTATE=run; else
+      BSTATE=uid-in-use; note "NOT RUN: the browser account's UID is in use by another process; browser checks and handoff skipped"; fi
+    unset -f uid_exclusive
+  fi
+}
+
+if in_group core; then  # F-100: sections 25-38 (group core)
 section 25-upgrade
 note "Upgrades: stop writers, capture the bound record and verified backup, migrate first, cut over"
 CAPTURE_DB=$(db_container); note "database container before the update (the backup is captured under it): $CAPTURE_DB"
@@ -659,6 +726,7 @@ FIXRATE=5; FIXALLOWED="$FIXRATE:$((2 * FIXRATE))"   # two workers, worker-local 
 
 note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
 step ca init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTA" --project "$PA" --ipv4-edge 10.174.94.0/24
+step ca identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HA/certs/cert.pem"; cp "$SCR/server.key" "$HA/certs/key.pem"; chown 10002:10002 "$HA/certs/key.pem"; chmod 0400 "$HA/certs/key.pem"
 step ca release-add "$REL/$PRODUCT"
 step ca install "$PRODUCT"
@@ -667,7 +735,8 @@ step docker inspect "$PA-app-1" --format 'default image: {{.Config.Image}} env {
 note "Default image (no overlay): the public metadata route is served; protected operations and fixture routes are not"
 status_is(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTA$2"); echo "GET $2: HTTP $got (want $1)"; [ "$got" = "$1" ]; }
 step status_is 200 /api/v1/meta
-step status_is 404 /api/v1/session
+step status_is 401 /api/v1/session   # DEC-085: identity's getCurrentSession, no session
+step status_is 404 /api/v1/jobs
 step status_is 404 /__preview__/ident
 step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTA:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTA/readyz"
 
@@ -984,6 +1053,7 @@ SPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -
 
 note "Installation: integrated proxy, operator-supplied certificate (synthetic CA), product release $PRODUCT"
 step cw init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTW" --project "$PW" --ipv4-edge 10.174.95.0/24
+step cw identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HW/certs/cert.pem"; cp "$SCR/server.key" "$HW/certs/key.pem"; chown 10002:10002 "$HW/certs/key.pem"; chmod 0400 "$HW/certs/key.pem"
 step cw release-add "$REL/$PRODUCT"
 step cw install "$PRODUCT"
@@ -995,11 +1065,18 @@ step svc_image app "$(docker image inspect "$APP_TAG" --format '{{.Id}}')" "$PW"
 step inspect_containers "$PW"
 step statusW 200 /
 step statusW 200 /api/v1/meta
-for p in /api/v1/session /api/v1/jobs /__preview__/ident /__test__/boundary/session; do step statusW 404 "$p"; done
+step statusW 401 /api/v1/session   # DEC-085: identity's getCurrentSession, no session
+for p in /api/v1/jobs /__preview__/ident /__test__/boundary/session; do step statusW 404 "$p"; done
 step python3 "$HERE/shell-preview-check.py" 127.0.0.1 "$PORTW" "$SCR/server-ca.pem" "$FRONT"
 note "SQLite applicability (SEC-009) on the EXACT product app image (svc_image above binds the container to the image id"
 note "of this build): after serving the shell, metadata and 404 problems, no gunicorn process has libsqlite3 mapped"
 step sqlite_maps "$PW-app-1"
+if [ "$VARIANT" = system ]; then
+  note "F-105 (DEC-084): SQLite FTS5 (CVE-2026-159452) and Kerberos KDB (CVE-2026-144715) applicability in the running EXACT product image: no gunicorn process maps libsqlite3 or holds an SQLite file; the krb5 client packages carry no KDB, KDC or kadmin code; positive controls"
+  step f105_running "$PW-app-1"
+else
+  note "NOT RUN (binary variant): the F-105 probes need the Debian libpq5 closure of the system variant"; step '~' false
+fi
 note "F-076: OpenSSL objects mapped by every gunicorn process of the EXACT product app image, and the database link: the"
 note "server runs without TLS and no app connection uses TLS, so libpq performs no certificate validation (settings set no"
 note "sslmode; the container has no PGSSL* variable)"
@@ -1009,24 +1086,29 @@ step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{printl
 note "Browser checks (F-035): Chromium via Playwright through Caddy over HTTPS, started under an unprivileged account"
 note "(setpriv: own UID/GID, no groups, empty capability bounding set, no_new_privs; no Docker access) with Chromium's"
 note "sandbox on. The server key is pinned by its SPKI hash $SPKI; the browser runtime is the read-only staged copy"
-BROOT=${AEGIS_TEST_BROWSER_ROOT:-}; BUSER=${AEGIS_TEST_BROWSER_USER:-}; BSTATE=unconfigured
-if [ -n "$BROOT" ] && [ -n "$BUSER" ] && [ -f "$BROOT/manifest.txt" ]; then
-  EXE=$(sed -n 's/^executable //p' "$BROOT/manifest.txt")
-  step cat "$BROOT/manifest.txt"
-  step bash -c "s=\$(sha256sum < '$EXE' | cut -d' ' -f1); echo \"executable sha256 \$s\"; [ \"\$s\" = \"\$(sed -n 's/^executable_sha256 //p' '$BROOT/manifest.txt')\" ] && echo 'unchanged since staging'"
-  step bash -c "u=\$(id -u '$BUSER'); g=\$(id -nG '$BUSER'); echo \"$BUSER uid=\$u groups=\$g\"; [ \"\$u\" != 0 ] && ! echo \" \$g \" | grep -q ' docker '"
-  step bash -c "find '$BROOT' ! -type l \\( -perm -o+w -o -perm -g+w -o ! -user root \\) -print | head -5 | grep . && exit 1; echo 'staged browser root-owned, not group/world-writable'"
-  note "The browser account's UID is exclusive on this host: no process (host or container, e.g. PostgreSQL's UID 999)"
-  note "runs under it before anything starts as that account, so it cannot signal or share identity with a fixture process"
-  uid_exclusive(){ local u; u=$(id -u "$BUSER"); echo "$BUSER uid=$u"; ps -e -o uid=,pid=,comm= | awk -v u="$u" '$1 == u' | grep . && return 1
-    echo "no process runs as uid $u"; }
-  step uid_exclusive
-  if uid_exclusive >/dev/null 2>&1; then BSTATE=run; else
-    BSTATE=uid-in-use; note "NOT RUN: the browser account's UID is in use by another process; browser checks and handoff skipped"; fi
-  unset -f uid_exclusive
-fi
+browser_prepare
 if [ "$BSTATE" = run ]; then
-  BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots"; chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
+  BRUN=$(mktemp -d /tmp/aegis-browser-run.XXXXXX); cp "$HERE/browser-preview.mjs" "$BRUN/"; mkdir "$BRUN/shots" "$BRUN/sign-in"
+  note "DEC-085: the product shows the shell only with a session. A synthetic first administrator is created as an operator"
+  note "would: the setup token from aegisctl identity setup-token on a terminal, then the setup operations over HTTPS from a"
+  note "client container on the ingress network (identity-client.py setup-single); the browser signs in with that account"
+  PWS="$SCR/preview-identity"; mkdir -p "$PWS"; chown 10001:10001 "$PWS"; chmod 0700 "$PWS"
+  step python3 -I "$HERE/identity-setup-token.py" "$PWS/setup-token" -- python3 "$WORK/bootstrap/aegisctl" --home "$HW" identity setup-token --ttl-hours 2
+  chown 10001:10001 "$PWS/setup-token"
+  step docker run -d --name "$PW-idc" --network "${PW}_ingress" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+    --user 10001:10001 -v "$PWS:/state" -v "$HERE/identity-client.py:/c/client.py:ro" -v "$SCR/server-ca.pem:/c/ca.pem:ro" \
+    --entrypoint sleep "$APP_TAG" infinity
+  step docker exec "$PW-idc" python -I /c/client.py aegis.test 443 /c/ca.pem setup-single --state /state
+  step docker rm -f "$PW-idc"
+  python3 -I - "$PWS/secrets.json" "$BRUN/sign-in/account.json" <<'PY'
+import json, os, sys
+admin = json.load(open(sys.argv[1], encoding="utf-8"))["admin"]
+fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as fh:
+    json.dump({"username": "admin-synthetic", "password": admin["password"], "secret": admin["secret"], "last_step": admin["last_step"]}, fh)
+PY
+  cp "$REPO/frontend/src/i18n/locales/en.json" "$BRUN/sign-in/en.json"
+  chown -R "$BUSER:" "$BRUN"; chmod 0700 "$BRUN"
   asbrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
       --reset-env env HOME="$BRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
   note "The browser account cannot read the suite's work or log directories, write the staged browser, or use Docker"
@@ -1034,7 +1116,7 @@ if [ "$BSTATE" = run ]; then
   step '!0' asbrowser ls "$LOGS"
   step '!0' asbrowser touch "$BROOT/x"
   step '!0' asbrowser docker version
-  step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE"
+  step asbrowser "$BROOT/node/bin/node" "$BRUN/browser-preview.mjs" "https://aegis.test:$PORTW" 127.0.0.1 "$SPKI" "$BRUN/shots" "$EXE" "$BRUN/sign-in"
   note "No process of the browser account is left before the handoff: Chrome's helpers may take a moment to exit"
   note "after the script returns, so wait up to 15 s; anything still running then is a mismatch (and is left alone)"
   no_browser_procs(){ local i; for i in $(seq 30); do pgrep -u "$BUSER" >/dev/null || { echo "no process of $BUSER after ${i} check(s)"; return 0; }; sleep 0.5; done
@@ -1154,7 +1236,7 @@ step appenv
 step bash -c "docker inspect '$PW-app-1' --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -qx 'AEGIS_PROXY_MODE=integrated'"
 step svc_image app "$(docker image inspect "$APP_TAG" --format '{{.Id}}')" "$PW"
 for p in / /settings /appearance-init.js /api/v1/meta; do step statusW 200 "$p"; done
-for p in /api/v1/session /api/v1/jobs; do step statusW 404 "$p"; done
+step statusW 401 /api/v1/session; step statusW 404 /api/v1/jobs
 step curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTW:127.0.0.1" -w ' http=%{http_code}\n' "https://aegis.test:$PORTW/readyz"
 step docker rm -f "$PW-client-a" "$PW-client-b" "$PW-client-c"
 step DW --profile jobs down -v --remove-orphans
@@ -1163,7 +1245,10 @@ step docker ps -aq --filter "label=com.docker.compose.project=$PW"
 unset -f cw curW DW envover defapp app_workers appenv hostW relayW netW statusW set_mode tree_of scope_check
 fi  # STOP_AFTER >= 38
 
+fi  # in_group core (25-38)
+
 if [ "$STOP_AFTER" -gt 38 ]; then
+if in_group core; then  # F-100: sections 40-86 (group core)
 section 40-serialization-and-interruption
 note "A slow update is interrupted (aegisctl killed while the migration job runs)"
 ctl update fslow > "$SCR/fslow.out" 2>&1 & UPD=$!
@@ -1611,6 +1696,7 @@ section 85-ipv6
 note "A second, dual-stack installation: IPv6 subnets on all networks, HTTPS published on ::1"
 H6="$WORK/home6"
 step python3 "$WORK/bootstrap/aegisctl" --home "$H6" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT6" --ipv6 --https-bind6 ::1 --project "$PROJECT6" --ipv4-edge 10.174.96.0/24
+step python3 "$WORK/bootstrap/aegisctl" --home "$H6" identity init  # DEC-085
 cp "$SCR/server.pem" "$H6/certs/cert.pem"; cp "$SCR/server.key" "$H6/certs/key.pem"; chown 10002:10002 "$H6/certs/key.pem"; chmod 0400 "$H6/certs/key.pem"
 sed -i "s/^AEGIS_IPV6=1/AEGIS_IPV6=1\nAEGIS_IPV6_BACKEND=fd00:ae91:${RUN_ID:0:4}:1::\/64\nAEGIS_IPV6_EDGE=fd00:ae91:${RUN_ID:0:4}:2::\/64\nAEGIS_IPV6_INGRESS=fd00:ae91:${RUN_ID:0:4}:3::\/64/" "$H6/config/aegis.env"
 step python3 "$WORK/bootstrap/aegisctl" --home "$H6" release-add "$REL/f1"
@@ -1658,6 +1744,9 @@ PEER_V6=""; [ "${AEGIS_TEST_IPV6:-1}" = 1 ] && PEER_V6="--ipv6"
 step python3 -I -B "$REPO/backend/identity_tests/proxy_peer.py" --app-image "$APP_TAG" --caddy "$CADDY_IMAGE" --db "$DB_REF" --client "$NGINX_IMAGE" $PEER_V6
 step expect_in_log "PO-021 proxy peer fixture: PASS"
 
+fi  # in_group core (40-86)
+
+if in_group identity; then  # F-100: sections 87-88 (group identity)
 section 87-edge-integration
 note "WP-004 O1 proxy integration (COORD-20261224-PO-006, ADR-034 D7): the installer plans the edge network from the signed bundle's aegis_edge.py (= backend/identity/edge.py), verifies the effective Compose and adapted Caddy configuration before every start, update and install, and the live addresses after it. Its own installation (integrated mode) from a release that predates the integration; no identity route, application trust or migration is added."
 HE="$WORK/home-edge"; PE="${PROJECT}edge"; PORTE=8447; HX="$WORK/home-edgex"; PX="${PROJECT}edgex"; PORTX=8448
@@ -1698,6 +1787,7 @@ sys.exit(0 if ok else 1)
 PY
   rc=$?; docker rm -f "$proj-n2probe" >/dev/null; docker start "$proj-app-1" >/dev/null; return $rc; }
 step ce init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTE" --project "$PE" --ipv4-edge 10.174.98.0/24
+step ce identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HE/certs/cert.pem"; cp "$SCR/server.key" "$HE/certs/key.pem"; chown 10002:10002 "$HE/certs/key.pem"; chmod 0400 "$HE/certs/key.pem"
 for r in f2pre fedge fbadcaddy fbadedge fnoappedge ffail; do step ce release-add "$REL/$r"; done
 step bash -c "tar -tf '$REL/f2pre/bundle.tar' | grep -c aegis_edge.py; tar -tf '$REL/fedge/bundle.tar' | grep -x aegis_edge.py"
@@ -1745,7 +1835,7 @@ step '!0' bash -c "docker port '$PE-app-1' | grep ."
 eget /whoami "${SPOOF[@]}" > "$SCR/whoami-edge.txt" 2>&1
 step check_whoami "$SCR/whoami-edge.txt" 10.174.98.2
 step eget /api/v1/meta
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTE:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTE/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTE:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTE/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 
 note "E: N2 forged headers: a probe in the app's place records what Caddy forwards"
 step probe_n2 "$PE" 10.174.98.2
@@ -1805,6 +1895,7 @@ note "L (F-091): a third installation with the same Compose project name (anothe
 HY="$WORK/home-edgey"; PORTY=8449
 cy(){ python3 "$WORK/bootstrap/aegisctl" --home "$HY" "$@"; }
 step cy init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTY" --project "$PE" --ipv4-edge 10.174.102.0/24
+step cy identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HY/certs/cert.pem"; cp "$SCR/server.key" "$HY/certs/key.pem"; chown 10002:10002 "$HY/certs/key.pem"; chmod 0400 "$HY/certs/key.pem"
 step cy release-add "$REL/fedge"
 SNAP_L=$(docker network ls -q --no-trunc --filter "name=${PE}_" | sort | tr '\n' ' ')$(docker ps -aq --no-trunc --filter "label=com.docker.compose.project=$PE" | sort | tr '\n' ' ')
@@ -1835,6 +1926,7 @@ zstate(){ echo "release=$(zjson current release) db=$(zjson current db)"
   echo "databases=$(zsql postgres "select string_agg(datname, ',' order by datname) from pg_database where not datistemplate")"
   echo "evidence=$(cd "$HZ/evidence" && find . -type f ! -name journal.json | sort | tr '\n' ' ')"; }   # the closed journal is archived there
 step cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTZ" --project "$PZ" --ipv4-edge 10.174.104.0/24
+step cz identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HZ/certs/cert.pem"; cp "$SCR/server.key" "$HZ/certs/key.pem"; chown 10002:10002 "$HZ/certs/key.pem"; chmod 0400 "$HZ/certs/key.pem"
 for r in f1 fedge fnoappedge; do step cz release-add "$REL/$r"; done
 step cz install f1
@@ -1872,7 +1964,7 @@ step bash -c "[ \"\$1\" = \"\$2\" ] && echo 'same release, database, marker, mig
 step cz proxy-check; step expect_in_log '"live_problems": \[\]'
 step zget /readyz
 step zget /items
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTZ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTZ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTZ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTZ/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 step cz stop --all
 
 note "O (F-091 / DEC-071, COORD-20261224-PO-013 items 2-3): installation-owned networks on a real engine. An installation made by the DEV-092 aegisctl (807a920: Compose-managed networks, format 1 records) with a bundle of that time (fmanaged = f2) is taken over by this aegisctl: legacy networks are attributed for use only, the update to the current bundle and the rollback to the old bundle run on the same three network IDs. Then: competing creation between the intent and aegisctl's own creation, interrupted creation (confirmed by its intent, or dropped when the name is taken over), copied labels and intent, missing state, duplicate names and a copied state are refused without recording, adopting or removing anything foreign; the service and protected 404 survive"
@@ -1884,7 +1976,7 @@ co(){ python3 "$WORK/bootstrap/aegisctl" --home "$HO" "$@"; }
 cof(){ local f=$1; shift; AEGIS_TEST_FAULT="$f" python3 "$WORK/bootstrap/aegisctl" --home "$HO" "$@"; }
 cold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HO" "$@"; }
 oget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTO$p"; }
-o404(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTO/api/v1/session"); echo "protected path: HTTP $got"; [ "$got" = 404 ]; }
+o404(){ local got; got=$(curl -sS --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTO:127.0.0.1" -o /dev/null -w '%{http_code}' "https://aegis.test:$PORTO/api/v1/jobs"); echo "protected path: HTTP $got"; [ "$got" = 404 ]; }
 oids(){ docker network inspect "${PO}_backend" "${PO}_edge" "${PO}_ingress" --format '{{.Id}}' | tr '\n' ' '; }
 ojson(){ python3 -c 'import json,sys
 d = json.load(open(sys.argv[1]))
@@ -1897,6 +1989,8 @@ step cold release-add "$REL/fmanaged"
 step cold install f2
 note "O1: the earlier installation: Compose's labels on all three networks, a format 1 record, no installation identity"
 step bash -c "python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(sorted(d));sys.exit(0 if \"format\" not in d and len(d) == 3 else 1)' '$HO/state/networks.json' && test ! -e '$HO/state/installation.json' && docker network inspect '${PO}_edge' --format '{{json .Labels}}' | grep -q '\"com.docker.compose.network\":\"edge\"' && echo 'format 1, Compose-managed'"
+# DEC-085 (F-107): the earlier installation gets its identity here, after the O1 check, before the update that needs the ring
+step co identity init
 O_IDS=$(oids)
 step co release-add "$REL/fedge"; step co release-add "$REL/ffail"
 step co proxy-check; step expect_in_log '"live_problems": \[\]'
@@ -1985,10 +2079,31 @@ HP="$WORK/home-edgep"; PP="${PROJECT}edgep"; PORTP=8453
 cp_(){ python3 "$WORK/bootstrap/aegisctl" --home "$HP" "$@"; }
 cpold(){ python3 "$WORK/bootstrap/aegisctl-dev092" --home "$HP" "$@"; }
 pget(){ local p=$1; shift; curl -sS --fail-with-body --noproxy '*' --cacert "$SCR/server-ca.pem" --resolve "aegis.test:$PORTP:127.0.0.1" -o - -w ' http=%{http_code}\n' "$@" "https://aegis.test:$PORTP$p"; }
+# DEC-085 (F-107): no configuration yet, so the new identity init is refused and creates no identity
+step "=5" cp_ identity init
+step bash -c "test ! -e '$HP/state/installation.json'"
 step cpold init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTP" --project "$PP" --ipv4-edge 10.174.107.0/24
 cp "$SCR/server.pem" "$HP/certs/cert.pem"; cp "$SCR/server.key" "$HP/certs/key.pem"; chown 10002:10002 "$HP/certs/key.pem"; chmod 0400 "$HP/certs/key.pem"
 step cpold release-add "$REL/f2pre"
 step cpold install f2
+step cp_ identity init  # DEC-085 (F-107): the installation of an earlier aegisctl gets its identity once
+step bash -c "test -f '$HP/state/installation.json'"
+# DEC-085 (F-108): an identity-less home with a custody record is refused, nothing changed
+FH="$WORK/home-f108"; ff(){ python3 "$WORK/bootstrap/aegisctl" --home "$FH" "$@"; }
+step ff init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port 8457 --project "${PROJECT}f108" --ipv4-edge 10.174.109.0/24
+step ff identity init
+step bash -c "sha256sum '$FH/state/identity-custody.json' > '$WORK/f108.sha'"
+step bash -c "rm -f -- '${FH:?}/state/installation.json' && rm -rf -- '${FH:?}/identity/store/keyring'"
+step "=5" ff identity init
+expect_in_log "identity-custody.json exists without an installation identity \\(ambiguous\\)"
+step bash -c "sha256sum -c '$WORK/f108.sha' && test ! -e '$FH/state/installation.json'"
+# DEC-085 (F-107): an earlier installation whose identity directory is not private is refused, and no identity is created
+FL="$WORK/home-f107"; fl(){ python3 "$WORK/bootstrap/aegisctl" --home "$FL" "$@"; }
+step python3 "$WORK/bootstrap/aegisctl-dev092" --home "$FL" init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port 8458 --project "${PROJECT}f107" --ipv4-edge 10.174.110.0/24
+step bash -c "mkdir -p '$FL/identity' && chmod 0777 '$FL/identity'"
+step "=5" fl identity init
+expect_in_log "identity custody directory refused: identity is not 0:0 0700; nothing changed"
+step bash -c "test ! -e '$FL/state/installation.json'"
 P_EDGE=$(docker network inspect "${PP}_edge" --format '{{.Id}}')
 step cp_ release-add "$REL/fedge"
 step "=5" cp_ update fedge; step expect_in_log "differs from the plan: subnets, gateways or ranges differ from the plan; it was not created by this aegisctl \(legacy-attributed\) and is not removed automatically \(DEC-071\)"
@@ -2003,7 +2118,7 @@ step cp_ update fedge; step expect_in_log "edge network ${PP}_edge \([0-9a-f]{12
 step net_records "$HP" legacy-attributed created legacy-attributed
 step cp_ proxy-check; step expect_in_log '"live_problems": \[\]'
 step pget /readyz
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTP:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTP/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTP:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTP/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 step cp_ stop --all
 step DC "$HP" "$PP" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HP/state/current.json")" --profile jobs down -v --remove-orphans
 step net_rm "$HP"
@@ -2035,6 +2150,7 @@ q_no_command(){ local id; id=$(cut -d' ' -f1 "$SCR/q-before")
   echo "state-changing docker calls:"; grep -E '^(stop|rm|kill|restart|network (rm|disconnect|connect)) ' "$SCR/docker-calls.log" | sed 's/^/  docker /'
   ! grep -E '^(stop|rm|kill|restart|network (rm|disconnect|connect)) ' "$SCR/docker-calls.log" | grep -qE "${id:0:12}|$PQ-intruder" && echo 'no call named the newcomer'; }
 step cq init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTQ" --project "$PQ" --ipv4-edge 10.174.108.0/24
+step cq identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HQ/certs/cert.pem"; cp "$SCR/server.key" "$HQ/certs/key.pem"; chown 10002:10002 "$HQ/certs/key.pem"; chmod 0400 "$HQ/certs/key.pem"
 step cq release-add "$REL/f2pre"
 step cq install f2
@@ -2067,7 +2183,7 @@ step bash -c "test ! -e '$HQ/state/journal.json' && [ \"\$(docker network inspec
 step net_records "$HQ" created created created
 step cq proxy-check; step expect_in_log '"live_problems": \[\]'
 step qget /readyz
-step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTQ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTQ/api/v1/session')\" = 404 ] && echo 'PASS protected path still 404'"
+step bash -c "[ \"\$(curl -sS --noproxy '*' --cacert '$SCR/server-ca.pem' --resolve 'aegis.test:$PORTQ:127.0.0.1' -o /dev/null -w '%{http_code}' 'https://aegis.test:$PORTQ/api/v1/jobs')\" = 404 ] && echo 'PASS protected path still 404'"
 step cq stop --all
 step DC "$HQ" "$PQ" fedge "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["db"])' "$HQ/state/current.json")" --profile jobs down -v --remove-orphans
 step net_rm "$HQ"
@@ -2075,6 +2191,7 @@ unset -f cq qget qjson q_paused q_join_running q_join_stopped q_snap q_untouched
 
 note "H: collisions and invalid edge settings are refused before anything starts (second installation)"
 step cx init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORTX" --project "$PX" --ipv4-edge 10.174.98.0/24
+step cx identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HX/certs/cert.pem"; cp "$SCR/server.key" "$HX/certs/key.pem"; chown 10002:10002 "$HX/certs/key.pem"; chmod 0400 "$HX/certs/key.pem"
 step cx release-add "$REL/fedge"
 step "=5" cx install fedge; step expect_in_log "AEGIS_IPV4_EDGE|edge IPv4 subnet collides with a network in use"
@@ -2125,12 +2242,16 @@ step DE down -v --remove-orphans
 step net_rm "$HE"
 
 section 88-identity-integration
+# The identity group does not run section 38, so it verifies the staged browser here (F-035).
+if [ "$GROUP" = identity ]; then browser_prepare; fi
 # WP-004 isolated identity integration (COORD-20261225-PO-004): the test-only release fidentity in two
 # disposable installations (integrated, relay); see deploy/tests/identity-integration.sh.
 # shellcheck source=deploy/tests/identity-integration.sh
 . "$HERE/identity-integration.sh"
 
-if [ "${AEGIS_TEST_SCAN:-1}" = 1 ]; then
+fi  # in_group identity (87-88)
+
+if [ "${AEGIS_TEST_SCAN:-1}" = 1 ] && in_group scan; then  # F-100: section 90 (group scan)
 section 90-sbom-and-scan
 note "Per-image, per-architecture SBOM and scan of every deployed image (F-017): app, PostgreSQL, Caddy, BusyBox"
 PLATFORM=$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')
@@ -2386,13 +2507,20 @@ for m in hits:
 print(len(hits), "raw match points for the two Module::Load CVEs")
 PY
 step bash -c "python3 '$REPO/deploy/security/check-scan.py' '$SCR/app-image.grype.json' '$DISP' '$APP_ARTIFACT' '$PLATFORM' '$VARIANT' '$SCR/base-image.cdx.json' | grep -E 'CVE-2026-15112[89]|^fixable'"
+if [ "$VARIANT" = system ]; then
+  note "F-105 (DEC-084): Kerberos KDB applicability (CVE-2026-144715) in this scanned app image, read-only and without network; the SQLite probe needs the running app (sections 38 and 88)"
+  # shellcheck disable=SC2046
+  step bash -c "docker run --rm -i --network none --read-only --cap-drop ALL --entrypoint python '$APP_TAG' -I -B - kdb $(f105_versions CVE-2026-144715 pkg) < '$F105_PROBE'"
+else
+  note "NOT RUN (binary variant): the F-105 KDB probe needs the Debian libpq5 closure of the system variant"; step '~' false
+fi
 note "Runtime images: the official pins exactly as deployed (DEC-057); scanned and gated per architecture"
 scan_image image-db "$DB_REF" "$DB_REF"
 scan_image image-proxy "$PROXY_REF" "$PROXY_REF"
 scan_image image-proxy-init "$PI_REF" "$PI_REF"
-note "F-038: per-finding mapping of the two Perl Module::Load, the SQLite CLI and the two SQLite FTS5 findings in every report"
+note "F-038: per-finding mapping of the two Perl Module::Load, the SQLite CLI, the three SQLite FTS5 and the Kerberos KDB (F-105) findings in every report"
 note "of this run (runtime applicability: Perl and SQLite CLI checks above, the running app's library maps in section 35)"
-step python3 "$HERE/finding-map.py" "$DISP" "$PLATFORM" CVE-2026-151128,CVE-2026-151129,CVE-2026-119586,CVE-2026-154739,CVE-2026-154740 \
+step python3 "$HERE/finding-map.py" "$DISP" "$PLATFORM" CVE-2026-151128,CVE-2026-151129,CVE-2026-119586,CVE-2026-154739,CVE-2026-154740,CVE-2026-159452,CVE-2026-144715 \
      "app-image=$APP_ARTIFACT=$SCR/app-image.grype.json" "app-candidate=$APP_ARTIFACT=$SCR/app-candidate.grype.json" \
      "image-db=$DB_REF=$SCR/image-db.grype.json" "image-proxy=$PROXY_REF=$SCR/image-proxy.grype.json" "image-proxy-init=$PI_REF=$SCR/image-proxy-init.grype.json"
 note "Scope enforcement: a disposition for another package version, artifact or platform does not pass"
@@ -2427,6 +2555,7 @@ step "=1" python3 "$REPO/deploy/security/check-scan.py" "$SCR/app-image.grype.js
 step expect_in_log "scope mismatch:"
 fi
 
+if in_group core; then  # F-100: section 95 (group core)
 section 95-clean-host-official-images
 # DEC-057 / F-021 on a clean host: every container and every image is removed; the product release
 # is added and installed from scratch, so aegisctl loads the signed app image and Compose pulls each
@@ -2456,7 +2585,7 @@ note "Remove every deployment, container and image from this disposable host"
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq ${PROJECT}identi ${PROJECT}identr ${PROJECT}identv ${PROJECT}identw ${PROJECT}identx; do docker rm -f \$p-n2probe \$p-intruder \$p-operator-proxy 2>/dev/null; docker ps -aq --filter name=^\$p-idc- | xargs -r docker rm -f; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq ${PROJECT}identi ${PROJECT}identr ${PROJECT}identv ${PROJECT}identw ${PROJECT}identx ${PROJECT}identy; do docker rm -f \$p-n2probe \$p-intruder \$p-operator-proxy 2>/dev/null; docker ps -aq --filter name=^\$p-idc- | xargs -r docker rm -f; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step '~' docker rm -f "$OPERATOR" "$ACMECA" "$PROJECT-holder" "${PROJECT}api-operator-proxy" "${PROJECT}api-client-a" "${PROJECT}api-client-b" "${PROJECT}api-client-c" "${PROJECT}api-client-d" "${PROJECT}web-operator-proxy" "${PROJECT}web-client-a" "${PROJECT}web-client-b"
 step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; done"
 step bash -c "ids=\$(docker ps -aq); [ -z \"\$ids\" ] || docker rm -f \$ids; ids=\$(docker images -aq | sort -u); [ -z \"\$ids\" ] || docker rmi -f \$ids >/dev/null; docker image prune -af >/dev/null; docker images -a"
@@ -2467,6 +2596,7 @@ mkdir -p "$WORK/bootstrap-clean"
 step python3 -c "import hashlib,json,sys;m=json.load(open('$REL/$PRODUCT/release.json'));d=hashlib.sha256(open('$REL/$PRODUCT/bundle.tar','rb').read()).hexdigest();print(d);sys.exit(0 if d==m['bundle']['sha256'] else 1)"
 step tar -xf "$REL/$PRODUCT/bundle.tar" -C "$WORK/bootstrap-clean" aegisctl
 step ctc init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$PORT" --project "$PROJECTC" --ipv4-edge 10.174.97.0/24
+step ctc identity init  # DEC-085: the product mounts the identity key ring
 cp "$SCR/server.pem" "$HC/certs/cert.pem"; cp "$SCR/server.key" "$HC/certs/key.pem"; chown 10002:10002 "$HC/certs/key.pem"; chmod 0400 "$HC/certs/key.pem"
 note "release-add on the clean host: loads the signed app image; Compose pulls the three official pins by digest"
 step traced ctc release-add "$REL/$PRODUCT"
@@ -2522,6 +2652,7 @@ step DC "$HC" "$PROJECTC" "$PRODUCT" aegis --profile jobs down -v --remove-orpha
 step net_rm "$HC"
 unset -f ctc image_count clean_state pin_digests same_state
 
+fi  # in_group core (95)
 fi  # STOP_AFTER
 
 section 99-teardown
@@ -2530,7 +2661,7 @@ step '~' bash -c "for p in ${PROJECT}api ${PROJECT}web; do docker ps -aq --filte
 step D "$(cur release)" "$(cur db)" --profile jobs down -v --remove-orphans
 step '~' DC "$WORK/home6" "$PROJECT6" f1 aegis down -v --remove-orphans
 step '~' net_rm "$H"; step '~' net_rm "$WORK/home6"
-step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq ${PROJECT}identi ${PROJECT}identr ${PROJECT}identv ${PROJECT}identw ${PROJECT}identx; do docker rm -f \$p-n2probe \$p-intruder \$p-operator-proxy 2>/dev/null; docker ps -aq --filter name=^\$p-idc- | xargs -r docker rm -f; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
+step '~' bash -c "for p in ${PROJECT}edge ${PROJECT}edgex ${PROJECT}edgez ${PROJECT}edgeo ${PROJECT}edgep ${PROJECT}edgeq ${PROJECT}identi ${PROJECT}identr ${PROJECT}identv ${PROJECT}identw ${PROJECT}identx ${PROJECT}identy; do docker rm -f \$p-n2probe \$p-intruder \$p-operator-proxy 2>/dev/null; docker ps -aq --filter name=^\$p-idc- | xargs -r docker rm -f; docker ps -aq --filter label=com.docker.compose.project=\$p | xargs -r docker rm -f; docker volume ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker volume rm; docker network ls -q --filter label=com.docker.compose.project=\$p | xargs -r docker network rm; for k in backend edge ingress; do docker network rm \${p}_\$k 2>/dev/null; done; done; docker network rm ${PROJECT}edgex-decoy 2>/dev/null; true"
 step docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"
 step docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT"
 for f in "$LOGS"/[0-9][0-9]-*.log; do

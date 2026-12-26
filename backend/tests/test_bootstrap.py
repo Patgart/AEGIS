@@ -64,6 +64,36 @@ def test_deploy_check_has_no_errors_and_only_documented_warnings() -> None:
     assert set(re.findall(r"\(([a-z_]+\.[EW]\d+)\)", output)) == EXPECTED_DEPLOY_WARNINGS, output
 
 
+def test_deploy_check_refuses_identity_without_the_installer_rendering() -> None:
+    """DEC-085: without the proxy mode the installer renders, identity's system check is an
+    error (the app refuses to start); an inconsistent client trust refuses loading the settings."""
+    env = {
+        k: v for k, v in os.environ.items() if k not in ("AEGIS_PROXY_MODE", "AEGIS_CLIENT_TRUST")
+    }
+    missing = subprocess.run(
+        [sys.executable, str(BACKEND / "manage.py"), "check", "--deploy"],
+        capture_output=True,
+        text=True,
+        env={
+            **env,
+            "DJANGO_SETTINGS_MODULE": "aegis.settings",
+            "AEGIS_SECRET_KEY": secrets.token_urlsafe(64),
+        },
+        cwd=BACKEND,
+        timeout=120,
+        check=False,
+    )
+    assert missing.returncode != 0
+    assert "identity.E001" in missing.stdout + missing.stderr
+    wrong = _manage(
+        "check",
+        secret=secrets.token_urlsafe(64),
+        extra_env={"AEGIS_PROXY_MODE": "integrated", "AEGIS_CLIENT_TRUST": "relay"},
+    )
+    assert wrong.returncode != 0
+    assert "ImproperlyConfigured" in wrong.stderr
+
+
 def test_settings_fail_closed_by_default() -> None:
     assert production_settings.DEBUG is False
     # Without configuration the service answers no host and has no database.
@@ -72,7 +102,14 @@ def test_settings_fail_closed_by_default() -> None:
     # (tests/api), so check for the absence of a configured engine, not for an empty dict.
     configured = production_settings.DATABASES.get("default", {})
     assert configured.get("ENGINE", "django.db.backends.dummy") == "django.db.backends.dummy"
-    assert production_settings.INSTALLED_APPS == ["aegis.ops"]
+    # DEC-085: identity is installed; its configuration is fail closed (below and identity_tests).
+    assert production_settings.INSTALLED_APPS == [
+        "aegis.ops",
+        "django.contrib.contenttypes",
+        "django.contrib.auth",
+        "django.contrib.sessions",
+        "identity",
+    ]
     assert production_settings.SECURE_PROXY_SSL_HEADER == ("HTTP_X_FORWARDED_PROTO", "https")
     assert production_settings.USE_X_FORWARDED_HOST is False
 
@@ -101,7 +138,9 @@ def test_readiness_without_database_is_not_ready(settings: Any) -> None:
     settings.ALLOWED_HOSTS = ["aegis.test"]
     response = Client(HTTP_HOST="aegis.test").get("/readyz")
     assert response.status_code == 503
-    assert response.json() == {"status": "not-ready", "reasons": ["no database configured"]}
+    body = response.json()
+    assert (body["status"], body["reasons"]) == ("not-ready", ["no database configured"])
+    assert body["identity"]["state"] == "unavailable"
     assert Client(HTTP_HOST="aegis.test").get("/livez").json() == {"status": "alive"}
 
 

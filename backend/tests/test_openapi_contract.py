@@ -20,7 +20,9 @@ Spec = dict[str, Any]
 
 @pytest.fixture(scope="module")
 def spec() -> Spec:
-    return rules.load_contract()
+    # The revision 5 conventions run on the compatibility copy; revision 6 (the locked contract)
+    # follows the revision 6 rules in docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py.
+    return rules.load_contract(rules.CONTRACT.parent / "compat" / "aegis-api-v1.rev5.yaml")
 
 
 def test_contract_is_valid_openapi_3_1(spec: Spec) -> None:
@@ -42,11 +44,13 @@ def test_only_the_meta_operation_is_public(spec: Spec) -> None:
     assert public == {"getApiMeta"}
 
 
-def test_only_the_public_meta_operation_is_served() -> None:
-    # COORD-20261219-PO-002 registers getApiMeta only; protected operations
-    # remain with their owning work packages.
+def test_jobs_are_not_served() -> None:
+    # COORD-20261219-PO-002 registered getApiMeta; DEC-085 adds identity's operations of the
+    # staged revision 6 (tests/test_contract_rev6_staged.py). The jobs operations of this
+    # (revision 5) contract remain with their owning work package.
     assert resolve("/api/v1/meta").route == "api/v1/meta"
-    for path in ("/api/v1/session", "/api/v1/jobs", "/api/v1/jobs/x/cancel"):
+    assert resolve("/api/v1/session").url_name == "identity-session"
+    for path in ("/api/v1/jobs", "/api/v1/jobs/x", "/api/v1/jobs/x/cancel"):
         with pytest.raises(Resolver404):
             resolve(path)
 

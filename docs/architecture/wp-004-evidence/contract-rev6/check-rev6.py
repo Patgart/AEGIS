@@ -22,7 +22,8 @@
    example); the step value is spelled enrol_totp everywhere (no enrol-totp).
 5. Each new rule catches the defect it targets (mutations).
 
-Run from backend/: uv run --locked python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py
+Run from backend/: uv run --locked python -I ../docs/architecture/wp-004-evidence/contract-rev6/check-rev6.py [<revision 6 file>]
+(default: the draft next to this script; DEC-085 also runs it on the staged product copy)
 """
 
 from __future__ import annotations
@@ -50,6 +51,9 @@ NO_LIMITER = frozenset({"getAuthCsrf", "getSetupState", "startTotpEnrolment", "d
 ATTEMPTS_REF = "#/components/responses/TooManyAttempts"
 
 DRAFT = HERE / "aegis-api-v1.rev6-draft.yaml"
+# DEC-085: the staged product copy (backend/contracts/openapi/staged) is checked by passing its path.
+if len(sys.argv) > 1:
+    DRAFT = Path(sys.argv[1]).resolve()
 PRE_AUTH = frozenset(
     {
         "getApiMeta",
@@ -227,7 +231,7 @@ def mutation(name: str, spec: dict, fn, rule) -> None:
 
 
 def main() -> int:
-    rev5 = rules.load_contract(rules.CONTRACT)
+    rev5 = rules.load_contract(BACKEND / "contracts" / "openapi" / "compat" / "aegis-api-v1.rev5.yaml")
     rev6 = rules.load_contract(DRAFT)
     print(
         f"draft {DRAFT.name}: version {rev6['info']['version']}; {sum(1 for _ in rules.operations(rev6))} operations "

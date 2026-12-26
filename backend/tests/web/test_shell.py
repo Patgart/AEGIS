@@ -127,7 +127,7 @@ def test_bundle_files_are_served_with_their_type_and_cache_rule(
         "/api/",
         "/api/v1",
         "/api/v1/",
-        "/api/v1/session",
+        "/api/v1/jobs/x",  # DEC-085: /api/v1/session is identity's (served)
         "/api/v1/jobs",
         "/api/v1/jobs/7d8b1a52-6a4e-4f0e-9a40-1f1f8c9b2f00",
         "/api/v2/meta",

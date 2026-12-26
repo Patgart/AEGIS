@@ -56,7 +56,7 @@ Source: requirements engineering interviews 1–3 and subsequent explicit team a
 | DEC-019 | Configurable approval workflows | Four-eyes controls where enabled; usable single-admin deployments. | Confirmed |
 | DEC-020 | Signed releases, SBOM, offline packages and controlled host-side updates | No unattended privileged application updater. | Confirmed |
 | DEC-021 | Single-instance default, future HA readiness | No mandatory HA cluster or external database/broker deployment profile. | Confirmed |
-| DEC-022 | One PO and one DEV | DEV owns full-stack implementation; PO reviews and accepts; escalate independent review needs. | Confirmed |
+| DEC-022 | One PO and one DEV | Superseded in team size by DEC-087: one PO and up to five DEV streams. DEV owns full-stack implementation; PO reviews and accepts; escalate independent review needs. | Superseded by DEC-087 |
 | DEC-023 | Guided setup, health, diagnostics, backup and restore | Routine administration through UI/API; host operations documented separately. | Confirmed |
 | DEC-024 | In-app, email, Teams, Syslog and scheduled digests | Discord, Slack and generic outgoing webhooks outside confirmed scope. | Confirmed |
 | DEC-025 | Versioned BSI, ISO 27001 and NIS2 evidence mappings | No claim of certification; distribution rights require review. | Confirmed |
@@ -206,6 +206,119 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-002 Accepted for functionality.** ADR-005/033, DEC-028/053/057. Accept the verified Compose, proxy, controlled migration, update and recovery behaviours. No candidate or image approval. Keep the two failing F-076 checks and both OpenSSL copies under WP-010. Require exact-build evidence, known misses and fresh scans. F-018 still belongs only to WP-075 commit and v1.0.
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
+
+### DEC-095 — WP-004 acceptance, revision 6 lock and integration order (2026-12-26)
+
+- **Status:** decided by the PO at `5cbc557c033020fdc6c4646f1652ef9d158c034d0ef64773839824f4c2f59006`, under DEC-079 and DEC-085. Evidence and limits are in [PO-036](AGENT_COORDINATION.md#coord-20261226-po-036--wp-004-accepted-revision-6-lock).
+- **WP-004 is accepted** for ADM-001, ADM-002 and ADM-020 in v0.1. The standard product serves sign-in and setup on the development branch. This approves no public activation, merge to `main`, release or risk acceptance.
+- **Revision 6 is locked** with the content of the reviewed draft, SHA-256 `06dbd41ed444aa7c886b52ef669a79f1c29efc576342c7859796435c85eb5c09`. Promotion to `backend/contracts/openapi/aegis-api-v1.yaml` may change only the header comments and `info.version` to `1.0.0-proposal.6`. A test proves that the rest equals the draft. Record the new digest, keep revision 5 for the compatibility test and remove the staged copy. The job operations stay in the contract but unserved until their own integration.
+- **Integration order:** WP-006 audit store, then WP-005 permissions, then WP-008 jobs and WP-007 outbound connections. Each integration needs its reviewed plan, an exact head with the full matrix, and PO acceptance. This follows the migration order of the WP-005 plan.
+- **Open gates:** F-076 stays with WP-010, and F-018 with the WP-075 implementation commit and v1.0.
+
+### DEC-094 — WP-005 integration decisions (2026-12-26)
+
+- **Status:** decided by the PO on the WP-005 documents at `911976026286bc66f4bbae879b682c0a09198b9b226e879752bcea9300d8d9e9`. The API fragment is not approved yet. No integration or activation follows.
+- **Approved as recommended:** D1 binding-set lock, D2 narrowing to no permission, D3 organisation scope for ungrouped domains, D4 final states in the database, D6 the second factor stays in the WP-004 session layer, D8 the WP-006 audit store in the same transaction, D10 SHA-256 digests, because tokens carry 256 random bits, D11 matrix rows before closure.
+- **D5 amended:** use the `Problem` schema of the product contract with `code`. An identifier outside the editor's scope and an unknown one get the same 404, so that answers do not reveal which groups or accounts exist.
+- **D7 amended:** no additional logins. The product's `aegis_app` and `aegis_migrator` take the parts of `authz_app` and `authz_migration`. The runtime role never owns the tables. The host repair keeps its separate path from ADR-018.
+- **D9 amended:** measure on the CI runner with recorded plans and data size at integration. The reference host for the release claim belongs to WP-010.
+
+### DEC-093 — Connector credentials and destination administration (2026-12-26)
+
+- **Status:** decided by the PO on the WP-007 design documents at `2de6b30e9125583a2dfce5e0376fb7d98feb6789e70f8aafd2000e05b07fc8f5`. Design direction only. No integration, credential storage or encryption code is approved.
+- **Approved as proposed:** D1 closed rule `unavailable:credential`, D2 header placement only, D5 resolver pool of four, D6 image CA bundle with an operator override, D7 stale data with the age of the last success, D8 five redirects with a check at every hop, D9 storage under ADR-036 after its model passes review.
+- **D3 amended:** the allowlist lives in PostgreSQL with audit. An internal address range needs organisation scope, a fresh second factor and its own audit event (DEC-032). Loopback, link-local and metadata addresses and AEGIS's own networks can never be authorised.
+- **D4 not approved:** a mandatory egress proxy is a new service, which DEC-032 does not approve and the human owner decides. v0.1 ships no real connector, so no container receives an outbound route for connectors. Before the first real connector, submit a comparison of a proxy with existing components, a separate network and host rules. No enforcement component reads the database directly.
+- **D10 amended:** one event per job and credential with counts, not one per request, so that a connector cannot flood the audit record.
+- **Credential binding, added:** the administrator binds a credential to one connector and to exact destinations when it is created. The host refuses a reference that belongs to another connector or destination. A change of connector settings or allowlist never redirects a credential. Values are write-only. The header name comes from a fixed list, and values with control characters are refused.
+
+### DEC-092 — Data key lifecycle design, ADR-036 (2026-12-26)
+
+- **Status:** ADR revision 3 at `48c7143a4c082be92b01f7988463d73ff19152b9d82f8bbdd9c96f2a3d70855c` approved by the PO as ADR-036 in direction, with the four amendments below. Encryption code stays closed until the amended ADR and its offline model pass review.
+- **One source for the active key:** D3 names an `active` file and D6 a database row. The database row decides. Remove the file, or make it a checked copy that never decides.
+- **Lock:** every encrypting transaction holds a shared lock on that row until it commits. The switch takes the exclusive lock, so no write with the old key can commit after `verified`.
+- **Restore with retired keys:** D8 refuses a dump whose key is only in the retired archive, although D6 keeps that key for exactly this case. A restore first returns the needed archived keys to the ring for decryption only, checked against the custody record. It then compares the ID sets and creates a new active key.
+- **Reset and rotation events:** `data-key-reset` is missing from the allowed actions. Name the role that writes it and `key-rotated`, because the application role may not.
+- **Model:** add restored usage counts, the key switch with a late writer, restore from the retired archive and an interrupted reset.
+
+### DEC-091 — Outbound trust and connector contract (2026-12-26)
+
+- **Status:** Accepted by PO for isolated work under DEC-087.
+- **Trust:** the outbound client requires an explicit CA bundle. This narrows DEC-032 P6, which allowed the system default. At integration the host passes the bundle of the image, or the operator's own bundle.
+- **INT-001:** version 0.1 as corrected in WP-007 is the approved contract for isolated connectors. Real connectors still need the resolver pool, the credential reference design and egress enforcement from DEC-089.
+
+### DEC-090 — PostgreSQL-only background jobs for v0.1 (2026-12-26)
+
+- **Status:** Accepted by the human project owner, Patrick Zander, on 2026-12-26 at 14:24:55 UTC, by choosing "PostgreSQL only" on the decision card "Choose what runs AEGIS background jobs in v0.1".
+- **Decision:** AEGIS runs background jobs and schedules on PostgreSQL with its own runner. No broker service, Celery, Kombu, Valkey or Celery Beat is added. This replaces the Celery/Valkey/Beat baseline in AGENTS.md, VISION.md, REQUIREMENTS.md, ROADMAP.md, the acceptance criteria and the backlog. Older discovery records keep their wording as history.
+- **Basis:** the WP-008 evidence at 552c924. Killed jobs were recovered by both options at similar speed. With lease renewal and fencing, a job longer than its lease ran and committed once. An enforced queue limit held.
+- **Known gaps told to the owner:** the scheduler is not built, and the runner evidence on ARM is open. ADR-035 records the design and closes these gaps before integration.
+- **Unchanged:** PO review of schema, database roles and design, the integration slot, and every human-reserved decision. Reopen this decision if measured load exceeds what PostgreSQL supports within the resource targets.
+
+### DEC-089 — Connector contract direction and binding-set lock (2026-12-26)
+
+- **Status:** Accepted by PO for isolated work under DEC-087. No integration or activation.
+- **INT-001:** the shape of version 0.1 is approved as the direction. The host builds the fetcher and holds all secrets; connectors never open sockets. The version stays a proposal until the conformance corrections in F-117 are reviewed. Requests that need credentials require a host-side reference design with WP-006 before any real connector.
+- **Resolver:** a bounded resolver pool is required before any real connector is integrated. Network-level egress enforcement belongs to the integration slot holder.
+- **Binding set:** one `authz.binding_set` row lock is the approved serialisation point. Role edits, group membership changes, service-account state changes, token issuance and the disposition row take it as well. WP-004 account state changes must take the same lock at integration, so that a disable cannot race a repair or a grant.
+
+### DEC-088 — WP-006 data key lifecycle direction (DEC-031)
+
+26 December 2026 · PO · DEV-601 at `e02409340fe87c4ed00ff2a2c4ede6568d0c6286d2615813b7eec5634348d549`. Direction only. Encryption code stays closed until the PO reviews the revised ADR with its offline model.
+
+- **Approved in direction:** D1 separate data ring, D3 key identity and one active key, D5 redaction, D9 separation from identity. Reuse of AES-256-GCM from the installed `cryptography` package, without a new dependency or algorithm.
+- **D2 amend:** specify interrupted, repeated and older-installation bootstrap with `initialising` and `established` states. Apply the lessons of F-104, F-107 and F-108. A missing installation ID or lost ring never leads to a new key over an existing record.
+- **D4 amend:** 2^32 random-nonce encryptions per key is the NIST SP 800-38D limit, not "far below" it. Require rotation by 2^30 and refusal before 2^32, and show how the count stays correct across processes, crashes and restores.
+- **D6 amend:** a database transaction cannot include the removal of a key file. Specify the ordering, crash points and running workers that still hold the old active key. Keep retired keys as long as any retained backup needs them.
+- **D7 confirmed:** with the ring and its off-host copy lost, the data is unreadable and the feature fails closed. Add an explicit, confirmed and audited reset after which credentials are entered again.
+- **D8 amend:** decide by installation and key IDs, not by which side is newer.
+- **D10 confirmed:** use the WP-009 D12 custody requirements and no new service. WP-009 owns archive and delivery.
+- **Residual risk R1**, a compromised application process that can read the mounted ring, is not accepted here. It goes to the human owner with the release evidence.
+
+### DEC-087 — Parallel work packages with up to five developers
+
+26 December 2026 · Human owner direction, Patrick Zander: "Update the governance and prompt files. We should work on more work packages in parallel. We can start up to 5 devs in parallel." Recorded by the PO.
+
+- **Limit.** At most five developers at the same time across the whole project, normally on different packages. This is the PO's reading of the direction. It replaces the five-per-package wording in DEC-086, the one-stream default in DEC-022, DEC-060 and DEC-066, and the resulting text in AGENTS.md, VISION.md and the prompts. The other parts of those decisions remain.
+- **Order.** Dependencies govern integration and acceptance. They no longer prevent isolated implementation that the PO authorises against a named revision. AGENTS.md §5 defines isolation, the integration slot, stream records and interface ownership.
+- **Opened now.** WP-005, WP-006, WP-007 and WP-008 in isolation, alongside WP-004, which holds the integration slot. DEC-060 check: zero applicable open Critical or High findings. F-107 and F-108 are Medium and belong to WP-004.
+- **Not opened.** WP-009 needs the installer files held by WP-004 and the quiescence contract from WP-008. WP-010 is the release gate. WP-011 onward stays closed while v0.1 packages fill the five streams. The pause on discovery beyond WP-015 remains until a stream is free and the PO opens one.
+- **Unchanged.** Security, schema, contract, dependency and acceptance gates, exact-revision review, and every human-reserved decision. No merge, activation, release or accepted risk follows from this decision.
+
+### DEC-085 — WP-004 integration and WP-005 design boundaries
+
+26 December 2026 · PO · [PO-004](AGENT_COORDINATION.md#coord-20261226-po-004--wp-004-product-integration) at DEV-102 `baad03190606e2d1bf0ae1c6d30ec7f9e7f2aaf5ff84f4eff6ccf1624037def3`. Accept PO-003 corrections only. WP-004 continues in progress.
+
+- Approve exactly the five DEC-084 application dispositions in deploy/security/vulnerability-dispositions.json and the .github/ci/development_scan.json diff from de48b7b. The [SQLite](https://security-tracker.debian.org/tracker/CVE-2026-159452) component exists but the reviewed PostgreSQL application has no FTS5 processing path. The [Kerberos](https://security-tracker.debian.org/tracker/CVE-2026-144715) matches are client packages without the affected server database role. Both system platforms have package, positive control, process and inventory evidence. Process samples alone would be insufficient. Reopen for changed use, image inputs, fixes or contrary evidence. Preserve raw severity, all scans and exact DEC-081 comparison. No general exemption, release clearance or accepted risk.
+- Approve ADR-033/034 fresh installation preflight and interrupted-install recovery as tested. Authorise a single product integration change on the development branch. Implement the standard build, production settings, installer and proposed revision 6 contract together. The isolated candidate supports this step. Only PO review of actual product parity can lock revision 6 and approve activation under DEC-079. Revision 5 remains authoritative meanwhile. No external publication, job activation or protected business operations.
+- [DEV-501](https://github.com/Patgart/AEGIS/commit/0b6fc7cee508d4137cfe7f2eff42c5822f95a77297173339c572eb04f6e5ccab) · ADR-018 design only. Confirm D1–D5 under DEC-030/032. Permit a fresh host evaluation of stale evidence by appending an installation-bound row with its own atomic audit event. Require serialization with repair, revalidate the newest row at commit and never grant from evaluation itself. Reject foreign, corrupt or missing provenance. Preserve the minimum enrolment-completed evidence needed for R15 through retention and paired restore, with restricted access and no secrets. No blanket retention exception for other audit data. Digests detect corruption, they confer no authority. Schema, roles, cross-installation recovery and implementation remain gated.
+
+### DEC-084 — WP-004 candidate evidence and changed scan results
+
+26 December 2026 · PO · DEV-101 at 6d5ec22cc32fb00359c762ecb4b3f408883dbabf23c502c27b9b3681b74957f9 · [PO-003](AGENT_COORDINATION.md#coord-20261226-po-003--wp-004-scan-review-and-installation-proof). Changes Requested. Keep the custody corrections, semantic case checks and isolated candidate design under DEC-083. Retain revision 5, require fresh installation and exact artifact evidence before deciding revision 6 and product activation together. No new dependency or release approval.
+
+**DEC-081 decision.** Comparing [run 51923109814](https://github.com/Patgart/AEGIS/actions/runs/51923109814) with 51894162518 on each architecture, the raw High/Critical match counts for app-image and app-candidate each rose from 84 to 89. The five added High matches marked not-fixed are [SQLite](https://security-tracker.debian.org/tracker/CVE-2026-159452) on libsqlite3-0 3.46.1-7+deb13u2 and [Kerberos](https://security-tracker.debian.org/tracker/CVE-2026-144715) on libgssapi-krb5-2, libk5crypto3, libkrb5-3 and libkrb5support0 1.21.3-5+deb13u2. PostgreSQL rose from 157 to 163 with those five plus [ICU](https://security-tracker.debian.org/tracker/CVE-2026-137326) on libicu76 76.1-4. Caddy stayed at 58. These counts describe the archived scanner data, not current upstream fix availability.
+
+The app uses PostgreSQL. §35 process evidence and absence of Kerberos server packages support investigating non-applicability for SQLite FTS5 processing and KDC administration. Fixture evidence alone cannot dispose of shipped library matches. Reject automatic rebasing or a severity change. Authorise a reviewable DEV proposal for precisely these five application rows per report and platform under the existing disposition mechanism, only with version-specific proof under PO-003. Carry the six official database deltas at the unchanged digest under F-018, without extending that gate beyond the WP-075 implementation commit and v1.0. Preserve F-076 for WP-010. DEV may submit the matching development-only fingerprint diff together with the proof. PO must verify it before integration. Keep strict release checks, no waiver or material risk acceptance.
+
+### DEC-083 — WP-004 candidate integration and custody gates
+
+PO · 2026-12-26 · DEV-100 at `f7cc9d54df1e08ed7be782ef956b0af780547114d0f82ef8fc6f52690058b316`. [Review and assignment](AGENT_COORDINATION.md#coord-20261226-po-002--wp-004-custody-corrections-and-integrated-candidate). DEC-060 applicable Critical 0, High 1 (F-103). Continue authorised WP-004 corrections only within this package. No new issuance. DEC-066 exceptions and release gates unchanged.
+
+Retain DEC-082. Require validated custody parents on all paths and affirmative first-use evidence. Keep correction and integration in one assignment. Approve the proposed activation sequence in ui-harness.md §6 for a disposable, non-distributed candidate with the following ordering change. Prove the actual packaged candidate before locking revision 6. Keep revision 5 public and the normal build unchanged. Keep jobs and protected operations outside the approved identity draft disabled.
+
+After the correction checks, authorise building the complete candidate profile from the reviewed identity chain through 0005 and invalidator together, including the verified read-only app mount, explicit initialisation, terminal-only setup-token wrapper over the existing enrolment service, installer-validated source configuration and browser setup and sign-in routes. Limit same-origin transport to the reviewed identity operations under /api/v1 with CSRF rotation, no external calls or browser credential persistence. Retain the CSP and no-network rule outside this boundary. Use the actual build, migration and host workflow under test without a second auth implementation or fixture bypass. No extension of the API, schema, trust model or mandatory dependencies. Reconsider public routing, revision 6 lock and release packaging together only on exact evidence. No risk exception, live operation or merge approval.
+
+### DEC-082 — Identity custody, operator access and verification
+
+PO · 2026-12-26 · DEV-099 at `4c5dd054659b1c806966749e3002d2dcdeea3c280dd773504f27ee0093f0fa97`. [Custody proposal](../docs/architecture/wp-004-evidence/po013/key-custody-proposal.md) reviewed under DEC-079. Approve the following amended design for implementation and verification in isolation. Keep ADR-033/034 product activation, public revision 6 and live recovery gated.
+
+1. Approve installer-managed storage outside the database, read-only app mount and explicit creation. Reject the proposed reset mount as written. UID 10001 cannot traverse or rename entries in root-owned 0700 identity. Keep a root-only outer directory. Use a dedicated private subdirectory for the ring and same-filesystem reset siblings writable by 10001 only during the offline maintenance workflow. Bind only the live ring read-only for normal service. Keep evidence outside the writable mount. Preserve 0700/0600 reset staging required by keyring_reset.py, ensure final privacy on all creation paths and verify the actual container IDs. No broad permissions, privileged app, socket or secrets in diagnostics.
+2. Approve versioned pairing with the installer capture subject to these invariants. Bind the installation, update, dump, active selector, complete key set and content digests to immutable private evidence. Matching IDs alone cannot authorise recovery. Reject missing, extra, linked, substituted or corrupt material before selection. Prove the restored database can use the ring. Never consume the evidence copy. Stage a verified copy, journal and synchronise transitions with stopped writers, resume after interruption and preserve both versions. Require a compatible record reader and explicit legacy identity-free handling. Never infer absence of identity from a missing field. Full backup stays WP-009.
+3. Approve init, read-only keyring-check, explicitly confirmed offline keyring-reset and terminal-only host recover under existing D9/K1 semantics. Use installation locking, exact project and release checks, no fallback on lost keys, no automatic reset or restoration by ID. Keep outputs private. Invalidate sessions and prove re-enrolment on reset. Never restore revoked credentials silently. Document operator choice, rollback limits and conflicting in-flight operations.
+4. Retain private retired and superseded material pending explicit operator disposal after backup dependency review. Inventory references without secrets and document retention, access and offline removal. No automated deletion or residual risk acceptance.
+
+Keep real UI transport and routing in WP-004. Authorise a non-shipped integration harness against the actual identity fixture using existing dependencies, including same-origin, CSRF, MFA and recovery tests. Manual TOTP entry remains sufficient. No new QR dependency. Continue the three-group CI approach with F-100 corrections. Preserve DEC-081 and the original scan exits. No merge, release or production change.
 
 ### DEC-081 — Separate development verification from release scan results
 
@@ -953,3 +1066,11 @@ Historical first-round disposition. See the readiness decision above for the cur
 - Aligned the roadmap's DEC-032 egress gate to WP-007 and its DEC-042 DNSSEC gate to the WP-031 DANE prerequisite. Retained broader DNSSEC validation at WP-038.
 - Aligned the early signing trust gate with DEC-050 and the WP-010 core outage verification with NFR-005 and RSK-040. Marked the unrestricted Docker socket prohibition as confirmed while retaining WP-002 design review.
 - Confirmed the 227 requirement/acceptance IDs and the 186 direct requirement-to-package milestone assignments through static document checks. No change to requirement definitions or milestone allocations was needed.
+
+### DEC-086 — Product Owner handover and multi-developer assignment rule (2026-12-26)
+
+- **Human decision (project owner, Patrick Zander):** the AEGIS Product Owner role moves to the Claude session of the project thread "Run Product Owner reviews and assignments" (project chan_01PkdUahqds8Qtc1xLs64VYX). The previous PO session's paused status stands; this record supersedes only its automation pause.
+- **Developers:** up to five developers may work together on one work package. The PO decides per package whether parts are independent enough to run in parallel, and uses fewer when they would collide. Each part needs a clear boundary, a named integrator, and a PO-approved scope. This overrides the one-primary-stream default in AGENTS.md §5 and DELIVERY.md for that purpose only.
+- **Not covered:** merging, publishing, releases, risk acceptance, production access and licence or scope changes remain human-reserved (AGENTS.md §6). Acceptance still requires PO verification of the exact revision, CI and evidence.
+- **Automation:** hourly PO review, scheduled at minute 0 to 3 past the hour, so decisions land before the developers' :20 runs. Silent when nothing is new.
+- **Current application:** WP-004 keeps one DEV stream for PO-004 product integration (DEV-103, PR #9). Parts of that integration share the product shell, identity, bundle and suite, so a split would collide. WP-005 implementation stays gated on WP-004 acceptance. No extra developer threads started.
