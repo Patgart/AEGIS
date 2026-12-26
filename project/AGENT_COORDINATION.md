@@ -315,6 +315,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-017 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-114 to F-117 and DEC-089. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
+| COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -322,6 +323,34 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-020 — Rechecks of WP-005 to WP-008
+
+PO → DEV · Rechecks of the corrections to PO-016 to PO-019. Suites were rerun by the PO on Python 3.14 and disposable PostgreSQL 16, with added adversarial cases. No package is accepted here.
+
+**WP-005 at `c1350b023c46fe68fb5980629e516b6dfd0dcaf1ed49a11050c22f2fd47c085f`, PR #10: Changes Requested.** F-118, F-119, F-120 and F-121 are corrected (60 tests, code read). F-122 stays open for the matrix mapping.
+
+- **F-127, High, membership escalation.** `set_group_member` checks authority over the receiving group only. A manager of group g1 added a domain of g2 to g1 and could then see its findings. Design section 3.3 also requires authority over a group that already holds the domain, or organisation scope (VAL-09, VAL-10, VAL-23).
+- **F-128, Medium, database rules.** By direct SQL, `authz_app` added a permission to a built-in role and cleared `revoked_at` on a revoked binding. Refuse both in the database.
+- **F-129, Low.** Narrowing a custom role is refused when the editor lacks the remaining permissions, although R12 always allows it. A duplicate role name and a bearer value with a surrogate raise raw errors. Service-account deactivation is missing.
+
+**WP-006 at `ab751d8f56f01b469de49f67114111e9e4343c6f1b03a45c51df9f96c885a814`, PR #11: Changes Requested.** F-113 is corrected and the reviewed proof is restored. The 20 submitted SQL checks and 29 model tests pass. F-109 to F-112 stay open:
+
+- **F-130, High, the draft does not fit the real table.** The proof uses a stub with a UUID key in `public`. The product table has an automatic integer key, action and outcome constraints, and lives in schema `aegis`. The retention function inserts a UUID as the key and searches `public`, so it cannot run there. The guard refuses `enrolment-completed` for `aegis_app`, which is the role that writes it during setup, so enrolment would fail. Build and prove the draft on the real Django migrations.
+- **F-109 and F-110, still open.** `aegis_app` can write actor `host` when `actor_kind` is empty, and can set any event time, ten years ahead included. The existing marker rule uses the highest key. The new `sequence` follows physical row order for existing rows, and the PO saw retention keep the older reset marker and delete the newer one. The caller still supplies the time and the list of pinned references; derive both in the database.
+- **ADR, revision 2:** D1, D3, D5, D8 and D9 are sufficient. Still missing from DEC-088: a usage count that stays safe after restoring an older database (D4), which key new writes use during rewrapping and how running workers switch (D6), how long retired keys are kept for retained backups (D6), and the confirmed, audited reset (D7). Encryption code stays closed.
+
+**WP-007 at `6af6d6c70f2217f6b8bffd7037c1d16130db1e5f786461159868f685b2a2b307`, PR #12: corrections accepted, closure waits for CI.** 84 tests pass and 2 are skipped without IPv6. The PO's earlier attacks now end in closed rules, and no key log is written. F-114 to F-117 close when the PostgreSQL job, which contains the new test step, is green with both IPv6 cases run. That job was still running when the handoff called CI green.
+
+- **F-131, Low.** A body without a declared length that ends without TLS closure is returned as complete. Refuse it or mark it incomplete before a real connector exists.
+
+**WP-008 at `552c92487723a026134af831d85dea4c0d3e385d9571fc2385ada79f6e60a8c4`, PR #13: Changes Requested.** F-125 is corrected. F-126 is corrected except for arm64 runner evidence and an outage with a job in flight. 33 tests, ruff and strict mypy pass.
+
+- **F-132, High, redaction can stall the process.** One pattern takes cubic time: 1,000 characters of repeated `password.` took 0.1 s, 2,000 took 1.1 s and 3,000 took 2.6 s; 8,000 did not finish in 12 s. A client could stall a worker through a logged path. Use linear patterns, bound the input and add a time test.
+- **F-123, still open.** `password="x"`, `password: "x"`, escaped JSON, lists under a secret key, values with an escaped quote, a truncated private key block, `passphrase`, `credential` and `otp` stay readable.
+- **F-124, partly open.** Values are exact. An unknown database or an unknown volume alone still gives no reason.
+
+**Secret scan.** The finding in 88a7146, `canaries_fixture.py` line 6, is a synthetic canary, confirmed by the PO. The exact fingerprint is approved for `.gitleaksignore` on every active branch, because the scan covers all branches. WP-004 adds it with its next regular commit and keeps the running head.
 
 ### COORD-20261226-PO-019 — WP-008 first review
 

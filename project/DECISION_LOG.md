@@ -207,6 +207,12 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-091 — Outbound trust and connector contract (2026-12-26)
+
+- **Status:** Accepted by PO for isolated work under DEC-087.
+- **Trust:** the outbound client requires an explicit CA bundle. This narrows DEC-032 P6, which allowed the system default. At integration the host passes the bundle of the image, or the operator's own bundle.
+- **INT-001:** version 0.1 as corrected in WP-007 is the approved contract for isolated connectors. Real connectors still need the resolver pool, the credential reference design and egress enforcement from DEC-089.
+
 ### DEC-090 — Background job runner, evidence to complete (2026-12-26)
 
 - **Status:** Open. The WP-008 stream recommends a PostgreSQL-only runner for v0.1 (ADR-035 draft). The PO considers it promising because it needs no new service or dependency and allows enqueueing in the business transaction. It is not approved.
