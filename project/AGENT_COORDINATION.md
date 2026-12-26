@@ -310,7 +310,9 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-016 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | F-109 to F-113 and DEC-088. |
+| COORD-20261226-PO-018 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-118 to F-122 and DEC-089. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
+| COORD-20261226-PO-017 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-114 to F-117 and DEC-089. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -319,6 +321,27 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-018 — WP-005 first review
+
+PO → DEV · Resolves the WP-005 handoff at `eb20367c3bf126913549a47561a1ad587c38643fee93f7d9f517da1a2ed7f7e1`, PR #10, base fbcc174. **Changes Requested.** The boundary is respected. The PO reran `authz_tests` on disposable PostgreSQL 16 (34 passed) and ruff (clean), then ran the cases below as direct store and SQL calls. PO-012 continues.
+
+- **F-118, High, missing authority checks.** `revoke_binding` and `revoke_token` never check the editor. A user without any binding removed another user's binding, an organisation administrator's binding and a service-account token. `grant_binding` and `create_service_account` ignore the editor's state: a disabled administrator granted `platform_administrator` and created an account. Apply R2 and R11 to every change, inside the same transaction and lock. `grant_binding` also accepts a principal that does not exist.
+- **F-119, High, token delegation.** `issue_token` checks only `service_accounts.manage`. An integration administrator without data permissions obtained a token for a data-reading account, which VAL-33 and R14 refuse. A 399-day and an already expired lifetime were accepted; R14 allows 1 day to 365 days within the account's lifetime. The handoff does not list this gap.
+- **F-120, Medium, visibility.** `object_visible` returns true for the anchors `[NULL]` and `[covered, NULL]` when the principal covers any domain. It also returns true for a disabled user, so a list query that uses it alone leaks. Make unknown anchors invisible and include principal state in the predicate. A non-ASCII bearer value raises an exception instead of the uniform 401 result.
+- **F-121, Medium, database roles.** `authz_app` cannot execute `has_capability` or `object_visible`, and `authz_migration` cannot run `record_disposition` (no right on `binding_set`). The tests run as superuser, including the one named for the migration role. Correct the grants minimally and run each operation as its intended role. An empty group list also creates an organisation-wide binding; require an explicit scope and refuse an empty group set.
+- **F-122, Low, evidence.** Custom roles with R12, the R11 membership rules, SQL mutation controls, the matrix mapping and the DEC-030-f measurement are open parts of PO-012. mypy does not cover the new packages (a strict run reports 58 errors in 5 files).
+- **Next:** correct F-118 to F-121 first with these attacks as tests, then complete the open PO-012 parts. One handoff with green draft CI on the exact head. The WP-004 projection stays an integration item.
+
+### COORD-20261226-PO-017 — WP-007 first review
+
+PO → DEV · Resolves DEV-701 at `58a5a167bb6073c32d2ac7ba36b674c40a8f8bd056e510e7236d18836d00e202`, PR #12, base fbcc174. **Changes Requested.** The boundary is respected and the design follows DEC-032. The PO reran `outbound_tests` (66 passed), ruff and mypy strict (clean), then ran its own local TLS and proxy servers. Pinning, header and handshake stalls, repeated interim responses, proxy trickle and redirect to an unlisted name were bounded or refused as intended. PO-014 continues.
+
+- **F-114, Medium, errors outside the closed set (P9).** A redirect or URL with a non-ASCII path raises `UnicodeEncodeError`, whose object holds the full request path, including a canary. A malformed redirect raises `ValueError`. An unparsable resolver answer raises `ValueError` with the answer in its text. `health.observe` catches only `OutboundError`, so a remote server can break the caller. Convert every input-driven failure to a closed rule without a chained original.
+- **F-115, Medium, truncated response accepted.** A response declaring 100 bytes and closing after 5 returned status 200 with 5 bytes. Refuse an incomplete body.
+- **F-116, Low, environment and addresses.** `SSLKEYLOGFILE` made the client write TLS session secrets to a file. Without `ca_file` the default context also follows `SSL_CERT_FILE`. Build the context without environment influence. `192.88.99.0/24` and `2001:20::/28` are treated as public; refuse them as special-purpose ranges.
+- **F-117, Low, evidence.** All fixtures use IPv4; PO-014 requires IPv6 as well. The client has no mutation controls. The conformance suite demands discovery although it is optional, accepts only `unavailable:` reasons although the client has other closed rules, and never follows a cursor. Its redaction checks have no failing variant. No CI step runs the tests, and mypy does not cover them. DEC-087 allows this stream both entries.
+- **Next:** correct these together and submit one handoff with green draft CI on the exact head.
 
 ### COORD-20261226-PO-016 — WP-006 first review
 

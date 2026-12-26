@@ -45,9 +45,9 @@ Total: 75 work packages; 186 directly assigned requirements; 41 cross-cutting re
 | WP-002 | v0.1 | Container deployment and controlled migrations | P0 | WP-001 | Accepted |
 | WP-003 | v0.1 | Application shell, API and internationalisation | P0 | WP-002 baseline (DEC-066) | Accepted |
 | WP-004 | v0.1 | Secure enrolment and local identity | P0 | WP-003 | In Progress |
-| WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Ready (isolated) |
+| WP-005 | v0.1 | Scoped roles and service accounts | P0 | WP-004 | Changes Requested (isolated) |
 | WP-006 | v0.1 | Audit and secrets foundation | P0 | WP-005 | Changes Requested (isolated) |
-| WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Ready (isolated) |
+| WP-007 | v0.1 | Network configuration and connector contract | P0 | WP-006 | Changes Requested (isolated) |
 | WP-008 | v0.1 | Worker and operational health foundation | P0 | WP-007 | Ready (isolated) |
 | WP-009 | v0.1 | Backup and recovery foundation | P0 | WP-008 | Blocked |
 | WP-010 | v0.1 | Foundation release gate | P0 | WP-009 | Blocked |

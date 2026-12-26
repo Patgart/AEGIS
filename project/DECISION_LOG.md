@@ -207,6 +207,13 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-089 — Connector contract direction and binding-set lock (2026-12-26)
+
+- **Status:** Accepted by PO for isolated work under DEC-087. No integration or activation.
+- **INT-001:** the shape of version 0.1 is approved as the direction. The host builds the fetcher and holds all secrets; connectors never open sockets. The version stays a proposal until the conformance corrections in F-117 are reviewed. Requests that need credentials require a host-side reference design with WP-006 before any real connector.
+- **Resolver:** a bounded resolver pool is required before any real connector is integrated. Network-level egress enforcement belongs to the integration slot holder.
+- **Binding set:** one `authz.binding_set` row lock is the approved serialisation point. Role edits, group membership changes, service-account state changes, token issuance and the disposition row take it as well. WP-004 account state changes must take the same lock at integration, so that a disable cannot race a repair or a grant.
+
 ### DEC-088 — WP-006 data key lifecycle direction (DEC-031)
 
 26 December 2026 · PO · DEV-601 at `e02409340fe87c4ed00ff2a2c4ede6568d0c6286d2615813b7eec5634348d549`. Direction only. Encryption code stays closed until the PO reviews the revised ADR with its offline model.
