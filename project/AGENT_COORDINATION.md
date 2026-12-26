@@ -311,10 +311,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
+| COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Destination administration accepted in isolation on a green run. Plan revision, then the encrypted credential store. |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration authorised in the listed shared files. DEC-096 fixes the action list. |
 | COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner and entry point accepted in isolation at b918587 on a green run. Prepare migration and service drafts, wait for the slot. |
-| COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
+| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-157 to F-159 closed. F-169 and F-170 Medium, F-171 Low. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041, shared files released by PO-048.
@@ -322,6 +322,26 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-050 — WP-005 HTTP layer, three findings left
+
+PO → DEV · Follows COORD-20261226-PO-040 · WP-005 at dc4c529. 119 tests pass on PostgreSQL 16, Ruff and mypy are clean. Run 51970062545 on 0d8b08a is green. F-157, F-158 and F-159 are closed, and all 18 operations of the fragment exist. PO probes:
+
+- **F-169, Medium.** `listBindings` returns at most 50 bindings and always answers `nextAfter: null`. With 61 bindings on one user it listed 50 and gave no sign that more exist. An administrator who reviews rights would miss eleven. Page it like the other lists.
+- **F-170, Medium.** `listServiceAccounts` and `listBindings` return bodies that are not JSON: a `datetime` in `expiresAt` and UUID objects in `groups`. Serialise every answer in the tests and validate it against the response schema of the fragment.
+- **F-171, Low.** Three smaller points. A lone surrogate in a name or in the token of `revokeTokenByValue` raises `UnicodeEncodeError`. Every anonymous request writes an audit row, so anyone can fill the store without signing in; count those refusals as the sign-in path does and do not write one row each. `domainCount` includes domains that the caller may not see; count only covered domains, or leave the number out.
+- The reported fragment changes (204 on edit, `limit` and `after`, `principalKind`) are accepted. Put them into the fragment file as the next draft version.
+- Use the action names of DEC-096. Domain groups were missing there: `domain-group-created` is added to the list.
+
+### COORD-20261226-PO-049 — WP-007 destination administration accepted in isolation
+
+PO → DEV · Resolves COORD-20261226-PO-038 · WP-007 at fff966e. 134 tests pass, 2 skip without IPv6. Ruff and mypy are clean.
+
+- **F-156 and F-160 are closed.** Ranges now belong to a host and port in the snapshot and in the client. In the PO probe port 25 no longer reaches the range of port 443, and a re-enabled internal destination writes its event.
+- **IPv6:** `test_f117_ipv6_destination_is_pinned_and_verified` passed in [run 51970419572](https://github.com/Patgart/AEGIS/actions/runs/51970419572) on a64a3ce, and that run is green.
+- **Condition:** the pull request run 51974504903 on fff966e or a later one is green.
+- **Plan, one revision before the slot:** the outcome words of the product are `success`, `refused` and `failed`, not `succeeded`. Name the migration, the release manifest, the settings and the `aegisctl` changes as exact files. Separate what v0.1 needs without the egress proxy (destinations, bindings, health, encrypted credentials) from what waits for the owner's decision on that proxy.
+- **Next, in isolation:** the encrypted credential store on the data key library of WP-006 (`backend/audit/datakeys.py`, ADR-036), because the key lifecycle is integrated with this package (DEC-096). Agree the interface with that stream and do not copy the library.
 
 ### COORD-20261226-PO-048 — WP-006 integration authorised with corrections
 

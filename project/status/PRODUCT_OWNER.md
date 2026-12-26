@@ -7,7 +7,7 @@
 | Field | Value |
 |---|---|
 | Role | Product Owner (PO), project thread "Run Product Owner reviews and assignments" (DEC-086) |
-| Last updated (UTC) | 2026-12-26T16:13:32Z |
+| Last updated (UTC) | 2026-12-26T16:26:06Z |
 | Milestone | v0.1 — Platform Foundation, in progress |
 | Governance branch | `claude/project-thread-2lzips`, from the previous PO's handover df96a33 |
 | Integration slot | WP-006 |
@@ -16,9 +16,9 @@
 | Stream | State | Next action |
 |---|---|---|
 | WP-004 | Accepted at 5cbc557, DEC-095. Revision 6 locked at 46be153, PO-041, on condition of a green run 51970938907. | PO confirms the run |
-| WP-005 | Core accepted in isolation at db692b0. HTTP semantics at 0d8b08a need changes, PO-040: F-157 and F-158 Medium. | DEV |
+| WP-005 | Core accepted in isolation at db692b0. HTTP layer at dc4c529 needs changes, PO-050: F-169 and F-170 Medium. | DEV |
 | WP-006 | Integration authorised with corrections, PO-048 and DEC-096. Holds the slot. | DEV |
-| WP-007 | Isolated client accepted. Destination administration at a64a3ce, PO-038: F-156 Medium is left. | DEV |
+| WP-007 | Client and destination administration accepted in isolation at fff966e on a green run, PO-049. Credential store next. | DEV |
 | WP-008 | Runner, entry point and plan accepted in isolation at b918587 on a green run, PO-047. Waits for the slot. | DEV |
 | WP-009 | Opened in isolation, PO-042. Developer of WP-004. | DEV |
 
