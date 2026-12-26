@@ -18,16 +18,24 @@ Shared (each needs the integration slot and PO approval):
 
 | File | Change | Why |
 |---|---|---|
-| `backend/identity/migrations/0006_audit_extend.py` (new) | Runs the audit SQL inside the identity migration chain | Draft is extend-not-replace (DEC-030 P4); release gate sees it |
+| `backend/identity/migrations/0006_audit_extend.py` (new, owner: WP-004 identity owner accepts the file; WP-006 writes it) | Runs the audit SQL inside the identity migration chain | Draft is extend-not-replace (DEC-030 P4); release gate sees it |
 | `backend/src/aegis/release_manifest.json` | Add `identity.0006_audit_extend` to both lists | Release gate and migration status |
-| `deploy/bundle/db-init/10-aegis-roles.sh` | Create `aegis_audit_maint` (NOLOGIN, USAGE on `aegis`), no table privileges | F-135; the migration refuses without it |
-| `backend/src/aegis/ops/management/commands/role_check.py` | Add probes for `aegis_audit_maint` | Installer self-check |
+| `deploy/bundle/db-init/10-aegis-roles.sh` (owner: installer, integration) | Create `aegis_audit_maint` on fresh install (NOLOGIN, USAGE on `aegis`, no table privileges) | F-135; the migration refuses without it |
+| `deploy/bundle/aegisctl` (owner: installer, integration) | Upgrade path creates `aegis_audit_maint` if missing; new `audit retention` subcommand runs `audit_apply_retention` as that role | Upgrade and retention (PO-039) |
+| `backend/src/aegis/ops/management/commands/role_check.py` (owner: WP-004 ops) | Add probes for `aegis_audit_maint` | Installer self-check |
 | `backend/pyproject.toml` | Already has `audit`, `audit_tests` in mypy; no further change | Done in this stream |
 | `.github/workflows/ci.yml` | WP-006 steps already present; move to the integration gate list | Shared CI |
-| `deploy/bundle/aegisctl` and `deploy/bundle/compose.yaml` | Only if the retention job needs a host timer (installer-owned) | Retention runs (item 4) |
+| `deploy/bundle/compose.yaml` (owner: installer) | Only if a host timer is needed; the plan does not require one | Retention runs (item 4) |
 | `backend/identity/models.py` | No change planned: the draft adds columns in the database only | Keeps WP-004 model unchanged |
 
 Not touched by WP-006: `backend/identity/` code (beyond the migration file), `backend/src/aegis/settings.py`, contracts, `uv.lock`, frontend.
+
+## 0a2. Upgrade, rollback and the numbered migration (PO-039)
+
+- **Numbered migration `identity.0006_audit_extend`:** additive while the old release runs. The old release writes only its own action names, which the new check still accepts (superset). The new guard refuses pairs the old release never writes, so no old write is refused. Dropping `identity_securityevent` columns is not done. The migration fails closed when `aegis_audit_maint` is missing (F-135) and is idempotent.
+- **Upgrade:** `aegisctl` creates `aegis_audit_maint` when missing, before `migrate_locked` runs `0006`. The step is recorded in `aegis_ops` like the other installer steps.
+- **Return to `0.1.0.dev0`:** that release has no identity tables, so the existing restore path (the pre-upgrade `pg_dump` taken before `0006`) is the only return. The audit table does not exist in that dump and is not needed by it. Keys: the custody record and archive are kept as in D8 (restore_ring issues a new key after a restore).
+- **Single action list:** the action list in `backend/audit/events.py` (`Action`) and the SQL binding in `audit_kind_allowed` are the one source. Refusals are recorded in the outcome column (`refused`), not as separate action names. The WP-005 and WP-007 names are mapped below.
 
 ## 0b. Ordering against WP-005 (roles and service accounts)
 
@@ -95,3 +103,38 @@ Per stream:
 - Producer wiring for WP-005 and WP-008 (item 3), not built.
 - Export API, not built.
 - Decision on the F-109 residual option (item 7).
+
+## 9. Action vocabulary and mapping (PO-039)
+
+One list, owned by WP-006 (`backend/audit/events.py` `Action`, bound in SQL by `audit_kind_allowed`). Refusals are rows with outcome `refused`, never separate actions.
+
+| Action (product name) | Writer kind | WP-005 name | WP-007 name | Status |
+|---|---|---|---|---|
+| role-changed | user | role-changed | — | WP-005 names it; bound |
+| binding-changed | user | binding-changed | — | WP-005 names it; bound |
+| group-membership-changed | user | group-membership-changed | — | WP-005 names it; bound |
+| service-account-changed | user | service-account-changed | — | WP-005 names it; bound |
+| token-issued | user | token-issued | — | WP-005 names it; bound |
+| token-revoked | user | token-revoked | — | WP-005 names it; bound |
+| key-rotated | host | — | — | WP-006 installer only |
+| identity-availability-changed | host | — | — | WP-008 may write it |
+| audit-retention-applied | system | — | — | retention command |
+| audit-exported | user | — | — | export not built |
+| enrolment-completed etc. (product list) | per table | — | — | unchanged product names |
+
+WP-007 has no audit names yet: its outbound failures are not bound. Proposal for the PO: WP-007 uses an outbound outcome set on an action it names itself, bound in a later migration, not in this one.
+
+Name mapping rule: a WP-005 or WP-007 name that is not in this list is refused by the guard. A producer that needs a new name requests it through the plan, not by writing it.
+
+## 10. Retention as an aegisctl command (PO-039)
+
+`aegisctl audit retention` runs `audit_apply_retention(p_open_refs)` connected as `aegis_audit_maint`. Open references are read from the product's open-work list. The command is the only host path to retention. It is not a Django management command, so the application role cannot reach it.
+
+## 11. Open findings for the WP-010 gate
+
+- **F-109 residual, option (b):** the application role can write host-kind events through the binding table. The binding limits which actions, and the proof checks that the application role cannot write `key-rotated` or retention. This is recorded as an open finding for the WP-010 gate, not as an accepted risk. Option (a), a separate host writer role, stays a candidate.
+
+## 12. Proof still to build (not in this commit)
+
+- Numbered migration `identity.0006_audit_extend` as a Django migration that executes the SQL (to be built in isolation).
+- `pg_dump` restore proof against the disposable database, with a ring and custody fixture, covering: restore with archived key, refusal on a foreign ring, refusal on a missing key, and return to `0.1.0.dev0`.
