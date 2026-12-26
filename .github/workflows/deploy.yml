@@ -152,6 +152,8 @@ jobs:
           case "${status[0]}" in
             0) ;;
             1)
+              # Release failures can only come from section 90: core and identity must pass.
+              case "$GROUP" in scan|all) ;; *) echo "::error::group $GROUP reported release failures"; exit 1 ;; esac
               sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/deploy-logs"
               python3 -I -B .github/ci/development_scan.py
               ;;
