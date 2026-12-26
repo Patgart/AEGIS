@@ -1,0 +1,23 @@
+# Identity suite with and without the draft (PO-023 F-134). Same 8 failures in both runs (restore needs the docker service container; workers need gunicorn). Commands: pytest identity_tests --ds=apidev.identity_settings --reuse-db, with AEGIS_TEST_PG_DSN and AEGIS_ALLOWED_HOSTS set. Draft applied to test_wp006prod before the second run.
+
+## without draft
+FAILED identity_tests/test_keyring_reset_restore.py::test_client_matches_the_server
+FAILED identity_tests/test_keyring_reset_restore.py::test_paired_restore_after_a_reset_brings_back_the_old_credentials
+FAILED identity_tests/test_keyring_reset_restore.py::test_old_database_with_the_new_ring_fails_closed_until_a_reset
+FAILED identity_tests/test_keyring_reset_restore.py::test_new_database_with_the_old_ring_refuses_recovery_until_a_reset
+FAILED identity_tests/test_keyring_reset_restore.py::test_restore_taken_between_commit_and_activation_resumes_once
+FAILED identity_tests/test_session_storage.py::test_restore_does_not_bring_sessions_back
+FAILED identity_tests/test_workers.py::test_two_workers_share_sessions_revocation_and_the_admission_bound
+FAILED identity_tests/test_workers.py::test_host_recovery_revokes_sessions_and_contexts_on_every_worker
+8 failed, 602 passed, 1 skipped in 293.59s (0:04:53)
+
+## with draft
+FAILED identity_tests/test_keyring_reset_restore.py::test_client_matches_the_server
+FAILED identity_tests/test_keyring_reset_restore.py::test_paired_restore_after_a_reset_brings_back_the_old_credentials
+FAILED identity_tests/test_keyring_reset_restore.py::test_old_database_with_the_new_ring_fails_closed_until_a_reset
+FAILED identity_tests/test_keyring_reset_restore.py::test_new_database_with_the_old_ring_refuses_recovery_until_a_reset
+FAILED identity_tests/test_keyring_reset_restore.py::test_restore_taken_between_commit_and_activation_resumes_once
+FAILED identity_tests/test_session_storage.py::test_restore_does_not_bring_sessions_back
+FAILED identity_tests/test_workers.py::test_two_workers_share_sessions_revocation_and_the_admission_bound
+FAILED identity_tests/test_workers.py::test_host_recovery_revokes_sessions_and_contexts_on_every_worker
+8 failed, 602 passed, 1 skipped in 306.27s (0:05:06)

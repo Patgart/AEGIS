@@ -1,0 +1,39 @@
+NOTICE:  database "wp006final" does not exist, skipping
+psql:/tmp/aegis/docs/architecture/wp-006-evidence/audit-sql-proof/bootstrap.sql:19: NOTICE:  schema "aegis" does not exist, skipping
+PASS draft migration applies as aegis_migrator
+PASS draft migration re-applies (idempotent)
+PASS product-shaped history seeded
+PASS app UPDATE refused
+PASS app DELETE refused
+PASS app TRUNCATE refused
+PASS product pair: enrolment-token-issued by host
+PASS product pair: enrolment-issue-refused by host
+PASS product pair: enrolment-completion-refused by anonymous
+PASS product pair: sign-in-failed by anonymous
+PASS product pair: sign-in-completed by account
+PASS product pair: host-recovery-completed by host
+PASS product pair: keyring-reset-aborted by host
+PASS app reset marker as a user refused (F-110 case)
+PASS app host actor for role-changed refused
+PASS app anonymous sign-in-completed refused
+PASS app key-rotated refused
+PASS app audit-retention-applied refused
+PASS app unknown actor text refused
+PASS app role-changed by account accepted
+PASS actor kind derived as user
+PASS app claims actor_kind host for an account actor: derived, not trusted
+PASS client-supplied actor_kind is ignored
+PASS app chooses no time (database clock)
+PASS event time is the database clock
+PASS app retention refused (no EXECUTE)
+PASS maint direct DELETE refused
+PASS refused audit write rolls back the change (real transaction)
+PASS success commits change and audit row together
+PASS retention runs through maintenance EXECUTE
+enrolment=1 reset_markers=2 open_kept=1 old_unpinned=0 summary=deleted=0,pinned=4
+PASS enrolment-completed pinned
+PASS every reset marker kept (none deleted, F-110)
+PASS open attempt reference pinned
+PASS unpinned old rows deleted
+PASS counts-only summary written
+SUMMARY pass=35 fail=0

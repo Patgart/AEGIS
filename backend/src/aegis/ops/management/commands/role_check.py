@@ -72,6 +72,38 @@ BASE_CHECKS: list[tuple[str, str, str, str, bool]] = [
     ("create untrusted extension", "CREATE EXTENSION dblink", D, D, False),
     ("alter system", "ALTER SYSTEM SET work_mem = '8MB'", D, D, True),
     ("create database", "CREATE DATABASE role_check_db", D, D, True),
+    # WP-006 audit store (identity.0006, PO-048): the runtime role appends and reads only.
+    ("read audit events", "SELECT count(*) FROM identity_securityevent", A, A, False),
+    (
+        "append audit event as runtime role",
+        "INSERT INTO identity_securityevent "
+        "(occurred_at, actor, action, target, outcome, request_id) "
+        "VALUES (now(), 'anonymous', 'sign-in-failed', '', 'failed', '')",
+        A,
+        A,
+        False,
+    ),
+    (
+        "update audit event",
+        "UPDATE identity_securityevent SET outcome = 'refused'",
+        D,
+        A,
+        False,
+    ),
+    (
+        "assume audit maintenance role",
+        "SET LOCAL ROLE aegis_audit_maint",
+        D,
+        D,
+        False,
+    ),
+    (
+        "run audit retention",
+        "SELECT audit_apply_retention(ARRAY[]::bigint[])",
+        D,
+        A,
+        False,
+    ),
 ]
 
 

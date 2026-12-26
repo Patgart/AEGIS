@@ -160,6 +160,35 @@ class EventAction(models.TextChoices):
     # I3c (D9, DEC-029): host-only key ring reset. "Completed" = database commit only.
     KEYRING_RESET_COMPLETED = "keyring-reset-completed"
     KEYRING_RESET_ABORTED = "keyring-reset-aborted"
+    # WP-006 (DEC-096): the one audit action list. A refusal is the same action with outcome
+    # "refused". Opposite changes keep separate actions. Names of WP-005 and WP-007 are listed here.
+    ROLE_CREATED = "role-created"
+    ROLE_CHANGED = "role-changed"
+    BINDING_ADDED = "binding-added"
+    BINDING_REMOVED = "binding-removed"
+    GROUP_MEMBERSHIP_CHANGED = "group-membership-changed"
+    SERVICE_ACCOUNT_CREATED = "service-account-created"
+    SERVICE_ACCOUNT_DEACTIVATED = "service-account-deactivated"
+    TOKEN_ISSUED = "token-issued"  # noqa: S105 - event code, not a secret
+    TOKEN_REVOKED = "token-revoked"  # noqa: S105 - event code, not a secret
+    ADMINISTRATOR_REPAIRED = "administrator-repaired"
+    ACCESS_REFUSED = "access-refused"
+    DESTINATION_ADDED = "destination-added"
+    DESTINATION_CHANGED = "destination-changed"
+    DESTINATION_REMOVED = "destination-removed"
+    DESTINATION_INTERNAL_AUTHORISED = "destination-internal-authorised"
+    CREDENTIAL_BOUND = "credential-bound"
+    CREDENTIAL_REVOKED = "credential-revoked"
+    CREDENTIAL_JOB_SUMMARY = "credential-job-summary"
+    JOB_CANCELLED = "job-cancelled"
+    SCHEDULE_CHANGED = "schedule-changed"
+    KEY_ROTATED = "key-rotated"
+    AUDIT_RETENTION_APPLIED = "audit-retention-applied"
+    AUDIT_EXPORTED = "audit-exported"
+    IDENTITY_AVAILABILITY_CHANGED = "identity-availability-changed"
+    DOMAIN_GROUP_CREATED = "domain-group-created"
+    REPAIR_DISPOSITION_RECORDED = "repair-disposition-recorded"  # DEC-098, host only
+    CREDENTIAL_VALUE_SET = "credential-value-set"  # DEC-098, write-only value; never the value
 
 
 class EventOutcome(models.TextChoices):
@@ -185,6 +214,11 @@ class SecurityEvent(models.Model):
     outcome = models.CharField(max_length=16, choices=Outcome.choices)
     client_address = models.GenericIPAddressField(null=True)
     request_id = models.CharField(max_length=64, blank=True, default="")
+    # WP-006 (DEC-096): optional JSON object, at most 2 KiB, no secrets or free text (size and type
+    # are checked by the database in identity.0006; per-action keys are an open item).
+    detail = models.JSONField(null=True, blank=True)
+    # Kind of the actor, derived by the database (identity.0006); a writer cannot choose it.
+    actor_kind = models.CharField(max_length=16, null=True, blank=True)  # noqa: DJ001 - NULL only for rows written before identity.0006
 
     class Meta:
         indexes: ClassVar[list[Any]] = [

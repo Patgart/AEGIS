@@ -25,6 +25,7 @@
   "identity.0003_host_recovery_events",
   "identity.0004_keyring_reset_events",
   "identity.0005_digest_session_store",
+  "identity.0006_audit_extend",
   "sessions.0001_initial"
  ],
  "expand_safe": [
@@ -48,6 +49,7 @@
   "identity.0003_host_recovery_events",
   "identity.0004_keyring_reset_events",
   "identity.0005_digest_session_store",
+  "identity.0006_audit_extend",
   "sessions.0001_initial"
  ],
  "non_atomic": []

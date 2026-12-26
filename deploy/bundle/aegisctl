@@ -2131,6 +2131,17 @@ class Install:
             raise RuntimeError(result.stderr.decode(errors="replace").strip())
         return result.stdout.decode().strip()
 
+    def ensure_audit_role(self, ctx: tuple[str, str, str]) -> None:
+        """WP-006 (PO-048): create the no-login audit maintenance role when an older installation lacks
+        it, before identity.0006 needs it (F-135). Idempotent; runs as the image's superuser."""
+        self.psql(
+            ctx,
+            "aegis",
+            "DO $r$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aegis_audit_maint') THEN "
+            "CREATE ROLE aegis_audit_maint NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT "
+            "NOREPLICATION NOBYPASSRLS; END IF; END $r$",
+        )
+
     def manage(
         self, ctx: tuple[str, str, str], *args: str, data: bytes | None = None, check: bool = True
     ) -> subprocess.CompletedProcess[bytes]:
@@ -2504,6 +2515,7 @@ def cmd_install(inst: Install, args: argparse.Namespace) -> int:
         # would then refuse an installation that has selected an identity release.
         inst.require_ring(args.release)
         inst.wait_db(ctx)
+        inst.ensure_audit_role(ctx)  # WP-006: identity.0006 needs the maintenance role
         log("database ready; running the locked migration job")
         inst.compose(*ctx, "--profile", "jobs", "run", "--rm", "-T", "migrate")
         fault("install-migrated")  # crash tests: an interrupted install is run again (migrations are idempotent)
@@ -3020,6 +3032,7 @@ def cmd_update(inst: Install, args: argparse.Namespace) -> int:
         inst.set_journal(journal, "migrating")
         fault("migrating")
         tctx = (args.release, tgt["image"]["local_id"], db)
+        inst.ensure_audit_role(tctx)  # WP-006: identity.0006 needs the maintenance role (upgrade path)
         migrated = inst.compose(*tctx, "--profile", "jobs", "run", "--rm", "-T", "migrate", check=False).returncode
         if migrated == 0:
             fault("migrated")
@@ -3897,6 +3910,27 @@ def cmd_identity_setup_token(inst: Install, args: argparse.Namespace) -> int:
         return 0
 
 
+def cmd_audit_retention(inst: Install, args: argparse.Namespace) -> int:
+    """WP-006 (DEC-096, PO-048): apply the audit retention once. Runs audit_apply_retention as the
+    no-login maintenance role via SET ROLE over the local superuser socket. Refused during an open
+    update and while the database is not running. Prints the id of the summary event."""
+    with inst.locked():
+        inst.refuse_if_open_update()
+        ctx, _rel = _selected_identity_release(inst)
+        if not inst._containers("db", False):
+            raise Refused("the database is not running; run `aegisctl start` first")
+        out = inst.psql(
+            ctx,
+            "aegis",
+            "SET ROLE aegis_audit_maint; SELECT aegis.audit_apply_retention(ARRAY[]::bigint[]);",
+        )
+        summary = out.strip().splitlines()[-1] if out.strip() else ""
+        if not summary.isdigit():
+            raise RuntimeError("audit retention returned no summary event")
+        log(f"audit retention applied: summary event {summary}")
+        return 0
+
+
 def cmd_identity(inst: Install, args: argparse.Namespace) -> int:
     return IDENTITY_COMMANDS[args.identity_command](inst, args)
 
@@ -3955,6 +3989,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true")
     sub.add_parser("status", help="show the current release and any open update")
     sub.add_parser("proxy-check", help="verify the proxy edge plan, effective configuration and live addresses")
+    p = sub.add_parser("audit", help="audit store maintenance (WP-006)")
+    asub = p.add_subparsers(dest="audit_command", required=True)
+    asub.add_parser("retention", help="apply the 90-day audit retention once (maintenance role)")
     p = sub.add_parser("identity", help="identity key ring custody and host recovery (DEC-082)")
     isub = p.add_subparsers(dest="identity_command", required=True)
     isub.add_parser("init", help="create the key ring of a new installation (never replaces one)")
@@ -3985,6 +4022,7 @@ def main(argv: list[str] | None = None) -> int:
         "status": cmd_status,
         "proxy-check": cmd_proxy_check,
         "identity": cmd_identity,
+        "audit": lambda i, a: cmd_audit_retention(i, a),
     }
     os.umask(0o022)
     try:

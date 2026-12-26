@@ -1,0 +1,15 @@
+psql:/tmp/aegis/backend/audit/sql/0001_audit_store.sql:17: NOTICE:  relation "audit_event" already exists, skipping
+PASS app UPDATE refused
+PASS app DELETE refused
+PASS app TRUNCATE refused
+PASS app INSERT allowed
+PASS app retention refused
+PASS failed sign-in with account actor refused
+PASS anonymous with id refused
+PASS explicit id refused
+rows before=7 non-summary after=4 enrolment=2 resets=1 summary=1 old_unpinned_left=0
+PASS enrolment pinned (both kept)
+PASS newest reset marker kept, older removed
+PASS unpinned old rows deleted
+PASS summary event written
+SUMMARY pass=12 fail=0

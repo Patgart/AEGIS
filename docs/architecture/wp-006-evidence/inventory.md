@@ -29,3 +29,30 @@ Table `identity_securityevent` (ADR-034 D10). Every row has `occurred_at` (time)
 | `host-recovery-aborted` | `recovery.abort` | host | `<reason class>` | refused | no (host or background) | attempt or empty | best effort (savepoint; never changes the caller's outcome) | test_recovery.py, test_recovery_outcomes.py, test_recovery_terminal.py | none |  |
 | `keyring-reset-completed` | `keyring_reset.commit` | host | `k=<key id>:a=<accounts>:s=<sessions>` | success | no (host or background) | attempt kr1-<32 hex> | same transaction as the change | test_keyring_reset.py, test_keyring_reset_restore.py | none | the newest one is the reset marker: must survive retention (ADR-034 D10) |
 | `keyring-reset-aborted` | `keyring_reset.abort` | host | `<reason class>` | refused | no (host or background) | attempt or empty | best effort (savepoint; never changes the caller's outcome) | test_keyring_reset.py | none |  |
+| `role-created` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `role-changed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `binding-added` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `binding-removed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `group-membership-changed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `service-account-created` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `service-account-deactivated` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `token-issued` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `token-revoked` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `administrator-repaired` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 repair (host) |
+| `access-refused` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 refused reads (WP-005 integration) |
+| `destination-added` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 |
+| `destination-changed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 |
+| `destination-removed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 |
+| `destination-internal-authorised` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 (DEC-093) |
+| `credential-bound` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 |
+| `credential-revoked` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 |
+| `credential-job-summary` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 jobs |
+| `job-cancelled` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-008 worker |
+| `schedule-changed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-008 scheduler |
+| `key-rotated` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: installer (ADR-036, WP-006 key lifecycle) |
+| `audit-retention-applied` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: aegisctl audit retention (WP-006) |
+| `audit-exported` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: export API (not built) |
+| `identity-availability-changed` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-008 health |
+| `domain-group-created` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 |
+| `repair-disposition-recorded` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-005 repair (host, DEC-098) |
+| `credential-value-set` | **none** | - | `-` | - | - | - | - | **none (gap)** | - | declared by DEC-096, no producer in this stream: WP-007 (write-only value; the value is never recorded) |
