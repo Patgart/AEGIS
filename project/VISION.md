@@ -9,7 +9,7 @@ Delivery reference · [DEC-080 verification and integration](DELIVERY.md). Verif
 | Version | 1.0 |
 | Status | Requirements baseline; implementation pending |
 | Licence | AGPL-3.0-only ([DEC-026](DECISION_LOG.md#dec-026--select-agpl-30-only)) |
-| Ownership | One Product Owner (PO), one Developer (DEV) |
+| Ownership | One Product Owner (PO), up to five Developers (DEV) in parallel streams (DEC-087) |
 | Distribution | Open source, self-hosted, Docker Compose |
 
 ## 1. Vision
@@ -159,7 +159,7 @@ Global search, saved views, cross-module asset links, dependency graphs, activit
 
 ## 10. Prioritised roadmap
 
-Development is sequential and incremental to match a single Developer's capacity. The PO may reprioritise individual work packages but must preserve confirmed scope or record an approved change. Security, tests, documentation and recovery are continuous responsibilities, not final-stage activities.
+Development is incremental. Up to five Developers work in parallel streams, while integration and acceptance follow package dependencies (DEC-087). The PO may reprioritise individual work packages but must preserve confirmed scope or record an approved change. Security, tests, documentation and recovery are continuous responsibilities, not final-stage activities.
 
 | Milestone | Priority and deliverable | Release gate |
 |---|---|---|
@@ -194,17 +194,17 @@ P0 means foundational/release-blocking; P1 means planned high-priority capabilit
 
 These are proposed measurable acceptance targets, not verified performance or product guarantees. Define test workloads, hardware and pass/fail thresholds before making public claims. Benchmark ingestion early rather than waiting until v0.8.
 
-## 12. Project governance: one PO, one DEV
+## 12. Project governance: one PO, up to five DEV
 
 ### Product Owner (PO)
 
-The PO owns product direction, requirements, prioritisation, acceptance criteria, risk register, decision log, scope changes and release approval. The PO critically reviews architectural proposals, security-sensitive changes, evidence of testing and operational implications. The PO must challenge unsupported completion claims, identify dependencies and keep work packages small enough for sequential delivery.
+The PO owns product direction, requirements, prioritisation, acceptance criteria, risk register, decision log, scope changes and release approval. The PO critically reviews architectural proposals, security-sensitive changes, evidence of testing and operational implications. The PO must challenge unsupported completion claims, identify dependencies and keep parallel work packages independently reviewable.
 
 The PO does not act as a second implementation developer. Review, analysis, documentation and acceptance are its primary responsibilities. For decisions requiring expertise or independence beyond its capability, it records the limitation and escalates to the human project owner or requests an external review.
 
 ### Developer (DEV)
 
-The Developer owns all implementation disciplines: architecture proposals, backend, frontend, database, APIs, security modules, integrations, Docker, CI/CD, tests, observability, documentation, backup/recovery and release tooling. The Developer works from the approved backlog, implements complete vertical slices, records decisions and risks, and supplies reproducible evidence for acceptance.
+Within its assigned stream, each Developer owns all implementation disciplines: architecture proposals, backend, frontend, database, APIs, security modules, integrations, Docker, CI/CD, tests, observability, documentation, backup/recovery and release tooling. The Developer works from the approved backlog, implements complete vertical slices, records decisions and risks, and supplies reproducible evidence for acceptance.
 
 The Developer must not declare its own work accepted, bypass release gates, silently expand scope or claim tests that were not executed. Technical trade-offs, blockers and deviations must be communicated to the PO before proceeding when they affect approved contracts or security assumptions.
 
@@ -217,7 +217,7 @@ The Developer must not declare its own work accepted, bypass release gates, sile
 | Documentation | Owns product/governance documents | Owns technical/operational documents |
 | Release | Accepts or rejects | Builds, validates and supplies evidence |
 
-There is no second Developer and no mandatory developer-to-developer peer review. PO review plus automated tests replace the former two-developer workflow for routine changes; they are not equivalent to independent expert code review. High-risk changes (authentication, scope enforcement, cryptography, report parsing, migrations and backup/recovery) require explicit PO review and, where appropriate, independent human/expert review before release.
+Developers work on separate streams and do not approve each other's work. PO review plus automated tests cover routine changes; they are not equivalent to independent expert code review. High-risk changes (authentication, scope enforcement, cryptography, report parsing, migrations and backup/recovery) require explicit PO review and, where appropriate, independent human/expert review before release.
 
 ### Coordination protocol
 

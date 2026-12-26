@@ -56,7 +56,7 @@ Source: requirements engineering interviews 1–3 and subsequent explicit team a
 | DEC-019 | Configurable approval workflows | Four-eyes controls where enabled; usable single-admin deployments. | Confirmed |
 | DEC-020 | Signed releases, SBOM, offline packages and controlled host-side updates | No unattended privileged application updater. | Confirmed |
 | DEC-021 | Single-instance default, future HA readiness | No mandatory HA cluster or external database/broker deployment profile. | Confirmed |
-| DEC-022 | One PO and one DEV | DEV owns full-stack implementation; PO reviews and accepts; escalate independent review needs. | Confirmed |
+| DEC-022 | One PO and one DEV | Superseded in team size by DEC-087: one PO and up to five DEV streams. DEV owns full-stack implementation; PO reviews and accepts; escalate independent review needs. | Superseded by DEC-087 |
 | DEC-023 | Guided setup, health, diagnostics, backup and restore | Routine administration through UI/API; host operations documented separately. | Confirmed |
 | DEC-024 | In-app, email, Teams, Syslog and scheduled digests | Discord, Slack and generic outgoing webhooks outside confirmed scope. | Confirmed |
 | DEC-025 | Versioned BSI, ISO 27001 and NIS2 evidence mappings | No claim of certification; distribution rights require review. | Confirmed |
@@ -206,6 +206,16 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-002 Accepted for functionality.** ADR-005/033, DEC-028/053/057. Accept the verified Compose, proxy, controlled migration, update and recovery behaviours. No candidate or image approval. Keep the two failing F-076 checks and both OpenSSL copies under WP-010. Require exact-build evidence, known misses and fresh scans. F-018 still belongs only to WP-075 commit and v1.0.
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
+
+### DEC-087 — Parallel work packages with up to five developers
+
+26 December 2026 · Human owner direction, Patrick Zander: "Update the governance and prompt files. We should work on more work packages in parallel. We can start up to 5 devs in parallel." Recorded by the PO.
+
+- **Limit.** At most five developers at the same time across the whole project, normally on different packages. This is the PO's reading of the direction. It replaces the five-per-package wording in DEC-086, the one-stream default in DEC-022, DEC-060 and DEC-066, and the resulting text in AGENTS.md, VISION.md and the prompts. The other parts of those decisions remain.
+- **Order.** Dependencies govern integration and acceptance. They no longer prevent isolated implementation that the PO authorises against a named revision. AGENTS.md §5 defines isolation, the integration slot, stream records and interface ownership.
+- **Opened now.** WP-005, WP-006, WP-007 and WP-008 in isolation, alongside WP-004, which holds the integration slot. DEC-060 check: zero applicable open Critical or High findings. F-107 and F-108 are Medium and belong to WP-004.
+- **Not opened.** WP-009 needs the installer files held by WP-004 and the quiescence contract from WP-008. WP-010 is the release gate. WP-011 onward stays closed while v0.1 packages fill the five streams. The pause on discovery beyond WP-015 remains until a stream is free and the PO opens one.
+- **Unchanged.** Security, schema, contract, dependency and acceptance gates, exact-revision review, and every human-reserved decision. No merge, activation, release or accepted risk follows from this decision.
 
 ### DEC-085 — WP-004 integration and WP-005 design boundaries
 

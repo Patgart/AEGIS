@@ -15,7 +15,7 @@ The Definition of Done (DoD) establishes the minimum engineering, security, oper
 
 The DoD is cumulative with the approved work package, applicable requirement IDs, acceptance criteria (`AC-<requirement ID>`), reusable verification scenarios (`SC-01` through `SC-25`), cross-cutting CORE/NFR/SEC/TGT requirements and accepted ADRs. It does not replace or weaken any of these sources. Resolve conflicts through the PO before proceeding; escalate material scope, licensing or risk changes to the human project owner.
 
-AEGIS has exactly one PO and one DEV. DEV implements and provides evidence; PO reviews and accepts. No additional reviewer or independent expert is presumed to exist. Seek human or independent expert review where risk warrants it; if required review is unavailable, the gate remains unsatisfied.
+AEGIS has one PO and up to five DEV streams (DEC-087). DEV implements and provides evidence; PO reviews and accepts. No additional reviewer or independent expert is presumed to exist. Seek human or independent expert review where risk warrants it; if required review is unavailable, the gate remains unsatisfied.
 
 **DEC-066 applies to DOD-002, DOD-017 and DOD-048.** A verified WP-002 development baseline is the authorised alternative to waiting for WP-002 acceptance. Record which revision and behaviours the package relies on. An open WP-002 alone cannot block acceptance of any other package. A demonstrated defect or missing mandatory evidence affecting this package still blocks it. Review WP-002 functionality independently of the existing Low F-076. Preserve the actual failed scan results, remediation and exact-image retest at WP-010. Milestone and release checks, including REL-003, are unchanged.
 
@@ -34,7 +34,7 @@ A package is done only when the PO records **Accepted** against an identifiable 
 | Accepted | PO | Applicable criteria and DoD satisfied at reviewed revision |
 | Deferred / Cancelled | PO, with human approval where required | Explicit change of delivery scope; not evidence of completion |
 
-One primary implementation package is active at a time by default. Before starting, DEV confirms the Ready state, dependencies, relevant ADRs, test oracles and scope. Before handing off, DEV completes the applicable checklist below and reports any missing evidence honestly. PO reviews the actual diff and artifacts, not just the DEV summary. Corrections require renewed verification of affected behaviour and a new review decision. Prior evidence is retained for audit.
+Up to five streams are active under DEC-087. Isolated implementation alone never satisfies this Definition of Done; the integrated revision must. Before starting, DEV confirms the Ready state, dependencies, relevant ADRs, test oracles and scope. Before handing off, DEV completes the applicable checklist below and reports any missing evidence honestly. PO reviews the actual diff and artifacts, not just the DEV summary. Corrections require renewed verification of affected behaviour and a new review decision. Prior evidence is retained for audit.
 
 ### Evidence during implementation (DEC-077)
 

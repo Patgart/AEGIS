@@ -7,15 +7,15 @@
 | Location | `project/AGENT_COORDINATION.md` |
 | Maintainers | Product Owner (PO) and Developer (DEV) |
 | Governance owner | PO |
-| Status | WP-001–003 accepted in scope. WP-004 Changes Requested under COORD-20261225-PO-013. |
+| Status | WP-001–003 accepted in scope. WP-004 In Progress. WP-005–008 in isolated implementation under DEC-087. |
 
 ## 1. Purpose
 
-This document is the persistent communication channel between the single Product Owner and single Developer of AEGIS. It provides session continuity, actionable handoffs, decision requests, review requests and blocker tracking without requiring access to either agent's conversation history.
+This document is the persistent communication channel between the Product Owner and the Developers of AEGIS. It provides session continuity, actionable handoffs, decision requests, review requests and blocker tracking without requiring access to either agent's conversation history.
 
 The repository is the shared source of truth. This file is a coordination index and communication record, not a second backlog, decision register or test results database. Keep current information concise and link authoritative records rather than copying entire documents.
 
-There are exactly two agents: PO and DEV. The human project owner retains final authority over material scope, licensing, production dependencies and material risk acceptance. Neither agent may impersonate the other, invent approvals, claim independent review that did not occur, or assume another agent is running or has received a message merely because it was written here.
+There is one PO and up to five DEV agents in parallel streams (DEC-087). The human project owner retains final authority over material scope, licensing, production dependencies and material risk acceptance. No agent may impersonate another, invent approvals, claim independent review that did not occur, or assume another agent is running or has received a message merely because it was written here.
 
 ## 2. Authoritative documents
 
@@ -32,7 +32,8 @@ There are exactly two agents: PO and DEV. The human project owner retains final 
 | [RISK_REGISTER.md](RISK_REGISTER.md) | Risks, mitigations and residual risk decisions | PO; DEV contributes evidence |
 | `docs/adr/` | Detailed architecture proposals and approved decisions | DEV drafts; PO reviews |
 | `project/status/PRODUCT_OWNER.md` | Current PO session state | PO only |
-| `project/status/DEVELOPER.md` | Current DEV session state | DEV only |
+| `project/status/DEVELOPER.md` | Current state of the WP-004 stream | DEV of WP-004 |
+| `project/status/streams/WP-XXX.md` | Status and handoffs of each other stream, on its own branch | DEV of that stream |
 | `project/AGENT_COORDINATION.md` | Shared action queue and handoff history | PO and DEV |
 
 Status files and ADR directories may not exist during bootstrap. Create them when authorised by the repository initialisation task. Do not treat a missing record as approval. Where records conflict, follow AGENTS.md and reconcile with the authoritative owner; do not silently resolve material contradictions by editing both records.
@@ -42,7 +43,7 @@ Status files and ADR directories may not exist during bootstrap. Create them whe
 ### Product Owner
 
 - Maintain product requirements, priorities, dependencies, acceptance criteria and release gates.
-- Assign one primary Ready work package to DEV by default.
+- Assign one Ready work package, or one named part, to each DEV stream. Keep at most five streams and one integration slot holder.
 - Review technical proposals and inspect actual implementation revisions and evidence.
 - Record decisions, requested corrections, acceptance and risk escalation in their authoritative documents.
 - Identify whether human authorisation or independent expert review is needed; do not simulate either.
@@ -75,10 +76,10 @@ Human authorisation is required where AGENTS.md reserves authority, including ma
 ### 4.2 During a session
 
 - Apply AGENTS.md §5 and DEC-077. DEV can organise internal tasks and checkpoints within the assigned outcome. A formal package split or scope change requires PO agreement. Keep all approved work moving until complete or genuinely blocked.
-- Record checkpoints in the role status file. Use the queue when another role must act. Keep one current assignment per primary outcome, link amendments, and identify any provision they supersede. Group routine findings and decisions. Escalate urgent risks immediately.
+- Record checkpoints in the role status file. Use the queue when another role must act. Keep one current assignment per stream, link amendments, and identify any provision they supersede. Group routine findings and decisions. Escalate urgent risks immediately.
 - Record significant decisions in DECISION_LOG.md and technical ADRs, not just chat or a handoff.
 - Report newly identified risks in RISK_REGISTER.md or a handoff requesting PO registration. Escalate critical risks before continuing affected work.
-- Do not repeatedly poll for a response or pretend work is executing asynchronously. If approval is required, submit a durable request and stop affected work. Continue unrelated work only if already authorised and consistent with the one-primary-package rule.
+- Do not repeatedly poll for a response or pretend work is executing asynchronously. If approval is required, submit a durable request and stop affected work. Continue unrelated work only if already authorised and inside your own stream.
 - If the user directs a task that conflicts with the baseline, document the conflict and obtain the applicable authority before consequential changes.
 
 ### 4.3 End of every session
@@ -306,11 +307,60 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 |---|---|---|---|---|---|---|
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
 | COORD-20261226-PO-004 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | DEC-085. Complete WP-004 integration on the standard product build and submit activation evidence. |
+| COORD-20261226-PO-012 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | DEC-087. Isolated permission core, roles and service accounts. |
+| COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
+| COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
+| COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
+
+**Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
 
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-011 — Parallel streams opened
+
+PO → all DEV · DEC-087. WP-004 continues unchanged under PO-004 and holds the integration slot. F-107 and F-108 stay open until section 87 cases O and P pass on both platforms. Four isolated streams follow. Interface owners: identity principals and sessions WP-004, permission decisions WP-005, audit event writing and secret sealing WP-006, outbound access and connector health WP-007, metrics and job health WP-008.
+
+### COORD-20261226-PO-012 — WP-005 isolated implementation
+
+PO → DEV · WP-005 · Branch `claude/project-thread-95hxf8` (existing thread and PR #10, retargeted). Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-005.md`. IDs COORD-<date>-DEV-502 to 599. Synthetic data and disposable databases only. 
+
+- **Outcome:** the reviewed ADR-018 design working against PostgreSQL in `backend/authz/`: permission registry, seven built-in roles, custom roles, organisation and domain-group bindings, default deny, the policy service with query-level filtering, service accounts with expiring digest-only tokens, and host-only repair with the DEC-085 R15 disposition row.
+- **Schema:** draft migrations inside `backend/authz/` are authorised for disposable databases. They are a proposal. The PO reviews schema, constraints and database roles before integration.
+- **Domains:** use a test-only domain model behind the anchor interface. Do not design the WP-011 schema.
+- **Evidence:** every permission matrix row that has no UI as a test on PostgreSQL, the five DEC-085 R15 tests, contention and revocation cases, mutation controls, and the DEC-030-f latency measurement with documented hardware and load.
+- **Excluded:** product settings, URLs, revision 6 or a new contract revision, UI, real accounts' binding migration, activation.
+- **Stops:** a change to ADR-018, to identity tables or to the session model.
+
+### COORD-20261226-PO-013 — WP-006 isolated implementation
+
+PO → DEV · WP-006 · New thread branch. Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-006.md`. IDs COORD-<date>-DEV-601 to 699. Synthetic data and disposable databases only. 
+
+- **Outcome 1, audit:** `backend/audit/` implements the direction reviewed under DEC-030: restricted event store, principal format, insert guards, maintenance role, retention with pinned events, failure semantics and a narrow writing interface for WP-005 and later producers. Resolve the open points in the controls proposal §6 as recommendations with evidence. Every produced action gets a verified row assertion.
+- **Outcome 2, secrets:** submit the DEC-031 key lifecycle ADR and threat model for integration credentials and sensitive report data: bootstrap, separation from the identity key ring, rotation, loss, paired restore and redaction, with an offline model and negative cases. Hand this in first as its own decision request, then continue with outcome 1.
+- **Excluded:** encryption code before the PO approves the ADR, changes to `backend/identity/`, grants or roles on a product installation, installer producers, export API, activation.
+- **Stops:** a new cryptographic dependency or algorithm, and any change to the identity key ring.
+
+### COORD-20261226-PO-014 — WP-007 isolated implementation
+
+PO → DEV · WP-007 · New thread branch. Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-007.md`. IDs COORD-<date>-DEV-701 to 799. Synthetic data and disposable databases only. 
+
+- **Outcome 1, outbound client:** `backend/outbound/` turns the reviewed DEC-032 prototype (P1 to P9, F-067 deadline) into a typed standard-library client: allowlist, address validation, pinning, redirects, custom CA, proxy, resolver, deadlines, size limits and redacted errors. No second outbound path.
+- **Outcome 2, connectors:** propose the versioned INT-001 connector contract (validation, connection test, capabilities, discovery, collection, normalisation, health) with one synthetic connector and a reusable conformance suite.
+- **Evidence:** N-1 to N-8 and the F-067/068 regressions against local fixtures over IPv4 and IPv6, adversarial DNS and redirect cases, mutation controls. No public destination.
+- **Excluded:** Compose networks, Caddy egress, `aegisctl` settings, stored credentials (WP-006), configuration API or UI, real providers, activation. Describe the network-level enforcement needed at integration.
+- **Stops:** a new dependency, a relaxed address rule, or an operator exception for private ranges beyond DEC-032.
+
+### COORD-20261226-PO-015 — WP-008 isolated implementation
+
+PO → DEV · WP-008 · New thread branch. Common rules: AGENTS.md §5 (DEC-087). Base `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted). Draft PR into `feature/wp-004-po013-verification`. Rebase onto a later WP-004 head only when an interface used here changes or the PO asks. Status and handoffs in `project/status/streams/WP-008.md`. IDs COORD-<date>-DEV-801 to 899. Synthetic data and disposable databases only. 
+
+- **Outcome 1, worker decision:** evidence for DEC-033 with exact Celery, Kombu, client, Valkey and Beat versions on Python 3.14 and both platforms, in a disposable project under `docs/architecture/wp-008-evidence/worker/` with its own lock: licences, known vulnerabilities, interruption, redelivery, broker loss, bounded queue, memory use, and a comparison with a PostgreSQL-only runner. Deliver a recommendation and ADR draft. New production dependencies and services need PO recommendation and human approval.
+- **Outcome 2, health:** `backend/telemetry/` with Prometheus text metrics of bounded cardinality, database and storage signals, and a sanitised diagnostic bundle. Cover T-1, T-4 and T-5 with seeded canaries.
+- **Excluded:** adding Celery or Valkey to `backend/uv.lock`, the image or Compose, job routes, public endpoints, proxy or logging options in `deploy/`, durable job semantics of WP-015, activation. Describe needed deployment changes (M-7, M-10, M-11, M-12) for the slot holder.
+- **Stops:** any production dependency, new service or exposed port.
 
 ### COORD-20261226-PO-006 — PO handover
 

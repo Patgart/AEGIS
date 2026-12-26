@@ -8,7 +8,7 @@
 | Implementation | Developer (DEV) |
 | Location | `project/ROADMAP.md` |
 | Governing documents | [VISION.md](VISION.md), [REQUIREMENTS.md](REQUIREMENTS.md), [AGENTS.md](../AGENTS.md) |
-| Release model | Incremental, gate-driven; one PO and one DEV |
+| Release model | Incremental, gate-driven; one PO and up to five parallel DEV streams |
 
 ## 1. Purpose and delivery principles
 
@@ -17,7 +17,7 @@ This roadmap defines the sequence, dependencies and release gates for the approv
 AEGIS delivers enterprise-grade email and DNS security with homelab-grade deployment simplicity. The first usable product must balance DNS monitoring and email authentication analytics. Advanced features extend the same platform rather than introducing unnecessary services.
 
 - Under DEC-080 continuously integrate accepted work through reviewed main candidates. Record scope actually on main. The three verification levels do not replace the exact milestone candidate, release evidence or publication authority.
-- One primary implementation package at a time by default. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
+- Up to five parallel streams under DEC-087. Integration and acceptance follow package dependencies. PO can review and plan while DEV continues approved work. Under DEC-077 group ready work by verifiable user or operator outcome. Internal tasks do not create review gates. Track progress by remaining acceptance criteria and unresolved decisions.
 - P0: foundational or release-blocking; P1: planned capability; P2: lower sequencing priority, not permission to omit a confirmed requirement.
 - No calendar dates or effort commitments until DEV estimates approved work packages against actual capacity. Progress is measured by accepted evidence, not elapsed time or generated code.
 - All milestones are planned. Initial delivery assignments are cumulative; later stages extend earlier capabilities without removing their acceptance obligations.
@@ -43,7 +43,7 @@ flowchart LR
   A[v0.1 Foundation] --> B[v0.2 MVP] --> C[v0.3 Email] --> D[v0.4 DNS and exposure] --> E[v0.5 Intelligence] --> F[v0.6 Integrations] --> G[v0.7 Operations] --> H[v0.8 Validation] --> I[v1.0 Stable]
 ```
 
-The default sequence is deliberate for a single Developer. PO may pull forward a bounded prerequisite (e.g. OIDC for an enterprise pilot) with documented impact and without bypassing prior security gates.
+The default sequence sets integration and acceptance order. PO may start isolated work earlier under DEC-087 and may pull forward a bounded prerequisite (e.g. OIDC for an enterprise pilot) with documented impact and without bypassing prior security gates.
 
 ## 3. Milestone delivery plans
 
