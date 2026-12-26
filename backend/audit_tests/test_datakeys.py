@@ -176,14 +176,16 @@ class Amendment36Tests(unittest.TestCase):
             installation="inst",
             usage={"old1": HARD_NONCE_LIMIT - 1},  # restored count must not block the new key
         )
-        restore_ring(ring, "new1")
+        restore_ring(ring, "new1", set())
         self.assertEqual(ring.active(), "new1")
         self.assertEqual(ring.keys["old1"], "retired")
         self.assertEqual(ring.usage, {})
         self.assertIn("new1", ring.custody)
         self.assertEqual(encrypt_under(ring), "new1")
         with self.assertRaises(RefusedError):
-            restore_ring(ring, "new1")  # the new key ID must not already exist
+            restore_ring(ring, "new1", set())  # the new key ID must not already exist
+        with self.assertRaises(RefusedError):
+            restore_ring(Ring(keys={"a": "active"}, custody={"a"}), "old9", {"old9"})  # in archive
 
     def test_reset_needs_matching_confirmation_and_no_worker(self) -> None:
         from audit.datakeys import ResetState, confirmed_reset

@@ -1,0 +1,66 @@
+# WP-006 integration plan (documents only)
+
+Status: DEV proposal, stream WP-006, DEV-607. Written after PO-034 (COORD-20261226-PO-034). Nothing here is integrated or activated. This plan changes no product code, no migration that runs in a product database, no contract, no deploy file and no frontend file. The audit draft (`backend/audit/sql/0001_extend_identity_securityevent.sql`) and the key lifecycle ADR (accepted, `WP-006-key-lifecycle-adr.md`) are the inputs. Integration needs its own PO assignment.
+
+## 1. Migration order with WP-004 and WP-005
+
+- The audit draft extends `identity_securityevent`, which WP-004 creates through the identity migrations. It must therefore run after the last WP-004 identity migration that creates or alters that table, and before any WP-005 migration that writes role, binding, group, service-account or token events.
+- The draft refuses to run when `aegis_audit_maint` does not exist (F-135). The migration owner is `aegis_migrator`, which cannot create roles, so the installer creates the role first.
+- Proposed order in one installation: (1) installer creates roles `aegis_migrator`, `aegis_app`, `aegis_ops`, `aegis_bootstrap` and `aegis_audit_maint` (as today, plus the new role); (2) WP-004 identity migrations; (3) WP-006 audit migration `0001`; (4) WP-005 migrations, which may now write the WP-006 action names; (5) WP-007 and WP-008 producers and inventory checks.
+- The migration is idempotent (re-applies cleanly, proof run.sh checks this). Its grants are `SELECT, INSERT` for `aegis_app`; `UPDATE`, `DELETE` and `TRUNCATE` stay refused.
+- Ordering risk to be tested at integration: WP-004 migration tests that assume the exact action list. The action list in `identity_event_action_bounded` changes in this migration; WP-004 tests pinned to the old list must be updated by the owner of that test, not silently.
+
+## 2. Installer creates `aegis_audit_maint`
+
+- The installer (deploy/bundle/db-init, outside this stream) creates `aegis_audit_maint` with `NOLOGIN`, no table privileges, and `USAGE` on schema `aegis` granted by the migration. It is the only role with `EXECUTE` on `audit_apply_retention`.
+- The role is created before any migration runs, in the same step as the other product roles, and is idempotent on upgrade.
+- Installer change is a PO item for integration. It is not made in this stream.
+
+## 3. Audit producers that WP-005, WP-007 and WP-008 need
+
+Producer rules (from the reference model `backend/audit/`):
+- Actor text is `host` for host commands, `anonymous` for pre-authentication events, `retention` for the maintenance summary, and an account UUID for signed-in actions. The kind is derived in the database and cannot be chosen by the writer.
+- The binding table (`audit_kind_allowed`) is the authority. A producer that writes a pair not in the table is refused and must fail closed.
+
+Per stream:
+- **WP-005 (roles and service accounts):** `role-changed`, `binding-changed`, `group-membership-changed`, `service-account-changed`, `token-issued`, `token-revoked` by the account actor, written in the same transaction as the change (WriteMode same-transaction, as in `store.py`). A failed audit write rolls back the change.
+- **WP-007 (outbound network and connectors):** no action is defined yet. Proposal: outbound failures use existing `failed` outcomes under a new action only after the PO binds it in the table. Until then WP-007 writes nothing new.
+- **WP-008 (worker and health):** `identity-availability-changed` (host) and `key-rotated` (host installer only). Best-effort write mode is acceptable for availability events; `key-rotated` is same-transaction.
+- **Identity (WP-004):** existing product writers continue unchanged; the draft binds exactly their pairs (F-134).
+
+## 4. Retention runs
+
+- `audit_apply_retention(p_open_refs)` deletes rows older than 90 days except open references, and never deletes `enrolment-completed` or any `keyring-reset-completed` marker. It writes one `audit-retention-applied` summary row with counts.
+- Who runs it: the maintenance role, from a scheduled host job owned by the installer. Open references are passed by the caller from the open-work list of the product (for example an unfinished reset).
+- Test at integration: a run with a clock far in the future must keep the reset markers and the pins; the summary row must be the only new row.
+- Retention and export are not the same action. `audit-exported` is refused for the application role and is written only through the maintenance path. The export API is not built in this stream.
+
+## 5. Key custody in install, backup, restore and upgrade
+
+- **Install:** bootstrap follows D2 (pending state, verify, custody record). The data key row `data_key_state` decides which key is active; the ring file is a checked copy that never switches (ADR-036 amendment 1).
+- **Backup:** each backup manifest lists the key IDs it references (WP-009 input). A retired key is kept while any retained backup references it (D5, ADR section 4).
+- **Restore:** D8 paired restore. The dump's key IDs must be in the ring, and the ring must equal the custody record (F-137). Archived keys named in custody may be returned for decryption only. After the restore `restore_ring` clears the usage counts, retires every key, and creates a new active key that is unknown to the ring, custody and archive (PO-034). Restored usage counts are never used as the bound.
+- **Upgrade:** a migration that changes the key row or custody format is a separate installer step with its own record. No key bytes are written to the database; custody and archive stay host-side.
+- Integration evidence needed: a real `pg_dump` restore into a disposable database, with a ring and custody fixture, showing the three restore outcomes (ok with archived key, refuse on foreign ring, refuse on missing key). This proof is not in this stream yet.
+
+## 6. Return to the previous release
+
+- The audit migration is additive: it adds a column (`actor_kind`), replaces the action check with a superset, changes grants, and adds a trigger and functions. Returning to the previous release needs the previous action check to accept existing rows. Because the new action list is a superset, the old check cannot be restored while rows with the new actions exist.
+- Proposed rule: a return to the previous release keeps the audit table and its trigger (the old application still works with the trigger, which only refuses unknown pairs), and drops nothing. A downgrade that needs the old check is refused while any new-action row exists, and the operator decides.
+- The `aegis_audit_maint` role is kept on return; it has no privileges outside the retention function.
+- Test at integration: run the previous release's identity tests against the migrated database.
+
+## 7. F-109 residual
+
+- Product host-actor writers (`host` pairs) are written through `aegis_app` today, so the application role can write host-kind events. The binding table limits which actions, but it cannot tell a real host command from an application write with actor text `host`.
+- PO-023 and PO-034 keep this open for integration. No new writer role is added in this stream.
+- Options for the PO at integration (not chosen here): (a) a separate host writer role for the host commands, with its own grants; (b) accept the residual with the binding table and the integration test that the application role cannot write `key-rotated` or the other host-only actions (already in the draft and proof). Option (b) is the current state.
+
+## 8. Open items before integration
+
+- Installer creates `aegis_audit_maint` (item 2).
+- WP-004 test pinned to the old action list (item 1).
+- `pg_dump` restore proof with custody fixture (item 5).
+- Producer wiring for WP-005 and WP-008 (item 3), not built.
+- Export API, not built.
+- Decision on the F-109 residual option (item 7).

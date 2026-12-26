@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Draft for PO decision**, revision 4 (DEV, 2026-12-26, stream WP-006, DEV-601; revision 2 DEV-603; revision 3 PO-020; revision 4 applies the four amendments of DEC-092, approved in direction as ADR-036 at `48c7143`). Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
+| Status | **Accepted** (PO-034, COORD-20261226-PO-034 on claude/project-thread-2lzips, c6134ec): F-136, F-137 and F-112 closed, ADR-036. History: revision 4 applied the four DEC-092 amendments (approved in direction at `48c7143`); revision 5 (DEV-607, `5d04402`) holds the PO-025 corrections. Nothing is integrated or activated. Number to be allocated by the PO. No code, key material, dependency or cryptographic primitive is added by this document. |
 | Decision reference | DEC-031 (Encryption key bootstrap, rotation and recovery; WP-006; PO) |
 | Assignment | COORD-20261226-PO-013, outcome 2 (decision request first, then outcome 1) |
 | Base | `fbcc174998f7483de585bdc6bc2d4d4eab32d67ccf74e78541fc088fce99e4f7` (WP-004 candidate, not accepted) |
@@ -108,7 +108,7 @@ Approved in direction by the PO as ADR-036 with these four amendments. They supe
 3. **Restore with retired keys (D8).** A dump whose key is only in the retired archive is restorable: the restore first returns the needed archived keys to the ring for decryption only, each checked against the custody record. It then compares the ID sets and creates a new active key. Retired keys are kept for this case (D6).
 4. **Named writers of key events (D6, D7).** `key-rotated` and `data-key-reset` are written by the installer's host role only. The application role may not write them (binding in the draft migration).
 
-Model additions in revision 4 (`backend/audit/datakeys.py`, 35 tests): the switch with a late writer, restore from the retired archive, and an interrupted reset that stays pending until the confirmed command is repeated. Restored usage counts are modelled as well (`restore_ring`: counts cleared, all keys retired, new active key recorded in custody). The ring check refuses a key the custody record does not list (F-137). Revision 5 records these corrections; ADR-036 is Accepted when the PO accepts them (PO-025).
+Model additions in revision 4 (`backend/audit/datakeys.py`, 35 tests): the switch with a late writer, restore from the retired archive, and an interrupted reset that stays pending until the confirmed command is repeated. Restored usage counts are modelled as well (`restore_ring`: counts cleared, all keys retired, new active key recorded in custody). The ring check refuses a key the custody record does not list (F-137). Revision 5 records these corrections; ADR-036 is Accepted (PO-034).
 
 ## 5. Open questions for the PO
 

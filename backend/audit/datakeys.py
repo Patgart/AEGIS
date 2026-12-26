@@ -191,13 +191,14 @@ def restore_plan(
     return returned, ok
 
 
-def restore_ring(ring: Ring, new_key: str) -> None:
+def restore_ring(ring: Ring, new_key: str, archive_ids: set[str]) -> None:
     """After a restore the restored usage counts are unknown and never used as the bound.
 
     Every key becomes retired, the counts are cleared, and a new active key with a zero count is
-    created and recorded in custody before the first write.
+    created and recorded in custody before the first write. The new key ID must be unknown to the
+    ring, the custody record and the retired archive (PO-034).
     """
-    if new_key in ring.keys:
+    if new_key in ring.keys or new_key in ring.custody or new_key in archive_ids:
         raise RefusedError("restore needs a new key ID")
     ring.usage.clear()
     for key_id in ring.keys:
