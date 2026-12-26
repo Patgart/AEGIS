@@ -470,3 +470,191 @@ def _audit() -> AuditTable:
 
 def _net(text: str) -> IPNetwork:
     return network(text)
+
+
+MANAGE = "outbound.destinations.manage"
+AUTHORITY = "outbound.organisation.authority"
+CREDS = "connector.credentials.manage"
+
+
+def _actor_admin(clean: Cluster, rights: set[str]) -> tuple[Admin, psycopg.Connection]:
+    conn = clean.app()
+    perms = Permissions({("who", right) for right in rights})
+    return Admin(conn, perms, SecondFactor(), AuditTable(), aegis_networks=[]), conn
+
+
+def _internal_destination(clean: Cluster) -> int:
+    """Created by an actor with every right, so the setup itself is authorised."""
+    admin, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        return admin.add_destination(
+            "who",
+            "intranet.example.test",
+            443,
+            scope="organisation",
+            cidrs=["10.1.0.0/16"],
+            proof="fresh-totp-123",
+        )
+    finally:
+        conn.close()
+
+
+def test_add_needs_manage_and_organisation_authority(clean: Cluster) -> None:
+    """An actor with exactly one right missing is refused for each authorising add."""
+    for rights in ({MANAGE}, {AUTHORITY}):
+        admin, conn = _actor_admin(clean, rights)
+        try:
+            with pytest.raises(AdminError) as err:
+                admin.add_destination(
+                    "who",
+                    "intranet.example.test",
+                    443,
+                    scope="organisation",
+                    cidrs=["10.1.0.0/16"],
+                    proof="fresh-totp-123",
+                )
+            assert err.value.code == "not-permitted"
+        finally:
+            conn.close()
+
+
+def test_change_of_organisation_cidrs_needs_authority(clean: Cluster) -> None:
+    """F-140: a change of cidrs without a scope argument is still an authority change."""
+    dest_id = _internal_destination(clean)
+    admin, conn = _actor_admin(clean, {MANAGE})
+    try:
+        with pytest.raises(AdminError) as err:
+            admin.change_destination("who", dest_id, expected_version=1, cidrs=["10.0.0.0/8"])
+        assert err.value.code == "not-permitted"
+    finally:
+        conn.close()
+    with clean.superuser() as db:
+        row = db.execute(
+            "SELECT authorised_cidrs::text[], version FROM outbound_destination WHERE id = %s",
+            (dest_id,),
+        ).fetchone()
+    assert row == (["10.1.0.0/16"], 1)
+
+
+def test_change_of_organisation_cidrs_needs_second_factor(clean: Cluster) -> None:
+    dest_id = _internal_destination(clean)
+    admin, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        with pytest.raises(AdminError) as err:
+            admin.change_destination("who", dest_id, expected_version=1, cidrs=["10.2.0.0/16"])
+        assert err.value.code == "internal-needs-second-factor"
+    finally:
+        conn.close()
+
+
+def test_disable_needs_neither_authority_nor_factor(clean: Cluster) -> None:
+    dest_id = _internal_destination(clean)
+    admin, conn = _actor_admin(clean, {MANAGE})
+    try:
+        assert admin.change_destination("who", dest_id, expected_version=1, enabled=False) == 2
+    finally:
+        conn.close()
+
+
+def test_enable_of_a_removed_internal_destination_needs_authority_and_factor(
+    clean: Cluster,
+) -> None:
+    """F-152: re-enabling switches the internal range back on, so it is checked like an add."""
+    dest_id = _internal_destination(clean)
+    full, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        full.change_destination("who", dest_id, expected_version=1, enabled=False)
+    finally:
+        conn.close()
+    manage_only, conn = _actor_admin(clean, {MANAGE})
+    try:
+        with pytest.raises(AdminError) as err:
+            manage_only.change_destination("who", dest_id, expected_version=2, enabled=True)
+        assert err.value.code == "not-permitted"
+    finally:
+        conn.close()
+    no_factor, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        with pytest.raises(AdminError) as err:
+            no_factor.change_destination("who", dest_id, expected_version=2, enabled=True)
+        assert err.value.code == "internal-needs-second-factor"
+    finally:
+        conn.close()
+    with clean.superuser() as db:
+        assert db.execute(
+            "SELECT enabled FROM outbound_destination WHERE id = %s", (dest_id,)
+        ).fetchone() == (False,)
+    full, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        full.change_destination(
+            "who", dest_id, expected_version=2, enabled=True, proof="fresh-totp-123"
+        )
+        assert full.destination(dest_id).enabled is True
+    finally:
+        conn.close()
+
+
+def test_a_second_port_on_a_host_with_internal_ranges_needs_the_checks(clean: Cluster) -> None:
+    """F-153: the policy authorises a host's ranges on every enabled port."""
+    _internal_destination(clean)
+    manage_only, conn = _actor_admin(clean, {MANAGE})
+    try:
+        with pytest.raises(AdminError) as err:
+            manage_only.add_destination("who", "intranet.example.test", 22, scope="organisation")
+        assert err.value.code == "not-permitted"
+    finally:
+        conn.close()
+    full, conn = _actor_admin(clean, {MANAGE, AUTHORITY})
+    try:
+        with pytest.raises(AdminError) as err:
+            full.add_destination("who", "intranet.example.test", 22, scope="system")
+        assert err.value.code == "internal-needs-organisation-scope"
+        with pytest.raises(AdminError) as factor:
+            full.add_destination("who", "intranet.example.test", 22, scope="organisation")
+        assert factor.value.code == "internal-needs-second-factor"
+        full.add_destination(
+            "who",
+            "intranet.example.test",
+            22,
+            scope="organisation",
+            proof="fresh-totp-123",
+        )
+    finally:
+        conn.close()
+
+
+def test_host_literal_and_trailing_newline_are_refused(admin_env: Env) -> None:
+    """F-154: an IP literal is not a host name; a newline is not part of a host name."""
+    admin, _, _, _ = admin_env
+    for host in ("127.0.0.1", "svc.example.test\n"):
+        with pytest.raises(AdminError) as err:
+            admin.add_destination("ops", host, 443)
+        assert err.value.code == "invalid-destination", host
+
+
+def test_a_refused_duplicate_is_audited_with_its_closed_code(
+    admin_env: Env, clean: Cluster
+) -> None:
+    admin, _, _, _ = admin_env
+    admin.add_destination("ops", "svc.example.test", 443)
+    with pytest.raises(AdminError) as clash:
+        admin.add_destination("ops", "svc.example.test", 443)
+    assert clash.value.code == "already-exists"
+    with clean.superuser() as db:
+        assert db.execute(
+            "SELECT detail->>'code' FROM outbound_audit_event"
+            " WHERE event = 'destination-refused' ORDER BY id DESC LIMIT 1"
+        ).fetchone() == ("already-exists",)
+
+
+def test_a_revoked_binding_frees_its_reference_for_a_new_binding(admin_env: Env) -> None:
+    admin, _, _, _ = admin_env
+    dest_id = admin.add_destination("ops", "svc.example.test", 443)
+    first = admin.bind_credential(
+        "ops", "feed-a", "api-token", dest_id, "Authorization", "cred:feed-a/api-token"
+    )
+    admin.revoke_binding("ops", first)
+    admin.bind_credential(
+        "ops", "feed-a", "api-token", dest_id, "Authorization", "cred:feed-a/api-token"
+    )
+    assert admin.may_attach("feed-a", "svc.example.test", 443, "cred:feed-a/api-token")

@@ -46,15 +46,20 @@ CREATE TABLE outbound_credential_binding (
     purpose text NOT NULL CHECK (purpose ~ '^[a-z0-9-]{1,32}$'),
     destination_id bigint NOT NULL REFERENCES outbound_destination (id),
     header_name text NOT NULL CHECK (header_name IN ('Authorization', 'X-Api-Key')),
-    reference text NOT NULL UNIQUE CHECK (
+    reference text NOT NULL CHECK (
         reference ~ '^cred:[a-z0-9-]{1,64}/[a-z0-9-]{1,32}$'
         AND starts_with(reference, 'cred:' || connector_id || '/')
     ),
     revoked boolean NOT NULL DEFAULT false,
     created_by text NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (connector_id, purpose, destination_id)
+    created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- A revoked binding frees its reference and its slot, so a new binding can replace it (F-154).
+CREATE UNIQUE INDEX outbound_credential_binding_live_reference
+    ON outbound_credential_binding (reference) WHERE NOT revoked;
+CREATE UNIQUE INDEX outbound_credential_binding_live_slot
+    ON outbound_credential_binding (connector_id, purpose, destination_id) WHERE NOT revoked;
 
 CREATE TABLE outbound_audit_event (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

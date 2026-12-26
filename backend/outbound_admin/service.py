@@ -96,6 +96,14 @@ class PolicySnapshot:
     authorised: dict[str, tuple[IPNetwork, ...]]
 
 
+def _is_ip_literal(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return True
+
+
 def _one(row: tuple[int, ...] | None) -> int:
     if row is None:
         raise RuntimeError("insert returned no row")
@@ -124,22 +132,30 @@ class Admin:
             with self.conn.transaction():
                 return fn()
         except _RefusalError as refused:
-            with self.conn.transaction():  # the refusal record survives the rollback
-                self.audit.write(
-                    self.conn,
-                    actor,
-                    "credential-refused" if refused.credential else "destination-refused",
-                    {"code": refused.code, **refused.detail},
-                )
+            self._audit_refusal(actor, refused.code, refused.credential, refused.detail)
             raise AdminError(refused.code) from None
         except errors.UniqueViolation as clash:
-            if clash.diag.table_name == "outbound_credential_binding":
-                raise AdminError("already-bound") from None
-            raise AdminError("already-exists") from None
+            binding = clash.diag.table_name == "outbound_credential_binding"
+            code: Code = "already-bound" if binding else "already-exists"
+            self._audit_refusal(actor, code, binding, {})
+            raise AdminError(code) from None
         except errors.InsufficientPrivilege:
+            self._audit_refusal(actor, "not-permitted", False, {})
             raise AdminError("not-permitted") from None
         except errors.CheckViolation:
+            self._audit_refusal(actor, "database-refused", False, {})
             raise AdminError("database-refused") from None
+
+    def _audit_refusal(
+        self, actor: str, code: Code, credential: bool, detail: dict[str, object]
+    ) -> None:
+        with self.conn.transaction():  # the refusal record survives the rollback
+            self.audit.write(
+                self.conn,
+                actor,
+                "credential-refused" if credential else "destination-refused",
+                {"code": code, **detail},
+            )
 
     def _permit(self, actor: str, permission: str) -> None:
         if not self.permissions.allowed(actor, permission):
@@ -176,10 +192,22 @@ class Admin:
                 raise _RefusalError(
                     "internal-needs-organisation-scope", {"host": host, "port": port}
                 )
+            if not self.permissions.allowed(actor, ORGANISATION_AUTHORITY):
+                raise _RefusalError("not-permitted", {"permission": ORGANISATION_AUTHORITY})
             if not self.second_factor.verify(actor, proof):
                 raise _RefusalError("internal-needs-second-factor", {"host": host, "port": port})
             networks.append(net)
         return networks
+
+    def _enabled_ranges(self, host: str, exclude_id: int) -> list[str]:
+        """The internal ranges of the host's other enabled ports. The policy snapshot authorises
+        a host's ranges on every enabled port, so these ranges reach any new port too."""
+        rows = self.conn.execute(
+            "SELECT authorised_cidrs::text[] FROM outbound_destination"
+            " WHERE host = %s AND enabled AND id <> %s",
+            (host, exclude_id),
+        ).fetchall()
+        return [text for row in rows for text in row[0]]
 
     def _load(self, destination_id: int, *, lock: bool) -> Destination:
         select = (
@@ -209,9 +237,10 @@ class Admin:
 
         def run() -> int:
             self._permit(actor, MANAGE_DESTINATIONS)
-            if not HOST_RE.match(host) or not 0 < port < 65536:
+            if not HOST_RE.fullmatch(host) or _is_ip_literal(host) or not 0 < port < 65536:
                 raise _RefusalError("invalid-destination", {"host": host, "port": port})
             self._organisation_scope(actor, scope)
+            self._check_cidrs(actor, host, port, self._enabled_ranges(host, 0), scope, proof)
             networks = self._check_cidrs(actor, host, port, cidrs, scope, proof)
             row = self.conn.execute(
                 "INSERT INTO outbound_destination (host, port, scope, authorised_cidrs, updated_by)"
@@ -250,22 +279,27 @@ class Admin:
             if current.version != expected_version:
                 raise _RefusalError("stale-version", {"destination_id": destination_id})
             old_networks = [ipaddress.ip_network(c) for c in current.cidrs]
-            if scope is not None:
-                self._organisation_scope(actor, scope)
-            if cidrs is None and scope is None:
-                # A disable or an enable changes no authorisation, so it needs no second factor.
-                networks = old_networks
-            else:
+            new_scope = scope if scope is not None else current.scope
+            reenable = enabled is True and not current.enabled
+            authorise = cidrs is not None or scope is not None or reenable
+            if authorise:
+                self._organisation_scope(actor, new_scope)
                 new_cidrs = list(cidrs) if cidrs is not None else list(current.cidrs)
                 networks = self._check_cidrs(
+                    actor, current.host, current.port, new_cidrs, new_scope, proof
+                )
+                # The host's other enabled ports inherit these ranges too (F-153).
+                self._check_cidrs(
                     actor,
                     current.host,
                     current.port,
-                    new_cidrs,
-                    scope if scope is not None else current.scope,
+                    self._enabled_ranges(current.host, destination_id),
+                    new_scope,
                     proof,
                 )
-            new_scope = scope if scope is not None else current.scope
+            else:
+                # A disable changes no authorisation, so it needs neither authority nor a factor.
+                networks = old_networks
             new_enabled = current.enabled if enabled is None else enabled
             self.conn.execute(
                 "UPDATE outbound_destination SET authorised_cidrs = %s::cidr[], enabled = %s,"
@@ -362,7 +396,7 @@ class Admin:
     ) -> int:
         def run() -> int:
             self._permit(actor, MANAGE_CREDENTIALS)
-            if not CONNECTOR_RE.match(connector_id) or not PURPOSE_RE.match(purpose):
+            if not CONNECTOR_RE.fullmatch(connector_id) or not PURPOSE_RE.fullmatch(purpose):
                 raise _RefusalError(
                     "invalid-reference",
                     {"connector_id": connector_id, "reference": reference},
@@ -370,7 +404,7 @@ class Admin:
                 )
             if header_name not in ALLOWED_HEADERS:
                 raise _RefusalError("header-not-allowed", {"reference": reference}, credential=True)
-            if not REFERENCE_RE.match(reference) or not reference.startswith(
+            if not REFERENCE_RE.fullmatch(reference) or not reference.startswith(
                 f"cred:{connector_id}/"
             ):
                 # A reference names one connector only (F-143).
@@ -472,7 +506,7 @@ class Admin:
 
     def record_health(self, connector_id: str, status: str, reason: str, now: datetime) -> Health:
         """Keeps the last success. A success clears the reason; a failure keeps the success time."""
-        if not CONNECTOR_RE.match(connector_id):
+        if not CONNECTOR_RE.fullmatch(connector_id):
             raise AdminError("invalid-connector")
         if status not in STATUSES:
             raise AdminError("invalid-status")
