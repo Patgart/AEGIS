@@ -60,3 +60,20 @@ Raw values: [logs/results.json](logs/results.json). Each scenario ran once excep
 - Throughput samples are 500 jobs. They are not a capacity or latency claim.
 - The PostgreSQL runner was not tested with a database outage (the `pgredelivery` scenario runs against a healthy database).
 - Windows and WSL runs are not in this directory yet.
+
+## 5. PO-019 additions (F-126): Beat and PostgreSQL runner gaps
+
+Raw: [logs/po019.json](logs/po019.json), scenario script [po019.py](po019.py), runner [pg_runner.py](pg_runner.py) (renewal and fencing switches, reconnect loop). Linux amd64 only here; the CI job `wp008-telemetry` runs the telemetry tests on amd64 and arm64, the evidence does not yet run on arm64.
+
+| Scenario | Result | Meaning |
+|---|---|---|
+| Celery Beat, 2 s schedule, one scheduler | 7 runs in 15 s; 0 while no scheduler runs for 10 s | Beat does not backfill missed ticks |
+| Two Beat schedulers at once (no leader election) | 14 runs in 15 s | Duplicate enqueue. One scheduler must be enforced outside Beat |
+| PostgreSQL runner, lease 2 s, job 6 s, two runners, no renewal, no fencing | 2 attempts, 2 committed completions | Duplicate execution and duplicate commit |
+| Same, fencing only | 5 attempts, 0 committed completions | Livelock: each claim expires before the job ends, so nothing commits |
+| Same, renewal and fencing | 1 attempt, 1 committed completion | The required combination |
+| Two competing runners, 300 short jobs, renewal and fencing | 300 completions, each committed once, max 1 attempt | Exactly-once commit with competing workers |
+| Enforced queue limit in the enqueue transaction (advisory lock, count, insert) | 1,000 accepted, 2,000 refused of 3,000 | The bound holds inside PostgreSQL |
+| PostgreSQL stopped during an enqueue, then started | Enqueue refused in under 0.1 s; all rows done after restart | The first runner version exited on connection loss and did not recover. The reconnect loop fixed it |
+
+Not done: Beat scheduling for the PostgreSQL runner (no scheduler built; a single-leader lock with a schedule table would be needed and is not measured), the runner under a database outage with a job in flight, and the same matrix on arm64.
