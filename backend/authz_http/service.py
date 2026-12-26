@@ -503,8 +503,8 @@ def _audit_refusal(
     conn: Any, audit: AuditSink, operation: str, req: Request, resp: Response
 ) -> Response:
     """access-refused (DEC-096): a refused read or a refusal before a change reaches the store."""
-    if req.caller.user_id is None and req.caller.bearer is None:
-        return resp
+    if req.caller.user_id is None and (req.caller.bearer is None or resp.status == 401):
+        return resp  # anonymous, or a bearer that names no known token (F-175)
     actor = str(req.caller.user_id) if req.caller.user_id else "bearer"
     code = (resp.body or {}).get("code", "refused")
     with conn.transaction(), conn.cursor() as cur:

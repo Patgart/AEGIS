@@ -605,7 +605,7 @@ def test_group_creation_is_audited_under_its_own_action(conn: Any, app: Any) -> 
     )
     done = conn.execute(
         "SELECT count(*) FROM authz.audit_draft"
-        " WHERE action = 'domain-group-created' AND outcome = 'done'"
+        " WHERE action = 'domain-group-created' AND outcome = 'success'"
     ).fetchone()[0]
     refused = conn.execute(
         "SELECT count(*) FROM authz.audit_draft"
@@ -613,3 +613,45 @@ def test_group_creation_is_audited_under_its_own_action(conn: Any, app: Any) -> 
         " AND detail = 'duplicate-group-name'"
     ).fetchone()[0]
     assert (done, refused) == (1, 1)
+
+
+def test_an_unknown_bearer_writes_no_audit_row(conn: Any, app: Any) -> None:
+    """F-175: a bearer that names no known token is as anonymous as no bearer: 401, no row."""
+    before = conn.execute("SELECT count(*) FROM authz.audit_draft").fetchone()[0]
+    for value in ("aegis_sa_nothing-here", "aegis_sa_" + "x" * 500, "\u00e9"):
+        resp = handle(
+            app,
+            "createCustomRole",
+            Request(Caller(bearer=value), {"name": "x", "permissions": ["reports.view"]}),
+        )
+        assert resp.status == 401
+    assert conn.execute("SELECT count(*) FROM authz.audit_draft").fetchone()[0] == before
+
+
+def test_a_known_service_account_refused_is_audited(conn: Any, app: Any) -> None:
+    """F-175: the refusal of a real service-account token is kept in the audit trail."""
+    admin = _admin(conn)
+    sa = store.create_service_account(
+        app, editor=admin, name="kept", expires_at=datetime.now(UTC) + timedelta(days=300)
+    )
+    token = store.issue_token(
+        app, editor=admin, service_account=sa, expires_at=datetime.now(UTC) + timedelta(days=30)
+    )
+    before = conn.execute(
+        "SELECT count(*) FROM authz.audit_draft WHERE action = 'access-refused'"
+    ).fetchone()[0]
+    resp = handle(
+        app,
+        "createCustomRole",
+        Request(Caller(bearer=token), {"name": "x", "permissions": ["reports.view"]}),
+    )
+    assert resp.status == 403
+    after = conn.execute(
+        "SELECT count(*) FROM authz.audit_draft WHERE action = 'access-refused'"
+    ).fetchone()[0]
+    assert after == before + 1
+    assert token not in str(
+        conn.execute(
+            "SELECT detail, subject FROM authz.audit_draft WHERE action = 'access-refused'"
+        ).fetchall()
+    )

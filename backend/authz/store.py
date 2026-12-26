@@ -1066,7 +1066,7 @@ def record_disposition(
         )
         audit.write(
             cur,
-            action="authz.r15.disposition-recorded",
+            action="repair-disposition-recorded",
             actor="host-migration",
             subject=str(seq),
             detail=ev.condition,

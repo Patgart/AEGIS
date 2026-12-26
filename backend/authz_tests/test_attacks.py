@@ -14,7 +14,7 @@ from authz import registry, store
 from authz_tests.conftest import bind_admin, grant, in_future, new_group, new_user
 
 
-def _audit_details(conn: Any, action: Any, outcome: Any = "done") -> list[Any]:
+def _audit_details(conn: Any, action: Any, outcome: Any = "success") -> list[Any]:
     return [
         r[0]
         for r in conn.execute(

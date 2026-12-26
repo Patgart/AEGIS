@@ -19,7 +19,7 @@ class AuditSink(Protocol):
         actor: str,
         subject: str,
         detail: str,
-        outcome: str = "done",
+        outcome: str = "success",
     ) -> None: ...
 
 
@@ -34,7 +34,7 @@ class DraftAuditSink:
         actor: str,
         subject: str,
         detail: str,
-        outcome: str = "done",
+        outcome: str = "success",
     ) -> None:
         cur.execute(
             "INSERT INTO authz.audit_draft (action, actor, subject, detail, outcome)"
