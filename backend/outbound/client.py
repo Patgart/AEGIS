@@ -144,8 +144,41 @@ class _Watchdog:
         self._timer.cancel()
 
 
-def _resolve(resolver: Resolver, host: str, port: int, deadline: Deadline, where: str) -> list[str]:
+class ResolverSlots:
+    """A bounded pool of lookup threads, shared across fetches (process-wide by default).
+
+    A stalled ``getaddrinfo`` cannot be cancelled, so its thread holds a slot until the resolver
+    returns, even after the deadline has abandoned it. When every slot is taken, a new lookup is
+    refused at once with ``unavailable:resolution`` and the resolver is not called.
+    """
+
+    def __init__(self, size: int) -> None:
+        if size < 1:
+            raise ValueError("a resolver pool needs at least one slot")
+        self.size = size
+        self._free = threading.BoundedSemaphore(size)
+
+    def take(self) -> bool:
+        return self._free.acquire(blocking=False)
+
+    def give_back(self) -> None:
+        self._free.release()
+
+
+DEFAULT_RESOLVER_SLOTS: Final = ResolverSlots(4)
+
+
+def _resolve(
+    resolver: Resolver,
+    host: str,
+    port: int,
+    deadline: Deadline,
+    where: str,
+    slots: ResolverSlots,
+) -> list[str]:
     """Run the resolver under the deadline; a stalled lookup is abandoned, not awaited."""
+    if not slots.take():  # every lookup thread is busy: refuse without calling the resolver
+        raise OutboundError("unavailable:resolution", where)
     outcome: list[object] = []
 
     def run() -> None:
@@ -153,9 +186,15 @@ def _resolve(resolver: Resolver, host: str, port: int, deadline: Deadline, where
             outcome.append(resolver(host, port))
         except BaseException as exc:  # handed back to the caller's thread
             outcome.append(exc)
+        finally:
+            slots.give_back()
 
     worker = threading.Thread(target=run, daemon=True)
-    worker.start()
+    try:
+        worker.start()
+    except RuntimeError:
+        slots.give_back()
+        raise OutboundError("unavailable:resolution", where) from None
     worker.join(deadline.left(where))
     if not outcome:
         raise OutboundError("unavailable:deadline", where)
@@ -199,6 +238,7 @@ def check_destination(
     resolver: Resolver,
     trace: Trace,
     deadline: Deadline,
+    slots: ResolverSlots = DEFAULT_RESOLVER_SLOTS,
 ) -> tuple[str, int, IPAddress, str]:
     """P1-P4 for one hop: returns host, port, the single pinned address and the target."""
     if not url.isascii():  # F-114: non-ASCII input never reaches an error or a request line
@@ -215,7 +255,7 @@ def check_destination(
     if port not in policy.allow.get(host, frozenset()):
         raise OutboundError("not-allowlisted", where)
     trace.resolutions.append(host)
-    answers = _resolve(resolver, host, port, deadline, where)
+    answers = _resolve(resolver, host, port, deadline, where, slots)
     if not answers:
         raise OutboundError("unavailable:resolution", where)
     addresses = _parse_answers(answers)
@@ -341,8 +381,14 @@ def _exchange(
             if not chunk:
                 break
             body += chunk
-        if resp.length and len(body) <= policy.max_body:  # F-115: closed before the declared length
-            raise OutboundError("unavailable:protocol", where)
+        if len(body) <= policy.max_body:
+            if resp.length:  # F-115: closed before the declared length
+                raise OutboundError("unavailable:protocol", where)
+            # F-131: no declared length and no chunking means the body ends at a close, which
+            # cannot be told from a truncated body here. Refused (204, 304, 1xx have no body).
+            no_body = resp.status in (204, 304) or resp.status < 200
+            if resp.length is None and not resp.chunked and not no_body:
+                raise OutboundError("unavailable:protocol", where)
         return resp.status, resp.getheader("Location"), body
     except ssl.SSLCertVerificationError:
         raise OutboundError("tls-verification-failed", where) from None
@@ -374,13 +420,16 @@ def fetch(
     resolver: Resolver = system_resolver,
     trace: Trace | None = None,
     clock: Clock = time.monotonic,
+    slots: ResolverSlots = DEFAULT_RESOLVER_SLOTS,
 ) -> Response:
     """GET an allowlisted HTTPS URL under the policy. Raises ``OutboundError`` on refusal."""
     trace = trace if trace is not None else Trace()
     deadline = Deadline(policy.deadline, clock)
     ctx = _context(policy)
     for _hop in range(policy.max_redirects + 1):
-        host, port, address, target = check_destination(policy, url, resolver, trace, deadline)
+        host, port, address, target = check_destination(
+            policy, url, resolver, trace, deadline, slots
+        )
         where = redacted(host, port)
         status, location, body = _exchange(
             policy, ctx, host, port, address, target, trace, deadline
@@ -400,12 +449,16 @@ def fetch(
 
 
 def bytes_fetcher(
-    policy: Policy, *, resolver: Resolver = system_resolver, clock: Clock = time.monotonic
+    policy: Policy,
+    *,
+    resolver: Resolver = system_resolver,
+    clock: Clock = time.monotonic,
+    slots: ResolverSlots = DEFAULT_RESOLVER_SLOTS,
 ) -> Callable[[str], bytes]:
     """Adapts ``fetch`` to the connector ``Fetcher`` shape: the body of a 200 response."""
 
     def get(url: str) -> bytes:
-        response = fetch(policy, url, resolver=resolver, clock=clock)
+        response = fetch(policy, url, resolver=resolver, clock=clock, slots=slots)
         if response.status != 200:
             raise OutboundError("unavailable:protocol", response.destination)
         return response.body

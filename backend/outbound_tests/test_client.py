@@ -3,13 +3,14 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from outbound.client import OutboundError, Trace, fetch
+from outbound.client import OutboundError, ResolverSlots, Trace, fetch
 from outbound.policy import IPNetwork, Policy, Proxy, allow, forbidden, network, parse_address
 from outbound_tests.fixtures import CANARY, FIXTURE_IP, Fixtures, closed_port
 
@@ -577,3 +578,55 @@ def test_f117_ipv6_forbidden_answer_is_refused(fx: Fixtures, ipv6_server: int) -
         lambda: fetch(pol, url(ipv6_server), resolver=fixed({"svc.test": ["::1"]}), trace=trace),
     )
     assert trace.dialled == []
+
+
+# ---- F-131: a body without a declared length is refused --------------------------------
+
+
+def test_f131_body_read_until_close_is_refused(fx: Fixtures) -> None:
+    refused(
+        "unavailable:protocol",
+        lambda: fetch(
+            policy(fx), url(fx.port, "/nolength"), resolver=fixed({"svc.test": [FIXTURE_IP]})
+        ),
+    )
+
+
+# ---- bounded resolver pool: stalled lookups hold their slots -----------------------------
+
+
+def test_pool_stalled_lookups_exhaust_slots_and_later_lookups_are_refused(fx: Fixtures) -> None:
+    gate = threading.Event()
+    calls: list[str] = []
+
+    def stalled(host: str, port: int) -> list[str]:
+        calls.append(host)
+        gate.wait(10)
+        return [FIXTURE_IP]
+
+    slots = ResolverSlots(2)
+    pol = policy(fx, deadline=0.3)
+    for _ in range(2):  # each lookup outlives its deadline and keeps its slot
+        refused(
+            "unavailable:deadline", lambda: fetch(pol, url(fx.port), resolver=stalled, slots=slots)
+        )
+    started = time.monotonic()
+    refused(
+        "unavailable:resolution", lambda: fetch(pol, url(fx.port), resolver=stalled, slots=slots)
+    )
+    assert time.monotonic() - started < 0.2  # refused at once
+    assert len(calls) == 2  # the third resolver call never happened
+
+    gate.set()  # the stalled lookups return and give their slots back
+    time.sleep(0.3)
+    assert (
+        fetch(
+            policy(fx), url(fx.port), resolver=fixed({"svc.test": [FIXTURE_IP]}), slots=slots
+        ).status
+        == 200
+    )
+
+
+def test_pool_needs_at_least_one_slot() -> None:
+    with pytest.raises(ValueError):
+        ResolverSlots(0)

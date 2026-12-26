@@ -70,11 +70,11 @@ def test_mutant_redirect_target_unchecked_is_caught(
     real = client.check_destination
     hops: list[int] = []
 
-    def first_hop_only(pol, target_url, res, trace, deadline):  # type: ignore[no-untyped-def]
+    def first_hop_only(pol, target_url, res, trace, deadline, *rest):  # type: ignore[no-untyped-def]
         hops.append(1)
         if len(hops) > 1:  # the mutant trusts the first hop for every later hop
             return "svc.test", fx.port, parse_address(FIXTURE_IP), "/ok"
-        return real(pol, target_url, res, trace, deadline)
+        return real(pol, target_url, res, trace, deadline, *rest)
 
     monkeypatch.setattr(client, "check_destination", first_hop_only)
     assert fetch(policy(fx), redirect, resolver=resolver).status == 200  # not refused
@@ -93,7 +93,7 @@ def test_mutant_unbounded_resolution_is_caught(
     assert protected.value.rule == "unavailable:deadline"
     assert time.monotonic() - started < 1.2
 
-    def unbounded(resolver, host, port, deadline, where):  # type: ignore[no-untyped-def]
+    def unbounded(resolver, host, port, deadline, where, slots):  # type: ignore[no-untyped-def]
         return resolver(host, port)
 
     monkeypatch.setattr(client, "_resolve", unbounded)

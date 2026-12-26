@@ -3,7 +3,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposal, revised after PO-017 (F-117). Stays a proposal until the F-117 correction is reviewed. Not integrated, not activated.** |
+| Status | **INT-001 0.1 approved for isolated connectors (PO-020, DEC-091). Not integrated into the product, not activated.** |
 | Stream | WP-007, isolated implementation on `claude/project-thread-vubuqz` from `fbcc174` (WP-004 candidate, not accepted) |
 | Code | `backend/outbound/contract.py`, `backend/outbound/conformance.py`, `backend/outbound/synthetic.py`, `backend/outbound/client.py` (client) |
 | Requirements | INT-001 (connector contract), NFR-017 (versioned contracts), NFR-019 (unavailable status with time of last success), SEC-005 (egress and SSRF controls), ADM-022 (destination allowlist) |
@@ -77,7 +77,7 @@ reason (C4) or in health (C8), and a cursor chain that never ends (C6). Another 
 
 ## 4a. Trust, environment and address rules (F-116, F-117)
 
-- **Explicit CA bundle required.** `Policy.ca_file` must be set. The system and environment
+- **Explicit CA bundle required (confirmed, DEC-091).** `Policy.ca_file` must be set. The system and environment
   trust stores are not used (`SSL_CERT_FILE` has no effect). This narrows DEC-032 P6, which
   said "system default otherwise". **PO confirmation needed.**
 - **No environment influence on TLS.** `SSLKEYLOGFILE` is ignored, and `http.client` receives the
@@ -106,5 +106,5 @@ reason (C4) or in health (C8), and a cursor chain that never ends (C6). Another 
 
 1. Approve or amend INT-001 `0.1` as the proposal shape (sections 1-3).
 2. Confirm that the host, not the connector, builds the fetcher and holds all secrets (WP-006).
-3. Confirm the bounded resolver pool is a required condition before any real connector is integrated.
+3. Bounded resolver pool is implemented (section 5); confirm its size before a real connector.
 4. Confirm the narrowing of P6: an explicit CA bundle is required, with no system default (section 4a).

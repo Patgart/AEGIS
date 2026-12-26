@@ -176,6 +176,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, b"x" * (2 << 20))
         elif path == "/silent":
             time.sleep(3)  # never answers within the read timeout
+        elif path == "/nolength":
+            # No Content-Length and no chunking: the body ends at the close (F-131).
+            self.send_response(200)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"abc")
+            self.wfile.flush()
         elif path == "/truncated":
             # Declares 100 bytes, sends 5, then closes (F-115).
             self.send_response(200)
