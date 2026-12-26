@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """WP-005 draft operations on PostgreSQL (psycopg). Synthetic data only; not product code.
 
-Every binding change takes ``authz.binding_set`` FOR UPDATE, so changes and the administrator
-repair serialise. Refusals return a reason class; the refusal audit is written and committed
-without the refused change.
+Each operation runs as the database role it belongs to (grants in 0002): the application role
+for administration and policy reads, the host maintenance role (``authz_migration``) for the
+R15 disposition and the administrator repair. Every change takes ``authz.binding_set`` FOR
+UPDATE (DEC-089), so changes, membership, tokens, dispositions and the repair serialise.
+A refusal writes its audit record and commits that record only; the change is not made.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from . import registry
 from .audit import AuditSink, DraftAuditSink
@@ -24,7 +26,8 @@ MIGRATIONS = Path(__file__).resolve().parent / "migrations"
 RULE = "R15/1"
 TOKEN_PREFIX = "aegis_sa_"  # noqa: S105 (a public prefix, not a secret)
 ADMIN_ROLE = "platform_administrator"
-DISPOSITION_CONDITIONS = ("proven", "missing", "ambiguous", "superseded")
+MAX_LIFETIME_DAYS = 365
+MIN_TOKEN_DAYS = 1
 
 
 class RefusedError(Exception):
@@ -35,6 +38,10 @@ class RefusedError(Exception):
         self.reason = reason
 
 
+def _refuse(reason: str) -> NoReturn:
+    raise RefusedError(reason)
+
+
 # --- setup -------------------------------------------------------------------------------------
 
 
@@ -42,8 +49,12 @@ def apply_migration(conn: Any, name: str) -> None:
     conn.execute((MIGRATIONS / name).read_text(encoding="utf-8"))
 
 
+def builtin_role_id(key: str) -> uuid.UUID:
+    return uuid.uuid5(uuid.NAMESPACE_URL, "aegis:" + key)
+
+
 def seed_registry(conn: Any) -> None:
-    """Registry rows and the seven built-in roles (idempotent)."""
+    """Registry rows and the seven built-in roles (idempotent). Host maintenance step."""
     with conn.transaction(), conn.cursor() as cur:
         for key in sorted(registry.ALL):
             cur.execute(
@@ -55,21 +66,31 @@ def seed_registry(conn: Any) -> None:
             cur.execute(
                 "INSERT INTO authz.role (id, name, builtin_key) VALUES (%s, %s, %s)"
                 " ON CONFLICT (builtin_key) DO NOTHING",
-                (uuid.uuid5(uuid.NAMESPACE_URL, "aegis:" + key), key, key),
+                (builtin_role_id(key), key, key),
             )
             for perm in sorted(perms):
                 cur.execute(
                     "INSERT INTO authz.role_permission (role_id, permission_key)"
                     " VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                    (uuid.uuid5(uuid.NAMESPACE_URL, "aegis:" + key), perm),
+                    (builtin_role_id(key), perm),
                 )
 
 
-def builtin_role_id(key: str) -> uuid.UUID:
-    return uuid.uuid5(uuid.NAMESPACE_URL, "aegis:" + key)
-
-
 # --- policy ------------------------------------------------------------------------------------
+
+
+# List, search and aggregate form of object_visible (one scope evaluation per query).
+# Parameters: principal kind, principal id, permission, then the query's own parameters.
+LIST_VISIBLE_SQL = """
+WITH s AS MATERIALIZED (SELECT * FROM authz.visibility_scope(%s, %s, %s)),
+dom AS MATERIALIZED (SELECT unnest(domains) AS domain_id FROM s)
+SELECT o.id FROM authz.test_object o CROSS JOIN s
+WHERE s.principal_ok
+  AND NOT EXISTS (
+      SELECT 1 FROM unnest(o.anchors) a
+      WHERE a IS NULL OR (NOT s.all_objects AND a NOT IN (SELECT domain_id FROM dom)))
+  AND (s.all_objects OR cardinality(o.anchors) > 0)
+"""
 
 
 def check_detail(
@@ -90,7 +111,7 @@ def check_detail(
     return "ok"
 
 
-# --- bindings (serialised, delegation bounded by the issuer's own bindings) ---------------------
+# --- shared checks -----------------------------------------------------------------------------
 
 
 def _lock_binding_set(cur: Any) -> int:
@@ -102,85 +123,45 @@ def _bump_binding_set(cur: Any) -> None:
     cur.execute("UPDATE authz.binding_set SET version = version + 1 WHERE id = 1")
 
 
-def grant_binding(
-    conn: Any,
-    *,
-    editor: uuid.UUID,
-    kind: str,
-    principal: uuid.UUID,
-    role_id: uuid.UUID,
-    groups: list[uuid.UUID] | None,
-    audit: AuditSink | None = None,
-) -> uuid.UUID:
-    """R4 global needs organisation scope; R10 service accounts get the subset; R11 the editor
-    must hold each permission with authority over the whole scope (organisation, or the groups
-    of its own bindings that grant it). An empty group list is an organisation binding."""
-    audit = audit or DraftAuditSink()
-    refusal = None
-    with conn.transaction(), conn.cursor() as cur:
-        _lock_binding_set(cur)
-        cur.execute(
-            "SELECT p.key, p.scope, p.service_allowed FROM authz.role_permission rp"
-            " JOIN authz.permission p ON p.key = rp.permission_key WHERE rp.role_id = %s",
-            (role_id,),
-        )
-        perms = cur.fetchall()
-        reason = None
-        for key, scope, service_allowed in perms:
-            if scope == "global" and groups:
-                reason = "global-needs-organisation"
-            elif kind == "service_account" and not service_allowed:
-                reason = "service-account-permission"
-            elif not _editor_has_authority(cur, editor, key, groups):
-                reason = "no-authority"
-            if reason:
-                break
-        if reason is None and not perms:
-            reason = "empty-role"
-        if reason:
-            audit.write(
-                cur,
-                action="authz.binding.refused",
-                actor=str(editor),
-                subject=str(principal),
-                detail=reason,
-            )
-            refusal = reason
-        if refusal is None:
-            binding_id = uuid.uuid4()
-            cur.execute(
-                "INSERT INTO authz.binding (id, principal_kind, principal_id, role_id, scope_kind)"
-                " VALUES (%s, %s, %s, %s, %s)",
-                (binding_id, kind, principal, role_id, "groups" if groups else "organisation"),
-            )
-            for group in groups or []:
-                cur.execute(
-                    "INSERT INTO authz.binding_group (binding_id, group_id) VALUES (%s, %s)",
-                    (binding_id, group),
-                )
-            _bump_binding_set(cur)
-            audit.write(
-                cur,
-                action="authz.binding.added",
-                actor=str(editor),
-                subject=str(binding_id),
-                detail="groups" if groups else "organisation",
-            )
-    if refusal:
-        _raise(refusal)
-    return binding_id
+def _editor_refusal(cur: Any, editor: uuid.UUID) -> str | None:
+    """R2: an inactive, restricted or unknown editor changes nothing."""
+    cur.execute("SELECT authz.principal_active('user', %s)", (editor,))
+    return None if cur.fetchone()[0] else "editor-inactive"
 
 
-def _raise(reason: str) -> Any:
-    """Raised after the refusal audit has committed (an exception would roll it back)."""
-    raise RefusedError(reason)
+def _org_holds(cur: Any, editor: uuid.UUID, perm: str) -> bool:
+    cur.execute("SELECT authz.org_grant('user', %s, %s)", (editor, perm))
+    return bool(cur.fetchone()[0])
+
+
+def _principal_exists(cur: Any, kind: str, principal: uuid.UUID) -> bool:
+    if kind == "user":
+        cur.execute("SELECT 1 FROM authz.principal_user WHERE id = %s", (principal,))
+    else:
+        cur.execute("SELECT 1 FROM authz.service_account WHERE id = %s", (principal,))
+    return cur.fetchone() is not None
+
+
+def _role_permissions(cur: Any, role_id: uuid.UUID) -> list[tuple[str, str, bool]] | None:
+    cur.execute("SELECT id FROM authz.role WHERE id = %s", (role_id,))
+    if cur.fetchone() is None:
+        return None
+    cur.execute(
+        "SELECT p.key, p.scope, p.service_allowed FROM authz.role_permission rp"
+        " JOIN authz.permission p ON p.key = rp.permission_key WHERE rp.role_id = %s"
+        " ORDER BY p.key",
+        (role_id,),
+    )
+    return [(k, s, a) for k, s, a in cur.fetchall()]
 
 
 def _editor_has_authority(
     cur: Any, editor: uuid.UUID, perm: str, groups: list[uuid.UUID] | None
 ) -> bool:
-    cur.execute("SELECT authz.org_grant('user', %s, %s)", (editor, perm))
-    if cur.fetchone()[0]:
+    """R11: authority is the editor's own bindings. Organisation scope covers everything; a
+    group scope needs the editor's own group bindings granting ``perm`` on every named group.
+    Current membership of a group never gives authority."""
+    if _org_holds(cur, editor, perm):
         return True
     if not groups:
         return False
@@ -192,53 +173,12 @@ def _editor_has_authority(
         " AND b.scope_kind = 'groups' AND rp.permission_key = %s",
         (editor, perm),
     )
-    authorised = {row[0] for row in cur.fetchall()}
-    return set(groups) <= authorised
+    return set(groups) <= {row[0] for row in cur.fetchall()}
 
 
-def revoke_binding(
-    conn: Any, *, editor: uuid.UUID, binding_id: uuid.UUID, audit: AuditSink | None = None
-) -> None:
-    """H7: the last usable organisation administrator cannot be removed by ordinary means."""
-    audit = audit or DraftAuditSink()
-    refusal = None
-    with conn.transaction(), conn.cursor() as cur:
-        _lock_binding_set(cur)
-        cur.execute(
-            "SELECT b.principal_id, b.scope_kind, r.builtin_key FROM authz.binding b"
-            " JOIN authz.role r ON r.id = b.role_id WHERE b.id = %s AND b.revoked_at IS NULL",
-            (binding_id,),
-        )
-        row = cur.fetchone()
-        if row is None:
-            refusal = "unknown-binding"
-        else:
-            principal, scope, builtin = row
-            if (
-                builtin == ADMIN_ROLE
-                and scope == "organisation"
-                and usable_admin_count(cur, exclude=principal) == 0
-            ):
-                audit.write(
-                    cur,
-                    action="authz.binding.refused",
-                    actor=str(editor),
-                    subject=str(binding_id),
-                    detail="last-administrator",
-                )
-                refusal = "last-administrator"
-        if refusal is None:
-            cur.execute("UPDATE authz.binding SET revoked_at = now() WHERE id = %s", (binding_id,))
-            _bump_binding_set(cur)
-            audit.write(
-                cur,
-                action="authz.binding.removed",
-                actor=str(editor),
-                subject=str(binding_id),
-                detail="ordinary",
-            )
-    if refusal:
-        _raise(refusal)
+def _binding_groups(cur: Any, binding_id: uuid.UUID) -> list[uuid.UUID]:
+    cur.execute("SELECT group_id FROM authz.binding_group WHERE binding_id = %s", (binding_id,))
+    return [row[0] for row in cur.fetchall()]
 
 
 def usable_admin_count(cur: Any, *, exclude: uuid.UUID | None = None) -> int:
@@ -262,72 +202,471 @@ def bound_admin_count(cur: Any) -> int:
     return int(cur.fetchone()[0])
 
 
-# --- service accounts and tokens (digest only) ------------------------------------------------
+# --- bindings ----------------------------------------------------------------------------------
+
+
+def grant_binding(
+    conn: Any,
+    *,
+    editor: uuid.UUID,
+    kind: str,
+    principal: uuid.UUID,
+    role_id: uuid.UUID,
+    groups: list[uuid.UUID] | None,
+    audit: AuditSink | None = None,
+) -> uuid.UUID:
+    """``groups=None`` is the organisation scope. An empty list is refused: the scope must be
+    explicit (F-121). R4, R10 and R11 apply to every grant."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    binding_id: uuid.UUID | None = None
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        perms = _role_permissions(cur, role_id) if refusal is None else None
+        if refusal is None and groups is not None and not groups:
+            refusal = "empty-group-set"
+        elif refusal is None and kind not in ("user", "service_account"):
+            refusal = "unknown-principal-kind"
+        elif refusal is None and not _principal_exists(cur, kind, principal):
+            refusal = "unknown-principal"
+        elif refusal is None and perms is None:
+            refusal = "unknown-role"
+        elif refusal is None and not perms:
+            refusal = "empty-role"
+        elif refusal is None and perms is not None:
+            refusal = _grant_refusal(cur, editor, kind, perms, groups)
+        if refusal is not None:
+            audit.write(
+                cur,
+                action="authz.binding.refused",
+                actor=str(editor),
+                subject=str(principal),
+                detail=refusal,
+            )
+        else:
+            binding_id = uuid.uuid4()
+            cur.execute(
+                "INSERT INTO authz.binding (id, principal_kind, principal_id, role_id, scope_kind)"
+                " VALUES (%s, %s, %s, %s, %s)",
+                (
+                    binding_id,
+                    kind,
+                    principal,
+                    role_id,
+                    "organisation" if groups is None else "groups",
+                ),
+            )
+            for group in groups or []:
+                cur.execute(
+                    "INSERT INTO authz.binding_group (binding_id, group_id) VALUES (%s, %s)",
+                    (binding_id, group),
+                )
+            _bump_binding_set(cur)
+            audit.write(
+                cur,
+                action="authz.binding.added",
+                actor=str(editor),
+                subject=str(binding_id),
+                detail="organisation" if groups is None else "groups",
+            )
+    if refusal is not None:
+        _refuse(refusal)
+    if binding_id is None:
+        raise RuntimeError("binding id missing after a granted change")
+    return binding_id
+
+
+def _grant_refusal(
+    cur: Any,
+    editor: uuid.UUID,
+    kind: str,
+    perms: list[tuple[str, str, bool]],
+    groups: list[uuid.UUID] | None,
+) -> str | None:
+    for key, scope, service_allowed in perms:
+        if scope == "global" and groups is not None:
+            return "global-needs-organisation"
+        if kind == "service_account" and not service_allowed:
+            return "service-account-permission"
+        if not _editor_has_authority(cur, editor, key, groups):
+            return "no-authority"
+    return None
+
+
+def revoke_binding(
+    conn: Any, *, editor: uuid.UUID, binding_id: uuid.UUID, audit: AuditSink | None = None
+) -> None:
+    """R2 and R11 for the removal, and H7: the last usable organisation administrator stays."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        row = None
+        if refusal is None:
+            cur.execute(
+                "SELECT b.principal_id, b.scope_kind, b.role_id, r.builtin_key"
+                " FROM authz.binding b JOIN authz.role r ON r.id = b.role_id"
+                " WHERE b.id = %s AND b.revoked_at IS NULL",
+                (binding_id,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                refusal = "unknown-binding"
+        if refusal is None and row is not None:
+            principal, scope, role_id, builtin = row
+            groups = None if scope == "organisation" else _binding_groups(cur, binding_id)
+            perms = _role_permissions(cur, role_id) or []
+            if any(not _editor_has_authority(cur, editor, k, groups) for k, _s, _a in perms):
+                refusal = "no-authority"
+            elif (
+                builtin == ADMIN_ROLE
+                and scope == "organisation"
+                and usable_admin_count(cur, exclude=principal) == 0
+            ):
+                refusal = "last-administrator"
+        if refusal is not None:
+            audit.write(
+                cur,
+                action="authz.binding.refused",
+                actor=str(editor),
+                subject=str(binding_id),
+                detail=refusal,
+            )
+        else:
+            cur.execute("UPDATE authz.binding SET revoked_at = now() WHERE id = %s", (binding_id,))
+            _bump_binding_set(cur)
+            audit.write(
+                cur,
+                action="authz.binding.removed",
+                actor=str(editor),
+                subject=str(binding_id),
+                detail="ordinary",
+            )
+    if refusal is not None:
+        _refuse(refusal)
+
+
+# --- custom roles (R12) and group membership (R11) ---------------------------------------------
+
+
+def create_custom_role(
+    conn: Any,
+    *,
+    editor: uuid.UUID,
+    name: str,
+    permissions: list[str],
+    audit: AuditSink | None = None,
+) -> uuid.UUID:
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    role_id = uuid.uuid4()
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor) or _roles_refusal(cur, editor, permissions)
+        if refusal is None:
+            cur.execute("INSERT INTO authz.role (id, name) VALUES (%s, %s)", (role_id, name))
+            for perm in sorted(set(permissions)):
+                cur.execute(
+                    "INSERT INTO authz.role_permission (role_id, permission_key) VALUES (%s, %s)",
+                    (role_id, perm),
+                )
+            _bump_binding_set(cur)
+            audit.write(
+                cur,
+                action="authz.role.created",
+                actor=str(editor),
+                subject=str(role_id),
+                detail="custom",
+            )
+        else:
+            audit.write(
+                cur, action="authz.role.refused", actor=str(editor), subject=name, detail=refusal
+            )
+    if refusal is not None:
+        _refuse(refusal)
+    return role_id
+
+
+def _roles_refusal(cur: Any, editor: uuid.UUID, permissions: list[str]) -> str | None:
+    if not _org_holds(cur, editor, "roles.manage"):
+        return "permission-denied"
+    if not permissions or any(p not in registry.ALL for p in permissions):
+        return "unknown-permission"
+    for perm in set(permissions):
+        if not _org_holds(cur, editor, perm):
+            return "no-authority"
+    return None
+
+
+def edit_custom_role(
+    conn: Any,
+    *,
+    editor: uuid.UUID,
+    role_id: uuid.UUID,
+    permissions: list[str],
+    audit: AuditSink | None = None,
+) -> None:
+    """R12: added permissions need the editor's organisation authority; every existing binding
+    of the role is revalidated in the same transaction. Any failure changes nothing."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None:
+            cur.execute("SELECT builtin_key FROM authz.role WHERE id = %s", (role_id,))
+            row = cur.fetchone()
+            if row is None:
+                refusal = "unknown-role"
+            elif row[0] is not None:
+                refusal = "builtin-immutable"
+        if refusal is None:
+            refusal = _roles_refusal(cur, editor, permissions)
+        new = set(permissions)
+        if refusal is None:
+            # Removals are always allowed (R12 narrowing); additions were checked above.
+            refusal = _revalidate_role_bindings(cur, role_id, new)
+        if refusal is not None:
+            audit.write(
+                cur,
+                action="authz.role.refused",
+                actor=str(editor),
+                subject=str(role_id),
+                detail=refusal,
+            )
+        else:
+            cur.execute("DELETE FROM authz.role_permission WHERE role_id = %s", (role_id,))
+            for perm in sorted(new):
+                cur.execute(
+                    "INSERT INTO authz.role_permission (role_id, permission_key) VALUES (%s, %s)",
+                    (role_id, perm),
+                )
+            cur.execute("UPDATE authz.role SET version = version + 1 WHERE id = %s", (role_id,))
+            _bump_binding_set(cur)
+            audit.write(
+                cur,
+                action="authz.role.changed",
+                actor=str(editor),
+                subject=str(role_id),
+                detail="revalidated",
+            )
+    if refusal is not None:
+        _refuse(refusal)
+
+
+def _revalidate_role_bindings(cur: Any, role_id: uuid.UUID, new: set[str]) -> str | None:
+    cur.execute(
+        "SELECT b.id, b.principal_kind, b.scope_kind FROM authz.binding b"
+        " WHERE b.role_id = %s AND b.revoked_at IS NULL",
+        (role_id,),
+    )
+    for binding_id, kind, scope in cur.fetchall():
+        groups = None if scope == "organisation" else _binding_groups(cur, binding_id)
+        for perm in sorted(new):
+            cur.execute(
+                "SELECT scope, service_allowed FROM authz.permission WHERE key = %s", (perm,)
+            )
+            p_scope, p_service = cur.fetchone()
+            if p_scope == "global" and groups is not None:
+                return "global-needs-organisation"
+            if kind == "service_account" and not p_service:
+                return "service-account-permission"
+    return None
+
+
+def set_group_member(
+    conn: Any,
+    *,
+    editor: uuid.UUID,
+    group: uuid.UUID,
+    domain: uuid.UUID,
+    present: bool,
+    audit: AuditSink | None = None,
+) -> None:
+    """Membership changes need domains.manage authority over that group (R11). Membership of
+    the group is what the policy reads, so the change applies to the next request."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None:
+            cur.execute("SELECT 1 FROM authz.domain_group WHERE id = %s", (group,))
+            if cur.fetchone() is None:
+                refusal = "unknown-group"
+            elif not _editor_has_authority(cur, editor, "domains.manage", [group]):
+                refusal = "no-authority"
+        if refusal is None:
+            if present:
+                cur.execute(
+                    "INSERT INTO authz.domain_group_member (group_id, domain_id)"
+                    " VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (group, domain),
+                )
+            else:
+                cur.execute(
+                    "DELETE FROM authz.domain_group_member WHERE group_id = %s AND domain_id = %s",
+                    (group, domain),
+                )
+            _bump_binding_set(cur)
+            audit.write(
+                cur,
+                action="authz.membership.changed",
+                actor=str(editor),
+                subject=str(group),
+                detail="added" if present else "removed",
+            )
+        else:
+            audit.write(
+                cur,
+                action="authz.membership.refused",
+                actor=str(editor),
+                subject=str(group),
+                detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
+
+
+# --- service accounts and tokens (R14, digest only) --------------------------------------------
 
 
 def create_service_account(
     conn: Any, *, editor: uuid.UUID, name: str, expires_at: datetime
 ) -> uuid.UUID:
+    refusal: str | None = None
+    sa_id = uuid.uuid4()
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("SELECT authz.org_grant('user', %s, 'service_accounts.manage')", (editor,))
-        if not cur.fetchone()[0]:
-            raise RefusedError("permission-denied")
-        sa_id = uuid.uuid4()
-        cur.execute(
-            "INSERT INTO authz.service_account (id, name, issuer_id, expires_at)"
-            " VALUES (%s, %s, %s, %s)",
-            (sa_id, name, editor, expires_at),
-        )
-        DraftAuditSink().write(
-            cur,
-            action="service_account.created",
-            actor=str(editor),
-            subject=str(sa_id),
-            detail="created",
-        )
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
+            refusal = "permission-denied"
+        if refusal is None:
+            cur.execute(
+                "SELECT now(), %s::timestamptz - now() <= interval '365 days'"
+                " AND %s::timestamptz > now()",
+                (expires_at, expires_at),
+            )
+            _, in_range = cur.fetchone()
+            if not in_range:
+                refusal = "lifetime-out-of-range"
+        if refusal is None:
+            cur.execute(
+                "INSERT INTO authz.service_account (id, name, issuer_id, expires_at)"
+                " VALUES (%s, %s, %s, %s)",
+                (sa_id, name, editor, expires_at),
+            )
+            DraftAuditSink().write(
+                cur,
+                action="service_account.created",
+                actor=str(editor),
+                subject=str(sa_id),
+                detail="created",
+            )
+        else:
+            DraftAuditSink().write(
+                cur,
+                action="service_account.refused",
+                actor=str(editor),
+                subject=name,
+                detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
     return sa_id
 
 
 def issue_token(
     conn: Any, *, editor: uuid.UUID, service_account: uuid.UUID, expires_at: datetime
 ) -> str:
-    """Returns the plaintext once. Stores only its SHA-256 digest."""
+    """R14: an organisation holder of service_accounts.manage who holds, with its own bindings,
+    every permission of every binding of the account; lifetime 1 to 365 days and within the
+    account's remaining life. Returns the plaintext once; stores only the digest."""
+    refusal: str | None = None
+    token = ""
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("SELECT authz.org_grant('user', %s, 'service_accounts.manage')", (editor,))
-        if not cur.fetchone()[0]:
-            raise RefusedError("permission-denied")
-        cur.execute(
-            "SELECT expires_at FROM authz.service_account WHERE id = %s AND is_active",
-            (service_account,),
-        )
-        row = cur.fetchone()
-        if row is None:
-            raise RefusedError("unknown-service-account")
-        if expires_at > row[0]:
-            raise RefusedError("lifetime-exceeds-account")
-        token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-        cur.execute(
-            "INSERT INTO authz.service_account_token"
-            " (id, service_account_id, token_digest, prefix, expires_at)"
-            " VALUES (%s, %s, %s, %s, %s)",
-            (uuid.uuid4(), service_account, digest_of(token), token[:12], expires_at),
-        )
-        DraftAuditSink().write(
-            cur,
-            action="service_account.token.issued",
-            actor=str(editor),
-            subject=str(service_account),
-            detail="prefix-only",
-        )
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
+            refusal = "permission-denied"
+        sa_row = None
+        if refusal is None:
+            cur.execute(
+                "SELECT expires_at FROM authz.service_account"
+                " WHERE id = %s AND is_active AND expires_at > now()",
+                (service_account,),
+            )
+            sa_row = cur.fetchone()
+            if sa_row is None:
+                refusal = "unknown-service-account"
+        if refusal is None:
+            refusal = _token_authority(cur, editor, service_account)
+        if refusal is None and sa_row is not None:
+            cur.execute("SELECT %s::timestamptz - now()", (expires_at,))
+            life = cur.fetchone()[0]
+            day = 86400
+            if not (MIN_TOKEN_DAYS * day <= life.total_seconds() <= MAX_LIFETIME_DAYS * day):
+                refusal = "lifetime-out-of-range"
+            elif expires_at > sa_row[0]:
+                refusal = "lifetime-exceeds-account"
+        if refusal is None:
+            token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+            cur.execute(
+                "INSERT INTO authz.service_account_token"
+                " (id, service_account_id, token_digest, prefix, expires_at)"
+                " VALUES (%s, %s, %s, %s, %s)",
+                (uuid.uuid4(), service_account, digest_of(token), token[:12], expires_at),
+            )
+            DraftAuditSink().write(
+                cur,
+                action="service_account.token.issued",
+                actor=str(editor),
+                subject=str(service_account),
+                detail="prefix-only",
+            )
+        else:
+            DraftAuditSink().write(
+                cur,
+                action="service_account.token.refused",
+                actor=str(editor),
+                subject=str(service_account),
+                detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
     return token
 
 
+def _token_authority(cur: Any, editor: uuid.UUID, service_account: uuid.UUID) -> str | None:
+    cur.execute(
+        "SELECT b.id, r.id FROM authz.binding b JOIN authz.role r ON r.id = b.role_id"
+        " WHERE b.principal_kind = 'service_account' AND b.principal_id = %s"
+        " AND b.revoked_at IS NULL",
+        (service_account,),
+    )
+    for binding_id, role_id in cur.fetchall():
+        groups = _binding_groups_or_none(cur, binding_id)
+        for key, _s, _a in _role_permissions(cur, role_id) or []:
+            if not _editor_has_authority(cur, editor, key, groups):
+                return "editor-lacks-authority"
+    return None
+
+
+def _binding_groups_or_none(cur: Any, binding_id: uuid.UUID) -> list[uuid.UUID] | None:
+    cur.execute("SELECT scope_kind FROM authz.binding WHERE id = %s", (binding_id,))
+    if cur.fetchone()[0] == "organisation":
+        return None
+    return _binding_groups(cur, binding_id)
+
+
 def digest_of(token: str) -> bytes:
-    return hashlib.sha256(token.encode("ascii")).digest()
+    return hashlib.sha256(token.encode("utf-8")).digest()
 
 
 def authenticate_token(conn: Any, token: str) -> uuid.UUID | None:
-    """No cache: revocation and expiry apply to the next request."""
+    """No cache: revocation and expiry apply to the next request. Any input yields a result."""
     row = conn.execute(
         "SELECT t.service_account_id FROM authz.service_account_token t"
         " JOIN authz.service_account s ON s.id = t.service_account_id"
@@ -339,25 +678,43 @@ def authenticate_token(conn: Any, token: str) -> uuid.UUID | None:
 
 
 def revoke_token(conn: Any, *, editor: uuid.UUID, token: str) -> None:
+    refusal: str | None = None
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute(
-            "UPDATE authz.service_account_token SET revoked_at = now()"
-            " WHERE token_digest = %s AND revoked_at IS NULL RETURNING service_account_id",
-            (digest_of(token),),
-        )
-        row = cur.fetchone()
-        if row is None:
-            raise RefusedError("unknown-token")
-        DraftAuditSink().write(
-            cur,
-            action="service_account.token.revoked",
-            actor=str(editor),
-            subject=str(row[0]),
-            detail="prefix-only",
-        )
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
+            refusal = "permission-denied"
+        sa = None
+        if refusal is None:
+            cur.execute(
+                "UPDATE authz.service_account_token SET revoked_at = now()"
+                " WHERE token_digest = %s AND revoked_at IS NULL RETURNING service_account_id",
+                (digest_of(token),),
+            )
+            sa = cur.fetchone()
+            if sa is None:
+                refusal = "unknown-token"
+        if refusal is None:
+            DraftAuditSink().write(
+                cur,
+                action="service_account.token.revoked",
+                actor=str(editor),
+                subject=str(sa[0]) if sa is not None else "",
+                detail="prefix-only",
+            )
+        else:
+            DraftAuditSink().write(
+                cur,
+                action="service_account.token.refused",
+                actor=str(editor),
+                subject="",
+                detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
 
 
-# --- R15 evidence rule and disposition row (DEC-030/032, DEC-085) -----------------------------
+# --- R15 evidence rule and disposition row (DEC-030/032, DEC-085) ------------------------------
 
 
 @dataclass(frozen=True)
@@ -370,7 +727,7 @@ def evaluate_r15(rows: list[dict[str, Any]]) -> Evaluation:
     """E1-E5 and E7 of WP-005 design 8.1 over the r15_evidence projection."""
     evidence = [
         r for r in rows if r["action"] == "enrolment-completed" and r["outcome"] == "success"
-    ]  # E1
+    ]
     if not evidence:
         return Evaluation("missing", None)
     if len(evidence) > 1:
@@ -385,8 +742,10 @@ def evaluate_r15(rows: list[dict[str, Any]]) -> Evaluation:
     same = event["account_created_at"] == event["enrolment_completed_at"] == event["occurred_at"]
     if not same:
         return Evaluation("superseded", event["event_id"])
-    peers = [r for r in rows if r["account_created_at"] == event["enrolment_completed_at"]]
-    if len({r["actor_id"] for r in peers}) > 1:
+    peers = {
+        r["actor_id"] for r in rows if r["account_created_at"] == event["enrolment_completed_at"]
+    }
+    if len(peers) > 1:
         return Evaluation("ambiguous", event["event_id"])
     return Evaluation("proven", event["event_id"])
 
@@ -440,7 +799,7 @@ def _evidence_rows(cur: Any) -> list[dict[str, Any]]:
 def record_disposition(
     conn: Any, *, installation: str, audit: AuditSink | None = None
 ) -> tuple[int, str]:
-    """D1: run by the host migration role only (grants). Appends one row. Binds nobody."""
+    """D1: host maintenance role only (grants). Appends one row. Binds nobody."""
     audit = audit or DraftAuditSink()
     with conn.transaction(), conn.cursor() as cur:
         _lock_binding_set(cur)
@@ -473,7 +832,7 @@ def record_disposition(
 
 
 def governing_disposition(cur: Any, installation: str) -> tuple[int, str] | str:
-    """Returns (sequence, condition) or a refusal reason (D2-D4)."""
+    """(sequence, condition), or a refusal reason (D2-D4)."""
     cur.execute(
         "SELECT sequence, rule, installation, condition, evidence_event, evidence_digest,"
         " row_digest FROM authz.r15_disposition ORDER BY sequence DESC LIMIT 1"
@@ -519,28 +878,32 @@ class PreparedRepair:
 def prepare_repair(
     conn: Any, *, username: str, typed: str, installation: str, invoker: str
 ) -> PreparedRepair:
-    """Checks without a grant. A refusal here is audited and raised."""
+    """Checks without a grant. A refusal is audited, committed and raised."""
     audit = DraftAuditSink()
-    refusal = None
+    refusal: str | None = None
+    prepared: PreparedRepair | None = None
     with conn.transaction(), conn.cursor() as cur:
-        reason = _repair_preflight(cur, username=username, typed=typed, installation=installation)
-        if reason is None:
+        refusal = _repair_preflight(cur, username=username, typed=typed, installation=installation)
+        if refusal is None:
             cur.execute("SELECT version FROM authz.binding_set WHERE id = 1")
             version = int(cur.fetchone()[0])
             cur.execute("SELECT id FROM authz.principal_user WHERE username = %s", (username,))
             target = cur.fetchone()[0]
             gov = governing_disposition(cur, installation)
             if isinstance(gov, str):
-                reason = gov
-        if reason is not None:
+                refusal = gov
+            else:
+                prepared = PreparedRepair(target, username, installation, version, gov[0], invoker)
+        if refusal is not None:
             audit.write(
-                cur, action="administrator-repair-refused", actor=invoker, subject="", detail=reason
+                cur,
+                action="administrator-repair-refused",
+                actor=invoker,
+                subject="",
+                detail=refusal,
             )
-            refusal = reason
-        else:
-            prepared = PreparedRepair(target, username, installation, version, gov[0], invoker)
-    if refusal:
-        _raise(refusal)
+    if prepared is None:
+        _refuse(refusal or "refused")
     return prepared
 
 
@@ -548,9 +911,7 @@ def _repair_preflight(cur: Any, *, username: str, typed: str, installation: str)
     if typed.strip() != installation:
         return "not-confirmed"
     if bound_admin_count(cur) > 0:
-        if usable_admin_count(cur) > 0:
-            return "administrator-exists"
-        return "restricted-administrator"
+        return "administrator-exists" if usable_admin_count(cur) else "restricted-administrator"
     cur.execute(
         "SELECT is_active, needs_reenrolment FROM authz.principal_user WHERE username = %s",
         (username,),
@@ -567,13 +928,11 @@ def _repair_preflight(cur: Any, *, username: str, typed: str, installation: str)
 
 def commit_repair(conn: Any, prepared: PreparedRepair) -> str:
     """One transaction under the binding-set lock. Returns 'granted' or the refusal reason.
-
-    A refusal is committed as its audit record only; the binding and the version do not change.
-    """
+    A refusal commits its audit record only; bindings and the version do not change."""
     audit = DraftAuditSink()
     with conn.transaction(), conn.cursor() as cur:
         version = _lock_binding_set(cur)
-        reason = None
+        reason: str | None = None
         if version != prepared.binding_version:
             reason = "concurrent-change"
         if reason is None and bound_admin_count(cur) > 0:
@@ -582,7 +941,7 @@ def commit_repair(conn: Any, prepared: PreparedRepair) -> str:
             )
         if reason is None:
             cur.execute(
-                "SELECT id, username, is_active, needs_reenrolment FROM authz.principal_user"
+                "SELECT id, is_active, needs_reenrolment FROM authz.principal_user"
                 " WHERE username = %s",
                 (prepared.username,),
             )
@@ -591,9 +950,9 @@ def commit_repair(conn: Any, prepared: PreparedRepair) -> str:
                 reason = "unknown-account"
             elif current[0] != prepared.target:
                 reason = "target-changed"
-            elif not current[2]:
+            elif not current[1]:
                 reason = "target-inactive"
-            elif current[3]:
+            elif current[2]:
                 reason = "target-restricted"
         if reason is None:
             gov = governing_disposition(cur, prepared.installation)

@@ -182,14 +182,29 @@ LANGUAGE sql STABLE AS $$
           AND (b.scope_kind = 'organisation' OR p.scope = 'scoped'));
 $$;
 
--- R6/R8: visibility predicate for list, search, aggregate and export queries. An object is
--- visible when the organisation grant applies, or when it has at least one domain anchor and
--- every anchor is covered (all-of). An object without anchors needs the organisation grant.
+-- R6/R8: visibility predicate for list, search, aggregate and export queries. The principal
+-- must be active. An object is visible when the organisation grant applies, or when it has at
+-- least one domain anchor and every anchor is a covered, non-NULL domain (all-of). An object
+-- without anchors needs the organisation grant. A NULL anchor is never visible (F-120).
 CREATE FUNCTION authz.object_visible(p_kind text, p_id uuid, p_perm text, p_anchors uuid[])
 RETURNS boolean
 LANGUAGE sql STABLE AS $$
-    SELECT authz.org_grant(p_kind, p_id, p_perm) OR (
-        cardinality(p_anchors) > 0 AND NOT EXISTS (
-            SELECT 1 FROM unnest(p_anchors) AS a(domain_id)
-            WHERE a.domain_id NOT IN (SELECT authz.covered_domains(p_kind, p_id, p_perm))));
+    SELECT authz.principal_active(p_kind, p_id)
+       AND NOT EXISTS (SELECT 1 FROM unnest(p_anchors) AS a(domain_id) WHERE a.domain_id IS NULL)
+       AND (
+        authz.org_grant(p_kind, p_id, p_perm) OR (
+            cardinality(p_anchors) > 0 AND NOT EXISTS (
+                SELECT 1 FROM unnest(p_anchors) AS a(domain_id)
+                WHERE a.domain_id NOT IN (SELECT authz.covered_domains(p_kind, p_id, p_perm)))));
+$$;
+
+-- Set form of the same predicate for list, search and aggregate queries. The principal, the
+-- organisation grant and the covered domains are evaluated once per query (one function scan),
+-- not once per row. Same rules as object_visible; the test suite checks that both agree.
+CREATE FUNCTION authz.visibility_scope(p_kind text, p_id uuid, p_perm text)
+RETURNS TABLE (principal_ok boolean, all_objects boolean, domains uuid[])
+LANGUAGE sql STABLE AS $$
+    SELECT authz.principal_active(p_kind, p_id),
+           authz.org_grant(p_kind, p_id, p_perm),
+           COALESCE(ARRAY(SELECT authz.covered_domains(p_kind, p_id, p_perm)), '{}'::uuid[]);
 $$;

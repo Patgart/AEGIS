@@ -72,6 +72,7 @@ def dsn() -> Iterator[str]:
         store.apply_migration(conn, "0002_authz_grants.sql")
         conn.execute("GRANT SELECT ON authz.principal_user, authz.r15_evidence TO authz_migration")
         conn.execute("GRANT SELECT ON authz.principal_user TO authz_app")
+        conn.execute("GRANT SELECT ON authz.test_object TO authz_app")  # list predicate test
         store.seed_registry(conn)
     yield target
 
@@ -96,6 +97,22 @@ def conn(dsn: str) -> Iterator[Any]:
             "UPDATE authz.test_enrolment SET state = 'none', token_version = 0,"
             " completed_at = NULL WHERE singleton = 1"
         )
+        yield c
+
+
+@pytest.fixture
+def app(dsn: str) -> Iterator[Any]:
+    """Connection that runs as authz_app (administration and policy decisions)."""
+    with psycopg.connect(dsn, autocommit=True) as c:
+        c.execute("SET ROLE authz_app")
+        yield c
+
+
+@pytest.fixture
+def mig(dsn: str) -> Iterator[Any]:
+    """Connection that runs as authz_migration (host maintenance: disposition and repair)."""
+    with psycopg.connect(dsn, autocommit=True) as c:
+        c.execute("SET ROLE authz_migration")
         yield c
 
 
