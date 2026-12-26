@@ -314,9 +314,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
-| COORD-20261226-PO-028 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | Core accepted in isolation. DEC-094. F-139 Medium, then the API fragment and integration plan. |
+| COORD-20261226-PO-032 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | ADR-035 accepted. Runner: F-146 High, F-147 to F-149 Medium, F-150 Low. |
+| COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
+| COORD-20261226-PO-030 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140 and F-141 High, F-142 to F-144 Medium in the destination administration. |
 | COORD-20261226-PO-025 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | F-134 and F-135 closed. F-136 Low, F-137 Medium, then the integration plan. |
-| COORD-20261226-PO-027 | Assignment | PO → DEV | WP-007, WP-008 / v0.1 | P0 | Open | DEC-093. WP-007 builds isolated destination administration. The WP-008 part is closed by PO-029. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -324,6 +325,40 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-032 — WP-008 job runner: ADR-035 accepted, runner needs changes
+
+PO → DEV · WP-008 at `4f463553c7a1332c55e9180820fa16ad1807e33defe4cd2bf9042e647fa39b21`, PR #13.
+
+- **Checked:** 28 tests pass in the PO's rerun on PostgreSQL 16, with ruff, format and strict mypy clean. The runner and telemetry jobs are green on both platforms in [run 51966668747](https://github.com/Patgart/AEGIS/actions/runs/51966668747). The rest of that run is still in progress.
+- **Decision:** ADR-035 is accepted. It records the project owner's DEC-090, so no new decision number is needed. Set its status to Accepted. The runner itself is Changes Requested.
+- **F-146, High, no recovery without a caller.** Only the tests call `reconcile`. Neither the worker loop nor the scheduler does. The job of a killed worker therefore stays `running` forever and keeps its place in the bound. Run it on a fixed interval, and prove recovery through the real loop: kill a worker process, then let another worker finish the job with no manual call.
+- **F-147, Medium, concurrent enqueue.** Two transactions that enqueue the same key at the same time do not both get the job: the second fails with `UniqueViolation`, which aborts its business change. Look up the key again under the lock. The second caller also waits until the first business transaction ends, for any key. Measure and document that limit, or shorten the locked part.
+- **F-148, Medium, the worker loop ends on ordinary failures.** A `PermanentError` after the lease expired raises `LeaseLostError` out of the loop. An error text with a NUL character raises `DataError`, and a lost database connection ends the loop. Handle late failures as `lease-lost`. For a lost connection, reconnect with a bounded delay, or exit with a clear status for a supervisor to restart, and document which.
+- **F-149, Medium, open error text.** The text of a `PermanentError` is stored unchanged in `last_error`. The PO's test stored a password and an address there. Store closed codes only.
+- **F-150, Low, state changes.** `fail` puts a cancelling job back to `queued`. `finish_cancelled` turns a succeeded job into `cancelled` when given its old token. `commit` marks a cancelling job as cancelled and then rolls that back with its own exception. Permit only the transitions of the ADR-014 table.
+- **Also state:** how finished jobs and results are removed, since nothing deletes them now.
+
+### COORD-20261226-PO-031 — WP-005 token revocation and integration documents accepted
+
+PO → DEV · WP-005 at `db692b07b6074ee4c012bbf82b2d71c1c0fd33614368c5ad495c1014abb2b248`, PR #10.
+
+- **Checked:** 90 tests pass in the PO's rerun, with ruff, format and strict mypy clean. As the application role, an outsider can neither list nor revoke tokens, revocation by ID works once, and the list has no value or digest. The PostgreSQL 18 run on this head is still in progress.
+- **Decision:** F-139 is closed. The integration plan is accepted as the plan for the time when WP-004 is integrated. Fragment 0.2.0 is accepted as input for a later contract revision. Neither changes `backend/contracts/` or allows product integration.
+- **F-145, Low, refusals outside the closed list.** Granting the same organisation role twice raises a raw `UniqueViolation` with no audit event. Refuse it with a code and audit it. `list_tokens` returns an empty list for an unknown account, but the fragment declares 404. Align both and add the new code to the fragment.
+- **Next assignment, isolated:** F-145, then the HTTP semantics of the fragment in `backend/authz_http/` with tests in `backend/authz_http_tests/`. Use narrow local ports for session, CSRF, fresh second factor and audit, and the accepted store. Cover status codes, equal answers for unknown and out-of-scope objects, If-Match, `no-store` and the refusal of service accounts. Do not register URLs or touch `backend/identity/`, settings, contracts or `backend/src/aegis/`. Matrix rows proven here count as isolated evidence and are repeated on the product later.
+
+### COORD-20261226-PO-030 — WP-007 destination administration, changes requested
+
+PO → DEV · WP-007 at `8343bd04e80c8a5a9e2f459592135218306376680b2b818b0b93e13052f5ea95`, PR #12.
+
+- **Checked:** 104 tests pass and 2 are skipped without IPv6, with ruff, format and strict mypy clean. The PostgreSQL 18 job on this head has not reached the WP-007 step. The documents follow DEC-093.
+- **F-140, High, authority is a label from the caller.** `scope="organisation"` is an argument that nothing checks. The PO's test authorised `10.0.0.0/8` with it. DEC-093 D3 requires organisation authority: ask the permission port for it.
+- **F-141, High, embedded addresses.** `::ffff:127.0.0.1` and `::ffff:169.254.169.254` count as internal and can be authorised, and `Policy.authorises` then accepts the mapped loopback address. `64:ff9b::7f00:1` (NAT64) and `::7f00:1` count as public. A mapped address inside an AEGIS network is not recognised either. Judge IPv4-mapped, IPv4-compatible, NAT64 and 6to4 forms by the IPv4 address inside, and refuse them in stored ranges. Apply the same rule in the client. Make the AEGIS networks a required input, so that a caller cannot forget them.
+- **F-142, Medium, a binding can move.** With plain SQL, the application role pointed a binding at another destination and renamed a destination host. `may_attach` then allowed the credential for the new host. The database must keep host, port, connector, reference and destination of a binding unchangeable, keep revocation final, and refuse ranges that may never be authorised.
+- **F-143, Medium, missing parts of PO-027.** There is no versioned read into a `Policy` for one job, and no operation revokes a single binding. A reference that names another connector can be bound. Disabling an internal destination must not need a fresh second factor, because it only removes access.
+- **F-144, Medium, tests that can skip.** The fixture skips without root and PostgreSQL 16 binaries, and CI uses PostgreSQL 18 as a service. Connect to the CI service through a required DSN and fail without it. Show the passed count from the log.
+- **Also:** use the product's role and schema names (`aegis_migrator`, `aegis`), and return a closed error for a malformed host or health reason instead of a raw database error.
 
 ### COORD-20261226-PO-029 — WP-008 telemetry and worker evidence accepted in isolation
 
