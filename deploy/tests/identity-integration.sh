@@ -83,6 +83,18 @@ print("public readiness identity member:", json.dumps(ident, sort_keys=True))
 assert set(ident) == {"state", "reason", "proxy_mode", "admin_source_policy", "proxy_peer"}, sorted(ident)
 assert ident["state"] == sys.argv[1], ident["state"]
 print("PASS: no peer addresses and no unexpected-peer counter through the proxy")' "$2"; }
+# net_settle: Chromium aborts requests in flight with ERR_NETWORK_CHANGED when a host address changes;
+# a container (re)created just before adds a veth whose IPv6 link-local address becomes valid a few
+# seconds later (duplicate address detection). Seen in CI run 51915834793 (U throttle right after an
+# update). The browser starts only once no host interface address is tentative and none changed for
+# 3 s (at most 30 s; the wait is logged, never a pass or fail of its own).
+net_settle(){ local i last="" now quiet=0
+  for i in $(seq 60); do
+    now=$(ip -o addr show 2>/dev/null | sort | sha256sum)
+    if [ "$now" = "$last" ] && ! ip -o addr show 2>/dev/null | grep -q tentative; then quiet=$((quiet + 1)); else quiet=0; fi
+    [ "$quiet" -ge 6 ] && { echo "host addresses settled after ${i} check(s)" >&2; return 0; }
+    last=$now; sleep 0.5
+  done; echo "host addresses still changing after 30 s" >&2; return 0; }
 # id_overlay <file> KEY=VALUE...: a test-only Compose overlay for the app (recreated alone)
 id_overlay(){ local f=$1; shift; { echo "services:"; echo "  app:"; echo "    environment:"; for kv in "$@"; do echo "      ${kv%%=*}: \"${kv#*=}\""; done; } > "$f"; cat "$f"; }
 # direct_peer <project>: requests straight to the app on the edge network (not from Caddy's address)
@@ -812,7 +824,7 @@ step iyc sign-in --jar y-a
 step iyc probe --jar y-a --expect 200 --n 2
 if [ "${BSTATE:-unconfigured}" = run ]; then
   YBRUN=$(mktemp -d /tmp/aegis-browser-session.XXXXXX); cp "$HERE/browser-session.mjs" "$YBRUN/"; chown -R "$BUSER:" "$YBRUN"; chmod 0700 "$YBRUN"
-  ybrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
+  ybrowser(){ net_settle; setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
       --reset-env env HOME="$YBRUN" NODE_PATH="$BROOT/node_modules" "$@"; }
   YSPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
   note "(Y1b) Real browser (F-035 isolation): the administrator signs in in Chromium; its session works"
@@ -1313,7 +1325,7 @@ for src, dst in zip(sys.argv[1::2], sys.argv[2::2]):
 PY
   chown -R "$BUSER:" "$UBRUN"; chmod 0700 "$UBRUN"; chmod 0600 "$UBRUN"/setup-token*
   USPKI=$(openssl x509 -in "$SCR/server.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
-  ubrowser(){ setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
+  ubrowser(){ net_settle; setpriv --reuid="$BUSER" --regid="$(id -g "$BUSER")" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs \
       --reset-env env HOME="$UBRUN" NODE_PATH="$BROOT/node_modules" "$BROOT/node/bin/node" "$UBRUN/browser-identity-ui.mjs" "$1" \
       "https://aegis.test:$IUPORT" "${2:-127.0.0.1}" "$USPKI" "$EXE" "$UBRUN" candidate; }
   note "(U3) Setup in the browser over IPv4: the shell's route guard leads to /setup; the replaced token is refused; wrong token, common password, wrong code (each a translated, announced error), then the first administrator; recovery codes shown once; continue to the shell; nothing stored by the client; CSRF rotation; sign-out revokes the cookie"
