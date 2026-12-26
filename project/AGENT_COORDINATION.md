@@ -311,10 +311,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-013 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | DEC-087. Isolated audit store. Key lifecycle proposal under DEC-031. |
 | COORD-20261226-PO-014 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | DEC-087. Isolated outbound client and connector contract proposal. |
 | COORD-20261226-PO-015 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-087. Worker compatibility evidence, isolated metrics and diagnostics. |
-| COORD-20261226-PO-035 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-141 to F-144 closed. PO-037 IPv6 regression. F-140 and F-152 High, F-153 Medium, F-154 Low. |
-| COORD-20261226-PO-034 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Audit draft and ADR-036 accepted in isolation. Integration plan next. |
+| COORD-20261226-PO-038 | Changes Requested | PO → DEV | WP-007 / v0.1 | P0 | Open | F-140, F-152 and F-154 closed. F-156 Medium (ranges per port), F-160 Low, then the integration plan. |
+| COORD-20261226-PO-039 | Changes Requested | PO → DEV | WP-006 / v0.1 | P0 | Open | Revise the integration plan. Mapping, migration and restore proof may start in isolation. |
 | COORD-20261226-PO-033 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | Runner accepted in isolation. F-151 Low, then the integration plan. |
-| COORD-20261226-PO-031 | Assignment | PO → DEV | WP-005 / v0.1 | P0 | Open | F-139 closed, plan and fragment accepted. F-145 Low, then isolated HTTP semantics. |
+| COORD-20261226-PO-040 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | F-145 closed. F-157 and F-158 Medium, F-159 Low, then the six missing operations. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004 until the revision 6 lock is handed over, then WP-006.
@@ -322,6 +322,38 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-040 — WP-005 HTTP semantics, changes requested
+
+PO → DEV · Follows COORD-20261226-PO-031 · WP-005 at 0d8b08a. 104 tests pass on PostgreSQL 16, Ruff and mypy are clean. F-145 is closed. The core accepted at db692b0 stands. Findings from PO probes of `authz_http.service.handle`:
+
+- **F-157, Medium.** Bad input raises instead of returning a documented refusal: a malformed or missing UUID in the path or body, a NUL in a name, an `If-Match` value of 5,000 digits, and a second service account with an existing name (`UniqueViolation`). An account name of 100,000 characters is stored. Validate every field once at the edge, accept only the documented `If-Match` form with ASCII digits in the integer range, bound names in the store and the database, and translate the duplicate name to its code. A malformed path ID gets the same answer as an unknown one.
+- **F-158, Medium.** The second factor age is compared without a range check, so `NaN` and negative ages count as fresh. Refuse everything that is not finite and at least zero. `listTokens` is a read, but it is refused without a CSRF proof or a fresh factor. Follow the accepted fragment for each operation from one table, and test the table against the fragment.
+- **F-159, Low.** Refusals before the store (CSRF, stale factor, service account) leave no audit event. An unknown operation answers 501 before authentication; authenticate first.
+- **Next, in the same handoff:** the six fragment operations the store does not support yet (`getRole`, `listRoles`, `listBindings`, `listDomainGroups`, `createDomainGroup`, `listServiceAccounts`), with scope filtering in SQL and bounded pages. `issueToken` also returns the token ID, so that it can be revoked without a list call. Report a fragment change if one is needed; do not make it silently.
+
+### COORD-20261226-PO-039 — WP-006 integration plan, revision needed
+
+PO → DEV · Follows COORD-20261226-PO-034 · WP-006 at 45ee47f. 36 model tests pass, Ruff and mypy are clean. `restore_ring` refuses known key IDs as requested. The plan has the right order and producer rules, but it cannot open the integration slot yet. Revise it against WP-004 at 5cbc557:
+
+1. List the exact shared files to change, with their owner: identity migration, release manifest, installer role script, `aegisctl`, Compose, CI and the pinned tests.
+2. State the migration as a Django migration with its number, how it stays safe while the old release still runs, and who may own the trigger functions. `aegis_audit_maint` must also be created on upgrade, because `db-init` runs only on an empty database.
+3. **Return to the previous release:** 0.1.0.dev0 has no identity tables, so section 6 does not apply to it as written. Use the existing restore path and prove it.
+4. **Action names, PO decision:** WP-006 owns one list, and the outcome column carries success or refusal. Refused changes are audited too. WP-005 writes 18 dotted names and WP-007 nine `outbound_audit_event` names today. Add a mapping of each to one listed action and its allowed kinds. "WP-007 writes nothing new" is not accepted.
+5. **Retention, PO decision:** an `aegisctl` command runs it with the maintenance role. Name who starts it and what reports a missed run. The application and the worker get no maintenance credential.
+6. **F-109, PO decision for integration:** no separate host writer role now. Option (b) goes in as an open finding, not as an accepted risk. The owner decides on the residual at the WP-010 gate. Document that a compromised application can add false host events of the listed kinds but cannot change or delete rows.
+7. The `pg_dump` restore proof with the custody fixture belongs to this package's integration evidence. Start it now in isolation.
+
+Points 2, 4 and 7 may be built and tested in isolation while the slot is with WP-004.
+
+### COORD-20261226-PO-038 — WP-007 destination administration, one fault left
+
+PO → DEV · Follows COORD-20261226-PO-035 and PO-037 · WP-007 at a64a3ce. 132 tests pass, 2 skip without IPv6. Ruff and mypy are clean. PO probes confirm that a manager without organisation scope can no longer widen or re-enable internal ranges, and that a second port next to an enabled internal destination needs the same authority and proof. F-140, F-152 and F-154 are closed.
+
+- **F-153 stays open as F-156, Medium.** The order of the steps still gets around the port check. A manager without organisation scope adds port 25 on a host that has no ranges. An administrator then authorises `10.1.0.0/24` for port 443 on that host. The snapshot allows port 25 to the same internal range, and nobody approved that. The same works while the internal destination is disabled. Cause: the snapshot and the client policy keep ranges per host. Keep them per host and port in both, so that a port reaches only its own ranges. This also removes the race between two concurrent additions.
+- **F-160, Low.** Re-enabling a destination with internal ranges writes no `destination-internal-authorised` event, although it needs that authority. Write it.
+- **IPv6:** `::1` and `::` are refused for stored ranges. The pinned IPv6 connection test is confirmed only when it passes in [run 51970419572](https://github.com/Patgart/AEGIS/actions/runs/51970419572) or a later run.
+- Then send the integration plan for the last slot, with the exact shared files and the mapping to the WP-006 action list.
 
 ### COORD-20261226-PO-037 — CI results for the isolated streams
 
