@@ -33,6 +33,7 @@ GRANT INSERT ON authz.domain_group_member TO authz_app;
 GRANT DELETE ON authz.domain_group_member, authz.role_permission TO authz_app;
 GRANT UPDATE (version) ON authz.role TO authz_app;
 GRANT UPDATE (revoked_at) ON authz.binding, authz.service_account_token TO authz_app;
+GRANT UPDATE (is_active) ON authz.service_account TO authz_app;
 GRANT UPDATE (version) ON authz.binding_set TO authz_app;
 GRANT INSERT ON authz.audit_draft TO authz_app;
 GRANT USAGE ON SEQUENCE authz.audit_draft_id_seq TO authz_app, authz_migration;

@@ -366,6 +366,10 @@ def create_custom_role(
         _lock_binding_set(cur)
         refusal = _editor_refusal(cur, editor) or _roles_refusal(cur, editor, permissions)
         if refusal is None:
+            cur.execute("SELECT 1 FROM authz.role WHERE name = %s", (name,))
+            if cur.fetchone() is not None:
+                refusal = "duplicate-role-name"
+        if refusal is None:
             cur.execute("INSERT INTO authz.role (id, name) VALUES (%s, %s)", (role_id, name))
             for perm in sorted(set(permissions)):
                 cur.execute(
@@ -389,12 +393,22 @@ def create_custom_role(
     return role_id
 
 
-def _roles_refusal(cur: Any, editor: uuid.UUID, permissions: list[str]) -> str | None:
+def _roles_refusal(
+    cur: Any,
+    editor: uuid.UUID,
+    permissions: list[str],
+    only: set[str] | None = None,
+    *,
+    allow_empty: bool = False,
+) -> str | None:
+    """roles.manage at organisation scope, known permissions, and organisation authority for
+    each permission checked. ``only`` limits the authority check (narrowing needs none)."""
     if not _org_holds(cur, editor, "roles.manage"):
         return "permission-denied"
-    if not permissions or any(p not in registry.ALL for p in permissions):
+    if (not permissions and not allow_empty) or any(p not in registry.ALL for p in permissions):
         return "unknown-permission"
-    for perm in set(permissions):
+    checked = set(permissions) if only is None else only
+    for perm in sorted(checked):
         if not _org_holds(cur, editor, perm):
             return "no-authority"
     return None
@@ -422,11 +436,16 @@ def edit_custom_role(
                 refusal = "unknown-role"
             elif row[0] is not None:
                 refusal = "builtin-immutable"
-        if refusal is None:
-            refusal = _roles_refusal(cur, editor, permissions)
         new = set(permissions)
         if refusal is None:
-            # Removals are always allowed (R12 narrowing); additions were checked above.
+            cur.execute(
+                "SELECT permission_key FROM authz.role_permission WHERE role_id = %s", (role_id,)
+            )
+            old = {r[0] for r in cur.fetchall()}
+            # R12: narrowing needs roles.manage only; only added permissions need authority.
+            # VAL-17: narrowing to no permission is accepted; the role then grants nothing.
+            refusal = _roles_refusal(cur, editor, permissions, only=new - old, allow_empty=True)
+        if refusal is None:
             refusal = _revalidate_role_bindings(cur, role_id, new)
         if refusal is not None:
             audit.write(
@@ -485,8 +504,9 @@ def set_group_member(
     present: bool,
     audit: AuditSink | None = None,
 ) -> None:
-    """Membership changes need domains.manage authority over that group (R11). Membership of
-    the group is what the policy reads, so the change applies to the next request."""
+    """Membership changes need domains.manage authority over that group (R11), and for an
+    addition also over every group that already holds the domain, or organisation scope.
+    The change applies to the next request."""
     audit = audit or DraftAuditSink()
     refusal: str | None = None
     with conn.transaction(), conn.cursor() as cur:
@@ -498,6 +518,19 @@ def set_group_member(
                 refusal = "unknown-group"
             elif not _editor_has_authority(cur, editor, "domains.manage", [group]):
                 refusal = "no-authority"
+            elif present and not _org_holds(cur, editor, "domains.manage"):
+                # Design 3.3 (VAL-09, VAL-10, VAL-23): a domain already held by another group
+                # can be added only with authority over every such group.
+                cur.execute(
+                    "SELECT group_id FROM authz.domain_group_member"
+                    " WHERE domain_id = %s AND group_id <> %s",
+                    (domain, group),
+                )
+                holders = [row[0] for row in cur.fetchall()]
+                if any(
+                    not _editor_has_authority(cur, editor, "domains.manage", [h]) for h in holders
+                ):
+                    refusal = "no-authority-over-holder"
         if refusal is None:
             if present:
                 cur.execute(
@@ -576,6 +609,46 @@ def create_service_account(
     if refusal is not None:
         _refuse(refusal)
     return sa_id
+
+
+def deactivate_service_account(
+    conn: Any, *, editor: uuid.UUID, service_account: uuid.UUID, audit: AuditSink | None = None
+) -> None:
+    """Organisation service_accounts.manage. Its tokens stop authenticating at the next request."""
+    audit = audit or DraftAuditSink()
+    refusal: str | None = None
+    with conn.transaction(), conn.cursor() as cur:
+        _lock_binding_set(cur)
+        refusal = _editor_refusal(cur, editor)
+        if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
+            refusal = "permission-denied"
+        if refusal is None:
+            cur.execute(
+                "UPDATE authz.service_account SET is_active = false"
+                " WHERE id = %s AND is_active RETURNING id",
+                (service_account,),
+            )
+            if cur.fetchone() is None:
+                refusal = "unknown-service-account"
+        if refusal is None:
+            _bump_binding_set(cur)
+            audit.write(
+                cur,
+                action="service_account.deactivated",
+                actor=str(editor),
+                subject=str(service_account),
+                detail="ordinary",
+            )
+        else:
+            audit.write(
+                cur,
+                action="service_account.refused",
+                actor=str(editor),
+                subject=str(service_account),
+                detail=refusal,
+            )
+    if refusal is not None:
+        _refuse(refusal)
 
 
 def issue_token(
@@ -666,7 +739,10 @@ def digest_of(token: str) -> bytes:
 
 
 def authenticate_token(conn: Any, token: str) -> uuid.UUID | None:
-    """No cache: revocation and expiry apply to the next request. Any input yields a result."""
+    """No cache: revocation and expiry apply to the next request. Any input yields a result;
+    a non-ASCII bearer (including a lone surrogate) is never a token we issued."""
+    if not token.isascii():
+        return None
     row = conn.execute(
         "SELECT t.service_account_id FROM authz.service_account_token t"
         " JOIN authz.service_account s ON s.id = t.service_account_id"

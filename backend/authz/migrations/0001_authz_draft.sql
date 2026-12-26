@@ -208,3 +208,47 @@ LANGUAGE sql STABLE AS $$
            authz.org_grant(p_kind, p_id, p_perm),
            COALESCE(ARRAY(SELECT authz.covered_domains(p_kind, p_id, p_perm)), '{}'::uuid[]);
 $$;
+
+-- F-128: built-in role permissions and revoked bindings are immutable by direct SQL too. The
+-- seeding step runs as the installer's owner (not these roles), so it is not affected.
+CREATE FUNCTION authz.refuse_builtin_role_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_user IN ('authz_app', 'authz_migration') AND (
+        (TG_OP <> 'DELETE' AND EXISTS (
+            SELECT 1 FROM authz.role r WHERE r.id = NEW.role_id AND r.builtin_key IS NOT NULL))
+        OR (TG_OP <> 'INSERT' AND EXISTS (
+            SELECT 1 FROM authz.role r WHERE r.id = OLD.role_id AND r.builtin_key IS NOT NULL)))
+    THEN
+        RAISE EXCEPTION 'built-in role permissions are immutable'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER role_permission_builtin_immutable
+BEFORE INSERT OR UPDATE OR DELETE ON authz.role_permission
+FOR EACH ROW EXECUTE FUNCTION authz.refuse_builtin_role_change();
+
+CREATE FUNCTION authz.revocation_is_final() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+        RAISE EXCEPTION 'a revoked row stays revoked'
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER binding_revocation_final
+BEFORE UPDATE ON authz.binding
+FOR EACH ROW EXECUTE FUNCTION authz.revocation_is_final();
+
+CREATE TRIGGER token_revocation_final
+BEFORE UPDATE ON authz.service_account_token
+FOR EACH ROW EXECUTE FUNCTION authz.revocation_is_final();
