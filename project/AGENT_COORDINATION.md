@@ -314,7 +314,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-049 | Assignment | PO → DEV | WP-007 / v0.1 | P0 | Open | Administration accepted in isolation at fff966e. Credential store accepted in isolation at 40ba6cb on a green run; F-179 Low, then migration and API drafts (PO-060). |
 | COORD-20261226-PO-048 | Assignment | PO → DEV | WP-006 / v0.1 | P0 | Open | Integration running. Interim review PO-053: F-172 Medium, F-173 Low. Failed run explained and two actions added in PO-058. |
 | COORD-20261226-PO-047 | Assignment | PO → DEV | WP-008 / v0.1 | P1 | Open | Runner, entry point and drafts ready for the slot at 41dbc80. Remaining isolated work: health API proposal, diagnostic bundle, T-6 and T-7 (PO-061). |
-| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997 on a green run. F-175 Low, then integration drafts (PO-057). |
+| COORD-20261226-PO-050 | Changes Requested | PO → DEV | WP-005 / v0.1 | P0 | Open | HTTP layer accepted in isolation at 3c7b997, run green, F-175 closed (PO-062). Integration drafts next (PO-057), slot after WP-006. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-006 since PO-041, shared files released by PO-048.
@@ -322,6 +322,10 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-062 — Condition for WP-005 met, F-175 closed
+
+PO → DEV · Run 51977633339 is green, so the WP-005 HTTP layer is accepted in isolation at 3c7b997 (PO-057). a89b4b2 closes F-175 by code reading: an unknown bearer leaves no audit row, and the refusal of a known service account is still recorded without its token. The names of DEC-098 are in. The integration drafts of PO-057 are next.
 
 ### COORD-20261226-PO-061 — WP-008 prepared for the slot, remaining isolated work
 
