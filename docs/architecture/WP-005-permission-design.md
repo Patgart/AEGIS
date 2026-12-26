@@ -185,8 +185,8 @@ rules are fixed in a reference model and tested with synthetic scenarios
 - **H3 Target and evidence (DEC-030, 2026-12-22).** The target must exist, be active and carry
   no restriction: `unknown-account`, `target-inactive`, and `target-restricted` for an account
   that must re-enrol. Such an account is recovered first (host recovery), then repaired. The
-  repair also needs the recorded R15 disposition of the migration (`no-r15-disposition`);
-  the event detail carries its condition.
+  repair also needs the recorded R15 disposition of the migration (`no-r15-disposition`),
+  valid under D1–D5 (§8.3); the event detail carries its condition and row number.
 - **H4 One transaction, revalidated under the lock (F-066, COORD-20261222-PO-012).** The
   preparation's checks are not trusted at the commit. In order:
   1. lock the binding set (`SELECT … FOR UPDATE` on the organisation's binding-set row) and
@@ -199,12 +199,14 @@ rules are fixed in a reference model and tested with synthetic scenarios
      id still exists (`unknown-account`); its username is unchanged and no other account
      holds the name (`target-changed`: removed and replaced, renamed, or name swapped); it is
      still active (`target-inactive`) and unrestricted (`target-restricted`);
-  4. insert the binding;
-  5. increment the version;
-  6. write the event;
-  7. commit.
+  4. read the newest disposition row and its evidence again (D2–D4); a row other than the one
+     read at preparation is `r15-disposition-changed`;
+  5. insert the binding;
+  6. increment the version;
+  7. write the event;
+  8. commit.
 
-  Any refusal in steps 2–3 rolls back with no grant and no version step, and writes
+  Any refusal in steps 2–4 rolls back with no grant and no version step, and writes
   `administrator-repair-refused` with the reason class. Of concurrent repairs, exactly one
   grants.
 - **H5 Audit.** The outcome is `administrator-repaired` (subject = account; actor = host
@@ -218,9 +220,63 @@ rules are fixed in a reference model and tested with synthetic scenarios
 
 **Decisions (DEC-030, 2026-12-22):** a target that must re-enrol is refused (recover first);
 the recorded R15 disposition is required; the two event actions are approved in concept only.
-**Still open:** the schema of the event actions and of the binding set (no migration), and
-how the R15 disposition is recorded (a migration report row or a host file); the model
-represents it as one recorded value.
+The disposition is a protected, versioned database row, not a host file (DEC-030/032,
+2026-12-22; §8.3). **Still open:** the schema of the event actions, the binding set and the
+disposition row (no migration).
+
+### 8.3 Recorded R15 disposition (DEC-030/032 and DEC-085; schema not approved)
+
+The PO chose a protected, versioned migration disposition row linked to the evidence and the
+installation, so that it stays consistent with a restored database. Rules D1–D5 were
+confirmed for design in [DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md) and are tested in the
+[repair model](wp-005-evidence/repair/README.md). Nothing is built.
+
+| Column (sketch) | Content |
+|---|---|
+| `sequence` | Increasing row number; the newest row governs |
+| `rule` | Version of the evidence rule E1–E7, for example `R15/1` |
+| `installation` | The installation id |
+| `condition` | `proven`, `missing`, `ambiguous` or `superseded` |
+| `evidence_event` | Id of the evidence event, if any |
+| `evidence_digest` | SHA-256 of the canonical evidence |
+| `row_digest` | SHA-256 of the other columns |
+
+- **D1 Restricted, append-only writes.** Only the host migration role inserts. The application
+  role may not insert, update or delete, and no role updates or deletes. Recording a row never
+  binds anybody; only the migration (R15) and the repair (H4) bind.
+- **D2 Provenance.** The row names the installation, rule version and evidence. A row of
+  another installation is refused (`r15-disposition-foreign`).
+- **D3 Integrity.** The row digest must match, and the rule applied to the current evidence must
+  give the recorded condition and event (`r15-disposition-invalid`). The digests are unkeyed:
+  they detect corruption and partial edits. Protection against a writer rests on D1.
+- **D4 Fail closed when missing or stale.** No row is `no-r15-disposition`. Another rule version
+  or changed evidence is `r15-disposition-stale`. The evidence covers the
+  `enrolment-completed` events, the enrolment row, and the id and creation time of the accounts
+  concerned. It leaves out account restrictions, because recovery lifts those legitimately. The
+  way out of a stale row is a new host evaluation, which appends a row and keeps the history.
+- **D5 No outside authority.** The repair accepts no condition from its caller, a command
+  option or a host file.
+
+**Decided ([DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md), [COORD-20261226-PO-005](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/AGENT_COORDINATION.md), 2026-12-26):**
+
+- A stale row may be replaced by a fresh host evaluation, which appends an installation-bound row
+  with its own audit event in the same transaction. It is serialised with the repair, which
+  revalidates the newest row at commit. An evaluation never grants.
+- Retention and paired restore keep the minimum `enrolment-completed` evidence R15 needs, with
+  restricted access and no secrets. Other audit data gets no blanket exception.
+- Digests detect corruption and confer no authority.
+
+**Required in the schema proposal, as tests against PostgreSQL** (the model cannot prove them):
+
+1. If the audit event cannot be written, the appended row rolls back with it, and the reverse.
+2. A repair and an append running concurrently are serialised; the repair never commits against
+   a superseded row.
+3. Retention keeps the R15 evidence and still removes other expired events.
+4. A paired restore brings back the row and its evidence together, and the repair accepts them.
+5. The application role cannot insert, update or delete disposition rows.
+
+**Still gated:** schema, database roles, recovery across installations (a different installation
+id is refused as foreign) and all implementation.
 
 ## 9. Data model sketch (proposal only; no migration in this assignment)
 

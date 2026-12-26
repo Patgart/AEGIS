@@ -59,6 +59,9 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "DJ", "N", "SIM", "RUF"]
 "tests/**" = ["S101", "S603"]
 "schema_tests/**" = ["S101"]
 "identity_tests/**" = ["S101", "S603"]
+# WP-005 isolated draft (DEC-087): tests and draft store, synthetic data only.
+"authz_tests/**" = ["S101"]
+"authz_http_tests/**" = ["S101"]
 # Generated Django migrations (reviewed): Django's class-attribute conventions.
 "identity/migrations/**" = ["RUF012"]
 

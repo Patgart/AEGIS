@@ -1,4 +1,4 @@
-# WP-005 repair model check (F-066, COORD-20261222-PO-012), 2026-12-22T14:16:16Z, python 3.13.18
+# WP-005 repair model check (R15 disposition row, DEC-030/032), 2026-12-26T10:40:54Z, python 3.13.18
 PASS H1 no proven administrator (missing): repair grants the named account
 PASS H1 no proven administrator (ambiguous): repair grants the named account
 PASS H1 no proven administrator (superseded): repair grants the named account
@@ -22,6 +22,17 @@ PASS H4 F-066 between prepare and commit: usable administrator bound: refused (a
 PASS H4 F-066 between prepare and commit: binding added and removed again: refused (concurrent-change)
 PASS H4 concurrent repairs: exactly one grants
 PASS H4 concurrent repair and ordinary binding change: version re-check refuses
+PASS D2-D4 row edited without its digest: refused at prepare and commit (r15-disposition-invalid)
+PASS D2-D4 condition the evidence denies: refused at prepare and commit (r15-disposition-invalid)
+PASS D2-D4 row of another installation: refused at prepare and commit (r15-disposition-foreign)
+PASS D2-D4 row of an older rule version: refused at prepare and commit (r15-disposition-stale)
+PASS D2-D4 evidence changed since the row: refused at prepare and commit (r15-disposition-stale)
+PASS D1 only the host migration role records; recording binds nobody
+PASS D1/D4 stale row: a new host evaluation appends the governing row
+PASS D1/H4 row superseded between prepare and commit: r15-disposition-changed
+PASS D2 restore: row and evidence return together and match
+PASS D4 lifting a restriction is not an evidence change
+PASS D5 no condition can be supplied by the caller
 PASS H6 host recovery never grants
 PASS H6 host recovery --new-admin never grants
 PASS H7 last usable administrator cannot be removed; H8 re-run refused
@@ -33,4 +44,11 @@ PASS mutation caught: no-confirmation (1 scenario(s) failed)
 PASS mutation caught: no-target-revalidation (6 scenario(s) failed)
 PASS mutation caught: restricted-target (2 scenario(s) failed)
 PASS mutation caught: no-r15-disposition (1 scenario(s) failed)
-scenarios: 26; WP-005 repair model check: PASS
+PASS mutation caught: app-writes-disposition (1 scenario(s) failed)
+PASS mutation caught: oldest-disposition (3 scenario(s) failed)
+PASS mutation caught: foreign-disposition (1 scenario(s) failed)
+PASS mutation caught: no-disposition-integrity (2 scenario(s) failed)
+PASS mutation caught: stale-disposition (3 scenario(s) failed)
+PASS mutation caught: old-rule-disposition (1 scenario(s) failed)
+PASS mutation caught: disposition-not-relocked (6 scenario(s) failed)
+scenarios: 37; WP-005 repair model check: PASS
