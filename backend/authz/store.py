@@ -210,6 +210,17 @@ def bound_admin_count(cur: Any) -> int:
 # --- bindings ----------------------------------------------------------------------------------
 
 
+def _org_grant_exists(cur: Any, kind: str, principal: uuid.UUID, role_id: uuid.UUID) -> bool:
+    """F-145: a second active organisation grant of the same role is refused, not a raw
+    UniqueViolation. The binding_set lock makes this check and the insert one step."""
+    cur.execute(
+        "SELECT 1 FROM authz.binding WHERE principal_kind = %s AND principal_id = %s"
+        " AND role_id = %s AND scope_kind = 'organisation' AND revoked_at IS NULL",
+        (kind, principal, role_id),
+    )
+    return cur.fetchone() is not None
+
+
 def grant_binding(
     conn: Any,
     *,
@@ -243,6 +254,10 @@ def grant_binding(
             refusal = "unknown-role"
         elif refusal is None and not perms:
             refusal = "empty-role"
+        elif (
+            refusal is None and groups is None and _org_grant_exists(cur, kind, principal, role_id)
+        ):
+            refusal = "already-bound"
         elif refusal is None and perms is not None:
             refusal = _grant_refusal(cur, editor, kind, perms, groups)
         if refusal is not None:
@@ -817,6 +832,10 @@ def list_tokens(
         refusal = _editor_refusal(cur, editor)
         if refusal is None and not _org_holds(cur, editor, "service_accounts.manage"):
             refusal = "permission-denied"
+        if refusal is None:
+            cur.execute("SELECT 1 FROM authz.service_account WHERE id = %s", (service_account,))
+            if cur.fetchone() is None:
+                refusal = "unknown-service-account"
         if refusal is None:
             cur.execute(
                 "SELECT id, prefix, created_at, expires_at, revoked_at, expires_at <= now()"

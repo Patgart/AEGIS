@@ -979,3 +979,32 @@ def test_one_active_organisation_binding_per_account_and_role(
             " scope_kind) VALUES (gen_random_uuid(), 'user', %s, %s, 'organisation')",
             (target, store.builtin_role_id(store.ADMIN_ROLE)),
         )
+
+
+def test_granting_the_same_organisation_role_twice_is_refused_and_audited(
+    conn: Any, app: Any
+) -> None:
+    """F-145: a second active organisation grant of one role is refused with a code and an audit
+    record, not a raw UniqueViolation."""
+    admin = _admin(conn)
+    target = new_user(conn, "twice")
+    role = store.builtin_role_id(store.ADMIN_ROLE)
+    store.grant_binding(app, editor=admin, kind="user", principal=target, role_id=role, groups=None)
+    with pytest.raises(store.RefusedError) as refused:
+        store.grant_binding(
+            app, editor=admin, kind="user", principal=target, role_id=role, groups=None
+        )
+    assert refused.value.reason == "already-bound"
+    refused_rows = conn.execute(
+        "SELECT count(*) FROM authz.audit_draft WHERE action = 'authz.binding.refused'"
+        " AND detail = 'already-bound'"
+    ).fetchone()[0]
+    assert refused_rows == 1
+
+
+def test_listing_tokens_for_an_unknown_account_is_refused(conn: Any, app: Any) -> None:
+    """F-145: the list answers 404-equivalent for an unknown account, not an empty list."""
+    admin = _admin(conn)
+    with pytest.raises(store.RefusedError) as refused:
+        store.list_tokens(app, editor=admin, service_account=uuid.uuid4())
+    assert refused.value.reason == "unknown-service-account"
