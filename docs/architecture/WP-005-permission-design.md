@@ -224,11 +224,11 @@ The disposition is a protected, versioned database row, not a host file (DEC-030
 2026-12-22; §8.3). **Still open:** the schema of the event actions, the binding set and the
 disposition row (no migration).
 
-### 8.3 Recorded R15 disposition (DEC-030/032 of 2026-12-22 applied; schema not approved)
+### 8.3 Recorded R15 disposition (DEC-030/032 and DEC-085; schema not approved)
 
 The PO chose a protected, versioned migration disposition row linked to the evidence and the
-installation, so that it stays consistent with a restored database. Rules D1–D5 are DEV's
-reading of that decision and are tested in the
+installation, so that it stays consistent with a restored database. Rules D1–D5 were
+confirmed for design in [DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md) and are tested in the
 [repair model](wp-005-evidence/repair/README.md). Nothing is built.
 
 | Column (sketch) | Content |
@@ -257,12 +257,26 @@ reading of that decision and are tested in the
 - **D5 No outside authority.** The repair accepts no condition from its caller, a command
   option or a host file.
 
-**For the PO to confirm before a schema:** whether a stale row may be replaced by a new host
-evaluation as in D4 (DEV recommendation: yes, with its own audit event, since the alternative is
-an installation that can never be repaired); and that retention keeps `enrolment-completed`
-(§8.1), because removing it makes the row stale. A restore under a different installation id is
-refused as foreign; whether an installation id survives a restore to new hardware belongs to
-WP-009.
+**Decided ([DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md), [COORD-20261226-PO-005](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/AGENT_COORDINATION.md), 2026-12-26):**
+
+- A stale row may be replaced by a fresh host evaluation, which appends an installation-bound row
+  with its own audit event in the same transaction. It is serialised with the repair, which
+  revalidates the newest row at commit. An evaluation never grants.
+- Retention and paired restore keep the minimum `enrolment-completed` evidence R15 needs, with
+  restricted access and no secrets. Other audit data gets no blanket exception.
+- Digests detect corruption and confer no authority.
+
+**Required in the schema proposal, as tests against PostgreSQL** (the model cannot prove them):
+
+1. If the audit event cannot be written, the appended row rolls back with it, and the reverse.
+2. A repair and an append running concurrently are serialised; the repair never commits against
+   a superseded row.
+3. Retention keeps the R15 evidence and still removes other expired events.
+4. A paired restore brings back the row and its evidence together, and the repair accepts them.
+5. The application role cannot insert, update or delete disposition rows.
+
+**Still gated:** schema, database roles, recovery across installations (a different installation
+id is refused as foreign) and all implementation.
 
 ## 9. Data model sketch (proposal only; no migration in this assignment)
 

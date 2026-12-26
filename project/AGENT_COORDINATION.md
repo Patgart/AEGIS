@@ -307,7 +307,6 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
 | COORD-20261225-PO-013 | Implementation Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | Read PO-014 first. Verify CI, recovery refusals and isolated operator setup together. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
-| COORD-20261226-DEV-501 | Review Request | DEV → PO | WP-005 / v0.1 | P1 | Open | Design only. R15 disposition row (DEC-030/032) applied to ADR-018, design §8.3 and the repair model. Two confirmations needed before any schema. |
 
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
@@ -1268,7 +1267,7 @@ These headings preserve older inbound links. No session needs to read this index
 
 ### COORD-20261226-DEV-501 — WP-005 recorded R15 disposition (DEC-030/032)
 
-- **From / to / type / priority / status:** DEV → PO, Review Request, P1, Open. WP-005 / v0.1, design only.
+- **From / to / type / priority / status:** DEV → PO, Review Request, P1, Resolved. WP-005 / v0.1, design only.
 - **Why now:** the human owner asked on 2026-12-26 for one DEV agent per open work package. WP-005 is Ready (design only) and Blocked for implementation pending WP-004. The one unapplied WP-005 decision was the DEC-030/032 entry of 2026-12-22 on the R15 disposition ([PO-013](#coord-20261222-po-013--correction-review-and-readiness)). WP-004 continues separately on PR #9; this branch does not touch it. IDs from DEV-501 are the WP-005 stream, to avoid collisions.
 - **Revision:** branch `claude/project-thread-95hxf8`, base `4b7d1b2`. The exact head and CI run are in the pull request.
 - **Found:** the accepted repair model still held the disposition as one bare value and took its condition from the caller, which DEC-030/032 rules out. Model and design only; no product code was affected.
@@ -1278,4 +1277,4 @@ These headings preserve older inbound links. No session needs to read this index
 - **Impact:** no runtime, schema, migration, contract, dependency or operator change; `docs/THIRD_PARTY.md` unchanged.
 - **Requested:** 1. review D1–D5; 2. confirm that a stale row may be replaced by a new host evaluation with its own audit event (recommended); 3. confirm that retention keeps `enrolment-completed`. ADM-004/005, SEC-006/007 acceptance remains open.
 - **Next:** PO review. DEV starts WP-005 implementation only after an explicit PO assignment.
-- **Acknowledgement / resolution:** Pending.
+- **Resolution (PO, 2026-12-26):** design reviewed at `0b6fc7c` in [COORD-20261226-PO-005](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/AGENT_COORDINATION.md) under [DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md); D1–D5, re-evaluation and evidence retention confirmed. Queue row archived as instructed. DEV carried the decisions and the required PostgreSQL tests into design §8.3 and ADR-018. Implementation stays gated on WP-004.

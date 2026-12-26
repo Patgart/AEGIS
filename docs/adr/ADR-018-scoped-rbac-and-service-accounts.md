@@ -42,6 +42,8 @@ Confirmed by the PO: code-defined permissions, immutable built-ins, default deny
 
 **DEC-030/032 (design evidence corrections, 2026-12-22, COORD-20261222-PO-013), recorded here by DEV:** F-066 accepted as design evidence. The R15 disposition is a protected, versioned migration row linked to evidence and installation, consistent with the restored database, with explicit provenance and integrity checks, restricted writes, refusal when missing or stale, and locked revalidation of target and bindings. No caller-supplied disposition or host file is an authority. Applied as rules D1–D5 in [WP-005 design §8.3](../architecture/WP-005-permission-design.md) and the [repair evidence](../architecture/wp-005-evidence/repair/README.md) (37 scenarios, 15 mutations). No schema or runtime approval.
 
+**[DEC-085](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/DECISION_LOG.md) (2026-12-26, [COORD-20261226-PO-005](https://github.com/Patgart/AEGIS/blob/63e5606ad96d0e78daed7d1e10db91af55a8de1e1f7a9e860fba454e8dc29509/project/AGENT_COORDINATION.md)), recorded here by DEV:** D1–D5 confirmed for design. Stale evidence may be re-evaluated on the host by appending an installation-bound row with its own atomic audit event, serialised with the repair; evaluation never grants. Retention and paired restore keep the minimum `enrolment-completed` evidence, without a blanket exception for other audit data. The PostgreSQL tests this requires are listed in [design §8.3](../architecture/WP-005-permission-design.md). Schema, roles, cross-installation recovery and implementation remain gated.
+
 ## Alternatives considered
 
 | Option | Why not (for v0.1) |
