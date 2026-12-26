@@ -4,7 +4,9 @@
 synthetic throwaway keys in a temporary directory. Covers the strict ring description (links,
 hard links, extra or missing entries, modes, owners, corrupt keys, selectors), key replacement
 under identical ids, evidence copies, record pairing (legacy, identity-free, contradictory,
-unknown format, malformed) and the bundle mount rule (only the app, read-only, the live ring).
+unknown format, malformed), the bundle mount rule (only the app, read-only, the live ring), the
+pinned custody chain (F-103: parent type, owner, mode, links, changed paths; parent problems never
+make a ring replaceable), first-use history and custody records (F-104) and maintenance binding.
 Runs as root (like aegisctl, which gives files their consumers' UIDs): CI runs it with sudo. The
 behaviour on real containers and UIDs is section 88 installation Z.
 Usage: sudo python3 -I -B identity-custody-test.py (exit 0 when every case passes)."""
@@ -253,6 +255,172 @@ class BundleMount(unittest.TestCase):
                 self.APP.format(line=ctl.RING_MOUNT),
                 extra=f"services:\n  app:\n    volumes:\n      - {home}/identity/retained:/r:ro\n",
             )
+
+
+class CustodyChain(unittest.TestCase):
+    """F-103: the custody parents are verified, pinned and rechecked; a problem of a parent is
+    never a ring problem and refuses before anything changes."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        os.chmod(self.tmp, 0o755)  # noqa: S103 - a traversable test root, as a real /opt is
+        self.home = self.tmp / "home"
+        os.mkdir(self.home, 0o755)
+        self.inst = ctl.Install(self.home)
+        with ctl.Custody(self.inst, create=True):
+            pass
+        os.mkdir(self.inst.ring, 0o700)
+        new_key(self.inst.ring)
+        for path in (*self.inst.ring.iterdir(), self.inst.ring):
+            os.chown(path, ctl.RUNTIME_UID, ctl.RUNTIME_UID)
+
+    def problem(self, fragment: str, **kw: object) -> None:
+        with self.assertRaises(ctl.CustodyProblem) as caught:
+            ctl.Custody(self.inst, **kw)  # type: ignore[arg-type]
+        self.assertIn(fragment, str(caught.exception))
+
+    def test_created_chain_is_private(self) -> None:
+        for path in (self.inst.identity, self.inst.ring_store):
+            st = os.lstat(path)
+            self.assertEqual((st.st_uid, st.st_gid, st.st_mode & 0o7777), (0, 0, 0o700))
+        with ctl.Custody(self.inst) as c:
+            c.recheck()
+            c.ensure_retained()
+        st = os.lstat(self.inst.retained)
+        self.assertEqual((st.st_uid, st.st_mode & 0o7777), (0, 0o700))
+
+    def test_parent_type_owner_and_mode(self) -> None:
+        os.chmod(self.home, 0o775)  # noqa: S103 - the invalid parent under test
+        self.problem("installation home")
+        os.chmod(self.home, 0o755)  # noqa: S103 - restores the valid home
+        os.chmod(self.inst.identity, 0o750)  # noqa: S103 - the invalid parent under test
+        self.problem("identity is not 0:0 0700")
+        os.chmod(self.inst.identity, 0o700)
+        os.chown(self.inst.ring_store, 1234, 1234)
+        self.problem("identity/store is not 0:0 0700")
+        os.chown(self.inst.ring_store, ctl.RUNTIME_UID, ctl.RUNTIME_UID)
+        self.problem("identity/store is not 0:0 0700")
+        with ctl.Custody(self.inst, store_owners=(0, ctl.RUNTIME_UID)):
+            pass  # only a resumed reset accepts the runtime user as the store's owner
+        os.chown(self.inst.ring_store, 0, 0)
+
+    def test_linked_parents(self) -> None:
+        real = self.tmp / "elsewhere"
+        os.rename(self.inst.identity, real)
+        os.symlink(real, self.inst.identity)
+        self.problem("identity is not a directory (a link or a file)")
+        os.unlink(self.inst.identity)
+        os.rename(real, self.inst.identity)
+        store_real = self.inst.identity / "store-real"
+        os.rename(self.inst.ring_store, store_real)
+        os.symlink(store_real, self.inst.ring_store)
+        self.problem("identity/store is not a directory (a link or a file)")
+        os.unlink(self.inst.ring_store)
+        ctl.write_new(self.inst.ring_store, b"x", 0o600)
+        self.problem("identity/store is not a directory (a link or a file)")
+
+    def test_changed_path_after_pinning(self) -> None:
+        with ctl.Custody(self.inst) as c:
+            os.rename(self.inst.ring_store, self.inst.identity / "moved")
+            os.mkdir(self.inst.ring_store, 0o700)
+            with self.assertRaises(ctl.CustodyProblem) as caught:
+                c.recheck()
+            self.assertIn("replaced or moved", str(caught.exception))
+            with self.assertRaises(ctl.CustodyProblem):
+                c.set_store_owner(ctl.RUNTIME_UID)  # never through a changed path
+        self.assertEqual(os.lstat(self.inst.ring_store).st_uid, 0)
+        self.assertEqual(os.lstat(self.inst.identity / "moved").st_uid, 0)
+
+    def test_owner_change_through_the_descriptor(self) -> None:
+        with ctl.Custody(self.inst) as c:
+            c.set_store_owner(ctl.RUNTIME_UID)
+            self.assertEqual(os.lstat(self.inst.ring_store).st_uid, ctl.RUNTIME_UID)
+            c.set_store_owner(0)
+        self.assertEqual(os.lstat(self.inst.ring_store).st_uid, 0)
+
+    def test_ring_decision_refuses_invalid_parents_even_when_asked(self) -> None:
+        uid = "u" * 8
+        ev = self.inst.evidence / uid
+        os.makedirs(ev, 0o700)
+        pairing = ctl.copy_ring(self.inst.ring, ev / ctl.RING_NAME, ctl.RUNTIME_UID, 0, 0o400)
+        journal = {"update_id": uid}
+        os.chmod(self.inst.ring_store, 0o755)  # noqa: S103 - the invalid parent under test
+        before = sorted(os.listdir(self.inst.ring_store)), sorted(os.listdir(ev / ctl.RING_NAME))
+        for requested in (False, True):
+            with self.assertRaises(ctl.Stop) as caught:
+                ctl._ring_decision(self.inst, journal, pairing, requested)
+            self.assertEqual(caught.exception.code, 4)
+            self.assertIn("REFUSED: identity custody", str(caught.exception))
+        with self.assertRaises(ctl.Stop):
+            ctl._restore_ring(self.inst, {"update_id": uid, "ring_restore": {"superseded": []}}, pairing)
+        self.assertEqual(before, (sorted(os.listdir(self.inst.ring_store)), sorted(os.listdir(ev / ctl.RING_NAME))))
+        self.assertFalse(os.path.lexists(self.inst.retained))
+        os.chmod(self.inst.ring_store, 0o700)
+        self.assertFalse(ctl._ring_decision(self.inst, journal, pairing, False))  # intact: nothing to do
+
+
+class FirstUseAndMaintenance(unittest.TestCase):
+    """F-104 history signs and records; F-103 maintenance binding."""
+
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.inst = ctl.Install(self.tmp)
+        os.makedirs(self.inst.state, 0o700)
+        os.makedirs(self.inst.evidence, 0o700)
+        self.ident = "a" * 32
+
+    def write(self, path: Path, data: object) -> None:
+        ctl.write_atomic(path, ctl.json.dumps(data).encode())
+
+    def test_custody_record(self) -> None:
+        self.assertIsNone(ctl._custody_record(self.inst, self.ident))
+        rec = {"format": ctl.CUSTODY_FORMAT, "installation": self.ident, "status": "established", "key": "k"}
+        self.write(self.inst.state / ctl.CUSTODY_FILE, rec)
+        self.assertEqual(ctl._custody_record(self.inst, self.ident), rec)
+        for bad in ({**rec, "installation": "b" * 32}, {**rec, "status": "maybe"}, {**rec, "format": "x"}, [1]):
+            self.write(self.inst.state / ctl.CUSTODY_FILE, bad)
+            with self.assertRaises(ctl.Refused):
+                ctl._custody_record(self.inst, self.ident)
+
+    def test_identity_history_signs(self) -> None:
+        self.assertEqual(ctl._identity_history(self.inst), [])
+        ev = self.inst.evidence / "u1"
+        os.mkdir(ev)
+        self.write(
+            ev / "record.json",
+            record(("aegis.0001_initial",), keyring={"format": ctl.PAIRING_FORMAT, "present": False}),
+        )
+        self.assertEqual(ctl._identity_history(self.inst), [])
+        self.write(ev / "record.json", record(("identity.0001_initial",)))
+        self.assertEqual(ctl._identity_history(self.inst), ["update u1 captured identity"])
+        (ev / "record.json").write_text("{not json")
+        self.assertEqual(ctl._identity_history(self.inst), ["update u1 captured identity"])  # unreadable is a sign
+        os.unlink(ev / "record.json")
+        os.makedirs(self.inst.retained)
+        self.assertEqual(ctl._identity_history(self.inst), ["retained key ring material in identity/retained"])
+
+    def test_maintenance_binding(self) -> None:
+        rec = {
+            "format": ctl.MAINTENANCE_FORMAT,
+            "operation": "keyring-reset",
+            "installation": self.ident,
+            "release": "r1",
+            "image": "sha256:" + "0" * 64,
+            "db": "aegis_r1",
+        }
+        self.assertFalse(ctl._maintenance_resumes(self.inst, rec))
+        self.write(self.inst.maintenance_file, rec)
+        self.assertTrue(ctl._maintenance_resumes(self.inst, rec))
+        for key, value in (("installation", "b" * 32), ("release", "r2"), ("db", "aegis_r2"), ("image", "sha256:1")):
+            with self.assertRaises(ctl.Refused) as caught:
+                ctl._maintenance_resumes(self.inst, {**rec, key: value})
+            self.assertIn("stale or foreign", str(caught.exception))
+        self.write(self.inst.maintenance_file, {"operation": "keyring-reset", "release": "r1", "db": "aegis_r1"})
+        with self.assertRaises(ctl.Refused):  # a record of the earlier format is not resumed either
+            ctl._maintenance_resumes(self.inst, rec)
+        self.inst.maintenance_file.write_text("{")
+        with self.assertRaises(ctl.Refused):
+            ctl._maintenance_resumes(self.inst, rec)
 
 
 if __name__ == "__main__":

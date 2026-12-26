@@ -184,9 +184,21 @@ trust boundaries and evidence: [custody.md](../architecture/wp-004-evidence/po00
 in `evidence/<update-id>/keyring/`. Do not change owners or modes by hand: every start refuses a
 ring that is not exactly as described, naming the condition.
 
+**Custody directories.** `identity/` and `identity/store/` must be real directories (not links),
+owned by root:root with mode 0700. Every identity command refuses (exit 5, or exit 4 during a
+recovery) when one of them is not, naming the directory, before it writes, changes an owner,
+mounts or starts anything; running services keep running. Put the directory back as described
+(no `chmod -R`, no link) and run the command again.
+
 **Create the ring once, explicitly.** On a new installation, before installing or updating to a
-release with identity: `aegisctl identity init`. It never replaces a ring. If it was interrupted,
-run it again: it completes its own staged ring or names what to inspect.
+release with identity: `aegisctl identity init`. It writes `state/identity-custody.json` (this
+installation's key ring record) and never replaces a ring. If it was interrupted, run it again:
+it completes its own initialisation or names what to inspect. It refuses after a loss: when the
+record says the ring was established, when there is no record but the installation has used
+identity (update evidence with identity, retained ring material, a selected release with
+identity), and on a record of another installation. After a loss, restore the ring paired with
+a backup (`aegisctl recover --restore-keyring`) or confirm the loss with
+`aegisctl identity keyring-reset`; both rewrite the record.
 
 **Check without changing anything.** `aegisctl identity keyring-check` (exit 0 usable, 3 not
 usable) reports the layout, the live ring's key ids, retained material by name, every paired
@@ -223,7 +235,10 @@ it shows), and starts the services again. Every TOTP secret, recovery code and s
 then re-enrol each account with `aegisctl identity recover <username>` (terminal only). A usable
 ring is never reset. If the reset is interrupted or ends with "run the command again", every
 service stays stopped and every start is refused until `aegisctl identity keyring-reset` (with the
-reference or `--declare-lost` it printed, if any) completes. Rolling back a reset is not possible:
+reference or `--declare-lost` it printed, if any) completes. The open reset is recorded in
+`state/identity-maintenance.json` for this installation, release, image and database; a record
+that names anything else (stale or foreign) is never resumed: the command refuses without
+changing anything, and you inspect the record before removing it. Rolling back a reset is not possible:
 the old ring is retired, and an older backup restores the older credentials only together with its
 own paired ring.
 

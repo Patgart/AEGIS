@@ -963,7 +963,7 @@ z_store_owner(){ local o; o=$(stat -c '%u:%g %a' "$IZH/identity/store"); echo "s
 z_admin(){ ipsql "$IZH" "$IZP" "select 'needs_reenrolment=' || needs_reenrolment || ' devices=' || (select count(*) from aegis.identity_totpdevice) || ' codes=' || (select count(*) from aegis.identity_recoverycode where used_at is null) from aegis.identity_account where username = 'admin-synthetic'"; }
 z_admin_is(){ local got; got=$(z_admin); echo "$got (want $1)"; [ "$got" = "$1" ]; }
 
-note "(Z1) DEC-082 items 1 and 3: sixth disposable integrated installation. An identity release is refused until the ring is created explicitly (no implicit creation); init interrupted after staging resumes, a second init is refused; host layout and actual UIDs; only the app mounts the live ring, read-only"
+note "(Z1) DEC-082 items 1 and 3: sixth disposable integrated installation. An identity release is refused until the ring is created explicitly (no implicit creation); init interrupted after its durable first-use record, after staging and after the rename resumes from its own record (F-104), a second init is refused; host layout and actual UIDs; only the app mounts the live ring, read-only"
 mkdir -p "$IZS"; chown 10001:10001 "$IZS"; chmod 0700 "$IZS"
 step cz init --site aegis.test --proxy-mode integrated --tls-mode files --trusted-signers "$SCR/allowed_signers" --https-bind 127.0.0.1 --https-port "$IZPORT" --project "$IZP" --ipv4-edge 10.174.126.0/24
 cp "$SCR/server.pem" "$IZH/certs/cert.pem"; cp "$SCR/server.key" "$IZH/certs/key.pem"; chown 10002:10002 "$IZH/certs/key.pem"; chmod 0400 "$IZH/certs/key.pem"
@@ -973,10 +973,16 @@ step '=5' cz update fidentity
 step expect_in_log 'release fidentity needs the identity key ring, which is not usable \(missing\); nothing was started'
 step '!0' test -e "$ZRING"
 step same_value "current release" "$PRODUCT" "$(cur_of "$IZH" release)"
+step '=137' czf kill:ring-init-recorded identity init
+step '!0' test -e "$ZRING"
 step '=137' czf kill:ring-init-staged identity init
 step '!0' test -e "$ZRING"
-step cz identity init
+step '=137' czf kill:ring-init-renamed identity init
 step expect_in_log 'resuming an interrupted initialisation'
+step test -d "$ZRING"
+step cz identity init
+step expect_in_log 'completing an interrupted initialisation \(the ring is in place\)'
+step expect_in_log 'identity key ring created at '
 step '=5' cz identity init
 step expect_in_log 'a key ring exists at .*; nothing changed'
 step z_layout
@@ -1124,7 +1130,118 @@ step z_admin_is "needs_reenrolment=false devices=1 codes=10"
 step izc sign-in --jar z-d
 step izc probe --jar z-d --expect 200 --n 2
 step canary_scan "$IZH" "$IZP" "$IZS"
-rm -f "${SCR:?}/aegisctl-dev097" "${SCR:?}/z-lost.key"; rm -rf "${SCR:?}/z-base"
+
+# --- COORD-20261226-PO-002 F-103/F-104: custody parents, maintenance binding, first use (Z8, Z9) ---
+# z_writer: the app container's identity and start time (a restart changes it)
+z_writer(){ docker inspect -f '{{.Id}} {{.State.StartedAt}} {{.State.Status}}' "$IZP-app-1"; }
+# z_outside: the custody tree, the evidence tree and the state directory listing (names, owners,
+# modes, digest prefixes; never content)
+z_outside(){ z_tree "$IZH/identity"; z_tree "$IZH/evidence"; find "$IZH/state" -mindepth 1 -maxdepth 1 -printf '%P %U:%G %m %s\n' | sort; }
+# z_parent / z_unparent <kind>: one invalid custody parent, and its exact reversal
+z_parent(){ case "$1" in
+    store-mode) chmod 0755 "$IZH/identity/store" ;;
+    store-owner) chown 10001:10001 "$IZH/identity/store" ;;
+    identity-mode) chmod 0750 "$IZH/identity" ;;
+    identity-owner) chown 10002:10002 "$IZH/identity" ;;
+    identity-link) mv "$IZH/identity" "$IZH/identity-real"; ln -s identity-real "$IZH/identity" ;;
+    store-link) mv "$IZH/identity/store" "$IZH/identity/store-real"; ln -s store-real "$IZH/identity/store" ;;
+    store-file) mv "$IZH/identity/store" "$IZH/identity/store-real"; install -o 0 -g 0 -m 0700 /dev/null "$IZH/identity/store" ;;
+  esac; echo "custody parent made invalid: $1"; }
+z_unparent(){ case "$1" in
+    store-mode) chmod 0700 "$IZH/identity/store" ;;
+    store-owner) chown 0:0 "$IZH/identity/store" ;;
+    identity-mode) chmod 0700 "$IZH/identity" ;;
+    identity-owner) chown 0:0 "$IZH/identity" ;;
+    identity-link) rm "${IZH:?}/identity"; mv "$IZH/identity-real" "$IZH/identity" ;;
+    store-link|store-file) rm "${IZH:?}/identity/store"; mv "$IZH/identity/store-real" "$IZH/identity/store" ;;
+  esac; echo "custody parent restored: $1"; }
+# z_json_set <file> <key> <value>: change one field of a root-owned JSON record in place (test control)
+z_json_set(){ python3 - "$@" <<'PY'
+import json, os, sys
+path, key, value = sys.argv[1:4]
+data = json.load(open(path)); data[key] = value
+fd = os.open(path, os.O_WRONLY | os.O_TRUNC); os.write(fd, json.dumps(data).encode()); os.close(fd)
+print(f"{os.path.basename(path)}: {key} set")
+PY
+}
+z_maint_bad(){ install -m 0600 /dev/null "$IZH/state/identity-maintenance.json"
+  printf '{"format": "aegis-identity-maintenance/1", "operation": "keyring-reset", "installation": "%s", "release": "fidentity", "image": "sha256:%064d", "db": "aegis_rforeign"}' \
+    "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["id"])' "$IZH/state/installation.json")" 0 > "$IZH/state/identity-maintenance.json"
+  echo "a stale maintenance record (another release's database)"; }
+
+note "(Z8) F-103 (PO-002): every invalid custody parent (mode, owner, a link, a file instead of the directory) refuses reset, check, start and init before any write, owner change or mount: exit 5 naming the parent, the custody and evidence trees and the state directory unchanged, the running writer neither stopped nor restarted; after the exact reversal the same commands work (safe retry). A stale or foreign maintenance record is never resumed. An interrupted reset is resumed only with its own record (installation, release, image, database) and its pinned store; a changed record or parent refuses with the store still owned by the runtime user and nothing run"
+ZW=$(z_writer); ZT=$(z_outside)
+for kind in store-mode store-owner identity-mode identity-owner identity-link store-link store-file; do
+  step z_parent "$kind"
+  step '=5' z_reset
+  step expect_in_log 'identity custody directory refused: '
+  step '!0' cz identity keyring-check
+  step expect_in_log 'identity custody: '
+  step '=5' cz start
+  step expect_in_log 'identity custody refused: '
+  step z_unparent "$kind"
+  step same_value "custody, evidence and state unchanged ($kind)" "$ZT" "$(z_outside)"
+  step same_value "writer neither stopped nor restarted ($kind)" "$ZW" "$(z_writer)"
+done
+step cz identity keyring-check
+step izc probe --jar z-d --expect 200 --n 2
+step z_maint_bad
+ZT=$(z_outside)
+step '=5' z_reset
+step expect_in_log 'is not this installation.s key ring reset .* \(stale or foreign\); nothing changed'
+step z_store_owner "0:0 700"
+step same_value "a stale maintenance record changes nothing" "$ZT" "$(z_outside)"
+step same_value "writer untouched by a stale record" "$ZW" "$(z_writer)"
+rm -f "${IZH:?}/state/identity-maintenance.json"; echo "stale record removed after inspection (test control)"
+ZNEW=$(z_key "$ZRING")
+mv "$ZRING/$ZNEW" "$SCR/z-lost2.key"
+step '=137' z_reset_fault kill:reset-store-opened
+step z_store_owner "10001:10001 700"
+cp -p "$IZH/state/identity-maintenance.json" "$SCR/z-maint.json"
+for field in db release installation image; do
+  step z_json_set "$IZH/state/identity-maintenance.json" "$field" "foreign"
+  ZT=$(z_outside)
+  step '=5' z_reset
+  step expect_in_log 'stale or foreign'
+  step z_store_owner "10001:10001 700"
+  step same_value "a changed record ($field) changes nothing" "$ZT" "$(z_outside)"
+  cp -p "$SCR/z-maint.json" "$IZH/state/identity-maintenance.json"
+done
+step z_parent identity-mode
+step '=5' z_reset
+step expect_in_log 'identity custody directory refused: identity is not 0:0 0700'
+step z_store_owner "10001:10001 700"
+step z_unparent identity-mode
+step z_reset
+step expect_in_log 'outcome: key ring reset; accounts to re-enrol: 1; sessions revoked: [0-9]+'
+step z_store_owner "0:0 700"
+step '!0' test -e "$IZH/state/identity-maintenance.json"
+step z_layout
+step cz identity keyring-check
+step expect_in_log 'custody record: established, key [0-9a-f]{16}, by keyring-reset'
+step z_admin_is "needs_reenrolment=true devices=0 codes=0"
+
+note "(Z9) F-104 (PO-002): an installation whose ring was established cannot initialise a new one after a loss (restore or confirmed reset only); without its custody record the installation's own history (identity captured by updates, the selected release serves identity) refuses the same way, and a record of another installation is ambiguous; nothing is created in any case. Legitimate first use and its interruptions are Z1 and U"
+step cz stop
+mv "$ZRING" "$SCR/z-ring-away"
+step '=5' cz identity init
+step expect_in_log 'was established .* and is missing now; init never re-creates keys after a loss'
+step '!0' test -e "$ZRING"
+mv "$IZH/state/identity-custody.json" "$SCR/z-custody.json"
+step '=5' cz identity init
+step expect_in_log 'has used identity \(.*captured identity.*serves identity\) but has no key ring custody record'
+step '!0' test -e "$ZRING"
+step '!0' test -e "$IZH/state/identity-custody.json"
+cp -p "$SCR/z-custody.json" "$IZH/state/identity-custody.json"
+step z_json_set "$IZH/state/identity-custody.json" installation "0000000000000000000000000000000a"
+step '=5' cz identity init
+step expect_in_log 'not this installation.s key ring custody record \(ambiguous history\)'
+step '!0' test -e "$ZRING"
+mv "$SCR/z-custody.json" "$IZH/state/identity-custody.json"; mv "$SCR/z-ring-away" "$ZRING"; echo "record and ring put back (test control)"
+step cz start
+step cz identity keyring-check
+step izc probe --jar z-d --expect 401 --n 2
+rm -f "${SCR:?}/aegisctl-dev097" "${SCR:?}/z-lost.key" "${SCR:?}/z-lost2.key" "${SCR:?}/z-maint.json"; rm -rf "${SCR:?}/z-base"
 
 # --- DEC-082 item 4: the isolated identity UI in a real browser (installation U) ---------------------
 IUH="$WORK/home-identu"; IUP="${PROJECT}identu"; IUPORT=8467; IUS="$SCR/identity-state-ui"

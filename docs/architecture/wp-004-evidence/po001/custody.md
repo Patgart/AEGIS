@@ -139,10 +139,12 @@ here.
 | Denied services and links | offline `BundleMount`; Z1 mounts; Z2 symlink, hard link, extra entry, mode, owner |
 | Key replacement under identical ids | offline `test_corrupt_and_replaced_key_under_the_same_id`; Z4 evidence; `test_same_key_ids_but_a_sealed_value_that_does_not_open` |
 | Mismatched evidence, missing keys | Z4 (extra, missing, substituted, other ring, link); Z5 live ring differs |
-| Power interruption at every durable boundary | `ring-init-staged` (Z1), `ring-captured` (Z3), `ring-staged`, `ring-superseded`, `ring-installed` (Z5), `reset-store-opened` (Z7); the existing `restored`, `sessions-*`, `finalize-*` points (W) |
+| Power interruption at every durable boundary | `ring-init-recorded`, `ring-init-staged`, `ring-init-renamed` (Z1), `ring-captured` (Z3), `ring-staged`, `ring-superseded`, `ring-installed` (Z5), `reset-store-opened` (Z7); the existing `restored`, `sessions-*`, `finalize-*` points (W) |
 | Legacy records, retry, preservation | offline `Pairing`; Z6; Z5 retries and `retained/`; evidence unchanged (Z4, Z5) |
 | Reset and revoked sessions | Z7 (old session 401, re-enrolment required, retired ring kept) |
 | Terminal-only handling | Z7 (`keyring-reset` and `recover` refused without a terminal; adapters on a pty) |
+| Invalid custody parents, stale and changed maintenance records (F-103) | offline `CustodyChain`, `FirstUseAndMaintenance`; Z8 |
+| First use versus loss (F-104) | offline `FirstUseAndMaintenance`; Z1, Z9 |
 
 ## 7. Limits and differences from the proposal
 
@@ -154,3 +156,68 @@ here.
   described, paired and restored like any other.
 - No IPv6-only or real port 443 run; Docker rootless was not tested.
 - WP-009 full backup of `identity/` together with the database remains out of scope.
+
+## 8. Corrections F-103 and F-104 (COORD-20261226-PO-002, DEC-083)
+
+**F-103: pinned custody chain.** `aegisctl` opens the installation home, `identity/` and
+`identity/store/` (and `identity/retained/` when used) one component at a time with
+`O_NOFOLLOW | O_DIRECTORY`, relative to the parent's descriptor, and checks each through the
+descriptor: a directory, owner and group root (the store also 10001 only while a reset it is
+resuming holds it), mode exactly 0700; the home root-owned and not group or other writable. The
+`(device, inode)` of every component is pinned (`Custody`). Before each write, owner change,
+rename, staging and compose run, `recheck()` compares every path (by `lstat`, no link followed)
+with the pinned identity, owner and mode; a moved, replaced, linked or widened component refuses.
+Owner changes go through the pinned descriptor (`fchown`/`fchmod`), renames through the pinned
+directory descriptors (`renameat`). A parent problem is never a ring problem:
+
+| Operation | Invalid parent (type, owner, mode, link, changed path) |
+|---|---|
+| `install`, `start`, `update`, `resolve`, `recover` (any app container of a ring release) | `require_ring`: exit 5 `identity custody refused: <component> ...`, nothing started |
+| update capture | the capture stops (`RuntimeError`), as for a ring problem |
+| `recover` ring decision, with or without `--restore-keyring`, and its resume | exit 4 `REFUSED: identity custody is not as required (...)`, before the journal or anything else changes (the old code read this as an invalid live ring and permitted replacement) |
+| ring restore | the chain is opened and pinned before the journal changes; every rename rechecks |
+| `identity init` | exit 5 `identity custody directory refused`, nothing created |
+| `identity keyring-check` | exit 3, `identity custody: ...`; nothing below the invalid parent is listed or followed |
+| `identity keyring-reset` | exit 5 before the maintenance record, the quiesce or the owner change |
+
+**F-103: maintenance binding.** The maintenance record is
+`{"format": "aegis-identity-maintenance/1", "operation": "keyring-reset", "installation",
+"release", "image", "db"}`. A reset resumes (and only then accepts the store owned by 10001) only
+when the open record equals the record of the selected installation, release, image and
+database; a stale, foreign, earlier-format or unreadable record refuses before any change
+(exit 5, "stale or foreign"). After the compose run the store goes back to root through the
+pinned descriptor even when the chain changed meanwhile (then exit 4, services stay stopped).
+
+**F-104: affirmative first use.** `state/identity-custody.json`
+(`aegis-identity-custody/1`: installation id, status, key id, by) is written as `initialising`
+before any key exists and `established` once the ring is in place; a confirmed reset and a paired
+restore rewrite it with the new active key. `identity init` proceeds only when:
+
+| Situation | Result |
+|---|---|
+| no record, no history | first use: record, stage, rename, establish |
+| record `initialising` (interrupted init) | resumes from what the store shows: staged ring verified, ring already renamed, or nothing staged |
+| record `established`, ring missing | refused: restore the paired ring or confirm the loss with `keyring-reset` |
+| no record, but any history sign | refused (signs: retained ring material; an update record that captured identity or paired a ring, unreadable records count; the selected release serves identity) |
+| record of another installation, unknown format or status, unreadable | refused as ambiguous |
+| a staging directory without an `initialising` record | refused, named |
+| a ring exists | refused |
+
+Installations initialised by the DEV-100 `aegisctl` have a ring and no record: `init` refuses
+(the ring exists) and, after a loss, the history signs refuse; `keyring-check` reports
+`custody record: none`. A reset or restore writes the record.
+
+**Fixture evidence.** Offline (`identity-custody-test.py`, 26 cases): `CustodyChain` (created
+chain private; parent mode, owner, links, a file; path changed after pinning, owner change
+refused through a changed path; `_ring_decision` and `_restore_ring` refuse an invalid parent
+with and without the explicit request and leave store and evidence unchanged) and
+`FirstUseAndMaintenance` (records, history signs, maintenance binding per field). Section 88:
+Z1 interrupts init after the record, after staging and after the rename; Z8 makes seven parents
+invalid in turn (store mode and owner, identity mode and owner, identity and store as links, the
+store as a file) and runs reset, check and start against each: exit 5 or 3 naming the parent,
+the custody tree, evidence tree and state listing unchanged, the running app container neither
+stopped nor restarted, then after the exact reversal the same commands work; a stale record
+changes nothing; an interrupted reset with its record changed in each field (database, release,
+installation, image) or with an invalid parent refuses with the store still 10001 and the
+record unchanged; the restored record resumes and completes. Z9 proves init refuses after a loss
+with the record, without it (history) and with another installation's record, creating nothing.
