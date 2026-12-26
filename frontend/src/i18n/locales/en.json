@@ -54,5 +54,79 @@
     "heading": "Page not found",
     "body": "There is no page at this address.",
     "back": "Go to the overview"
+  },
+  "identity": {
+    "setup": {
+      "heading": "Set up AEGIS",
+      "checking": "Checking whether setup is open…",
+      "closed": "Setup is already complete. Sign in with an existing account.",
+      "tokenHelp": "Enter the one-time setup token that the installation printed with aegisctl identity setup-token.",
+      "token": "Setup token",
+      "verifyToken": "Verify token",
+      "contextExpires": "Finish this step before",
+      "username": "Username",
+      "displayName": "Display name",
+      "password": "Password",
+      "passwordHelp": "At least 12 characters. Avoid common passwords and your username.",
+      "totpCode": "Code from your authenticator app",
+      "complete": "Create administrator",
+      "expired": "This setup step has expired. Enter the setup token again.",
+      "done": "Setup is complete. You are signed in."
+    },
+    "signIn": {
+      "heading": "Sign in",
+      "username": "Username",
+      "password": "Password",
+      "continue": "Continue",
+      "totpHelp": "Enter the 6-digit code from your authenticator app.",
+      "recoveryHelp": "Enter one of your unused recovery codes. It can be used only once.",
+      "totpCode": "Authentication code",
+      "recoveryCode": "Recovery code",
+      "signIn": "Sign in",
+      "useTotp": "Use an authentication code instead",
+      "useRecovery": "Use a recovery code instead",
+      "reenrolHeading": "Set up a new authenticator",
+      "reenrolIntro": "You signed in with a recovery code. Set up a new authenticator app before you continue."
+    },
+    "enrol": {
+      "start": "Create a new authenticator secret",
+      "code": "Code from your authenticator app",
+      "confirm": "Confirm authenticator"
+    },
+    "totp": {
+      "instructions": "Add this secret to your authenticator app, then enter the code it shows.",
+      "secretLabel": "Secret:",
+      "secretAria": "Authenticator secret",
+      "openApp": "Open in an authenticator app"
+    },
+    "recovery": {
+      "heading": "Recovery codes",
+      "intro_one": "Store this recovery code somewhere safe. It is shown only once.",
+      "intro_other": "Store these {{count}} recovery codes somewhere safe. They are shown only once and each works one time.",
+      "stored": "I have stored the recovery codes",
+      "continue": "Continue"
+    },
+    "error": {
+      "network": "AEGIS could not be reached. Check the connection and try again.",
+      "invalidCredentials": "The sign-in details are not correct, or the sign-in step expired. Start again.",
+      "tooManyAttempts": "Too many attempts. Wait a while before you try again.",
+      "tooManyAttemptsRetry_one": "Too many attempts. Try again in about {{count}} minute.",
+      "tooManyAttemptsRetry_other": "Too many attempts. Try again in about {{count}} minutes.",
+      "unavailable": "Sign-in is not available right now. Ask the administrator to check the installation.",
+      "sourceNotAllowed": "Sign-in is not allowed from this network address.",
+      "csrfFailed": "The page is out of date. Reload it and try again.",
+      "setupUnavailable": "Setup is not available. The token may be wrong, replaced or expired, or setup is already complete.",
+      "validation": "Some fields need attention.",
+      "generic": "The request could not be completed. Try again."
+    },
+    "field": {
+      "passwordTooShort": "The password is too short.",
+      "passwordTooCommon": "The password is too common.",
+      "passwordNumeric": "The password cannot be only numbers.",
+      "passwordSimilar": "The password is too similar to the username or display name.",
+      "passwordTooLong": "The password is too long.",
+      "totpInvalid": "The code is not correct. Wait for a new code and try again.",
+      "invalid": "This value is not valid."
+    }
   }
 }

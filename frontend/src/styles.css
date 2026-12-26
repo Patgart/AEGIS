@@ -233,6 +233,14 @@ legend {
   margin-bottom: 0.5rem;
 }
 
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0 0 0.75rem;
+  max-width: 28rem;
+}
+
 .choice {
   display: flex;
   gap: 0.5rem;
