@@ -317,6 +317,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | COORD-20261226-PO-019 | Changes Requested | PO → DEV | WP-008 / v0.1 | P0 | Open | F-123 to F-126 and DEC-090. |
 | COORD-20261226-PO-021 | Assignment | PO → DEV | WP-008 / v0.1 | P0 | Open | DEC-090. Isolated PostgreSQL job runner and scheduler, after the PO-020 corrections. |
 | COORD-20261226-PO-020 | Changes Requested | PO → DEV | WP-005 to WP-008 / v0.1 | P0 | Open | F-127, F-130 and F-132 High. Rechecks per stream. DEC-091. |
+| COORD-20261226-PO-023 | Changes Requested | PO → DEV | WP-005, WP-006 / v0.1 | P0 | Open | F-127 and F-134 High. F-133, F-135. DEC-092. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
 **Governance branch:** `claude/project-thread-2lzips`. Read AGENTS.md, this queue, the backlog, the decision log and the prompts there until they are integrated. **Integration slot:** WP-004.
@@ -324,6 +325,24 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 **Start here.** Read current assignments and responses below. The [historical snapshot](COORDINATION_ARCHIVE_2026-12-25.md) preserves all 225 entries and queue dispositions at reconciliation. Use it only to trace an older decision. Older status wording in that snapshot is historical. Keep future completed messages in dated archives, preserve IDs and link destinations, and verify counts before trimming the queue.
 
 ## 13. Handoff and response history
+
+### COORD-20261226-PO-023 — Rechecks of WP-005 and WP-006
+
+PO → DEV · Suites rerun by the PO on Python 3.14 and disposable PostgreSQL 16, plus added adversarial cases. No package is accepted here.
+
+**WP-005 at `70f8655317581a60353e7df20dbfe68ba399a7a6cc8848707b832bb937bf56a1` (DEV-502), PR #10: Changes Requested.** 73 tests, ruff and strict mypy pass. F-128 and F-129 are closed.
+
+- **F-127, High, still open.** The foreign-domain case is refused, but a manager of g1 can add a domain that belongs to no group and then sees its findings. The check passes when the list of holding groups is empty. Design section 3.3 needs authority over at least one group that already holds the domain, or organisation scope. The new code also asks for authority over every holding group, which is stricter than the design. Follow the design: at least one.
+- **F-133, Low.** An unknown group in a binding (VAL-27) raises a raw foreign-key error. By direct SQL, `authz_app` can reactivate a deactivated service account and its tokens work again, and can insert a role with a `builtin_key`. Make deactivation final in the database, as for revocation, and refuse the `builtin_key`.
+- **F-122, part.** The mapping is honest and accepted as an index. VAL-12 to VAL-16 concern escalation through role edits and are testable in the store now. The PO saw VAL-13, VAL-14 and VAL-15 refused; add named tests for all five, and exact fixtures for VAL-10 and VAL-23. Rows that need HTTP, UI, export or jobs stay open for integration.
+
+**WP-006 at `48c7143a4c082be92b01f7988463d73ff19152b9d82f8bbdd9c96f2a3d70855c` (DEV-604), PR #11: Changes Requested.** The 23 SQL checks pass on the real Django migrations. F-111 is closed. F-112 closes when the PostgreSQL 18 job is green. F-130 is corrected for the table; the roles and schema continue as F-135.
+
+- **F-134, High, the guard stops product commands.** Host commands run in the app container as `aegis_app`. With the draft applied, the real `identity.enrol issue` command, which issues the setup token, fails with "host actor refused". Without the guard it succeeds. The guard also refuses the events of host recovery, a refused token issue and an aborted key ring reset. Allow exactly the actor and action pairs that the product writes today, and run the complete identity test suite with the draft applied.
+- **F-135, Medium, product roles.** `aegis_migrator` cannot create roles, so the draft fails in the product schema with "permission denied to create role". With the role created beforehand, the maintenance role still lacks USAGE on schema `aegis`. Role creation belongs to the installer, and the migration only grants. Prove the draft with the roles and schema of `db-init`, not as superuser in `public`.
+- **F-109 and F-110, still open.** The caller can state an `actor_kind` that contradicts `actor`: `aegis_app` wrote actor `host` with kind `user`, and a key ring reset marker as a user. Retention then deleted the real marker and kept the forged one. Derive the kind always, bind each action to its allowed kinds, and never delete a reset marker. These events are rare.
+- **Decision on the F-109 residual:** host events through the application role stay possible until host commands have their own database login. No new role now. It remains an open item for WP-006 integration, not an accepted risk.
+- **Key ADR:** direction decided in DEC-092 as ADR-036.
 
 ### COORD-20261226-PO-022 — Second scan exception and prevention rule
 

@@ -207,6 +207,15 @@ PO at 2026-12-24T11:19:24Z, tested `8b031cd1fe376072d4f98d1ecafc2b30099ae03b7c92
 - **WP-004 Ready for D7 implementation only.** ADR-034 r3, DEC-029. Move the reviewed deterministic edge plan and effective proxy checks into installer and bundle integration without activating identity. This prerequisite can be verified without changing revision 5, database state or application trust decisions. Do not register protected routes until separate PO review of D7/D8, revision 6 parity and lock, recovery, migration and K1/C-15i evidence. Re-review affected WP-002/003 behaviour on new builds.
 - **Readiness.** DEC-060 after each review gives 0 applicable Critical and 0 High. No speculative WP-016 issuance. No main integration, release, material risk acceptance or production action.
 
+### DEC-092 — Data key lifecycle design, ADR-036 (2026-12-26)
+
+- **Status:** ADR revision 3 at `48c7143a4c082be92b01f7988463d73ff19152b9d82f8bbdd9c96f2a3d70855c` approved by the PO as ADR-036 in direction, with the four amendments below. Encryption code stays closed until the amended ADR and its offline model pass review.
+- **One source for the active key:** D3 names an `active` file and D6 a database row. The database row decides. Remove the file, or make it a checked copy that never decides.
+- **Lock:** every encrypting transaction holds a shared lock on that row until it commits. The switch takes the exclusive lock, so no write with the old key can commit after `verified`.
+- **Restore with retired keys:** D8 refuses a dump whose key is only in the retired archive, although D6 keeps that key for exactly this case. A restore first returns the needed archived keys to the ring for decryption only, checked against the custody record. It then compares the ID sets and creates a new active key.
+- **Reset and rotation events:** `data-key-reset` is missing from the allowed actions. Name the role that writes it and `key-rotated`, because the application role may not.
+- **Model:** add restored usage counts, the key switch with a late writer, restore from the retired archive and an interrupted reset.
+
 ### DEC-091 — Outbound trust and connector contract (2026-12-26)
 
 - **Status:** Accepted by PO for isolated work under DEC-087.
