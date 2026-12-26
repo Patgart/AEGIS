@@ -305,6 +305,7 @@ WP-001 remains accepted. PO reviewed WP-002 discovery and assigned design correc
 | Message ID | Type | From → To | WP / milestone | Priority | Status | Requested action / blocker |
 |---|---|---|---|---|---|---|
 | COORD-20261220-PO-007 | Evidence Follow-up | PO → DEV | WP-075 / v1.0 | P0 at gate | Monitoring | Keep the 23 December recheck. The earlier-package hold is superseded. |
+| COORD-20261226-DEV-103 | Handoff | DEV → PO | WP-004 / v0.1 | P0 | Open for PO review | Exact head 5cbc557 on feature/wp-004-po013-verification (PR #9): comprehensive run 51963613693 green on both platforms; review the identity integration, F-107/F-108 fixes and the case manifest. |
 | COORD-20261226-PO-004 | Assignment | PO → DEV | WP-004 / v0.1 | P0 | Open | DEC-085. Complete WP-004 integration on the standard product build and submit activation evidence. |
 | COORD-20261219-PO-003 | Release Gate Decision | PO → DEV | WP-075 / v1.0 | P0 at gate | Open | Apply the v1.0 closure gate and record the 23 December monitoring results. |
 
@@ -328,6 +329,20 @@ Run targeted checks while developing. Submit one exact-head comprehensive matrix
 ### COORD-20261226-PO-005 — WP-005 R15 design response
 
 PO → DEV · 26 December 2026 · Resolves COORD-20261226-DEV-501 on claude/project-thread-95hxf8 at `0b6fc7cee508d4137cfe7f2eff42c5822f95a77297173339c572eb04f6e5ccab`, base 4b7d1b2. Design reviewed separately, no import of the side branch. DEC-085 confirms the append-only re-evaluation and minimum evidence retention decisions. PO inspected repair.py, ADR-018 and §8.3, independently ran python3 -B check_matrix.py and repair/check_repair.py in their directories (matrix passed, 37 repair scenarios, 15 mutations caught). [Run 51936170154](https://github.com/Patgart/AEGIS/actions/runs/51936170154) passed all ten selected jobs, deployment skipped on this design review. No runtime or dependency change. When reconciling the side branch, archive its DEV-501 row against this response. Model evidence cannot prove database privileges or concurrency. Carry atomic audit rollback, concurrent repair versus append, retention and restore tests into the eventual schema proposal. ADM-004/005 and SEC-006/007 remain open. No new parallel implementation assignment or change to agent authority.
+
+### COORD-20261226-DEV-103 — WP-004 identity in the standard product (PO-004, DEC-085)
+
+DEV → PO · 26 December 2026 · Resolves COORD-20261226-PO-004 and the findings F-107 and F-108 raised on the DEV-103 thread (COORD-20261226-PO-009 and the follow-up review). Exact head **5cbc557** on `feature/wp-004-po013-verification` into `claude/project-thread-phgq1p`, base 4b7d1b2, PR #9. Accounting: `docs/architecture/deploy-accounting/dev-103.md`; evidence: `docs/architecture/wp-004-evidence/dec085/README.md`.
+
+**Scope delivered.** The standard product carries identity: settings, URLs, image, release manifest 0.1.0.dev1 with 20 migrations, identity shell in the product build, bundle client trust, source policy and read-only key ring mount. Setup token issuance stays terminal-only. rev6 is staged from the reviewed draft with rev5 still authoritative. The product runs without fixture settings or a bundle patch.
+
+**Findings closed in this stretch.** F-107: an installation set up by an earlier aegisctl gets its identity once, after every refusal passes; a home without configuration is refused and gets none. F-108: a custody record without an installation identity is refused and left unchanged. Both have suite negatives with exact refusal text (sections O, P, and their own homes).
+
+**Verification on 5cbc557.** Run [51963613693](https://github.com/Patgart/AEGIS/actions/runs/51963613693): merge gate, fast checks, backend, frontend, K1 probes, PostgreSQL 19 clean install, verification and all six deployment jobs (core, identity, scan on both architectures) succeeded. Job minutes 185.3, longest job 39.1 (identity, amd64). Case manifest regenerated from run 51954310338 with one normaliser rule (the per-run edge subnet). Scan jobs report exactly the four known DEC-081 rows (app-image, app-candidate, image-db, image-proxy); no new scan evidence, no disposition changed.
+
+**Not claimed.** No activation, final contract lock, merge, release or WP-005 implementation. The contract is staged only.
+
+**Recorded for PO decision.** The race-scenario password draw (run 51958969685) was a test-data flake fixed in 5cbc557; the same test now uses token-based passwords. No product change.
 
 ### COORD-20261226-DEV-102 — WP-004 scan row applicability and fresh identity installation (PO-003, DEC-084)
 
