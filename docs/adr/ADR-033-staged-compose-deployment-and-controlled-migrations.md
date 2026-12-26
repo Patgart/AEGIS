@@ -132,6 +132,18 @@ step, record field, marker or attestation format and no outcome code changes.
   `identity init`, `keyring-check`, `keyring-reset` and `recover <username>` are new host commands;
   every app container of a release that mounts the ring requires the ring intact. Details:
   [custody.md](../architecture/wp-004-evidence/po001/custody.md); runbook section 4b.
+- **DEC-083 isolated full-build candidate (COORD-20261226-PO-002, DEV-101).** A second, disposable
+  release built by the actual tooling (`deploy/candidate/build-candidate.sh`: `build-image.sh` with the
+  candidate shell, the identity layer, a patched scratch bundle, `build-release.sh`), installed and
+  updated by the unchanged gate, journal and recovery in suite section 88 (I, R, U). Proven on it: an
+  update interrupted at `migrating` is closed by `resolve` with `PREVIOUS_EXACT` (exit 2, previous
+  release restarted) and `recover` refuses without `RESTORE_REQUIRED`; an identity-bearing
+  `RESTORE_REQUIRED` update is recovered with the key ring pairing and session invalidation; going
+  back to a release without identity is refused by the migration gate. New host commands
+  `identity setup-token` and `identity source-policy` take the installation lock and refuse during
+  an open update; the configuration key `AEGIS_ADMIN_SOURCE_CIDRS` is validated on every load. No
+  journal step, record field, marker, outcome or exit code changes; the product release and bundle
+  are unchanged. Details: [candidate.md](../architecture/wp-004-evidence/po002/candidate.md).
 
 ## Rollback / reversal
 

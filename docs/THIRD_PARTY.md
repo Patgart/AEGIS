@@ -56,6 +56,8 @@ Source of truth: [`frontend/package-lock.json`](../frontend/package-lock.json); 
 
 The lock marks 9 packages non-development. Four of them are not in the bundle: `@types/react`, `csstype` and `typescript` (type-only peer metadata) and `html-parse-stringify` (eliminated by the bundler). The bundle verification (F-037/F-039) is what decides the shipped set. No Node.js runtime is shipped.
 
+DEC-083 candidate (DEV-101): the disposable candidate shell (`frontend/scripts/build-identity-candidate.mjs`) is built from the same lock file with the installed Vite and React plugin and bundles exactly the packages above; it is packed only into the disposable candidate image of the deployment suite (`deploy/candidate/`), never into the product image or a release. The candidate image adds the repository's own `backend/identity` and `backend/apidev` packages to the product image; their runtime dependencies (K1 `cryptography`) are already in section 1. No dependency was added, upgraded or removed.
+
 ## 4. Pulled: official runtime images (not built by AEGIS)
 
 Pinned in [`deploy/bundle/compose.yaml`](../deploy/bundle/compose.yaml); pulled by digest through Compose with `pull_policy: never` plus `aegisctl` preflight pulls (DEC-057, F-021). Scanned per architecture in deploy suite section 90.

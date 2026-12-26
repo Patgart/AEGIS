@@ -252,6 +252,45 @@ is removed automatically.
 refuses while one runs. `keyring-reset` refuses during an open update; `init`, `start`, `update`
 and `recover` refuse while a reset is open.
 
+## 4c. First administrator and sign-in source policy (DEC-083; disposable candidate only)
+
+Status: implemented and verified only for the disposable DEC-083 candidate release (suite section
+88, installations I, R and U). The product release has no identity; these commands refuse there
+because no identity release is selected. Nothing here is activated publicly. Evidence:
+[candidate.md](../architecture/wp-004-evidence/po002/candidate.md).
+
+**First administrator.** After `aegisctl update <identity release>` setup is open with no token.
+
+1. On the host, as root, in a terminal: `aegisctl identity setup-token [--ttl-hours 1..72]`
+   (default 24). The token is generated on the host and shown only on that terminal; the app
+   receives only its SHA-256. It is never logged, written to a file or passed as an argument. A
+   second run replaces the previous token (the old one stops working).
+2. Open `https://<site>/setup` in a browser and enter the token, then the administrator's name,
+   password and authenticator code. Keep the recovery codes the page shows once.
+
+Refusals (nothing is issued): no terminal, an open update or key ring maintenance, no usable key
+ring, or the app not running (the message names the condition); setup already complete (exit 3:
+sign in, or use `aegisctl identity recover <username>` for lost access). A failure of the app
+command is exit 4, nothing changed.
+
+**Sign-in source policy (ADR-034 D8).** `aegisctl identity source-policy` shows the policy;
+`--set "<network> [<network> ...]"` replaces it; `--clear` removes it (every source may sign in).
+Networks are comma or space separated, at most 64, IPv4 or IPv6, host bits zero, never `/0`. The
+installer applies the app's own rule (they are tested to agree case by case) and refuses before
+writing anything; the app validates the rendered value again and refuses to start on any
+difference. The change takes effect on the next `aegisctl start` (the app is recreated). The
+address compared is the client address the app sees: in integrated mode the TCP peer of the proxy
+(for connections through a published port on the host, Docker's address on the ingress network,
+not the browser's own address), in relay mode the address the trusted relay appended. Identity
+requests from other sources get `403 source-not-allowed` before any credential is checked. `aegisctl init --admin-source-cidrs` sets it at initialisation.
+
+**Interruptions and limits.** An update to an identity release that is interrupted before its
+migrations ran is closed by `aegisctl resolve`, which restarts the previous release (exit 2; run
+the update again). `aegisctl recover` serves only an update whose gate decided `RESTORE_REQUIRED`;
+it restores the pre-update backup with its key ring pairing and signs every user out before
+anything is served. Going back from an identity release to a release without identity is refused
+by the migration gate; it needs the pre-update backup of that release.
+
 ## 5. Interrupted updates (`aegisctl resolve`)
 
 If `aegisctl` was interrupted, the journal remains and every mutating command except `resolve`
