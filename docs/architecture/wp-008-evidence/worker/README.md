@@ -88,7 +88,8 @@ Not done: Beat scheduling for the PostgreSQL runner (no scheduler built; a singl
 
 | Result | amd64 | arm64 |
 |---|---|---|
-| Celery redelivery, default sweep / tuned / acks off | 108.4 s / see log / lost | 108.5 s / see log / lost |
+| Celery redelivery, default sweep | 108.4 s, attempts 2, done 1 | 108.5 s, attempts 2, done 1 |
+| Celery redelivery, tuned sweep and acks off | in `results.json` of the run artifact (not transcribed here) | same |
 | PostgreSQL runner redelivery (lease 10 s) | 18.0 s | 18.1 s |
 | Valkey outage: publish refused, jobs after restart, duplicates | 0.6 s, all done, 0 | 0.6 s, all done, 0 |
 | Bounded queue (producer check): accepted of 3,000 | 1,000 | 1,000 |
