@@ -176,6 +176,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, b"x" * (2 << 20))
         elif path == "/silent":
             time.sleep(3)  # never answers within the read timeout
+        elif path == "/conflicting-length":
+            # Two different Content-Length values (F-138); the body has five bytes.
+            self.send_response(200)
+            self.send_header("Content-Length", "3")
+            self.send_header("Content-Length", "5")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(b"hello")
+            self.wfile.flush()
         elif path == "/nolength":
             # No Content-Length and no chunking: the body ends at the close (F-131).
             self.send_response(200)

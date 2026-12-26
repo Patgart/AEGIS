@@ -373,6 +373,10 @@ def _exchange(
         conn.request("GET", target, headers={"Host": host_header, "Accept-Encoding": "identity"})
         tls.settimeout(timeout())
         resp = conn.getresponse()
+        # F-138: conflicting Content-Length values make the length unknown; refuse them.
+        lengths = {value.strip() for value in (resp.headers.get_all("Content-Length") or [])}
+        if len(lengths) > 1 or any("," in value for value in lengths):
+            raise OutboundError("unavailable:protocol", where)
         body = b""
         while not resp.isclosed() and len(body) <= policy.max_body:
             if tls.fileno() != -1:  # http.client closes the socket after a full response

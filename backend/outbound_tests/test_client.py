@@ -630,3 +630,17 @@ def test_pool_stalled_lookups_exhaust_slots_and_later_lookups_are_refused(fx: Fi
 def test_pool_needs_at_least_one_slot() -> None:
     with pytest.raises(ValueError):
         ResolverSlots(0)
+
+
+# ---- F-138: conflicting Content-Length values are refused -----------------------------
+
+
+def test_f138_conflicting_content_length_values_are_refused(fx: Fixtures) -> None:
+    refused(
+        "unavailable:protocol",
+        lambda: fetch(
+            policy(fx),
+            url(fx.port, "/conflicting-length"),
+            resolver=fixed({"svc.test": [FIXTURE_IP]}),
+        ),
+    )
