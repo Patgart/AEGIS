@@ -1,9 +1,14 @@
+# Copy this file to compose.yaml and adapt the copy. Updates never touch compose.yaml.
 services:
   aegis:
     build: .
-    image: aegis:0.4.0
+    image: aegis
     ports:
-      - "127.0.0.1:8080:8080"   # reachable only from this computer
+      # Replace ADDRESS. AEGIS does not start before that.
+      #   127.0.0.1  only this computer can open AEGIS, also right behind a reverse proxy on this computer
+      #   the address of this computer in your network  other computers can open AEGIS too. Without HTTPS,
+      #   passwords cross the network readable, so use this only for tests in a network you trust.
+      - "ADDRESS:8080:8080"
     volumes:
       - data:/data              # database
       - secrets:/secrets        # keys for the stored credentials; back up separately

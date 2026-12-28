@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - run: sed 's/ADDRESS/127.0.0.1/' compose.example.yaml > compose.yaml
       - run: docker compose up -d --build --wait --wait-timeout 90
       - run: docker compose logs aegis | grep "setup code"
   live:

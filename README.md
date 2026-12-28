@@ -11,11 +11,17 @@ You need Docker with Compose. The first build downloads packages from Docker Hub
 ```
 git clone https://github.com/Patgart/AEGIS.git
 cd AEGIS
+cp compose.example.yaml compose.yaml
+```
+
+Open `compose.yaml` and replace `ADDRESS` with the address on which AEGIS is reachable. The comments in the file explain the choices. Then start AEGIS:
+
+```
 docker compose up -d --build
 docker compose logs aegis
 ```
 
-The log shows a setup code. Open <http://localhost:8080>, enter the code and create the administrator. The page is reachable only from the computer that runs the container.
+The log shows a setup code. Open port 8080 on the address you chose, for example <http://localhost:8080>, enter the code and create the administrator.
 
 If the container cannot find your Exchange server by name, enter your internal DNS server under `dns:` in `compose.yaml` and run `docker compose up -d` again.
 
@@ -69,7 +75,7 @@ Create an invitation link under **Users** and send it to the person yourself. It
 - Every person can turn on alerts about their own domains under **Account**.
 - AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
 
-AEGIS listens only on the machine itself. For other people, put a reverse proxy with HTTPS in front of it, let it pass on the `Host` header unchanged, and set `AEGIS_HTTPS=1`. Never open port 8080 to the network without HTTPS, because passwords would be readable.
+For other people, put a reverse proxy with HTTPS in front of it, let it pass on the `Host` header unchanged, and set `AEGIS_HTTPS=1`. Without HTTPS, passwords cross the network readable.
 
 ## What AEGIS reads and keeps
 
@@ -94,6 +100,18 @@ Each mailbox page links to **Test result as text**. It leaves out names, address
 | Delete everything, including stored reports and keys | `docker compose down --volumes` |
 
 The volume `data` holds the database. The volume `secrets` holds the keys for the stored credentials; without it, mailboxes must be connected again.
+
+Your `compose.yaml` is not part of the repository, so updates do not change it. When `compose.example.yaml` changes, compare it with your file.
+
+If you installed 0.4.0 or earlier and changed `compose.yaml`, update once like this. Your settings and all stored data are kept.
+
+```
+cp compose.yaml my-compose.yaml
+git checkout HEAD -- compose.yaml
+git pull
+mv my-compose.yaml compose.yaml
+docker compose up -d --build
+```
 
 ## Develop
 
