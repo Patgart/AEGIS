@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.2.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. Several users, alerts and the evaluation of each DNS change over 14 days follow in later steps.
+**Version 0.3.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. Several users follow in a later step.
 
 ## Start
 
@@ -54,6 +54,12 @@ AEGIS never changes DNS. If something could not be checked, the column says so a
 
 **If your DNS server has an internal version of your domains,** AEGIS says so. Enter public DNS servers under **Settings**.
 
+After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
+
+## Email alerts
+
+Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, and before the Entra certificate expires.
+
 ## What AEGIS reads and keeps
 
 - It never moves, deletes or marks mail.
@@ -61,7 +67,7 @@ AEGIS never changes DNS. If something could not be checked, the column says so a
 - For domains that nobody has added, it keeps only the domain name and dates.
 - It imports up to 13 months, newest first, and then reads every 15 minutes.
 
-**Outbound connections:** your DNS server, your mail server on port 443 or 993, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain.
+**Outbound connections:** your DNS server, your mail server on port 443 or 993, the mail server for alerts, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain.
 
 ## Pass on a test result
 

@@ -3,7 +3,7 @@
 {% macro pct(part, all) %}{% if all %}{{ "%.1f"|format(100 * part / all) }} %{% else %}no data{% endif %}{% endmacro %}
 {% block main %}
 <div class="head"><h1>{{ d.name }}</h1><form method="post" action="/domains/{{ d.name }}/check"><button class="quiet">Check DNS again</button></form></div>
-{% from "parts.html" import finding, area %}
+{% from "parts.html" import finding, area, outcome %}
 {% if not state or not state.checked_at %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>
 {% else %}
 {% if state.internal %}<div class="error" role="alert"><strong>AEGIS sees an internal version of this domain.</strong> The DNS server in use answers with internal name servers, so nothing about public DNS can be said. Enter public DNS servers under <a href="/settings">Settings</a>.</div>{% endif %}
@@ -16,10 +16,10 @@
 <p class="muted">Checked {{ state.checked_at|ago }}, then every hour.{% if state.facts.spf %} SPF needs {{ state.facts.spf.lookups }} of 10 allowed lookups.{% endif %}{% if state.facts.dmarc and state.facts.dmarc["from"] != d.name %} DMARC is inherited from {{ state.facts.dmarc["from"] }}.{% endif %}{% if state.facts.dnssec %} DNSSEC: {{ state.facts.dnssec.text }}{% endif %}</p>
 
 <h2>Changes seen</h2>
-{% if changes %}<div class="scroll"><table><thead><tr><th>When</th><th>Record</th><th>Before</th><th>After</th></tr></thead><tbody>
+{% if changes %}<div class="scroll"><table><thead><tr><th>When</th><th>Record</th><th>Before</th><th>After</th><th>Effect on mail</th></tr></thead><tbody>
 {% for c in changes %}<tr><td>{{ c.at|time }}</td><td>{{ c.kind }}<br><small>{{ c.name }}</small></td>
-{% for side in (c.old, c.new) %}<td>{% for v in side|loads %}<code>{{ v }}</code><br>{% else %}none{% endfor %}</td>{% endfor %}</tr>{% endfor %}
-</tbody></table></div>{% else %}<p>None since AEGIS began to watch this domain. A change is listed after AEGIS has seen it twice, about five minutes apart.</p>{% endif %}
+{% for side in (c.old, c.new) %}<td>{% for v in side|loads %}<code>{{ v }}</code><br>{% else %}none{% endfor %}</td>{% endfor %}<td>{{ outcome(c.outcome|loads) or "not measured" }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>None since AEGIS began to watch this domain. A change is listed after AEGIS has seen it twice, about five minutes apart. For DMARC, SPF and DKIM, it then compares the reports for 14 days.</p>{% endif %}
 
 <h2>Records</h2>
 <div class="scroll"><table><tbody>

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Overview - AEGIS{% endblock %}
 {% block main %}
-{% from "parts.html" import finding, area %}
-{% for m in blind %}<p class="error" role="alert"><strong>{{ m.name }} is not being read.</strong> {{ (m.last_error|loads).text if m.last_error else "The last successful read was " + m.last_ok|ago + "." }} Results about your mail are out of date. <a href="/mailboxes/{{ m.id }}">Open the mailbox</a></p>{% endfor %}
+{% from "parts.html" import finding, area, outcome %}
+{% for i in system %}<p class="error" role="alert"><strong>{{ i.title }}.</strong> {{ i.text }} <a href="/mailboxes/{{ i.mailbox }}">Open the mailbox</a></p>{% endfor %}
+{% if alert_error %}<p class="error" role="alert"><strong>Alerts cannot be sent.</strong> {{ alert_error.text }} <a href="/settings">Open the settings</a></p>{% endif %}
 {% if domains %}
 <h1>Fix first</h1>
 {% if findings %}
@@ -22,7 +23,7 @@
 <tr><td><a href="/domains/{{ d.name }}">{{ d.name }}</a></td>
 {% for key in ("forgery", "mail", "names", "dns") %}<td>{{ area(s.areas.get(key) if s else none) }}</td>{% endfor %}
 <td class="num">{% if d.mails %}{{ "%.1f"|format(100 * d.passed / d.mails) }} %<br><small>of {{ "{:,}".format(d.mails) }} mails</small>{% else %}no data{% endif %}</td>
-<td>{{ changed[d.name]|ago if d.name in changed else "none seen" }}</td></tr>
+<td>{% set c = changed.get(d.name) %}{% if c %}{{ c.at|ago }}<br><small>{{ outcome(c.outcome|loads) }}</small>{% else %}none seen{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
 <p class="muted">The pass rate includes forged mail, so a low rate can also mean that others misuse the domain.</p>

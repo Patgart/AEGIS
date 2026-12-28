@@ -164,3 +164,19 @@ def test_report_text_is_escaped(admin):
                                                  "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
     text = admin.get("/domains/example.com").text
     assert "<script>" not in text and "<b>" not in text and "<i>" not in text and "100.0 %" in text
+
+
+def test_alert_settings(admin, monkeypatch):
+    sent = []
+    monkeypatch.setattr(web.alerts, "send", lambda c, to, *_: sent.append((c["password"], to)))
+    good = {"server": "mail.example.com", "port": "587", "security": "starttls", "username": "u", "password": "mail-secret",
+            "sender": "a@example.com", "recipient": "b@example.com", "url": "http://localhost:8080", "ca": ""}
+    for bad in ({"port": "22"}, {"recipient": "x"}, {"security": "none"}, {"url": "javascript:alert(1)"}, {"password": ""}):
+        assert admin.post("/settings/alerts", data={**good, **bad}).status_code == 400, bad
+    assert sent == []
+    r = admin.post("/settings/alerts", data=good)
+    assert ">On<" in r.text and "mail-secret" not in r.text
+    assert admin.post("/settings/alerts", data={**good, "password": ""}).status_code == 200
+    assert admin.post("/settings/alerts", data={**good, "password": "", "server": "evil.example"}).status_code == 400
+    assert sent == [("mail-secret", "b@example.com")] * 2
+    assert ">Off<" in admin.post("/settings/alerts/off").text

@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import checks
+from . import checks, watch
 from .dnsclient import Dns, within
 from .store import now
 from .web_fetch import FetchError, fetch
@@ -16,6 +16,7 @@ log = logging.getLogger("aegis.monitor")
 INTERVAL = 3600
 CONFIRM = 300  # a changed record counts only after a second look
 MONTH = 30 * 86400
+KEEP = 86400  # how long a finding survives when it can no longer be checked
 
 
 class Rdap:
@@ -146,15 +147,27 @@ class Monitor:
                 return
             pending = False if result.internal else self._remember(db, domain, result.records, started)
             self._explain(db, domain, result)
+            if not result.internal:
+                watch.run(db, domain, result, started)
+            known = {r["key"]: r for r in db.execute("SELECT * FROM findings WHERE domain=?", (domain,))}
+            fresh = {f["key"] for f in result.findings}
+            seen = dict.fromkeys(fresh, started)
+            for old in known.values():
+                # A failed lookup must not make a problem look solved.
+                if old["key"] not in fresh and old["area"] in result.unknown and not result.internal \
+                        and old["seen"] > started - KEEP:
+                    result.findings.append(dict(old))
+                    seen[old["key"]] = old["seen"]
+            # New serious problems get a second look soon, because alerts wait for it.
+            pending |= any(f["key"] not in known and f["severity"] != "medium" for f in result.findings)
             db.execute("UPDATE domain_state SET checked_at=?, result=? WHERE domain=?", (started, json.dumps({
                 "areas": areas(result), "facts": result.facts, "internal": result.internal}), domain))
             if pending:
                 db.execute("UPDATE domain_state SET due=min(due,?) WHERE domain=?", (started + CONFIRM, domain))
-            known = {r["key"]: r["since"] for r in db.execute("SELECT key, since FROM findings WHERE domain=?", (domain,))}
             db.execute("DELETE FROM findings WHERE domain=?", (domain,))
-            db.executemany("INSERT OR IGNORE INTO findings VALUES (?,?,?,?,?,?,?,?,?)", [
+            db.executemany("INSERT OR IGNORE INTO findings VALUES (?,?,?,?,?,?,?,?,?,?)", [
                 (domain, f["key"], f["area"], f["severity"], f["title"], f["text"], f["fix"], f["record"],
-                 known.get(f["key"], started)) for f in result.findings])
+                 known[f["key"]]["since"] if f["key"] in known else started, seen[f["key"]]) for f in result.findings])
 
     @staticmethod
     def _remember(db, domain, records, at) -> bool:

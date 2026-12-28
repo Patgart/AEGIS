@@ -140,3 +140,35 @@ def test_rdap(monkeypatch):
     r = Rdap()
     assert [r.ask(None, d) for d in ("gone.org", "gone.org", "busy.org", "x.zz")] == ["no", "no", "unknown", "unknown"]
     assert calls[1:] == ["https://rdap.example.net/domain/gone.org", "https://rdap.example.net/domain/busy.org"]
+
+
+def test_problem_stays_visible_while_dns_fails(watched):
+    store, server, m, clock = watched
+    del server.records["mail.example.com", "A"]
+    server.records["mail.example.com", "TXT"] = ['"x"']
+    m.check(D)
+    assert [r["key"] for r in rows(store, "SELECT * FROM findings")] == ["mx-dead:mail.example.com"]
+    assert rows(store, "SELECT due FROM domain_state")[0]["due"] == clock[0] + monitor_module.CONFIRM
+    server.records["mail.example.com", "FAIL"] = [""]
+    clock[0] += 3600
+    m.check(D)
+    assert len(rows(store, "SELECT * FROM findings")) == 1
+    clock[0] += 90000
+    m.check(D)
+    assert rows(store, "SELECT * FROM findings") == []
+
+
+def test_database_of_the_previous_version(tmp_path):
+    import sqlite3
+
+    from aegis.store import Store
+    (tmp_path / "d").mkdir()
+    db = sqlite3.connect(tmp_path / "d" / "aegis.db")
+    db.execute("CREATE TABLE findings (domain TEXT NOT NULL, key TEXT NOT NULL, area TEXT NOT NULL, severity TEXT NOT NULL, title TEXT "
+               "NOT NULL, text TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL, since INTEGER NOT NULL, PRIMARY KEY (domain, key))")
+    db.execute("INSERT INTO findings VALUES ('a','b','c','d','e','f','g','h',1)")
+    db.commit()
+    db.close()
+    for _ in range(2):
+        store = Store(tmp_path / "d", tmp_path / "s")
+    assert rows(store, "SELECT seen FROM findings") == [{"seen": 0}]

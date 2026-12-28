@@ -63,7 +63,16 @@ CREATE TABLE IF NOT EXISTS findings (
   domain TEXT NOT NULL, key TEXT NOT NULL, area TEXT NOT NULL, severity TEXT NOT NULL,
   title TEXT NOT NULL, text TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL,
   since INTEGER NOT NULL, PRIMARY KEY (domain, key));
+CREATE TABLE IF NOT EXISTS alerts_sent (
+  recipient TEXT NOT NULL, domain TEXT NOT NULL, key TEXT NOT NULL, level INTEGER NOT NULL,
+  title TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, domain, key));
 """
+
+# Columns added after the first version of their table: (table, column, definition)
+ADDED = (
+    ("findings", "seen", "INTEGER NOT NULL DEFAULT 0"),  # last check that really found it
+    ("dns_changes", "outcome", "TEXT"),  # result of the 14-day watch
+)
 
 
 class Store:
@@ -77,6 +86,9 @@ class Store:
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
+            for table, column, definition in ADDED:
+                if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
         os.chmod(self.path, 0o600)
 
     @staticmethod

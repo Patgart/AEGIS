@@ -22,7 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, checks, sync
+from . import __version__, alerts, checks, sync
+from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
 from .monitor import Monitor, valid_extra
@@ -130,6 +131,25 @@ def clean_config(kind, form) -> dict:
     return config
 
 
+def clean_smtp(c):
+    if not HOST.fullmatch(c["server"]):
+        raise ValueError("Enter the name of the mail server, for example mail.example.com.")
+    if not c["port"].isdigit() or int(c["port"]) not in (25, 465, 587, 2525):
+        raise ValueError("The port must be 25, 465, 587 or 2525.")
+    if c["security"] not in ("starttls", "tls", "none"):
+        raise ValueError("Unknown encryption.")
+    if c["any_name"] not in ("", "yes"):
+        raise ValueError("Unknown certificate option.")
+    if c["security"] == "none" and c["username"]:
+        raise ValueError("A password is never sent without encryption. Choose an encryption or leave the user name empty.")
+    for f in ("sender", "recipient"):
+        if not ADDRESS.fullmatch(c[f]):
+            raise ValueError(f"The {f} is not a valid email address.")
+    if c["url"] and (urlsplit(c["url"]).scheme not in ("http", "https") or not urlsplit(c["url"]).hostname
+                     or any(ch.isspace() for ch in c["url"])):
+        raise ValueError("The address of AEGIS must begin with http:// or https://.")
+
+
 def ps(text: str) -> str:
     """Quote for PowerShell, which also treats typographic quotes as quotes."""
     return "'" + re.sub("(['‘’‚‛])", r"\1\1", text) + "'"
@@ -140,6 +160,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                   secrets_dir or os.environ.get("AEGIS_SECRETS", "/secrets"))
     monitor = Monitor(store)
     syncer = sync.Syncer(store, on_new_reports=monitor.request)
+    alerter = alerts.Alerter(store)
     throttle = Throttle()
     setup_code = secrets.token_urlsafe(18)
     setup_lock = threading.Lock()
@@ -155,7 +176,9 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                   "Open AEGIS in the browser and enter this code to create the administrator.\n", flush=True)
         syncer.start()
         monitor.start()
+        alerter.start()
         yield
+        alerter.stop()
         monitor.stop()
         syncer.stop()
 
@@ -216,7 +239,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def health():
         with store.db() as db:
             db.execute("SELECT 1")
-        ok = syncer.alive and monitor.alive
+        ok = syncer.alive and monitor.alive and alerter.alive
         return PlainTextResponse("ok" if ok else "a background task stopped", 200 if ok else 503)
 
     @app.get("/login")
@@ -291,12 +314,13 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 "SELECT domain, count(*) AS n, min(received) AS first, max(received) AS last "
                 "FROM messages WHERE status='unclaimed' GROUP BY domain ORDER BY n DESC LIMIT 200").fetchall()
             states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
-            changed = dict(db.execute("SELECT domain, max(at) FROM dns_changes GROUP BY domain").fetchall())
+            # With max(), SQLite takes the other columns from the same row.
+            changed = {r["domain"]: dict(r) for r in db.execute("SELECT domain, max(at) AS at, outcome FROM dns_changes GROUP BY domain")}
             findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER} LIMIT 10").fetchall()
             counts = dict(db.execute("SELECT severity, count(*) FROM findings GROUP BY severity").fetchall())
-        blind = [m for m in mailboxes if m["enabled"] and (m["last_error"] or (m["last_ok"] or now()) < now() - 86400)]
         return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed, states=states,
-                    changed=changed, findings=findings, counts=counts, blind=blind,
+                    changed=changed, findings=findings, counts=counts, system=alerts.system_items(store),
+                    alert_error=json.loads(store.setting("alert_error") or "null"),
                     refresh=any(m["progress"] for m in mailboxes) or any(d["name"] not in states or not
                                                                          states[d["name"]]["checked_at"] for d in domains))
 
@@ -561,9 +585,16 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
 
     # --- settings ------------------------------------------------------------------------
 
+    def settings_page(request, status=200, **values):
+        smtp = alerts.settings(store) or {"port": "587", "security": "starttls"}
+        values = {"servers": " ".join(json.loads(store.setting("dns_servers", "[]"))), "smtp": smtp,
+                  "alerts_on": bool(alerts.settings(store)), "alert_error": json.loads(store.setting("alert_error") or "null"), **values}
+        values["smtp"] = {k: v for k, v in values["smtp"].items() if k != "password"}
+        return page(request, "settings.html", status, **values)
+
     @app.get("/settings", dependencies=signed_in)
     def settings(request: Request):
-        return page(request, "settings.html", servers=" ".join(json.loads(store.setting("dns_servers", "[]"))))
+        return settings_page(request)
 
     @app.post("/settings", dependencies=signed_in)
     def save_settings(request: Request, servers: Annotated[str, Form()] = ""):
@@ -572,10 +603,40 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             if len(found) > 4:
                 raise ValueError
         except ValueError:
-            return page(request, "settings.html", 400, servers=servers, error="Enter up to four IP addresses.")
+            return settings_page(request, 400, servers=servers, error="Enter up to four IP addresses.")
         store.set_setting("dns_servers", json.dumps(found))
         monitor.request()
         return go("/")
+
+    @app.post("/settings/alerts", dependencies=signed_in)
+    def save_alerts(request: Request, form: Annotated[dict, Depends(read_form)]):
+        """The settings are kept only if a test mail was accepted."""
+        config = {f: str(form.get(f, "")).strip() for f in
+                  ("server", "port", "security", "username", "sender", "recipient", "url", "ca", "any_name")}
+        old = alerts.settings(store) or {}
+        try:
+            clean_smtp(config)
+            config["password"] = str(form.get("password", ""))
+            if config["username"] and not config["password"]:
+                if any(config[k] != old.get(k) for k in ("server", "username")):
+                    raise ValueError("Please enter the password.")
+                config["password"] = old["password"]
+            alerts.send(config, config["recipient"], "AEGIS: test message",
+                        "Alerts work. AEGIS now sends one message with all open critical and high problems, "
+                        "and then only when something changes.\n")
+        except ValueError as e:
+            return settings_page(request, 400, smtp=config, error=str(e))
+        except StepError as e:
+            return settings_page(request, 400, smtp=config, error=e.advice, detail=e.detail)
+        alerts.save(store, config)
+        return go("/settings")
+
+    @app.post("/settings/alerts/off", dependencies=signed_in)
+    def alerts_off():
+        alerts.save(store, None)
+        with store.db() as db:
+            db.execute("DELETE FROM alerts_sent")
+        return go("/settings")
 
     return app
 

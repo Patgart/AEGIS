@@ -213,3 +213,69 @@ def graph_server(state):
     server = Server(Handler)
     state["base"] = f"http://127.0.0.1:{server.port}/v1.0"
     return server
+
+
+class SmtpServer:
+    """Accepts mail. options: tls (certificate path), starttls, password, refuse"""
+
+    def __init__(self, tls=None, starttls=False, password=None, refuse=False):
+        import socketserver
+
+        outer = self
+        self.mails, self.refuse = [], refuse
+        context = None
+        if tls:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(tls)
+
+        class Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                sock = self.request
+                if context and not starttls:
+                    sock = context.wrap_socket(sock, server_side=True)
+                secure = bool(context) and not starttls
+                f = sock.makefile("rwb")
+
+                def say(text):
+                    f.write(text.encode() + b"\r\n")
+                    f.flush()
+
+                say("220 test")
+                signed_in = password is None
+                while line := f.readline().decode().strip():
+                    verb = line.split()[0].upper()
+                    if verb == "EHLO":
+                        say("250-test")
+                        if starttls and not secure:
+                            say("250-STARTTLS")
+                        say("250 AUTH PLAIN")
+                    elif verb == "STARTTLS":
+                        say("220 go")
+                        sock = context.wrap_socket(sock, server_side=True)
+                        f, secure = sock.makefile("rwb"), True
+                    elif verb == "AUTH":
+                        signed_in = base64.b64decode(line.split()[2]).split(b"\0")[2].decode() == password
+                        say("235 ok" if signed_in else "535 no")
+                    elif verb == "RCPT" and (outer.refuse or not signed_in):
+                        say("550 no relay")
+                    elif verb == "DATA":
+                        say("354 go")
+                        data = b""
+                        while (part := f.readline()) != b".\r\n":
+                            data += part
+                        outer.mails.append(data)
+                        say("250 ok")
+                    elif verb == "QUIT":
+                        say("221 bye")
+                        return
+                    else:
+                        say("250 ok")
+
+        self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.port = self.server.server_address[1]
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
