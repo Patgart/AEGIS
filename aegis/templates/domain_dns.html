@@ -1,0 +1,31 @@
+{% extends "domain_base.html" %}
+{% from "parts.html" import finding, area, outcome, pct %}
+{% block view %}
+{% if state and state.checked_at %}
+{% if points %}<h2>What AEGIS checked</h2>
+<p class="muted">Open a line to read what it means.</p>
+{% for key, label in (("forgery", "Can others send mail as you?"), ("mail", "Is your mail set up right?"), ("names", "Do your names lead somewhere safe?"), ("dns", "Is your DNS healthy?")) %}<h3 id="{{ key }}">{{ label }}</h3>
+{% for p in points if p.area == key %}<details><summary>{{ p.title }} <span class="tag {{ p.tag }}">{{ p.short }}</span></summary><p>{{ p.text }}</p>{% if p.detail %}<p>{{ p.detail }}</p>{% endif %}</details>{% endfor %}{% endfor %}
+{% endif %}
+
+<h2>Records</h2>
+<div class="scroll"><table><tbody>
+{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small>{% if r.kind in ("DMARC", "SPF", "DKIM", "MX") %}<br><a class="try" href="/domains/{{ d.name }}/try?kind={{ r.kind }}&amp;name={{ r.name|urlencode }}">Try a change</a>{% endif %}</th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}{% if r.kind == "DKIM" and v|length > 60 %}<details><summary><code>{{ v[:40] }}…</code></summary><code>{{ v }}</code></details>{% else %}<code>{{ v }}</code><br>{% endif %}{% else %}{% if not r.error %}none{% endif %}{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>Changes seen</h2>
+{% if changes %}<div class="scroll"><table><thead><tr><th>When</th><th>Record</th><th>Before</th><th>After</th><th>Effect on mail</th></tr></thead><tbody>
+{% for c in changes %}<tr><td>{{ c.at|time }}</td><td>{{ c.kind }}<br><small>{{ c.name }}</small></td>
+{% for side in (c.old, c.new) %}<td>{% for v in side|loads %}<code>{{ v }}</code><br>{% else %}none{% endfor %}</td>{% endfor %}<td>{{ outcome(c.outcome|loads) or "not measured" }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>None since AEGIS began to watch this domain. A change is listed after AEGIS has seen it twice, about five minutes apart. For DMARC, SPF and DKIM, it then compares the reports for 14 days.</p>{% endif %}
+
+<h2 id="domain-names">Names</h2>
+{% if state.facts.names %}<div class="scroll"><table><thead><tr><th>Name</th><th>Leads to</th></tr></thead><tbody>
+{% for n in state.facts.names if n.exists %}<tr><td>{{ n.name }}</td><td>{{ n.to or ("its own address" if n.address else "no address" if n.address is defined else "") }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<form method="post" action="/domains/{{ d.name }}/names">
+<label>More names to check <span class="muted">(optional)</span><textarea name="names" rows="4" spellcheck="false" placeholder="shop.{{ d.name }}">{{ extra|join("\n") }}</textarea>
+<small>One per line. AEGIS already checks the names in your reports and a few common ones. It cannot list a zone by itself.</small></label>
+<button class="quiet">Save names</button></form>
+{% else %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>{% endif %}
+{% endblock %}

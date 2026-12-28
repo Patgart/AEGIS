@@ -9,7 +9,7 @@ D = "example.com"
 
 @pytest.fixture
 def owners(monkeypatch):
-    known = {"8.8.1.7": ("Alpha Net", "AS1", "Ireland"), "8.8.1.8": ("Alpha Net", "AS1", "Germany"), "8.8.5.5": ("Beta", "AS2", "Germany")}
+    known = {"8.8.1.7": ("Alpha Net", "AS1", "Ireland"), "8.8.1.8": ("Alpha Net", "AS9", "Germany"), "8.8.5.5": ("Beta", "AS2", "Germany")}
     monkeypatch.setattr(origin, "of", lambda ip: origin.Origin(*known.get(ip, ())))
 
 
@@ -52,6 +52,7 @@ def test_mail_is_counted_by_network_sender_and_reporter(store, owners):
     assert [(n["name"], n["mails"], n["passed"], n["dkim"], n["spf"], n["count"]) for n in found] == [
         ("Alpha Net", 140, 100, 100, 0, 2), ("Beta", 10, 10, 10, 0, 1), (flow.UNKNOWN, 1, 0, 0, 0, 1)]
     assert [s["sender"] for s in found[0]["senders"]] == ["mailer.net", "8.8.1.0/24"] and found[0]["countries"] == ["Ireland", "Germany"]
+    assert found[0]["numbers"] == ["AS1", "AS9"]
     tips = [b["tip"] for b in picture["bands"]]
     assert "Alpha Net to big: 40 mails fail DMARC" in tips and "example.com to Alpha Net: 100 mails pass DMARC" in tips
     assert not any("0 mails" == t.split(": ")[1][:7] for t in tips)
@@ -81,3 +82,18 @@ def test_exactly_as_many_as_fit_are_not_collected(store, monkeypatch):
 def test_no_reports_no_picture(store):
     sync.add_domain(store, D)
     assert read(store) == ([], None)
+
+
+def test_internal_addresses_of_exchange_online_are_one_sender(store):
+    sync.add_domain(store, D)
+    for i in ("2603:10a6:10:5bb::33", "2603:10a6:158:400::138", "2603:10b6:140::30e"):
+        report(store, i, 5)
+    found, _ = read(store)
+    assert [(n["name"], n["numbers"]) for n in found] == [("Microsoft Corporation", ["AS8075"])]
+    assert [(s["sender"], s["count"]) for s in found[0]["senders"]] == [("2603:1000::/24", 3)]
+
+
+def test_small_networks_are_set_apart():
+    found = [{"mails": m} for m in (100000, 500, 90, 3)]
+    assert flow.split(found) == (found[:2], found[2:])
+    assert len(flow.split([{"mails": 5}] * 30)[0]) == flow.LARGE and flow.split([]) == ([], [])

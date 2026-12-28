@@ -88,7 +88,7 @@ def test_domain(admin):
     assert name in text and "1 medium" in text and "Nothing critical or high" in text
     assert admin.post(f"/domains/{name}/names", data={"names": "other.org"}).status_code == 400
     assert admin.post(f"/domains/{name}/names", data={"names": f"shop.{name}\r\nb.{name}"}).status_code == 200
-    assert f"b.{name}\nshop.{name}" in admin.get(f"/domains/{name}").text
+    assert f"b.{name}\nshop.{name}" in admin.get(f"/domains/{name}/dns").text
     assert admin.post(f"/domains/{name}/delete").status_code == 400
     assert name not in admin.post(f"/domains/{name}/delete", data={"confirm": "yes"}).text
 
@@ -162,7 +162,8 @@ def test_report_text_is_escaped(admin):
             "policy_domain": "example.com", "org": "<script>alert(1)</script>", "report_id": "1", "begin": now - 9, "end": now,
             "policy": {"p": "<b>"}, "records": [{"ip": "<i>", "count": 4, "disposition": None, "dkim_aligned": True,
                                                  "spf_aligned": False, "header_from": None, "dkim": [], "spf": []}]})
-    text = admin.get("/domains/example.com").text
+    text = "".join(admin.get(f"/domains/example.com{view}").text for view in ("", "/senders", "/dns", "/reports", "/manage"))
+    assert "alert(1)" in text
     assert "<script>" not in text and "<b>" not in text and "<i>" not in text and "100.0 %" in text
 
 

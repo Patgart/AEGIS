@@ -84,7 +84,7 @@ def listed_in_spf(db, dns, domain) -> list[str]:
 # --- grouping ----------------------------------------------------------------------------------
 
 def key_of(ip, host) -> str:
-    return (registrable(host) or host) if host else network(ip)
+    return (registrable(host) or host) if host else origin.owned(ip) or network(ip)
 
 
 def groups(db, domain, in_spf=()) -> list[dict]:
@@ -130,7 +130,11 @@ def groups(db, domain, in_spf=()) -> list[dict]:
         g["signed"], g["envelope"] = sorted(g["signed"])[:3], sorted(g["envelope"])[:3]
         g["count"] = len(g["ips"])
         g["ips"] = [ip for ip, _ in sorted(g["ips"].items(), key=lambda i: -i[1])[:5]]
-        g["networks"] = list(dict.fromkeys(", ".join(filter(None, (o.name, o.country))) for o in map(origin.of, g["ips"]) if o.name))[:3]
+        countries = defaultdict(dict)
+        for o in map(origin.of, g["ips"]):
+            if o.name:
+                countries[o.name][o.country] = 1
+        g["networks"] = [n + (f" ({', '.join(filter(None, c))})" if any(c) else "") for n, c in countries.items()]
         g["works"] = g["passed"] >= FINE * g["mails"]
         g["small"] = not g["works"] and g["failed"] < limit
         choice = decided.get(g["sender"])
@@ -215,13 +219,12 @@ def advice(db, domain, state, senders) -> dict | None:
         todo.append(f"Reports arrived on only {days} of the last 30 days. That is too few to know all senders. Wait for more, or check the rua address.")
     if since and latest < at - 4 * DAY:
         todo.append("The latest report is older than four days. Check whether the mailbox is still read.")
-    if any(r["trusted"] == 0 for r in db.execute(
-            "SELECT DISTINCT m.trusted FROM reports r JOIN mailboxes m ON m.id=r.mailbox_id WHERE r.domain=? AND r.end>=?", (domain, at - MONTH))):
-        todo.append("An administrator must confirm on the page of the mailbox that its reports can be trusted.")
+    untrusted = [dict(r) for r in db.execute(
+        "SELECT DISTINCT m.id, m.name FROM reports r JOIN mailboxes m ON m.id=r.mailbox_id WHERE r.domain=? AND r.end>=? AND m.trusted=0",
+        (domain, at - MONTH))]
     if any(g["pending"] for g in senders):
         todo.append("AEGIS still looks up the names of some senders. This takes a few minutes.")
-    if ask := sum(g["ask"] for g in senders):
-        todo.append(f"Decide about {ask} {'sender' if ask == 1 else 'senders'} below.")
+    ask = sum(g["ask"] for g in senders)
     if own := [g["sender"] for g in senders if g["decision"] == "own" and not g["works"] and not g["small"]]:
         todo.append(f"Repair your own senders whose mail fails: {', '.join(own[:5])}{' and others' if len(own) > 5 else ''}.")
     if serious := [r["title"] for r in db.execute("SELECT key, title FROM findings WHERE domain=?", (domain,)) if r["key"].startswith(SERIOUS)]:
@@ -236,7 +239,7 @@ def advice(db, domain, state, senders) -> dict | None:
     for g in senders:
         lost[g["decision"] or "open"] += g["failed"]
     mails, passed = sum(g["mails"] for g in senders), sum(g["passed"] for g in senders)
-    return {"state": "wait" if todo else "ready", "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
+    return {"state": "wait" if todo or untrusted or ask else "ready", "untrusted": untrusted, "ask": ask, "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
             "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed,
             "value": (value := record_with(dmarc["record"], target)), "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
             "spf_only": [g["sender"] for g in senders if spf_only(g)],

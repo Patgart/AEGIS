@@ -97,18 +97,21 @@ def test_proof_opens_only_that_domain(site):
     assert "Prove that you control" in text and "8.8.1.1" not in text
     assert anna.get("/domains/one.com").status_code == 404
     assert "not there yet" in anna.post("/claims/one.com/check").text
-    text = site.prove(anna, "one.com").text
-    assert "8.8.1.1" in text
+    assert "What to fix" in site.prove(anna, "one.com").text
+    assert "8.8.1.1" in anna.get("/domains/one.com/senders").text
     home = anna.get("/").text
     assert "one.com" in home and "two.com" not in home
     assert anna.get("/domains/two.com").status_code == anna.get("/domains/none.com").status_code == 404
+    for view in web.VIEWS:
+        assert anna.get(f"/domains/two.com/{view}").status_code == 404
+        assert view == "overview" or anna.get(f"/domains/one.com/{view}").status_code == 200
     # Bert sees Anna's record in public DNS, but his code is a different one.
     assert "not there yet" in (bert.post("/domains", data={"name": "one.com"}), bert.post("/claims/one.com/check"))[1].text
     assert bert.get("/domains/one.com").status_code == 404
     assert anna.post("/domains/one.com/delete", data={"confirm": "yes"}).status_code == 403
     anna.post("/claims/one.com/remove")
     assert anna.get("/domains/one.com").status_code == 404
-    assert "8.8.1.1" in site.admin.get("/domains/one.com").text
+    assert "8.8.1.1" in site.admin.get("/domains/one.com/senders").text
 
 
 def test_unproven_domain_changes_nothing_for_others(site):
@@ -116,11 +119,11 @@ def test_unproven_domain_changes_nothing_for_others(site):
     site.admin.post("/domains", data={"name": "one.com"})
     report(site.store, "shop.one.com", "8.8.3.3")
     anna.post("/domains", data={"name": "shop.one.com"})
-    assert "8.8.3.3" in site.admin.get("/domains/one.com").text
+    assert "8.8.3.3" in site.admin.get("/domains/one.com/senders").text
     site.prove(anna, "shop.one.com")
-    assert "8.8.3.3" in anna.get("/domains/shop.one.com").text
+    assert "8.8.3.3" in anna.get("/domains/shop.one.com/senders").text
     site.admin.post("/domains/shop.one.com/delete", data={"confirm": "yes"})
-    assert "8.8.3.3" in site.admin.get("/domains/one.com").text, "reports must go back to the domain above"
+    assert "8.8.3.3" in site.admin.get("/domains/one.com/senders").text, "reports must go back to the domain above"
 
 
 def test_background_finds_the_proof_and_shows_a_preview(site, monkeypatch):
@@ -155,7 +158,7 @@ def test_administrator_decides(site):
     site.admin.post("/claims/two.com/decide", data={"person": person, "decision": "refuse"})
     assert anna.get("/domains/one.com").status_code == 200
     assert anna.get("/claims/two.com").status_code == 404
-    assert "approved by an administrator" in site.admin.get("/domains/one.com").text
+    assert "approved by an administrator" in site.admin.get("/domains/one.com/manage").text
     site.admin.post("/claims/one.com/decide", data={"person": person, "decision": "revoke"})
     assert anna.get("/domains/one.com").status_code == 404
     assert site.admin.get("/domains/one.com").status_code == 200

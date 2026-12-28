@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.9.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.10.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -92,7 +92,7 @@ Create an invitation link under **Users** and send it to the person yourself. It
 - An **administrator** sees and changes everything, including mailboxes and settings.
 - Every person can turn on alerts about their own domains under **Account**.
 - Everybody can turn on **one-time codes** from an authenticator app under **Account**. This is advisable for administrators.
-- AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
+- AEGIS does not repeat the proof. When a domain changes hands, end the access under **Access** on the page of the domain.
 
 Before you invite others, set up HTTPS as described below. Without it, passwords cross the network readable.
 

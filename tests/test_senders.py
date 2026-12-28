@@ -87,7 +87,7 @@ def test_guesses(store, site):
     found, step = site.look()
     assert {k: g["guess"] for k, g in found.items()} == {"9.9.9.0/24": "own", "mailer.net": "forwarder", "8.8.5.0/24": "foreign"}
     assert found["9.9.9.0/24"]["envelope"] == ["bounce.other.org"] and found["mailer.net"]["signed"] == ["list.org"]
-    assert step["state"] == "wait" and any("3 senders" in t for t in step["todo"])
+    assert step["state"] == "wait" and step["ask"] == 3
 
 
 def test_small_senders_need_no_decision(store, site):
@@ -183,7 +183,7 @@ def test_untrusted_mailbox_gives_no_basis_for_advice(store, site):
         db.execute("UPDATE mailboxes SET trusted=0")
         db.execute("UPDATE reports SET mailbox_id=1")
     step = site.look()[1]
-    assert step["state"] == "wait" and len(step["todo"]) == 1 and "trusted" in step["todo"][0]
+    assert step["state"] == "wait" and len(step["untrusted"]) == 1 and not step["todo"]
     with store.db() as db:
         db.execute("UPDATE mailboxes SET trusted=1")
     assert site.look()[1]["state"] == "ready"

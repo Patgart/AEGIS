@@ -184,6 +184,9 @@ def ps(text: str) -> str:
     return "'" + re.sub("(['‘’‚‛])", r"\1\1", text) + "'"
 
 
+VIEWS = {"overview": "Overview", "senders": "Senders", "dns": "DNS", "reports": "Reports", "manage": "Access"}
+
+
 def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     store = Store(data_dir or os.environ.get("AEGIS_DATA", "/data"),
                   secrets_dir or os.environ.get("AEGIS_SECRETS", "/secrets"))
@@ -775,7 +778,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         elif decision == "revoke":
             with store.db() as db:
                 db.execute("DELETE FROM claims WHERE user_id=? AND domain=?", (person, name))
-            return go(f"/domains/{name}")
+            return go(f"/domains/{name}/manage")
         return go("/")
 
     def domain(name, me):
@@ -787,8 +790,53 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             raise HTTPException(404, "This domain has not been added.")
         return row
 
+    def domain_state(name):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM domain_state WHERE domain=?", (name,)).fetchone()
+        return state(row) if row else None
+
+    def domain_page(request, row, view, current, **values):
+        waiting = view in ("overview", "dns") and (not current or not current["checked_at"])
+        return page(request, "domain.html" if view == "overview" else f"domain_{view}.html", d=row, state=current, view=view,
+                    views=VIEWS, refresh=waiting, **values)
+
+    def known_senders(db, name, current):
+        return senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
+
     @app.get("/domains/{name}")
     def show_domain(request: Request, name: str, me=Depends(user)):
+        row, current = domain(name, me), domain_state(name)
+        with store.db() as db:
+            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            found = known_senders(db, name, current)
+            step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
+        return domain_page(request, row, "overview", current, findings=findings, step=step, ask=sum(g["ask"] for g in found),
+                           mails=sum(g["mails"] for g in found), passed=sum(g["passed"] for g in found))
+
+    @app.get("/domains/{name}/senders")
+    def show_senders(request: Request, name: str, me=Depends(user)):
+        row, current = domain(name, me), domain_state(name)
+        with store.db() as db:
+            found, networks = known_senders(db, name, current), flow.networks(db, name, now())
+        large, small = flow.split(networks)
+        return domain_page(request, row, "senders", current, senders=found, known={g["sender"]: g for g in found}, choices=senders.DECISIONS,
+                           large=large, small=small, flow=flow.picture(name, networks), networks_date=origin.as_of())
+
+    @app.get("/domains/{name}/dns")
+    def show_dns(request: Request, name: str, me=Depends(user)):
+        row, current = domain(name, me), domain_state(name)
+        with store.db() as db:
+            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
+            changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
+            extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
+        kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
+        records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
+        return domain_page(request, row, "dns", current, records=records, changes=changes, extra=extra,
+                           points=explain.points(current, findings, records))
+
+    @app.get("/domains/{name}/reports")
+    def show_reports(request: Request, name: str, me=Depends(user)):
         row = domain(name, me)
         with store.db() as db:
             reports = db.execute(
@@ -797,26 +845,16 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 "FROM reports r LEFT JOIN records x ON x.report=r.id WHERE r.domain=? "
                 "GROUP BY r.id ORDER BY r.end DESC LIMIT 50", (name,)).fetchall()
             total = db.execute("SELECT count(*) AS n, min(begin) AS first FROM reports WHERE domain=?", (name,)).fetchone()
-            current = db.execute("SELECT * FROM domain_state WHERE domain=?", (name,)).fetchone()
-            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
-            records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
-            changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
-            extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
+            graph = chart.daily(db, name, now())
+        return domain_page(request, row, "reports", domain_state(name), reports=reports, total=total, chart=graph)
+
+    @app.get("/domains/{name}/manage")
+    def manage_domain(request: Request, name: str, me=Depends(user)):
+        row = domain(name, me)
+        with store.db() as db:
             members = db.execute("SELECT u.id, u.name, c.how FROM claims c JOIN users u ON u.id=c.user_id WHERE c.domain=? "
                                  "AND c.proven_at IS NOT NULL ORDER BY u.name", (name,)).fetchall()
-        kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
-        records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
-        current = state(current) if current else None
-        with store.db() as db:
-            found = senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
-            paths = flow.networks(db, name, now())
-            graph = chart.daily(db, name, now())
-            step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
-        return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
-                    extra=extra, members=members, senders=found, step=step, choices=senders.DECISIONS,
-                    points=explain.points(current, findings, records), chart=graph, networks=paths,
-                    known={g["sender"]: g for g in found}, flow=flow.picture(name, paths), networks_date=origin.as_of(), reports=reports, total=total,
-                    refresh=not current or not current["checked_at"])
+        return domain_page(request, row, "manage", domain_state(name), members=members)
 
     @app.post("/domains/{name}/check")
     def recheck(name: str, me=Depends(user)):
@@ -872,7 +910,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))
             else:
                 raise HTTPException(400, "This sender or choice does not exist.")
-        return go(f"/domains/{name}#senders")
+        return go(f"/domains/{name}/senders")
 
     @app.post("/domains/{name}/names")
     def save_names(name: str, names: Annotated[str, Form()] = "", me=Depends(user)):
@@ -889,7 +927,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             db.execute("DELETE FROM extra_names WHERE domain=?", (name,))
             db.executemany("INSERT INTO extra_names VALUES (?,?)", [(name, n) for n in wanted])
         monitor.request(name)
-        return go(f"/domains/{name}")
+        return go(f"/domains/{name}/dns#domain-names")
 
     @app.post("/domains/{name}/delete")
     def delete_domain(name: str, confirm: Annotated[str, Form()] = "", me=Depends(admin)):

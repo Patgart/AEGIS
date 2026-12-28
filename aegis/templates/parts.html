@@ -1,9 +1,9 @@
 {% macro area(a) %}{% if not a %}<span class="tag info">Checking</span>{% else %}<span class="tag {{ {'ok': 'good', 'critical': 'bad', 'high': 'bad', 'medium': 'warn', 'unknown': 'info'}[a.state] }}">{{ a.text }}</span>{% endif %}{% endmacro %}
-{% macro finding(f, show_domain=false, here=false) %}
-<li><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span>
-<div>{% if show_domain %}<a href="/domains/{{ f.domain }}">{{ f.domain }}</a><br>{% endif %}<strong>{{ f.title }}</strong><br>{{ f.text }}
+{% macro finding(f, show_domain=false, here=false, inside=false) %}{% if not inside %}<li><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span>
+{% endif %}<div>{% if show_domain %}<a href="/domains/{{ f.domain }}">{{ f.domain }}</a><br>{% endif %}{% if not inside %}<strong>{{ f.title }}</strong><br>{% endif %}{{ f.text }}
 {% if f.key|why %}<p><b>Why this matters:</b> {{ f.key|why }}</p>{% endif %}
 <p><b>What to do:</b> {{ f.fix }}{% if f.key == "dmarc-none" and here %} <a href="#policy">See what is still missing</a>{% endif %}</p>
-{% if f.record %}<pre>{{ f.record }}</pre>{% endif %}{% if f.since %}<small>Found {{ f.since|ago }}</small>{% endif %}</div></li>
+{% if f.record %}<pre>{{ f.record }}</pre>{% endif %}{% if f.since %}<small>Found {{ f.since|ago }}</small>{% endif %}</div>{% if not inside %}</li>{% endif %}
 {% endmacro %}
+{% macro pct(part, all) %}{% if all %}{{ "%.1f"|format(100 * part / all) }} %{% else %}no data{% endif %}{% endmacro %}
 {% macro outcome(o) %}{% if o %}{{ {"watching": "watching, day %d of 14"|format(o.day), "harm": "results got worse", "ok": "no harm seen in 14 days", "no-data": "too few reports to tell", "replaced": "replaced by a later change"}[o.state] }}{% endif %}{% endmacro %}

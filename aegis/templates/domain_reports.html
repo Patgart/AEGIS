@@ -1,0 +1,29 @@
+{% extends "domain_base.html" %}
+{% from "parts.html" import finding, area, outcome, pct %}
+{% block view %}
+{% if chart %}<h2>Daily results</h2>
+{% for p in chart.panels %}<h3>{{ p.title }}</h3>
+<div class="scroll plot"><svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="{{ p.title }}. The table below has all numbers.">
+<line class="grid" x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ chart.topline }}" y2="{{ chart.topline }}"/><line class="axis" x1="{{ chart.left }}" x2="{{ chart.width }}" y1="{{ chart.base }}" y2="{{ chart.base }}"/>
+<text x="{{ chart.left - 8 }}" y="{{ chart.topline + 4 }}" text-anchor="end">{{ p.top }}</text><text x="{{ chart.left - 8 }}" y="{{ chart.base }}" text-anchor="end">0</text>
+{% for t in chart.ticks %}<text x="{{ chart.left if t.at == "start" else chart.width if t.at == "end" else t.x }}" y="{{ chart.height - 4 }}" text-anchor="{{ t.at }}">{{ t.text }}</text>{% endfor %}
+{% for m in chart.marks %}<line class="mark" x1="{{ m.x }}" x2="{{ m.x }}" y1="{{ chart.topline }}" y2="{{ chart.base }}"/><text x="{{ m.x }}" y="11" text-anchor="middle">{{ m.n }}</text>{% endfor %}
+{% for b in p.bars %}<g>{% if b.path %}<path class="{{ p.kind }}" d="{{ b.path }}"/>{% endif %}<rect class="hit" x="{{ b.x }}" y="{{ chart.topline }}" width="{{ chart.slot }}" height="{{ chart.base - chart.topline }}"/><title>{{ b.tip }}</title></g>{% endfor %}
+</svg></div>{% endfor %}
+{% if chart.marks %}<p>DNS changes: {% for m in chart.marks %}<b>{{ m.n }}</b> on {{ m.day }}, {{ m.what|join(", ") }}{{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+<p class="muted">Reports arrive one or two days later, so the latest days are incomplete.</p>
+<details><summary>Numbers as a table</summary><div class="scroll"><table><thead><tr><th>Day</th><th class="num">Mails</th><th class="num">Fail DMARC</th></tr></thead><tbody>
+{% for t in chart.table %}<tr><td>{{ t.day }}</td><td class="num">{{ "{:,}".format(t.mails) }}</td><td class="num">{{ "{:,}".format(t.failed) }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% endif %}
+
+<h2>Reports</h2>
+{% if reports %}
+<p>{{ total.n }} reports, the oldest starts on {{ total.first|day }}.{% if total.n > 50 %} The latest 50 are shown.{% endif %}</p>
+<div class="scroll"><table>
+<thead><tr><th>Period</th><th>From</th><th>For</th><th>Policy</th><th class="num">Mails</th><th class="num">Pass DMARC</th></tr></thead>
+<tbody>{% for r in reports %}
+<tr><td>{{ r.begin|day }} to {{ r.end|day }}</td><td>{{ r.org }}</td><td>{{ r.policy_domain }}</td><td>{{ (r.policy|loads).p }}</td><td class="num">{{ "{:,}".format(r.mails or 0) }}</td><td class="num">{{ pct(r.passed, r.mails) }}</td></tr>
+{% endfor %}</tbody></table></div>
+{% else %}<p>No reports yet. After adding a domain, AEGIS reads the connected mailboxes again.</p>{% endif %}
+
+{% endblock %}
