@@ -62,6 +62,9 @@ class Connector:
         raise NotImplementedError
 
 
+NAME_NOTE = Check("tls", None, "The server name in the certificate is not checked, as set in this connection.")
+
+
 def split_folder(path: str) -> tuple[bool, list[str]]:
     """'' is the inbox, 'A/B' is below the inbox, '/A/B' starts at the top of the mailbox."""
     path = (path or "").strip()

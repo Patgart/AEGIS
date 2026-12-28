@@ -86,6 +86,15 @@ def test_mailbox_password_is_never_shown(admin):
     assert admin.post("/mailboxes/1/edit", data={**EWS, "password": "", "folder": "Reports"}).status_code == 200
 
 
+def test_certificate_name_option_is_off_unless_ticked(admin):
+    admin.post("/mailboxes", data=EWS)
+    assert 'value="yes" checked' not in admin.get("/mailboxes/1/edit").text
+    admin.post("/mailboxes/1/edit", data={**EWS, "password": "", "any_name": "yes"})
+    assert 'value="yes" checked' in admin.get("/mailboxes/1/edit").text
+    admin.post("/mailboxes/1/edit", data={**EWS, "password": ""})
+    assert 'value="yes" checked' not in admin.get("/mailboxes/1/edit").text
+
+
 def test_failed_test_keeps_the_connection_off(admin):
     admin.post("/mailboxes", data={**EWS, "server": "localhost"})
     r = admin.post("/mailboxes/1/test")

@@ -53,6 +53,8 @@
 <label>Certificate of your own authority <span class="muted">(optional)</span>
 <textarea name="ca" rows="5" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{ v.get("ca", "") }}</textarea>
 <small>Needed when an internal authority issued the server's certificate. PEM text, also several certificates.</small></label>
+<label class="check"><input type="checkbox" name="any_name" value="yes" {% if v.get("any_name") %}checked{% endif %}> Accept a certificate issued for a different server name
+<small>Less secure: another computer in your network with any trusted certificate could pose as this server. AEGIS still checks who issued the certificate and its dates.</small></label>
 {% endif %}
 <button>Save and continue</button>
 </form>

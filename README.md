@@ -22,7 +22,7 @@ If the container cannot find your Exchange server by name, enter your internal D
 ## Connect local Exchange
 
 1. Create an ordinary service account with a mailbox of its own.
-2. In AEGIS, choose **Add mailbox**, then **Local Exchange**. Use a server name that is in the server's certificate. If your own authority issued the certificate, paste its root certificate.
+2. In AEGIS, choose **Add mailbox**, then **Local Exchange**. Use a server name that is in the server's certificate. If your own authority issued the certificate, paste its root certificate. If the certificate does not contain the name, you can accept a different name in the connection; this is less secure.
 3. AEGIS shows a script for the Exchange Management Shell. It gives the account the `Reviewer` right on the report folder. Run it.
 4. Select **Test connection**.
 

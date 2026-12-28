@@ -191,6 +191,17 @@ def test_ews_wrong_name_in_certificate(exchange, monkeypatch):
     monkeypatch.setattr("socket.getaddrinfo", lambda *a, real=__import__("socket").getaddrinfo, **k: real("127.0.0.1", *a[1:], **k))
     e = failing_step("ews", {**config, "server": "wrong.example"}, secret)
     assert e.step == "tls" and "not issued for wrong.example" in e.advice
+    # The option skips only the name. An unknown issuer is still refused.
+    relaxed = {**config, "server": "wrong.example", "any_name": "yes"}
+    with connect("ews", relaxed, secret) as c:
+        assert [x.step for x in c.checks() if x.ok is None] == ["tls"]
+    assert failing_step("ews", {**relaxed, "ca": ""}, secret).step == "tls"
+
+
+def test_name_option_applies_to_the_tls_context():
+    for any_name in (False, True):
+        context = net.tls_context(any_name=any_name)
+        assert context.check_hostname is not any_name and context.verify_mode is net.ssl.CERT_REQUIRED
 
 
 def test_ews_notes_write_access_and_finds_subfolder(exchange):

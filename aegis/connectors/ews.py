@@ -15,7 +15,7 @@ from requests_ntlm import HttpNtlmAuth
 from spnego.exceptions import SpnegoError
 
 from .. import net
-from .base import MAX_MESSAGE, Check, Connector, MessageError, Ref, StepError, split_folder
+from .base import MAX_MESSAGE, NAME_NOTE, Check, Connector, MessageError, Ref, StepError, split_folder
 
 T = "{http://schemas.microsoft.com/exchange/services/2006/types}"
 M = "{http://schemas.microsoft.com/exchange/services/2006/messages}"
@@ -44,7 +44,7 @@ class EwsConnector(Connector):
         self.c = config
         self.host = config["server"]
         self.url = f"https://{self.host}/EWS/Exchange.asmx"
-        self.http = net.session_for(config.get("ca", ""))
+        self.http = net.session_for(config.get("ca", ""), bool(config.get("any_name")))
         if config.get("auth") == "basic":
             self.http.auth = (config["username"], secret["password"])
         else:
@@ -155,6 +155,8 @@ class EwsConnector(Connector):
     def checks(self):
         folder = self.folder()
         yield Check("connect", True, "Exchange answered over a trusted TLS connection.", f"Version {self.version or 'unknown'}")
+        if self.c.get("any_name"):
+            yield NAME_NOTE
         yield Check("sign-in", True, "Exchange accepted the service account.")
         if folder["rights"].get("Read") is False:
             raise StepError("access", "The folder is visible, but its messages may not be read. Reviewer is needed.")

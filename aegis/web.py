@@ -30,8 +30,8 @@ HERE = Path(__file__).parent
 KINDS = {"graph": "Exchange Online", "ews": "Local Exchange", "imap": "Other mail server (IMAP)"}
 FIELDS = {
     "graph": ("mailbox", "folder", "control_mailbox", "tenant_id", "app_id", "object_id"),
-    "ews": ("server", "mailbox", "folder", "control_mailbox", "username", "auth", "ca"),
-    "imap": ("server", "folder", "username", "ca"),
+    "ews": ("server", "mailbox", "folder", "control_mailbox", "username", "auth", "ca", "any_name"),
+    "imap": ("server", "folder", "username", "ca", "any_name"),
 }
 REQUIRED = {
     "graph": ("mailbox", "control_mailbox", "tenant_id", "app_id", "object_id"),
@@ -104,6 +104,8 @@ def clean_config(kind, form) -> dict:
             raise ValueError(f"The {f.replace('_', ' ')} must look like 00000000-0000-0000-0000-000000000000.")
     if not FOLDER.fullmatch(config["folder"]):
         raise ValueError("The folder name contains characters that AEGIS does not support, such as quotes.")
+    if config.get("any_name") not in (None, "", "yes"):
+        raise ValueError("Unknown certificate option.")
     if config.get("auth") not in (None, "ntlm", "basic"):
         raise ValueError("Unknown sign-in method.")
     if config.get("control_mailbox") and config["control_mailbox"].lower() == config["mailbox"].lower():

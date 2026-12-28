@@ -34,9 +34,13 @@ def check_host(host: str, port: int) -> None:
             raise StepError("connect", f"{host} points to {ip}, which is not allowed as a mail server address.")
 
 
-def tls_context(ca_pem: str = "") -> ssl.SSLContext:
-    """Certificate checks always stay on. A supplied CA or server certificate is trusted in addition."""
+def tls_context(ca_pem: str = "", any_name: bool = False) -> ssl.SSLContext:
+    """The issuer and dates are always checked. A supplied CA or server certificate is trusted in addition.
+
+    any_name accepts a trusted certificate that was issued for a different server name.
+    """
     context = ssl.create_default_context()
+    context.check_hostname = not any_name
     if ca_pem:
         try:
             context.load_verify_locations(cadata=ca_pem)
@@ -55,6 +59,8 @@ class ContextAdapter(HTTPAdapter):
         super().__init__()
 
     def init_poolmanager(self, *args, **kwargs):
+        if not self._context.check_hostname:
+            kwargs["assert_hostname"] = False  # otherwise urllib3 compares the name itself
         super().init_poolmanager(*args, ssl_context=self._context, **kwargs)
 
     def cert_verify(self, conn, url, verify, cert):
@@ -62,17 +68,18 @@ class ContextAdapter(HTTPAdapter):
         conn.cert_reqs = "CERT_REQUIRED"
 
 
-def session_for(ca_pem: str = "") -> requests.Session:
+def session_for(ca_pem: str = "", any_name: bool = False) -> requests.Session:
     session = requests.Session()
     session.trust_env = False  # a local mail server is reached directly, never through a proxy
-    session.mount("https://", ContextAdapter(tls_context(ca_pem)))
+    session.mount("https://", ContextAdapter(tls_context(ca_pem, any_name)))
     return session
 
 
 def tls_error(host: str, error: Exception) -> StepError:
     text = str(error)
     if "Hostname mismatch" in text or "IP address mismatch" in text or "doesn't match" in text:
-        hint = f"The server's certificate was not issued for {host}. Use a name that is in the certificate."
+        hint = (f"The server's certificate was not issued for {host}. Use a name that is in the "
+                "certificate, or edit the connection and accept a certificate with a different name.")
     elif "expired" in text:
         hint = "The server's certificate has expired."
     else:

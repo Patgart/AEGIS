@@ -8,7 +8,7 @@ import ssl
 from datetime import UTC, datetime
 
 from .. import net
-from .base import MAX_MESSAGE, Check, Connector, MessageError, Ref, StepError
+from .base import MAX_MESSAGE, NAME_NOTE, Check, Connector, MessageError, Ref, StepError
 
 BATCH = 100
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -32,7 +32,8 @@ class ImapConnector(Connector):
         host = self.c["server"]
         net.check_host(host, 993)
         try:
-            imap = imaplib.IMAP4_SSL(host, 993, ssl_context=net.tls_context(self.c.get("ca", "")), timeout=60)
+            imap = imaplib.IMAP4_SSL(host, 993, timeout=60,
+                                     ssl_context=net.tls_context(self.c.get("ca", ""), bool(self.c.get("any_name"))))
         except ssl.SSLError as e:
             raise net.tls_error(host, e) from e
         except (OSError, imaplib.IMAP4.error) as e:
@@ -69,6 +70,8 @@ class ImapConnector(Connector):
     def checks(self):
         self._open()
         yield Check("connect", True, "The server answered over a trusted TLS connection.")
+        if self.c.get("any_name"):
+            yield NAME_NOTE
         yield Check("sign-in", True, "The server accepted the login.")
         yield Check("access", True, f"The report folder can be read: {self.total} messages.")
         yield Check("limit", None, "An IMAP login can normally change mail. AEGIS opens the folder read-only.")
