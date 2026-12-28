@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.8.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.9.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It shows the way of your mail over the sending networks to the receivers, explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -200,4 +200,4 @@ pytest tests
 
 The tests use simulated servers. The simulated Exchange server performs a real NTLM handshake with channel binding over TLS.
 
-Licence: AGPL-3.0-only
+Licence: AGPL-3.0-only. The networks and countries of senders come from the [IPinfo Lite](https://ipinfo.io) data that is part of parsedmarc, under CC BY-SA 4.0.

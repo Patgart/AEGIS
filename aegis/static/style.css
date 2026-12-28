@@ -53,3 +53,9 @@ h2 .tag { font-size:1rem; }
 .plot .grid, .plot .axis { stroke:var(--line); stroke-width:1; } .plot .mark { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:6 4; }
 .plot .all { fill:var(--series-1); } .plot .failed { fill:var(--series-2); } .plot .hit { fill:transparent; } .plot g:hover .hit { fill:var(--muted); fill-opacity:.15; }
 @media (max-width: 46rem) { .plot { direction:rtl; } .plot svg { direction:ltr; min-width:44rem; } } /* starts at the latest day */
+.flow text { font-size:12px; } .flow .name { fill:var(--text); font-size:14px; font-weight:600; } .flow rect { fill:var(--bg); stroke:var(--line); }
+.flow path { fill:none; stroke-opacity:.6; } .flow path:hover { stroke-opacity:1; } .flow .pass { stroke:var(--series-1); } .flow .fail { stroke:var(--series-2); }
+.key { display:inline-block; width:1.2rem; height:.6rem; margin:0 .4rem 0 .8rem; border-radius:.2rem; } .key:first-child { margin-left:0; } .key.pass { background:var(--series-1); } .key.fail { background:var(--series-2); }
+.networks { min-width:44rem; } .networks tbody tr:last-child > * { border-bottom:1px solid var(--line); } .networks .network > * { background:var(--bg); font-weight:600; } .networks .network small { font-weight:400; } .networks .inside { padding-left:1.8rem; overflow-wrap:anywhere; }
+@media (max-width: 46rem) { .flow { direction:ltr; } }
+.legend .note { margin-left:.8rem; }

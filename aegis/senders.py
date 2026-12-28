@@ -7,7 +7,7 @@ import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
-from . import spf
+from . import origin, spf
 from .checks import tags
 from .dnsclient import is_name, registrable
 from .store import now
@@ -130,6 +130,7 @@ def groups(db, domain, in_spf=()) -> list[dict]:
         g["signed"], g["envelope"] = sorted(g["signed"])[:3], sorted(g["envelope"])[:3]
         g["count"] = len(g["ips"])
         g["ips"] = [ip for ip, _ in sorted(g["ips"].items(), key=lambda i: -i[1])[:5]]
+        g["networks"] = list(dict.fromkeys(", ".join(filter(None, (o.name, o.country))) for o in map(origin.of, g["ips"]) if o.name))[:3]
         g["works"] = g["passed"] >= FINE * g["mails"]
         g["small"] = not g["works"] and g["failed"] < limit
         choice = decided.get(g["sender"])
