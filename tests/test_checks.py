@@ -221,3 +221,15 @@ def test_policy_download_never_contacts_internal_addresses(server):
     server.records[f"mta-sts.{D}", "A"] = ["10.0.0.1", "127.0.0.1", "169.254.169.254"]
     with pytest.raises(FetchError, match="no public address"):
         fetch(server.client(), f"https://mta-sts.{D}/x", 100)
+
+
+def test_length_of_keys():
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    der = rsa.generate_private_key(65537, 1024).public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    assert checks.key_bits("v=DKIM1; p=" + base64.b64encode(der).decode()) == 1024
+    assert checks.key_bits("v=DKIM1; p=MIGfMA0") == checks.key_bits("v=DKIM1; k=ed25519; p=" + "A" * 43 + "=") == 0

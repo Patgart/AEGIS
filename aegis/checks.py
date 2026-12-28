@@ -1,8 +1,13 @@
 """Looks at one domain and says what is wrong. No storage here: facts in, findings out."""
 
+import base64
 import json
 import re
 from dataclasses import dataclass, field
+
+from cryptography.exceptions import UnsupportedAlgorithm
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
+from cryptography.hazmat.primitives.serialization import load_der_public_key
 
 from . import dnssec, spf
 from .dnsclient import ALL_SUFFIXES, is_name, registrable, within
@@ -70,6 +75,15 @@ class Result:
 def tags(record: str) -> dict:
     pairs = (p.partition("=") for p in record.split(";") if "=" in p)
     return {k.strip().lower(): v.strip() for k, _, v in pairs}
+
+
+def key_bits(record: str) -> int:
+    """Length of an RSA key, 0 for other or unreadable keys."""
+    try:
+        key = load_der_public_key(base64.b64decode("".join(tags(record).get("p", "").split())))
+    except (ValueError, UnsupportedAlgorithm):
+        return 0
+    return key.key_size if isinstance(key, RSAPublicKey) else 0
 
 
 def dmarc_records(dns, name):
@@ -286,6 +300,7 @@ def _mta_sts(r, dns, domain, hosts, get):
 # --- today's DNS against the mail that was really sent -----------------------------------------
 
 def _senders(r, dns, domain, reports, now):
+    r.facts["reports"] = {"days": reports.days, "senders": len(reports.senders)}
     missed, unsure = [], 0
     for s in sorted(reports.senders, key=lambda s: -s.mails)[:300]:
         if s.mails < MIN_MAILS or not s.spf_domains:
@@ -307,6 +322,7 @@ def _senders(r, dns, domain, reports, now):
               f"{listed}{more}. " + ("Some of this mail has no DKIM signature of your domain and now fails DMARC."
                                      if alone else "The mail still passes DMARC through DKIM."),
               "If this sender is yours, add it to SPF again. If you removed it on purpose, no action is needed.")
+    r.facts["dkim"] = {}
     for s in reports.selectors[:MAX_SELECTORS]:
         answer = dns.get(s.name, "TXT")
         keys = [v for v in answer.values if "p=" in v.replace(" ", "")]
@@ -318,6 +334,12 @@ def _senders(r, dns, domain, reports, now):
                   f"Until the latest reports, mail was signed with the key {s.name} ({s.mails:,} mails in 30 days). "
                   "The key is no longer there, so these signatures fail.",
                   "Publish the key again, or check that the sender now signs with another key.")
+        elif any(tags(k).get("p") for k in keys):
+            bits = r.facts["dkim"][s.name] = max(key_bits(k) for k in keys)
+            if 0 < bits < 1024:
+                r.add(f"dkim-weak:{s.name}", "mail", "high", "A DKIM key is too short",
+                      f"The key {s.name} has {bits} bits. At least 1024 are required, 2048 are recommended.",
+                      "Create a new key with 2048 bits in the system that signs this mail and publish it.")
     if reports.latest and reports.mailbox_ok and reports.days >= 15 and now - reports.latest > 5 * 86400:
         r.add("reports-stopped", "mail", "medium", "DMARC reports have stopped",
               f"The latest report ended {(now - reports.latest) // 86400} days ago. Before, reports came almost daily.",
@@ -361,7 +383,8 @@ def _names(r, dns, domain, reports, extra_names, rdap):
             unclear += 1
             continue
         exists = answer.status != "nxdomain" or answer.target != name
-        r.facts["names"].append({"name": name, "exists": exists, "to": answer.target if answer.target != name else ""})
+        own = bool(answer.values or dns.get(name, "AAAA").values)
+        r.facts["names"].append({"name": name, "exists": exists, "to": answer.target if answer.target != name else "", "address": own})
         if answer.status == "nxdomain" and answer.target != name:
             _dead(r, dns, rdap, f"alias:{name}", "names", name, answer.target, "Delete this alias if it is no longer needed.")
     if unclear:
@@ -447,7 +470,8 @@ def spf_passes(spf_json, domain):
 def dkim_passes(dkim_json, domain):
     own = registrable(domain)
     for e in json.loads(dkim_json or "[]"):
-        if e.get("result") == "pass" and e.get("domain") and e.get("selector"):
+        # The report parser writes "none" where a report does not name the key.
+        if e.get("result") == "pass" and e.get("domain") and e.get("selector") not in (None, "", "none"):
             name = f"{e['selector']}._domainkey.{e['domain']}".lower().rstrip(".")
             if is_name(name) and registrable(e["domain"].lower()) == own:
                 yield name

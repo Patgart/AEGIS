@@ -40,3 +40,7 @@ nav { display:flex; align-items:center; gap:1rem; } thead small { display:block;
 .findings .tag { justify-self:start; align-self:start; } .findings div { min-width:0; overflow-wrap:anywhere; } .findings pre { margin:.5rem 0; padding:.6rem .8rem; background:var(--bg); white-space:pre-wrap; overflow-wrap:anywhere; }
 .areas { display:grid; grid-template-columns:repeat(auto-fit, minmax(13rem, 1fr)); gap:.75rem; } .areas div { background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.75rem 1rem; } .areas dt { font-weight:600; } .areas dd { margin:.25rem 0 0; }
 pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.findings p { margin:.4rem 0; }
+.senders { list-style:none; padding:0; } .senders li { background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.7rem 1rem; margin:.5rem 0; overflow-wrap:anywhere; }
+.senders p { margin:.4rem 0; } .line { display:flex; flex-wrap:wrap; gap:.25rem .75rem; align-items:baseline; }
+details { margin:.4rem 0; } details > :not(summary) { margin-left:1.1rem; } summary { cursor:pointer; padding:.25rem 0; }

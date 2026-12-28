@@ -9,7 +9,7 @@ import time
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
-from . import claims, net
+from . import claims, explain, net
 from .connectors.base import StepError
 from .store import now
 
@@ -89,7 +89,7 @@ def system_items(store) -> list[dict]:
 def domain_items(db) -> list[dict]:
     """Findings that a later check has confirmed."""
     return [{"domain": r["domain"], "key": r["key"], "level": LEVELS[r["severity"]], "severity": r["severity"],
-             "title": r["title"], "text": f"{r['text']}\n{r['fix']}"} for r in db.execute(
+             "title": r["title"], "text": f"{r['text']}\nWhy this matters: {explain.why(r['key'])}\nWhat to do: {r['fix']}"} for r in db.execute(
                  "SELECT f.* FROM findings f JOIN domain_state s ON s.domain=f.domain "
                  "WHERE f.severity IN ('critical','high') AND s.checked_at>f.since ORDER BY f.domain, f.since")]
 

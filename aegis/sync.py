@@ -226,6 +226,6 @@ def remove_domain(store, name):
         db.execute("DELETE FROM reports WHERE domain=?", (name,))
         db.execute("DELETE FROM messages WHERE domain=? OR domain LIKE ?", (name, "%." + name))
         db.execute("DELETE FROM domains WHERE name=?", (name,))
-        for table in ("domain_state", "extra_names", "dns_records", "dns_changes", "findings", "alerts_sent", "claims"):
+        for table in ("domain_state", "extra_names", "dns_records", "dns_changes", "findings", "alerts_sent", "claims", "decisions"):
             db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         request_full_scan(db)

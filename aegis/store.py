@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS findings (
 CREATE TABLE IF NOT EXISTS alerts_sent (
   recipient TEXT NOT NULL, domain TEXT NOT NULL, key TEXT NOT NULL, level INTEGER NOT NULL,
   title TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (recipient, domain, key));
+CREATE TABLE IF NOT EXISTS hosts (
+  ip TEXT PRIMARY KEY, name TEXT NOT NULL, due INTEGER NOT NULL);  -- confirmed name of a sending server, or ''
+CREATE TABLE IF NOT EXISTS decisions (
+  domain TEXT NOT NULL, sender TEXT NOT NULL, decision TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL,
+  PRIMARY KEY (domain, sender));
 CREATE TABLE IF NOT EXISTS invitations (
   token TEXT PRIMARY KEY,                   -- SHA-256 of the token in the link
   email TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL,

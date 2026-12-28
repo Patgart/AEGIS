@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, checks, claims, sync
+from . import __version__, alerts, checks, claims, explain, senders, sync
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -67,7 +67,7 @@ def _ago(value):
     return f"{minutes // 60} h ago" if minutes < 2880 else f"{minutes // 1440} days ago"
 
 
-templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"))
+templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"), why=explain.why)
 templates.env.globals.update(kinds=KINDS, version=__version__)
 
 
@@ -684,15 +684,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     @app.get("/domains/{name}")
     def show_domain(request: Request, name: str, me=Depends(user)):
         row = domain(name, me)
-        since = now() - 30 * 86400
         with store.db() as db:
-            senders = db.execute(
-                "SELECT x.ip, sum(x.count) AS mails, "
-                "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed, "
-                "sum(CASE WHEN x.dkim_aligned THEN x.count ELSE 0 END) AS dkim, "
-                "sum(CASE WHEN x.spf_aligned THEN x.count ELSE 0 END) AS spf "
-                "FROM records x JOIN reports r ON r.id=x.report WHERE r.domain=? AND r.end>=? "
-                "GROUP BY x.ip ORDER BY mails DESC LIMIT 100", (name, since)).fetchall()
             reports = db.execute(
                 "SELECT r.*, sum(x.count) AS mails, "
                 "sum(CASE WHEN x.dkim_aligned OR x.spf_aligned THEN x.count ELSE 0 END) AS passed "
@@ -709,8 +701,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
         records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
         current = state(current) if current else None
+        with store.db() as db:
+            found = senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
+            step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
         return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
-                    extra=extra, members=members, senders=senders, reports=reports, total=total,
+                    extra=extra, members=members, senders=found, step=step, choices=senders.DECISIONS,
+                    points=explain.points(current, findings, records), reports=reports, total=total,
                     refresh=not current or not current["checked_at"])
 
     @app.post("/domains/{name}/check")
@@ -718,6 +714,18 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         domain(name, me)
         monitor.request(name)
         return go(f"/domains/{name}")
+
+    @app.post("/domains/{name}/senders")
+    def decide_sender(name: str, sender: Annotated[str, Form()], decision: Annotated[str, Form()], me=Depends(user)):
+        domain(name, me)
+        with store.db() as db:
+            if decision in senders.DECISIONS and any(g["sender"] == sender for g in senders.groups(db, name)):
+                db.execute("INSERT OR REPLACE INTO decisions VALUES (?,?,?,?,?)", (name, sender, decision, me["name"], now()))
+            elif decision == "undo":
+                db.execute("DELETE FROM decisions WHERE domain=? AND sender=?", (name, sender))
+            else:
+                raise HTTPException(400, "This sender or choice does not exist.")
+        return go(f"/domains/{name}#senders")
 
     @app.post("/domains/{name}/names")
     def save_names(name: str, names: Annotated[str, Form()] = "", me=Depends(user)):

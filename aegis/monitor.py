@@ -6,7 +6,7 @@ import threading
 import time
 from collections import defaultdict
 
-from . import checks, claims, watch
+from . import checks, claims, senders, watch
 from .dnsclient import Dns, within
 from .store import now
 from .web_fetch import FetchError, fetch
@@ -137,6 +137,11 @@ class Monitor:
             if claims.work(self.store, self.make_dns):
                 self.on_new_domain()
                 continue
+            try:
+                if senders.look_up(self.store, self.make_dns):
+                    continue
+            except Exception:
+                log.exception("Looking up sender names failed unexpectedly")
             self._wake.wait(20)
 
     def check(self, domain):
@@ -148,6 +153,9 @@ class Monitor:
             extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (domain,))]
         dns = self.make_dns()
         result = checks.examine(dns, domain, reports, extra, lambda d: self.rdap.ask(dns, d), now=started)
+        if not result.internal:
+            with self.store.db() as db:
+                result.facts["in_spf"] = senders.listed_in_spf(db, dns, domain)
         with self.store.db() as db:
             if not db.execute("SELECT 1 FROM domains WHERE name=?", (domain,)).fetchone():
                 db.execute("DELETE FROM domain_state WHERE domain=?", (domain,))
@@ -185,6 +193,8 @@ class Monitor:
         for key in old.keys() - current.keys():
             if key[0] == "CNAME":  # an alias that was removed
                 current[key] = ([], "")
+            elif key[0] == "DKIM":  # no longer named in the reports
+                db.execute("DELETE FROM dns_records WHERE domain=? AND kind=? AND name=?", (domain, *key))
         for (kind, name), (values, error) in current.items():
             row = old.get((kind, name))
             if values is None:

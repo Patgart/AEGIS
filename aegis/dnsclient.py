@@ -133,7 +133,7 @@ class Dns:
         if kind == "MX":
             return [f"{r.preference} {r.exchange.to_text(True).lower() or '.'}"
                     for r in sorted(rrset, key=lambda r: (r.preference, r.exchange))]
-        if kind in ("NS", "CNAME"):
+        if kind in ("NS", "CNAME", "PTR"):
             return sorted(r.target.to_text(True).lower() for r in rrset)
         return sorted(r.to_text() for r in rrset)
 

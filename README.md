@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.4.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. Other people can add their own domains after they prove control of them.
+**Version 0.5.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -62,6 +62,16 @@ AEGIS never changes DNS. If something could not be checked, the column says so a
 
 After a change of DMARC, SPF or DKIM, AEGIS compares the reports before and after it for 14 days. It reports senders whose mail passes less often or is newly blocked.
 
+## Tighten the DMARC policy
+
+The page of a domain shows the next step for its policy and what is still missing.
+
+1. AEGIS groups the senders of the last 30 days by the organisation that runs the servers. A server name counts only if it leads back to the same address.
+2. Where mail fails, decide whether the sender is yours, forwards your mail or is not yours. AEGIS shows what the reports suggest. The decision changes nothing in DNS.
+3. AEGIS calls the next policy ready when reports cover 30 days under the present one, no decision is open, your own senders pass, and no serious finding or recent change is in the way. It shows the record to publish and how much mail the step would have affected.
+
+The waiting times and the warning about mailing lists follow RFC 9989. For domains whose people write to mailing lists, quarantine is a good final policy.
+
 ## Email alerts
 
 Enter your mail server under **Settings**. AEGIS sends a test message and saves the settings only if the server accepts it. The first message lists all open critical and high problems. After that, AEGIS writes only when a problem is new, gets worse or is resolved, when a mailbox can no longer be read, and before the Entra certificate expires.
@@ -84,7 +94,7 @@ For other people, put a reverse proxy with HTTPS in front of it, let it pass on 
 - For domains that nobody has added, it keeps only the domain name and dates.
 - It imports up to 13 months, newest first, and then reads every 15 minutes.
 
-**Outbound connections:** your DNS server, your mail server on port 443 or 993, the mail server for alerts, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain.
+**Outbound connections:** your DNS server, your mail server on port 443 or 993, the mail server for alerts, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. To name the senders in your reports, AEGIS asks the DNS server for the names of their addresses. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain.
 
 ## Pass on a test result
 

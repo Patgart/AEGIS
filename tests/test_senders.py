@@ -1,0 +1,175 @@
+import json
+import re
+import time
+from pathlib import Path
+
+import pytest
+from dnsserver import DnsServer, healthy
+
+from aegis import checks, explain, senders, sync
+from aegis.monitor import Monitor
+from aegis.web import state
+
+D = "example.com"
+DAY = 86400
+
+
+def report(store, ip, mails, ok=True, dkim=(), spf=(), policy="none", days=range(1, 40, 2)):
+    now = int(time.time())
+    with store.db() as db:
+        for day in days:
+            end = now - day * DAY
+            sync.save_report(db, None, D, {
+                "policy_domain": D, "org": "r", "report_id": f"{ip}{day}", "begin": end - 86399, "end": end, "policy": {"p": policy},
+                "records": [{"ip": ip, "count": mails, "disposition": "none", "dkim_aligned": ok, "spf_aligned": False, "header_from": D,
+                             "dkim": [{"domain": d, "selector": s, "result": r} for d, s, r in dkim],
+                             "spf": [{"domain": d, "scope": "mfrom", "result": r} for d, r in spf]}]})
+
+
+@pytest.fixture
+def site(store):
+    zone = healthy()
+    zone["_dmarc." + D, "TXT"] = [f'"v=DMARC1; p=none; rua=mailto:dmarc@{D}; pct=100; fo=1"']
+    zone["7.1.8.8.in-addr.arpa", "PTR"] = ["out1.mailer.net."]
+    zone["8.1.8.8.in-addr.arpa", "PTR"] = ["out2.mailer.net."]
+    zone["out1.mailer.net", "A"], zone["out2.mailer.net", "A"] = ["8.8.1.7"], ["8.8.1.8"]
+    zone["9.1.8.8.in-addr.arpa", "PTR"] = ["mail.example.com."]  # a false claim
+    server = DnsServer(zone)
+    sync.add_domain(store, D)
+
+    class Site:
+        dns, monitor = server, Monitor(store, server.client)
+
+        def look(self):
+            while senders.look_up(store, server.client):
+                pass
+            self.monitor.check(D)
+            with store.db() as db:
+                current = state(db.execute("SELECT * FROM domain_state").fetchone())
+                found = senders.groups(db, D, current["facts"]["in_spf"])
+                step = senders.advice(db, D, current, found)
+            return {g["sender"]: g for g in found}, step
+
+        def decide(self, sender, decision):
+            with store.db() as db:
+                db.execute("INSERT OR REPLACE INTO decisions VALUES (?,?,?,'x',1)", (D, sender, decision))
+
+    yield Site()
+    server.close()
+
+
+def test_servers_are_grouped_only_by_confirmed_names(store, site):
+    for ip in ("8.8.1.7", "8.8.1.8", "8.8.1.9"):
+        report(store, ip, 100)
+    found, _ = site.look()
+    assert set(found) == {"mailer.net", "8.8.1.0/24"}
+    assert found["mailer.net"]["count"] == 2 and found["mailer.net"]["works"] and not found["mailer.net"]["ask"]
+
+
+def test_unanswered_lookup_is_repeated_and_keeps_the_name(store, site):
+    report(store, "8.8.1.7", 100)
+    site.look()
+    with store.db() as db:
+        db.execute("UPDATE hosts SET due=1 + due - 30*86400")
+    del site.dns.records["7.1.8.8.in-addr.arpa", "PTR"]
+    site.dns.records["7.1.8.8.in-addr.arpa", "FAIL"] = [""]
+    with store.db() as db:
+        db.execute("UPDATE hosts SET due=?", (int(time.time()) - 5,))
+    assert "mailer.net" in site.look()[0]
+
+
+def test_guesses(store, site):
+    report(store, "9.9.9.9", 50, ok=False, spf=[("bounce.other.org", "pass")])  # listed in SPF
+    report(store, "8.8.1.7", 50, ok=False, dkim=[(D, "s1", "fail"), ("list.org", "x", "pass")])
+    report(store, "8.8.5.5", 50, ok=False)
+    found, step = site.look()
+    assert {k: g["guess"] for k, g in found.items()} == {"9.9.9.0/24": "own", "mailer.net": "forwarder", "8.8.5.0/24": "foreign"}
+    assert found["9.9.9.0/24"]["envelope"] == ["bounce.other.org"] and found["mailer.net"]["signed"] == ["list.org"]
+    assert step["state"] == "wait" and any("3 senders" in t for t in step["todo"])
+
+
+def test_small_senders_need_no_decision(store, site):
+    report(store, "8.8.1.7", 1000)
+    report(store, "8.8.5.5", 1, ok=False, days=[1, 2])
+    found, step = site.look()
+    assert found["8.8.5.0/24"]["small"] and step["state"] == "ready", step
+
+
+def test_the_way_to_quarantine(store, site):
+    report(store, "8.8.1.7", 100)
+    report(store, "9.9.9.9", 50, ok=False)
+    report(store, "8.8.5.5", 40, ok=False)
+    site.decide("8.8.5.0/24", "foreign")
+    assert site.look()[1]["state"] == "wait"
+    site.decide("9.9.9.0/24", "own")
+    step = site.look()[1]
+    assert step["state"] == "wait" and any("Repair your own" in t for t in step["todo"])
+    site.decide("9.9.9.0/24", "forwarder")
+    step = site.look()[1]
+    assert step["state"] == "ready", step
+    assert step["record"] == f'_dmarc.{D}. TXT "v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}; fo=1"'
+    assert step["lost"]["foreign"] == 40 * 15 and step["failed"] == 90 * 15
+
+
+@pytest.mark.parametrize("case", ["young", "few", "old", "finding", "change", "unknown"])
+def test_no_advice_to_tighten_too_early(store, site, case):
+    report(store, "8.8.1.7", 100, days={"young": range(1, 20), "few": [1, 2, 35], "old": range(6, 40)}.get(case, range(1, 40)))
+    if case == "finding":
+        site.dns.records[D, "TXT"] = ['"v=spf1 mx -all"', '"v=spf1 -all"']
+    if case == "unknown":
+        site.dns.records["s1._domainkey." + D, "FAIL"] = [""]
+        report(store, "8.8.1.8", 100, dkim=[(D, "s1", "pass")])
+    if case == "change":
+        with store.db() as db:
+            db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES (?,'SPF',?,'[]','[]',?)", (D, D, int(time.time()) - DAY))
+    step = site.look()[1]
+    assert step["state"] == "wait" and len(step["todo"]) == 1, step
+
+
+def test_from_quarantine_onwards(store, site):
+    name = "_dmarc." + D
+    site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=quarantine; rua=mailto:dmarc@{D}"']
+    report(store, "8.8.1.7", 100, days=range(20, 60))
+    report(store, "8.8.1.8", 100, policy="quarantine", days=range(1, 19))
+    step = site.look()[1]
+    assert step["target"] == "reject" and step["state"] == "wait" and step["age"] == 18, step
+    site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; t=y; rua=mailto:dmarc@{D}"']
+    step = site.look()[1]
+    assert step["target"] == "reject" and "t=y" not in step["record"]
+    site.dns.records[name, "TXT"] = [f'"v=DMARC1; p=reject; rua=mailto:dmarc@{D}"']
+    assert site.look()[1]["state"] == "done"
+
+
+def test_placeholder_is_no_dkim_key():
+    entry = json.dumps([{"domain": D, "selector": "none", "result": "pass"}, {"domain": D, "selector": "s1", "result": "pass"}])
+    assert list(checks.dkim_passes(entry, D)) == [f"s1._domainkey.{D}"]
+
+
+def test_every_finding_is_explained():
+    folder = Path(checks.__file__).parent
+    source = (folder / "checks.py").read_text() + (folder / "watch.py").read_text()
+    keys = set(re.findall(r'\.add\(f?"([a-z-]+)', source))
+    assert len(keys) > 20 and all(explain.why(k) for k in keys), [k for k in keys if not explain.why(k)]
+    known = {p for _, _, prefixes, _, _ in explain.POINTS for p in prefixes}
+    assert keys - {k.partition(":")[0] for k in known} == {"watch"}
+
+
+def test_points_never_show_doubt_as_good(store, site):
+    report(store, "8.8.1.7", 100, dkim=[(D, "s1", "pass")])
+    site.dns.records[D, "FAIL"] = [""]
+    site.look()
+    with store.db() as db:
+        current = state(db.execute("SELECT * FROM domain_state").fetchone())
+        points = explain.points(current, db.execute("SELECT * FROM findings").fetchall(), db.execute("SELECT * FROM dns_records").fetchall())
+    results = {p["title"]: p["short"] for p in points}
+    assert results["SPF record"] == results["Mail servers"] == "Not fully checked"
+
+
+def test_points_need_evidence(store, site):
+    site.look()
+    with store.db() as db:
+        current = state(db.execute("SELECT * FROM domain_state").fetchone())
+        points = explain.points(current, db.execute("SELECT * FROM findings").fetchall(), db.execute("SELECT * FROM dns_records").fetchall())
+    results = {p["title"]: p["tag"] for p in points}
+    assert {results[t] for t in ("Subdomains", "SPF covers your senders", "DKIM keys", "Reports arrive")} == {"info"}
+    assert results["SPF record"] == "good"

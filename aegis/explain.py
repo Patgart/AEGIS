@@ -1,0 +1,186 @@
+"""Plain explanations: why a finding is a problem, and what each check means."""
+
+import json
+
+# Key of the finding, up to the first colon -> why it matters.
+WHY = {
+    "no-domain": "Mail to this domain cannot arrive and its website cannot be found. If the registration has expired, somebody "
+                 "else can register the domain and receive your mail.",
+    "dmarc-multiple": "The standard tells receivers to ignore DMARC completely when they find more than one record. The domain is "
+                      "then as unprotected as without any record, although it looks protected.",
+    "dmarc-missing": "Anybody can write your domain into the From line of a mail. Without DMARC, receivers have no instruction what "
+                     "to do with such mail, and you never learn that it happens. Large providers also demand DMARC from bulk senders.",
+    "dmarc-invalid": "Receivers skip a record they cannot understand. The domain is then unprotected, although a record exists.",
+    "dmarc-none": "Criminals can send invoices or password requests with your domain in the From line. With p=none, receivers "
+                  "treat such mail as if you had said nothing, so it can reach the inbox of your customers and colleagues. "
+                  "The setting is right for collecting reports, but it does not protect anybody.",
+    "dmarc-testing": "Receivers that follow the current standard apply a weaker policy than the one you published. "
+                     "Forged mail can still get further than you expect.",
+    "dmarc-subdomains": "Forgers simply use a subdomain, for example invoice.yourdomain, even one that does not exist. "
+                        "To the reader it looks like your company.",
+    "rua-missing": "Without reports you do not see who sends as your domain. You cannot tell whether a stricter policy would "
+                   "block your own mail.",
+    "rua-permission": "Receivers check this permission, so that nobody is flooded with reports of other domains. Without it, the "
+                      "reports are not sent and you miss what happens to your mail.",
+    "mx-dead": "Sending servers try this server and get no connection. If no other server is left, mail to you is returned after "
+               "some days.",
+    "spf-multiple": "SPF tells receivers which servers may send for you. Two records count as an error, so SPF helps none of your "
+                    "mail. Only mail with a valid DKIM signature still passes DMARC.",
+    "spf-missing": "SPF tells receivers which servers may send for you. Without it, your mail depends on DKIM alone, and some "
+                   "receivers put it into spam or refuse it.",
+    "spf-syntax": "One wrong entry makes the whole record invalid, not only this entry. Mail that relies on SPF then fails DMARC.",
+    "spf-lookups": "Each include, a or mx entry costs receivers a DNS lookup. The standard allows ten, to protect DNS from overload. "
+                   "Beyond that, SPF counts as an error for all your mail, even from servers that are listed correctly.",
+    "spf-include": "Receivers must read this entry to judge your mail. When it is not valid, the check ends with an error, so also "
+                   "senders that are listed after it fail.",
+    "spf-all": "SPF is meant to name your servers. This record names all servers of the world, so forged mail passes SPF, and "
+               "through it also DMARC.",
+    "mta-sts-policy": "MTA-STS makes other servers deliver mail to you only over a verified encrypted connection. Without the policy "
+                      "file, that protection is off, although DNS announces it.",
+    "mta-sts-mx": "Servers that follow MTA-STS deliver only to the mail servers named in the policy. Mail for the missing ones waits "
+                  "and is returned in the end.",
+    "spf-misses-sender": "Mail from these servers passed because SPF allowed them. Now receivers see them as not permitted. "
+                         "With a strict DMARC policy, mail without a DKIM signature goes to spam or is refused.",
+    "dkim-missing": "Receivers read this key from DNS to check the signature on your mail. Without the key every signature counts as "
+                    "invalid, and mail that relies on DKIM fails DMARC.",
+    "dkim-weak": "A key this short can be calculated by an attacker, who can then sign mail as you. Receivers therefore must not "
+                 "accept such signatures, so your own mail loses its DKIM proof.",
+    "reports-stopped": "Without new reports, AEGIS cannot see new senders, failures or forged mail. All results about your mail "
+                       "slowly become out of date.",
+    "watch": "The change was probably meant to help, but some mail now fails that passed before. If it is yours, receivers may put it "
+             "into spam or refuse it.",
+    "dead": "A record that leads to a name nobody controls is an open door. Whoever gets that name can publish a website, receive "
+            "mail or send mail in your name, depending on the record. If the name cannot be taken over, the record is only a leftover.",
+    "ns-single": "The name server answers where your mail and website are. While it is down or unreachable, nobody finds either.",
+    "dnssec-broken": "DNSSEC signs your DNS answers against forgery. When the signature does not match, servers that check it treat "
+                     "the whole domain as if it did not exist. That covers mail, website and all subdomains.",
+    "dnssec-expiring": "DNSSEC signatures are valid only for a limited time and must be renewed. After the end date, servers that check "
+                       "them treat the whole domain as if it did not exist.",
+}
+
+
+def why(key: str) -> str:
+    return WHY.get(key.partition(":")[0], "")
+
+
+# (area, check, findings that belong to it, record kinds it reads, what it means)
+POINTS = (
+    ("forgery", "DMARC policy", ("dmarc-multiple", "dmarc-missing", "dmarc-invalid", "dmarc-none", "dmarc-testing"), ("DMARC",),
+     "DMARC tells receivers what to do with mail that uses your domain in the From line without permission: none only reports it, "
+     "quarantine puts it into spam, reject refuses it. A mail passes when SPF or DKIM succeeds for your own domain."),
+    ("forgery", "Subdomains", ("dmarc-subdomains",), ("DMARC",),
+     "The policy also covers subdomains unless the record says otherwise with sp. A weaker rule there would leave them open to forgery."),
+    ("forgery", "Report addresses", ("rua-missing", "rua-permission"), ("DMARC",),
+     "Receivers send daily summaries to the rua address. They show who sends as your domain and are the basis for everything AEGIS "
+     "says about your mail. An address at another domain needs a permission record there."),
+    ("mail", "Mail servers", ("mx-dead", "dead:mx"), ("MX",),
+     "MX records name the servers that receive your mail. AEGIS checks that each has an address."),
+    ("mail", "SPF record", ("spf-multiple", "spf-missing", "spf-syntax", "spf-lookups", "spf-include", "spf-all"), ("SPF",),
+     "SPF lists the servers that may send for your domain. There may be only one record, it must be free of errors, and receivers "
+     "may need at most ten DNS lookups to read it."),
+    ("mail", "SPF covers your senders", ("spf-misses-sender",), ("SPF",),
+     "AEGIS takes the senders that passed SPF in the last 30 days and checks each against today's record. This shows a lost entry "
+     "before the next reports arrive."),
+    ("mail", "DKIM keys", ("dkim-missing", "dkim-weak"), ("DKIM",),
+     "Your mail systems sign mail, and receivers check the signature with a key from DNS. AEGIS learns the keys from the reports and "
+     "checks that each is still published. 2048 bits are recommended, 1024 bits are the minimum that receivers accept."),
+    ("mail", "MTA-STS", ("mta-sts-policy", "mta-sts-mx"), ("MTA-STS",),
+     "MTA-STS makes other servers deliver mail to you only over a verified encrypted connection. Without it, an attacker in the "
+     "network path can switch the encryption off. It is optional and does not influence DMARC."),
+    ("mail", "TLS reports", (), ("TLS-RPT",),
+     "With a TLS-RPT record, other servers report to you when an encrypted delivery failed. It is optional and useful together with MTA-STS."),
+    ("mail", "Reports arrive", ("reports-stopped",), (),
+     "AEGIS notices when reports came regularly and then stop, for example because the mailbox is full or the rua address was changed."),
+    ("names", "Names lead to living targets", ("dead",), (),
+     "An alias (CNAME) or SPF entry can lead to a service you no longer use. If somebody else can get that name, they control yours. "
+     "AEGIS checks the names in your reports, common names and the ones you add."),
+    ("dns", "Name servers", ("no-domain", "ns-single", "dead:ns"), ("NS",),
+     "Name servers answer all questions about your domain. There should be at least two, and each must exist."),
+    ("dns", "DNSSEC", ("dnssec-broken", "dnssec-expiring"), ("DS",),
+     "DNSSEC signs DNS answers, so that nobody can forge them on the way, for example to redirect your mail. It is optional. "
+     "Once it is switched on, wrong or expired signatures make the domain unreachable."),
+    ("dns", "CAA", (), ("CAA",),
+     "CAA names the authorities that may issue certificates for your domain. Without it, every public authority may. It is optional "
+     "and makes it harder to get a false certificate."),
+)
+OPTIONAL = {"MTA-STS": "MTA-STS", "TLS reports": "TLS-RPT", "CAA": "CAA"}
+
+
+def points(state, findings, records) -> list[dict]:
+    """Every check with its result. What could not be checked is never shown as good."""
+    if not state or not state["checked_at"]:
+        return []
+    facts, result = state["facts"], []
+    values = {}
+    for r in records:
+        values.setdefault(r["kind"], []).extend(json.loads(r["value"] or "[]"))
+    failed = {r["kind"] for r in records if r["error"]}
+
+    def owner(key):
+        """The most specific check for a finding."""
+        fits = [(len(p), title) for _, title, prefixes, _, _ in POINTS for p in prefixes if key == p or key.startswith(p + ":")]
+        return max(fits)[1] if fits else ""
+
+    found = {}
+    for f in findings:
+        found.setdefault(owner(f["key"]), []).append(f)
+    for area, title, _, kinds, text in POINTS:
+        known = state["areas"].get(area, {})
+        doubt = bool(known.get("reasons")) or known.get("state") == "unknown"
+        mine = found.get(title, [])
+        if mine:
+            worst = min(mine, key=lambda f: ("critical", "high", "medium").index(f["severity"]))
+            tag, short = ("warn" if worst["severity"] == "medium" else "bad"), worst["title"]
+        elif state["internal"] or failed & set(kinds) or doubt:
+            tag, short = "info", "Not fully checked"
+        elif title in OPTIONAL and not values.get(OPTIONAL[title]):
+            tag, short = "info", "Not used, optional"
+        elif title == "DNSSEC" and facts.get("dnssec", {}).get("state") != "ok":
+            tag, short = "info", "Not used, optional"
+        elif title == "Subdomains" and facts.get("dmarc", {}).get("policy") not in ("quarantine", "reject"):
+            tag, short = "info", "As weak as the policy above"
+        elif reason := _no_evidence(title, facts):
+            tag, short = "info", reason
+        else:
+            tag, short = "good", "OK"
+        result.append({"area": area, "title": title, "tag": tag, "short": short, "text": text, "detail": _detail(title, facts, values)})
+    return result
+
+
+def _no_evidence(title, facts) -> str:
+    """These checks need reports. Without them, nothing can be called good."""
+    seen = facts.get("reports", {})
+    if title == "SPF covers your senders" and not seen.get("senders"):
+        return "No sender seen yet"
+    if title == "DKIM keys" and not facts.get("dkim"):
+        return "No key seen yet"
+    if title == "Reports arrive" and seen.get("days", 0) < 15:
+        return "Too few reports to tell"
+    return ""
+
+
+def _detail(title, facts, values) -> str:
+    """What AEGIS saw for this domain."""
+    if title == "DMARC policy" and facts.get("dmarc"):
+        return f"Your policy is {facts['dmarc']['policy'] or 'missing'}, published at {facts['dmarc']['from']}."
+    if title == "Mail servers":
+        return f"{len(values.get('MX', []))} found." if values.get("MX") else "None are named."
+    if title == "SPF record" and facts.get("spf"):
+        return f"It needs {facts['spf']['lookups']} of 10 allowed lookups."
+    if title == "DKIM keys":
+        keys = facts.get("dkim") or {}
+        if not keys:
+            return "The reports of the last 30 days name no key of this domain."
+        short = [name for name, bits in keys.items() if bits and 1024 <= bits < 2048]
+        text = f"{len(keys)} {'key is' if len(keys) == 1 else 'keys are'} in use."
+        if short:
+            text += (f" With fewer than 2048 bits: {', '.join(short[:5])}. They work, but replace them with 2048 bits when you "
+                     "or the provider next renew them.")
+        return text
+    if title == "Names lead to living targets":
+        return f"{sum(n['exists'] for n in facts.get('names', []))} names were checked."
+    if title == "Name servers" and values.get("NS"):
+        return f"{len(values['NS'])} found."
+    if title == "DNSSEC" and facts.get("dnssec"):
+        return facts["dnssec"]["text"]
+    return ""
