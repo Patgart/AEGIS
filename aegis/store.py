@@ -1,14 +1,20 @@
 """SQLite storage and encryption of stored credentials."""
 
 import json
+import logging
 import os
 import secrets
+import shutil
 import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+
+from . import __version__
+
+log = logging.getLogger("aegis.store")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -88,7 +94,24 @@ ADDED = (
     ("users", "role", "TEXT NOT NULL DEFAULT 'admin'"),  # admin or user; the first account was always the administrator
     ("users", "email", "TEXT NOT NULL DEFAULT ''"),
     ("users", "alerts", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "totp", "BLOB"),  # encrypted secret for one-time codes, NULL when they are off
+    ("users", "totp_new", "BLOB"),  # not yet confirmed
+    ("users", "totp_used", "INTEGER NOT NULL DEFAULT 0"),  # time step of the last accepted code
+    ("users", "recovery", "TEXT"),  # hashes of the unused recovery codes
+    ("mailboxes", "trusted", "INTEGER NOT NULL DEFAULT 0"),  # an administrator accepts its reports as a basis for advice
 )
+
+
+def snapshot(source, target) -> None:
+    """A consistent copy, also while the database is in use."""
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.close(fd)
+    a, b = sqlite3.connect(source, timeout=30), sqlite3.connect(target)
+    try:
+        a.backup(b)
+    finally:
+        a.close()
+        b.close()
 
 
 class Store:
@@ -99,13 +122,36 @@ class Store:
         self.path = self.data_dir / "aegis.db"
         self.session_key = self._key_file(secrets_dir / "session.key")
         self._fernet = Fernet(self._key_file(secrets_dir / "credentials.key", Fernet.generate_key))
+        self._copy_before_update()
         with self.db() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(SCHEMA)
             for table, column, definition in ADDED:
                 if column not in {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            db.execute("INSERT OR REPLACE INTO settings VALUES ('version',?)", (__version__,))
         os.chmod(self.path, 0o600)
+
+    def _copy_before_update(self):
+        """Keep the database as it was before another version touches it. The last two copies stay."""
+        if not self.path.exists() or not self.path.stat().st_size:
+            return
+        try:
+            old = self.setting("version", "older")
+        except sqlite3.OperationalError:
+            return
+        if old == __version__:
+            return
+        folder = self.data_dir / "backups"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        if shutil.disk_usage(folder).free < 1.2 * self.path.stat().st_size:
+            log.warning("There is too little free space to copy the database before the update.")
+            return
+        partial = folder / "partial"
+        snapshot(self.path, partial)
+        os.replace(partial, folder / f"before-{__version__}.db")
+        for path in sorted(folder.glob("before-*.db"), key=lambda p: p.stat().st_mtime)[:-2]:
+            path.unlink()
 
     @staticmethod
     def _key_file(path, make=lambda: secrets.token_urlsafe(48).encode()):

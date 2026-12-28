@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, checks, claims, explain, senders, sync, trial
+from . import __version__, alerts, checks, claims, codes, explain, senders, sync, trial
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -50,7 +50,22 @@ FOLDER = re.compile(r"[^\x00-\x1f'\"`$‘’‚‛“”„]*")  # also goes int
 MIN_PASSWORD = 12
 CSP = "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
-hasher = PasswordHasher()
+class Hasher:
+    """Each hash needs 64 MB, so only a few run at once. Otherwise many sign-in attempts could use up the memory."""
+
+    def __init__(self):
+        self._hasher, self._slots = PasswordHasher(), threading.BoundedSemaphore(4)
+
+    def hash(self, password):
+        with self._slots:
+            return self._hasher.hash(password)
+
+    def verify(self, known, password):
+        with self._slots:
+            return self._hasher.verify(known, password)
+
+
+hasher = Hasher()
 templates = Jinja2Templates(directory=HERE / "templates")
 
 
@@ -182,6 +197,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     alerter = alerts.Alerter(store)
     throttle = Throttle()
     setup_code = secrets.token_urlsafe(18)
+    https = os.environ.get("AEGIS_HTTPS") == "1"
     setup_lock = threading.Lock()
 
     def has_user():
@@ -219,10 +235,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"})
         if not request.url.path.startswith("/static"):
             response.headers["Cache-Control"] = "no-store"
+        if https:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     app.add_middleware(SessionMiddleware, secret_key=store.session_key.decode(), session_cookie="aegis",
-                       same_site="strict", https_only=os.environ.get("AEGIS_HTTPS") == "1", max_age=12 * 3600)
+                       same_site="strict", https_only=https, max_age=12 * 3600)
 
     def user(request: Request):
         with store.db() as db:
@@ -317,6 +335,40 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             throttle.failed(name.strip())
             return page(request, "login.html", 401, error="Name or password is wrong.")
         throttle.reset(name.strip())
+        return second_step(request, row)
+
+    def second_step(request, row):
+        """After the password: sign in, or ask for the one-time code first."""
+        if not row["totp"]:
+            log_in(request, row)
+            return go("/")
+        request.session.clear()
+        request.session.update(waiting=row["id"], epoch=row["session_epoch"], at=now())
+        return go("/login/code")
+
+    def waiting(request):
+        with store.db() as db:
+            row = db.execute("SELECT * FROM users WHERE id=? AND session_epoch=? AND totp IS NOT NULL",
+                             (request.session.get("waiting"), request.session.get("epoch"))).fetchone()
+        if row is None or request.session.get("at", 0) < now() - 300:
+            raise NeedLogin
+        return row
+
+    @app.get("/login/code")
+    def code_page(request: Request):
+        waiting(request)
+        return page(request, "code.html")
+
+    @app.post("/login/code")
+    def login_code(request: Request, code: Annotated[str, Form()]):
+        row = waiting(request)
+        key = f"code {row['id']}"
+        if not throttle.allowed(key):
+            return page(request, "code.html", 429, error="Too many attempts. Wait 30 seconds.")
+        if not codes.accept(store, row, code):
+            throttle.failed(key)
+            return page(request, "code.html", 401, error="This code is wrong or was already used. Wait for the next one.")
+        throttle.reset(key)
         log_in(request, row)
         return go("/")
 
@@ -355,33 +407,78 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                            (name, hashed, new_epoch(), found["role"], found["email"]))
             row = db.execute("SELECT * FROM users WHERE name=?", (name,)).fetchone()
         throttle.reset(name)
-        log_in(request, row)
-        return go("/")
+        return second_step(request, row)
+
+    def account_page(request, status=200, **values):
+        return page(request, "account.html", status, smtp_on=bool(alerts.settings(store)), **values)
 
     @app.get("/account", dependencies=signed_in)
     def account(request: Request):
-        return page(request, "account.html", smtp_on=bool(alerts.settings(store)))
+        return account_page(request)
+
+    def password_error(me, password) -> str:
+        if not throttle.allowed(me["name"]):
+            return "Too many attempts. Wait 30 seconds."
+        try:
+            hasher.verify(me["password_hash"], password)
+        except (Argon2Error, InvalidHashError):
+            throttle.failed(me["name"])
+            return "The current password is wrong."
+        return ""
+
+    def code_setup(request, secret, name, status=200, error=""):
+        return page(request, "code.html", status, qr=codes.qr(secret, name), secret=secret, error=error)
+
+    @app.post("/account/code")
+    def start_code(request: Request, password: Annotated[str, Form()], me=Depends(user)):
+        if error := password_error(me, password):
+            return account_page(request, 400, error=error)
+        if me["totp"]:
+            return go("/account")
+        secret = codes.new_secret()
+        with store.db() as db:
+            db.execute("UPDATE users SET totp_new=? WHERE id=?", (store.encrypt({"secret": secret}), me["id"]))
+        return code_setup(request, secret, me["name"])
+
+    @app.post("/account/code/confirm")
+    def confirm_code(request: Request, code: Annotated[str, Form()], me=Depends(user)):
+        if not me["totp_new"] or me["totp"]:
+            return go("/account")
+        secret = store.decrypt(me["totp_new"])["secret"]
+        step = codes.match(secret, code, 0)
+        if not step:
+            return code_setup(request, secret, me["name"], 400, "This code does not fit. Check that the clocks of the phone and the server are right.")
+        recovery = codes.new_recovery()
+        with store.db() as db:
+            db.execute("UPDATE users SET totp=totp_new, totp_new=NULL, totp_used=?, recovery=?, session_epoch=? WHERE id=?",
+                       (step, json.dumps([codes.digest(c) for c in recovery]), new_epoch(), me["id"]))
+            row = db.execute("SELECT * FROM users WHERE id=?", (me["id"],)).fetchone()
+        log_in(request, row)  # every other session of this person ends
+        return page(request, "code.html", recovery=recovery)
+
+    @app.post("/account/code/off")
+    def stop_code(request: Request, password: Annotated[str, Form()], me=Depends(user)):
+        if error := password_error(me, password):
+            return account_page(request, 400, error=error)
+        no_codes(me["id"])
+        return go("/account")
+
+    def no_codes(user_id):
+        with store.db() as db:
+            db.execute("UPDATE users SET totp=NULL, totp_new=NULL, recovery=NULL WHERE id=?", (user_id,))
 
     @app.post("/account/password")
     def change_password(request: Request, old: Annotated[str, Form()], new: Annotated[str, Form()], me=Depends(user)):
-        error = ""
-        if not throttle.allowed(me["name"]):
-            error = "Too many attempts. Wait 30 seconds."
-        elif len(new) < MIN_PASSWORD:
+        error = password_error(me, old)
+        if not error and len(new) < MIN_PASSWORD:
             error = f"The new password needs at least {MIN_PASSWORD} characters."
-        else:
-            try:
-                hasher.verify(me["password_hash"], old)
-            except (Argon2Error, InvalidHashError):
-                throttle.failed(me["name"])
-                error = "The current password is wrong."
         if error:
-            return page(request, "account.html", 400, error=error, smtp_on=bool(alerts.settings(store)))
+            return account_page(request, 400, error=error)
         with store.db() as db:
             db.execute("UPDATE users SET password_hash=?, session_epoch=? WHERE id=?", (hasher.hash(new), new_epoch(), me["id"]))
             row = db.execute("SELECT * FROM users WHERE id=?", (me["id"],)).fetchone()
         log_in(request, row)  # every other session of this person ends
-        return page(request, "account.html", done="The password was changed.", smtp_on=bool(alerts.settings(store)))
+        return account_page(request, done="The password was changed.")
 
     @app.post("/account/alerts")
     def my_alerts(on: Annotated[str, Form()] = "", me=Depends(user)):
@@ -523,7 +620,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             return form_page(request, row["kind"], form, row, str(e))
         name = str(form.get("name", "")).strip()[:100] or row["name"]
         with store.db() as db:
-            db.execute("UPDATE mailboxes SET name=?, config=?, secret=?, enabled=0, test_result=NULL, last_error=NULL, "
+            db.execute("UPDATE mailboxes SET name=?, config=?, secret=?, enabled=0, trusted=0, test_result=NULL, last_error=NULL, "
                        "full_scan_at=NULL, scan_request=scan_request+1 WHERE id=?",
                        (name, json.dumps(config), store.encrypt(secret), mailbox_id))
         return go(f"/mailboxes/{mailbox_id}")
@@ -533,7 +630,10 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         row = mailbox(mailbox_id)
         config = json.loads(row["config"])
         secret = store.decrypt(row["secret"])
-        return page(request, "mailbox.html", m=row, c=config, script=script(row["kind"], config),
+        with store.db() as db:
+            reporters = db.execute("SELECT org, count(*) AS n FROM reports WHERE mailbox_id=? AND end>=? GROUP BY org ORDER BY n DESC, org LIMIT 50",
+                                   (mailbox_id, now() - 30 * 86400)).fetchall()
+        return page(request, "mailbox.html", m=row, reporters=reporters, c=config, script=script(row["kind"], config),
                     cert=public(secret) if row["kind"] == "graph" else None, stats=stats(mailbox_id),
                     refresh=bool(row["progress"]))
 
@@ -557,6 +657,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         mailbox(mailbox_id)
         if sync.run_test(store, mailbox_id):
             syncer.request(mailbox_id)
+        return go(f"/mailboxes/{mailbox_id}")
+
+    @app.post("/mailboxes/{mailbox_id}/trust", dependencies=admin_only)
+    def trust_mailbox(mailbox_id: int, trusted: Annotated[str, Form()] = ""):
+        with store.db() as db:
+            db.execute("UPDATE mailboxes SET trusted=? WHERE id=?", (int(trusted == "yes"), mailbox_id))
         return go(f"/mailboxes/{mailbox_id}")
 
     @app.post("/mailboxes/{mailbox_id}/read", dependencies=admin_only)
@@ -805,7 +911,7 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         with store.db() as db:
             db.execute("DELETE FROM invitations WHERE expires<=? OR (user_id IS NOT NULL AND user_id=?)", (now(), user_id))
             db.execute("INSERT INTO invitations VALUES (?,?,?,?,?)", (token_hash(token), email, role, now() + 7 * 86400, user_id))
-        scheme = "https" if os.environ.get("AEGIS_HTTPS") == "1" else request.url.scheme
+        scheme = "https" if https else request.url.scheme
         return f"{scheme}://{request.headers['host']}/join/{token}"
 
     @app.get("/users", dependencies=admin_only)
@@ -836,6 +942,12 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def password_link(request: Request, user_id: int):
         row = person(user_id)
         return users_page(request, link=new_link(request, row["email"], row["role"], user_id), link_for=row["name"], renew=True)
+
+    @app.post("/users/{user_id}/code", dependencies=admin_only)
+    def remove_code(user_id: int):
+        """For somebody who lost the phone and the recovery codes."""
+        no_codes(person(user_id)["id"])
+        return go("/users")
 
     @app.post("/users/{user_id}/delete")
     def delete_user(user_id: int, confirm: Annotated[str, Form()] = "", me=Depends(admin)):

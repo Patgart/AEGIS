@@ -41,6 +41,8 @@ WHY = {
                   "and is returned in the end.",
     "spf-misses-sender": "Mail from these servers passed because SPF allowed them. Now receivers see them as not permitted. "
                          "With a strict DMARC policy, mail without a DKIM signature goes to spam or is refused.",
+    "sender-spf-only": "SPF checks which server delivered a mail. When somebody forwards it, another server delivers it and SPF fails. "
+                       "A DKIM signature stays valid. Without it, a stricter policy puts forwarded mail of this sender into spam or refuses it.",
     "dkim-missing": "Receivers read this key from DNS to check the signature on your mail. Without the key every signature counts as "
                     "invalid, and mail that relies on DKIM fails DMARC.",
     "dkim-weak": "A key this short can be calculated by an attacker, who can then sign mail as you. Receivers therefore must not "
@@ -81,7 +83,7 @@ POINTS = (
     ("mail", "SPF covers your senders", ("spf-misses-sender",), ("SPF",),
      "AEGIS takes the senders that passed SPF in the last 30 days and checks each against today's record. This shows a lost entry "
      "before the next reports arrive."),
-    ("mail", "DKIM keys", ("dkim-missing", "dkim-weak"), ("DKIM",),
+    ("mail", "DKIM keys", ("dkim-missing", "dkim-weak", "sender-spf-only"), ("DKIM",),
      "Your mail systems sign mail, and receivers check the signature with a key from DNS. AEGIS learns the keys from the reports and "
      "checks that each is still published. 2048 bits are recommended, 1024 bits are the minimum that receivers accept."),
     ("mail", "MTA-STS", ("mta-sts-policy", "mta-sts-mx"), ("MTA-STS",),

@@ -10,7 +10,7 @@ license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
   "argon2-cffi", "cryptography", "defusedxml", "dnspython", "fastapi", "itsdangerous", "jinja2",
-  "msal", "parsedmarc", "publicsuffixlist", "python-multipart", "requests", "requests-ntlm", "uvicorn",
+  "msal", "parsedmarc", "publicsuffixlist", "python-multipart", "requests", "requests-ntlm", "segno", "uvicorn",
 ]
 
 [project.optional-dependencies]

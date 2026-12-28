@@ -173,3 +173,27 @@ def test_points_need_evidence(store, site):
     results = {p["title"]: p["tag"] for p in points}
     assert {results[t] for t in ("Subdomains", "SPF covers your senders", "DKIM keys", "Reports arrive")} == {"info"}
     assert results["SPF record"] == "good"
+
+
+def test_untrusted_mailbox_gives_no_basis_for_advice(store, site):
+    report(store, "8.8.1.7", 100)
+    with store.db() as db:
+        db.execute("INSERT INTO mailboxes (id, name, kind, config, secret) VALUES (1,'m','ews','{}','')")
+        db.execute("UPDATE reports SET mailbox_id=1")
+    step = site.look()[1]
+    assert step["state"] == "wait" and len(step["todo"]) == 1 and "trusted" in step["todo"][0]
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET trusted=1")
+    assert site.look()[1]["state"] == "ready"
+
+
+def test_sender_without_signature(store, site):
+    now = int(time.time()) - DAY
+    with store.db() as db:
+        sync.save_report(db, None, D, {
+            "policy_domain": D, "org": "r", "report_id": "x", "begin": now - 86399, "end": now, "policy": {"p": "none"},
+            "records": [{"ip": "9.9.9.9", "count": 500, "disposition": "none", "dkim_aligned": False, "spf_aligned": True, "header_from": D,
+                         "dkim": [], "spf": [{"domain": D, "scope": "mfrom", "result": "pass"}]}]})
+    site.look()
+    with store.db() as db:
+        assert "sender-spf-only" in {r["key"] for r in db.execute("SELECT key FROM findings")}

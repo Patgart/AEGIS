@@ -164,6 +164,7 @@ class Monitor:
             self._explain(db, domain, result)
             if not result.internal:
                 watch.run(db, domain, result, started)
+                senders.examine(db, domain, result)
             known = {r["key"]: r for r in db.execute("SELECT * FROM findings WHERE domain=?", (domain,))}
             fresh = {f["key"] for f in result.findings}
             seen = dict.fromkeys(fresh, started)

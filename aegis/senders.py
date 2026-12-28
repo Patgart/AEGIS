@@ -153,6 +153,21 @@ def _guess(g, own) -> tuple[str, str]:
     return "foreign", "Nothing in the reports connects this server to you. It is forged mail, or a service that was never set up for your domain."
 
 
+def spf_only(g) -> bool:
+    """A working sender without a DKIM signature of the domain. Its mail fails as soon as somebody forwards it."""
+    return g["works"] and g["mails"] >= 100 and g["dkim"] < 0.05 * g["mails"]
+
+
+def examine(db, domain, result) -> None:
+    """Add findings that need the grouped senders."""
+    if found := [g for g in groups(db, domain) if spf_only(g)]:
+        listed = ", ".join(f"{g['sender']} ({g['mails']:,} mails)" for g in found[:5]) + (f" and {len(found) - 5} more" if len(found) > 5 else "")
+        result.add("sender-spf-only", "mail", "medium",
+                   ("A sender passes" if len(found) == 1 else f"{len(found)} senders pass") + " DMARC only through SPF",
+                   f"{listed}. This mail has no valid DKIM signature of your domain.",
+                   "Let these services sign with DKIM for your domain, best before you choose a stricter policy.")
+
+
 # --- the next step for the policy --------------------------------------------------------------
 
 SERIOUS = ("spf-", "dkim-", "watch:", "dmarc-multiple", "dmarc-invalid", "rua-", "reports-stopped")
@@ -199,6 +214,9 @@ def advice(db, domain, state, senders) -> dict | None:
         todo.append(f"Reports arrived on only {days} of the last 30 days. That is too few to know all senders. Wait for more, or check the rua address.")
     if since and latest < at - 4 * DAY:
         todo.append("The latest report is older than four days. Check whether the mailbox is still read.")
+    if any(r["trusted"] == 0 for r in db.execute(
+            "SELECT DISTINCT m.trusted FROM reports r JOIN mailboxes m ON m.id=r.mailbox_id WHERE r.domain=? AND r.end>=?", (domain, at - MONTH))):
+        todo.append("An administrator must confirm on the page of the mailbox that its reports can be trusted.")
     if any(g["pending"] for g in senders):
         todo.append("AEGIS still looks up the names of some senders. This takes a few minutes.")
     if ask := sum(g["ask"] for g in senders):
@@ -220,4 +238,5 @@ def advice(db, domain, state, senders) -> dict | None:
     return {"state": "wait" if todo else "ready", "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
             "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed,
             "value": (value := record_with(dmarc["record"], target)), "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
+            "spf_only": [g["sender"] for g in senders if spf_only(g)],
             "forwarders": any(g["failed"] and (g["decision"] or g["guess"]) == "forwarder" for g in senders)}

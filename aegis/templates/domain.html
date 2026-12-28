@@ -20,7 +20,7 @@
 {% elif step.state == "done" %}<p><span class="tag good">Reject</span> This is the strictest policy. Receivers refuse forged mail. Keep an eye on new senders below.</p>
 {% else %}
 {% if step.state == "ready" %}<p><span class="tag good">Ready</span> {% if step.policy == step.target %}You can end the test mode.{% else %}You can change the policy from {{ step.policy }} to {{ step.target }}.{% endif %}</p>
-{% if step.target == "reject" %}<p><strong>Reject is not right for every domain.</strong> If your people write to mailing lists, their mail can be refused, and quarantine is a good final policy.{% if step.forwarders %} The reports show such forwarded mail, so AEGIS advises to stay with quarantine.{% endif %}</p>{% endif %}
+{% if step.target == "reject" %}<p><strong>Reject is not right for every domain.</strong> If your people write to mailing lists, their mail can be refused, and quarantine is a good final policy.{% if step.forwarders %} The reports show such forwarded mail, so AEGIS advises to stay with quarantine.{% endif %}{% if step.spf_only %} {{ step.spf_only[:3]|join(", ") }} {{ "has" if step.spf_only|length == 1 else "have" }} no DKIM signature, so forwarded mail from there would be refused.{% endif %}</p>{% endif %}
 <p>Publish this record instead of the present one. AEGIS then compares the reports for 14 days and warns you if your mail suffers. To go back, publish the old record again.</p>
 <pre class="wrap" tabindex="0">{{ step.record }}</pre>
 <p><a href="/domains/{{ d.name }}/try?kind=DMARC&amp;value={{ step.value|urlencode }}">Try this record first</a></p>

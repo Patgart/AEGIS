@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.6.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.7.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -70,6 +70,8 @@ The page of a domain shows the next step for its policy and what is still missin
 2. Where mail fails, decide whether the sender is yours, forwards your mail or is not yours. AEGIS shows what the reports suggest. The decision changes nothing in DNS.
 3. AEGIS calls the next policy ready when reports cover 30 days under the present one, no decision is open, your own senders pass, and no serious finding or recent change is in the way. It shows the record to publish and how much mail the step would have affected.
 
+Anybody can send forged reports to a public report address. AEGIS therefore calls no policy ready until an administrator has confirmed on the page of the mailbox that its reporters look right.
+
 The waiting times and the warning about mailing lists follow RFC 9989. For domains whose people write to mailing lists, quarantine is a good final policy.
 
 ## Try a change
@@ -87,6 +89,7 @@ Create an invitation link under **Users** and send it to the person yourself. It
 - A **user** adds domains and sees only those. Before AEGIS shows any report, the person publishes a TXT record `_aegis.<domain>` with a personal code, or you approve the domain on the overview.
 - An **administrator** sees and changes everything, including mailboxes and settings.
 - Every person can turn on alerts about their own domains under **Account**.
+- Everybody can turn on **one-time codes** from an authenticator app under **Account**. This is advisable for administrators.
 - AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
 
 For other people, put a reverse proxy with HTTPS in front of it, let it pass on the `Host` header unchanged, and set `AEGIS_HTTPS=1`. Without HTTPS, passwords cross the network readable.
@@ -114,6 +117,41 @@ Each mailbox page links to **Test result as text**. It leaves out names, address
 | Delete everything, including stored reports and keys | `docker compose down --volumes` |
 
 The volume `data` holds the database. The volume `secrets` holds the keys for the stored credentials; without it, mailboxes must be connected again.
+
+### Back up and restore
+
+```
+docker compose exec -T aegis /app/bin/python -m aegis backup > aegis-backup.tar
+```
+
+This works while AEGIS runs. **Keep the file as safe as a password:** it contains the reports, the encrypted mailbox credentials and the keys to decrypt them.
+
+To restore, also on a new server with an empty installation:
+
+```
+docker compose stop
+docker compose run --rm -T aegis /app/bin/python -m aegis restore < aegis-backup.tar
+docker compose up -d
+```
+
+### Undo an update
+
+Before a new version starts for the first time, AEGIS copies the database inside the volume `data` and keeps the last two copies. To go back, first restore the copy, then start the earlier version. Reports read since the update are read again from the mailbox if they are still there.
+
+```
+docker compose stop
+docker compose run --rm aegis /app/bin/python -m aegis undo-update
+git checkout <earlier commit>
+docker compose up -d --build
+```
+
+### Nobody can sign in any more
+
+```
+docker compose exec aegis /app/bin/python -m aegis reset NAME
+```
+
+This turns off the one-time codes of this user and prints an address for a new password.
 
 Your `compose.yaml` is not part of the repository, so updates do not change it. When `compose.example.yaml` changes, compare it with your file.
 

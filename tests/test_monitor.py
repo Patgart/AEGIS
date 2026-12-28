@@ -79,21 +79,21 @@ def test_finding_explains_the_observed_change(watched):
     store, server, m, clock = watched
     report(store, "9.9.9.7", 400, dkim="fail")
     m.check(D)
-    assert rows(store, "SELECT * FROM findings") == []
+    assert [f["key"] for f in rows(store, "SELECT * FROM findings")] == ["sender-spf-only"]
     server.records[D, "TXT"] = ['"v=spf1 mx -all"']
     for _ in range(2):
         m.check(D)
         clock[0] += 300
-    [finding] = rows(store, "SELECT * FROM findings")
+    [finding] = rows(store, "SELECT * FROM findings WHERE key='spf-misses-sender'")
     assert finding["severity"] == "critical" and "AEGIS saw this record change" in finding["text"]
     assert "ip4:9.9.9.0/24" in finding["record"]
     since = finding["since"]
     clock[0] += 3600
     m.check(D)
-    assert rows(store, "SELECT * FROM findings")[0]["since"] == since
+    assert rows(store, "SELECT * FROM findings WHERE key='spf-misses-sender'")[0]["since"] == since
     server.records[D, "TXT"] = healthy()[D, "TXT"]
     m.check(D)
-    assert rows(store, "SELECT * FROM findings") == []
+    assert rows(store, "SELECT * FROM findings WHERE key='spf-misses-sender'") == []
 
 
 def test_cause_before_installation_is_not_claimed(watched):

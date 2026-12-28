@@ -47,3 +47,4 @@ details { margin:.4rem 0; } details > :not(summary) { margin-left:1.1rem; } summ
 .try { font-weight:400; font-size:.85rem; }
 .tabs { flex-wrap:wrap; } .tabs a[aria-current] { color:var(--text); font-weight:600; text-decoration:none; }
 h2 .tag { font-size:1rem; }
+.qr { background:#fff; width:fit-content; line-height:0; border-radius:.5rem; }
