@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, checks, claims, codes, explain, senders, sync, trial
+from . import __version__, alerts, chart, checks, claims, codes, explain, senders, sync, trial
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -809,10 +809,11 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         current = state(current) if current else None
         with store.db() as db:
             found = senders.groups(db, name, current["facts"].get("in_spf", ()) if current else ())
+            graph = chart.daily(db, name, now())
             step = senders.advice(db, name, current, found) if current and current["checked_at"] else None
         return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
                     extra=extra, members=members, senders=found, step=step, choices=senders.DECISIONS,
-                    points=explain.points(current, findings, records), reports=reports, total=total,
+                    points=explain.points(current, findings, records), chart=graph, reports=reports, total=total,
                     refresh=not current or not current["checked_at"])
 
     @app.post("/domains/{name}/check")

@@ -14,7 +14,7 @@ services:
       - secrets:/secrets        # keys for the stored credentials; back up separately
     # If the container cannot find your Exchange server by name, enter your internal DNS server:
     # dns: ["192.0.2.53"]
-    # If a reverse proxy with HTTPS is in front of AEGIS:
+    # If your own reverse proxy with HTTPS is in front of AEGIS (compose.https.example.yaml brings one):
     # environment: ["AEGIS_HTTPS=1"]
     read_only: true
     tmpfs: ["/tmp"]

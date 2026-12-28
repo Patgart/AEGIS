@@ -23,6 +23,15 @@ jobs:
       - run: sed 's/ADDRESS/127.0.0.1/' compose.example.yaml > compose.yaml
       - run: docker compose up -d --build --wait --wait-timeout 90
       - run: docker compose logs aegis | grep "setup code"
+  https:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sed 's/"ADDRESS:/"127.0.0.1:/; s/"NAME"/"aegis.example.com"/' compose.https.example.yaml > compose.yaml
+      - run: docker compose up -d --build --wait --wait-timeout 120
+      - run: |
+          for i in $(seq 20); do docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ca.crt && break; sleep 1; done
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --cacert ca.crt --resolve aegis.example.com:443:127.0.0.1 -D - https://aegis.example.com/login | grep -iE "strict-transport|setup code"
   live:
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,10 @@
+# Used by compose.https.example.yaml. The settings come from there, so this file needs no change.
+{
+	admin off
+	skip_install_trust
+}
+
+{$AEGIS_NAME} {
+	tls {$AEGIS_CERTIFICATE}
+	reverse_proxy aegis:8080
+}

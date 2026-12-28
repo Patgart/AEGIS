@@ -1,6 +1,7 @@
 import time
 
 import pytest
+from conftest import connect_mailbox
 from dnsserver import DnsServer, healthy
 
 from aegis import sync, trial
@@ -26,6 +27,7 @@ def attempt(store):
     zone["_dmarc." + D, "TXT"] = [f'"v=DMARC1; p=none; rua=mailto:dmarc@{D}"']
     server = DnsServer(zone)
     sync.add_domain(store, D)
+    connect_mailbox(store)
     report(store, "9.9.9.1", 100, spf=[(D, "pass")])  # only SPF
     report(store, "9.9.9.2", 200, dkim=[(D, "s1", "pass")], spf=[(D, "pass")])
     report(store, "8.8.4.5", 30, spf=[(D, "pass")])  # the MX

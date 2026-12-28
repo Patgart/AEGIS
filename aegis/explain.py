@@ -20,6 +20,8 @@ WHY = {
                         "To the reader it looks like your company.",
     "rua-missing": "Without reports you do not see who sends as your domain. You cannot tell whether a stricter policy would "
                    "block your own mail.",
+    "rua-elsewhere": "Everything AEGIS says about your mail comes from the reports. Without them, it can check only DNS and cannot tell "
+                     "you who sends as your domain or when a stricter policy is safe.",
     "rua-permission": "Receivers check this permission, so that nobody is flooded with reports of other domains. Without it, the "
                       "reports are not sent and you miss what happens to your mail.",
     "mx-dead": "Sending servers try this server and get no connection. If no other server is left, mail to you is returned after "
@@ -72,7 +74,7 @@ POINTS = (
      "quarantine puts it into spam, reject refuses it. A mail passes when SPF or DKIM succeeds for your own domain."),
     ("forgery", "Subdomains", ("dmarc-subdomains",), ("DMARC",),
      "The policy also covers subdomains unless the record says otherwise with sp. A weaker rule there would leave them open to forgery."),
-    ("forgery", "Report addresses", ("rua-missing", "rua-permission"), ("DMARC",),
+    ("forgery", "Report addresses", ("rua-missing", "rua-permission", "rua-elsewhere"), ("DMARC",),
      "Receivers send daily summaries to the rua address. They show who sends as your domain and are the basis for everything AEGIS "
      "says about your mail. An address at another domain needs a permission record there."),
     ("mail", "Mail servers", ("mx-dead", "dead:mx"), ("MX",),

@@ -4,9 +4,10 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import connect_mailbox
 from dnsserver import DnsServer, healthy
 
-from aegis import checks, explain, senders, sync
+from aegis import chart, checks, explain, senders, sync
 from aegis.monitor import Monitor
 from aegis.web import state
 
@@ -36,6 +37,7 @@ def site(store):
     zone["9.1.8.8.in-addr.arpa", "PTR"] = ["mail.example.com."]  # a false claim
     server = DnsServer(zone)
     sync.add_domain(store, D)
+    connect_mailbox(store)
 
     class Site:
         dns, monitor = server, Monitor(store, server.client)
@@ -113,7 +115,7 @@ def test_the_way_to_quarantine(store, site):
 
 @pytest.mark.parametrize("case", ["young", "few", "old", "finding", "change", "unknown"])
 def test_no_advice_to_tighten_too_early(store, site, case):
-    report(store, "8.8.1.7", 100, days={"young": range(1, 20), "few": [1, 2, 35], "old": range(6, 40)}.get(case, range(1, 40)))
+    report(store, "8.8.1.7", 100, days={"young": range(1, 20), "few": [1, 2, 35], "old": range(5, 40)}.get(case, range(1, 40)))
     if case == "finding":
         site.dns.records[D, "TXT"] = ['"v=spf1 mx -all"', '"v=spf1 -all"']
     if case == "unknown":
@@ -178,7 +180,7 @@ def test_points_need_evidence(store, site):
 def test_untrusted_mailbox_gives_no_basis_for_advice(store, site):
     report(store, "8.8.1.7", 100)
     with store.db() as db:
-        db.execute("INSERT INTO mailboxes (id, name, kind, config, secret) VALUES (1,'m','ews','{}','')")
+        db.execute("UPDATE mailboxes SET trusted=0")
         db.execute("UPDATE reports SET mailbox_id=1")
     step = site.look()[1]
     assert step["state"] == "wait" and len(step["todo"]) == 1 and "trusted" in step["todo"][0]
@@ -197,3 +199,45 @@ def test_sender_without_signature(store, site):
     site.look()
     with store.db() as db:
         assert "sender-spf-only" in {r["key"] for r in db.execute("SELECT key FROM findings")}
+
+
+def set_mailbox(store, read):
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET last_ok=?, full_scan_at=?, config=?", (read, read, json.dumps({"mailbox": "dmarc@reports.net"})))
+
+
+def test_unread_mailbox_is_never_shown_as_good(store, site):
+    report(store, "8.8.1.7", 100, dkim=[(D, "s1", "pass")])
+    set_mailbox(store, int(time.time()) - 2 * DAY)
+    site.look()
+    with store.db() as db:
+        current = state(db.execute("SELECT * FROM domain_state").fetchone())
+        assert current["areas"]["mail"]["state"] == "unknown" and "more than a day" in current["areas"]["mail"]["reasons"][0]
+        db.execute("UPDATE mailboxes SET last_ok=?", (int(time.time()),))
+    assert site.look()[1]["state"] == "ready"
+
+
+def test_reports_that_go_elsewhere(store, site):
+    set_mailbox(store, int(time.time()))
+    site.look()
+    with store.db() as db:
+        found = {r["key"]: r for r in db.execute("SELECT * FROM findings")}
+        assert f"rua=mailto:dmarc@{D},mailto:dmarc@reports.net; pct=100" in found["rua-elsewhere"]["record"]
+        assert f'{D}._report._dmarc.reports.net. TXT "v=DMARC1"' in found["rua-elsewhere"]["record"]
+        db.execute("UPDATE mailboxes SET full_scan_at=NULL")  # still importing
+    site.look()
+    with store.db() as db:
+        assert not db.execute("SELECT 1 FROM findings WHERE key='rua-elsewhere'").fetchone()
+
+
+def test_daily_chart(store, site):
+    report(store, "8.8.1.7", 9000)
+    report(store, "8.8.5.5", 3, ok=False, days=[5])
+    now = int(time.time())
+    with store.db() as db:
+        db.execute("INSERT INTO dns_changes (domain, kind, name, old, new, at) VALUES (?,'SPF',?,'[]','[]',?)", (D, D, now - 5 * DAY))
+        found = chart.daily(db, D, now)
+        assert chart.daily(db, "other.com", now) is None
+    assert [p["top"] for p in found["panels"]] == ["10K", "5"] and len(found["marks"]) == 1
+    assert sum(t["failed"] for t in found["table"]) == 3 and sum(bool(b["path"]) for b in found["panels"][1]["bars"]) == 1
+    assert all(chart.LEFT <= b["x"] <= chart.WIDTH for p in found["panels"] for b in p["bars"])

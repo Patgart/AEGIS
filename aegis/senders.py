@@ -230,7 +230,7 @@ def advice(db, domain, state, senders) -> dict | None:
             todo.append(f"Wait until the 14 days after the last {change['kind']} change are over.")
             break
     if any(state["areas"].get(a, {}).get("reasons") or state["areas"].get(a, {}).get("state") == "unknown" for a in ("forgery", "mail")):
-        todo.append("AEGIS could not check all DNS records. Check DNS again.")
+        todo.append("AEGIS could not check everything. The reasons are at the top of this page.")
     lost = defaultdict(int)
     for g in senders:
         lost[g["decision"] or "open"] += g["failed"]

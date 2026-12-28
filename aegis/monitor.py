@@ -75,13 +75,20 @@ def gather(db, domain) -> checks.Reports:
     result.latest = db.execute("SELECT max(end) FROM reports WHERE domain=? AND end<=?", (domain, now() + 86400)).fetchone()[0] or 0
     result.days = db.execute("SELECT count(DISTINCT end/86400) FROM reports WHERE domain=? AND end>=?",
                              (domain, result.latest - MONTH)).fetchone()[0]
-    boxes = db.execute("SELECT kind, config, last_ok, last_error FROM mailboxes WHERE enabled=1").fetchall()
+    boxes = db.execute("SELECT kind, config, last_ok, last_error, full_scan_at FROM mailboxes WHERE enabled=1").fetchall()
     result.mailbox_ok = bool(boxes) and all(b["last_ok"] and not b["last_error"] and b["last_ok"] > now() - 86400 for b in boxes)
     for b in boxes:
         config = json.loads(b["config"])
         address = config.get("mailbox") or config.get("username", "")
-        if "@" in address and not result.address:
-            result.address = address
+        if "@" in address:
+            result.address = result.address or address
+            result.addresses += (address,)
+    old = [b for b in boxes if (b["last_ok"] or 0) < now() - 86400]
+    result.complete = bool(boxes) and not old and all(b["full_scan_at"] for b in boxes)
+    if result.latest and not boxes:
+        result.stale = "No mailbox is connected, so the results about mail are not updated."
+    elif result.latest and old:
+        result.stale = "A mailbox was not read for more than a day, so the results about mail can be out of date."
     return result
 
 
@@ -168,9 +175,11 @@ class Monitor:
             known = {r["key"]: r for r in db.execute("SELECT * FROM findings WHERE domain=?", (domain,))}
             fresh = {f["key"] for f in result.findings}
             seen = dict.fromkeys(fresh, started)
+            # An unread mailbox does not keep the DNS checks from seeing a repair.
+            failed = {area for area, reasons in result.unknown.items() if set(reasons) - {reports.stale}}
             for old in known.values():
                 # A failed lookup must not make a problem look solved.
-                if old["key"] not in fresh and old["area"] in result.unknown and not result.internal \
+                if old["key"] not in fresh and old["area"] in failed and not result.internal \
                         and old["seen"] > started - KEEP:
                     result.findings.append(dict(old))
                     seen[old["key"]] = old["seen"]

@@ -1,0 +1,58 @@
+# AEGIS behind Caddy, which provides HTTPS.
+# Copy this file to compose.yaml and adapt the copy: replace ADDRESS and NAME, and choose the certificate.
+# Data of an installation without HTTPS is kept, as long as the folder keeps its name.
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      # Replace ADDRESS with the address of this computer on which AEGIS shall be reachable. Caddy does not start before that.
+      - "ADDRESS:443:443"
+      - "ADDRESS:80:80"         # only sends browsers on to HTTPS; also needed for a public certificate
+    environment:
+      # Replace NAME with the name people type in the browser, for example aegis.example.com.
+      # Your DNS must lead this name to ADDRESS.
+      AEGIS_NAME: "NAME"
+      # Choose one certificate:
+      # A  Caddy makes its own. Browsers warn until they trust Caddy's authority, see the README.
+      AEGIS_CERTIFICATE: "internal"
+      # B  Your own, for example from your company's authority. Also open the line with ./certs below.
+      # AEGIS_CERTIFICATE: "/certs/aegis.crt /certs/aegis.key"
+      # C  A free public one from Let's Encrypt, with your address for their notices. NAME must be in public DNS
+      #    and port 80 or 443 must be reachable from the internet.
+      # AEGIS_CERTIFICATE: "admin@example.com"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data             # certificates
+      # For your own certificate (B):
+      # - ./certs:/certs:ro
+    read_only: true
+    tmpfs: ["/config", "/tmp"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, DAC_READ_SEARCH]   # low ports, and reading your key file
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 200
+    restart: unless-stopped
+    depends_on: [aegis]
+
+  aegis:
+    build: .
+    image: aegis
+    environment: ["AEGIS_HTTPS=1"]   # AEGIS itself is reachable only through Caddy
+    volumes:
+      - data:/data              # database
+      - secrets:/secrets        # keys for the stored credentials; back up separately
+    # If the container cannot find your Exchange server by name, enter your internal DNS server:
+    # dns: ["192.0.2.53"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 200
+    restart: unless-stopped
+
+volumes:
+  data:
+  secrets:
+  caddy:

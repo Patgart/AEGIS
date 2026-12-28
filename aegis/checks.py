@@ -51,6 +51,9 @@ class Reports:
     days: int = 0  # number of days with reports in the 30 days before the latest one
     mailbox_ok: bool = False
     address: str = ""  # a connected mailbox, for the proposed record
+    addresses: tuple = ()  # all connected mailboxes
+    complete: bool = False  # every mailbox was read completely since this domain was added
+    stale: str = ""  # why the results about mail are out of date
 
 
 @dataclass
@@ -191,11 +194,21 @@ def _inherited(dns, domain):
 
 def _report_addresses(r, dns, domain, rua, reports):
     targets = re.findall(r"mailto:([^,!\s]+)", rua, re.I)
+    ours = reports.address
+    host = ours.rpartition("@")[2]
+    permission = f'\n{domain}._report._dmarc.{host}. TXT "v=DMARC1"' if ours and registrable(host) != registrable(domain) else ""
+    if targets and ours and reports.complete and not reports.latest and not {t.lower() for t in targets} & {a.lower() for a in reports.addresses}:
+        longer = re.sub(r"(rua\s*=\s*[^;]*[^;\s])", lambda m: f"{m[1]},mailto:{ours}", r.facts["dmarc"]["record"], count=1, flags=re.I)
+        r.add("rua-elsewhere", "forgery", "medium", "AEGIS receives no reports for this domain",
+              f"The DMARC record sends them to {', '.join(targets[:3])}, but AEGIS reads {ours}.",
+              "Add the mailbox that AEGIS reads, or connect the mailbox that receives the reports."
+              + (" The second record gives the permission to send reports to another domain." if permission else ""),
+              f'_dmarc.{domain}. TXT "{longer}"{permission}')
     if not targets:
         return r.add("rua-missing", "forgery", "medium", "Nobody receives DMARC reports",
                      "The DMARC record names no address for reports (rua).",
                      "Add the address of a mailbox that AEGIS reads.",
-                     f"rua=mailto:{reports.address or 'dmarc@' + domain}")
+                     f"rua=mailto:{reports.address or 'dmarc@' + domain}{permission}")
     for host in sorted({t.rpartition("@")[2].lower().rstrip(".") for t in targets}):
         if not is_name(host) or registrable(host) == registrable(domain):
             continue
@@ -301,6 +314,8 @@ def _mta_sts(r, dns, domain, hosts, get):
 
 def _senders(r, dns, domain, reports, now):
     r.facts["reports"] = {"days": reports.days, "senders": len(reports.senders)}
+    if reports.stale:
+        r.doubt("mail", reports.stale)
     missed, unsure = [], 0
     for s in sorted(reports.senders, key=lambda s: -s.mails)[:300]:
         if s.mails < MIN_MAILS or not s.spf_domains:

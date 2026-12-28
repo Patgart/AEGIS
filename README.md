@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.7.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
+**Version 0.8.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. It compares the reports for 14 days after each change and can send alerts by email. It explains each finding, lets you sort the senders and tells you when a stricter DMARC policy is safe. Other people can add their own domains after they prove control of them.
 
 ## Start
 
@@ -13,6 +13,8 @@ git clone https://github.com/Patgart/AEGIS.git
 cd AEGIS
 cp compose.example.yaml compose.yaml
 ```
+
+This example has no HTTPS. For use by several people, take `compose.https.example.yaml` instead, see [HTTPS](#https).
 
 Open `compose.yaml` and replace `ADDRESS` with the address on which AEGIS is reachable. The comments in the file explain the choices. Then start AEGIS:
 
@@ -92,7 +94,31 @@ Create an invitation link under **Users** and send it to the person yourself. It
 - Everybody can turn on **one-time codes** from an authenticator app under **Account**. This is advisable for administrators.
 - AEGIS does not repeat the proof. When a domain changes hands, end the access on the page of the domain.
 
-For other people, put a reverse proxy with HTTPS in front of it, let it pass on the `Host` header unchanged, and set `AEGIS_HTTPS=1`. Without HTTPS, passwords cross the network readable.
+Before you invite others, set up HTTPS as described below. Without it, passwords cross the network readable.
+
+## HTTPS
+
+`compose.https.example.yaml` runs AEGIS behind the reverse proxy Caddy.
+
+1. Copy the file to `compose.yaml`. If you already have a `compose.yaml`, keep a copy and carry over your own lines, such as `dns:`.
+2. Replace `ADDRESS` in both lines with the address of the computer, and `NAME` with the name people will type. Your DNS must lead this name to the address.
+3. Choose the certificate:
+
+| Choice | Suits | What to do |
+| --- | --- | --- |
+| A. Caddy's own authority | internal names, quick start | Nothing more. Browsers warn until they trust the authority. |
+| B. Your own certificate | a company authority | Put `aegis.crt` (with intermediate certificates) and `aegis.key` into the folder `certs`. |
+| C. Let's Encrypt | names in public DNS | Port 80 or 443 must be reachable from the internet. |
+
+4. Start with `docker compose up -d --build` and open `https://NAME`. Then enter this address under **Settings** as the address of AEGIS for links in alerts.
+
+For choice A, copy the certificate of the authority and let your computers trust it, for example through a group policy:
+
+```
+docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt aegis-ca.crt
+```
+
+Update Caddy from time to time with `docker compose pull caddy`. If you use another reverse proxy, let it pass on the `Host` header unchanged and set `AEGIS_HTTPS=1`. After you have opened AEGIS with HTTPS, browsers refuse plain HTTP for the same name for a year.
 
 ## What AEGIS reads and keeps
 

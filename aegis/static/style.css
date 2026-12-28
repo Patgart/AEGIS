@@ -48,3 +48,8 @@ details { margin:.4rem 0; } details > :not(summary) { margin-left:1.1rem; } summ
 .tabs { flex-wrap:wrap; } .tabs a[aria-current] { color:var(--text); font-weight:600; text-decoration:none; }
 h2 .tag { font-size:1rem; }
 .qr { background:#fff; width:fit-content; line-height:0; border-radius:.5rem; }
+:root { --series-1:#257de0; --series-2:#f47230; } @media (prefers-color-scheme: dark) { :root { --series-1:#338ced; --series-2:#e76624; } }
+.plot { padding:.5rem; } .plot svg { display:block; width:100%; min-width:34rem; } .plot text { fill:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.plot .grid, .plot .axis { stroke:var(--line); stroke-width:1; } .plot .mark { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:6 4; }
+.plot .all { fill:var(--series-1); } .plot .failed { fill:var(--series-2); } .plot .hit { fill:transparent; } .plot g:hover .hit { fill:var(--muted); fill-opacity:.15; }
+@media (max-width: 46rem) { .plot { direction:rtl; } .plot svg { direction:ltr; min-width:44rem; } } /* starts at the latest day */

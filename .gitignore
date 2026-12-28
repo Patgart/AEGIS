@@ -5,5 +5,6 @@ build/
 .venv/
 /data/
 /secrets/
-# your own settings, made from compose.example.yaml
+# your own settings, made from one of the examples
 /compose.yaml
+/certs/
