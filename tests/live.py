@@ -17,6 +17,10 @@ def main():
         r = checks.examine(client, domain, checks.Reports(), rdap=lambda d: Rdap().ask(client, d), now=int(time.time()))
         print(f"\n{domain}: {time.time() - start:.1f} s, {r.labels}, SPF {r.facts.get('spf')}, "
               f"DNSSEC {r.facts.get('dnssec')}, not checked {r.unknown}")
+        for kind in ("TXT", "A", "AAAA"):
+            name = ("_mta-sts." if kind == "TXT" else "mta-sts.") + domain
+            answer = client.get(name, kind)
+            print(f"  {name} {kind}: {answer.status} {answer.target} {answer.values}")
         for f in r.findings:
             print(f"  {f['severity']}: {f['title']}: {f['text']}")
         if r.internal or "no-domain" in {f["key"] for f in r.findings}:
@@ -35,7 +39,7 @@ def main():
     rdap = Rdap()
     expect("registry: ietf.org", rdap.ask(client, "ietf.org"), "yes")
     expect("registry: unused name", rdap.ask(client, "aegis-test-7f3k9q2x8w.org"), "no")
-    sys.exit("\n".join(failures))
+    sys.exit("\n".join(failures) or 0)
 
 
 if __name__ == "__main__":

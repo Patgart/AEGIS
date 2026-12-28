@@ -351,7 +351,7 @@ def dead_end(dns, target, rdap):
 def _names(r, dns, domain, reports, extra_names, rdap):
     names = [domain, *extra_names, *(f"{n}.{domain}" for n in COMMON_NAMES), *reports.names]
     names = [n for n in dict.fromkeys(names) if within(n, domain) and is_name(n)][:MAX_NAMES]
-    checked, unclear = 0, 0
+    unclear = 0
     r.facts["names"] = []
     for name in names:
         alias, answer = dns.get(name, "CNAME"), dns.get(name, "A")
@@ -360,14 +360,13 @@ def _names(r, dns, domain, reports, extra_names, rdap):
         if not answer.known:
             unclear += 1
             continue
-        checked += 1
         exists = answer.status != "nxdomain" or answer.target != name
         r.facts["names"].append({"name": name, "exists": exists, "to": answer.target if answer.target != name else ""})
         if answer.status == "nxdomain" and answer.target != name:
             _dead(r, dns, rdap, f"alias:{name}", "names", name, answer.target, "Delete this alias if it is no longer needed.")
     if unclear:
         r.doubt("names", f"{unclear} of {len(names)} names could not be checked.")
-    r.labels["names"] = f"{checked} checked"
+    r.labels["names"] = f"{sum(n['exists'] for n in r.facts['names'])} checked"
     text, _ = spf.lookup(dns, domain)
     targets = [("SPF", n) for n, p in (spf.tree(dns, domain, text).names if text else []) if p == "nxdomain"]
     targets += [("MX", h) for v in dns.get(domain, "MX").values if (h := v.split()[1]) != "."
