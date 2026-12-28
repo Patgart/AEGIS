@@ -1,9 +1,13 @@
 import logging
 import os
+import warnings
 
 import uvicorn
 
-from .web import create_app
+# dnspython mentions an outdated algorithm that AEGIS does not choose itself.
+warnings.filterwarnings("ignore", message="DSA is deprecated")
+
+from .web import create_app  # noqa: E402
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")

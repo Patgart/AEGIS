@@ -335,3 +335,18 @@ def test_split_folder():
     assert split_folder("") == split_folder("INBOX") == (False, [])
     assert split_folder("Inbox/A") == split_folder("A") == (False, ["A"])
     assert split_folder("/A/B/") == (True, ["A", "B"])
+
+
+def test_interrupted_pass_continues_after_a_restart(store, exchange):
+    _, config, secret = exchange
+    i = add(store, "ews", config, secret)
+    with store.db() as db:
+        db.execute("UPDATE mailboxes SET enabled=1, last_try=?, progress='x'", (sync.now(),))
+    syncer = sync.Syncer(store)
+    syncer.start()
+    for _ in range(100):
+        if box(store, i)["last_ok"]:
+            break
+        sync.threading.Event().wait(0.1)
+    syncer.stop()
+    assert box(store, i)["last_ok"] and box(store, i)["progress"] is None

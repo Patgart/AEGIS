@@ -62,7 +62,8 @@ def parse(raw):
                 continue  # for example a TLS report or an ordinary attachment
             reports.append(slim(parse_aggregate_report_xml(text, config=config)))
         except (ParserError, ValueError, KeyError, TypeError, AttributeError) as e:
-            errors.append(str(e)[:300])
+            text = str(e)
+            errors.append("The report has no data rows" if text == "Missing field: 'record'" else text[:300])
     return {"reports": reports, "errors": errors, "auth": auth_note(message)}
 
 

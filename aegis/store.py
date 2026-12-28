@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS messages (
   PRIMARY KEY (mailbox_id, key));
 CREATE INDEX IF NOT EXISTS messages_status ON messages(status, domain);
 CREATE TABLE IF NOT EXISTS domains (
-  name TEXT PRIMARY KEY, added_at INTEGER NOT NULL, dns TEXT, dns_checked_at INTEGER);
+  name TEXT PRIMARY KEY, added_at INTEGER NOT NULL,
+  dns TEXT, dns_checked_at INTEGER);         -- both unused since 0.2.0
 CREATE TABLE IF NOT EXISTS reports (
   id INTEGER PRIMARY KEY, domain TEXT NOT NULL, policy_domain TEXT NOT NULL,
   org TEXT NOT NULL, report_id TEXT NOT NULL, begin INTEGER NOT NULL, end INTEGER NOT NULL,
@@ -46,6 +47,22 @@ CREATE TABLE IF NOT EXISTS records (
   dkim_aligned INTEGER NOT NULL, spf_aligned INTEGER NOT NULL,
   header_from TEXT, dkim TEXT, spf TEXT);
 CREATE INDEX IF NOT EXISTS records_report ON records(report);
+CREATE TABLE IF NOT EXISTS domain_state (
+  domain TEXT PRIMARY KEY, due INTEGER NOT NULL DEFAULT 0, checked_at INTEGER, result TEXT);
+CREATE TABLE IF NOT EXISTS extra_names (domain TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (domain, name));
+CREATE TABLE IF NOT EXISTS dns_records (
+  domain TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+  value TEXT, since INTEGER, checked_at INTEGER, error TEXT,
+  pending TEXT, pending_at INTEGER,         -- a new value that was seen only once so far
+  PRIMARY KEY (domain, kind, name));
+CREATE TABLE IF NOT EXISTS dns_changes (
+  id INTEGER PRIMARY KEY, domain TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
+  old TEXT NOT NULL, new TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS dns_changes_domain ON dns_changes(domain, at);
+CREATE TABLE IF NOT EXISTS findings (
+  domain TEXT NOT NULL, key TEXT NOT NULL, area TEXT NOT NULL, severity TEXT NOT NULL,
+  title TEXT NOT NULL, text TEXT NOT NULL, fix TEXT NOT NULL, record TEXT NOT NULL,
+  since INTEGER NOT NULL, PRIMARY KEY (domain, key));
 """
 
 

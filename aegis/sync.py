@@ -60,19 +60,27 @@ def run_test(store, mailbox_id) -> bool:
 
 
 class Syncer:
-    def __init__(self, store):
-        self.store = store
+    def __init__(self, store, on_new_reports=lambda: None):
+        self.store, self.on_new_reports = store, on_new_reports
         self._wake, self._stop = threading.Event(), threading.Event()
         self._requested, self._lock = set(), threading.Lock()
         self._thread = threading.Thread(target=self._loop, name="sync", daemon=True)
 
     def start(self):
+        # An update may have interrupted a pass, so continue at once instead of after the usual pause.
+        with self.store.db() as db:
+            db.execute("UPDATE mailboxes SET progress=NULL")
+            self._requested |= {r["id"] for r in db.execute("SELECT id FROM mailboxes WHERE enabled=1")}
         self._thread.start()
 
     def stop(self):
         self._stop.set()
         self._wake.set()
         self._thread.join(timeout=8)
+
+    @property
+    def alive(self):
+        return self._thread.is_alive()
 
     def request(self, mailbox_id):
         with self._lock:
@@ -143,6 +151,8 @@ class Syncer:
                 db.execute("UPDATE mailboxes SET full_scan_at=? WHERE id=? AND scan_request=?",
                            (started, mailbox_id, row["scan_request"]))
         self._update(mailbox_id, **values)
+        if done and full:
+            self.on_new_reports()
         self._purge()
 
     def _message(self, mailbox_id, key, ref, connector, parser) -> bool:
@@ -212,4 +222,6 @@ def remove_domain(store, name):
         db.execute("DELETE FROM reports WHERE domain=?", (name,))
         db.execute("DELETE FROM messages WHERE domain=? OR domain LIKE ?", (name, "%." + name))
         db.execute("DELETE FROM domains WHERE name=?", (name,))
+        for table in ("domain_state", "extra_names", "dns_records", "dns_changes", "findings"):
+            db.execute(f"DELETE FROM {table} WHERE domain=?", (name,))
         request_full_scan(db)

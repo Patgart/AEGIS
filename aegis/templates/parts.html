@@ -1,0 +1,6 @@
+{% macro area(a) %}{% if not a %}<span class="tag info">Checking</span>{% else %}<span class="tag {{ {'ok': 'good', 'critical': 'bad', 'high': 'bad', 'medium': 'warn', 'unknown': 'info'}[a.state] }}">{{ a.text }}</span>{% endif %}{% endmacro %}
+{% macro finding(f, show_domain=false) %}
+<li><span class="tag {{ 'warn' if f.severity == 'medium' else 'bad' }}">{{ f.severity|capitalize }}</span>
+<div>{% if show_domain %}<a href="/domains/{{ f.domain }}">{{ f.domain }}</a><br>{% endif %}<strong>{{ f.title }}</strong><br>{{ f.text }}<br>{{ f.fix }}
+{% if f.record %}<pre>{{ f.record }}</pre>{% endif %}<small>Found {{ f.since|ago }}</small></div></li>
+{% endmacro %}

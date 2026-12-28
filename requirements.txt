@@ -975,7 +975,9 @@ publicsuffix2==2.20191221 \
 publicsuffixlist==1.1.2.20261224 \
     --hash=sha256:7ae7540f5a942f1c5bf1f05a1483c297f8096cd9bcfc8ddb542d7119195b6b2c \
     --hash=sha256:eff0dd27b7381c27e421bb2731a782ecc9635fcf9c82eb21873e7db94220c7d4
-    # via parsedmarc
+    # via
+    #   aegis (pyproject.toml)
+    #   parsedmarc
 pycparser==3.12 ; implementation_name != 'PyPy' \
     --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e \
     --hash=sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6

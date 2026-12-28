@@ -3,17 +3,38 @@
 {% macro pct(part, all) %}{% if all %}{{ "%.1f"|format(100 * part / all) }} %{% else %}no data{% endif %}{% endmacro %}
 {% block main %}
 <div class="head"><h1>{{ d.name }}</h1><form method="post" action="/domains/{{ d.name }}/check"><button class="quiet">Check DNS again</button></form></div>
-<h2>DNS now</h2>
+{% from "parts.html" import finding, area %}
+{% if not state or not state.checked_at %}<p><span class="tag info">Checking</span> The first check takes up to a minute.</p>
+{% else %}
+{% if state.internal %}<div class="error" role="alert"><strong>AEGIS sees an internal version of this domain.</strong> The DNS server in use answers with internal name servers, so nothing about public DNS can be said. Enter public DNS servers under <a href="/settings">Settings</a>.</div>{% endif %}
+<dl class="areas">{% for key, label in (("forgery", "Forgery"), ("mail", "Mail"), ("names", "Names"), ("dns", "DNS")) %}
+{% set a = state.areas.get(key) %}<div><dt>{{ label }}</dt><dd>{{ area(a) }}{% for reason in a.reasons if not state.internal %}<br><small>{{ reason }}</small>{% endfor %}</dd></div>{% endfor %}</dl>
+<h2>What to fix</h2>
+{% if findings %}<ol class="findings">{% for f in findings %}{{ finding(f) }}{% endfor %}</ol>
+{% elif state.internal %}<p>Not checked.</p>
+{% else %}<p>Nothing was found in the parts AEGIS could check.</p>{% endif %}
+<p class="muted">Checked {{ state.checked_at|ago }}, then every hour.{% if state.facts.spf %} SPF needs {{ state.facts.spf.lookups }} of 10 allowed lookups.{% endif %}{% if state.facts.dmarc and state.facts.dmarc["from"] != d.name %} DMARC is inherited from {{ state.facts.dmarc["from"] }}.{% endif %}{% if state.facts.dnssec %} DNSSEC: {{ state.facts.dnssec.text }}{% endif %}</p>
+
+<h2>Changes seen</h2>
+{% if changes %}<div class="scroll"><table><thead><tr><th>When</th><th>Record</th><th>Before</th><th>After</th></tr></thead><tbody>
+{% for c in changes %}<tr><td>{{ c.at|time }}</td><td>{{ c.kind }}<br><small>{{ c.name }}</small></td>
+{% for side in (c.old, c.new) %}<td>{% for v in side|loads %}<code>{{ v }}</code><br>{% else %}none{% endfor %}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>{% else %}<p>None since AEGIS began to watch this domain. A change is listed after AEGIS has seen it twice, about five minutes apart.</p>{% endif %}
+
+<h2>Records</h2>
 <div class="scroll"><table><tbody>
-{% for key, label in (("dmarc", "DMARC"), ("spf", "SPF"), ("mx", "Mail servers")) %}
-{% set x = dns.get(key, {"values": [], "error": "not checked"}) %}
-<tr><th>{{ label }}</th><td>{% if x.error %}<span class="tag warn">Could not check</span> <small>{{ x.error }}</small>
-{% elif not x["values"] %}<span class="tag bad">No record at this name</span>
-{% else %}{% if x["values"]|length > 1 and key != "mx" %}<span class="tag bad">More than one record</span><br>{% endif %}
-{% for value in x["values"] %}<code>{{ value }}</code><br>{% endfor %}{% endif %}</td></tr>
-{% endfor %}
+{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small></th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}<code>{{ v }}</code><br>{% else %}{% if not r.error %}none{% endif %}{% endfor %}</td></tr>{% endfor %}
 </tbody></table></div>
-<p class="muted">Checked {{ d.dns_checked_at|ago }}. This version checks DNS only when you ask. A subdomain without its own DMARC record can inherit one from the domain above it.</p>
+
+<h2>Names</h2>
+{% if state.facts.names %}<div class="scroll"><table><thead><tr><th>Name</th><th>Leads to</th></tr></thead><tbody>
+{% for n in state.facts.names if n.exists %}<tr><td>{{ n.name }}</td><td>{{ n.to or "own address or no address" }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<form method="post" action="/domains/{{ d.name }}/names">
+<label>More names to check <span class="muted">(optional)</span><textarea name="names" rows="4" spellcheck="false" placeholder="shop.{{ d.name }}">{{ extra|join("\n") }}</textarea>
+<small>One per line. AEGIS already checks the names in your reports and a few common ones. It cannot list a zone by itself.</small></label>
+<button class="quiet">Save names</button></form>
+{% endif %}
 
 <h2>Senders, last 30 days</h2>
 {% if senders %}

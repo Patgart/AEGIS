@@ -1,0 +1,143 @@
+"""SPF (RFC 7208): reading a record, counting its lookups and checking an address against it."""
+
+import ipaddress
+import re
+from dataclasses import dataclass, field
+
+TERM = re.compile(r"([+?~-]?)(all|include|a|mx|ptr|ip4|ip6|exists)(?::([^/]*(?:/[^/]*[^/\d][^/]*)*))?((?:/\d+)?(?://\d+)?)", re.I)
+MODIFIER = re.compile(r"([a-z][a-z0-9_.-]*)=(.*)", re.I)
+RESULT = {"+": "pass", "": "pass", "-": "fail", "~": "softfail", "?": "neutral"}
+MAX_LOOKUPS = 10
+
+
+@dataclass
+class Record:
+    terms: list = field(default_factory=list)  # (qualifier, mechanism, value, prefix)
+    redirect: str = ""
+    bad: list = field(default_factory=list)
+
+
+def parse(text: str) -> Record:
+    record = Record()
+    for word in text.split()[1:]:
+        if m := re.fullmatch(MODIFIER, word):
+            if m[1].lower() == "redirect":
+                record.redirect = m[2].lower().rstrip(".")
+            continue
+        if m := re.match(r"([+?~-]?)(ip4|ip6):(.+)", word, re.I):
+            try:
+                network = ipaddress.ip_network(m[3], strict=False)
+                if network.version != int(m[2][2]):
+                    raise ValueError
+                record.terms.append((m[1], m[2].lower(), network, ""))
+            except ValueError:
+                record.bad.append(word)
+            continue
+        m = re.fullmatch(TERM, word)
+        name = m and m[2].lower()
+        if not m or name in ("ip4", "ip6") or (name in ("include", "exists")) != bool(m[3]) and name not in ("a", "mx", "ptr"):
+            record.bad.append(word)
+            continue
+        record.terms.append((m[1], name, (m[3] or "").lower().rstrip("."), m[4]))
+    return record
+
+
+def lookup(dns, name):
+    """(record text, problem). Problem: '', 'none', 'nxdomain', 'multiple' or 'unknown'."""
+    answer = dns.get(name, "TXT")
+    if not answer.known:
+        return "", "unknown"
+    found = [v for v in answer.values if re.match(r"v=spf1( |$)", v, re.I)]
+    if len(found) == 1:
+        return found[0], ""
+    return ("", "multiple") if found else ("", "nxdomain" if answer.status == "nxdomain" else "none")
+
+
+@dataclass
+class Tree:
+    lookups: int = 0
+    names: list = field(default_factory=list)  # every name another party could control, with its problem
+    bad: list = field(default_factory=list)
+    unknown: bool = False
+
+
+def tree(dns, name, record_text) -> Tree:
+    """Follow includes and redirects of one record."""
+    result = Tree()
+
+    def walk(at, text, path):
+        record = parse(text)
+        result.bad += [(at, w) for w in record.bad]
+        links = [(m, v or at) for _, m, v, _ in record.terms if m in ("include", "a", "mx", "ptr", "exists")]
+        if record.redirect and not any(m == "all" for _, m, _, _ in record.terms):
+            links.append(("redirect", record.redirect))
+        for mechanism, target in links:
+            result.lookups += 1
+            if result.lookups > 50 or "%" in target:
+                continue
+            if mechanism in ("include", "redirect"):
+                text, problem = lookup(dns, target)
+                result.names.append((target, problem))
+                result.unknown |= problem == "unknown"
+                if text and target not in path:
+                    walk(target, text, path | {target})
+            elif mechanism in ("a", "mx") and target != at:
+                answer = dns.get(target, "MX" if mechanism == "mx" else "A")
+                result.names.append((target, "nxdomain" if answer.status == "nxdomain" else ""))
+
+    walk(name, record_text, {name})
+    return result
+
+
+def check(dns, ip: str, name: str, depth: int = 0) -> str:
+    """pass, fail, softfail, neutral, none, permerror or unknown for one sending address today."""
+    text, problem = lookup(dns, name)
+    if problem:
+        return {"unknown": "unknown", "multiple": "permerror"}.get(problem, "none")
+    if depth > 10:
+        return "permerror"
+    record, address, unsure = parse(text), ipaddress.ip_address(ip), False
+    if record.bad:
+        return "permerror"
+    for qualifier, mechanism, value, prefix in record.terms:
+        hit = False
+        if mechanism == "all":
+            hit = True
+        elif mechanism in ("ip4", "ip6"):
+            hit = address in value
+        elif mechanism in ("ptr", "exists") or "%" in str(value):
+            unsure = True
+        elif mechanism == "include":
+            inner = check(dns, ip, value, depth + 1)
+            if inner in ("none", "permerror"):
+                return "unknown" if unsure else "permerror"
+            unsure |= inner == "unknown"
+            hit = inner == "pass"
+        else:
+            hosts = [value or name]
+            if mechanism == "mx":
+                answer = dns.get(hosts[0], "MX")
+                unsure |= not answer.known
+                hosts = [v.split()[1] for v in answer.values]
+            for host in hosts:
+                addresses, certain = dns.addresses(host)
+                unsure |= not certain
+                hit |= any(address in network for network in _networks(addresses, prefix))
+        if hit:
+            # An earlier part that could not be evaluated might have matched first.
+            return "unknown" if unsure and RESULT[qualifier] != "pass" else RESULT[qualifier]
+    if record.redirect and "%" not in record.redirect:
+        inner = check(dns, ip, record.redirect, depth + 1)
+        return "unknown" if unsure and inner != "pass" else ("permerror" if inner == "none" else inner)
+    return "unknown" if unsure or record.redirect else "neutral"
+
+
+def _networks(addresses, prefix):
+    v4, _, v6 = prefix.partition("//")
+    v4 = v4.lstrip("/")
+    for a in addresses:
+        length = v6 if ":" in a else v4
+        try:
+            yield ipaddress.ip_network(f"{a}/{length}" if length else a, strict=False)
+        except ValueError:
+            pass

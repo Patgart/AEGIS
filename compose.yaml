@@ -1,7 +1,7 @@
 services:
   aegis:
     build: .
-    image: aegis:0.1.0
+    image: aegis:0.2.0
     ports:
       - "127.0.0.1:8080:8080"   # reachable only from this computer
     volumes:

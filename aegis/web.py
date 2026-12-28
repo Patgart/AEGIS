@@ -1,5 +1,6 @@
 """Web interface. Pages are rendered on the server and work without JavaScript."""
 
+import ipaddress
 import json
 import logging
 import os
@@ -21,8 +22,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, dnscheck, sync
+from . import __version__, checks, sync
 from .connectors.graph import new_certificate
+from .dnsclient import clean_domain
+from .monitor import Monitor, valid_extra
 from .store import Store, now
 
 log = logging.getLogger("aegis")
@@ -64,6 +67,20 @@ def _ago(value):
 
 templates.env.filters.update(time=_time, day=lambda v: _time(v, "%Y-%m-%d"), ago=_ago, loads=lambda v: json.loads(v or "null"))
 templates.env.globals.update(kinds=KINDS, version=__version__)
+
+
+ORDER = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, since DESC, domain, key"
+STALE = 3 * 3600
+
+
+def state(row) -> dict:
+    """The stored result of the last check. Old results count as unknown, never as good."""
+    result = json.loads(row["result"] or "null") or {"areas": {}, "facts": {}, "internal": False}
+    if row["checked_at"] and row["checked_at"] < now() - STALE:
+        for area in result["areas"].values():
+            if area["state"] == "ok":
+                area.update(state="unknown", text="Not checked recently")
+    return {**result, "checked_at": row["checked_at"]}
 
 
 class NeedLogin(Exception):
@@ -121,7 +138,8 @@ def ps(text: str) -> str:
 def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     store = Store(data_dir or os.environ.get("AEGIS_DATA", "/data"),
                   secrets_dir or os.environ.get("AEGIS_SECRETS", "/secrets"))
-    syncer = sync.Syncer(store)
+    monitor = Monitor(store)
+    syncer = sync.Syncer(store, on_new_reports=monitor.request)
     throttle = Throttle()
     setup_code = secrets.token_urlsafe(18)
     setup_lock = threading.Lock()
@@ -136,11 +154,13 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             print(f"\nAEGIS setup code: {setup_code}\n"
                   "Open AEGIS in the browser and enter this code to create the administrator.\n", flush=True)
         syncer.start()
+        monitor.start()
         yield
+        monitor.stop()
         syncer.stop()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.store, app.state.syncer, app.state.setup_code = store, syncer, setup_code
+    app.state.store, app.state.monitor, app.state.setup_code = store, monitor, setup_code
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
     @app.middleware("http")
@@ -196,8 +216,8 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
     def health():
         with store.db() as db:
             db.execute("SELECT 1")
-        return PlainTextResponse("ok" if syncer._thread.is_alive() else "sync stopped",
-                                 200 if syncer._thread.is_alive() else 503)
+        ok = syncer.alive and monitor.alive
+        return PlainTextResponse("ok" if ok else "a background task stopped", 200 if ok else 503)
 
     @app.get("/login")
     def login_page(request: Request):
@@ -270,8 +290,15 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
             unclaimed = db.execute(
                 "SELECT domain, count(*) AS n, min(received) AS first, max(received) AS last "
                 "FROM messages WHERE status='unclaimed' GROUP BY domain ORDER BY n DESC LIMIT 200").fetchall()
-        return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed,
-                    refresh=any(m["progress"] for m in mailboxes))
+            states = {r["domain"]: state(r) for r in db.execute("SELECT * FROM domain_state")}
+            changed = dict(db.execute("SELECT domain, max(at) FROM dns_changes GROUP BY domain").fetchall())
+            findings = db.execute(f"SELECT * FROM findings WHERE severity IN ('critical','high') ORDER BY {ORDER} LIMIT 10").fetchall()
+            counts = dict(db.execute("SELECT severity, count(*) FROM findings GROUP BY severity").fetchall())
+        blind = [m for m in mailboxes if m["enabled"] and (m["last_error"] or (m["last_ok"] or now()) < now() - 86400)]
+        return page(request, "overview.html", mailboxes=mailboxes, domains=domains, unclaimed=unclaimed, states=states,
+                    changed=changed, findings=findings, counts=counts, blind=blind,
+                    refresh=any(m["progress"] for m in mailboxes) or any(d["name"] not in states or not
+                                                                         states[d["name"]]["checked_at"] for d in domains))
 
     # --- mailboxes -----------------------------------------------------------------------
 
@@ -451,19 +478,14 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
 
     # --- domains -------------------------------------------------------------------------
 
-    def check_dns(name):
-        found = dnscheck.snapshot(name)
-        with store.db() as db:
-            db.execute("UPDATE domains SET dns=?, dns_checked_at=? WHERE name=?", (json.dumps(found), now(), name))
-
     @app.post("/domains", dependencies=signed_in)
     def add_domain(name: Annotated[str, Form()]):
         try:
-            name = dnscheck.clean_domain(name)
+            name = clean_domain(name)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         sync.add_domain(store, name)
-        check_dns(name)
+        monitor.request(name)
         with store.db() as db:
             for row in db.execute("SELECT id FROM mailboxes WHERE enabled=1").fetchall():
                 syncer.request(row["id"])
@@ -494,13 +516,39 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
                 "FROM reports r LEFT JOIN records x ON x.report=r.id WHERE r.domain=? "
                 "GROUP BY r.id ORDER BY r.end DESC LIMIT 50", (name,)).fetchall()
             total = db.execute("SELECT count(*) AS n, min(begin) AS first FROM reports WHERE domain=?", (name,)).fetchone()
-        return page(request, "domain.html", d=row, dns=json.loads(row["dns"] or "{}"), senders=senders,
-                    reports=reports, total=total)
+            current = db.execute("SELECT * FROM domain_state WHERE domain=?", (name,)).fetchone()
+            findings = db.execute(f"SELECT * FROM findings WHERE domain=? ORDER BY {ORDER}", (name,)).fetchall()
+            records = db.execute("SELECT * FROM dns_records WHERE domain=? AND kind!='CNAME'", (name,)).fetchall()
+            changes = db.execute("SELECT * FROM dns_changes WHERE domain=? ORDER BY at DESC, id DESC LIMIT 50", (name,)).fetchall()
+            extra = [r[0] for r in db.execute("SELECT name FROM extra_names WHERE domain=? ORDER BY name", (name,))]
+        kinds = ("DMARC", "SPF", "DKIM", "MX", "NS", "DS", "CAA", "MTA-STS", "TLS-RPT")
+        records = sorted(records, key=lambda r: (kinds.index(r["kind"]), r["name"]))
+        current = state(current) if current else None
+        return page(request, "domain.html", d=row, state=current, findings=findings, records=records, changes=changes,
+                    extra=extra, senders=senders, reports=reports, total=total,
+                    refresh=not current or not current["checked_at"])
 
     @app.post("/domains/{name}/check", dependencies=signed_in)
     def recheck(name: str):
         domain(name)
-        check_dns(name)
+        monitor.request(name)
+        return go(f"/domains/{name}")
+
+    @app.post("/domains/{name}/names", dependencies=signed_in)
+    def save_names(name: str, names: Annotated[str, Form()] = ""):
+        domain(name)
+        try:
+            wanted = {clean_domain(n) for n in names.split()}
+        except ValueError as e:
+            raise HTTPException(400, "One of the names is not valid.") from e
+        if len(wanted) > checks.MAX_NAMES // 2:
+            raise HTTPException(400, f"Enter at most {checks.MAX_NAMES // 2} names.")
+        if outside := [n for n in wanted if not valid_extra(n, name)]:
+            raise HTTPException(400, f"{outside[0]} is not below {name}.")
+        with store.db() as db:
+            db.execute("DELETE FROM extra_names WHERE domain=?", (name,))
+            db.executemany("INSERT INTO extra_names VALUES (?,?)", [(name, n) for n in wanted])
+        monitor.request(name)
         return go(f"/domains/{name}")
 
     @app.post("/domains/{name}/delete", dependencies=signed_in)
@@ -509,6 +557,24 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         if confirm != "yes":
             raise HTTPException(400, "Tick the box to confirm the removal.")
         sync.remove_domain(store, name)
+        return go("/")
+
+    # --- settings ------------------------------------------------------------------------
+
+    @app.get("/settings", dependencies=signed_in)
+    def settings(request: Request):
+        return page(request, "settings.html", servers=" ".join(json.loads(store.setting("dns_servers", "[]"))))
+
+    @app.post("/settings", dependencies=signed_in)
+    def save_settings(request: Request, servers: Annotated[str, Form()] = ""):
+        try:
+            found = [str(ipaddress.ip_address(s)) for s in servers.replace(",", " ").split()]
+            if len(found) > 4:
+                raise ValueError
+        except ValueError:
+            return page(request, "settings.html", 400, servers=servers, error="Enter up to four IP addresses.")
+        store.set_setting("dns_servers", json.dumps(found))
+        monitor.request()
         return go("/")
 
     return app

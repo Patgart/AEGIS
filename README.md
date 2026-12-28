@@ -2,7 +2,7 @@
 
 AEGIS is a self-hosted DMARC and DNS security monitor.
 
-**Version 0.1.0 is a test version.** It proves that AEGIS can read DMARC reports from existing mailboxes without changing them. It connects mailboxes, imports reports and shows who sends mail for your domains. Scheduled DNS monitoring, findings, several users and alerts follow in later steps.
+**Version 0.2.0 is a test version.** It reads DMARC reports from existing mailboxes without changing them, checks the DNS of your domains every hour and shows what to fix. Several users, alerts and the evaluation of each DNS change over 14 days follow in later steps.
 
 ## Start
 
@@ -39,6 +39,21 @@ You need a report mailbox and a second, unrelated mailbox that AEGIS must not be
 
 AEGIS stays disconnected until the second mailbox is refused. Do not work around this check in a live tenant.
 
+## Monitor domains
+
+Add a domain on the overview. AEGIS then checks it every hour and answers four questions:
+
+| Column | What is checked |
+| --- | --- |
+| Forgery | DMARC record, its policy and report addresses |
+| Mail | SPF, DKIM keys in use, mail servers, MTA-STS, and whether today's SPF still covers the senders of the last 30 days |
+| Names | Aliases and SPF entries that lead to names others could take over |
+| DNS | Name servers and DNSSEC |
+
+AEGIS never changes DNS. If something could not be checked, the column says so and is not shown as good. A change in DNS is listed after AEGIS has seen it twice.
+
+**If your DNS server has an internal version of your domains,** AEGIS says so. Enter public DNS servers under **Settings**.
+
 ## What AEGIS reads and keeps
 
 - It never moves, deletes or marks mail.
@@ -46,7 +61,7 @@ AEGIS stays disconnected until the second mailbox is refused. Do not work around
 - For domains that nobody has added, it keeps only the domain name and dates.
 - It imports up to 13 months, newest first, and then reads every 15 minutes.
 
-**Outbound connections:** your DNS server, your mail server on port 443 or 993, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`.
+**Outbound connections:** your DNS server, your mail server on port 443 or 993, and for Exchange Online `login.microsoftonline.com` and `graph.microsoft.com`. If a domain announces MTA-STS, AEGIS reads `https://mta-sts.<domain>`. If a record leads to a domain that does not exist, AEGIS asks `data.iana.org` for the responsible registry and then asks that registry about this domain.
 
 ## Pass on a test result
 

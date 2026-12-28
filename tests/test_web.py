@@ -1,9 +1,11 @@
 import re
+import time
 
 import pytest
+from dnsserver import DnsServer, healthy
 from fastapi.testclient import TestClient
 
-from aegis import dnscheck, sync, web
+from aegis import monitor, sync, web
 
 HEADERS = {"Origin": "http://testserver"}
 EWS = {"kind": "ews", "server": "mail.example.com", "mailbox": "dmarc@example.com", "username": "EXAMPLE\\svc",
@@ -14,13 +16,13 @@ GRAPH = {"kind": "graph", "mailbox": "dmarc@example.com", "control_mailbox": "bo
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(dnscheck, "snapshot", lambda d: {
-        "dmarc": {"values": ["v=DMARC1; p=none"], "error": None}, "spf": {"values": [], "error": None},
-        "mx": {"values": [], "error": "LifetimeTimeout"}})
+    server = DnsServer(healthy("xn--bcher-kva.example.com"))
+    monkeypatch.setattr(monitor, "Dns", lambda _: server.client())
     app = web.create_app(tmp_path / "d", tmp_path / "s")
     with TestClient(app, headers=HEADERS) as c:
-        c.app_ = app
+        c.app_, c.dns = app, server
         yield c
+    server.close()
 
 
 @pytest.fixture
@@ -65,13 +67,46 @@ def test_cross_site_posts_are_refused(admin, origin):
     assert admin.post("/domains", data={"name": "example.com"}, headers={"Origin": origin}).status_code == 403
 
 
+def wait_for(admin, path, words):
+    for _ in range(100):
+        text = admin.get(path).text
+        if words in text:
+            return text
+        time.sleep(0.1)
+    raise AssertionError(text)
+
+
 def test_domain(admin):
-    r = admin.post("/domains", data={"name": " Bücher.example. "})
-    assert "xn--bcher-kva.example" in r.text and "p=none" in r.text and "Could not check" in r.text
+    name = "xn--bcher-kva.example.com"
+    admin.dns.records[f"_dmarc.{name}", "TXT"] = ['"v=DMARC1; p=none; rua=mailto:<script>@example.com"']
+    r = admin.post("/domains", data={"name": " Bücher.example.com. "})
+    assert name in r.text
+    text = wait_for(admin, f"/domains/{name}", "What to fix")
+    assert "Forged mail is only reported" in text and "<script>" not in text
     assert admin.post("/domains", data={"name": "<script>"}).status_code == 400
-    assert "xn--bcher-kva.example" in admin.get("/").text
-    assert admin.post("/domains/xn--bcher-kva.example/delete").status_code == 400
-    assert "xn--bcher" not in admin.post("/domains/xn--bcher-kva.example/delete", data={"confirm": "yes"}).text
+    text = admin.get("/").text
+    assert name in text and "1 medium" in text and "Nothing critical or high" in text
+    assert admin.post(f"/domains/{name}/names", data={"names": "other.org"}).status_code == 400
+    assert admin.post(f"/domains/{name}/names", data={"names": f"shop.{name}\r\nb.{name}"}).status_code == 200
+    assert f"b.{name}\nshop.{name}" in admin.get(f"/domains/{name}").text
+    assert admin.post(f"/domains/{name}/delete").status_code == 400
+    assert name not in admin.post(f"/domains/{name}/delete", data={"confirm": "yes"}).text
+
+
+def test_old_results_are_not_shown_as_good(admin):
+    store, name = admin.app_.state.store, "xn--bcher-kva.example.com"
+    admin.post("/domains", data={"name": name})
+    assert "Rejected" in wait_for(admin, f"/domains/{name}", "What to fix")
+    with store.db() as db:
+        db.execute("UPDATE domain_state SET checked_at=checked_at-20000")
+    text = admin.get("/").text
+    assert "Rejected" not in text and "Not checked recently" in text
+
+
+def test_dns_servers(admin):
+    assert admin.post("/settings", data={"servers": "dns.google"}).status_code == 400
+    assert admin.post("/settings", data={"servers": "9.9.9.9, 2620:fe::fe"}).status_code == 200
+    assert "9.9.9.9 2620:fe::fe" in admin.get("/settings").text
 
 
 def test_mailbox_password_is_never_shown(admin):

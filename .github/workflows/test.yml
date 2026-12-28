@@ -22,3 +22,13 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait --wait-timeout 90
       - run: docker compose logs aegis | grep "setup code"
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: pip install --no-deps -e .
+      - run: python tests/live.py

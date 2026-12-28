@@ -35,3 +35,7 @@ button, .button { display:inline-block; padding:.55rem 1rem; font:inherit; font-
 .choices, .steps { list-style:none; padding:0; } .choices a { display:block; background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:1rem; margin:.6rem 0; text-decoration:none; color:var(--text); }
 .choices a:hover { border-color:var(--accent); } .choices strong { display:block; color:var(--accent); }
 .steps li { display:grid; grid-template-columns:5rem 1fr; gap:.5rem; padding:.4rem 0; align-items:start; } .steps .tag { justify-self:start; }
+nav { display:flex; align-items:center; gap:1rem; } thead small { display:block; font-weight:400; white-space:normal; }
+.findings { list-style:none; padding:0; } .findings li { display:grid; grid-template-columns:5.5rem 1fr; gap:.75rem; background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.8rem 1rem; margin:.6rem 0; }
+.findings .tag { justify-self:start; align-self:start; } .findings div { min-width:0; overflow-wrap:anywhere; } .findings pre { margin:.5rem 0; padding:.6rem .8rem; background:var(--bg); white-space:pre-wrap; overflow-wrap:anywhere; }
+.areas { display:grid; grid-template-columns:repeat(auto-fit, minmax(13rem, 1fr)); gap:.75rem; } .areas div { background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.75rem 1rem; } .areas dt { font-weight:600; } .areas dd { margin:.25rem 0 0; }
