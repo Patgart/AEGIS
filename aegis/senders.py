@@ -83,13 +83,17 @@ def listed_in_spf(db, dns, domain) -> list[str]:
 
 # --- grouping ----------------------------------------------------------------------------------
 
+def key_of(ip, host) -> str:
+    return (registrable(host) or host) if host else network(ip)
+
+
 def groups(db, domain, in_spf=()) -> list[dict]:
     """The senders of the last 30 days. Servers of one organisation count as one sender."""
     since, found, own, in_spf = now() - MONTH, {}, registrable(domain), set(in_spf)
     decided = {r["sender"]: r for r in db.execute("SELECT * FROM decisions WHERE domain=?", (domain,))}
 
     def group(ip, host):
-        key = (registrable(host) or host) if host else network(ip)
+        key = key_of(ip, host)
         return found.setdefault(key, {"sender": key, "mails": 0, "passed": 0, "dkim": 0, "spf": 0, "ips": defaultdict(int),
                                       "pending": False, "signed": set(), "envelope": set(), "broken": 0, "in_spf": False})
 
@@ -215,5 +219,5 @@ def advice(db, domain, state, senders) -> dict | None:
     mails, passed = sum(g["mails"] for g in senders), sum(g["passed"] for g in senders)
     return {"state": "wait" if todo else "ready", "policy": policy, "target": target, "todo": todo, "age": age, "mails": mails,
             "failed": mails - passed, "lost": dict(lost), "silent": bool(mails) and not passed,
-            "record": f'_dmarc.{domain}. TXT "{record_with(dmarc["record"], target)}"', "sp": found.get("sp", ""),
+            "value": (value := record_with(dmarc["record"], target)), "record": f'_dmarc.{domain}. TXT "{value}"', "sp": found.get("sp", ""),
             "forwarders": any(g["failed"] and (g["decision"] or g["guess"]) == "forwarder" for g in senders)}

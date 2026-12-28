@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import __version__, alerts, checks, claims, explain, senders, sync
+from . import __version__, alerts, checks, claims, explain, senders, sync, trial
 from .connectors.base import StepError
 from .connectors.graph import new_certificate
 from .dnsclient import clean_domain
@@ -714,6 +714,44 @@ def create_app(data_dir=None, secrets_dir=None) -> FastAPI:
         domain(name, me)
         monitor.request(name)
         return go(f"/domains/{name}")
+
+    trying = threading.BoundedSemaphore(2)
+
+    def try_page(request, row, kind, name, value, status=200, **values):
+        with store.db() as db:
+            records = trial.choices(db.execute("SELECT * FROM dns_records WHERE domain=?", (row["name"],)).fetchall(), row["name"])
+        records.sort(key=lambda r: (trial.KINDS.index(r["kind"]), r["name"]))
+        chosen = next((r for r in records if r["kind"] == kind and r["name"] == name), None)
+        if chosen is None:
+            raise HTTPException(404, "AEGIS does not know this record yet. Check DNS first.")
+        if value is None:
+            value = "\n".join(json.loads(chosen["value"] or "[]"))
+        return page(request, "try.html", status, d=row, records=records, kind=kind, name=name, value=value,
+                    effects=trial.EFFECT, names=senders.DECISIONS, **values)
+
+    @app.get("/domains/{domain_name}/try")
+    def try_form(request: Request, domain_name: str, kind: str = "DMARC", name: str = "", value: str | None = None, me=Depends(user)):
+        row = domain(domain_name, me)
+        return try_page(request, row, kind, name or f"_dmarc.{domain_name}", value)
+
+    @app.post("/domains/{domain_name}/try")
+    def try_change(request: Request, domain_name: str, kind: Annotated[str, Form()] = "", name: Annotated[str, Form()] = "",
+                   value: Annotated[str, Form()] = "", me=Depends(user)):
+        row = domain(domain_name, me)
+        with store.db() as db:
+            if kind not in trial.KINDS or not db.execute("SELECT 1 FROM dns_records WHERE domain=? AND kind=? AND name=?",
+                                                         (domain_name, kind, name)).fetchone():
+                raise HTTPException(404, "AEGIS does not know this record yet. Check DNS first.")
+        if not trying.acquire(blocking=False):
+            return try_page(request, row, kind, name, value, 429, error="Two other changes are being tried. Wait a moment.")
+        try:
+            values, dns = trial.clean(kind, value), monitor.make_dns()
+            result = trial.run(store, dns, lambda d: monitor.rdap.ask(dns, d), domain_name, kind, name, values)
+        except ValueError as e:
+            return try_page(request, row, kind, name, value, 400, error=str(e))
+        finally:
+            trying.release()
+        return try_page(request, row, kind, name, value, result=result, values=values)
 
     @app.post("/domains/{name}/senders")
     def decide_sender(name: str, sender: Annotated[str, Form()], decision: Annotated[str, Form()], me=Depends(user)):

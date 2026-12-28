@@ -44,3 +44,6 @@ pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .senders { list-style:none; padding:0; } .senders li { background:var(--card); border:1px solid var(--line); border-radius:.5rem; padding:.7rem 1rem; margin:.5rem 0; overflow-wrap:anywhere; }
 .senders p { margin:.4rem 0; } .line { display:flex; flex-wrap:wrap; gap:.25rem .75rem; align-items:baseline; }
 details { margin:.4rem 0; } details > :not(summary) { margin-left:1.1rem; } summary { cursor:pointer; padding:.25rem 0; }
+.try { font-weight:400; font-size:.85rem; }
+.tabs { flex-wrap:wrap; } .tabs a[aria-current] { color:var(--text); font-weight:600; text-decoration:none; }
+h2 .tag { font-size:1rem; }

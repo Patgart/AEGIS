@@ -23,6 +23,7 @@
 {% if step.target == "reject" %}<p><strong>Reject is not right for every domain.</strong> If your people write to mailing lists, their mail can be refused, and quarantine is a good final policy.{% if step.forwarders %} The reports show such forwarded mail, so AEGIS advises to stay with quarantine.{% endif %}</p>{% endif %}
 <p>Publish this record instead of the present one. AEGIS then compares the reports for 14 days and warns you if your mail suffers. To go back, publish the old record again.</p>
 <pre class="wrap" tabindex="0">{{ step.record }}</pre>
+<p><a href="/domains/{{ d.name }}/try?kind=DMARC&amp;value={{ step.value|urlencode }}">Try this record first</a></p>
 {% else %}<p><span class="tag warn">Not yet</span> The policy is {{ step.policy }}. Before you move to {{ step.target }}:</p>
 <ul>{% for t in step.todo %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
 {% if step.mails %}<p>With {{ step.target }}, {{ "{:,}".format(step.failed) }} of {{ "{:,}".format(step.mails) }} mails in the last 30 days would have {{ "gone to spam" if step.target == "quarantine" else "been refused" }}{% if step.failed %}:
@@ -68,7 +69,7 @@
 
 <h2>Records</h2>
 <div class="scroll"><table><tbody>
-{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small></th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}<code>{{ v }}</code><br>{% else %}{% if not r.error %}none{% endif %}{% endfor %}</td></tr>{% endfor %}
+{% for r in records %}<tr><th>{{ r.kind }}<br><small>{{ r.name }}</small>{% if r.kind in ("DMARC", "SPF", "DKIM", "MX") %}<br><a class="try" href="/domains/{{ d.name }}/try?kind={{ r.kind }}&amp;name={{ r.name|urlencode }}">Try a change</a>{% endif %}</th><td>{% if r.error %}<span class="tag warn">Could not check</span> <small>{{ r.error }}</small><br>{% endif %}{% for v in (r.value|loads or []) %}<code>{{ v }}</code><br>{% else %}{% if not r.error %}none{% endif %}{% endfor %}</td></tr>{% endfor %}
 </tbody></table></div>
 
 <h2>Names</h2>

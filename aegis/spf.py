@@ -1,5 +1,6 @@
 """SPF (RFC 7208): reading a record, counting its lookups and checking an address against it."""
 
+import functools
 import ipaddress
 import re
 from dataclasses import dataclass, field
@@ -17,7 +18,9 @@ class Record:
     bad: list = field(default_factory=list)
 
 
+@functools.lru_cache(maxsize=500)
 def parse(text: str) -> Record:
+    """The result is shared, so callers must not change it."""
     record = Record()
     for word in text.split()[1:]:
         if m := re.fullmatch(MODIFIER, word):

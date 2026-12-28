@@ -79,7 +79,7 @@ def test_users_cannot_open_administrator_pages(site):
         if path in allowed:
             continue
         for method in route.methods - {"HEAD"}:
-            url = path.replace("{name}", "one.com").replace("{mailbox_id}", "1").replace("{user_id}", "1").replace("{invitation_id}", "1")
+            url = path.replace("{name}", "one.com").replace("{domain_name}", "one.com").replace("{mailbox_id}", "1").replace("{user_id}", "1").replace("{invitation_id}", "1")
             data = {"sender": "x", "person": "1", "decision": "approve", "confirm": "yes", "email": "x@example.com", "role": "admin", "names": ""}
             r = anna.request(method, url, **({"data": data} if method == "POST" else {}), follow_redirects=False)
             assert r.status_code in (403, 404), (method, path, r.status_code)
@@ -205,3 +205,19 @@ def test_alerts_reach_only_those_who_may_see_the_domain(site):
     assert alerts.recipients(site.store, config) == {"admin@example.com": None}
     anna.post("/account/alerts", data={"on": "yes"})
     assert alerts.recipients(site.store, config) == {"admin@example.com": None, "anna@example.com": {"one.com"}}
+
+
+def test_trying_a_change(site):
+    anna = site.person("anna")
+    site.admin.post("/domains", data={"name": "one.com"})
+    for _ in range(50):
+        if "Try a change" in site.admin.get("/domains/one.com").text:
+            break
+        time.sleep(0.1)
+    form = {"kind": "SPF", "name": "one.com", "value": "v=spf1 <b> -all"}
+    assert anna.get("/domains/one.com/try").status_code == anna.post("/domains/one.com/try", data=form).status_code == 404
+    assert "p=reject" in site.admin.get("/domains/one.com/try").text
+    r = site.admin.post("/domains/one.com/try", data=form)
+    assert r.status_code == 200 and "Do not publish this" in r.text and "<b> -all" not in r.text
+    assert site.admin.post("/domains/one.com/try", data={**form, "name": "two.com"}).status_code == 404
+    assert site.admin.post("/domains/one.com/try", data={"kind": "MX", "name": "one.com", "value": "x"}).status_code == 400
