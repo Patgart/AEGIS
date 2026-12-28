@@ -33,10 +33,18 @@
 {% endif %}{% endif %}
 {% endif %}
 
+{% if flow %}<h2 id="flow">Mail flow, last 30 days</h2>
+<p class="legend"><span class="key pass"></span>Passes DMARC <span class="key fail"></span>Fails DMARC <span class="muted note">A thicker line is more mail.</span></p>
+<div class="scroll plot flow"><svg viewBox="0 0 {{ flow.width }} {{ flow.height }}" role="img" aria-label="Mail flow from your domain over the sending networks to the reporters. The table of all senders has the numbers.">
+{% for b in flow.bands %}<path class="{{ b.kind }}" d="{{ b.path }}" stroke-width="{{ b.wide }}"><title>{{ b.tip }}</title></path>{% endfor %}
+{% for t in flow.titles %}<text x="{{ t.x }}" y="12">{{ t.text }}</text>{% endfor %}
+{% for b in flow.boxes %}<g><rect x="{{ b.x + 0.5 }}" y="{{ b.y }}" width="{{ flow.box - 1 }}" height="{{ flow.tall }}" rx="6"/><text class="name" x="{{ b.x + 12 }}" y="{{ b.y + 19 }}">{{ b.label }}</text><text x="{{ b.x + 12 }}" y="{{ b.y + 36 }}">{{ "{:,}".format(b.mails) }} mails, {{ pct(b.passed, b.mails) }} pass</text><title>{{ b.name }}</title></g>{% endfor %}
+</svg></div>{% endif %}
+
 <h2 id="senders">Senders, last 30 days</h2>
 {% macro sender_row(g, choose) %}<li><div class="line"><strong>{{ g.sender }}</strong>{% if g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% endif %}
 <span class="muted">{{ "{:,}".format(g.mails) }} mails, {{ pct(g.passed, g.mails) }} pass, {{ "{:,}".format(g.failed) }} fail</span></div>
-<small>{{ g.count }} {{ "address" if g.count == 1 else "addresses" }}: {{ g.ips|join(", ") }}{{ " and others" if g.count > 5 }}</small>
+<small>{{ g.count }} {{ "address" if g.count == 1 else "addresses" }}: {{ g.ips|join(", ") }}{{ " and others" if g.count > 5 }}{% if g.networks %}<br>Network: {{ g.networks|join(", ") }}{% endif %}</small>
 {% if choose %}{% if g.reason %}<p>{{ g.reason }}{% if g.signed %} Signed by {{ g.signed|join(", ") }}.{% endif %}{% if g.envelope %} Technical sender: {{ g.envelope|join(", ") }}.{% endif %}</p>{% endif %}
 {% if g.decision == "own" %}<p><b>How to repair:</b> let this service sign its mail with DKIM for {{ d.name }}. That also survives forwarding. If it cannot, let it use an address in {{ d.name }} as the technical sender (Return-Path) and add its servers to SPF.</p>{% endif %}
 {% if g.pending %}<p class="muted">AEGIS is looking up the name of this sender. You can decide in a few minutes.</p>
@@ -46,12 +54,17 @@
 {% if senders %}
 <p>Servers of one organisation are shown as one sender. Decide only where mail fails. Your decision changes nothing in DNS, it only tells AEGIS when a stricter policy is safe.</p>
 {% set ask = senders|selectattr("ask")|list %}{% set decided = senders|selectattr("decision")|rejectattr("works")|list %}
-{% set works = senders|selectattr("works")|sort(attribute="mails", reverse=true)|list %}{% set small = senders|selectattr("small")|rejectattr("decision")|list %}
 {% if ask %}<h3>Is this mail yours?</h3><ul class="senders">{% for g in ask %}{{ sender_row(g, true) }}{% endfor %}</ul>
 {% else %}<p><span class="tag good">OK</span> No sender needs a decision.</p>{% endif %}
 {% if decided %}<h3>Decided</h3><ul class="senders">{% for g in decided %}{{ sender_row(g, true) }}{% endfor %}</ul>{% endif %}
-{% if works %}<details><summary>{{ works|length }} {{ "sender passes" if works|length == 1 else "senders pass" }} DMARC, {{ "{:,}".format(works|sum(attribute="mails")) }} mails</summary><ul class="senders">{% for g in works[:100] %}{{ sender_row(g, false) }}{% endfor %}</ul></details>{% endif %}
-{% if small %}<details><summary>{{ small|length }} small {{ "sender" if small|length == 1 else "senders" }} with {{ small|sum(attribute="failed") }} failing mails, no decision needed</summary><ul class="senders">{% for g in small[:100] %}{{ sender_row(g, false) }}{% endfor %}</ul></details>{% endif %}
+<h3>All senders</h3>
+<div class="scroll"><table class="networks"><thead><tr><th>Network and sender</th><th class="num">Mails</th><th class="num">Pass DMARC</th><th class="num">SPF aligned</th><th class="num">DKIM aligned</th><th class="num">Addresses</th></tr></thead>
+{% macro numbers(n) %}<td class="num">{{ "{:,}".format(n.mails) }}</td><td class="num">{{ pct(n.passed, n.mails) }}</td><td class="num">{{ pct(n.spf, n.mails) }}</td><td class="num">{{ pct(n.dkim, n.mails) }}</td><td class="num">{{ n.count }}</td>{% endmacro %}
+{% for n in networks[:50] %}<tbody><tr class="network"><th scope="rowgroup">{{ n.name }}<br><small>{% if n.number %}{{ n.number }}{% if n.countries %} · {{ n.countries[:3]|join(", ") }}{{ " and others" if n.countries|length > 3 }}{% endif %}{% else %}Not in the list of networks{% endif %}</small></th>{{ numbers(n) }}</tr>
+{% for s in n.senders[:20] %}{% set g = known.get(s.sender) %}<tr><td class="inside">{{ s.sender }}{% if g and g.decision %} <span class="tag info">{{ choices[g.decision] }}</span>{% elif g and g.ask %} <span class="tag warn">Not decided</span>{% endif %}<br><small>{{ s.ips|join(", ") }}{{ " and others" if s.count > 5 }}</small></td>{{ numbers(s) }}</tr>{% endfor %}
+{% if n.senders|length > 20 %}<tr><td class="inside" colspan="6"><small>{{ n.senders|length - 20 }} smaller senders are not shown.</small></td></tr>{% endif %}</tbody>{% endfor %}</table></div>
+{% if networks|length > 50 %}<p>The 50 largest of {{ networks|length }} networks are shown.</p>{% endif %}
+<p class="muted">The network is the company that runs the server. It can differ from the sender, for example when a newsletter service rents its servers. The country is where the network uses the address.{% if networks_date %} IP address data is powered by <a href="https://ipinfo.io" rel="noreferrer">IPinfo</a>, as of {{ networks_date }}. AEGIS reads it from a file, so no address leaves your server.{% endif %}</p>
 {% else %}<p>No reports cover the last 30 days.</p>{% endif %}
 
 {% if points %}<h2>What AEGIS checked</h2>
